@@ -301,23 +301,14 @@ fn decode_entities(input: &str) -> Box<str> {
         decoded.push_str(&input[cursor..ampersand]);
 
         let remaining = &input[ampersand..];
-        let replacement = if remaining.starts_with("&lt;") {
-            Some(("&lt;", '<'))
-        } else if remaining.starts_with("&gt;") {
-            Some(("&gt;", '>'))
-        } else if remaining.starts_with("&quot;") {
-            Some(("&quot;", '"'))
-        } else if remaining.starts_with("&apos;") {
-            Some(("&apos;", '\''))
-        } else if remaining.starts_with("&amp;") {
-            Some(("&amp;", '&'))
-        } else {
-            None
-        };
-
-        if let Some((entity, character)) = replacement {
+        if let Some((consumed, character)) = decode_numeric_reference(remaining) {
             decoded.push(character);
-            cursor = ampersand + entity.len();
+            cursor = ampersand + consumed;
+            continue;
+        }
+        if let Some((consumed, character)) = decode_named_reference(remaining) {
+            decoded.push(character);
+            cursor = ampersand + consumed;
         } else {
             decoded.push('&');
             cursor = ampersand + 1;
@@ -325,6 +316,113 @@ fn decode_entities(input: &str) -> Box<str> {
     }
     decoded.push_str(&input[cursor..]);
     decoded.into_boxed_str()
+}
+
+fn decode_named_reference(input: &str) -> Option<(usize, char)> {
+    let bytes = input.as_bytes();
+    if bytes.first() != Some(&b'&') {
+        return None;
+    }
+    let mut end = 1;
+    while bytes.get(end).is_some_and(u8::is_ascii_alphanumeric) {
+        end += 1;
+    }
+    if bytes.get(end) != Some(&b';') {
+        return None;
+    }
+
+    let character = match &input[1..end] {
+        "lt" => '<',
+        "gt" => '>',
+        "quot" => '"',
+        "apos" => '\'',
+        "amp" => '&',
+        "copy" => '©',
+        "reg" => '®',
+        "euro" => '€',
+        "ndash" => '–',
+        "mdash" => '—',
+        "hellip" => '…',
+        "trade" => '™',
+        "lsquo" => '‘',
+        "rsquo" => '’',
+        "ldquo" => '“',
+        "rdquo" => '”',
+        _ => return None,
+    };
+    Some((end + 1, character))
+}
+
+fn decode_numeric_reference(input: &str) -> Option<(usize, char)> {
+    let bytes = input.as_bytes();
+    if bytes.get(0..2) != Some(b"&#") {
+        return None;
+    }
+
+    let (radix, mut cursor) = if matches!(bytes.get(2), Some(b'x' | b'X')) {
+        (16, 3)
+    } else {
+        (10, 2)
+    };
+    let digits_start = cursor;
+    while bytes.get(cursor).is_some_and(|byte| match radix {
+        16 => byte.is_ascii_hexdigit(),
+        _ => byte.is_ascii_digit(),
+    }) {
+        cursor += 1;
+    }
+    if cursor == digits_start {
+        return None;
+    }
+
+    let code_point = u32::from_str_radix(&input[digits_start..cursor], radix)
+        .unwrap_or(char::REPLACEMENT_CHARACTER as u32);
+    if bytes.get(cursor) == Some(&b';') {
+        cursor += 1;
+    }
+    let code_point = match code_point {
+        0 => char::REPLACEMENT_CHARACTER as u32,
+        0x80..=0x9f => windows_1252_reference(code_point),
+        0xd800..=0xdfff | 0x11_0000..=u32::MAX => char::REPLACEMENT_CHARACTER as u32,
+        _ => code_point,
+    };
+    Some((
+        cursor,
+        char::from_u32(code_point).unwrap_or(char::REPLACEMENT_CHARACTER),
+    ))
+}
+
+fn windows_1252_reference(code_point: u32) -> u32 {
+    match code_point {
+        0x80 => 0x20ac,
+        0x82 => 0x201a,
+        0x83 => 0x0192,
+        0x84 => 0x201e,
+        0x85 => 0x2026,
+        0x86 => 0x2020,
+        0x87 => 0x2021,
+        0x88 => 0x02c6,
+        0x89 => 0x2030,
+        0x8a => 0x0160,
+        0x8b => 0x2039,
+        0x8c => 0x0152,
+        0x8e => 0x017d,
+        0x91 => 0x2018,
+        0x92 => 0x2019,
+        0x93 => 0x201c,
+        0x94 => 0x201d,
+        0x95 => 0x2022,
+        0x96 => 0x2013,
+        0x97 => 0x2014,
+        0x98 => 0x02dc,
+        0x99 => 0x2122,
+        0x9a => 0x0161,
+        0x9b => 0x203a,
+        0x9c => 0x0153,
+        0x9e => 0x017e,
+        0x9f => 0x0178,
+        unmapped => unmapped,
+    }
 }
 
 #[cfg(test)]
@@ -360,6 +458,45 @@ mod tests {
     fn named_entities_decode_once_and_preserve_unknown_references() {
         let decoded = decode_entities("&lt;&amp;&gt;&quot;&apos; &amp;lt; &unknown;");
         assert_eq!(decoded.as_ref(), "<&>\"' &lt; &unknown;");
+    }
+
+    #[test]
+    fn common_named_punctuation_references_decode_once() {
+        assert_eq!(
+            decode_entities("&copy; &reg; &euro; &mdash; &hellip; &unknown;").as_ref(),
+            "© ® € — … &unknown;"
+        );
+    }
+
+    #[test]
+    fn numeric_references_decode_decimal_hex_and_legacy_windows_1252_values() {
+        assert_eq!(
+            decode_entities("&#65; &#x1F980; &#163 &#128;").as_ref(),
+            "A 🦀 £ €"
+        );
+        assert_eq!(decode_entities("&#; &#x;").as_ref(), "&#; &#x;");
+    }
+
+    #[test]
+    fn invalid_numeric_references_use_the_replacement_character() {
+        assert_eq!(
+            decode_entities("&#0; &#xD800; &#1114112; &#99999999999999999999;").as_ref(),
+            "� � � �"
+        );
+    }
+
+    #[test]
+    fn numeric_references_decode_in_text_and_attribute_values() {
+        let document = parse("<div data='&#x1F680; &#128;'>&#65;&#x1F980</div>").unwrap();
+        let div = document.children(document.root()).next().unwrap();
+        let node = document.node(div).unwrap();
+        assert!(matches!(node.kind(), NodeKind::Element(element)
+            if element.attributes[0].value.as_ref() == "🚀 €"));
+        let text = document.children(div).next().unwrap();
+        assert!(
+            matches!(document.node(text).unwrap().kind(), NodeKind::Text(value)
+            if &**value == "A🦀")
+        );
     }
 
     #[test]
