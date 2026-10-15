@@ -290,12 +290,33 @@ fn decode_entities(input: &str) -> Box<str> {
     if !input.as_bytes().contains(&b'&') {
         return input.into();
     }
-    let decoded = input
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&");
+
+    let mut decoded = String::with_capacity(input.len());
+    let mut cursor = 0;
+    while let Some(relative_ampersand) = input[cursor..].find('&') {
+        let ampersand = cursor + relative_ampersand;
+        decoded.push_str(&input[cursor..ampersand]);
+
+        let remaining = &input[ampersand..];
+        let replacement = [
+            ("&lt;", '<'),
+            ("&gt;", '>'),
+            ("&quot;", '"'),
+            ("&apos;", '\''),
+            ("&amp;", '&'),
+        ]
+        .into_iter()
+        .find(|(entity, _)| remaining.starts_with(entity));
+
+        if let Some((entity, character)) = replacement {
+            decoded.push(character);
+            cursor = ampersand + entity.len();
+        } else {
+            decoded.push('&');
+            cursor = ampersand + 1;
+        }
+    }
+    decoded.push_str(&input[cursor..]);
     decoded.into_boxed_str()
 }
 
@@ -303,7 +324,7 @@ fn decode_entities(input: &str) -> Box<str> {
 mod tests {
     use acro_dom::NodeKind;
 
-    use super::parse;
+    use super::{decode_entities, parse};
 
     #[test]
     fn builds_nested_elements_attributes_and_text() {
@@ -315,6 +336,12 @@ mod tests {
             matches!(document.node(div).unwrap().kind(), NodeKind::Element(element) if &*element.tag_name == "div" && element.attributes[0].value.as_ref() == "app")
         );
         assert_eq!(document.len(), 7);
+    }
+
+    #[test]
+    fn named_entities_decode_once_and_preserve_unknown_references() {
+        let decoded = decode_entities("&lt;&amp;&gt;&quot;&apos; &amp;lt; &unknown;");
+        assert_eq!(decoded.as_ref(), "<&>\"' &lt; &unknown;");
     }
 
     #[test]
