@@ -5,6 +5,7 @@ use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect, Size};
 use acro_style::{Color, Display, StyleTree};
+use acro_text::{TextResourceId, TextResources, TextResourcesBuilder};
 
 pub trait TextMeasurer {
     fn measure(&self, text: &str, font_size: f32) -> Size;
@@ -26,6 +27,7 @@ pub struct BoxFragment {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextFragment {
     pub node: NodeId,
+    pub source: TextResourceId,
     pub range: TextRange,
     pub rect: Rect,
     pub color: Color,
@@ -36,12 +38,14 @@ pub struct TextFragment {
 pub struct LayoutOutput {
     pub boxes: Vec<BoxFragment>,
     pub text: Vec<TextFragment>,
+    pub text_sources: TextResources,
     pub content_size: Size,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LayoutError {
     TextNodeTooLarge,
+    TooManyTextResources,
 }
 
 enum Event {
@@ -59,6 +63,7 @@ pub fn layout_document(
     measurer: &dyn TextMeasurer,
 ) -> Result<LayoutOutput, LayoutError> {
     let mut output = LayoutOutput::default();
+    let mut text_sources = TextResourcesBuilder::default();
     let mut flow = Flow::new(viewport.width.max(0.0));
     let mut events = vec![Event::Visit(document.root())];
 
@@ -112,8 +117,12 @@ pub fn layout_document(
                         }
                     }
                     NodeKind::Text(text) => {
+                        let source = text_sources
+                            .push(text)
+                            .map_err(|_| LayoutError::TooManyTextResources)?;
                         layout_text(
                             node_id,
+                            source,
                             text,
                             style.font_size,
                             style.color,
@@ -138,11 +147,14 @@ pub fn layout_document(
 
     flow.break_line();
     output.content_size = Size::new(viewport.width.max(0.0), flow.y);
+    output.text_sources = text_sources.finish();
     Ok(output)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn layout_text(
     node: NodeId,
+    source: TextResourceId,
     text: &str,
     font_size: f32,
     color: Color,
@@ -159,8 +171,8 @@ fn layout_text(
             None => run_is_whitespace = Some(is_whitespace),
             Some(previous) if previous != is_whitespace => {
                 emit_text_run(
-                    node, text, run_start, index, previous, font_size, color, measurer, flow,
-                    fragments,
+                    node, source, text, run_start, index, previous, font_size, color, measurer,
+                    flow, fragments,
                 )?;
                 run_start = index;
                 run_is_whitespace = Some(is_whitespace);
@@ -172,6 +184,7 @@ fn layout_text(
     if let Some(is_whitespace) = run_is_whitespace {
         emit_text_run(
             node,
+            source,
             text,
             run_start,
             text.len(),
@@ -189,6 +202,7 @@ fn layout_text(
 #[allow(clippy::too_many_arguments)]
 fn emit_text_run(
     node: NodeId,
+    source: TextResourceId,
     text: &str,
     start: usize,
     end: usize,
@@ -227,6 +241,7 @@ fn emit_text_run(
     };
     fragments.push(TextFragment {
         node,
+        source,
         range: TextRange {
             start: range_start,
             len: range_len,

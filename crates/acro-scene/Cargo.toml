@@ -7,6 +7,7 @@ repository.workspace = true
 
 [dependencies]
 acro-paint = { path = "../acro-paint" }
+acro-text = { path = "../acro-text" }
 
 [lints]
 workspace = true

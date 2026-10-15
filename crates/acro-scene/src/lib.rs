@@ -2,6 +2,7 @@
 //! Retained-scene boundary between document paint and GPU backends.
 
 use acro_paint::{DisplayCommand, DisplayList};
+use acro_text::{TextResourceId, TextResources};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SceneGeneration(u64);
@@ -17,6 +18,7 @@ impl SceneGeneration {
 pub struct Scene {
     generation: SceneGeneration,
     commands: Vec<DisplayCommand>,
+    text_sources: TextResources,
 }
 
 impl Scene {
@@ -28,6 +30,16 @@ impl Scene {
     #[must_use]
     pub fn commands(&self) -> &[DisplayCommand] {
         &self.commands
+    }
+
+    #[must_use]
+    pub fn text_source(&self, id: TextResourceId) -> Option<&str> {
+        self.text_sources.source(id)
+    }
+
+    #[must_use]
+    pub fn text_resource_stats(&self) -> acro_text::TextResourceStats {
+        self.text_sources.stats()
     }
 
     #[must_use]
@@ -47,6 +59,7 @@ impl Scene {
     pub fn replace(&mut self, display_list: &DisplayList) -> SceneGeneration {
         self.commands.clear();
         self.commands.extend_from_slice(&display_list.commands);
+        self.text_sources = display_list.text_sources.clone();
         self.generation.0 = self.generation.0.wrapping_add(1);
         self.generation
     }

@@ -56,6 +56,7 @@ mod tests {
     use acro_geometry::Size;
     use acro_layout::TextMeasurer;
     use acro_paint::DisplayCommand;
+    use acro_scene::Scene;
 
     use super::render_html;
 
@@ -88,5 +89,58 @@ mod tests {
                 .iter()
                 .any(|command| matches!(command, DisplayCommand::DrawText { .. }))
         );
+    }
+
+    #[test]
+    fn retained_scene_resolves_shared_text_sources_after_document_drop() {
+        let result = render_html(
+            "<span>one two</span>",
+            Size::new(800.0, 600.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let fragments = &result.layout.text;
+        assert_eq!(fragments.len(), 2);
+        assert_eq!(fragments[0].source, fragments[1].source);
+
+        let text_id = fragments[0].source;
+        let mut scene = Scene::default();
+        scene.replace(&result.display_list);
+        drop(result);
+
+        assert_eq!(scene.text_source(text_id), Some("one two"));
+        assert_eq!(scene.text_resource_stats().resource_count, 1);
+        assert!(scene.commands().iter().all(|command| match command {
+            DisplayCommand::DrawText { source, range, .. } => {
+                scene.text_source(*source).is_some_and(|text| {
+                    text.get(range.start as usize..(range.start + range.len) as usize)
+                        .is_some()
+                })
+            }
+            DisplayCommand::FillRect { .. } => true,
+        }));
+
+        let replacement = render_html(
+            "<span>replacement</span>",
+            Size::new(800.0, 600.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let replacement_id = replacement.layout.text[0].source;
+        let generation = scene.generation();
+        scene.replace(&replacement.display_list);
+        drop(replacement);
+
+        assert!(scene.generation() > generation);
+        assert_eq!(scene.text_source(replacement_id), Some("replacement"));
+        assert!(scene.commands().iter().all(|command| match command {
+            DisplayCommand::DrawText { source, range, .. } => {
+                scene.text_source(*source).is_some_and(|text| {
+                    text.get(range.start as usize..(range.start + range.len) as usize)
+                        .is_some()
+                })
+            }
+            DisplayCommand::FillRect { .. } => true,
+        }));
     }
 }

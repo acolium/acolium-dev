@@ -1,10 +1,10 @@
 #![forbid(unsafe_code)]
 //! Backend-neutral paint command generation.
 
-use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect};
 use acro_layout::{LayoutOutput, TextRange};
 use acro_style::Color;
+use acro_text::{TextResourceId, TextResources};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum DisplayCommand {
@@ -13,7 +13,7 @@ pub enum DisplayCommand {
         color: Color,
     },
     DrawText {
-        node: NodeId,
+        source: TextResourceId,
         range: TextRange,
         origin: Point,
         color: Color,
@@ -24,6 +24,7 @@ pub enum DisplayCommand {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DisplayList {
     pub commands: Vec<DisplayCommand>,
+    pub text_sources: TextResources,
 }
 
 impl DisplayList {
@@ -53,7 +54,7 @@ pub fn build_display_list(layout: &LayoutOutput) -> DisplayList {
 
     for fragment in &layout.text {
         commands.push(DisplayCommand::DrawText {
-            node: fragment.node,
+            source: fragment.source,
             range: fragment.range,
             origin: fragment.rect.origin,
             color: fragment.color,
@@ -61,5 +62,8 @@ pub fn build_display_list(layout: &LayoutOutput) -> DisplayList {
         });
     }
 
-    DisplayList { commands }
+    DisplayList {
+        commands,
+        text_sources: layout.text_sources.clone(),
+    }
 }
