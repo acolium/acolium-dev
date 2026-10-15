@@ -1,0 +1,13 @@
+# Platform, scene and GPU boundary
+
+Acrolium separates three concerns that are often accidentally coupled:
+
+1. `acro-platform` owns logical window/event contracts, sizes and device scale.
+2. `acro-scene` owns retained paint state and its lifetime/generation.
+3. `acro-gpu` consumes only scene + surface metrics and reports upload/submission accounting.
+
+The DOM, CSS/style and layout layers must never import OS or GPU APIs. Metal/DX12/Vulkan implementations live below these traits and may use unsafe code only inside narrowly audited FFI modules.
+
+The initial `Scene::replace` deliberately reuses vector capacity but replaces all commands. This gives the project a stable lifetime boundary immediately. Incremental scene diffing, damage tracking, command interning and GPU upload reuse can evolve behind the same ownership boundary after benchmarks exist.
+
+`FrameStats` starts performance accounting at the renderer interface so later agents can measure whether supposedly incremental designs actually reduce transfers/submissions.
