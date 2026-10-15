@@ -298,15 +298,19 @@ fn decode_entities(input: &str) -> Box<str> {
         decoded.push_str(&input[cursor..ampersand]);
 
         let remaining = &input[ampersand..];
-        let replacement = [
-            ("&lt;", '<'),
-            ("&gt;", '>'),
-            ("&quot;", '"'),
-            ("&apos;", '\''),
-            ("&amp;", '&'),
-        ]
-        .into_iter()
-        .find(|(entity, _)| remaining.starts_with(entity));
+        let replacement = if remaining.starts_with("&lt;") {
+            Some(("&lt;", '<'))
+        } else if remaining.starts_with("&gt;") {
+            Some(("&gt;", '>'))
+        } else if remaining.starts_with("&quot;") {
+            Some(("&quot;", '"'))
+        } else if remaining.starts_with("&apos;") {
+            Some(("&apos;", '\''))
+        } else if remaining.starts_with("&amp;") {
+            Some(("&amp;", '&'))
+        } else {
+            None
+        };
 
         if let Some((entity, character)) = replacement {
             decoded.push(character);
