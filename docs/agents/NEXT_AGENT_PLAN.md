@@ -5,8 +5,8 @@
 - Repository: `acolium/acolium-dev`
 - Branch: `agent/bootstrap-acrolium-core`
 - Existing PR: #1 — `Bootstrap Acrolium modular browser core`
-- Head at handover creation: `23416a7b328d75c25218fc36759d5ae02f6bb0f8`
 - Base branch: `main`
+- Head immediately before this final handover update: `a90818003c182541038769d8617d90e3d618d00c`
 
 This branch already belongs to an explicitly authorized existing PR. Continue on this branch when the assigned work belongs to that PR. **Do not create a new PR unless the user explicitly instructs you to do so.**
 
@@ -34,25 +34,29 @@ The contract had to encode:
 - Defined rendering, testing, dependency, unsafe-code, CI and PR policies.
 - Expanded the implementation roadmap into detailed phase targets, invariants and exit evidence.
 - Defined parallel-agent coordination rules.
-- Defined the required format for this handover document.
+- Added this mandatory handover path and handover format.
+- Updated `/AGENTS.md` so agents are required to read the master plan and current handover before modifying the repository.
 
 ## Commits created
 
 - `23416a7b328d75c25218fc36759d5ae02f6bb0f8` — `docs: add master autonomous agent execution plan`
-- the commit containing this handover file follows that commit on the same branch.
+- `ce033dbcebd4f229f504e474f3e5495a0e24f4a7` — `docs: add initial next-agent handover plan`
+- `a90818003c182541038769d8617d90e3d618d00c` — `docs: require master plan and handover review`
+- the commit containing this final handover update follows those commits on the same branch.
 
 ## Verification actually performed
 
 - Read the existing root `/AGENTS.md` before writing the master plan.
 - Read the existing `/docs/roadmap/00-roadmap.md` and preserved its architecture/phase intent while expanding execution detail.
 - Read `/docs/performance/00-performance-charter.md` and kept the new plan consistent with its bounded-cache, hot-path and measurement rules.
-- Confirmed this task changes documentation/process only; no Rust implementation or runtime behavior was modified by the master-plan commit.
+- Confirmed this task changes documentation/process only; no Rust implementation, dependency or runtime behavior was changed by these commits.
+- Made the master plan, first handover and root-entry update as separate sequential commits rather than one mixed batch.
 - Kept work on the already-authorized PR branch; no new PR was created.
 - No hosted CI was introduced.
 
 ## Verification not performed
 
-- Rust compilation/tests/clippy/format were not needed to prove this documentation-only change and were not rerun for this commit.
+- Rust compilation/tests/clippy/format were not needed to prove this documentation-only change and were not rerun for these commits.
 - macOS runtime/Metal verification was not relevant to this documentation-only change.
 
 Previous branch history already documents that the earlier bootstrap implementation was not compiled in the original execution environment because a Rust toolchain was unavailable there. **Do not infer that the Rust workspace is green merely because these documentation commits are valid.**
@@ -63,12 +67,14 @@ Before:
 
 - root agent guidance existed but was concise;
 - the roadmap described capability phases but did not encode the owner’s full continuous-execution/proof/handover requirements in one authoritative operational document;
-- no mandatory `NEXT_AGENT_PLAN.md` existed.
+- no mandatory `NEXT_AGENT_PLAN.md` existed;
+- root instructions did not explicitly force agents to read a full master execution contract and current handover before work.
 
 After:
 
 - future agents have a single detailed execution contract at `/docs/agents/MASTER_AGENT_PLAN.md`;
-- the mandatory handover path now exists;
+- the mandatory handover path exists and is populated;
+- `/AGENTS.md` requires reading both documents before modifying the repository;
 - no executable code, dependency, CI configuration or platform behavior changed.
 
 ## Known limitations / risks
@@ -82,7 +88,7 @@ After:
 
 **Completed bounded documentation target.**
 
-The requested detailed agent plan and handover mechanism are now present. Continuing into unrelated implementation work would exceed the user’s current request rather than represent an approval checkpoint inside an already assigned development target.
+The requested detailed agent plan, mandatory reading path and handover mechanism are now present. Continuing into unrelated implementation work would exceed the user’s current request rather than represent an approval checkpoint inside an already assigned development target.
 
 ## Next bounded target
 
@@ -104,6 +110,8 @@ If Rust tooling remains unavailable, do not invent runtime success. Restrict exe
 ## Invariants to preserve
 
 - Runtime performance and memory efficiency remain first-class correctness concerns.
+- Only adopt changes whose benefit/correctness can be robustly justified without a known material stability/correctness drawback.
+- Establish before state and compare after state for behavior/performance-sensitive work.
 - No unbounded cache or hidden long-lived memory growth.
 - DOM/high-cardinality ownership should remain compact and explicit.
 - Untrusted document depth must not casually map to native recursive depth.
@@ -113,6 +121,7 @@ If Rust tooling remains unavailable, do not invent runtime success. Restrict exe
 - No new PR without explicit user authorization.
 - Do not claim macOS/Windows/Linux runtime behavior that was not actually verified.
 - Every coherent concern gets its own reviewable commit.
+- Roadmap phases are continuous capability gates, not approval gates.
 - Every stop leaves an updated `NEXT_AGENT_PLAN.md`.
 
 ## Recommended first actions
