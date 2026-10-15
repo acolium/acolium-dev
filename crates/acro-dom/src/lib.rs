@@ -67,6 +67,7 @@ impl Node {
 pub enum DomError {
     NodeCapacityExceeded,
     AlreadyParented,
+    InvalidParent,
     InvalidNode,
 }
 
@@ -144,6 +145,9 @@ impl Document {
         if parent.index() >= self.nodes.len() || child.index() >= self.nodes.len() {
             return Err(DomError::InvalidNode);
         }
+        if parent == child || matches!(&self.nodes[parent.index()].kind, NodeKind::Text(_)) {
+            return Err(DomError::InvalidParent);
+        }
         if self.nodes[child.index()].parent.is_some() || child == self.root {
             return Err(DomError::AlreadyParented);
         }
@@ -194,7 +198,7 @@ impl Iterator for Children<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Document, NodeKind};
+    use super::{Document, DomError, NodeKind};
 
     #[test]
     fn append_preserves_child_order_without_child_vectors() {
@@ -209,5 +213,32 @@ mod tests {
             vec![a, b]
         );
         assert!(matches!(document.node(b).unwrap().kind(), NodeKind::Text(text) if &**text == "b"));
+    }
+
+    #[test]
+    fn append_rejects_self_parenting_without_mutating_links() {
+        let mut document = Document::new();
+        let element = document.create_element("div", vec![]).unwrap();
+
+        assert_eq!(
+            document.append_child(element, element),
+            Err(DomError::InvalidParent)
+        );
+        let node = document.node(element).unwrap();
+        assert_eq!(node.parent(), None);
+        assert_eq!(node.first_child(), None);
+    }
+
+    #[test]
+    fn text_nodes_cannot_have_children() {
+        let mut document = Document::new();
+        let text = document.create_text("text").unwrap();
+        let child = document.create_element("div", vec![]).unwrap();
+
+        assert_eq!(
+            document.append_child(text, child),
+            Err(DomError::InvalidParent)
+        );
+        assert_eq!(document.node(child).unwrap().parent(), None);
     }
 }
