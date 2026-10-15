@@ -3,148 +3,108 @@
 ## Repository state
 
 - Repository: `acolium/acolium-dev`
-- Branch: `agent/bootstrap-acrolium-core`
-- Existing PR: #1 — `Bootstrap Acrolium modular browser core`
-- Base branch: `main`
-- Head immediately before this final handover update: `a90818003c182541038769d8617d90e3d618d00c`
-
-This branch already belongs to an explicitly authorized existing PR. Continue on this branch when the assigned work belongs to that PR. **Do not create a new PR unless the user explicitly instructs you to do so.**
+- Branch: `codex/next-agent-plan-phase1`, created from fetched `origin/main` at `849c092`.
+- Existing PR: PR #1 is merged into `main`; this branch has no PR and remains local.
+- Implementation head before this handover update: `82d26e6`.
+- The prior local `agent/bootstrap-acrolium-core` branch was left unchanged; its pre-correction `16e0010` verification commit was cherry-picked here as `19dd017`.
+- Untracked `reference/` content was preserved and is not part of this work.
 
 ## Target pursued
 
-Add the full autonomous execution contract requested by the project owner so future agents can execute Acrolium continuously and safely without repeatedly asking for implementation guidance.
-
-The contract had to encode:
-
-- only changes whose benefit/correctness can be robustly justified;
-- mandatory before/after checking for unexpected changes;
-- one coherent concern per commit;
-- roadmap batches/phases treated as one continuous task rather than approval checkpoints;
-- a clear target and invariants before work begins;
-- active search for Pareto performance/memory improvements without stability/correctness drawbacks;
-- prohibition on autonomous creation of new PRs;
-- mandatory handover planning for the next agent, including why work stopped.
+Establish a passing local Rust baseline, then improve Phase 1 DOM/HTML/render observability and cover verified safety and parsing defects with deterministic tests.
 
 ## Completed
 
-- Added `/docs/agents/MASTER_AGENT_PLAN.md` as the detailed autonomous development contract.
-- Defined permanent mission, proof levels, regression-shield procedure, atomic commit protocol, blocker taxonomy and completion criteria.
-- Defined architecture invariants from HTML/DOM through style/layout/paint/scene/GPU/platform, networking, JavaScript/WebIDL and browser UI.
-- Defined performance/memory decision rules and Pareto-improvement criteria.
-- Defined rendering, testing, dependency, unsafe-code, CI and PR policies.
-- Expanded the implementation roadmap into detailed phase targets, invariants and exit evidence.
-- Defined parallel-agent coordination rules.
-- Added this mandatory handover path and handover format.
-- Updated `/AGENTS.md` so agents are required to read the master plan and current handover before modifying the repository.
+- Restored workspace formatting and clippy cleanliness; changed only rustfmt output and replaced a needless HTML tag-name reference.
+- Made DOM mutation reject self-parenting and children beneath text nodes before changing links.
+- Corrected unquoted HTML attribute parsing so `/` remains part of the value; non-void HTML elements also remain open when their start tag has a trailing solidus.
+- Added a shared HTML fixture for path-like unquoted attributes and regression tests for both parser behaviors.
+- Added a 20,000-level nested inline document test through parsing, style computation, and layout.
+- Added `trace_html --dump`, a checked-in complete DOM/style/layout/paint trace, and a smoke script that compares the output exactly.
+- Recorded the trace and testing contract in the architecture and testing documents.
+- Kept all work on the new branch based on the fetched latest `origin/main`; no push, new PR, or hosted CI was created.
 
 ## Commits created
 
-- `23416a7b328d75c25218fc36759d5ae02f6bb0f8` — `docs: add master autonomous agent execution plan`
-- `ce033dbcebd4f229f504e474f3e5495a0e24f4a7` — `docs: add initial next-agent handover plan`
-- `a90818003c182541038769d8617d90e3d618d00c` — `docs: require master plan and handover review`
-- the commit containing this final handover update follows those commits on the same branch.
+- `19dd017` — `tooling: restore local Rust verification`
+- `467ecac` — `dom: reject invalid child relationships`
+- `d1092ab` — `html: preserve slashes in unquoted attributes`
+- `48edd18` — `layout: test deeply nested traversal`
+- `82d26e6` — `test: snapshot the full CPU render pipeline`
+- This handover update is committed separately as the final local commit.
 
 ## Verification actually performed
 
-- Read the existing root `/AGENTS.md` before writing the master plan.
-- Read the existing `/docs/roadmap/00-roadmap.md` and preserved its architecture/phase intent while expanding execution detail.
-- Read `/docs/performance/00-performance-charter.md` and kept the new plan consistent with its bounded-cache, hot-path and measurement rules.
-- Confirmed this task changes documentation/process only; no Rust implementation, dependency or runtime behavior was changed by these commits.
-- Made the master plan, first handover and root-entry update as separate sequential commits rather than one mixed batch.
-- Kept work on the already-authorized PR branch; no new PR was created.
-- No hosted CI was introduced.
+- Baseline `cargo check --workspace --all-targets` — passed.
+- Baseline `cargo test --workspace` — passed, 12 tests.
+- Baseline `cargo clippy --workspace --all-targets -- -D warnings` — failed on `clippy::op_ref` in `crates/acro-html/src/lib.rs`; corrected in `19dd017`.
+- Baseline `./scripts/check-local.sh` — stopped at `cargo fmt --check` and reported rustfmt differences in eight Rust files; corrected in `19dd017`.
+- Baseline `./scripts/render-smoke.sh` — passed with `nodes=24`, `style_records=24`, `box_fragments=5`, `text_fragments=17`, `content_height=112.8`, `paint_commands=18`.
+- Reproducer tests for invalid DOM parents and HTML slash parsing — each failed before its implementation fix and passed afterward.
+- `cargo test -p acro-dom` and `cargo clippy -p acro-dom --all-targets -- -D warnings` — passed after the DOM fix.
+- `cargo test -p acro-html` and `cargo clippy -p acro-html --all-targets -- -D warnings` — passed after the parser fix.
+- `cargo test -p acro-layout deeply_nested_inline_tree_uses_iterative_traversals` and targeted layout clippy — passed at depth 20,000.
+- `./scripts/check-local.sh` after all implementation changes — passed: formatting, workspace check, 17 tests, clippy, and the no-CI guard.
+- `./scripts/render-smoke.sh` — matched `tests/fixtures/basic.trace` twice consecutively and once in final verification.
+- `git diff --check` — passed before commits.
+- Confirmed current `origin/main` is `849c092`; the new branch was created from that fetched ref.
 
 ## Verification not performed
 
-- Rust compilation/tests/clippy/format were not needed to prove this documentation-only change and were not rerun for these commits.
-- macOS runtime/Metal verification was not relevant to this documentation-only change.
-
-Previous branch history already documents that the earlier bootstrap implementation was not compiled in the original execution environment because a Rust toolchain was unavailable there. **Do not infer that the Rust workspace is green merely because these documentation commits are valid.**
+- No screenshot, native window, or Metal verification; this work exercises the CPU pipeline only.
+- No WHATWG conformance suite or broad browser compatibility suite; the HTML parser remains intentionally incomplete.
+- No benchmark or allocation measurement; no performance improvement is claimed.
+- No Windows or Linux runtime verification.
 
 ## Before/after observations
 
-Before:
-
-- root agent guidance existed but was concise;
-- the roadmap described capability phases but did not encode the owner’s full continuous-execution/proof/handover requirements in one authoritative operational document;
-- no mandatory `NEXT_AGENT_PLAN.md` existed;
-- root instructions did not explicitly force agents to read a full master execution contract and current handover before work.
-
-After:
-
-- future agents have a single detailed execution contract at `/docs/agents/MASTER_AGENT_PLAN.md`;
-- the mandatory handover path exists and is populated;
-- `/AGENTS.md` requires reading both documents before modifying the repository;
-- no executable code, dependency, CI configuration or platform behavior changed.
+- Before: workspace compilation and the existing 12 tests passed, but the prescribed script stopped on formatting and clippy rejected the HTML tag-name comparison. The renderer smoke command reported the six baseline counts above.
+- After: the full local script passes with 17 tests; the renderer still reports those same six summary values, and the complete DOM/style/layout/paint trace matches its checked-in fixture.
+- The two new HTML inputs now preserve slash characters in unquoted attribute values and keep non-void elements open. Invalid DOM parent attempts return an error without changing links.
 
 ## Known limitations / risks
 
-- The current Rust workspace still requires actual compile/test/lint verification in an environment with an appropriate Rust toolchain.
-- The initial HTML/style/layout/paint implementation is intentionally small and not standards-complete.
-- Platform/GPU contracts are scaffolding; macOS Metal/window behavior must not be claimed until locally implemented and verified.
-- The repository has no chosen license; do not invent one without owner instruction.
+- HTML parsing is still a small initial subset: named references, insertion modes, implied elements, tables, foreign content, and scripting behavior remain incomplete.
+- Layout, style, and text measurement retain their documented initial limitations.
+- The trace uses Rust `Debug` formatting, so a toolchain or debug representation change may require reviewing the snapshot diff.
+- `reference/` is pre-existing untracked content and was not inspected, changed, or staged.
 
 ## Why this agent stopped
 
-**Completed bounded documentation target.**
-
-The requested detailed agent plan, mandatory reading path and handover mechanism are now present. Continuing into unrelated implementation work would exceed the user’s current request rather than represent an approval checkpoint inside an already assigned development target.
+**Completed bounded target.** The local baseline is clean, deterministic pipeline evidence is checked in, and the reproduced Phase 1 DOM/HTML defects and deep-traversal risk have regression coverage. The next parser behavior is an independent, testable increment recorded below.
 
 ## Next bounded target
 
-Establish a trustworthy executable baseline for the existing Rust workspace, then strengthen Phase 1 deterministic rendering behavior without widening scope prematurely.
-
-The next agent should treat this as one continuous target:
-
-1. inspect current branch/history and read the master plan;
-2. if Rust tooling is available, run the repository local verification scripts and direct Cargo checks;
-3. fix each verified compile/test/lint defect as a separate atomic commit;
-4. establish deterministic dumps/fixtures for DOM → style → layout → paint where missing;
-5. compare before/after output for every fix;
-6. expand the smallest standards-relevant Phase 1 behaviors that can be proven correct with deterministic tests;
-7. continue autonomously through reachable Phase 1 work until genuinely blocked or the bounded target is complete;
-8. update this handover before stopping.
-
-If Rust tooling remains unavailable, do not invent runtime success. Restrict executable changes to those whose correctness can be robustly established without runtime execution, and prioritize fixtures/contracts/specification-shaped tests that can later be executed.
+Implement HTML numeric character references in text and attribute values with deterministic fixtures for decimal and hexadecimal forms, missing semicolons, invalid scalar values, and the HTML C1 replacement mapping. Keep the parser’s decode pass non-recursive so generated output is not decoded a second time. Compare the full pipeline trace before and after. Then continue Phase 1 tree-construction behavior in small, fixture-backed increments.
 
 ## Invariants to preserve
 
-- Runtime performance and memory efficiency remain first-class correctness concerns.
-- Only adopt changes whose benefit/correctness can be robustly justified without a known material stability/correctness drawback.
-- Establish before state and compare after state for behavior/performance-sensitive work.
-- No unbounded cache or hidden long-lived memory growth.
-- DOM/high-cardinality ownership should remain compact and explicit.
-- Untrusted document depth must not casually map to native recursive depth.
-- Browser-engine layers remain modular and backend/platform details remain isolated.
-- GPUI/egui remain architectural references only; do not copy implementation code or introduce runtime dependencies on them.
-- No hosted CI without explicit user authorization.
-- No new PR without explicit user authorization.
-- Do not claim macOS/Windows/Linux runtime behavior that was not actually verified.
-- Every coherent concern gets its own reviewable commit.
-- Roadmap phases are continuous capability gates, not approval gates.
-- Every stop leaves an updated `NEXT_AGENT_PLAN.md`.
+- Start each task from a new local branch based on a freshly fetched `origin/main`.
+- Keep DOM ownership compact and reject invalid links before mutating either node.
+- Keep HTML parsing separate from DOM ownership; malformed input recovery remains deterministic.
+- Keep style/layout traversal iterative for untrusted nesting depth.
+- Keep rendering output inspectable and the checked-in trace meaningful; investigate every unexpected change.
+- Make one coherent concern per local commit; do not push or create a new PR.
+- Do not add hosted CI. Do not use the `ai-dev-loop` skill.
+- Preserve untracked `reference/` content unless a future task explicitly targets it.
 
 ## Recommended first actions
 
-1. Read `/AGENTS.md`.
-2. Read `/docs/agents/MASTER_AGENT_PLAN.md` completely.
-3. Read this file and confirm its repository assumptions against current Git history.
-4. Inspect `/scripts/check-local.sh` and `/scripts/render-smoke.sh` before running them.
-5. If Rust is available, capture the exact baseline results before editing.
-6. Inspect `crates/acro-foundation`, `acro-dom`, `acro-html`, `acro-style`, `acro-layout`, `acro-paint` and `acro-engine` in pipeline order.
-7. Use current failures or missing deterministic coverage to define the first atomic commit.
+1. Confirm the active branch, status, `origin/main`, and the full handover before editing.
+2. Read `crates/acro-html/src/lib.rs`, `tests/fixtures/basic.trace`, and `scripts/render-smoke.sh`.
+3. Check the current WHATWG HTML numeric character reference end-state rules.
+4. Add text and attribute fixtures that fail on the current decoder, then implement the smallest complete numeric-reference slice.
+5. Run the targeted parser tests, `./scripts/render-smoke.sh`, and `./scripts/check-local.sh`; inspect all trace differences before committing.
 
 ## Do not assume
 
-- Do not assume the workspace compiles merely because manifests/code were reviewed statically.
-- Do not assume the existing basic HTML parser follows full WHATWG tree construction.
-- Do not assume style/layout behavior is CSS-compatible beyond explicitly tested behavior.
-- Do not assume GPU/platform contracts have native implementations.
-- Do not assume performance claims without actual measurement.
-- Do not assume updating a golden/snapshot is acceptable when output changed unexpectedly.
+- Do not assume HTML parsing is WHATWG-complete or that the current small named-reference set is sufficient.
+- Do not infer native rendering, screenshot, cross-platform, or performance results from CPU trace output.
+- Do not treat changes to the trace fixture as acceptable without explaining each changed node, style, fragment, or paint command.
+- Do not stage the untracked `reference/` directory.
 
 ## PR / CI constraints
 
-- Continue using existing PR #1 only when the user’s assigned work belongs on its branch.
-- **Do not create a new PR without explicit human instruction.**
-- **Do not add hosted CI without explicit human instruction.**
+- PR #1 is already merged. Do not create a new PR without explicit human instruction.
+- Do not push; this task is local-only.
+- Do not add hosted CI or `.github/workflows/` without explicit human authorization.
