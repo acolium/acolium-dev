@@ -1,6 +1,6 @@
 # macOS implementation contract
 
-macOS is Acrolium's first runtime-verified platform. The native backend should be implemented in separate crates after the platform-neutral contracts are stable.
+macOS is Acrolium's first runtime-verified platform. The `acro-platform-macos` crate currently owns a Winit application loop, one resizable native window, close/redraw handling, pointer events and logical-to-physical resize metrics. It has no scene presentation path yet.
 
 ## Responsibilities
 - application/event-loop lifecycle;

@@ -11,6 +11,7 @@ members = [
     "crates/acro-paint",
     "crates/acro-scene",
     "crates/acro-platform",
+    "crates/acro-platform-macos",
     "crates/acro-gpu",
     "crates/acro-engine",
 ]

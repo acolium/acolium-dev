@@ -1,0 +1,16 @@
+[package]
+name = "acro-platform-macos"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+acro-geometry = { path = "../acro-geometry" }
+acro-platform = { path = "../acro-platform" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
+
+[lints]
+workspace = true
