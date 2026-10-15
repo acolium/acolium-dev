@@ -292,4 +292,27 @@ mod tests {
         assert_eq!(layout.text.len(), 3);
         assert!(layout.text[2].rect.origin.y > layout.text[0].rect.origin.y);
     }
+
+    #[test]
+    fn deeply_nested_inline_tree_uses_iterative_traversals() {
+        const DEPTH: usize = 20_000;
+        let mut source = String::with_capacity(DEPTH * 13 + 4);
+        for _ in 0..DEPTH {
+            source.push_str("<span>");
+        }
+        source.push_str("text");
+        for _ in 0..DEPTH {
+            source.push_str("</span>");
+        }
+
+        let document = parse(&source).unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(800.0, 600.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(document.len(), DEPTH + 2);
+        assert_eq!(styles.len(), document.len());
+        assert_eq!(layout.text.len(), 1);
+        assert_eq!(layout.text[0].range.len, 4);
+    }
 }
