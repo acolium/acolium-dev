@@ -9,6 +9,8 @@ pub struct MacApplication;
 
 #[cfg(target_os = "macos")]
 mod macos {
+    use std::sync::Arc;
+
     use acro_geometry::{Point, Size};
     use acro_platform::{
         ApplicationHandler as AcroApplicationHandler, PlatformApplication, PlatformEvent,
@@ -17,11 +19,19 @@ mod macos {
     use winit::application::ApplicationHandler;
     use winit::dpi::LogicalSize;
     use winit::error::{EventLoopError, OsError};
-    use winit::event::{ElementState, MouseButton, WindowEvent};
+    use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
     use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
     use winit::window::{Window, WindowAttributes, WindowId as WinitWindowId};
 
     use super::MacApplication;
+
+    pub trait MacWindowHandler: AcroApplicationHandler {
+        fn window_created(&mut self, window: Arc<Window>);
+
+        fn should_exit(&self) -> bool {
+            false
+        }
+    }
 
     #[derive(Debug)]
     pub enum MacApplicationError {
@@ -41,8 +51,8 @@ mod macos {
     impl std::error::Error for MacApplicationError {}
 
     struct NativeApplication<'a> {
-        handler: &'a mut dyn AcroApplicationHandler,
-        window: Option<Window>,
+        handler: &'a mut dyn MacWindowHandler,
+        window: Option<Arc<Window>>,
         cursor_position: Point,
         window_error: Option<OsError>,
     }
@@ -79,6 +89,8 @@ mod macos {
                 .with_min_inner_size(LogicalSize::new(320.0, 240.0));
             match event_loop.create_window(attributes) {
                 Ok(window) => {
+                    let window = Arc::new(window);
+                    self.handler.window_created(Arc::clone(&window));
                     self.window = Some(window);
                     self.send_resize();
                     if let Some(window) = self.window.as_ref() {
@@ -157,7 +169,22 @@ mod macos {
                     };
                     self.handler.event(event);
                 }
+                WindowEvent::MouseWheel { delta, .. } => {
+                    let scale_factor = self
+                        .window
+                        .as_ref()
+                        .expect("window event belongs to an active window")
+                        .scale_factor() as f32;
+                    self.handler.event(PlatformEvent::Scroll {
+                        window: acro_window,
+                        delta: map_scroll_delta(delta, scale_factor),
+                    });
+                }
                 _ => {}
+            }
+            if self.handler.should_exit() {
+                self.window.take();
+                event_loop.exit();
             }
         }
     }
@@ -173,10 +200,46 @@ mod macos {
         }
     }
 
+    fn map_scroll_delta(delta: MouseScrollDelta, scale_factor: f32) -> Point {
+        let scale_factor = if scale_factor.is_finite() && scale_factor > 0.0 {
+            scale_factor
+        } else {
+            1.0
+        };
+        match delta {
+            MouseScrollDelta::LineDelta(x, y) => Point::new(x * 40.0, y * 40.0),
+            MouseScrollDelta::PixelDelta(position) => Point::new(
+                position.x as f32 / scale_factor,
+                position.y as f32 / scale_factor,
+            ),
+        }
+    }
+
     impl PlatformApplication for MacApplication {
         type Error = MacApplicationError;
 
         fn run(self, handler: &mut dyn AcroApplicationHandler) -> Result<(), Self::Error> {
+            struct EventOnlyHandler<'a>(&'a mut dyn AcroApplicationHandler);
+
+            impl AcroApplicationHandler for EventOnlyHandler<'_> {
+                fn event(&mut self, event: PlatformEvent) {
+                    self.0.event(event);
+                }
+            }
+
+            impl MacWindowHandler for EventOnlyHandler<'_> {
+                fn window_created(&mut self, _window: Arc<Window>) {}
+            }
+
+            self.run_native(&mut EventOnlyHandler(handler))
+        }
+    }
+
+    impl MacApplication {
+        pub fn run_native(
+            self,
+            handler: &mut dyn MacWindowHandler,
+        ) -> Result<(), MacApplicationError> {
             let event_loop = EventLoop::new().map_err(MacApplicationError::EventLoop)?;
             event_loop.set_control_flow(ControlFlow::Wait);
             let mut application = NativeApplication {
@@ -199,10 +262,12 @@ mod macos {
 
     #[cfg(test)]
     mod tests {
+        use acro_geometry::Point;
         use acro_platform::PointerButton;
         use winit::event::MouseButton;
+        use winit::event::MouseScrollDelta;
 
-        use super::map_button;
+        use super::{map_button, map_scroll_delta};
 
         #[test]
         fn native_mouse_buttons_map_to_platform_buttons() {
@@ -215,11 +280,39 @@ mod macos {
                 PointerButton::Other(255)
             );
         }
+
+        #[test]
+        fn native_scroll_deltas_are_normalized_to_logical_pixels() {
+            assert_eq!(
+                map_scroll_delta(MouseScrollDelta::LineDelta(1.0, -2.0), 2.0),
+                Point::new(40.0, -80.0)
+            );
+            assert_eq!(
+                map_scroll_delta(
+                    MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(20.0, 40.0)),
+                    2.0,
+                ),
+                Point::new(10.0, 20.0)
+            );
+            assert_eq!(
+                map_scroll_delta(
+                    MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(20.0, 40.0)),
+                    0.0,
+                ),
+                Point::new(20.0, 40.0)
+            );
+        }
     }
 }
 
 #[cfg(target_os = "macos")]
 pub use macos::Error as MacApplicationError;
+
+#[cfg(target_os = "macos")]
+pub use macos::MacWindowHandler;
+
+#[cfg(target_os = "macos")]
+pub use winit::window::Window as MacWindow;
 
 #[cfg(not(target_os = "macos"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

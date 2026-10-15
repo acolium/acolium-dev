@@ -153,6 +153,11 @@ pub enum PlatformEvent {
         button: PointerButton,
         position: Point,
     },
+    /// Scroll distance in logical pixels. Positive values reveal content farther right/down.
+    Scroll {
+        window: WindowId,
+        delta: Point,
+    },
 }
 
 /// Application callback surface implemented above OS-specific event loops.

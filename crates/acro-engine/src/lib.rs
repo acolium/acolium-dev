@@ -98,6 +98,31 @@ mod tests {
     }
 
     #[test]
+    fn basic_fixture_wraps_in_logical_viewport_widths() {
+        let html = include_str!("../../../tests/fixtures/basic.html");
+        let narrow = render_html(html, Size::new(320.0, 480.0), &FixedMeasurer).unwrap();
+        let wide = render_html(html, Size::new(1000.0, 600.0), &FixedMeasurer).unwrap();
+
+        assert!(narrow.layout.content_size.height > wide.layout.content_size.height);
+        assert!(
+            narrow
+                .layout
+                .text
+                .iter()
+                .any(|fragment| fragment.rect.origin.y > 0.0)
+        );
+    }
+
+    #[test]
+    fn tall_fixture_exceeds_the_logical_scroll_viewport() {
+        let html = include_str!("../../../tests/fixtures/tall.html");
+        let output = render_html(html, Size::new(320.0, 480.0), &FixedMeasurer).unwrap();
+
+        assert!(output.layout.content_size.height > 480.0);
+        assert!(output.layout.text.len() > 8);
+    }
+
+    #[test]
     fn retained_scene_resolves_shared_text_sources_after_document_drop() {
         let result = render_html(
             "<span>one two</span>",

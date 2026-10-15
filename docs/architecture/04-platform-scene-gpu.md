@@ -4,7 +4,7 @@ Acrolium separates three concerns that are often accidentally coupled:
 
 1. `acro-platform` owns logical window/event contracts, sizes and device scale.
 2. `acro-scene` owns retained paint state and its lifetime/generation.
-3. `acro-gpu` consumes only scene + surface metrics and reports upload/submission accounting.
+3. `acro-gpu` consumes only a retained scene + frame descriptor and reports upload/submission accounting.
 
 The DOM, CSS/style and layout layers must never import OS or GPU APIs. Metal/DX12/Vulkan implementations live below these traits and may use unsafe code only inside narrowly audited FFI modules.
 
@@ -12,4 +12,6 @@ The initial `Scene::replace` deliberately reuses command-vector capacity but rep
 
 `FrameStats` starts performance accounting at the renderer interface so later agents can measure whether supposedly incremental designs actually reduce transfers/submissions.
 
-`SurfaceMetrics` keeps CSS-pixel viewport dimensions and backing scale separate from bounded integer drawable dimensions. It rounds fractional drawable extents up and caps a surface at 32,768 pixels per axis and 64 Mi pixels total. `FrameDescriptor` binds those metrics to the scene generation, canvas clear color and full-viewport scissor. Captures use explicit RGBA8/BGRA8 format, row stride and owned pixel bytes.
+`SurfaceMetrics` keeps CSS-pixel viewport dimensions and backing scale separate from bounded integer drawable dimensions. It rounds fractional drawable extents up and caps a surface at 32,768 pixels per axis and 64 Mi pixels total. `FrameDescriptor` binds those metrics to the scene generation, canvas clear color, full-viewport scissor and a logical-pixel scroll offset. The WGPU Metal backend applies scrolling with a small vertex-shader uniform; scrolling does not rebuild layout or scene vertices. Captures use explicit RGBA8/BGRA8 format, row stride and owned pixel bytes.
+
+The current macOS renderer uses a bounded 2048×2048 alpha glyph atlas, a one-million-vertex scene limit and one offscreen sRGB target. It draws solid rectangles and codepoint-level glyphs from regular, bold, italic and bold-italic system sans-serif faces. Complex shaping, fallback fonts, bidi, color glyphs and broader script coverage remain unimplemented. The native fixture smoke covers ASCII plus copyright/euro punctuation, bold and italic text, Retina scale factor 2, two resizes, an unchanged redraw and a translated tall-page capture.

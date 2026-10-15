@@ -13,6 +13,7 @@ members = [
     "crates/acro-platform",
     "crates/acro-platform-macos",
     "crates/acro-gpu",
+    "crates/acro-gpu-wgpu",
     "crates/acro-engine",
 ]
 

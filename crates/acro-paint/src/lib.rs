@@ -21,6 +21,8 @@ pub enum DisplayCommand {
         origin: Point,
         color: Color,
         font_size: f32,
+        font_weight: u16,
+        italic: bool,
     },
 }
 
@@ -65,6 +67,8 @@ pub fn build_display_list(layout: &LayoutOutput) -> DisplayList {
             origin: fragment.rect.origin,
             color: fragment.color,
             font_size: fragment.font_size,
+            font_weight: fragment.font_weight,
+            italic: fragment.italic,
         });
     }
 

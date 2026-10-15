@@ -42,6 +42,8 @@ pub struct ComputedStyle {
     pub color: Color,
     pub background: Color,
     pub font_size: f32,
+    pub font_weight: u16,
+    pub italic: bool,
     pub margin_top: f32,
     pub margin_bottom: f32,
 }
@@ -53,6 +55,8 @@ impl Default for ComputedStyle {
             color: Color::BLACK,
             background: Color::TRANSPARENT,
             font_size: 16.0,
+            font_weight: 400,
+            italic: false,
             margin_top: 0.0,
             margin_bottom: 0.0,
         }
@@ -116,6 +120,8 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle) -> ComputedStyle {
     let mut style = ComputedStyle {
         color: inherited.color,
         font_size: inherited.font_size,
+        font_weight: inherited.font_weight,
+        italic: inherited.italic,
         ..ComputedStyle::default()
     };
 
@@ -128,6 +134,8 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle) -> ComputedStyle {
     };
 
     match tag_name {
+        "b" | "strong" => style.font_weight = 700,
+        "i" | "em" => style.italic = true,
         "body" => style.background = Color::WHITE,
         "p" => {
             style.margin_top = 8.0;
@@ -151,6 +159,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle) -> ComputedStyle {
 
 #[cfg(test)]
 mod tests {
+    use acro_dom::NodeKind;
     use acro_html::parse;
 
     use super::{Display, compute_styles};
@@ -159,7 +168,8 @@ mod tests {
     fn hidden_head_does_not_enter_layout() {
         let document = parse("<head><title>x</title></head><body><p>y</p></body>").unwrap();
         let styles = compute_styles(&document);
-        let head = document.children(document.root()).next().unwrap();
+        let html = document.children(document.root()).next().unwrap();
+        let head = document.children(html).next().unwrap();
         assert_eq!(styles.get(head).display, Display::None);
     }
 
@@ -171,5 +181,49 @@ mod tests {
         for node in document.node_ids() {
             let _ = styles.get(node);
         }
+    }
+
+    #[test]
+    fn emphasis_and_small_text_styles_propagate_to_descendants() {
+        let document =
+            parse("<strong><em>both</em></strong><b>bold</b><i>italic</i><small>small</small>")
+                .unwrap();
+        let styles = compute_styles(&document);
+        let mut strong = false;
+        let mut emphasis = false;
+        let mut bold = false;
+        let mut italic = false;
+        let mut small = false;
+
+        for id in document.node_ids() {
+            let Some(node) = document.node(id) else {
+                continue;
+            };
+            match node.kind() {
+                NodeKind::Element(element) if &*element.tag_name == "strong" => {
+                    strong = styles.get(id).font_weight == 700;
+                }
+                NodeKind::Element(element) if &*element.tag_name == "em" => {
+                    emphasis = styles.get(id).font_weight == 700 && styles.get(id).italic;
+                }
+                NodeKind::Element(element) if &*element.tag_name == "b" => {
+                    bold = styles.get(id).font_weight == 700;
+                }
+                NodeKind::Element(element) if &*element.tag_name == "i" => {
+                    italic = styles.get(id).italic;
+                }
+                NodeKind::Element(element) if &*element.tag_name == "small" => {
+                    small = styles.get(id).font_size == 12.8;
+                }
+                NodeKind::Text(text) if &**text == "both" => {
+                    let style = styles.get(id);
+                    assert_eq!(style.font_weight, 700);
+                    assert!(style.italic);
+                }
+                _ => {}
+            }
+        }
+
+        assert!(strong && emphasis && bold && italic && small);
     }
 }

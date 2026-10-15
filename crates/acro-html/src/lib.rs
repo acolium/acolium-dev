@@ -30,7 +30,7 @@ impl From<(usize, DomError)> for ParseError {
 
 #[must_use = "parsing creates the document used by later rendering stages"]
 pub fn parse(source: &str) -> Result<Document, ParseError> {
-    Parser::new(source).parse()
+    Parser::new(source)?.parse()
 }
 
 struct Parser<'a> {
@@ -39,19 +39,45 @@ struct Parser<'a> {
     position: usize,
     document: Document,
     open_elements: Vec<NodeId>,
+    html: NodeId,
+    head: NodeId,
+    body: NodeId,
+    in_head: bool,
 }
 
 impl<'a> Parser<'a> {
-    fn new(source: &'a str) -> Self {
-        let document = Document::new();
+    fn new(source: &'a str) -> Result<Self, ParseError> {
+        let mut document = Document::new();
         let root = document.root();
-        Self {
+        let html = document
+            .create_element("html", Vec::new())
+            .map_err(|error| (0, error))?;
+        let head = document
+            .create_element("head", Vec::new())
+            .map_err(|error| (0, error))?;
+        let body = document
+            .create_element("body", Vec::new())
+            .map_err(|error| (0, error))?;
+        document
+            .append_child(root, html)
+            .map_err(|error| (0, error))?;
+        document
+            .append_child(html, head)
+            .map_err(|error| (0, error))?;
+        document
+            .append_child(html, body)
+            .map_err(|error| (0, error))?;
+        Ok(Self {
             source,
             bytes: source.as_bytes(),
             position: 0,
             document,
-            open_elements: vec![root],
-        }
+            open_elements: vec![root, html, head],
+            html,
+            head,
+            body,
+            in_head: true,
+        })
     }
 
     fn parse(mut self) -> Result<Document, ParseError> {
@@ -59,7 +85,7 @@ impl<'a> Parser<'a> {
             if self.starts_with(b"<!--") {
                 self.consume_comment();
             } else if self.starts_with(b"</") {
-                self.consume_end_tag();
+                self.consume_end_tag()?;
             } else if self.starts_with(b"<!") || self.starts_with(b"<?") {
                 self.consume_declaration();
             } else if self.bytes[self.position] == b'<' {
@@ -91,21 +117,34 @@ impl<'a> Parser<'a> {
         self.consume_until_gt();
     }
 
-    fn consume_end_tag(&mut self) {
+    fn consume_end_tag(&mut self) -> Result<(), ParseError> {
         self.position += 2;
         self.skip_ascii_whitespace();
         let (name_start, name_end) = self.consume_name_span();
         self.consume_until_gt();
         let name = &self.source[name_start..name_end];
 
-        if let Some(stack_index) = self.open_elements.iter().rposition(|&id| {
-            matches!(
-                self.document.node(id).map(|node| node.kind()),
-                Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case(name)
-            )
-        }) {
+        if name.eq_ignore_ascii_case("html")
+            || name.eq_ignore_ascii_case("body")
+            || name.eq_ignore_ascii_case("head")
+        {
+            self.enter_body();
+            return Ok(());
+        }
+
+        if name.eq_ignore_ascii_case("p") {
+            if let Some(stack_index) = self.open_element_index("p") {
+                self.open_elements.truncate(stack_index);
+            } else {
+                self.insert_empty_paragraph(name_start)?;
+            }
+            return Ok(());
+        }
+
+        if let Some(stack_index) = self.open_element_index(name) {
             self.open_elements.truncate(stack_index);
         }
+        Ok(())
     }
 
     fn consume_start_tag(&mut self) -> Result<(), ParseError> {
@@ -116,6 +155,9 @@ impl<'a> Parser<'a> {
         let name = self.source[name_start..name_end].to_ascii_lowercase();
         if name.is_empty() {
             // Treat a stray '<' as text rather than losing source content.
+            if self.in_head && self.current_parent() == self.head {
+                self.enter_body();
+            }
             let text = self
                 .document
                 .create_text("<")
@@ -149,7 +191,51 @@ impl<'a> Parser<'a> {
             }
         }
 
+        if name == "html" {
+            self.document
+                .set_element_attributes(self.html, attributes)
+                .map_err(|error| (start, error))?;
+            return Ok(());
+        }
+        if name == "head" {
+            self.document
+                .set_element_attributes(self.head, attributes)
+                .map_err(|error| (start, error))?;
+            if self.in_head {
+                self.open_elements.truncate(3);
+            }
+            return Ok(());
+        }
+        if name == "body" {
+            self.document
+                .set_element_attributes(self.body, attributes)
+                .map_err(|error| (start, error))?;
+            self.enter_body();
+            return Ok(());
+        }
+
+        if self.in_head && is_head_element(&name) {
+            let is_void = is_void_element(&name);
+            return self.append_element(name, attributes, start, is_void);
+        }
+        if self.in_head {
+            self.enter_body();
+        }
+        if name == "p" || closes_paragraph(&name) {
+            self.close_open_paragraph();
+        }
+
         let is_void = is_void_element(&name);
+        self.append_element(name, attributes, start, is_void)
+    }
+
+    fn append_element(
+        &mut self,
+        name: String,
+        attributes: Vec<Attribute>,
+        start: usize,
+        is_void: bool,
+    ) -> Result<(), ParseError> {
         let node = self
             .document
             .create_element(name, attributes)
@@ -224,6 +310,12 @@ impl<'a> Parser<'a> {
         if decoded.is_empty() {
             return Ok(());
         }
+        if self.in_head
+            && self.current_parent() == self.head
+            && !decoded.chars().all(char::is_whitespace)
+        {
+            self.enter_body();
+        }
         let text = self
             .document
             .create_text(decoded)
@@ -232,6 +324,43 @@ impl<'a> Parser<'a> {
             .append_child(self.current_parent(), text)
             .map_err(|error| (start, error))?;
         Ok(())
+    }
+
+    fn enter_body(&mut self) {
+        self.in_head = false;
+        self.open_elements.clear();
+        self.open_elements
+            .extend([self.document.root(), self.html, self.body]);
+    }
+
+    fn close_open_paragraph(&mut self) {
+        if let Some(stack_index) = self.open_element_index("p") {
+            self.open_elements.truncate(stack_index);
+        }
+    }
+
+    fn insert_empty_paragraph(&mut self, byte_offset: usize) -> Result<(), ParseError> {
+        if self.in_head {
+            self.enter_body();
+        }
+        let paragraph = self
+            .document
+            .create_element("p", Vec::new())
+            .map_err(|error| (byte_offset, error))?;
+        let parent = self.current_parent();
+        self.document
+            .append_child(parent, paragraph)
+            .map_err(|error| (byte_offset, error))?;
+        Ok(())
+    }
+
+    fn open_element_index(&self, name: &str) -> Option<usize> {
+        self.open_elements.iter().rposition(|&id| {
+            matches!(
+                self.document.node(id).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case(name)
+            )
+        })
     }
 
     fn consume_name_span(&mut self) -> (usize, usize) {
@@ -267,6 +396,45 @@ impl<'a> Parser<'a> {
     fn starts_with(&self, needle: &[u8]) -> bool {
         self.bytes[self.position..].starts_with(needle)
     }
+}
+
+fn is_head_element(name: &str) -> bool {
+    matches!(
+        name,
+        "base" | "link" | "meta" | "script" | "style" | "title"
+    )
+}
+
+fn closes_paragraph(name: &str) -> bool {
+    matches!(
+        name,
+        "address"
+            | "article"
+            | "aside"
+            | "blockquote"
+            | "div"
+            | "dl"
+            | "fieldset"
+            | "footer"
+            | "form"
+            | "h1"
+            | "h2"
+            | "h3"
+            | "h4"
+            | "h5"
+            | "h6"
+            | "header"
+            | "hr"
+            | "li"
+            | "main"
+            | "menu"
+            | "nav"
+            | "ol"
+            | "pre"
+            | "section"
+            | "table"
+            | "ul"
+    )
 }
 
 fn is_void_element(name: &str) -> bool {
@@ -427,27 +595,43 @@ fn windows_1252_reference(code_point: u32) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use acro_dom::Document;
     use acro_dom::NodeKind;
+    use acro_foundation::NodeId;
 
     use super::{decode_entities, parse};
+
+    fn child_element(document: &Document, parent: NodeId, name: &str) -> Option<NodeId> {
+        document.children(parent).find(|&id| {
+            matches!(
+                document.node(id).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if &*element.tag_name == name
+            )
+        })
+    }
+
+    fn body(document: &Document) -> NodeId {
+        let html = child_element(document, document.root(), "html").unwrap();
+        child_element(document, html, "body").unwrap()
+    }
 
     #[test]
     fn builds_nested_elements_attributes_and_text() {
         let document = parse("<div id='app'><p>Hello &amp; <b>Acrolium</b></p><br></div>").unwrap();
-        let root_children = document.children(document.root()).collect::<Vec<_>>();
+        let root_children = document.children(body(&document)).collect::<Vec<_>>();
         assert_eq!(root_children.len(), 1);
         let div = root_children[0];
         assert!(
             matches!(document.node(div).unwrap().kind(), NodeKind::Element(element) if &*element.tag_name == "div" && element.attributes[0].value.as_ref() == "app")
         );
-        assert_eq!(document.len(), 7);
+        assert_eq!(document.len(), 10);
     }
 
     #[test]
     fn mixed_case_end_tags_close_normalized_elements() {
         let document = parse("<DIV>one</dIv><span>two</SPAN>").unwrap();
         let elements = document
-            .children(document.root())
+            .children(body(&document))
             .filter(|&id| matches!(document.node(id).unwrap().kind(), NodeKind::Element(_)))
             .collect::<Vec<_>>();
 
@@ -488,7 +672,7 @@ mod tests {
     #[test]
     fn numeric_references_decode_in_text_and_attribute_values() {
         let document = parse("<div data='&#x1F680; &#128;'>&#65;&#x1F980</div>").unwrap();
-        let div = document.children(document.root()).next().unwrap();
+        let div = document.children(body(&document)).next().unwrap();
         let node = document.node(div).unwrap();
         assert!(matches!(node.kind(), NodeKind::Element(element)
             if element.attributes[0].value.as_ref() == "🚀 €"));
@@ -502,7 +686,78 @@ mod tests {
     #[test]
     fn ignores_comments_and_declarations() {
         let document = parse("<!doctype html><!-- x --><p>ok</p>").unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        assert!(child_element(&document, html, "head").is_some());
+        assert!(child_element(&document, html, "body").is_some());
+    }
+
+    #[test]
+    fn implied_document_and_paragraph_recovery_match_fixture() {
+        let document = parse(include_str!(
+            "../../../tests/fixtures/paragraph-recovery.html"
+        ))
+        .unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let head = child_element(&document, html, "head").unwrap();
+        let body = child_element(&document, html, "body").unwrap();
+        let title = child_element(&document, head, "title").unwrap();
+        assert!(matches!(
+            document.children(title).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "Implied document")
+        ));
+
+        let body_children = document.children(body).collect::<Vec<_>>();
+        assert_eq!(body_children.len(), 4);
+        for (index, (name, text)) in [("p", "one"), ("p", "two"), ("div", "block"), ("p", "tail")]
+            .into_iter()
+            .enumerate()
+        {
+            assert!(matches!(
+                document.node(body_children[index]).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if &*element.tag_name == name
+            ));
+            assert!(matches!(
+                document.children(body_children[index]).next().and_then(|id| document.node(id)),
+                Some(node)
+                    if matches!(node.kind(), NodeKind::Text(value) if value.trim_end_matches('\n') == text)
+            ));
+        }
+    }
+
+    #[test]
+    fn explicit_document_wrappers_keep_attributes_without_duplicates() {
+        let document = parse(
+            "<html lang=en><head><title>explicit</title></head><body class=page><p>x</p></body></html>",
+        )
+        .unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let head = child_element(&document, html, "head").unwrap();
+        let body = child_element(&document, html, "body").unwrap();
         assert_eq!(document.children(document.root()).count(), 1);
+        assert_eq!(document.children(html).count(), 2);
+        assert!(matches!(document.node(html).unwrap().kind(),
+            NodeKind::Element(element) if element.attributes[0].name.as_ref() == "lang" && element.attributes[0].value.as_ref() == "en"));
+        assert!(matches!(document.node(body).unwrap().kind(),
+            NodeKind::Element(element) if element.attributes[0].name.as_ref() == "class" && element.attributes[0].value.as_ref() == "page"));
+        assert!(child_element(&document, head, "title").is_some());
+    }
+
+    #[test]
+    fn unmatched_paragraph_end_tag_recovers_as_empty_paragraph() {
+        let document = parse("</p><div>after</div>").unwrap();
+        let body = body(&document);
+        let mut children = document.children(body);
+        let paragraph = children.next().unwrap();
+        let following = children.next().unwrap();
+        assert_eq!(document.children(paragraph).count(), 0);
+        assert!(matches!(
+            document.node(paragraph).map(|node| node.kind()),
+            Some(NodeKind::Element(element)) if &*element.tag_name == "p"
+        ));
+        assert!(matches!(
+            document.node(following).map(|node| node.kind()),
+            Some(NodeKind::Element(element)) if &*element.tag_name == "div"
+        ));
     }
 
     #[test]
@@ -512,7 +767,7 @@ mod tests {
         ))
         .unwrap();
         let elements = document
-            .children(document.root())
+            .children(body(&document))
             .filter(|&id| matches!(document.node(id).unwrap().kind(), NodeKind::Element(_)))
             .collect::<Vec<_>>();
 
@@ -536,7 +791,7 @@ mod tests {
     #[test]
     fn trailing_solidus_does_not_close_html_elements() {
         let document = parse("<div />text</div>").unwrap();
-        let div = document.children(document.root()).next().unwrap();
+        let div = document.children(body(&document)).next().unwrap();
         let text = document.children(div).next().unwrap();
 
         assert!(

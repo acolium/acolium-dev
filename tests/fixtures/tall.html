@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+  <head><title>Acrolium tall-page fixture</title></head>
+  <body>
+    <h1>Scrolling fixture</h1>
+    <p>Scroll input moves the document view while preserving the same layout and glyph resources.</p>
+    <p>Each paragraph creates <strong>stable content</strong> below the first window without script or network access.</p>
+    <p>The visible page <em>continues</em> with the same type metrics at every captured viewport size.</p>
+    <p>Numeric references &#169; and &#8364; match named references &copy; and &euro;.</p>
+    <p>Scrolling must reveal this paragraph after content that began above it has moved upward.</p>
+    <p>The renderer clips transformed document content to the native window bounds.</p>
+    <p>A pure scroll updates the view transform and does not rebuild the retained scene vertices.</p>
+    <p>Repeated scroll input remains bounded by the document height and visible viewport height.</p>
+    <p>Resizing runs layout again and clamps any previous scroll offset to the new document bounds.</p>
+    <p>Additional content gives wheel input enough distance to move through more than one text row.</p>
+    <p>Later content stays owned by the same retained scene while the viewport transform changes.</p>
+    <p>Every frame keeps the same layout generation until a resize changes the logical viewport.</p>
+    <p>Scroll offsets remain CSS pixels when the backing scale factor changes between displays.</p>
+    <p>Clipping keeps translated glyph quads from appearing beyond the visible page rectangle.</p>
+    <p>This content is deliberately plain so deterministic text metrics make the capture comparable.</p>
+    <p>The final paragraph proves the document contains content below the initial viewport.</p>
+  </body>
+</html>

@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 //! Backend-neutral GPU renderer contract.
 
-use acro_geometry::Size;
+use acro_geometry::{Point, Size};
 use acro_platform::PhysicalSize;
 use acro_platform::SurfaceMetrics;
 use acro_scene::{Scene, SceneGeneration};
@@ -20,6 +20,8 @@ pub struct FrameDescriptor {
     pub logical_viewport: Size,
     pub physical_size: PhysicalSize,
     pub scale_factor: f32,
+    /// Document scroll offset in logical pixels. Positive values reveal lower/right content.
+    pub scroll_offset: Point,
     pub clear_color: Color,
     pub scene_generation: u64,
     pub scissor: ScissorRect,
@@ -33,6 +35,7 @@ impl FrameDescriptor {
             logical_viewport: surface.logical_viewport(),
             physical_size,
             scale_factor: surface.normalized_scale_factor(),
+            scroll_offset: Point::default(),
             clear_color: scene.canvas_background(),
             scene_generation: generation_as_u64(scene.generation()),
             scissor: ScissorRect {
@@ -131,7 +134,7 @@ pub fn generation_as_u64(generation: SceneGeneration) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use acro_geometry::Size;
+    use acro_geometry::{Point, Size};
     use acro_paint::{DisplayCommand, DisplayList};
     use acro_platform::{PhysicalSize, SurfaceMetrics};
     use acro_scene::Scene;
@@ -165,6 +168,7 @@ mod tests {
             }
         );
         assert_eq!(frame.scale_factor, 2.0);
+        assert_eq!(frame.scroll_offset, Point::default());
         assert_eq!(frame.clear_color, Color::rgb(12, 34, 56));
         assert_eq!(frame.scene_generation, generation.get());
         assert_eq!(

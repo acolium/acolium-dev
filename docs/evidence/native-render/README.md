@@ -1,0 +1,37 @@
+# Native HTML render evidence
+
+Captured locally on macOS 14.7.1, arm64, Apple M1 Pro using WGPU's Metal backend. All five windows used a backing scale factor of 2; metadata reports CSS viewport sizes in logical pixels.
+
+Reproduce the captures with `./scripts/native-render-smoke.sh`. The script saves PPM frames, JSON metadata and PNG previews under `target/native-captures/`. The checked-in PNGs are lossless previews generated from those PPM frames by Python's standard-library zlib/PNG writer. Each metadata sidecar records the original RGBA8 format and row stride.
+
+## Captures
+
+| Frame | Logical viewport | Physical capture | Scene generation | Uploaded bytes | GPU capacity |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `basic-800x600` | 800×600 | 1600×1200 | 2 | 46,676 | 11,893,760 B |
+| `basic-320x480` | 320×480 | 640×960 | 3 | 46,676 | 6,671,360 B |
+| `basic-1000x600` | 1000×600 | 2000×1200 | 4 | 46,676 | 13,813,760 B |
+| `tall-top-320x480` | 320×480 | 640×960 | 5 | 310,420 | 6,912,200 B |
+| `tall-scrolled-320x480` | 320×480 | 640×960 | 5 | 16 | 6,912,200 B |
+
+The tall fixture has 852.3983 logical pixels of content. Its scrolled capture uses a 120-pixel offset, keeps scene generation 5 and uploads only the 16-byte shader transform. The smoke run performs an unchanged redraw and records zero uploaded bytes. Each captured frame uses one queue submission. `run-status.json` contains the smoke assertions.
+
+## Visual checks
+
+The preserved `basic-800x600-pre-emphasis.png` is the earlier capture before `<strong>` selected a bold face. It exactly matched the then-current CPU frame (`1,920,000` pixels, zero changes, MAE `0`, SSIM `1`). Those historical results are in [basic-800x600-pre-emphasis-vs-cpu.json](basic-800x600-pre-emphasis-vs-cpu.json).
+
+The current capture renders `flows` in bold. Compared with the preserved pre-emphasis image, `4,429` of `1,920,000` pixels changed (`0.2307%`), MAE is `0.2456`, SSIM is `0.996178` and edge F1 is `0.962717`. The diff regions lie on the text row containing `flows`; the large white page area is unchanged. Inputs have the same 1600×1200 dimensions and were neither resized nor padded. The report uses the visual-diff skill's general-render profile (`diff_threshold=8`, white alpha background); see [the full report](style-emphasis-diff/report.json), [overlay](style-emphasis-diff/visual_diff_overlay.png) and [style comparison notes](style-emphasis-diff/README.md).
+
+The CPU reference still reflects the pre-emphasis behavior, so the current bold capture is expected to differ there. Its after-style comparison and artifacts are in [basic-800x600-vs-cpu-after-emphasis](basic-800x600-vs-cpu-after-emphasis/report.json).
+
+The top and scrolled tall captures differ as expected: `179,906` of `614,400` pixels changed (`29.28%`), MAE `34.11` and SSIM `0.3832`. The report is [tall-top-vs-scrolled.json](tall-top-vs-scrolled.json), with full diff artifacts under [tall-scroll-diff](tall-scroll-diff/). This indicates visible movement and viewport clipping; scene generation stays unchanged and the scroll upload remains 16 bytes.
+
+![Basic fixture at 800×600 logical pixels](basic-800x600.png)
+
+![Tall fixture before scrolling, with bold and italic text](tall-top-320x480.png)
+
+![Tall fixture after scrolling 120 logical pixels](tall-scrolled-320x480.png)
+
+## Verification boundary
+
+This evidence covers the ASCII fixture, copyright/euro punctuation, four system sans-serif style faces (regular, bold, italic and bold italic), three viewport sizes, and one 120-pixel scroll at backing scale 2. It does not establish real device-wheel input, display-to-display scale changes, repeated open/close memory behavior, idle CPU usage, complex shaping, font fallback, bidi, broad Unicode or non-macOS runtime behavior. GPU capacity is the renderer's explicit accounting for its fixed atlas, current offscreen target, transform uniform and vertex buffer; it is not an operating-system measurement of driver-retained allocations.

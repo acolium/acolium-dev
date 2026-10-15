@@ -1,0 +1,128 @@
+use std::collections::HashMap;
+
+use ab_glyph::{Font, GlyphId, PxScale, point};
+
+use crate::font::SystemFont;
+
+pub(super) const ATLAS_SIZE: u32 = 2048;
+const ATLAS_BYTES: usize = ATLAS_SIZE as usize * ATLAS_SIZE as usize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct GlyphKey {
+    id: GlyphId,
+    pixel_size: u16,
+    font_weight: u16,
+    italic: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct AtlasGlyph {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+    pub bearing_x: f32,
+    pub bearing_y: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct AtlasFull;
+
+#[derive(Default)]
+pub(super) struct GlyphAtlas {
+    pixels: Vec<u8>,
+    glyphs: HashMap<GlyphKey, AtlasGlyph>,
+    x: u32,
+    y: u32,
+    row_height: u32,
+    used_width: u32,
+    used_height: u32,
+}
+
+impl GlyphAtlas {
+    pub fn clear(&mut self) {
+        if self.pixels.is_empty() {
+            self.pixels.resize(ATLAS_BYTES, 0);
+        } else {
+            self.pixels.fill(0);
+        }
+        self.glyphs.clear();
+        self.x = 1;
+        self.y = 1;
+        self.row_height = 0;
+        self.used_width = 1;
+        self.used_height = 1;
+    }
+
+    pub fn glyph(
+        &mut self,
+        font: &SystemFont,
+        id: GlyphId,
+        pixel_size: u16,
+        font_weight: u16,
+        italic: bool,
+    ) -> Result<Option<AtlasGlyph>, AtlasFull> {
+        let key = GlyphKey {
+            id,
+            pixel_size,
+            font_weight,
+            italic,
+        };
+        if let Some(glyph) = self.glyphs.get(&key) {
+            return Ok(Some(*glyph));
+        }
+
+        let font_face = font.font_for(font_weight, italic);
+        let glyph =
+            id.with_scale_and_position(PxScale::from(f32::from(pixel_size)), point(0.0, 0.0));
+        let Some(outline) = font_face.outline_glyph(glyph) else {
+            return Ok(None);
+        };
+        let bounds = outline.px_bounds();
+        let width = bounds.width().max(0.0) as u32;
+        let height = bounds.height().max(0.0) as u32;
+        if width == 0 || height == 0 {
+            return Ok(None);
+        }
+
+        if self.x + width + 1 >= ATLAS_SIZE {
+            self.x = 1;
+            self.y = self.y.checked_add(self.row_height + 1).ok_or(AtlasFull)?;
+            self.row_height = 0;
+        }
+        if self.y + height + 1 >= ATLAS_SIZE {
+            return Err(AtlasFull);
+        }
+
+        let atlas_x = self.x;
+        let atlas_y = self.y;
+        let row_bytes = ATLAS_SIZE as usize;
+        outline.draw(|x, y, coverage| {
+            let index = (atlas_y as usize + y as usize) * row_bytes + atlas_x as usize + x as usize;
+            self.pixels[index] = (coverage.clamp(0.0, 1.0) * 255.0).round() as u8;
+        });
+
+        let atlas_glyph = AtlasGlyph {
+            x: atlas_x,
+            y: atlas_y,
+            width,
+            height,
+            bearing_x: bounds.min.x,
+            bearing_y: bounds.min.y,
+        };
+        self.glyphs.insert(key, atlas_glyph);
+        self.x += width + 1;
+        self.row_height = self.row_height.max(height);
+        self.used_width = self.used_width.max(self.x.min(ATLAS_SIZE));
+        self.used_height = self.used_height.max(self.y + self.row_height + 1);
+        Ok(Some(atlas_glyph))
+    }
+
+    pub fn pixels(&self) -> &[u8] {
+        &self.pixels[..self.used_height as usize * ATLAS_SIZE as usize]
+    }
+
+    pub fn used_extent(&self) -> (u32, u32) {
+        (self.used_width, self.used_height)
+    }
+}

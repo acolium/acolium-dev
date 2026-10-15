@@ -129,6 +129,22 @@ impl Document {
         self.push_node(NodeKind::Text(text.into()))
     }
 
+    pub fn set_element_attributes(
+        &mut self,
+        id: NodeId,
+        attributes: Vec<Attribute>,
+    ) -> Result<(), DomError> {
+        let node = self
+            .nodes
+            .get_mut(id.index())
+            .ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &mut node.kind else {
+            return Err(DomError::InvalidNode);
+        };
+        element.attributes = attributes;
+        Ok(())
+    }
+
     fn push_node(&mut self, kind: NodeKind) -> Result<NodeId, DomError> {
         let id = NodeId::from_index(self.nodes.len()).ok_or(DomError::NodeCapacityExceeded)?;
         self.nodes.push(Node {

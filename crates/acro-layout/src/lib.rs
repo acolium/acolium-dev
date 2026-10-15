@@ -9,6 +9,10 @@ use acro_text::{TextResourceId, TextResources, TextResourcesBuilder};
 
 pub trait TextMeasurer {
     fn measure(&self, text: &str, font_size: f32) -> Size;
+
+    fn measure_styled(&self, text: &str, font_size: f32, _font_weight: u16, _italic: bool) -> Size {
+        self.measure(text, font_size)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +36,8 @@ pub struct TextFragment {
     pub rect: Rect,
     pub color: Color,
     pub font_size: f32,
+    pub font_weight: u16,
+    pub italic: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -90,7 +96,14 @@ pub fn layout_document(
                     }
                     NodeKind::Element(element) if element.tag_name.as_ref() == "br" => {
                         if flow.line_height <= 0.0 {
-                            flow.line_height = measurer.measure(" ", style.font_size).height;
+                            flow.line_height = measurer
+                                .measure_styled(
+                                    " ",
+                                    style.font_size,
+                                    style.font_weight,
+                                    style.italic,
+                                )
+                                .height;
                         }
                         flow.break_line();
                     }
@@ -126,6 +139,8 @@ pub fn layout_document(
                             text,
                             style.font_size,
                             style.color,
+                            style.font_weight,
+                            style.italic,
                             measurer,
                             &mut flow,
                             &mut output.text,
@@ -158,6 +173,8 @@ fn layout_text(
     text: &str,
     font_size: f32,
     color: Color,
+    font_weight: u16,
+    italic: bool,
     measurer: &dyn TextMeasurer,
     flow: &mut Flow,
     fragments: &mut Vec<TextFragment>,
@@ -171,8 +188,19 @@ fn layout_text(
             None => run_is_whitespace = Some(is_whitespace),
             Some(previous) if previous != is_whitespace => {
                 emit_text_run(
-                    node, source, text, run_start, index, previous, font_size, color, measurer,
-                    flow, fragments,
+                    node,
+                    source,
+                    text,
+                    run_start,
+                    index,
+                    previous,
+                    font_size,
+                    color,
+                    font_weight,
+                    italic,
+                    measurer,
+                    flow,
+                    fragments,
                 )?;
                 run_start = index;
                 run_is_whitespace = Some(is_whitespace);
@@ -191,6 +219,8 @@ fn layout_text(
             is_whitespace,
             font_size,
             color,
+            font_weight,
+            italic,
             measurer,
             flow,
             fragments,
@@ -209,6 +239,8 @@ fn emit_text_run(
     is_whitespace: bool,
     font_size: f32,
     color: Color,
+    font_weight: u16,
+    italic: bool,
     measurer: &dyn TextMeasurer,
     flow: &mut Flow,
     fragments: &mut Vec<TextFragment>,
@@ -219,9 +251,11 @@ fn emit_text_run(
     }
 
     let word = &text[start..end];
-    let word_size = measurer.measure(word, font_size);
+    let word_size = measurer.measure_styled(word, font_size, font_weight, italic);
     let space_width = if flow.pending_space && flow.x > 0.0 {
-        measurer.measure(" ", font_size).width
+        measurer
+            .measure_styled(" ", font_size, font_weight, italic)
+            .width
     } else {
         0.0
     };
@@ -249,6 +283,8 @@ fn emit_text_run(
         rect,
         color,
         font_size,
+        font_weight,
+        italic,
     });
     flow.x += word_size.width;
     flow.line_height = flow.line_height.max(word_size.height);
@@ -287,7 +323,7 @@ impl Flow {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
 
     use acro_geometry::Size;
     use acro_html::parse;
@@ -306,6 +342,31 @@ mod tests {
     #[derive(Default)]
     struct CountingMeasurer {
         calls: Cell<usize>,
+    }
+
+    #[derive(Default)]
+    struct StyledMeasurer {
+        styles: RefCell<Vec<(u16, bool)>>,
+    }
+
+    impl TextMeasurer for StyledMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            Size::new(text.chars().count() as f32 * font_size, font_size)
+        }
+
+        fn measure_styled(
+            &self,
+            text: &str,
+            font_size: f32,
+            font_weight: u16,
+            italic: bool,
+        ) -> Size {
+            self.styles.borrow_mut().push((font_weight, italic));
+            Size::new(
+                text.chars().count() as f32 * font_size * f32::from(font_weight) / 400.0,
+                font_size,
+            )
+        }
     }
 
     impl TextMeasurer for CountingMeasurer {
@@ -351,6 +412,24 @@ mod tests {
     }
 
     #[test]
+    fn bold_and_italic_styles_reach_text_measurement_and_fragments() {
+        let document = parse("<strong>bold</strong><em>slant</em>").unwrap();
+        let styles = compute_styles(&document);
+        let measurer = StyledMeasurer::default();
+        let layout =
+            layout_document(&document, &styles, Size::new(800.0, 600.0), &measurer).unwrap();
+
+        assert_eq!(layout.text.len(), 2);
+        assert_eq!(layout.text[0].font_weight, 700);
+        assert!(!layout.text[0].italic);
+        assert_eq!(layout.text[1].font_weight, 400);
+        assert!(layout.text[1].italic);
+        assert!(layout.text[0].rect.size.width > layout.text[1].rect.size.width);
+        assert!(measurer.styles.borrow().contains(&(700, false)));
+        assert!(measurer.styles.borrow().contains(&(400, true)));
+    }
+
+    #[test]
     fn deeply_nested_inline_tree_uses_iterative_traversals() {
         const DEPTH: usize = 20_000;
         let mut source = String::with_capacity(DEPTH * 13 + 4);
@@ -367,7 +446,7 @@ mod tests {
         let layout =
             layout_document(&document, &styles, Size::new(800.0, 600.0), &FixedMeasurer).unwrap();
 
-        assert_eq!(document.len(), DEPTH + 2);
+        assert_eq!(document.len(), DEPTH + 5);
         assert_eq!(styles.len(), document.len());
         assert_eq!(layout.text.len(), 1);
         assert_eq!(layout.text[0].range.len, 4);
