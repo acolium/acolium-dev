@@ -125,7 +125,6 @@ impl<'a> Parser<'a> {
         }
 
         let mut attributes = Vec::new();
-        let mut self_closing = false;
         loop {
             self.skip_ascii_whitespace();
             match self.bytes.get(self.position).copied() {
@@ -136,7 +135,6 @@ impl<'a> Parser<'a> {
                 }
                 Some(b'/') if self.bytes.get(self.position + 1) == Some(&b'>') => {
                     self.position += 2;
-                    self_closing = true;
                     break;
                 }
                 _ => {
@@ -157,7 +155,7 @@ impl<'a> Parser<'a> {
             .append_child(self.current_parent(), node)
             .map_err(|error| (start, error))?;
 
-        if !self_closing && !is_void_element(&name) {
+        if !is_void_element(&name) {
             self.open_elements.push(node);
         }
         Ok(())
@@ -200,7 +198,7 @@ impl<'a> Parser<'a> {
             _ => {
                 let start = self.position;
                 while let Some(byte) = self.bytes.get(self.position).copied() {
-                    if byte.is_ascii_whitespace() || matches!(byte, b'>' | b'/') {
+                    if byte.is_ascii_whitespace() || byte == b'>' {
                         break;
                     }
                     self.position += 1;
@@ -323,5 +321,44 @@ mod tests {
     fn ignores_comments_and_declarations() {
         let document = parse("<!doctype html><!-- x --><p>ok</p>").unwrap();
         assert_eq!(document.children(document.root()).count(), 1);
+    }
+
+    #[test]
+    fn unquoted_attribute_values_keep_slashes() {
+        let document = parse(include_str!(
+            "../../../tests/fixtures/unquoted-attribute-slashes.html"
+        ))
+        .unwrap();
+        let elements = document
+            .children(document.root())
+            .filter(|&id| matches!(document.node(id).unwrap().kind(), NodeKind::Element(_)))
+            .collect::<Vec<_>>();
+
+        assert_eq!(elements.len(), 2);
+        let NodeKind::Element(image) = document.node(elements[0]).unwrap().kind() else {
+            panic!("first child should be an image element");
+        };
+        assert_eq!(image.attributes[0].name.as_ref(), "src");
+        assert_eq!(image.attributes[0].value.as_ref(), "assets/icons/logo.svg");
+
+        let NodeKind::Element(div) = document.node(elements[1]).unwrap().kind() else {
+            panic!("second child should be a div element");
+        };
+        assert_eq!(div.attributes[0].value.as_ref(), "path/");
+        let text = document.children(elements[1]).next().unwrap();
+        assert!(
+            matches!(document.node(text).unwrap().kind(), NodeKind::Text(value) if &**value == "tail")
+        );
+    }
+
+    #[test]
+    fn trailing_solidus_does_not_close_html_elements() {
+        let document = parse("<div />text</div>").unwrap();
+        let div = document.children(document.root()).next().unwrap();
+        let text = document.children(div).next().unwrap();
+
+        assert!(
+            matches!(document.node(text).unwrap().kind(), NodeKind::Text(value) if &**value == "text")
+        );
     }
 }
