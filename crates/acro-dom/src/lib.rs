@@ -151,6 +151,9 @@ impl Document {
         if self.nodes[child.index()].parent.is_some() || child == self.root {
             return Err(DomError::AlreadyParented);
         }
+        if self.would_create_cycle(parent, child) {
+            return Err(DomError::InvalidParent);
+        }
 
         let previous_last = self.nodes[parent.index()].last_child;
         self.nodes[child.index()].parent = Some(parent);
@@ -161,6 +164,22 @@ impl Document {
         }
         self.nodes[parent.index()].last_child = Some(child);
         Ok(())
+    }
+
+    fn would_create_cycle(&self, parent: NodeId, child: NodeId) -> bool {
+        // Newly created nodes are leaves, so parser appends take this constant-time fast path.
+        if self.nodes[child.index()].first_child.is_none() {
+            return false;
+        }
+
+        let mut ancestor = Some(parent);
+        while let Some(node_id) = ancestor {
+            if node_id == child {
+                return true;
+            }
+            ancestor = self.nodes[node_id.index()].parent;
+        }
+        false
     }
 
     #[must_use]
@@ -227,6 +246,26 @@ mod tests {
         let node = document.node(element).unwrap();
         assert_eq!(node.parent(), None);
         assert_eq!(node.first_child(), None);
+    }
+
+    #[test]
+    fn append_rejects_ancestor_cycles_without_mutating_links() {
+        let mut document = Document::new();
+        let ancestor = document.create_element("div", vec![]).unwrap();
+        let child = document.create_element("span", vec![]).unwrap();
+        document.append_child(ancestor, child).unwrap();
+
+        assert_eq!(
+            document.append_child(child, ancestor),
+            Err(DomError::InvalidParent)
+        );
+        assert_eq!(document.node(ancestor).unwrap().parent(), None);
+        assert_eq!(document.node(child).unwrap().parent(), Some(ancestor));
+        assert_eq!(
+            document.children(ancestor).collect::<Vec<_>>(),
+            vec![child]
+        );
+        assert_eq!(document.children(child).next(), None);
     }
 
     #[test]
