@@ -94,13 +94,14 @@ impl<'a> Parser<'a> {
     fn consume_end_tag(&mut self) {
         self.position += 2;
         self.skip_ascii_whitespace();
-        let name = self.consume_name().to_ascii_lowercase();
+        let (name_start, name_end) = self.consume_name_span();
         self.consume_until_gt();
+        let name = &self.source[name_start..name_end];
 
         if let Some(stack_index) = self.open_elements.iter().rposition(|&id| {
             matches!(
                 self.document.node(id).map(|node| node.kind()),
-                Some(NodeKind::Element(element)) if element.tag_name.as_ref() == name
+                Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case(name)
             )
         }) {
             self.open_elements.truncate(stack_index);
@@ -111,7 +112,8 @@ impl<'a> Parser<'a> {
         let start = self.position;
         self.position += 1;
         self.skip_ascii_whitespace();
-        let name = self.consume_name().to_ascii_lowercase();
+        let (name_start, name_end) = self.consume_name_span();
+        let name = self.source[name_start..name_end].to_ascii_lowercase();
         if name.is_empty() {
             // Treat a stray '<' as text rather than losing source content.
             let text = self
@@ -232,7 +234,7 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    fn consume_name(&mut self) -> &str {
+    fn consume_name_span(&mut self) -> (usize, usize) {
         let start = self.position;
         while let Some(byte) = self.bytes.get(self.position).copied() {
             if byte.is_ascii_whitespace() || matches!(byte, b'/' | b'>' | b'=') {
@@ -240,7 +242,7 @@ impl<'a> Parser<'a> {
             }
             self.position += 1;
         }
-        &self.source[start..self.position]
+        (start, self.position)
     }
 
     fn consume_until_gt(&mut self) {
@@ -341,6 +343,17 @@ mod tests {
             matches!(document.node(div).unwrap().kind(), NodeKind::Element(element) if &*element.tag_name == "div" && element.attributes[0].value.as_ref() == "app")
         );
         assert_eq!(document.len(), 7);
+    }
+
+    #[test]
+    fn mixed_case_end_tags_close_normalized_elements() {
+        let document = parse("<DIV>one</dIv><span>two</SPAN>").unwrap();
+        let elements = document
+            .children(document.root())
+            .filter(|&id| matches!(document.node(id).unwrap().kind(), NodeKind::Element(_)))
+            .collect::<Vec<_>>();
+
+        assert_eq!(elements.len(), 2);
     }
 
     #[test]
