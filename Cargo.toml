@@ -1,0 +1,37 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/acro-foundation",
+    "crates/acro-geometry",
+    "crates/acro-dom",
+    "crates/acro-html",
+    "crates/acro-style",
+    "crates/acro-layout",
+    "crates/acro-paint",
+    "crates/acro-engine",
+]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.85"
+license = "MPL-2.0"
+repository = "https://github.com/acolium/acolium-dev"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = "warn"
+perf = "warn"
+suspicious = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+[profile.bench]
+debug = true
