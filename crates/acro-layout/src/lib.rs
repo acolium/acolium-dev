@@ -84,6 +84,9 @@ pub fn layout_document(
                         }
                     }
                     NodeKind::Element(element) if element.tag_name.as_ref() == "br" => {
+                        if flow.line_height <= 0.0 {
+                            flow.line_height = measurer.measure(" ", style.font_size).height;
+                        }
                         flow.break_line();
                     }
                     NodeKind::Element(_) if style.display == Display::Block => {
@@ -305,6 +308,18 @@ mod tests {
             layout_document(&document, &styles, Size::new(50.0, 100.0), &FixedMeasurer).unwrap();
         assert_eq!(layout.text.len(), 3);
         assert!(layout.text[2].rect.origin.y > layout.text[0].rect.origin.y);
+    }
+
+    #[test]
+    fn preserves_blank_lines_from_consecutive_breaks() {
+        let document = parse("<div>a<br><br>b</div>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(800.0, 600.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(layout.text.len(), 2);
+        assert_eq!(layout.text[0].rect.origin.y, 0.0);
+        assert_eq!(layout.text[1].rect.origin.y, 32.0);
     }
 
     #[test]
