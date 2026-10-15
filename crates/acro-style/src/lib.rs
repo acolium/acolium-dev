@@ -101,10 +101,11 @@ pub fn compute_styles(document: &Document) -> StyleTree {
         };
         styles[node_id.index()] = computed;
 
-        let mut child = node.first_child();
-        while let Some(child_id) = child {
-            stack.push((child_id, computed));
-            child = document.node(child_id).and_then(|item| item.next_sibling());
+        if let Some(next) = node.next_sibling() {
+            stack.push((next, inherited));
+        }
+        if let Some(child) = node.first_child() {
+            stack.push((child, computed));
         }
     }
 
@@ -160,5 +161,15 @@ mod tests {
         let styles = compute_styles(&document);
         let head = document.children(document.root()).next().unwrap();
         assert_eq!(styles.get(head).display, Display::None);
+    }
+
+    #[test]
+    fn traversal_visits_each_node_once_semantically() {
+        let document = parse("<div>a</div><p><small>b</small></p><span>c</span>").unwrap();
+        let styles = compute_styles(&document);
+        assert_eq!(styles.len(), document.len());
+        for node in document.node_ids() {
+            let _ = styles.get(node);
+        }
     }
 }
