@@ -1,120 +1,514 @@
-# Next Agent Plan
+# Next Agent Plan — Actual HTML Page Rendering
 
 ## Repository state
 
-- Repository: `acolium/acolium-dev`
-- Branch: `codex/next-agent-plan-phase1`, created from fetched `origin/main` at `849c092`.
-- Existing PRs: PR #1 is merged into `main`; PR #2 is open for review from this branch: https://github.com/acolium/acolium-dev/pull/2.
-- Prior implementation head before the preceding handover update: `82d26e6`.
-- Head before this preview-availability handover update: `3bef336`.
-- The prior local `agent/bootstrap-acrolium-core` branch was left unchanged; its pre-correction `16e0010` verification commit was cherry-picked here as `19dd017`.
-- Untracked `reference/` content was preserved and is not part of this work.
+- Repository: `acolium/acolium-dev`.
+- Current review branch: `codex/next-agent-plan-phase1`.
+- Existing pull request: PR #2 — `Phase 1 baseline and deterministic CPU rendering checks`.
+- PR base: `main` at `849c0928ae92cf2bfe092a9457e876a5978ebece` when this review began.
+- Head immediately before this handover commit: `6dcbc5840b2842efcbb54ba3f92f8c85c37b1808`.
+- PR #1 is already merged.
+- Do **not** create another pull request unless a human explicitly instructs you to do so.
+- Hosted CI remains forbidden unless a human explicitly authorizes it.
 
-## Target pursued
+If PR #2 has been merged when you start, re-read current `main` and create/use an appropriate local work branch for implementation, but do not publish a new PR without explicit human instruction. If PR #2 is still open and the human explicitly assigns you work on it, continue on its existing branch rather than opening another PR.
 
-Most recent session: determine whether this checkout can launch a visual Acrolium preview, run the closest existing preview path, and record the result. Earlier completed target: establish a passing local Rust baseline, then improve Phase 1 DOM/HTML/render observability and cover verified safety and parsing defects with deterministic tests.
+## Target pursued by the review session
 
-## Completed
+Review PR #2 for correctness, robustness, runtime-performance implications, and memory effectiveness; repair issues that can be justified without emulator/device verification; then leave the next agent a rendering-first execution plan that minimizes reviewer back-and-forth.
 
-- Restored workspace formatting and clippy cleanliness; changed only rustfmt output and replaced a needless HTML tag-name reference.
-- Made DOM mutation reject self-parenting and children beneath text nodes before changing links.
-- Corrected unquoted HTML attribute parsing so `/` remains part of the value; non-void HTML elements also remain open when their start tag has a trailing solidus.
-- Added a shared HTML fixture for path-like unquoted attributes and regression tests for both parser behaviors.
-- Added a 20,000-level nested inline document test through parsing, style computation, and layout.
-- Added `trace_html --dump`, a checked-in complete DOM/style/layout/paint trace, and a smoke script that compares the output exactly.
-- Recorded the trace and testing contract in the architecture and testing documents.
-- Kept all work on the new branch based on the fetched latest `origin/main` at `849c092`.
-- Preview availability check: this workspace has no native application/window or Metal backend; the only runnable preview is the CPU pipeline trace. `cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/basic.html` completed successfully and reported 24 nodes, 24 style records, 5 box fragments, 17 text fragments, content height 112.8, and 18 paint commands.
-- The preview command generated an untracked `Cargo.lock`; it was removed after confirming it was absent before this session. No implementation files were changed.
+## Review findings and completed corrections
 
-## Commits created
+The original PR had strong local evidence before review: workspace formatting/check/test/clippy had passed, the 20,000-level traversal test passed, and the checked-in CPU trace matched repeatedly.
 
-- `19dd017` — `tooling: restore local Rust verification`
-- `467ecac` — `dom: reject invalid child relationships`
-- `d1092ab` — `html: preserve slashes in unquoted attributes`
-- `48edd18` — `layout: test deeply nested traversal`
-- `82d26e6` — `test: snapshot the full CPU render pipeline`
-- Previous handover update: `3bef336` — `docs: update next-agent handover`.
-- `f344f27` — `docs: record preview availability`.
-- This publication handover update is committed separately after PR #2 was opened; it contains no implementation changes.
+This review then found and corrected the following issues:
 
-## Verification actually performed
+1. **DOM ancestor-cycle hole.** The PR rejected self-parenting and text parents, but an unparented ancestor could still be appended beneath one of its descendants, creating a cycle. Such a cycle could make style/layout traversals non-terminating.
+   - Added allocation-free cycle rejection before mutation.
+   - Preserved an O(1) fast path for newly created leaf nodes, which is the normal HTML-parser case.
+   - Added a regression test that verifies links remain unchanged after rejection.
 
-- Baseline `cargo check --workspace --all-targets` — passed.
-- Baseline `cargo test --workspace` — passed, 12 tests.
-- Baseline `cargo clippy --workspace --all-targets -- -D warnings` — failed on `clippy::op_ref` in `crates/acro-html/src/lib.rs`; corrected in `19dd017`.
-- Baseline `./scripts/check-local.sh` — stopped at `cargo fmt --check` and reported rustfmt differences in eight Rust files; corrected in `19dd017`.
-- Baseline `./scripts/render-smoke.sh` — passed with `nodes=24`, `style_records=24`, `box_fragments=5`, `text_fragments=17`, `content_height=112.8`, `paint_commands=18`.
-- Reproducer tests for invalid DOM parents and HTML slash parsing — each failed before its implementation fix and passed afterward.
-- `cargo test -p acro-dom` and `cargo clippy -p acro-dom --all-targets -- -D warnings` — passed after the DOM fix.
-- `cargo test -p acro-html` and `cargo clippy -p acro-html --all-targets -- -D warnings` — passed after the parser fix.
-- `cargo test -p acro-layout deeply_nested_inline_tree_uses_iterative_traversals` and targeted layout clippy — passed at depth 20,000.
-- `./scripts/check-local.sh` after all implementation changes — passed: formatting, workspace check, 17 tests, clippy, and the no-CI guard.
-- `./scripts/render-smoke.sh` — matched `tests/fixtures/basic.trace` twice consecutively and once in final verification.
-- `cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/basic.html` — passed; emitted the six CPU pipeline counts recorded above.
-- `git diff --check` — passed before commits.
-- Confirmed current `origin/main` is `849c092`; the new branch was created from that fetched ref.
-- Before publishing, the GitHub connection authenticated as `cyfung1031`, confirmed push permission, confirmed `main` still at `849c092`, and found no existing PR for this branch.
-- Pushed branch head `f344f276bab1def61e4c2787ca1ffe96ada33f70`; PR #2 was opened against `main` with that base and head SHA. This handover update is being added as a follow-up commit to the PR.
+2. **Duplicate inter-word text measurement.** The layout hot path measured the same space twice when a word remained on the current line.
+   - Reused the already-computed width.
+   - Added a counting measurer test binding the expected call count.
+   - Intended output geometry is unchanged.
 
-## Verification not performed
+3. **Entity decoding copied the whole string repeatedly.** Any text/attribute containing `&` passed through five chained `replace` calls.
+   - Replaced this with a single forward decoding pass for the exact same currently supported named references.
+   - Added coverage proving generated entity-looking text is not decoded a second time and unknown references are preserved.
+   - Kept the behavior intentionally narrow; full WHATWG character-reference behavior is still future work.
 
-- No screenshot, native window, or Metal verification; this work exercises the CPU pipeline only.
-- No graphical preview can be launched from the current checkout because the native window and Metal integration have not been implemented.
-- No WHATWG conformance suite or broad browser compatibility suite; the HTML parser remains intentionally incomplete.
-- No benchmark or allocation measurement; no performance improvement is claimed.
-- No Windows or Linux runtime verification.
+4. **Start-tag name double allocation.** The parser lowercased into a `String` and then passed `name.as_str()` into the DOM, forcing a second owned copy.
+   - Compute the void-element flag first and move the existing `String` into DOM ownership.
 
-## Before/after observations
+5. **End-tag transient allocation.** Every closing tag allocated a lowercased `String` only for comparison.
+   - Tokenization now exposes the source byte span and compares with normalized open-element names using ASCII-insensitive comparison.
+   - Added mixed-case closing-tag coverage.
 
-- Before: workspace compilation and the existing 12 tests passed, but the prescribed script stopped on formatting and clippy rejected the HTML tag-name comparison. The renderer smoke command reported the six baseline counts above.
-- After: the full local script passes with 17 tests; the renderer still reports those same six summary values, and the complete DOM/style/layout/paint trace matches its checked-in fixture.
-- The two new HTML inputs now preserve slash characters in unquoted attribute values and keep non-void elements open. Invalid DOM parent attempts return an error without changing links.
-- During the latest session, the existing trace example ran successfully; there was no before/after code change. It provides structured render counts, not a visual page preview.
+6. **Consecutive `<br>` elements collapsed.** Generic `break_line()` intentionally did nothing for an empty line, so `a<br><br>b` produced only one line break.
+   - `<br>` now establishes an empty line box from injected text metrics when needed and then flushes it.
+   - Added deterministic coverage expecting `b` two line-heights below `a` with the fixed measurer.
 
-## Known limitations / risks
+7. **Native text rendering boundary was incomplete and undocumented.** `DisplayCommand::DrawText` contains only a DOM `NodeId` + byte range, but `GpuRenderer` receives only `Scene`. A GPU backend therefore cannot recover characters without violating the architecture by depending on the DOM.
+   - Documented this explicitly in `docs/architecture/03-render-pipeline.md`.
+   - The next vertical slice must introduce a self-contained text shaping/resource boundary above the GPU layer rather than passing DOM ownership into GPU/platform code.
 
-- HTML parsing is still a small initial subset: named references, insertion modes, implied elements, tables, foreign content, and scripting behavior remain incomplete.
-- Layout, style, and text measurement retain their documented initial limitations.
-- The trace uses Rust `Debug` formatting, so a toolchain or debug representation change may require reviewing the snapshot diff.
-- `reference/` is pre-existing untracked content and was not inspected, changed, or staged.
+## Review commits added to PR #2
 
-## Why this agent stopped
+- `556deacf97a2dc6f9e378d195d60b36210d5f9a4` — `dom: reject ancestor cycles`
+- `c5a2f8975b1e1941b0321f7235894eb74dc57c0f` — `layout: avoid duplicate space measurement`
+- `fe4f760497542b1e0bdea2c4e31c9536abfcd3c3` — `html: decode named entities in one pass`
+- `866907dff502d4f4a70f79af502d8020b7dceae6` — `html: simplify named entity matching`
+- `b43f6a025424b4b623b70183ada06529ca83d308` — `html: reuse start tag name allocation`
+- `b66ec0f83b9f27d7f87cafa09ebe3d7cea688bd3` — `layout: preserve consecutive br line breaks`
+- `bffaebfc5ed3d760733663ba2ce34dca75aced67` — `html: avoid end tag name allocation`
+- `6dcbc5840b2842efcbb54ba3f92f8c85c37b1808` — `docs: record text rendering resource boundary`
+- This handover is committed separately after those review commits.
 
-**Publication complete.** PR #2 is open for reviewer inspection; the implementation and CPU preview availability evidence are recorded above and in the PR description. The CPU trace runs, but there is no graphical app to launch yet. Continue with the next independent parser increment below from a new branch based on freshly fetched `origin/main`.
+## Verification actually performed in this review session
 
-## Next bounded target
+- Read PR #2 metadata, full changed-file list, PR patch, current branch files, existing handover, architecture notes, performance rules, and local verification scripts.
+- Confirmed there were no existing PR conversation comments or submitted reviews requiring resolution.
+- Compared `main...codex/next-agent-plan-phase1`; branch remained ahead of and not behind `main` during review.
+- Re-read each high-risk modified area after changes: DOM links, HTML tokenizer/decoder, layout line-flow logic, trace script, scene/GPU contracts, and rendering architecture.
+- Confirmed no hosted workflow/CI file appeared in the PR changed-file set.
+- Confirmed the review changes do not intentionally alter `tests/fixtures/basic.trace`: the fixture has no `<br>` and the parser optimizations preserve existing semantics. This is a source-level expectation, not a runtime claim.
+- Confirmed all newly added runtime changes are platform-neutral and require no emulator/device to exercise.
 
-Implement HTML numeric character references in text and attribute values with deterministic fixtures for decimal and hexadecimal forms, missing semicolons, invalid scalar values, and the HTML C1 replacement mapping. Keep the parser’s decode pass non-recursive so generated output is not decoded a second time. Compare the full pipeline trace before and after. Then continue Phase 1 tree-construction behavior in small, fixture-backed increments.
+## Verification that could not be performed in this review session
 
-## Invariants to preserve
+The current reviewer execution environment has no `rustc` or `cargo`. A direct toolchain download attempt also failed, and package-index refresh was unavailable. Therefore the review commits above were **not** compiled or executed in this session.
 
-- Start each task from a new local branch based on a freshly fetched `origin/main`.
-- Keep DOM ownership compact and reject invalid links before mutating either node.
-- Keep HTML parsing separate from DOM ownership; malformed input recovery remains deterministic.
-- Keep style/layout traversal iterative for untrusted nesting depth.
-- Keep rendering output inspectable and the checked-in trace meaningful; investigate every unexpected change.
-- Make one coherent concern per local commit. Push branches or create PRs only when explicitly authorized by a human.
-- Do not add hosted CI. Do not use the `ai-dev-loop` skill.
-- Preserve untracked `reference/` content unless a future task explicitly targets it.
+Do not infer that the final PR head is green solely from static review. Before merge, run at minimum on a Rust-capable checkout:
 
-## Recommended first actions
+```sh
+./scripts/check-local.sh
+./scripts/render-smoke.sh
+cargo test -p acro-dom
+cargo test -p acro-html
+cargo test -p acro-layout
+```
 
-1. Confirm the active branch, status, `origin/main`, and the full handover before editing.
-2. Read `crates/acro-html/src/lib.rs`, `tests/fixtures/basic.trace`, and `scripts/render-smoke.sh`.
-3. Check the current WHATWG HTML numeric character reference end-state rules.
-4. Add text and attribute fixtures that fail on the current decoder, then implement the smallest complete numeric-reference slice.
-5. Run the targeted parser tests, `./scripts/render-smoke.sh`, and `./scripts/check-local.sh`; inspect all trace differences before committing.
+The earlier PR implementation had passed those classes of checks before these review commits were added; that earlier evidence must not be misrepresented as verification of the later head.
+
+No native macOS window, Metal surface, screenshot, GPU resource lifetime, allocation benchmark, or cross-platform runtime verification was possible here.
+
+## Before/after review observations
+
+Before review:
+
+- invalid self/text DOM parents were rejected, but ancestor cycles remained possible;
+- every normal inter-word layout gap could call the text measurer twice;
+- named-reference decoding used five whole-string replace passes;
+- start tags copied their normalized name into DOM again;
+- end tags allocated normalized names only for matching;
+- consecutive `<br>` elements did not preserve an empty line;
+- CPU text commands could not independently reach the GPU because scene text resources were not defined.
+
+After review:
+
+- safe DOM mutation cannot create the identified ancestor cycle through `append_child`;
+- the parser fast path for newly created child nodes remains constant-time with respect to ancestor depth;
+- inter-word space measurement is reused;
+- the existing named-reference subset decodes in one forward pass;
+- start-tag normalized names transfer ownership instead of being copied;
+- end-tag matching no longer needs an owned normalized name;
+- consecutive `<br>` line breaks have explicit deterministic coverage;
+- the architecture now states the exact text-resource boundary that must be solved for real native rendering.
+
+## Known limitations that remain after PR #2
+
+- HTML parsing is still a deliberately small subset, not a WHATWG tree builder.
+- Character references are not complete: numeric references, the full named table, context-sensitive semicolon handling and replacement/error rules remain.
+- CSS author styles do not exist yet.
+- Block/inline layout is intentionally primitive: no real inline formatting context, box model, line-height property, margin collapsing, positioning, flex/grid/tables, overflow or scrolling.
+- Text uses an abstract measurement callback only; there is no shaping, bidi, font fallback, glyph resource, selection or caret model.
+- `DrawText` is still diagnostic, not self-contained for GPU consumption.
+- No native AppKit window or Metal renderer exists yet.
+- The current CPU trace uses Rust `Debug` representations; useful for development regression checking, but not a permanent stable interchange format.
+- The browser canvas/background propagation rules are not implemented; do not fake this by stretching the body layout box to viewport height.
+- There is no actual screenshot/frame-capture path yet.
+
+---
+
+# Next bounded target: render a real HTML page
+
+## Clear end condition
+
+The next agent's primary target is **not another parser-only increment**. The target is a continuous vertical rendering slice in which `tests/fixtures/basic.html` is visibly rendered in a real macOS native window through Acrolium's own pipeline, including readable text, background painting, presentation through Metal, deterministic frame capture, resize handling and backing-scale handling.
+
+Do not stop after merely opening a blank window, clearing a drawable, drawing rectangles, or producing a CPU trace. Those are intermediate checkpoints, not approval points.
+
+After the first basic fixture renders correctly, continue autonomously into additional HTML/CSS visual capability as described below until a genuine environmental/specification blocker prevents safe progress.
+
+## Rendering invariants
+
+Preserve all of these throughout the work:
+
+1. **GPU code never depends on DOM/HTML/CSS ownership.** Scene resources must be sufficient for rendering.
+2. **No per-word source-string clone merely to make text drawable.** Shape/reference data once and share compact resources.
+3. **Unsafe Rust remains isolated to the smallest macOS/Objective-C/CoreFoundation/Metal/CoreText FFI modules.** Every unsafe block documents lifetime/thread/ownership assumptions.
+4. **The CPU pipeline remains deterministic and inspectable.** Existing trace changes require explanation.
+5. **Every rendering change has before/after evidence.** Prefer pixel/frame capture once available.
+6. **Caches are bounded.** Glyph/image/GPU resource caches must have observable capacity/eviction or explicit trim behavior.
+7. **Static unchanged scenes should not perform avoidable repeated shaping, allocation or full resource upload each frame.** Measure once instrumentation exists.
+8. **Logical CSS pixels stay separate from physical pixels/backing scale.** Never bake Retina scale into DOM/layout values.
+9. **Resize and scale changes must not leak surfaces/textures/atlases or retain obsolete large resources indefinitely.**
+10. **No hosted CI and no new PR without explicit human permission.**
+
+## Continuous execution protocol
+
+Treat every section below as one continuous task. Commit each coherent concern separately, run the strongest available checks, inspect the diff, then proceed immediately to the next reachable concern. Do not ask the user whether to continue from one numbered stage to the next.
+
+If macOS/native execution is unavailable, complete every platform-neutral stage, mock/invariant test, data model and resource-lifetime proof that can be validated without it. Stop only when the remaining work genuinely requires unavailable native runtime evidence, and leave a new handover stating the exact first native command/test to run.
+
+---
+
+## Stage 0 — establish trustworthy baseline
+
+Before editing:
+
+1. Read `AGENTS.md`, `MASTER_AGENT_PLAN.md`, this file, render architecture, macOS contract and testing/performance docs.
+2. Confirm whether PR #2 is merged and whether the current branch matches the assignment.
+3. Run `./scripts/check-local.sh` and `./scripts/render-smoke.sh` when Cargo is available.
+4. Run the new DOM/HTML/layout tests added during review explicitly.
+5. Record the exact baseline trace and current memory/performance instrumentation availability.
+6. If any review commit fails compile/test/lint, fix each failure in its own commit before starting native rendering.
+
+Do not update a golden trace merely because output differs. Explain the semantic cause first.
+
+---
+
+## Stage 1 — make text scene resources self-contained
+
+This is the first architectural prerequisite for actual rendering.
+
+Introduce a dedicated text shaping/resource layer above `acro-gpu`. A likely long-lived split is:
+
+- platform-neutral text/run IDs and glyph-position data in an `acro-text`-like crate;
+- platform implementation of font discovery/shaping/rasterization behind a narrow trait;
+- layout consumes shaping/measurement results without learning CoreText APIs;
+- paint references shaped-run/resource IDs, not DOM nodes as the only source of drawable text;
+- retained `Scene` owns/references everything the GPU needs after the DOM is no longer in scope;
+- GPU consumes glyph/resource IDs, positions, colors and transforms only.
+
+Design for future bidi, fallback, Unicode line breaking and incremental invalidation now, without attempting to implement all of them in the first commit.
+
+### Required proof before moving on
+
+Add platform-neutral tests that establish at least:
+
+- a text run produced from a DOM text slice remains render-resolvable from scene resources without giving the GPU the `Document`;
+- multiple fragments can reference one underlying shaped/source resource rather than cloning their source strings;
+- scene replacement/resource ownership does not leave dangling IDs;
+- dropping the parsed `Document` does not invalidate the data required by a retained render scene;
+- resource counts/capacities are observable for later memory tests.
+
+Do not solve the current problem by adding `&Document` to `GpuRenderer::render`.
+
+---
+
+## Stage 2 — define the real frame/canvas contract
+
+Before Metal implementation, settle the platform-neutral frame semantics that can be tested without hardware:
+
+- viewport logical size;
+- physical drawable size;
+- scale factor;
+- clear/canvas background;
+- scene generation;
+- clipping/scissor bounds;
+- frame statistics;
+- capture/readback result representation.
+
+Implement browser canvas/background painting explicitly. Do **not** distort body/html layout box geometry just to make the viewport white. Keep layout geometry and canvas/background propagation as separate concerns.
+
+Add tests for zero/negative/clamped surface sizes, scale conversion, viewport background commands and scene-generation behavior where relevant.
+
+---
+
+## Stage 3 — native macOS application/window lifecycle
+
+Create/complete a macOS-specific backend in separate crates/modules rather than placing Objective-C/Metal calls in engine crates.
+
+Implement continuously:
+
+1. process/application initialization;
+2. AppKit event loop;
+3. native window creation and destruction;
+4. content view/layer ownership;
+5. close/redraw events;
+6. backing-scale notification;
+7. resize notification;
+8. redraw scheduling without a busy loop;
+9. safe shutdown and resource release.
+
+Use GPUI/egui only as architecture/source-study references as permitted by project policy; do not copy their code, comments, private symbols or shaders.
+
+### Native lifecycle verification
+
+On macOS, verify repeatedly:
+
+- open → redraw → close exits cleanly;
+- repeated resize does not crash;
+- move between scale factors/displays updates physical size correctly when available;
+- no runaway CPU usage while idle;
+- no redraw storm without invalidation;
+- repeated open/close does not monotonically retain window/surface resources.
+
+Do not pause after achieving window creation.
+
+---
+
+## Stage 4 — Metal rectangle pipeline
+
+Implement the smallest retained Metal path capable of consuming Acrolium scene geometry:
+
+- device and command queue ownership;
+- `CAMetalLayer`/drawable ownership;
+- render-pass creation;
+- resize-safe drawable dimensions;
+- vertex/index or instanced quad strategy chosen with measured future scalability in mind;
+- solid-color rectangle rendering;
+- clipping/scissor foundation;
+- presentation;
+- frame statistics wired to actual uploads/submissions.
+
+First render the page/canvas background and block backgrounds from `basic.html`.
+
+Do not stop here; rectangle rendering is only the checkpoint before text.
+
+---
+
+## Stage 5 — macOS font discovery, shaping and glyph raster resources
+
+Implement the macOS text backend behind the platform-neutral text contract.
+
+Use system text APIs through tightly isolated Rust FFI as needed. The first implementation must support the characters in the basic fixture, but its ownership model must be extensible to fallback and Unicode shaping.
+
+Required concerns:
+
+- font identity/key with stable cache semantics;
+- requested CSS font size → platform font metrics;
+- shaping from Unicode text to glyph IDs/advances/offsets;
+- line metrics returned to layout;
+- glyph rasterization into alpha/color resources as appropriate;
+- glyph atlas page allocation;
+- bounded atlas growth/eviction or explicit trim policy;
+- backing-scale-aware rasterization without changing CSS layout units;
+- reuse unchanged shaped runs and glyphs across frames.
+
+Avoid allocating/rasterizing every glyph on every redraw.
+
+---
+
+## Stage 6 — render text through Metal
+
+Extend the scene/GPU pipeline so text from `basic.html` becomes visible glyph quads/resources.
+
+Success criteria:
+
+- heading and paragraph text are readable;
+- spaces/wrapping agree with layout output;
+- heading size differences are visible;
+- `<br>` behavior including consecutive breaks is visually consistent with deterministic layout tests;
+- no DOM access occurs inside GPU code;
+- unchanged redraws reuse shaped/glyph resources;
+- frame stats reveal when upload work occurred.
+
+At this point the project has crossed from a CPU trace into actual HTML page rendering. Continue rather than asking for approval.
+
+---
+
+## Stage 7 — deterministic frame capture and visual regression
+
+Add a first-class capture path rather than relying only on manual screenshots.
+
+Prefer a deterministic raw RGBA/BGRA buffer plus explicit dimensions/stride as the core artifact. A PNG writer may be layered above it later; do not add a heavy dependency merely for the first capture if a simple deterministic format suffices.
+
+Add:
+
+- capture of the rendered `basic.html` frame;
+- a checked-in visual fixture only after the output has been reviewed and explained;
+- a comparison tool that reports pixel-difference counts/bounds;
+- capture metadata including logical size, physical size and scale factor;
+- a way for agents to save current output for human inspection.
+
+For intentional visual changes, preserve the old capture until the difference has been understood. Never blindly replace the golden.
+
+---
+
+## Stage 8 — resize, scale and clipping correctness
+
+Exercise actual rendering at several viewport sizes and scale factors.
+
+At minimum verify:
+
+- narrow viewport causes deterministic text wrapping;
+- wider viewport removes that wrap as expected;
+- canvas fills the full drawable;
+- block geometry does not inherit physical-pixel scaling;
+- text/glyph raster quality tracks scale while layout remains in logical units;
+- clipping prevents drawing outside the viewport;
+- no stale drawable/resource use after resize;
+- obsolete large surface resources are released/trimmed.
+
+Add deterministic CPU layout fixtures and native captures for the same viewport sizes so geometry and pixels can be correlated.
+
+---
+
+## Stage 9 — scrolling and tall-document rendering
+
+Once basic static rendering is correct, make the page meaningfully browsable:
+
+- add scroll input events to the platform contract;
+- keep scroll offset separate from layout geometry;
+- clip and transform scene content efficiently;
+- avoid relayout on pure scrolling;
+- add a tall HTML fixture;
+- verify wheel/trackpad scrolling, bounds and resize interaction;
+- instrument whether scrolling can avoid full scene/resource rebuilds.
+
+Do not implement browser chrome/tabs before the document surface itself can scroll reliably.
+
+---
+
+## Stage 10 — grow visible HTML semantics
+
+After the first native page renders, continue adding HTML behavior that visibly improves real pages. Prefer fixture-backed vertical increments in this order unless repository evidence suggests a dependency change:
+
+1. complete numeric character references and then broaden named references;
+2. implied `html/head/body` structure and common paragraph recovery;
+3. `<b>/<strong>`, `<i>/<em>`, `<small>`, headings and `<br>` with text-style propagation;
+4. lists and markers;
+5. links with default visual styling and hit-test metadata;
+6. basic replaced-element sizing hooks for images.
+
+Every parser/tree-construction increment must have malformed-input fixtures and must not reintroduce recursive traversal on untrusted depth.
+
+---
+
+## Stage 11 — add the first author-CSS vertical slice
+
+Do not attempt the entire CSS platform at once. Add a tokenizer/parser/cascade path whose architecture can grow, then make actual visible fixture pages use it.
+
+A useful first continuous slice is:
+
+- `<style>` extraction;
+- type/class/id selectors;
+- specificity and source order;
+- inherited `color` and font properties;
+- `background-color`;
+- `display`;
+- `font-size`/`font-weight`;
+- margin/padding;
+- width/height where the current layout model can support them correctly;
+- simple units required by fixtures.
+
+Add screenshot/capture fixtures showing each supported property. Keep CSS parsing, selector matching, computed values and layout algorithms separate.
+
+Continue into box model and line-height once the initial cascade is trustworthy.
+
+---
+
+## Stage 12 — performance and memory proof for the first real renderer
+
+Before considering the initial native renderer mature, instrument representative static and scrolling workloads.
+
+Measure at least:
+
+- parse/style/layout/paint duration;
+- shaping duration and shaped-run count;
+- glyph raster count;
+- glyph atlas bytes/capacity;
+- scene command/resource counts;
+- per-frame uploaded bytes;
+- draw/submission counts;
+- retained surface/texture bytes where observable;
+- allocations or a defensible proxy during repeated unchanged redraws;
+- repeated resize memory behavior;
+- repeated page reload memory behavior.
+
+Desired direction for a static unchanged page after warmup:
+
+- zero reparse/restyle/relayout;
+- zero reshaping;
+- zero glyph rerasterization;
+- zero or minimal unavoidable heap allocation in the frame path;
+- zero full-scene GPU upload if resources/generation did not change;
+- bounded retained atlas/scene/surface memory.
+
+Do not claim these goals are achieved without measurements.
+
+---
+
+# Commit and verification discipline for the next agent
+
+For each coherent concern:
+
+1. state the exact invariant being changed/preserved;
+2. capture the before failure/output/count;
+3. implement only that concern;
+4. run targeted tests/checks;
+5. run `./scripts/check-local.sh` when Cargo is available;
+6. run `./scripts/render-smoke.sh` for CPU-pipeline changes;
+7. once native rendering exists, capture before/after frames for visual changes;
+8. inspect memory/resource counters when resource ownership changes;
+9. inspect the full diff;
+10. commit;
+11. proceed immediately to the next reachable stage.
+
+Do not combine unrelated formatting sweeps with behavior changes.
+
+## Suggested first files to inspect
+
+- `crates/acro-layout/src/lib.rs`
+- `crates/acro-paint/src/lib.rs`
+- `crates/acro-scene/src/lib.rs`
+- `crates/acro-gpu/src/lib.rs`
+- `crates/acro-platform/src/lib.rs`
+- `crates/acro-engine/src/lib.rs`
+- `docs/architecture/03-render-pipeline.md`
+- `docs/architecture/04-platform-scene-gpu.md`
+- `docs/platform/macos.md`
+- `tests/fixtures/basic.html`
+- `tests/fixtures/basic.trace`
+
+## Specific architectural questions the agent should answer in code/tests, not by asking the user
+
+- What exact self-contained text/glyph resource does a retained scene need?
+- Who owns shaped runs and how are they invalidated?
+- How can multiple fragments reuse one text/font resource without source-string cloning?
+- How does glyph-atlas memory stay bounded?
+- What information belongs in logical CSS pixels versus physical pixels?
+- How is browser canvas background represented without corrupting body box geometry?
+- What is the smallest deterministic frame-capture representation?
+- Which scene changes require GPU upload, and which redraws can reuse all resources?
+- How are resize and scale changes propagated without full application-state coupling?
+
+Choose reasonable internal designs, prove them, commit them and continue. Do not send these questions back to the reviewer unless a truly irreversible product decision is encountered.
 
 ## Do not assume
 
-- Do not assume HTML parsing is WHATWG-complete or that the current small named-reference set is sufficient.
-- Do not infer native rendering, screenshot, cross-platform, or performance results from CPU trace output.
-- Do not treat changes to the trace fixture as acceptable without explaining each changed node, style, fragment, or paint command.
-- Do not stage the untracked `reference/` directory.
+- Do not assume PR #2 review commits have been compiled until the final Rust checks are actually run.
+- Do not assume a CPU trace means text is GPU-renderable.
+- Do not assume a blank native window or rectangle demo satisfies the rendering target.
+- Do not assume CoreText/Metal source that compiles is correct without runtime lifecycle/capture tests.
+- Do not assume a screenshot that looks plausible is sufficient; keep deterministic geometry/pixel evidence.
+- Do not assume body box height is the browser canvas background area.
+- Do not assume cache growth is acceptable because the initial fixture is small.
+- Do not assume Windows/Linux implementation has been verified; only preserve platform-neutral contracts for them.
+
+## Why this review agent stopped
+
+**The bounded PR-review target is complete.** The review found concrete issues, pushed corrections that do not require a native device by design, and converted the handover from a parser-only next step into a continuous actual-rendering target.
+
+The remaining highest-value work is the native/text rendering vertical slice above. This execution environment lacks Cargo and macOS runtime access, so it cannot honestly provide the compile/native evidence required for that next stage. This is an environmental proof boundary, not an approval checkpoint.
 
 ## PR / CI constraints
 
-- PR #1 is merged. PR #2 is open: https://github.com/acolium/acolium-dev/pull/2.
-- The human explicitly authorized pushing this branch and opening PR #2 for review. Do not merge it; future publication requires explicit human authorization.
-- Do not add hosted CI or `.github/workflows/` without explicit human authorization.
+- Current authorized PR: https://github.com/acolium/acolium-dev/pull/2
+- Do not merge it autonomously; the human will perform the final check and merge.
+- Do not create a new PR without explicit human instruction.
+- Do not add hosted CI or `.github/workflows/` without explicit human instruction.
+- Before every future stop, replace/update this handover with the new exact state, verification evidence, reason for stopping and next bounded target.
