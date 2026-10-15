@@ -4,7 +4,7 @@
 
 - Repository: `acolium/acolium-dev`
 - Branch: `codex/next-agent-plan-phase1`, created from fetched `origin/main` at `849c092`.
-- Existing PR: PR #1 is merged into `main`; this branch has no PR and remains local.
+- Existing PRs: PR #1 is merged into `main`; PR #2 is open for review from this branch: https://github.com/acolium/acolium-dev/pull/2.
 - Prior implementation head before the preceding handover update: `82d26e6`.
 - Head before this preview-availability handover update: `3bef336`.
 - The prior local `agent/bootstrap-acrolium-core` branch was left unchanged; its pre-correction `16e0010` verification commit was cherry-picked here as `19dd017`.
@@ -23,7 +23,7 @@ Most recent session: determine whether this checkout can launch a visual Acroliu
 - Added a 20,000-level nested inline document test through parsing, style computation, and layout.
 - Added `trace_html --dump`, a checked-in complete DOM/style/layout/paint trace, and a smoke script that compares the output exactly.
 - Recorded the trace and testing contract in the architecture and testing documents.
-- Kept all work on the new branch based on the fetched latest `origin/main`; no push, new PR, or hosted CI was created.
+- Kept all work on the new branch based on the fetched latest `origin/main` at `849c092`.
 - Preview availability check: this workspace has no native application/window or Metal backend; the only runnable preview is the CPU pipeline trace. `cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/basic.html` completed successfully and reported 24 nodes, 24 style records, 5 box fragments, 17 text fragments, content height 112.8, and 18 paint commands.
 - The preview command generated an untracked `Cargo.lock`; it was removed after confirming it was absent before this session. No implementation files were changed.
 
@@ -35,7 +35,8 @@ Most recent session: determine whether this checkout can launch a visual Acroliu
 - `48edd18` — `layout: test deeply nested traversal`
 - `82d26e6` — `test: snapshot the full CPU render pipeline`
 - Previous handover update: `3bef336` — `docs: update next-agent handover`.
-- This session creates no implementation commit; this availability result is recorded in the current handover update.
+- `f344f27` — `docs: record preview availability`.
+- This publication handover update is committed separately after PR #2 was opened; it contains no implementation changes.
 
 ## Verification actually performed
 
@@ -53,6 +54,8 @@ Most recent session: determine whether this checkout can launch a visual Acroliu
 - `cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/basic.html` — passed; emitted the six CPU pipeline counts recorded above.
 - `git diff --check` — passed before commits.
 - Confirmed current `origin/main` is `849c092`; the new branch was created from that fetched ref.
+- Before publishing, the GitHub connection authenticated as `cyfung1031`, confirmed push permission, confirmed `main` still at `849c092`, and found no existing PR for this branch.
+- Pushed branch head `f344f276bab1def61e4c2787ca1ffe96ada33f70`; PR #2 was opened against `main` with that base and head SHA. This handover update is being added as a follow-up commit to the PR.
 
 ## Verification not performed
 
@@ -78,7 +81,7 @@ Most recent session: determine whether this checkout can launch a visual Acroliu
 
 ## Why this agent stopped
 
-**Latest request resolved.** The CPU trace preview runs, but there is no graphical app to launch yet. The prior bounded Phase 1 target remains complete; the next parser behavior is an independent, testable increment recorded below.
+**Publication complete.** PR #2 is open for reviewer inspection; the implementation and CPU preview availability evidence are recorded above and in the PR description. The CPU trace runs, but there is no graphical app to launch yet. Continue with the next independent parser increment below from a new branch based on freshly fetched `origin/main`.
 
 ## Next bounded target
 
@@ -91,7 +94,7 @@ Implement HTML numeric character references in text and attribute values with de
 - Keep HTML parsing separate from DOM ownership; malformed input recovery remains deterministic.
 - Keep style/layout traversal iterative for untrusted nesting depth.
 - Keep rendering output inspectable and the checked-in trace meaningful; investigate every unexpected change.
-- Make one coherent concern per local commit; do not push or create a new PR.
+- Make one coherent concern per local commit. Push branches or create PRs only when explicitly authorized by a human.
 - Do not add hosted CI. Do not use the `ai-dev-loop` skill.
 - Preserve untracked `reference/` content unless a future task explicitly targets it.
 
@@ -112,6 +115,6 @@ Implement HTML numeric character references in text and attribute values with de
 
 ## PR / CI constraints
 
-- PR #1 is already merged. Do not create a new PR without explicit human instruction.
-- Do not push; this task is local-only.
+- PR #1 is merged. PR #2 is open: https://github.com/acolium/acolium-dev/pull/2.
+- The human explicitly authorized pushing this branch and opening PR #2 for review. Do not merge it; future publication requires explicit human authorization.
 - Do not add hosted CI or `.github/workflows/` without explicit human authorization.
