@@ -1,0 +1,19 @@
+[package]
+name = "acro-layout"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+acro-dom = { path = "../acro-dom" }
+acro-foundation = { path = "../acro-foundation" }
+acro-geometry = { path = "../acro-geometry" }
+acro-style = { path = "../acro-style" }
+
+[dev-dependencies]
+acro-html = { path = "../acro-html" }
+
+[lints]
+workspace = true

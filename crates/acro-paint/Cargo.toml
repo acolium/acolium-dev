@@ -1,0 +1,16 @@
+[package]
+name = "acro-paint"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+acro-foundation = { path = "../acro-foundation" }
+acro-geometry = { path = "../acro-geometry" }
+acro-layout = { path = "../acro-layout" }
+acro-style = { path = "../acro-style" }
+
+[lints]
+workspace = true

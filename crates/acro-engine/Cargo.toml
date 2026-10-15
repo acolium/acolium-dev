@@ -1,0 +1,18 @@
+[package]
+name = "acro-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+acro-dom = { path = "../acro-dom" }
+acro-geometry = { path = "../acro-geometry" }
+acro-html = { path = "../acro-html" }
+acro-layout = { path = "../acro-layout" }
+acro-paint = { path = "../acro-paint" }
+acro-style = { path = "../acro-style" }
+
+[lints]
+workspace = true
