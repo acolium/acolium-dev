@@ -213,7 +213,7 @@ fn emit_text_run(
         flow.break_line();
     }
     if flow.pending_space && flow.x > 0.0 {
-        flow.x += measurer.measure(" ", font_size).width;
+        flow.x += space_width;
     }
 
     let range_start = u32::try_from(start).map_err(|_| LayoutError::TextNodeTooLarge)?;
@@ -269,6 +269,8 @@ impl Flow {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use acro_geometry::Size;
     use acro_html::parse;
     use acro_style::compute_styles;
@@ -283,6 +285,18 @@ mod tests {
         }
     }
 
+    #[derive(Default)]
+    struct CountingMeasurer {
+        calls: Cell<usize>,
+    }
+
+    impl TextMeasurer for CountingMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            self.calls.set(self.calls.get() + 1);
+            Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+        }
+    }
+
     #[test]
     fn wraps_words_without_recursive_tree_walk() {
         let document = parse("<p>one two three</p>").unwrap();
@@ -291,6 +305,24 @@ mod tests {
             layout_document(&document, &styles, Size::new(50.0, 100.0), &FixedMeasurer).unwrap();
         assert_eq!(layout.text.len(), 3);
         assert!(layout.text[2].rect.origin.y > layout.text[0].rect.origin.y);
+    }
+
+    #[test]
+    fn measures_inter_word_space_once() {
+        let document = parse("<span>one two</span>").unwrap();
+        let styles = compute_styles(&document);
+        let measurer = CountingMeasurer::default();
+
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(800.0, 600.0),
+            &measurer,
+        )
+        .unwrap();
+
+        assert_eq!(layout.text.len(), 2);
+        assert_eq!(measurer.calls.get(), 3);
     }
 
     #[test]
