@@ -46,7 +46,10 @@ pub enum LayoutError {
 
 enum Event {
     Visit(NodeId),
-    ExitBlock { box_index: usize, margin_bottom: f32 },
+    ExitBlock {
+        box_index: usize,
+        margin_bottom: f32,
+    },
 }
 
 pub fn layout_document(
@@ -81,6 +84,9 @@ pub fn layout_document(
                         }
                     }
                     NodeKind::Element(element) if element.tag_name.as_ref() == "br" => {
+                        if flow.line_height <= 0.0 {
+                            flow.line_height = measurer.measure(" ", style.font_size).height;
+                        }
                         flow.break_line();
                     }
                     NodeKind::Element(_) if style.display == Display::Block => {
@@ -153,15 +159,7 @@ fn layout_text(
             None => run_is_whitespace = Some(is_whitespace),
             Some(previous) if previous != is_whitespace => {
                 emit_text_run(
-                    node,
-                    text,
-                    run_start,
-                    index,
-                    previous,
-                    font_size,
-                    color,
-                    measurer,
-                    flow,
+                    node, text, run_start, index, previous, font_size, color, measurer, flow,
                     fragments,
                 )?;
                 run_start = index;
@@ -218,7 +216,7 @@ fn emit_text_run(
         flow.break_line();
     }
     if flow.pending_space && flow.x > 0.0 {
-        flow.x += measurer.measure(" ", font_size).width;
+        flow.x += space_width;
     }
 
     let range_start = u32::try_from(start).map_err(|_| LayoutError::TextNodeTooLarge)?;
@@ -274,6 +272,8 @@ impl Flow {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use acro_geometry::Size;
     use acro_html::parse;
     use acro_style::compute_styles;
@@ -288,12 +288,78 @@ mod tests {
         }
     }
 
+    #[derive(Default)]
+    struct CountingMeasurer {
+        calls: Cell<usize>,
+    }
+
+    impl TextMeasurer for CountingMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            self.calls.set(self.calls.get() + 1);
+            Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+        }
+    }
+
     #[test]
     fn wraps_words_without_recursive_tree_walk() {
         let document = parse("<p>one two three</p>").unwrap();
         let styles = compute_styles(&document);
-        let layout = layout_document(&document, &styles, Size::new(50.0, 100.0), &FixedMeasurer).unwrap();
+        let layout =
+            layout_document(&document, &styles, Size::new(50.0, 100.0), &FixedMeasurer).unwrap();
         assert_eq!(layout.text.len(), 3);
         assert!(layout.text[2].rect.origin.y > layout.text[0].rect.origin.y);
+    }
+
+    #[test]
+    fn preserves_blank_lines_from_consecutive_breaks() {
+        let document = parse("<div>a<br><br>b</div>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(800.0, 600.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(layout.text.len(), 2);
+        assert_eq!(layout.text[0].rect.origin.y, 0.0);
+        assert_eq!(layout.text[1].rect.origin.y, 32.0);
+    }
+
+    #[test]
+    fn measures_inter_word_space_once() {
+        let document = parse("<span>one two</span>").unwrap();
+        let styles = compute_styles(&document);
+        let measurer = CountingMeasurer::default();
+
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(800.0, 600.0),
+            &measurer,
+        )
+        .unwrap();
+
+        assert_eq!(layout.text.len(), 2);
+        assert_eq!(measurer.calls.get(), 3);
+    }
+
+    #[test]
+    fn deeply_nested_inline_tree_uses_iterative_traversals() {
+        const DEPTH: usize = 20_000;
+        let mut source = String::with_capacity(DEPTH * 13 + 4);
+        for _ in 0..DEPTH {
+            source.push_str("<span>");
+        }
+        source.push_str("text");
+        for _ in 0..DEPTH {
+            source.push_str("</span>");
+        }
+
+        let document = parse(&source).unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(800.0, 600.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(document.len(), DEPTH + 2);
+        assert_eq!(styles.len(), document.len());
+        assert_eq!(layout.text.len(), 1);
+        assert_eq!(layout.text[0].range.len, 4);
     }
 }

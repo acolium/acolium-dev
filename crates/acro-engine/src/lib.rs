@@ -63,7 +63,10 @@ mod tests {
 
     impl TextMeasurer for FixedMeasurer {
         fn measure(&self, text: &str, font_size: f32) -> Size {
-            Size::new(text.chars().count() as f32 * font_size * 0.5, font_size * 1.2)
+            Size::new(
+                text.chars().count() as f32 * font_size * 0.5,
+                font_size * 1.2,
+            )
         }
     }
 
@@ -78,10 +81,12 @@ mod tests {
 
         assert!(result.document.len() > 1);
         assert!(result.layout.content_size.height > 0.0);
-        assert!(result
-            .display_list
-            .commands
-            .iter()
-            .any(|command| matches!(command, DisplayCommand::DrawText { .. })));
+        assert!(
+            result
+                .display_list
+                .commands
+                .iter()
+                .any(|command| matches!(command, DisplayCommand::DrawText { .. }))
+        );
     }
 }

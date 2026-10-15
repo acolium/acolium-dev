@@ -67,6 +67,7 @@ impl Node {
 pub enum DomError {
     NodeCapacityExceeded,
     AlreadyParented,
+    InvalidParent,
     InvalidNode,
 }
 
@@ -144,8 +145,14 @@ impl Document {
         if parent.index() >= self.nodes.len() || child.index() >= self.nodes.len() {
             return Err(DomError::InvalidNode);
         }
+        if parent == child || matches!(&self.nodes[parent.index()].kind, NodeKind::Text(_)) {
+            return Err(DomError::InvalidParent);
+        }
         if self.nodes[child.index()].parent.is_some() || child == self.root {
             return Err(DomError::AlreadyParented);
+        }
+        if self.would_create_cycle(parent, child) {
+            return Err(DomError::InvalidParent);
         }
 
         let previous_last = self.nodes[parent.index()].last_child;
@@ -159,13 +166,30 @@ impl Document {
         Ok(())
     }
 
+    fn would_create_cycle(&self, parent: NodeId, child: NodeId) -> bool {
+        // Newly created nodes are leaves, so parser appends take this constant-time fast path.
+        if self.nodes[child.index()].first_child.is_none() {
+            return false;
+        }
+
+        let mut ancestor = Some(parent);
+        while let Some(node_id) = ancestor {
+            if node_id == child {
+                return true;
+            }
+            ancestor = self.nodes[node_id.index()].parent;
+        }
+        false
+    }
+
     #[must_use]
     pub fn node(&self, id: NodeId) -> Option<&Node> {
         self.nodes.get(id.index())
     }
 
     pub fn node_ids(&self) -> impl ExactSizeIterator<Item = NodeId> + '_ {
-        (0..self.nodes.len()).map(|index| NodeId::from_index(index).expect("stored node index fits"))
+        (0..self.nodes.len())
+            .map(|index| NodeId::from_index(index).expect("stored node index fits"))
     }
 
     pub fn children(&self, parent: NodeId) -> Children<'_> {
@@ -193,7 +217,7 @@ impl Iterator for Children<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Document, NodeKind};
+    use super::{Document, DomError, NodeKind};
 
     #[test]
     fn append_preserves_child_order_without_child_vectors() {
@@ -203,7 +227,57 @@ mod tests {
         document.append_child(document.root(), a).unwrap();
         document.append_child(document.root(), b).unwrap();
 
-        assert_eq!(document.children(document.root()).collect::<Vec<_>>(), vec![a, b]);
+        assert_eq!(
+            document.children(document.root()).collect::<Vec<_>>(),
+            vec![a, b]
+        );
         assert!(matches!(document.node(b).unwrap().kind(), NodeKind::Text(text) if &**text == "b"));
+    }
+
+    #[test]
+    fn append_rejects_self_parenting_without_mutating_links() {
+        let mut document = Document::new();
+        let element = document.create_element("div", vec![]).unwrap();
+
+        assert_eq!(
+            document.append_child(element, element),
+            Err(DomError::InvalidParent)
+        );
+        let node = document.node(element).unwrap();
+        assert_eq!(node.parent(), None);
+        assert_eq!(node.first_child(), None);
+    }
+
+    #[test]
+    fn append_rejects_ancestor_cycles_without_mutating_links() {
+        let mut document = Document::new();
+        let ancestor = document.create_element("div", vec![]).unwrap();
+        let child = document.create_element("span", vec![]).unwrap();
+        document.append_child(ancestor, child).unwrap();
+
+        assert_eq!(
+            document.append_child(child, ancestor),
+            Err(DomError::InvalidParent)
+        );
+        assert_eq!(document.node(ancestor).unwrap().parent(), None);
+        assert_eq!(document.node(child).unwrap().parent(), Some(ancestor));
+        assert_eq!(
+            document.children(ancestor).collect::<Vec<_>>(),
+            vec![child]
+        );
+        assert_eq!(document.children(child).next(), None);
+    }
+
+    #[test]
+    fn text_nodes_cannot_have_children() {
+        let mut document = Document::new();
+        let text = document.create_text("text").unwrap();
+        let child = document.create_element("div", vec![]).unwrap();
+
+        assert_eq!(
+            document.append_child(text, child),
+            Err(DomError::InvalidParent)
+        );
+        assert_eq!(document.node(child).unwrap().parent(), None);
     }
 }

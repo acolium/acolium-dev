@@ -1,0 +1,99 @@
+nodes=24
+style_records=24
+box_fragments=5
+text_fragments=17
+content_height=112.8
+paint_commands=18
+dom:
+  node[0] parent=None kind=Document
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[1] parent=Some(NodeId(0)) kind=Text("\n")
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[2] parent=Some(NodeId(0)) kind=Element(ElementData { tag_name: "html", attributes: [] })
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[3] parent=Some(NodeId(2)) kind=Text("\n  ")
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[4] parent=Some(NodeId(2)) kind=Element(ElementData { tag_name: "head", attributes: [] })
+    style=ComputedStyle { display: None, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[5] parent=Some(NodeId(4)) kind=Element(ElementData { tag_name: "title", attributes: [] })
+    style=ComputedStyle { display: None, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[6] parent=Some(NodeId(5)) kind=Text("Acrolium fixture")
+    style=ComputedStyle { display: None, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[7] parent=Some(NodeId(2)) kind=Text("\n  ")
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[8] parent=Some(NodeId(2)) kind=Element(ElementData { tag_name: "body", attributes: [] })
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 255, g: 255, b: 255, a: 255 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[9] parent=Some(NodeId(8)) kind=Text("\n    ")
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 255, g: 255, b: 255, a: 255 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[10] parent=Some(NodeId(8)) kind=Element(ElementData { tag_name: "h1", attributes: [] })
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 32.0, margin_top: 12.0, margin_bottom: 8.0 }
+  node[11] parent=Some(NodeId(10)) kind=Text("Acrolium")
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 32.0, margin_top: 12.0, margin_bottom: 8.0 }
+  node[12] parent=Some(NodeId(8)) kind=Text("\n    ")
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 255, g: 255, b: 255, a: 255 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[13] parent=Some(NodeId(8)) kind=Element(ElementData { tag_name: "p", attributes: [] })
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, margin_top: 8.0, margin_bottom: 8.0 }
+  node[14] parent=Some(NodeId(13)) kind=Text("A tiny browser core that grows without replacing its pipeline.")
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, margin_top: 8.0, margin_bottom: 8.0 }
+  node[15] parent=Some(NodeId(8)) kind=Text("\n    ")
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 255, g: 255, b: 255, a: 255 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[16] parent=Some(NodeId(8)) kind=Element(ElementData { tag_name: "div", attributes: [] })
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[17] parent=Some(NodeId(16)) kind=Text("HTML ")
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[18] parent=Some(NodeId(16)) kind=Element(ElementData { tag_name: "strong", attributes: [] })
+    style=ComputedStyle { display: Inline, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[19] parent=Some(NodeId(18)) kind=Text("flows")
+    style=ComputedStyle { display: Inline, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[20] parent=Some(NodeId(16)) kind=Text(" into layout and paint.")
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[21] parent=Some(NodeId(8)) kind=Text("\n  ")
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 255, g: 255, b: 255, a: 255 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[22] parent=Some(NodeId(2)) kind=Text("\n")
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+  node[23] parent=Some(NodeId(0)) kind=Text("\n")
+    style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, margin_top: 0.0, margin_bottom: 0.0 }
+layout boxes:
+  box[0]=BoxFragment { node: NodeId(2), rect: Rect { origin: Point { x: 0.0, y: 0.0 }, size: Size { width: 800.0, height: 112.8 } }, background: Color { r: 0, g: 0, b: 0, a: 0 } }
+  box[1]=BoxFragment { node: NodeId(8), rect: Rect { origin: Point { x: 0.0, y: 0.0 }, size: Size { width: 800.0, height: 112.8 } }, background: Color { r: 255, g: 255, b: 255, a: 255 } }
+  box[2]=BoxFragment { node: NodeId(10), rect: Rect { origin: Point { x: 0.0, y: 12.0 }, size: Size { width: 800.0, height: 38.4 } }, background: Color { r: 0, g: 0, b: 0, a: 0 } }
+  box[3]=BoxFragment { node: NodeId(13), rect: Rect { origin: Point { x: 0.0, y: 66.4 }, size: Size { width: 800.0, height: 19.200005 } }, background: Color { r: 0, g: 0, b: 0, a: 0 } }
+  box[4]=BoxFragment { node: NodeId(16), rect: Rect { origin: Point { x: 0.0, y: 93.600006 }, size: Size { width: 800.0, height: 19.199997 } }, background: Color { r: 0, g: 0, b: 0, a: 0 } }
+layout text:
+  text[0]=TextFragment { node: NodeId(11), range: TextRange { start: 0, len: 8 }, rect: Rect { origin: Point { x: 0.0, y: 12.0 }, size: Size { width: 128.0, height: 38.4 } }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 32.0 }
+  text[1]=TextFragment { node: NodeId(14), range: TextRange { start: 0, len: 1 }, rect: Rect { origin: Point { x: 0.0, y: 66.4 }, size: Size { width: 8.0, height: 19.2 } }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  text[2]=TextFragment { node: NodeId(14), range: TextRange { start: 2, len: 4 }, rect: Rect { origin: Point { x: 16.0, y: 66.4 }, size: Size { width: 32.0, height: 19.2 } }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  text[3]=TextFragment { node: NodeId(14), range: TextRange { start: 7, len: 7 }, rect: Rect { origin: Point { x: 56.0, y: 66.4 }, size: Size { width: 56.0, height: 19.2 } }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  text[4]=TextFragment { node: NodeId(14), range: TextRange { start: 15, len: 4 }, rect: Rect { origin: Point { x: 120.0, y: 66.4 }, size: Size { width: 32.0, height: 19.2 } }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  text[5]=TextFragment { node: NodeId(14), range: TextRange { start: 20, len: 4 }, rect: Rect { origin: Point { x: 160.0, y: 66.4 }, size: Size { width: 32.0, height: 19.2 } }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  text[6]=TextFragment { node: NodeId(14), range: TextRange { start: 25, len: 5 }, rect: Rect { origin: Point { x: 200.0, y: 66.4 }, size: Size { width: 40.0, height: 19.2 } }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  text[7]=TextFragment { node: NodeId(14), range: TextRange { start: 31, len: 7 }, rect: Rect { origin: Point { x: 248.0, y: 66.4 }, size: Size { width: 56.0, height: 19.2 } }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  text[8]=TextFragment { node: NodeId(14), range: TextRange { start: 39, len: 9 }, rect: Rect { origin: Point { x: 312.0, y: 66.4 }, size: Size { width: 72.0, height: 19.2 } }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  text[9]=TextFragment { node: NodeId(14), range: TextRange { start: 49, len: 3 }, rect: Rect { origin: Point { x: 392.0, y: 66.4 }, size: Size { width: 24.0, height: 19.2 } }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  text[10]=TextFragment { node: NodeId(14), range: TextRange { start: 53, len: 9 }, rect: Rect { origin: Point { x: 424.0, y: 66.4 }, size: Size { width: 72.0, height: 19.2 } }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  text[11]=TextFragment { node: NodeId(17), range: TextRange { start: 0, len: 4 }, rect: Rect { origin: Point { x: 0.0, y: 93.600006 }, size: Size { width: 32.0, height: 19.2 } }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  text[12]=TextFragment { node: NodeId(19), range: TextRange { start: 0, len: 5 }, rect: Rect { origin: Point { x: 40.0, y: 93.600006 }, size: Size { width: 40.0, height: 19.2 } }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  text[13]=TextFragment { node: NodeId(20), range: TextRange { start: 1, len: 4 }, rect: Rect { origin: Point { x: 88.0, y: 93.600006 }, size: Size { width: 32.0, height: 19.2 } }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  text[14]=TextFragment { node: NodeId(20), range: TextRange { start: 6, len: 6 }, rect: Rect { origin: Point { x: 128.0, y: 93.600006 }, size: Size { width: 48.0, height: 19.2 } }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  text[15]=TextFragment { node: NodeId(20), range: TextRange { start: 13, len: 3 }, rect: Rect { origin: Point { x: 184.0, y: 93.600006 }, size: Size { width: 24.0, height: 19.2 } }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  text[16]=TextFragment { node: NodeId(20), range: TextRange { start: 17, len: 6 }, rect: Rect { origin: Point { x: 216.0, y: 93.600006 }, size: Size { width: 48.0, height: 19.2 } }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+layout content_size=Size { width: 800.0, height: 112.8 }
+paint commands:
+  command[0]=FillRect { rect: Rect { origin: Point { x: 0.0, y: 0.0 }, size: Size { width: 800.0, height: 112.8 } }, color: Color { r: 255, g: 255, b: 255, a: 255 } }
+  command[1]=DrawText { node: NodeId(11), range: TextRange { start: 0, len: 8 }, origin: Point { x: 0.0, y: 12.0 }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 32.0 }
+  command[2]=DrawText { node: NodeId(14), range: TextRange { start: 0, len: 1 }, origin: Point { x: 0.0, y: 66.4 }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  command[3]=DrawText { node: NodeId(14), range: TextRange { start: 2, len: 4 }, origin: Point { x: 16.0, y: 66.4 }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  command[4]=DrawText { node: NodeId(14), range: TextRange { start: 7, len: 7 }, origin: Point { x: 56.0, y: 66.4 }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  command[5]=DrawText { node: NodeId(14), range: TextRange { start: 15, len: 4 }, origin: Point { x: 120.0, y: 66.4 }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  command[6]=DrawText { node: NodeId(14), range: TextRange { start: 20, len: 4 }, origin: Point { x: 160.0, y: 66.4 }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  command[7]=DrawText { node: NodeId(14), range: TextRange { start: 25, len: 5 }, origin: Point { x: 200.0, y: 66.4 }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  command[8]=DrawText { node: NodeId(14), range: TextRange { start: 31, len: 7 }, origin: Point { x: 248.0, y: 66.4 }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  command[9]=DrawText { node: NodeId(14), range: TextRange { start: 39, len: 9 }, origin: Point { x: 312.0, y: 66.4 }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  command[10]=DrawText { node: NodeId(14), range: TextRange { start: 49, len: 3 }, origin: Point { x: 392.0, y: 66.4 }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  command[11]=DrawText { node: NodeId(14), range: TextRange { start: 53, len: 9 }, origin: Point { x: 424.0, y: 66.4 }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  command[12]=DrawText { node: NodeId(17), range: TextRange { start: 0, len: 4 }, origin: Point { x: 0.0, y: 93.600006 }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  command[13]=DrawText { node: NodeId(19), range: TextRange { start: 0, len: 5 }, origin: Point { x: 40.0, y: 93.600006 }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  command[14]=DrawText { node: NodeId(20), range: TextRange { start: 1, len: 4 }, origin: Point { x: 88.0, y: 93.600006 }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  command[15]=DrawText { node: NodeId(20), range: TextRange { start: 6, len: 6 }, origin: Point { x: 128.0, y: 93.600006 }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  command[16]=DrawText { node: NodeId(20), range: TextRange { start: 13, len: 3 }, origin: Point { x: 184.0, y: 93.600006 }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }
+  command[17]=DrawText { node: NodeId(20), range: TextRange { start: 17, len: 6 }, origin: Point { x: 216.0, y: 93.600006 }, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0 }

@@ -72,7 +72,10 @@ impl<'a> Parser<'a> {
     }
 
     fn current_parent(&self) -> NodeId {
-        *self.open_elements.last().expect("document root remains open")
+        *self
+            .open_elements
+            .last()
+            .expect("document root remains open")
     }
 
     fn consume_comment(&mut self) {
@@ -91,13 +94,14 @@ impl<'a> Parser<'a> {
     fn consume_end_tag(&mut self) {
         self.position += 2;
         self.skip_ascii_whitespace();
-        let name = self.consume_name().to_ascii_lowercase();
+        let (name_start, name_end) = self.consume_name_span();
         self.consume_until_gt();
+        let name = &self.source[name_start..name_end];
 
         if let Some(stack_index) = self.open_elements.iter().rposition(|&id| {
             matches!(
                 self.document.node(id).map(|node| node.kind()),
-                Some(NodeKind::Element(element)) if &*element.tag_name == name
+                Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case(name)
             )
         }) {
             self.open_elements.truncate(stack_index);
@@ -108,10 +112,14 @@ impl<'a> Parser<'a> {
         let start = self.position;
         self.position += 1;
         self.skip_ascii_whitespace();
-        let name = self.consume_name().to_ascii_lowercase();
+        let (name_start, name_end) = self.consume_name_span();
+        let name = self.source[name_start..name_end].to_ascii_lowercase();
         if name.is_empty() {
             // Treat a stray '<' as text rather than losing source content.
-            let text = self.document.create_text("<").map_err(|error| (start, error))?;
+            let text = self
+                .document
+                .create_text("<")
+                .map_err(|error| (start, error))?;
             self.document
                 .append_child(self.current_parent(), text)
                 .map_err(|error| (start, error))?;
@@ -119,7 +127,6 @@ impl<'a> Parser<'a> {
         }
 
         let mut attributes = Vec::new();
-        let mut self_closing = false;
         loop {
             self.skip_ascii_whitespace();
             match self.bytes.get(self.position).copied() {
@@ -130,7 +137,6 @@ impl<'a> Parser<'a> {
                 }
                 Some(b'/') if self.bytes.get(self.position + 1) == Some(&b'>') => {
                     self.position += 2;
-                    self_closing = true;
                     break;
                 }
                 _ => {
@@ -143,15 +149,16 @@ impl<'a> Parser<'a> {
             }
         }
 
+        let is_void = is_void_element(&name);
         let node = self
             .document
-            .create_element(name.as_str(), attributes)
+            .create_element(name, attributes)
             .map_err(|error| (start, error))?;
         self.document
             .append_child(self.current_parent(), node)
             .map_err(|error| (start, error))?;
 
-        if !self_closing && !is_void_element(&name) {
+        if !is_void {
             self.open_elements.push(node);
         }
         Ok(())
@@ -194,7 +201,7 @@ impl<'a> Parser<'a> {
             _ => {
                 let start = self.position;
                 while let Some(byte) = self.bytes.get(self.position).copied() {
-                    if byte.is_ascii_whitespace() || matches!(byte, b'>' | b'/') {
+                    if byte.is_ascii_whitespace() || byte == b'>' {
                         break;
                     }
                     self.position += 1;
@@ -227,7 +234,7 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    fn consume_name(&mut self) -> &str {
+    fn consume_name_span(&mut self) -> (usize, usize) {
         let start = self.position;
         while let Some(byte) = self.bytes.get(self.position).copied() {
             if byte.is_ascii_whitespace() || matches!(byte, b'/' | b'>' | b'=') {
@@ -235,7 +242,7 @@ impl<'a> Parser<'a> {
             }
             self.position += 1;
         }
-        &self.source[start..self.position]
+        (start, self.position)
     }
 
     fn consume_until_gt(&mut self) {
@@ -265,8 +272,20 @@ impl<'a> Parser<'a> {
 fn is_void_element(name: &str) -> bool {
     matches!(
         name,
-        "area" | "base" | "br" | "col" | "embed" | "hr" | "img" | "input" | "link"
-            | "meta" | "param" | "source" | "track" | "wbr"
+        "area"
+            | "base"
+            | "br"
+            | "col"
+            | "embed"
+            | "hr"
+            | "img"
+            | "input"
+            | "link"
+            | "meta"
+            | "param"
+            | "source"
+            | "track"
+            | "wbr"
     )
 }
 
@@ -274,12 +293,37 @@ fn decode_entities(input: &str) -> Box<str> {
     if !input.as_bytes().contains(&b'&') {
         return input.into();
     }
-    let decoded = input
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&");
+
+    let mut decoded = String::with_capacity(input.len());
+    let mut cursor = 0;
+    while let Some(relative_ampersand) = input[cursor..].find('&') {
+        let ampersand = cursor + relative_ampersand;
+        decoded.push_str(&input[cursor..ampersand]);
+
+        let remaining = &input[ampersand..];
+        let replacement = if remaining.starts_with("&lt;") {
+            Some(("&lt;", '<'))
+        } else if remaining.starts_with("&gt;") {
+            Some(("&gt;", '>'))
+        } else if remaining.starts_with("&quot;") {
+            Some(("&quot;", '"'))
+        } else if remaining.starts_with("&apos;") {
+            Some(("&apos;", '\''))
+        } else if remaining.starts_with("&amp;") {
+            Some(("&amp;", '&'))
+        } else {
+            None
+        };
+
+        if let Some((entity, character)) = replacement {
+            decoded.push(character);
+            cursor = ampersand + entity.len();
+        } else {
+            decoded.push('&');
+            cursor = ampersand + 1;
+        }
+    }
+    decoded.push_str(&input[cursor..]);
     decoded.into_boxed_str()
 }
 
@@ -287,7 +331,7 @@ fn decode_entities(input: &str) -> Box<str> {
 mod tests {
     use acro_dom::NodeKind;
 
-    use super::parse;
+    use super::{decode_entities, parse};
 
     #[test]
     fn builds_nested_elements_attributes_and_text() {
@@ -295,13 +339,71 @@ mod tests {
         let root_children = document.children(document.root()).collect::<Vec<_>>();
         assert_eq!(root_children.len(), 1);
         let div = root_children[0];
-        assert!(matches!(document.node(div).unwrap().kind(), NodeKind::Element(element) if &*element.tag_name == "div" && element.attributes[0].value.as_ref() == "app"));
+        assert!(
+            matches!(document.node(div).unwrap().kind(), NodeKind::Element(element) if &*element.tag_name == "div" && element.attributes[0].value.as_ref() == "app")
+        );
         assert_eq!(document.len(), 7);
+    }
+
+    #[test]
+    fn mixed_case_end_tags_close_normalized_elements() {
+        let document = parse("<DIV>one</dIv><span>two</SPAN>").unwrap();
+        let elements = document
+            .children(document.root())
+            .filter(|&id| matches!(document.node(id).unwrap().kind(), NodeKind::Element(_)))
+            .collect::<Vec<_>>();
+
+        assert_eq!(elements.len(), 2);
+    }
+
+    #[test]
+    fn named_entities_decode_once_and_preserve_unknown_references() {
+        let decoded = decode_entities("&lt;&amp;&gt;&quot;&apos; &amp;lt; &unknown;");
+        assert_eq!(decoded.as_ref(), "<&>\"' &lt; &unknown;");
     }
 
     #[test]
     fn ignores_comments_and_declarations() {
         let document = parse("<!doctype html><!-- x --><p>ok</p>").unwrap();
         assert_eq!(document.children(document.root()).count(), 1);
+    }
+
+    #[test]
+    fn unquoted_attribute_values_keep_slashes() {
+        let document = parse(include_str!(
+            "../../../tests/fixtures/unquoted-attribute-slashes.html"
+        ))
+        .unwrap();
+        let elements = document
+            .children(document.root())
+            .filter(|&id| matches!(document.node(id).unwrap().kind(), NodeKind::Element(_)))
+            .collect::<Vec<_>>();
+
+        assert_eq!(elements.len(), 2);
+        let NodeKind::Element(image) = document.node(elements[0]).unwrap().kind() else {
+            panic!("first child should be an image element");
+        };
+        assert_eq!(image.attributes[0].name.as_ref(), "src");
+        assert_eq!(image.attributes[0].value.as_ref(), "assets/icons/logo.svg");
+
+        let NodeKind::Element(div) = document.node(elements[1]).unwrap().kind() else {
+            panic!("second child should be a div element");
+        };
+        assert_eq!(div.attributes[0].value.as_ref(), "path/");
+        let text = document.children(elements[1]).next().unwrap();
+        assert!(
+            matches!(document.node(text).unwrap().kind(), NodeKind::Text(value) if &**value == "tail")
+        );
+    }
+
+    #[test]
+    fn trailing_solidus_does_not_close_html_elements() {
+        let document = parse("<div />text</div>").unwrap();
+        let div = document.children(document.root()).next().unwrap();
+        let text = document.children(div).next().unwrap();
+
+        assert!(
+            matches!(document.node(text).unwrap().kind(), NodeKind::Text(value) if &**value == "text")
+        );
     }
 }
