@@ -24,5 +24,6 @@ Until shaping and native presentation exist, CPU paint traces prove layout/paint
 - Layout supports basic block/inline text flow and `<br>`, not formatting contexts.
 - Text measurement is abstract; shaping, bidi, fonts, glyph caches, selection and line breaking are future crates.
 - Paint emits rectangles and scene-resolvable source text references; native shaping, glyph resources, Metal drawing and retained GPU upload still need implementation.
+- Paint begins each display list with a canvas clear command. This fills the viewport through the frame contract and does not stretch the body layout box; CSS canvas-background propagation is not implemented.
 
 These limitations extend existing contracts rather than requiring replacement architecture.

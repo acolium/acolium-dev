@@ -2,6 +2,7 @@
 //! Retained-scene boundary between document paint and GPU backends.
 
 use acro_paint::{DisplayCommand, DisplayList};
+use acro_style::Color;
 use acro_text::{TextResourceId, TextResources};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -35,6 +36,14 @@ impl Scene {
     #[must_use]
     pub fn text_source(&self, id: TextResourceId) -> Option<&str> {
         self.text_sources.source(id)
+    }
+
+    #[must_use]
+    pub fn canvas_background(&self) -> Color {
+        match self.commands.first() {
+            Some(DisplayCommand::ClearCanvas { color }) => *color,
+            _ => Color::WHITE,
+        }
     }
 
     #[must_use]

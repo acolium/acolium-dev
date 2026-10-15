@@ -6,8 +6,13 @@ rust-version.workspace = true
 repository.workspace = true
 
 [dependencies]
+acro-geometry = { path = "../acro-geometry" }
 acro-platform = { path = "../acro-platform" }
 acro-scene = { path = "../acro-scene" }
+acro-style = { path = "../acro-style" }
+
+[dev-dependencies]
+acro-paint = { path = "../acro-paint" }
 
 [lints]
 workspace = true

@@ -8,6 +8,9 @@ use acro_text::{TextResourceId, TextResources};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum DisplayCommand {
+    ClearCanvas {
+        color: Color,
+    },
     FillRect {
         rect: Rect,
         color: Color,
@@ -41,7 +44,10 @@ impl DisplayList {
 
 #[must_use]
 pub fn build_display_list(layout: &LayoutOutput) -> DisplayList {
-    let mut commands = Vec::with_capacity(layout.boxes.len() + layout.text.len());
+    let mut commands = Vec::with_capacity(1 + layout.boxes.len() + layout.text.len());
+    commands.push(DisplayCommand::ClearCanvas {
+        color: Color::WHITE,
+    });
 
     for fragment in &layout.boxes {
         if fragment.background.a != 0 && fragment.rect.size.height > 0.0 {

@@ -89,6 +89,12 @@ mod tests {
                 .iter()
                 .any(|command| matches!(command, DisplayCommand::DrawText { .. }))
         );
+        assert!(matches!(
+            result.display_list.commands.first(),
+            Some(DisplayCommand::ClearCanvas {
+                color: acro_style::Color::WHITE
+            })
+        ));
     }
 
     #[test]
@@ -118,6 +124,7 @@ mod tests {
                 })
             }
             DisplayCommand::FillRect { .. } => true,
+            DisplayCommand::ClearCanvas { .. } => true,
         }));
 
         let replacement = render_html(
@@ -141,6 +148,7 @@ mod tests {
                 })
             }
             DisplayCommand::FillRect { .. } => true,
+            DisplayCommand::ClearCanvas { .. } => true,
         }));
     }
 }

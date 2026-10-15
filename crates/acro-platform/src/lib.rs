@@ -18,6 +18,15 @@ impl WindowId {
     }
 }
 
+pub const MAX_PHYSICAL_SURFACE_DIMENSION: u32 = 32_768;
+pub const MAX_PHYSICAL_SURFACE_PIXELS: u64 = 64 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PhysicalSize {
+    pub width: u32,
+    pub height: u32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SurfaceMetrics {
     pub logical_size: Size,
@@ -26,11 +35,87 @@ pub struct SurfaceMetrics {
 
 impl SurfaceMetrics {
     #[must_use]
-    pub fn physical_size(self) -> Size {
-        Size::new(
-            (self.logical_size.width * self.scale_factor).max(0.0),
-            (self.logical_size.height * self.scale_factor).max(0.0),
-        )
+    pub fn normalized_scale_factor(self) -> f32 {
+        if self.scale_factor.is_finite() && self.scale_factor > 0.0 {
+            self.scale_factor
+        } else {
+            0.0
+        }
+    }
+
+    #[must_use]
+    pub fn logical_viewport(self) -> Size {
+        self.drawable_geometry().0
+    }
+
+    #[must_use]
+    pub fn physical_size(self) -> PhysicalSize {
+        self.drawable_geometry().1
+    }
+
+    fn drawable_geometry(self) -> (Size, PhysicalSize) {
+        let scale = self.normalized_scale_factor();
+        let logical_width = finite_nonnegative(self.logical_size.width);
+        let logical_height = finite_nonnegative(self.logical_size.height);
+        if scale == 0.0 {
+            return (Size::default(), PhysicalSize::default());
+        }
+
+        let raw_width = f64::from(logical_width) * f64::from(scale);
+        let raw_height = f64::from(logical_height) * f64::from(scale);
+        let mut resize = 1.0_f64;
+        let max_dimension = f64::from(MAX_PHYSICAL_SURFACE_DIMENSION);
+        if raw_width > max_dimension {
+            resize = resize.min(max_dimension / raw_width);
+        }
+        if raw_height > max_dimension {
+            resize = resize.min(max_dimension / raw_height);
+        }
+        let raw_pixels = raw_width * raw_height;
+        if raw_pixels > MAX_PHYSICAL_SURFACE_PIXELS as f64 {
+            resize = resize.min((MAX_PHYSICAL_SURFACE_PIXELS as f64 / raw_pixels).sqrt());
+        }
+
+        let mut physical_width = (raw_width * resize).ceil() as u32;
+        let mut physical_height = (raw_height * resize).ceil() as u32;
+        let mut pixel_count = u64::from(physical_width) * u64::from(physical_height);
+        if pixel_count > MAX_PHYSICAL_SURFACE_PIXELS {
+            let pixel_scale = (MAX_PHYSICAL_SURFACE_PIXELS as f64 / pixel_count as f64).sqrt();
+            physical_width = (f64::from(physical_width) * pixel_scale).floor() as u32;
+            physical_height = (f64::from(physical_height) * pixel_scale).floor() as u32;
+            pixel_count = u64::from(physical_width) * u64::from(physical_height);
+            while pixel_count > MAX_PHYSICAL_SURFACE_PIXELS {
+                if physical_width >= physical_height {
+                    physical_width -= 1;
+                } else {
+                    physical_height -= 1;
+                }
+                pixel_count = u64::from(physical_width) * u64::from(physical_height);
+            }
+            resize = 0.0;
+        }
+
+        let physical_size = PhysicalSize {
+            width: physical_width,
+            height: physical_height,
+        };
+        let logical_viewport = if resize < 1.0 {
+            Size::new(
+                physical_width as f32 / scale,
+                physical_height as f32 / scale,
+            )
+        } else {
+            Size::new(logical_width, logical_height)
+        };
+        (logical_viewport, physical_size)
+    }
+}
+
+fn finite_nonnegative(value: f32) -> f32 {
+    if value.is_finite() && value > 0.0 {
+        value
+    } else {
+        0.0
     }
 }
 
@@ -87,7 +172,9 @@ pub trait PlatformApplication {
 mod tests {
     use acro_geometry::Size;
 
-    use super::SurfaceMetrics;
+    use super::{
+        MAX_PHYSICAL_SURFACE_DIMENSION, MAX_PHYSICAL_SURFACE_PIXELS, PhysicalSize, SurfaceMetrics,
+    };
 
     #[test]
     fn surface_metrics_convert_logical_to_physical_pixels() {
@@ -95,6 +182,60 @@ mod tests {
             logical_size: Size::new(640.0, 480.0),
             scale_factor: 2.0,
         };
-        assert_eq!(metrics.physical_size(), Size::new(1280.0, 960.0));
+        assert_eq!(
+            metrics.physical_size(),
+            PhysicalSize {
+                width: 1280,
+                height: 960,
+            }
+        );
+        assert_eq!(metrics.logical_viewport(), Size::new(640.0, 480.0));
+
+        let fractional = SurfaceMetrics {
+            logical_size: Size::new(10.1, 5.2),
+            scale_factor: 1.5,
+        };
+        assert_eq!(
+            fractional.physical_size(),
+            PhysicalSize {
+                width: 16,
+                height: 8,
+            }
+        );
+    }
+
+    #[test]
+    fn invalid_and_oversized_surface_dimensions_are_bounded() {
+        let invalid = SurfaceMetrics {
+            logical_size: Size::new(-1.0, f32::INFINITY),
+            scale_factor: 2.0,
+        };
+        assert_eq!(invalid.physical_size(), PhysicalSize::default());
+        assert_eq!(invalid.logical_viewport(), Size::default());
+
+        let oversized = SurfaceMetrics {
+            logical_size: Size::new(50_000.0, 50_000.0),
+            scale_factor: 2.0,
+        };
+        let physical_size = oversized.physical_size();
+        assert!(physical_size.width <= MAX_PHYSICAL_SURFACE_DIMENSION);
+        assert!(physical_size.height <= MAX_PHYSICAL_SURFACE_DIMENSION);
+        assert!(
+            u64::from(physical_size.width) * u64::from(physical_size.height)
+                <= MAX_PHYSICAL_SURFACE_PIXELS
+        );
+        assert_eq!(oversized.logical_viewport(), Size::new(4096.0, 4096.0));
+    }
+
+    #[test]
+    fn zero_or_invalid_scale_has_zero_physical_extent() {
+        for scale_factor in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+            let metrics = SurfaceMetrics {
+                logical_size: Size::new(640.0, 480.0),
+                scale_factor,
+            };
+            assert_eq!(metrics.physical_size(), PhysicalSize::default());
+            assert_eq!(metrics.normalized_scale_factor(), 0.0);
+        }
     }
 }
