@@ -72,7 +72,10 @@ impl<'a> Parser<'a> {
     }
 
     fn current_parent(&self) -> NodeId {
-        *self.open_elements.last().expect("document root remains open")
+        *self
+            .open_elements
+            .last()
+            .expect("document root remains open")
     }
 
     fn consume_comment(&mut self) {
@@ -97,7 +100,7 @@ impl<'a> Parser<'a> {
         if let Some(stack_index) = self.open_elements.iter().rposition(|&id| {
             matches!(
                 self.document.node(id).map(|node| node.kind()),
-                Some(NodeKind::Element(element)) if &*element.tag_name == name
+                Some(NodeKind::Element(element)) if element.tag_name.as_ref() == name
             )
         }) {
             self.open_elements.truncate(stack_index);
@@ -111,7 +114,10 @@ impl<'a> Parser<'a> {
         let name = self.consume_name().to_ascii_lowercase();
         if name.is_empty() {
             // Treat a stray '<' as text rather than losing source content.
-            let text = self.document.create_text("<").map_err(|error| (start, error))?;
+            let text = self
+                .document
+                .create_text("<")
+                .map_err(|error| (start, error))?;
             self.document
                 .append_child(self.current_parent(), text)
                 .map_err(|error| (start, error))?;
@@ -265,8 +271,20 @@ impl<'a> Parser<'a> {
 fn is_void_element(name: &str) -> bool {
     matches!(
         name,
-        "area" | "base" | "br" | "col" | "embed" | "hr" | "img" | "input" | "link"
-            | "meta" | "param" | "source" | "track" | "wbr"
+        "area"
+            | "base"
+            | "br"
+            | "col"
+            | "embed"
+            | "hr"
+            | "img"
+            | "input"
+            | "link"
+            | "meta"
+            | "param"
+            | "source"
+            | "track"
+            | "wbr"
     )
 }
 
@@ -295,7 +313,9 @@ mod tests {
         let root_children = document.children(document.root()).collect::<Vec<_>>();
         assert_eq!(root_children.len(), 1);
         let div = root_children[0];
-        assert!(matches!(document.node(div).unwrap().kind(), NodeKind::Element(element) if &*element.tag_name == "div" && element.attributes[0].value.as_ref() == "app"));
+        assert!(
+            matches!(document.node(div).unwrap().kind(), NodeKind::Element(element) if &*element.tag_name == "div" && element.attributes[0].value.as_ref() == "app")
+        );
         assert_eq!(document.len(), 7);
     }
 

@@ -46,7 +46,10 @@ pub enum LayoutError {
 
 enum Event {
     Visit(NodeId),
-    ExitBlock { box_index: usize, margin_bottom: f32 },
+    ExitBlock {
+        box_index: usize,
+        margin_bottom: f32,
+    },
 }
 
 pub fn layout_document(
@@ -153,15 +156,7 @@ fn layout_text(
             None => run_is_whitespace = Some(is_whitespace),
             Some(previous) if previous != is_whitespace => {
                 emit_text_run(
-                    node,
-                    text,
-                    run_start,
-                    index,
-                    previous,
-                    font_size,
-                    color,
-                    measurer,
-                    flow,
+                    node, text, run_start, index, previous, font_size, color, measurer, flow,
                     fragments,
                 )?;
                 run_start = index;
@@ -292,7 +287,8 @@ mod tests {
     fn wraps_words_without_recursive_tree_walk() {
         let document = parse("<p>one two three</p>").unwrap();
         let styles = compute_styles(&document);
-        let layout = layout_document(&document, &styles, Size::new(50.0, 100.0), &FixedMeasurer).unwrap();
+        let layout =
+            layout_document(&document, &styles, Size::new(50.0, 100.0), &FixedMeasurer).unwrap();
         assert_eq!(layout.text.len(), 3);
         assert!(layout.text[2].rect.origin.y > layout.text[0].rect.origin.y);
     }

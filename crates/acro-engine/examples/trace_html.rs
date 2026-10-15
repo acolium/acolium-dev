@@ -8,7 +8,10 @@ struct DevelopmentMeasurer;
 
 impl TextMeasurer for DevelopmentMeasurer {
     fn measure(&self, text: &str, font_size: f32) -> Size {
-        Size::new(text.chars().count() as f32 * font_size * 0.5, font_size * 1.2)
+        Size::new(
+            text.chars().count() as f32 * font_size * 0.5,
+            font_size * 1.2,
+        )
     }
 }
 

@@ -17,7 +17,9 @@ impl NodeId {
     /// the non-zero encoding and therefore rejected.
     #[must_use]
     pub fn from_index(index: usize) -> Option<Self> {
-        let encoded = index.checked_add(1).and_then(|value| u32::try_from(value).ok())?;
+        let encoded = index
+            .checked_add(1)
+            .and_then(|value| u32::try_from(value).ok())?;
         NonZeroU32::new(encoded).map(Self)
     }
 

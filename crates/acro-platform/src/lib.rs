@@ -44,12 +44,30 @@ pub enum PointerButton {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PlatformEvent {
-    CloseRequested { window: WindowId },
-    RedrawRequested { window: WindowId },
-    Resized { window: WindowId, metrics: SurfaceMetrics },
-    PointerMoved { window: WindowId, position: Point },
-    PointerDown { window: WindowId, button: PointerButton, position: Point },
-    PointerUp { window: WindowId, button: PointerButton, position: Point },
+    CloseRequested {
+        window: WindowId,
+    },
+    RedrawRequested {
+        window: WindowId,
+    },
+    Resized {
+        window: WindowId,
+        metrics: SurfaceMetrics,
+    },
+    PointerMoved {
+        window: WindowId,
+        position: Point,
+    },
+    PointerDown {
+        window: WindowId,
+        button: PointerButton,
+        position: Point,
+    },
+    PointerUp {
+        window: WindowId,
+        button: PointerButton,
+        position: Point,
+    },
 }
 
 /// Application callback surface implemented above OS-specific event loops.

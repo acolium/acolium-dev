@@ -165,7 +165,8 @@ impl Document {
     }
 
     pub fn node_ids(&self) -> impl ExactSizeIterator<Item = NodeId> + '_ {
-        (0..self.nodes.len()).map(|index| NodeId::from_index(index).expect("stored node index fits"))
+        (0..self.nodes.len())
+            .map(|index| NodeId::from_index(index).expect("stored node index fits"))
     }
 
     pub fn children(&self, parent: NodeId) -> Children<'_> {
@@ -203,7 +204,10 @@ mod tests {
         document.append_child(document.root(), a).unwrap();
         document.append_child(document.root(), b).unwrap();
 
-        assert_eq!(document.children(document.root()).collect::<Vec<_>>(), vec![a, b]);
+        assert_eq!(
+            document.children(document.root()).collect::<Vec<_>>(),
+            vec![a, b]
+        );
         assert!(matches!(document.node(b).unwrap().kind(), NodeKind::Text(text) if &**text == "b"));
     }
 }
