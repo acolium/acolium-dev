@@ -5,13 +5,14 @@
 - Repository: `acolium/acolium-dev`
 - Branch: `codex/next-agent-plan-phase1`, created from fetched `origin/main` at `849c092`.
 - Existing PR: PR #1 is merged into `main`; this branch has no PR and remains local.
-- Implementation head before this handover update: `82d26e6`.
+- Prior implementation head before the preceding handover update: `82d26e6`.
+- Head before this preview-availability handover update: `3bef336`.
 - The prior local `agent/bootstrap-acrolium-core` branch was left unchanged; its pre-correction `16e0010` verification commit was cherry-picked here as `19dd017`.
 - Untracked `reference/` content was preserved and is not part of this work.
 
 ## Target pursued
 
-Establish a passing local Rust baseline, then improve Phase 1 DOM/HTML/render observability and cover verified safety and parsing defects with deterministic tests.
+Most recent session: determine whether this checkout can launch a visual Acrolium preview, run the closest existing preview path, and record the result. Earlier completed target: establish a passing local Rust baseline, then improve Phase 1 DOM/HTML/render observability and cover verified safety and parsing defects with deterministic tests.
 
 ## Completed
 
@@ -23,6 +24,8 @@ Establish a passing local Rust baseline, then improve Phase 1 DOM/HTML/render ob
 - Added `trace_html --dump`, a checked-in complete DOM/style/layout/paint trace, and a smoke script that compares the output exactly.
 - Recorded the trace and testing contract in the architecture and testing documents.
 - Kept all work on the new branch based on the fetched latest `origin/main`; no push, new PR, or hosted CI was created.
+- Preview availability check: this workspace has no native application/window or Metal backend; the only runnable preview is the CPU pipeline trace. `cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/basic.html` completed successfully and reported 24 nodes, 24 style records, 5 box fragments, 17 text fragments, content height 112.8, and 18 paint commands.
+- The preview command generated an untracked `Cargo.lock`; it was removed after confirming it was absent before this session. No implementation files were changed.
 
 ## Commits created
 
@@ -31,7 +34,8 @@ Establish a passing local Rust baseline, then improve Phase 1 DOM/HTML/render ob
 - `d1092ab` — `html: preserve slashes in unquoted attributes`
 - `48edd18` — `layout: test deeply nested traversal`
 - `82d26e6` — `test: snapshot the full CPU render pipeline`
-- This handover update is committed separately as the final local commit.
+- Previous handover update: `3bef336` — `docs: update next-agent handover`.
+- This session creates no implementation commit; this availability result is recorded in the current handover update.
 
 ## Verification actually performed
 
@@ -46,12 +50,14 @@ Establish a passing local Rust baseline, then improve Phase 1 DOM/HTML/render ob
 - `cargo test -p acro-layout deeply_nested_inline_tree_uses_iterative_traversals` and targeted layout clippy — passed at depth 20,000.
 - `./scripts/check-local.sh` after all implementation changes — passed: formatting, workspace check, 17 tests, clippy, and the no-CI guard.
 - `./scripts/render-smoke.sh` — matched `tests/fixtures/basic.trace` twice consecutively and once in final verification.
+- `cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/basic.html` — passed; emitted the six CPU pipeline counts recorded above.
 - `git diff --check` — passed before commits.
 - Confirmed current `origin/main` is `849c092`; the new branch was created from that fetched ref.
 
 ## Verification not performed
 
 - No screenshot, native window, or Metal verification; this work exercises the CPU pipeline only.
+- No graphical preview can be launched from the current checkout because the native window and Metal integration have not been implemented.
 - No WHATWG conformance suite or broad browser compatibility suite; the HTML parser remains intentionally incomplete.
 - No benchmark or allocation measurement; no performance improvement is claimed.
 - No Windows or Linux runtime verification.
@@ -61,6 +67,7 @@ Establish a passing local Rust baseline, then improve Phase 1 DOM/HTML/render ob
 - Before: workspace compilation and the existing 12 tests passed, but the prescribed script stopped on formatting and clippy rejected the HTML tag-name comparison. The renderer smoke command reported the six baseline counts above.
 - After: the full local script passes with 17 tests; the renderer still reports those same six summary values, and the complete DOM/style/layout/paint trace matches its checked-in fixture.
 - The two new HTML inputs now preserve slash characters in unquoted attribute values and keep non-void elements open. Invalid DOM parent attempts return an error without changing links.
+- During the latest session, the existing trace example ran successfully; there was no before/after code change. It provides structured render counts, not a visual page preview.
 
 ## Known limitations / risks
 
@@ -71,7 +78,7 @@ Establish a passing local Rust baseline, then improve Phase 1 DOM/HTML/render ob
 
 ## Why this agent stopped
 
-**Completed bounded target.** The local baseline is clean, deterministic pipeline evidence is checked in, and the reproduced Phase 1 DOM/HTML defects and deep-traversal risk have regression coverage. The next parser behavior is an independent, testable increment recorded below.
+**Latest request resolved.** The CPU trace preview runs, but there is no graphical app to launch yet. The prior bounded Phase 1 target remains complete; the next parser behavior is an independent, testable increment recorded below.
 
 ## Next bounded target
 
