@@ -6,6 +6,8 @@ The first CPU vertical slice is now represented in code:
 
 This is deliberately backend-neutral. `TextMeasurer` is injected so platform text shaping can arrive without putting CoreText or another platform API into layout. Paint text commands retain compact DOM node/range references rather than cloning each word into the display list.
 
+The `trace_html --dump` example exposes DOM nodes, computed styles, layout fragments, and paint commands. `scripts/render-smoke.sh` compares that deterministic trace with `tests/fixtures/basic.trace`.
+
 Layout traversal is iterative rather than recursive. A malformed page with extreme nesting therefore grows an explicit heap work stack instead of risking the native thread stack.
 
 ## Known intentionally-small behavior
