@@ -1,0 +1,164 @@
+#![forbid(unsafe_code)]
+//! Computed style storage and the initial user-agent style rules.
+
+use acro_dom::{Document, NodeKind};
+use acro_foundation::NodeId;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Color {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+    pub a: u8,
+}
+
+impl Color {
+    pub const TRANSPARENT: Self = Self::rgba(0, 0, 0, 0);
+    pub const BLACK: Self = Self::rgb(0, 0, 0);
+    pub const WHITE: Self = Self::rgb(255, 255, 255);
+
+    #[must_use]
+    pub const fn rgb(r: u8, g: u8, b: u8) -> Self {
+        Self::rgba(r, g, b, 255)
+    }
+
+    #[must_use]
+    pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Self {
+        Self { r, g, b, a }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Display {
+    None,
+    #[default]
+    Inline,
+    Block,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ComputedStyle {
+    pub display: Display,
+    pub color: Color,
+    pub background: Color,
+    pub font_size: f32,
+    pub margin_top: f32,
+    pub margin_bottom: f32,
+}
+
+impl Default for ComputedStyle {
+    fn default() -> Self {
+        Self {
+            display: Display::Inline,
+            color: Color::BLACK,
+            background: Color::TRANSPARENT,
+            font_size: 16.0,
+            margin_top: 0.0,
+            margin_bottom: 0.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct StyleTree {
+    styles: Vec<ComputedStyle>,
+}
+
+impl StyleTree {
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.styles.len()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.styles.is_empty()
+    }
+
+    #[must_use]
+    pub fn get(&self, node: NodeId) -> ComputedStyle {
+        self.styles[node.index()]
+    }
+}
+
+#[must_use]
+pub fn compute_styles(document: &Document) -> StyleTree {
+    let mut styles = vec![ComputedStyle::default(); document.len()];
+    let root_style = ComputedStyle {
+        display: Display::Block,
+        ..ComputedStyle::default()
+    };
+    let mut stack = vec![(document.root(), root_style)];
+
+    while let Some((node_id, inherited)) = stack.pop() {
+        let Some(node) = document.node(node_id) else {
+            continue;
+        };
+        let computed = match node.kind() {
+            NodeKind::Document => root_style,
+            NodeKind::Text(_) => inherited,
+            NodeKind::Element(element) => user_agent_style(&element.tag_name, inherited),
+        };
+        styles[node_id.index()] = computed;
+
+        let mut child = node.first_child();
+        while let Some(child_id) = child {
+            stack.push((child_id, computed));
+            child = document.node(child_id).and_then(|item| item.next_sibling());
+        }
+    }
+
+    StyleTree { styles }
+}
+
+fn user_agent_style(tag_name: &str, inherited: ComputedStyle) -> ComputedStyle {
+    let mut style = ComputedStyle {
+        color: inherited.color,
+        font_size: inherited.font_size,
+        ..ComputedStyle::default()
+    };
+
+    style.display = match tag_name {
+        "head" | "link" | "meta" | "script" | "style" | "title" => Display::None,
+        "html" | "body" | "address" | "article" | "aside" | "blockquote" | "div" | "footer"
+        | "header" | "main" | "nav" | "ol" | "p" | "pre" | "section" | "ul" | "h1"
+        | "h2" | "h3" | "h4" | "h5" | "h6" | "li" => Display::Block,
+        _ => Display::Inline,
+    };
+
+    match tag_name {
+        "body" => style.background = Color::WHITE,
+        "p" => {
+            style.margin_top = 8.0;
+            style.margin_bottom = 8.0;
+        }
+        "h1" => {
+            style.font_size = 32.0;
+            style.margin_top = 12.0;
+            style.margin_bottom = 8.0;
+        }
+        "h2" => {
+            style.font_size = 24.0;
+            style.margin_top = 10.0;
+            style.margin_bottom = 6.0;
+        }
+        "small" => style.font_size = inherited.font_size * 0.8,
+        _ => {}
+    }
+    style
+}
+
+#[cfg(test)]
+mod tests {
+    use acro_html::parse;
+
+    use super::{Display, compute_styles};
+
+    #[test]
+    fn hidden_head_does_not_enter_layout() {
+        let document = parse("<head><title>x</title></head><body><p>y</p></body>").unwrap();
+        let styles = compute_styles(&document);
+        let head = document.children(document.root()).next().unwrap();
+        assert_eq!(styles.get(head).display, Display::None);
+    }
+}

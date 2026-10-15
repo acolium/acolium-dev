@@ -1,0 +1,299 @@
+#![forbid(unsafe_code)]
+//! Initial non-recursive normal-flow layout.
+
+use acro_dom::{Document, NodeKind};
+use acro_foundation::NodeId;
+use acro_geometry::{Point, Rect, Size};
+use acro_style::{Color, Display, StyleTree};
+
+pub trait TextMeasurer {
+    fn measure(&self, text: &str, font_size: f32) -> Size;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextRange {
+    pub start: u32,
+    pub len: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoxFragment {
+    pub node: NodeId,
+    pub rect: Rect,
+    pub background: Color,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextFragment {
+    pub node: NodeId,
+    pub range: TextRange,
+    pub rect: Rect,
+    pub color: Color,
+    pub font_size: f32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LayoutOutput {
+    pub boxes: Vec<BoxFragment>,
+    pub text: Vec<TextFragment>,
+    pub content_size: Size,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LayoutError {
+    TextNodeTooLarge,
+}
+
+enum Event {
+    Visit(NodeId),
+    ExitBlock { box_index: usize, margin_bottom: f32 },
+}
+
+pub fn layout_document(
+    document: &Document,
+    styles: &StyleTree,
+    viewport: Size,
+    measurer: &dyn TextMeasurer,
+) -> Result<LayoutOutput, LayoutError> {
+    let mut output = LayoutOutput::default();
+    let mut flow = Flow::new(viewport.width.max(0.0));
+    let mut events = vec![Event::Visit(document.root())];
+
+    while let Some(event) = events.pop() {
+        match event {
+            Event::Visit(node_id) => {
+                let Some(node) = document.node(node_id) else {
+                    continue;
+                };
+                if let Some(next) = node.next_sibling() {
+                    events.push(Event::Visit(next));
+                }
+
+                let style = styles.get(node_id);
+                if style.display == Display::None {
+                    continue;
+                }
+
+                match node.kind() {
+                    NodeKind::Document => {
+                        if let Some(child) = node.first_child() {
+                            events.push(Event::Visit(child));
+                        }
+                    }
+                    NodeKind::Element(element) if element.tag_name.as_ref() == "br" => {
+                        flow.break_line();
+                    }
+                    NodeKind::Element(_) if style.display == Display::Block => {
+                        flow.break_line();
+                        flow.y += style.margin_top;
+                        let box_index = output.boxes.len();
+                        output.boxes.push(BoxFragment {
+                            node: node_id,
+                            rect: Rect::new(0.0, flow.y, flow.width, 0.0),
+                            background: style.background,
+                        });
+                        events.push(Event::ExitBlock {
+                            box_index,
+                            margin_bottom: style.margin_bottom,
+                        });
+                        if let Some(child) = node.first_child() {
+                            events.push(Event::Visit(child));
+                        }
+                    }
+                    NodeKind::Element(_) => {
+                        if let Some(child) = node.first_child() {
+                            events.push(Event::Visit(child));
+                        }
+                    }
+                    NodeKind::Text(text) => {
+                        layout_text(
+                            node_id,
+                            text,
+                            style.font_size,
+                            style.color,
+                            measurer,
+                            &mut flow,
+                            &mut output.text,
+                        )?;
+                    }
+                }
+            }
+            Event::ExitBlock {
+                box_index,
+                margin_bottom,
+            } => {
+                flow.break_line();
+                let start_y = output.boxes[box_index].rect.origin.y;
+                output.boxes[box_index].rect.size.height = (flow.y - start_y).max(0.0);
+                flow.y += margin_bottom;
+            }
+        }
+    }
+
+    flow.break_line();
+    output.content_size = Size::new(viewport.width.max(0.0), flow.y);
+    Ok(output)
+}
+
+fn layout_text(
+    node: NodeId,
+    text: &str,
+    font_size: f32,
+    color: Color,
+    measurer: &dyn TextMeasurer,
+    flow: &mut Flow,
+    fragments: &mut Vec<TextFragment>,
+) -> Result<(), LayoutError> {
+    let mut run_start = 0;
+    let mut run_is_whitespace = None;
+
+    for (index, character) in text.char_indices() {
+        let is_whitespace = character.is_whitespace();
+        match run_is_whitespace {
+            None => run_is_whitespace = Some(is_whitespace),
+            Some(previous) if previous != is_whitespace => {
+                emit_text_run(
+                    node,
+                    text,
+                    run_start,
+                    index,
+                    previous,
+                    font_size,
+                    color,
+                    measurer,
+                    flow,
+                    fragments,
+                )?;
+                run_start = index;
+                run_is_whitespace = Some(is_whitespace);
+            }
+            _ => {}
+        }
+    }
+
+    if let Some(is_whitespace) = run_is_whitespace {
+        emit_text_run(
+            node,
+            text,
+            run_start,
+            text.len(),
+            is_whitespace,
+            font_size,
+            color,
+            measurer,
+            flow,
+            fragments,
+        )?;
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_text_run(
+    node: NodeId,
+    text: &str,
+    start: usize,
+    end: usize,
+    is_whitespace: bool,
+    font_size: f32,
+    color: Color,
+    measurer: &dyn TextMeasurer,
+    flow: &mut Flow,
+    fragments: &mut Vec<TextFragment>,
+) -> Result<(), LayoutError> {
+    if is_whitespace {
+        flow.pending_space = true;
+        return Ok(());
+    }
+
+    let word = &text[start..end];
+    let word_size = measurer.measure(word, font_size);
+    let space_width = if flow.pending_space && flow.x > 0.0 {
+        measurer.measure(" ", font_size).width
+    } else {
+        0.0
+    };
+
+    if flow.x > 0.0 && flow.x + space_width + word_size.width > flow.width {
+        flow.break_line();
+    }
+    if flow.pending_space && flow.x > 0.0 {
+        flow.x += measurer.measure(" ", font_size).width;
+    }
+
+    let range_start = u32::try_from(start).map_err(|_| LayoutError::TextNodeTooLarge)?;
+    let range_len = u32::try_from(end - start).map_err(|_| LayoutError::TextNodeTooLarge)?;
+    let rect = Rect {
+        origin: Point::new(flow.x, flow.y),
+        size: word_size,
+    };
+    fragments.push(TextFragment {
+        node,
+        range: TextRange {
+            start: range_start,
+            len: range_len,
+        },
+        rect,
+        color,
+        font_size,
+    });
+    flow.x += word_size.width;
+    flow.line_height = flow.line_height.max(word_size.height);
+    flow.pending_space = false;
+    Ok(())
+}
+
+struct Flow {
+    width: f32,
+    x: f32,
+    y: f32,
+    line_height: f32,
+    pending_space: bool,
+}
+
+impl Flow {
+    fn new(width: f32) -> Self {
+        Self {
+            width,
+            x: 0.0,
+            y: 0.0,
+            line_height: 0.0,
+            pending_space: false,
+        }
+    }
+
+    fn break_line(&mut self) {
+        if self.x > 0.0 || self.line_height > 0.0 {
+            self.y += self.line_height;
+        }
+        self.x = 0.0;
+        self.line_height = 0.0;
+        self.pending_space = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use acro_geometry::Size;
+    use acro_html::parse;
+    use acro_style::compute_styles;
+
+    use super::{TextMeasurer, layout_document};
+
+    struct FixedMeasurer;
+
+    impl TextMeasurer for FixedMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+        }
+    }
+
+    #[test]
+    fn wraps_words_without_recursive_tree_walk() {
+        let document = parse("<p>one two three</p>").unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(&document, &styles, Size::new(50.0, 100.0), &FixedMeasurer).unwrap();
+        assert_eq!(layout.text.len(), 3);
+        assert!(layout.text[2].rect.origin.y > layout.text[0].rect.origin.y);
+    }
+}
