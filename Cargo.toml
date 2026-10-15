@@ -8,6 +8,9 @@ members = [
     "crates/acro-style",
     "crates/acro-layout",
     "crates/acro-paint",
+    "crates/acro-scene",
+    "crates/acro-platform",
+    "crates/acro-gpu",
     "crates/acro-engine",
 ]
 
