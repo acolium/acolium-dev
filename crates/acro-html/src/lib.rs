@@ -147,15 +147,16 @@ impl<'a> Parser<'a> {
             }
         }
 
+        let is_void = is_void_element(&name);
         let node = self
             .document
-            .create_element(name.as_str(), attributes)
+            .create_element(name, attributes)
             .map_err(|error| (start, error))?;
         self.document
             .append_child(self.current_parent(), node)
             .map_err(|error| (start, error))?;
 
-        if !is_void_element(&name) {
+        if !is_void {
             self.open_elements.push(node);
         }
         Ok(())
