@@ -261,10 +261,7 @@ mod tests {
         );
         assert_eq!(document.node(ancestor).unwrap().parent(), None);
         assert_eq!(document.node(child).unwrap().parent(), Some(ancestor));
-        assert_eq!(
-            document.children(ancestor).collect::<Vec<_>>(),
-            vec![child]
-        );
+        assert_eq!(document.children(ancestor).collect::<Vec<_>>(), vec![child]);
         assert_eq!(document.children(child).next(), None);
     }
 

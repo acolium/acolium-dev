@@ -328,13 +328,8 @@ mod tests {
         let styles = compute_styles(&document);
         let measurer = CountingMeasurer::default();
 
-        let layout = layout_document(
-            &document,
-            &styles,
-            Size::new(800.0, 600.0),
-            &measurer,
-        )
-        .unwrap();
+        let layout =
+            layout_document(&document, &styles, Size::new(800.0, 600.0), &measurer).unwrap();
 
         assert_eq!(layout.text.len(), 2);
         assert_eq!(measurer.calls.get(), 3);
