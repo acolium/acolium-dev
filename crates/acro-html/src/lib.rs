@@ -224,6 +224,9 @@ impl<'a> Parser<'a> {
         if name == "p" || closes_paragraph(&name) {
             self.close_open_paragraph();
         }
+        if name == "li" {
+            self.close_open_list_item();
+        }
 
         let is_void = is_void_element(&name);
         self.append_element(name, attributes, start, is_void)
@@ -335,6 +338,27 @@ impl<'a> Parser<'a> {
 
     fn close_open_paragraph(&mut self) {
         if let Some(stack_index) = self.open_element_index("p") {
+            self.open_elements.truncate(stack_index);
+        }
+    }
+
+    fn close_open_list_item(&mut self) {
+        let Some(list_parent) = self.open_elements.iter().rev().copied().find(|&id| {
+            matches!(
+                self.document.node(id).map(|node| node.kind()),
+                Some(NodeKind::Element(element))
+                    if matches!(&*element.tag_name, "ol" | "ul")
+            )
+        }) else {
+            return;
+        };
+        if let Some(stack_index) = self.open_elements.iter().rposition(|&id| {
+            self.document.node(id).is_some_and(|node| {
+                node.parent() == Some(list_parent)
+                    && matches!(node.kind(),
+                        NodeKind::Element(element) if &*element.tag_name == "li")
+            })
+        }) {
             self.open_elements.truncate(stack_index);
         }
     }
@@ -758,6 +782,49 @@ mod tests {
             document.node(following).map(|node| node.kind()),
             Some(NodeKind::Element(element)) if &*element.tag_name == "div"
         ));
+    }
+
+    #[test]
+    fn list_fixture_recovers_missing_item_end_tags_and_nested_scopes() {
+        let document = parse(include_str!("../../../tests/fixtures/lists.html")).unwrap();
+        let body = body(&document);
+        let unordered = child_element(&document, body, "ul").unwrap();
+        let ordered = child_element(&document, body, "ol").unwrap();
+        let unordered_items = document
+            .children(unordered)
+            .filter(|&id| {
+                matches!(document.node(id).unwrap().kind(),
+                NodeKind::Element(element) if &*element.tag_name == "li")
+            })
+            .collect::<Vec<_>>();
+        let ordered_items = document
+            .children(ordered)
+            .filter(|&id| {
+                matches!(document.node(id).unwrap().kind(),
+                NodeKind::Element(element) if &*element.tag_name == "li")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(unordered_items.len(), 2);
+        assert_eq!(ordered_items.len(), 2);
+        assert!(matches!(
+            document.children(unordered_items[0]).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(value) if &**value == "Unordered first")
+        ));
+        assert!(matches!(
+            document.children(unordered_items[1]).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(value) if &**value == "Unordered second")
+        ));
+
+        let nested_parent = unordered_items[1];
+        let nested_list = child_element(&document, nested_parent, "ul").unwrap();
+        assert_eq!(
+            document
+                .children(nested_list)
+                .filter(|&id| matches!(document.node(id).unwrap().kind(),
+                    NodeKind::Element(element) if &*element.tag_name == "li"))
+                .count(),
+            1
+        );
     }
 
     #[test]
