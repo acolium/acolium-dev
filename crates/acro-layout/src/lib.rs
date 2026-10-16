@@ -1131,9 +1131,9 @@ mod tests {
             let end = start + range.len as usize;
             assert!(text.is_char_boundary(start));
             assert!(text.is_char_boundary(end));
-            for byte in start..end {
-                assert!(!covered[byte], "overlapping source range in {text}");
-                covered[byte] = true;
+            for byte in &mut covered[start..end] {
+                assert!(!*byte, "overlapping source range in {text}");
+                *byte = true;
             }
         }
         for (index, character) in text.char_indices() {
