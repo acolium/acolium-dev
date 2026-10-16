@@ -422,6 +422,31 @@ mod tests {
     }
 
     #[test]
+    fn invalid_length_declarations_do_not_override_valid_computed_values() {
+        let document = parse(
+            "<style>div { width: 40px; height: 20px; margin-left: 2px; padding: 1px; } div { width: 10; height: -1px; margin-left: 7; padding: 1px 2px 3; }</style><div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let div = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .unwrap();
+        let style = styles.get(div);
+
+        assert_eq!(style.width, Some(40.0));
+        assert_eq!(style.height, Some(20.0));
+        assert_eq!(style.margin_left, 2.0);
+        assert_eq!(style.padding_top, 1.0);
+        assert_eq!(style.padding_right, 1.0);
+        assert_eq!(style.padding_bottom, 1.0);
+        assert_eq!(style.padding_left, 1.0);
+    }
+
+    #[test]
     fn author_styles_control_display_and_block_box_values() {
         let document = parse(
             "<style>.hidden { display: none; } .box { display: block; width: 60px; height: 40px; margin: 4px 5px 6px 7px; padding: 6px 8px; }</style><div class='hidden'>gone</div><div class='box'>shown</div>",
