@@ -18,6 +18,13 @@ const RESOURCE_INDEX_MASK: u64 = (1 << RESOURCE_INDEX_BITS) - 1;
 const MAX_COLLECTION_ID: u64 = u64::MAX >> RESOURCE_INDEX_BITS;
 static NEXT_COLLECTION_ID: AtomicU64 = AtomicU64::new(1);
 
+/// A decoder-supported image encoding; bytes must carry the matching signature.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImageFormat {
+    Png,
+    Jpeg,
+}
+
 /// An image slot scoped to one immutable [`ImageResources`] collection.
 ///
 /// The collection component is part of equality and hashing so renderer caches
@@ -151,6 +158,7 @@ pub struct ImageResourceStats {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImageError {
     UnsupportedFormat,
+    FormatMismatch,
     InvalidData,
     SourceTooLarge,
     InputTooLarge,
@@ -163,6 +171,7 @@ impl std::fmt::Display for ImageError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Self::UnsupportedFormat => "image format is not PNG or JPEG",
+            Self::FormatMismatch => "encoded image does not match its declared format",
             Self::InvalidData => "image data is invalid or unsupported",
             Self::SourceTooLarge => "image source identifier exceeds the byte limit",
             Self::InputTooLarge => "encoded image exceeds the input byte limit",
@@ -195,6 +204,29 @@ impl Default for ImageResourcesBuilder {
 }
 
 impl ImageResourcesBuilder {
+    /// Adds bounded encoded bytes after validating their declared format against the signature.
+    pub fn push_encoded_with_format(
+        &mut self,
+        source: &str,
+        declared_format: ImageFormat,
+        bytes: &[u8],
+    ) -> Result<ImageResourceId, ImageError> {
+        if source.len() > MAX_SOURCE_BYTES {
+            return Err(ImageError::SourceTooLarge);
+        }
+        if bytes.len() > MAX_INPUT_BYTES {
+            return Err(ImageError::InputTooLarge);
+        }
+        let actual_format = encoded_format(bytes).ok_or(ImageError::UnsupportedFormat)?;
+        if actual_format != declared_format {
+            return Err(ImageError::FormatMismatch);
+        }
+        if let Some(id) = self.sources.get(source) {
+            return Ok(*id);
+        }
+        self.push_encoded(source, bytes)
+    }
+
     pub fn push_encoded(
         &mut self,
         source: &str,
@@ -236,12 +268,19 @@ impl ImageResourcesBuilder {
 }
 
 fn decode(bytes: &[u8]) -> Result<DecodedImage, ImageError> {
+    match encoded_format(bytes).ok_or(ImageError::UnsupportedFormat)? {
+        ImageFormat::Png => decode_png(bytes),
+        ImageFormat::Jpeg => decode_jpeg(bytes),
+    }
+}
+
+fn encoded_format(bytes: &[u8]) -> Option<ImageFormat> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        decode_png(bytes)
+        Some(ImageFormat::Png)
     } else if bytes.starts_with(&[0xff, 0xd8]) {
-        decode_jpeg(bytes)
+        Some(ImageFormat::Jpeg)
     } else {
-        Err(ImageError::UnsupportedFormat)
+        None
     }
 }
 
@@ -360,7 +399,7 @@ fn decode_jpeg(bytes: &[u8]) -> Result<DecodedImage, ImageError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ImageError, ImageResourcesBuilder, MAX_SOURCE_BYTES};
+    use super::{ImageError, ImageFormat, ImageResourcesBuilder, MAX_SOURCE_BYTES};
 
     fn tiny_png() -> Vec<u8> {
         let mut bytes = Vec::new();
@@ -427,6 +466,29 @@ mod tests {
         assert_eq!(image.rgba8().len(), 32 * 16 * 4);
         assert!(image.rgba8().chunks_exact(4).all(|pixel| pixel[3] == 255));
         assert_eq!(resources.resolve("memory:intrinsic.jpg").unwrap().id, id);
+    }
+
+    #[test]
+    fn declared_image_format_must_match_the_encoded_signature() {
+        let mut builder = ImageResourcesBuilder::default();
+        assert_eq!(
+            builder.push_encoded_with_format(
+                "memory:mismatch.png",
+                ImageFormat::Png,
+                include_bytes!("../../../tests/fixtures/intrinsic.jpg"),
+            ),
+            Err(ImageError::FormatMismatch)
+        );
+
+        let id = builder
+            .push_encoded_with_format("memory:valid.png", ImageFormat::Png, &tiny_png())
+            .unwrap();
+        assert_eq!(id.get(), 1);
+        assert_eq!(
+            builder.push_encoded_with_format("memory:valid.png", ImageFormat::Jpeg, &tiny_png()),
+            Err(ImageError::FormatMismatch)
+        );
+        assert_eq!(builder.finish().stats().resource_count, 1);
     }
 
     #[test]
