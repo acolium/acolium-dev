@@ -1,23 +1,24 @@
-# Next Agent Plan — Rendering Correctness, Cold-Memory Release, and Standards Fidelity
+# Next Agent Plan — Renderer, Parser, and Layout Follow-up
 
-## Current repository and PR state
+## Current repository and pull-request state
 
 - Repository: `acolium/acolium-dev`.
-- Existing pull request: **PR #4 — `Advance native rendering and HTML/CSS fidelity`**.
-- PR base: `main` at `bebf7e3165c82e02f3bd2e035f5dd198714473f4` when this review began.
-- Working branch: `codex/shaped-text-resource-path`.
-- PR #3 is already merged and is the base of this branch.
-- Hosted CI remains intentionally forbidden unless the human explicitly authorizes it.
-- Do **not** create a new pull request unless the human explicitly asks for one. Continue on the assigned PR branch when reviewing/fixing PR #4.
-- Treat every stage in this document as one continuous task. Do not pause for ordinary design approval, milestone approval, or “continue?” confirmation. Ask the human only when a genuine product/policy/legal/secret/external-access decision cannot be inferred safely from repository policy and standards.
+- PR #4, **Advance native rendering and HTML/CSS fidelity**, is merged. Its merge commit is `ea1d758151f5564abe757d80050a6f60b0eaa6b9`.
+- `origin/main` was refreshed on 2026-10-17 and still points at that merge commit. The current branch `codex/renderer-cache-memory` was created from that exact main revision; `git merge-base HEAD origin/main` matched it.
+- The implementation comprises 13 local commits listed below. This handover is kept in a separate final commit before PR creation. At the point this plan is committed, the branch is still local.
+- PR state at handover: not yet created. The user explicitly authorized submitting it for reviewer inspection. The current agent will publish this committed head as its final action; after the PR opens, stop code work and wait until it is merged. When merge is confirmed, fetch the latest `main`, create a fresh branch from it, and read this plan again before continuing.
+- Hosted CI remains intentionally disabled. Keep `.github/workflows/` absent and run local checks.
+- Do not use the `ai-dev-loop` skill for this repository task.
 
-The PR #4 implementation materially advances the browser core: retained shaped-text resources, Unicode bidi/fallback foundations, bounded PNG/JPEG decoding, real decoded-image drawing, reusable GPU buffers, retained glyph resources, direct-surface presentation for normal frames, stricter CSS values, inline styles/line-height, canvas background propagation, linear ordered-list numbering, substantially broader HTML character references, raw style/script data, duplicate-attribute recovery, and a first table-recovery subset.
+## Current bounded result
 
-This handover intentionally replaces older PR #3 history. The next agent should start from the current PR #4 state and the priorities below, not replay completed stages.
+The post-merge work completed the parser and image-format follow-ups through Stage 9's feasible local boundary, plus adjacent sibling margin collapse from Stage 10. It also verified the merged image-resource identity correction and current renderer-memory behavior on a Rust/macOS host. This handover and its evidence are part of the reviewable PR.
+
+The stage sections below preserve the design constraints for completed and pending work. Check the status record before acting; do not replay completed stages. No code work is authorized while the new PR is open. After merge, the next bounded target is a measured text-baseline contract for mixed font sizes/fallback runs, preserving source byte ranges and the backend-neutral `TextMeasurer` boundary. Keep the larger image-loading lifecycle, browser-wide tab budgets, selector expansion, and non-macOS backends separate.
 
 ---
 
-## Review correction added to PR #4
+## Merged PR #4 review correction
 
 ### `4d336c1408c80cc4680a022e643939f92e98f2f9` — `image: scope resource ids to collections`
 
@@ -40,9 +41,40 @@ No persistent browser storage, serialized format, URL identity, or network ident
 
 ### Verification boundary for the review correction
 
-The reviewer environment did **not** provide `rustc`, `cargo`, a macOS window, or Metal runtime access. The correction above was source-reviewed but was not compiled or executed in this review environment. The original PR head had successful local/native evidence before this review commit; do not misrepresent that earlier evidence as verification of the later review head.
+That review environment lacked the Rust toolchain and macOS/Metal runtime, so the correction was source-reviewed there. The merged revision and all post-merge work have since been checked on a Rust/macOS host: workspace checks/tests/Clippy passed, and the native smoke passed with nine exact-pixel captures. See the current verification record below; the earlier limitation is historical, not a current blocker.
 
-The first task of the next Rust-capable agent or the human final check is therefore to compile/test the final PR head before making any further semantic changes.
+---
+
+## Current implementation and evidence record
+
+### Completed work in this branch
+
+- `380768955c7dd412f6b05f97558c97fe39a41919` — `gpu: bind image texture plans to collection ids`; preserves exact-collection reuse and prevents same-slot cross-collection texture aliasing.
+- `3681a2113215f3205b82366dba2dd8517e070fd0` — `gpu: release fallback fonts during memory trim`; adds bounded fallback-face eviction/restoration evidence.
+- `38e93307367aa3af5f3743b1e9ea7debe77ea2bd` — `gpu: share font bytes between shaping and rasterization`.
+- `aab01dd3de7b9a359da78f221c6498d030f9babc` — `docs: record renderer image and atlas retention`.
+- `4b0acb30d998862a4b3771534ea408f902dc7e9c` — `gpu: upload only dirty glyph atlas rows`.
+- `2b9db68cc13cf98fa7908ad22aa2b76a34a7e42a` — `layout: shape mixed-direction runs within words`; covers mixed-direction non-whitespace tokens and source ranges.
+- `5979df7f8e6f1b0f86c93e5243f16416b0783244` — `html: tokenize title and textarea as rcdata`.
+- `679b476d99c268fd654791e02f89533cb5408099` — `html: handle script data escaped states`.
+- `ba8fe925291b1ace7e8ac7900a52ec7cbf57b42a` — `html: foster malformed table content`.
+- `93b5e2fab2b976784c3228b5b5e5468af4a13867` — `html: cover character reference edge cases`.
+- `b69aa2b01aaedcaf73e40f669f06a8df252a92ce` — `image: validate declared encoded formats`; checks PNG/JPEG signatures before decode.
+- `8d99322e0bfd4c3a62e837fbf0b47927cf2b27bd` — `layout: avoid indexed test-range marking`; removes the Clippy range-index warning without changing test semantics.
+- `e51e69360ab2ee2b2a081239f1102323f8520bc8` — `layout: collapse adjacent block margins`; covers positive, negative, mixed-sign, whitespace-only and inline-interrupted siblings, updates the trace fixture and refreshes native evidence.
+
+Stage 1 is covered by the cross-collection cache-planning regression, including reuse for clones of identical resources. Stage 2 now trims optional fallback faces and shaping data; the GPU atlas remains intentionally reserved at about 4 MiB after trim, and image/tab lifecycle eviction is still absent. Stage 3 has dirty-row uploads and bounded vertex capacity, but no browser-wide tab budget. Stage 4 covers bidi runs inside mixed-direction tokens and preserves byte ranges; Unicode line breaking remains open. Stages 5–8 cover the documented RCDATA, script-data, table and character-reference subsets. Stage 9 stops at declared-format validation because the repository still has no URL/resource request owner, asynchronous decode scheduler, event-loop handoff or page resource lifecycle. Stage 10 now supports adjacent in-flow block-sibling margin collapse; parent/child collapse, inline baselines, overflow, positioning and min/max sizing remain open. Stage 11 has renderer-level counters and a native single-run snapshot, but no browser tab model for 1/10/50-tab budget scenarios or CPU distributions. Stage 12 has only macOS runtime evidence; Windows and Linux remain unverified.
+
+### Verification actually performed
+
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` — passed after the final code and trace changes. This ran workspace formatting, `cargo check --workspace --all-targets`, workspace unit/doc tests, workspace Clippy with warnings denied, and the no-hosted-CI assertion.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` — passed; `tests/fixtures/basic.trace` matches current output.
+- `ACRO_UPDATE_NATIVE_EVIDENCE=1 CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` — passed; captured nine macOS/Metal frames, validated exact RGB pixels, checked unchanged redraw and transform-only scroll, and refreshed `docs/evidence/native-render/`.
+- The first native comparison against the previous baselines failed only at the expected pixel comparison. Exact RGB inspection found vertical text/block shifts in eight captures; `lists-400x500` was identical. The documented changed-pixel counts, ratios and content heights are in `docs/evidence/layout-margin-collapse.md`.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-layout` — passed, 25 tests. `cargo fmt --all -- --check` and `git diff --check` passed.
+- `./scripts/assert-no-ci.sh` ran through both repository smoke scripts and reported no hosted CI configuration.
+
+No performance improvement is claimed. The native timing values are single-run instrumentation samples, not distributions, and renderer capacity is not process RSS. There is no Windows/Linux runtime verification, no network/fetch/decode lifecycle, and no platform-independent proof of visual output.
 
 ---
 
@@ -64,7 +96,7 @@ If native macOS execution is unavailable, complete all platform-neutral code, un
 
 ---
 
-## Stage 0 — verify the final PR #4 review head
+## Stage 0 — verify the latest merged main
 
 Before new feature work, run:
 
@@ -378,21 +410,12 @@ To minimize back-and-forth:
 
 # Exit criteria for the next handover
 
-A future handover should state, with exact commit SHAs and commands actually run:
-
-1. whether the final PR #4 review head compiled/tested cleanly;
-2. whether the cross-scene different-image/same-slot regression is bound at renderer level;
-3. which cold-memory allocations `trim_memory()` truly releases and which deliberately remain;
-4. shaping/bidi cache memory before/after trim and restoration behavior;
-5. whether bidi splitting is correct inside mixed-direction non-whitespace tokens;
-6. whether title/textarea RCDATA and script-data states are covered;
-7. which table/character-reference conformance cases were added;
-8. before/after performance/memory evidence for any renderer/cache representation change;
-9. native visual evidence status and whether any baseline changed intentionally;
-10. exact unresolved blocker/stop reason and the first command/action for the following agent.
+At the next stop, record the exact merged `main` base and fresh branch, PR merge state, local commits, checks actually run, intentional native baseline changes, unresolved architectural boundaries, and the first bounded follow-up target. Preserve the no-hosted-CI rule and do not continue coding before the current review PR is merged.
 
 Do not claim macOS/native success for code that was only statically reviewed. Do not claim Windows/Linux runtime behavior without those platforms. Keep canonical evidence small and avoid checking in exploratory heatmaps/diff artifacts unless they document a durable engineering decision.
 
-## Current review stop reason
+## Current stop reason and next target
 
-The reviewer completed the source-level PR audit and landed the independently provable image-resource identity correction. The reviewer environment lacks the Rust toolchain and macOS/Metal runtime needed to compile or execute the changed final head. Remaining high-priority work above is intentionally structured so the next Rust-capable agent can continue autonomously without an architecture decision round-trip. The immediate next action is **Stage 0 final-head verification**, followed by the renderer-level cross-scene image regression and true cold-memory trimming.
+The bounded post-merge batch is locally committed and verified. No code blocker remains for this batch. The current stop is the user's required review boundary: publish the committed branch as a PR, then wait for reviewer feedback and merge before doing further code work. Do not push hosted CI workflows.
+
+After the PR merges, fetch `main`, create a new branch from that latest commit, and re-read this file. The first bounded implementation target is baseline-aware inline placement across mixed font sizes and fallback faces. Before changing layout, inspect `TextMeasurer`, `ShapedText`, renderer baseline placement and their tests. Add deterministic ascent/descent fixtures, preserve byte-cluster/source ranges and backend-neutral ownership, record before/after native captures, and keep the scope below a full inline formatting context. If the platform metrics cannot be established deterministically, document that boundary and continue with other platform-neutral work.
