@@ -3,17 +3,53 @@
 ## Repository state
 
 - Repository: `acolium/acolium-dev`.
-- Current pull request: PR #3 — `Add native HTML rendering with CSS and performance evidence`.
-- Current PR branch: `codex/html-rendering-vertical-slice`.
-- PR base at review start: `main` at `3fbc93e4bfe5215b53abf155633eb19a1548b775`.
-- Original PR head before reviewer commits: `47d1b1fe7e0c3d80b4148220b8e660b8a7f0bfa4`.
-- Head immediately before this handover commit: `3151d41fa6076dd0134075c85ef2023a06462586`.
-- `main...codex/html-rendering-vertical-slice` was still strictly ahead and not behind during the final review audit.
-- PR #1 and PR #2 are already merged.
+- PR #3 was merged into `main` at `bebf7e3165c82e02f3bd2e035f5dd198714473f4`; the current `origin/main` tracking ref was refreshed and verified at that commit.
+- Current local work branch: `codex/shaped-text-resource-path`, created from that same latest `origin/main` commit.
+- The local branch is 18 commits ahead of `origin/main`, including this handover commit, with no commits behind it. All commits remain local and have not been pushed.
+- PR #1 and PR #2 are also already merged.
 - Hosted CI remains intentionally forbidden unless a human explicitly authorizes it.
-- Do **not** create another pull request unless a human explicitly instructs you to do so.
+- The user requested a PR for this work and also specified local commits without push. No remote branch or new PR was created; resolve this publication conflict before pushing. Do not add hosted CI.
 
-If PR #3 is still open when you start and the human assigns work on it, continue on this existing branch. If PR #3 has already been merged, fetch current `main`, verify the merge, and create/use a local implementation branch as needed, but do not publish a new PR without explicit human authorization.
+The old PR #3 review sections below are historical context. Continue from the latest handover immediately below, not from the original pre-merge stop point.
+
+---
+
+## Latest handover — 2026-10-16
+
+### Target and completed changes
+
+Continued Stage 9 parser hardening after confirming PR #3 was merged and the local feature branch was based on the refreshed `origin/main`.
+
+- `a988dc2 html: preserve raw style and script text` — `<style>` and `<script>` preserve markup-like source and entity references until a case-insensitive matching end tag; unclosed raw-text elements consume the rest of the input.
+- `3a3d809 html: ignore duplicate attributes` — retain the first value for each ASCII case-insensitive attribute name.
+- `147cff2 html: cover named character references` — add a reproducible generator and sorted static table for all 2,231 Python `html.entities.html5` entries; decode multi-codepoint replacements, longest prefixes and attribute-context semicolon ambiguity.
+- `73a1314 html: recover table row and cell structure` — imply missing `tbody`/`tr` elements, close preceding sibling rows/cells, and keep nested-table scopes independent.
+- `4e3c385 html: satisfy table parser lint` — use slice membership in the table-tag helper to satisfy the repository's warnings-as-errors Clippy check.
+
+The parser previously treated `<` and named references in style/script contents as ordinary markup/entity input, retained later duplicate attributes, supported only a small handwritten named-reference list, and placed missing table sections/rows directly into the current tree. Tests now bind the changed results using raw-text, duplicate-attribute, exhaustive named-reference and table-recovery cases. The table work is a deliberate subset and does not claim WHATWG-complete tree construction.
+
+### Verification performed
+
+- `CARGO_NET_OFFLINE=true cargo test -p acro-html` — 20 tests passed; the named-reference test checks all 2,231 generated entries.
+- `cargo fmt --all -- --check` — passed.
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` — passed after correcting one Clippy finding in the table helper; it also reported no hosted CI configuration.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` — render trace matched its fixture.
+- Native rendering ran directly through the built macOS example on Metal and produced nine captures with a successful status (`capture_count: 9`, unchanged redraw upload 0 bytes, transform-only scroll upload 16 bytes, 16 reloads, trim idempotent). The exact embedded native validator then matched all nine checked-in pixel baselines and reported tracked evidence unchanged.
+- `python3 scripts/generate-html-entities.py` was run twice; the generated table was byte-for-byte stable (SHA-256 `093aee1408e72afa11e2c3823391e9270427ca176c928acb23cec133e6ee9032`).
+- `git diff --check` passed; `origin/main` remained the feature branch's base; `.github/workflows/` is absent.
+
+### Verification not performed and known limits
+
+- The regular native smoke launcher could not start its `.app` through LaunchServices (`NSOSStatusErrorDomain -10822`). A direct binary run completed once and its captures passed the embedded validator. A later direct-launch retry emitted LaunchServices/XPC errors and was stopped; do not claim the ordinary launcher completed successfully.
+- A physical trackpad/wheel gesture was not exercised in this session. Native smoke injects document scroll offsets and does not prove device-wheel direction.
+- `<script>` handling still lacks the WHATWG escaped and double-escaped tokenizer states. Table handling still lacks foster parenting and the broader insertion-mode/scope rules. Numeric-reference edge behavior also remains a separate conformance target.
+- Windows/Linux runtime and GPU behavior remain unverified.
+
+### Stop reason and next bounded target
+
+The safe Stage 9 subset above is committed and passes local checks. Stop here with a current handover; the next bounded target is to replace the script end-tag scan with a small, explicit script-data tokenizer that covers escaped/double-escaped states, using spec-shaped cases where the first `</script>` in a double-escaped sequence remains text and the later appropriate end tag closes the element. Preserve the existing style raw-text behavior and keep script execution out of scope. After that, continue table-scope/foster-parenting recovery and numeric-reference conformance from the detailed Stage 9 checklist below.
+
+Keep all traversal iterative/bounded, retain the DOM/renderer layer boundary, add deterministic before/after cases for parser changes, keep native evidence immutable during ordinary smoke runs, and preserve the no-CI/local-only publication constraints until the human resolves the conflicting push/PR instructions.
 
 ---
 
@@ -537,12 +573,8 @@ Ask the human only for a genuine external blocker such as unavailable credential
 
 ---
 
-## Why this reviewer stopped
+## Original reviewer stop reason (historical)
 
-**PR #3 review target completed within the available environment.**
+The original PR #3 review stopped before merge because its environment lacked a runnable Rust/macOS toolchain, native window, Metal device and real input device. That reviewer left the implementation and verification checklist above for the author to complete.
 
-The reviewer inspected the architecture and high-risk code paths, pushed the safe corrections that could be robustly justified without native execution, recorded the remaining concrete correctness/performance/memory findings, and replaced the stale handover with this executable continuation plan.
-
-The remaining pre-merge action is not an implementation-design question: the latest review commits must be compiled/tested and the native visual smoke rerun on the macOS host. After the human performs the final PR check/merge, the next agent should begin at Stage 0 and then continue through all reachable stages above without pausing for approval.
-
-Do not infer final-head runtime success from the earlier PR evidence. The original branch head had strong Cargo/native evidence; the later reviewer commits require final-head verification before merge.
+That pre-merge state is superseded: PR #3 is now merged at `bebf7e3165c82e02f3bd2e035f5dd198714473f4`, and current local macOS checks and native pixel validation are recorded in the latest handover at the top of this file. Continue from that handover rather than repeating the pre-merge checklist.
