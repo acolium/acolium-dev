@@ -32,6 +32,7 @@ pub struct WgpuFrameMetrics {
     pub glyph_atlas_extent_height: u32,
     pub glyph_atlas_accounted_bytes: usize,
     pub glyph_atlas_capacity_bytes: usize,
+    pub glyph_atlas_upload_bytes: u64,
     pub scene_command_count: usize,
     pub text_resource_count: usize,
     pub text_source_bytes: usize,
@@ -437,8 +438,78 @@ impl WgpuRenderer {
         scene: &Scene,
         frame: FrameDescriptor,
     ) -> Result<TextProcessingMetrics, WgpuRendererError> {
-        self.vertices.clear();
-        self.atlas.clear();
+        for attempt in 0..2 {
+            self.vertices.clear();
+            self.atlas.begin_rebuild();
+            let text_metrics = match self.build_scene_vertices(scene, frame) {
+                Ok(metrics) => metrics,
+                Err(WgpuRendererError::AtlasFull) if attempt == 0 => {
+                    self.atlas.clear();
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
+
+            let extent = self.atlas.used_extent();
+            let atlas_upload_bytes = if self.atlas.rasterization_count() > 0 {
+                extent.0 as usize * extent.1 as usize
+            } else {
+                0
+            };
+            if atlas_upload_bytes > 0 {
+                self.queue.write_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &self.atlas_texture,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    self.atlas.pixels(),
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(ATLAS_SIZE),
+                        rows_per_image: Some(extent.1),
+                    },
+                    wgpu::Extent3d {
+                        width: extent.0,
+                        height: extent.1,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+
+            let vertices = if self.vertices.is_empty() {
+                &[Vertex::zeroed()][..]
+            } else {
+                self.vertices.as_slice()
+            };
+            self.vertex_count =
+                u32::try_from(self.vertices.len()).map_err(|_| WgpuRendererError::SceneTooLarge)?;
+            self.vertex_buffer = Some(self.device.create_buffer_init(
+                &wgpu::util::BufferInitDescriptor {
+                    label: Some("Acrolium retained scene vertices"),
+                    contents: bytemuck::cast_slice(vertices),
+                    usage: wgpu::BufferUsages::VERTEX,
+                },
+            ));
+            let vertex_upload_bytes = bytemuck::cast_slice::<Vertex, u8>(vertices).len() as u64;
+            self.last_frame_metrics.glyph_atlas_upload_bytes = atlas_upload_bytes as u64;
+            self.update_gpu_capacity_bytes();
+            self.last_upload_bytes += atlas_upload_bytes as u64 + vertex_upload_bytes;
+            self.cached_scene_generation = Some(frame.scene_generation);
+            self.cached_viewport = Some(frame.logical_viewport);
+            self.cached_scale_factor = frame.scale_factor;
+            return Ok(text_metrics);
+        }
+
+        Err(WgpuRendererError::AtlasFull)
+    }
+
+    fn build_scene_vertices(
+        &mut self,
+        scene: &Scene,
+        frame: FrameDescriptor,
+    ) -> Result<TextProcessingMetrics, WgpuRendererError> {
         let viewport = frame.logical_viewport;
         let scale_factor = frame.scale_factor;
         let mut text_metrics = TextProcessingMetrics::default();
@@ -488,49 +559,6 @@ impl WgpuRenderer {
                 }
             }
         }
-
-        let extent = self.atlas.used_extent();
-        let atlas_upload_bytes = extent.0 as usize * extent.1 as usize;
-        self.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &self.atlas_texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            self.atlas.pixels(),
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(ATLAS_SIZE),
-                rows_per_image: Some(extent.1),
-            },
-            wgpu::Extent3d {
-                width: extent.0,
-                height: extent.1,
-                depth_or_array_layers: 1,
-            },
-        );
-
-        let vertices = if self.vertices.is_empty() {
-            &[Vertex::zeroed()][..]
-        } else {
-            self.vertices.as_slice()
-        };
-        self.vertex_count =
-            u32::try_from(self.vertices.len()).map_err(|_| WgpuRendererError::SceneTooLarge)?;
-        self.vertex_buffer = Some(self.device.create_buffer_init(
-            &wgpu::util::BufferInitDescriptor {
-                label: Some("Acrolium retained scene vertices"),
-                contents: bytemuck::cast_slice(vertices),
-                usage: wgpu::BufferUsages::VERTEX,
-            },
-        ));
-        let vertex_upload_bytes = bytemuck::cast_slice::<Vertex, u8>(vertices).len() as u64;
-        self.update_gpu_capacity_bytes();
-        self.last_upload_bytes += atlas_upload_bytes as u64 + vertex_upload_bytes;
-        self.cached_scene_generation = Some(frame.scene_generation);
-        self.cached_viewport = Some(frame.logical_viewport);
-        self.cached_scale_factor = frame.scale_factor;
         Ok(text_metrics)
     }
 

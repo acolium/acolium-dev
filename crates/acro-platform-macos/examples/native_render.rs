@@ -57,6 +57,7 @@ struct ReloadMetrics {
     glyph_cache_capacity_entries: usize,
     vertex_scratch_capacity_bytes: u64,
     blit_buffer_bytes: u64,
+    glyph_atlas_upload_bytes: u64,
     trim_metrics: WgpuFrameMetrics,
     trim_gpu_capacity_bytes: u64,
     trim_idempotent: bool,
@@ -145,13 +146,16 @@ fn verify_repeated_reloads(
         let metrics = renderer.frame_metrics();
         if !metrics.scene_rebuilt
             || metrics.text_commands_processed == 0
-            || metrics.glyph_rasterization_count == 0
+            || metrics.glyph_rasterization_count != 0
+            || metrics.glyph_atlas_upload_bytes != 0
         {
-            return Err("page reload did not rebuild scene text and glyph resources".into());
+            return Err("warmed page reload did not reuse its glyph atlas".into());
         }
         let renderer_storage = (
+            metrics.glyph_count,
             metrics.glyph_cache_capacity_entries,
             metrics.glyph_atlas_accounted_bytes,
+            metrics.glyph_atlas_capacity_bytes,
             metrics.vertex_scratch_capacity_bytes,
             metrics.frame_target_bytes,
             metrics.vertex_buffer_bytes,
@@ -165,6 +169,8 @@ fn verify_repeated_reloads(
             return Err("same-size page reload changed accounted GPU capacity".into());
         }
     }
+    let reload_total_cpu_ns = elapsed_ns(started);
+    let glyph_atlas_upload_bytes = renderer.frame_metrics().glyph_atlas_upload_bytes;
     let before_trim = renderer.frame_metrics();
     let gpu_capacity_before_trim = renderer.gpu_capacity_bytes();
     renderer.trim_memory();
@@ -202,6 +208,7 @@ fn verify_repeated_reloads(
         || restore_stats.uploaded_bytes == 0
         || !restore_metrics.scene_rebuilt
         || restore_metrics.glyph_rasterization_count == 0
+        || restore_metrics.glyph_atlas_upload_bytes == 0
         || restore_metrics.frame_target_bytes != before_trim.frame_target_bytes
         || restore_metrics.glyph_atlas_capacity_bytes == 0
         || restore_metrics.vertex_scratch_capacity_bytes == 0
@@ -222,13 +229,14 @@ fn verify_repeated_reloads(
 
     Ok(ReloadMetrics {
         count: RELOAD_COUNT,
-        total_cpu_ns: elapsed_ns(started),
+        total_cpu_ns: reload_total_cpu_ns,
         scene: scene.resource_stats(),
         gpu_capacity_before,
         gpu_capacity_after: renderer.gpu_capacity_bytes(),
         glyph_cache_capacity_entries: renderer.frame_metrics().glyph_cache_capacity_entries,
         vertex_scratch_capacity_bytes: renderer.frame_metrics().vertex_scratch_capacity_bytes,
         blit_buffer_bytes: renderer.frame_metrics().blit_buffer_bytes,
+        glyph_atlas_upload_bytes,
         trim_metrics,
         trim_gpu_capacity_bytes,
         trim_idempotent,
@@ -572,7 +580,7 @@ fn write_capture_metadata(
         content_height,
     } = measurements;
     let json = format!(
-        "{{\n  \"logical_viewport\": [{logical_width}, {logical_height}],\n  \"physical_size\": [{physical_width}, {physical_height}],\n  \"scale_factor\": {scale_factor},\n  \"scroll_offset\": [{scroll_x}, {scroll_y}],\n  \"content_height\": {content_height},\n  \"pixel_format\": \"{pixel_format:?}\",\n  \"bytes_per_row\": {bytes_per_row},\n  \"scene_generation\": {scene_generation},\n  \"uploaded_bytes\": {uploaded_bytes},\n  \"submission_count\": {submission_count},\n  \"pipeline_parse_ns\": {parse_ns},\n  \"pipeline_style_ns\": {style_ns},\n  \"pipeline_layout_ns\": {layout_ns},\n  \"pipeline_paint_ns\": {paint_ns},\n  \"pipeline_dom_nodes\": {dom_nodes},\n  \"pipeline_style_records\": {style_records},\n  \"pipeline_layout_boxes\": {layout_boxes},\n  \"pipeline_text_fragments\": {text_fragments},\n  \"pipeline_image_fragments\": {image_fragments},\n  \"pipeline_paint_commands\": {paint_commands},\n  \"pipeline_text_resource_count\": {pipeline_text_resource_count},\n  \"pipeline_text_source_bytes\": {pipeline_text_source_bytes},\n  \"pipeline_text_source_capacity_bytes\": {pipeline_text_source_capacity_bytes},\n  \"replace_scene_total_ns\": {replace_scene_total_ns},\n  \"scene_command_count\": {scene_command_count},\n  \"scene_command_capacity\": {scene_command_capacity},\n  \"scene_link_hit_region_count\": {link_count},\n  \"scene_link_hit_region_capacity\": {link_capacity},\n  \"scene_text_resource_count\": {scene_text_resource_count},\n  \"scene_text_source_bytes\": {scene_text_source_bytes},\n  \"scene_text_source_capacity_bytes\": {scene_text_source_capacity_bytes},\n  \"renderer_scene_rebuilt\": {scene_rebuilt},\n  \"renderer_scene_rebuild_cpu_ns\": {scene_rebuild_ns},\n  \"renderer_text_processing_ns\": {text_processing_ns},\n  \"renderer_text_commands_processed\": {text_commands},\n  \"renderer_glyph_count\": {glyph_count},\n  \"renderer_glyph_rasterization_count\": {glyph_rasterizations},\n  \"renderer_glyph_atlas_extent\": [{atlas_width}, {atlas_height}],\n  \"renderer_glyph_atlas_accounted_bytes\": {atlas_bytes},\n  \"renderer_glyph_atlas_capacity_bytes\": {atlas_capacity},\n  \"renderer_text_resource_count\": {renderer_text_resource_count},\n  \"renderer_text_source_bytes\": {renderer_text_source_bytes},\n  \"renderer_text_source_capacity_bytes\": {renderer_text_source_capacity_bytes},\n  \"renderer_frame_target_bytes\": {frame_target_bytes},\n  \"renderer_vertex_buffer_bytes\": {vertex_buffer_bytes},\n  \"renderer_gpu_capacity_bytes\": {gpu_capacity_bytes},\n  \"renderer_draw_call_count\": {draw_calls}\n}}\n",
+        "{{\n  \"logical_viewport\": [{logical_width}, {logical_height}],\n  \"physical_size\": [{physical_width}, {physical_height}],\n  \"scale_factor\": {scale_factor},\n  \"scroll_offset\": [{scroll_x}, {scroll_y}],\n  \"content_height\": {content_height},\n  \"pixel_format\": \"{pixel_format:?}\",\n  \"bytes_per_row\": {bytes_per_row},\n  \"scene_generation\": {scene_generation},\n  \"uploaded_bytes\": {uploaded_bytes},\n  \"submission_count\": {submission_count},\n  \"pipeline_parse_ns\": {parse_ns},\n  \"pipeline_style_ns\": {style_ns},\n  \"pipeline_layout_ns\": {layout_ns},\n  \"pipeline_paint_ns\": {paint_ns},\n  \"pipeline_dom_nodes\": {dom_nodes},\n  \"pipeline_style_records\": {style_records},\n  \"pipeline_layout_boxes\": {layout_boxes},\n  \"pipeline_text_fragments\": {text_fragments},\n  \"pipeline_image_fragments\": {image_fragments},\n  \"pipeline_paint_commands\": {paint_commands},\n  \"pipeline_text_resource_count\": {pipeline_text_resource_count},\n  \"pipeline_text_source_bytes\": {pipeline_text_source_bytes},\n  \"pipeline_text_source_capacity_bytes\": {pipeline_text_source_capacity_bytes},\n  \"replace_scene_total_ns\": {replace_scene_total_ns},\n  \"scene_command_count\": {scene_command_count},\n  \"scene_command_capacity\": {scene_command_capacity},\n  \"scene_link_hit_region_count\": {link_count},\n  \"scene_link_hit_region_capacity\": {link_capacity},\n  \"scene_text_resource_count\": {scene_text_resource_count},\n  \"scene_text_source_bytes\": {scene_text_source_bytes},\n  \"scene_text_source_capacity_bytes\": {scene_text_source_capacity_bytes},\n  \"renderer_scene_rebuilt\": {scene_rebuilt},\n  \"renderer_scene_rebuild_cpu_ns\": {scene_rebuild_ns},\n  \"renderer_text_processing_ns\": {text_processing_ns},\n  \"renderer_text_commands_processed\": {text_commands},\n  \"renderer_glyph_count\": {glyph_count},\n  \"renderer_glyph_rasterization_count\": {glyph_rasterizations},\n  \"renderer_glyph_atlas_extent\": [{atlas_width}, {atlas_height}],\n  \"renderer_glyph_atlas_accounted_bytes\": {atlas_bytes},\n  \"renderer_glyph_atlas_capacity_bytes\": {atlas_capacity},\n  \"renderer_glyph_atlas_upload_bytes\": {atlas_upload_bytes},\n  \"renderer_text_resource_count\": {renderer_text_resource_count},\n  \"renderer_text_source_bytes\": {renderer_text_source_bytes},\n  \"renderer_text_source_capacity_bytes\": {renderer_text_source_capacity_bytes},\n  \"renderer_frame_target_bytes\": {frame_target_bytes},\n  \"renderer_vertex_buffer_bytes\": {vertex_buffer_bytes},\n  \"renderer_gpu_capacity_bytes\": {gpu_capacity_bytes},\n  \"renderer_draw_call_count\": {draw_calls}\n}}\n",
         logical_width = frame.logical_viewport.width,
         logical_height = frame.logical_viewport.height,
         physical_width = frame.physical_size.width,
@@ -617,6 +625,7 @@ fn write_capture_metadata(
         atlas_height = renderer.glyph_atlas_extent_height,
         atlas_bytes = renderer.glyph_atlas_accounted_bytes,
         atlas_capacity = renderer.glyph_atlas_capacity_bytes,
+        atlas_upload_bytes = renderer.glyph_atlas_upload_bytes,
         renderer_text_resource_count = renderer.text_resource_count,
         renderer_text_source_bytes = renderer.text_source_bytes,
         renderer_text_source_capacity_bytes = renderer.text_source_capacity_bytes,
@@ -726,7 +735,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let scroll_metrics = application.scroll_metrics.unwrap_or_default();
     let reload_metrics = application.reload_metrics.unwrap_or_default();
     let status = format!(
-        "{{\n  \"successful\": {},\n  \"capture_count\": {},\n  \"steady_redraw_uploaded_bytes\": {},\n  \"steady_redraw_scene_rebuilt\": {},\n  \"steady_redraw_text_commands_processed\": {},\n  \"steady_redraw_glyph_rasterization_count\": {},\n  \"scroll_uploaded_bytes\": {},\n  \"scroll_scene_rebuilt\": {},\n  \"scroll_text_commands_processed\": {},\n  \"scroll_glyph_rasterization_count\": {},\n  \"reload_count\": {},\n  \"reload_total_cpu_ns\": {},\n  \"reload_scene_command_count\": {},\n  \"reload_scene_command_capacity\": {},\n  \"reload_scene_text_resource_count\": {},\n  \"reload_scene_text_source_bytes\": {},\n  \"reload_scene_text_source_capacity_bytes\": {},\n  \"reload_gpu_capacity_before\": {},\n  \"reload_gpu_capacity_after\": {},\n  \"reload_glyph_cache_capacity_entries\": {},\n  \"reload_vertex_scratch_capacity_bytes\": {},\n  \"reload_blit_buffer_bytes\": {},\n  \"trim_glyph_atlas_capacity_bytes\": {},\n  \"trim_glyph_cache_capacity_entries\": {},\n  \"trim_vertex_scratch_capacity_bytes\": {},\n  \"trim_vertex_buffer_bytes\": {},\n  \"trim_frame_target_bytes\": {},\n  \"trim_gpu_capacity_bytes\": {},\n  \"trim_idempotent\": {},\n  \"restore_uploaded_bytes\": {},\n  \"restore_scene_rebuilt\": {},\n  \"restore_glyph_rasterization_count\": {},\n  \"restore_glyph_atlas_capacity_bytes\": {},\n  \"restore_vertex_scratch_capacity_bytes\": {},\n  \"restore_vertex_buffer_bytes\": {},\n  \"restore_frame_target_bytes\": {},\n  \"error\": {}\n}}\n",
+        "{{\n  \"successful\": {},\n  \"capture_count\": {},\n  \"steady_redraw_uploaded_bytes\": {},\n  \"steady_redraw_scene_rebuilt\": {},\n  \"steady_redraw_text_commands_processed\": {},\n  \"steady_redraw_glyph_rasterization_count\": {},\n  \"scroll_uploaded_bytes\": {},\n  \"scroll_scene_rebuilt\": {},\n  \"scroll_text_commands_processed\": {},\n  \"scroll_glyph_rasterization_count\": {},\n  \"reload_count\": {},\n  \"reload_total_cpu_ns\": {},\n  \"reload_scene_command_count\": {},\n  \"reload_scene_command_capacity\": {},\n  \"reload_scene_text_resource_count\": {},\n  \"reload_scene_text_source_bytes\": {},\n  \"reload_scene_text_source_capacity_bytes\": {},\n  \"reload_gpu_capacity_before\": {},\n  \"reload_gpu_capacity_after\": {},\n  \"reload_glyph_cache_capacity_entries\": {},\n  \"reload_vertex_scratch_capacity_bytes\": {},\n  \"reload_blit_buffer_bytes\": {},\n  \"reload_glyph_atlas_upload_bytes\": {},\n  \"trim_glyph_atlas_capacity_bytes\": {},\n  \"trim_glyph_cache_capacity_entries\": {},\n  \"trim_vertex_scratch_capacity_bytes\": {},\n  \"trim_vertex_buffer_bytes\": {},\n  \"trim_frame_target_bytes\": {},\n  \"trim_gpu_capacity_bytes\": {},\n  \"trim_idempotent\": {},\n  \"restore_uploaded_bytes\": {},\n  \"restore_scene_rebuilt\": {},\n  \"restore_glyph_rasterization_count\": {},\n  \"restore_glyph_atlas_upload_bytes\": {},\n  \"restore_glyph_atlas_capacity_bytes\": {},\n  \"restore_vertex_scratch_capacity_bytes\": {},\n  \"restore_vertex_buffer_bytes\": {},\n  \"restore_frame_target_bytes\": {},\n  \"error\": {}\n}}\n",
         error.is_none(),
         application.capture_count,
         steady_upload,
@@ -751,6 +760,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         reload_metrics.glyph_cache_capacity_entries,
         reload_metrics.vertex_scratch_capacity_bytes,
         reload_metrics.blit_buffer_bytes,
+        reload_metrics.glyph_atlas_upload_bytes,
         reload_metrics.trim_metrics.glyph_atlas_capacity_bytes,
         reload_metrics.trim_metrics.glyph_cache_capacity_entries,
         reload_metrics.trim_metrics.vertex_scratch_capacity_bytes,
@@ -761,6 +771,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         reload_metrics.restore_upload_bytes,
         reload_metrics.restore_metrics.scene_rebuilt,
         reload_metrics.restore_metrics.glyph_rasterization_count,
+        reload_metrics.restore_metrics.glyph_atlas_upload_bytes,
         reload_metrics.restore_metrics.glyph_atlas_capacity_bytes,
         reload_metrics.restore_metrics.vertex_scratch_capacity_bytes,
         reload_metrics.restore_metrics.vertex_buffer_bytes,

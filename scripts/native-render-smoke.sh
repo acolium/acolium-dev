@@ -104,6 +104,7 @@ assert status["reload_scene_command_count"] > 0, status
 assert status["reload_scene_command_capacity"] >= status["reload_scene_command_count"], status
 assert status["reload_scene_text_resource_count"] > 0, status
 assert status["reload_scene_text_source_capacity_bytes"] >= status["reload_scene_text_source_bytes"], status
+assert status["reload_glyph_atlas_upload_bytes"] == 0, status
 author_css_metadata = json.loads((directory / "author-css-500x520.json").read_text())
 for key in (
     "trim_glyph_atlas_capacity_bytes",
@@ -122,6 +123,7 @@ assert status["trim_idempotent"] is True, status
 assert status["restore_uploaded_bytes"] > 0, status
 assert status["restore_scene_rebuilt"] is True, status
 assert status["restore_glyph_rasterization_count"] > 0, status
+assert status["restore_glyph_atlas_upload_bytes"] > 0, status
 assert status["restore_glyph_atlas_capacity_bytes"] > 0, status
 assert status["restore_vertex_scratch_capacity_bytes"] > 0, status
 assert status["restore_vertex_buffer_bytes"] > 0, status
@@ -155,6 +157,7 @@ for name in names:
     assert metadata["scene_text_source_bytes"] <= metadata["scene_text_source_capacity_bytes"], (name, metadata)
     assert metadata["renderer_text_source_bytes"] <= metadata["renderer_text_source_capacity_bytes"], (name, metadata)
     assert metadata["renderer_glyph_atlas_accounted_bytes"] <= metadata["renderer_glyph_atlas_capacity_bytes"], (name, metadata)
+    assert metadata["renderer_glyph_atlas_upload_bytes"] <= metadata["renderer_glyph_atlas_accounted_bytes"], (name, metadata)
     assert metadata["renderer_glyph_rasterization_count"] <= metadata["renderer_glyph_count"], (name, metadata)
     assert metadata["renderer_frame_target_bytes"] == width * height * 4, (name, metadata)
     assert metadata["renderer_gpu_capacity_bytes"] == (
