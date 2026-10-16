@@ -7,7 +7,7 @@ use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
-use acro_style::{CanvasBackground, Color, Display, StyleTree};
+use acro_style::{CanvasBackground, Color, Display, LineHeight, StyleTree};
 use acro_text::{
     ShapedText, ShapedTextId, TextDirection, TextResourceId, TextResources, TextResourcesBuilder,
 };
@@ -180,16 +180,14 @@ pub fn layout_document_with_images(
                         }
                     }
                     NodeKind::Element(element) if element.tag_name.as_ref() == "br" => {
-                        if flow.line_height <= 0.0 {
-                            flow.line_height = measurer
-                                .measure_styled(
-                                    " ",
-                                    style.font_size,
-                                    style.font_weight,
-                                    style.italic,
-                                )
-                                .height;
-                        }
+                        let measured_height = measurer
+                            .measure_styled(" ", style.font_size, style.font_weight, style.italic)
+                            .height;
+                        flow.line_height = flow.line_height.max(used_line_height(
+                            style.line_height,
+                            style.font_size,
+                            measured_height,
+                        ));
                         flow.break_line();
                     }
                     NodeKind::Element(element)
@@ -324,7 +322,13 @@ pub fn layout_document_with_images(
                                         shaped_text,
                                         rect: Rect::new(
                                             flow.line_start_x,
-                                            flow.y,
+                                            flow.y
+                                                + (used_line_height(
+                                                    style.line_height,
+                                                    style.font_size,
+                                                    size.height,
+                                                ) - size.height)
+                                                    * 0.5,
                                             size.width,
                                             size.height,
                                         ),
@@ -335,7 +339,11 @@ pub fn layout_document_with_images(
                                         underline: style.underline,
                                         link_target: link_target.clone(),
                                     });
-                                    flow.line_height = flow.line_height.max(size.height);
+                                    flow.line_height = flow.line_height.max(used_line_height(
+                                        style.line_height,
+                                        style.font_size,
+                                        size.height,
+                                    ));
                                     flow.indent(24.0);
                                 }
                             }
@@ -369,6 +377,7 @@ pub fn layout_document_with_images(
                             source,
                             text,
                             style.font_size,
+                            style.line_height,
                             style.color,
                             style.font_weight,
                             style.italic,
@@ -575,6 +584,7 @@ fn layout_text(
     source: TextResourceId,
     text: &str,
     font_size: f32,
+    line_height: LineHeight,
     color: Color,
     font_weight: u16,
     italic: bool,
@@ -647,6 +657,7 @@ fn layout_text(
             end,
             has_space_before,
             font_size,
+            line_height,
             color,
             font_weight,
             italic,
@@ -678,6 +689,7 @@ fn emit_text_run(
     end: usize,
     space_before: bool,
     font_size: f32,
+    line_height: LineHeight,
     color: Color,
     font_weight: u16,
     italic: bool,
@@ -699,6 +711,7 @@ fn emit_text_run(
         || measurer.measure_styled(word, font_size, font_weight, italic),
         |shaped| Size::new(shaped.advance, shaped.line_height),
     );
+    let used_line_height = used_line_height(line_height, font_size, word_size.height);
     let space_width = if flow.pending_space && flow.x > flow.line_start_x {
         measurer
             .measure_styled(" ", font_size, font_weight, italic)
@@ -721,7 +734,7 @@ fn emit_text_run(
         .transpose()
         .map_err(|_| LayoutError::TooManyTextResources)?;
     let rect = Rect {
-        origin: Point::new(flow.x, flow.y),
+        origin: Point::new(flow.x, flow.y + (used_line_height - word_size.height) * 0.5),
         size: word_size,
     };
     fragments.push(TextFragment {
@@ -741,9 +754,22 @@ fn emit_text_run(
         link_target: link_target.cloned(),
     });
     flow.x += word_size.width;
-    flow.line_height = flow.line_height.max(word_size.height);
+    flow.line_height = flow.line_height.max(used_line_height);
     flow.pending_space = false;
     Ok(())
+}
+
+fn used_line_height(value: LineHeight, font_size: f32, measured_height: f32) -> f32 {
+    let resolved = match value {
+        LineHeight::Normal => measured_height,
+        LineHeight::Number(multiplier) => font_size * multiplier,
+        LineHeight::Length(length) => length,
+    };
+    if resolved.is_finite() {
+        resolved.max(0.0)
+    } else {
+        measured_height.max(0.0)
+    }
 }
 
 struct Flow {
@@ -1051,6 +1077,42 @@ mod tests {
         assert_eq!(layout.text.len(), 2);
         assert_eq!(layout.text[0].rect.origin.y, 0.0);
         assert_eq!(layout.text[1].rect.origin.y, 32.0);
+    }
+
+    #[test]
+    fn line_height_controls_line_spacing_and_centers_glyph_bounds() {
+        let document = parse("<p style='line-height: 30px'>one<br>two</p>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 120.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(
+            layout
+                .text
+                .iter()
+                .map(|fragment| fragment.rect.origin.y)
+                .collect::<Vec<_>>(),
+            [15.0, 45.0]
+        );
+        assert_eq!(layout.content_size.height, 76.0);
+    }
+
+    #[test]
+    fn inline_descendants_share_the_line_flow_and_wrap_at_container_width() {
+        let document = parse("<p style='line-height: 30px'>aa <span>bb</span> cc</p>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(40.0, 120.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(
+            layout
+                .text
+                .iter()
+                .map(|fragment| fragment.rect.origin.y)
+                .collect::<Vec<_>>(),
+            [15.0, 15.0, 45.0]
+        );
+        assert_eq!(layout.content_size.height, 76.0);
     }
 
     #[test]

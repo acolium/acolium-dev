@@ -1,4 +1,4 @@
-use crate::{Color, Display};
+use crate::{Color, Display, LineHeight};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Property {
@@ -6,6 +6,7 @@ pub(super) enum Property {
     BackgroundColor(Color),
     Display(Display),
     FontSize(f32),
+    LineHeight(LineHeight),
     FontWeight(u16),
     Italic(bool),
     Width(f32),
@@ -226,6 +227,10 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
                 .map(Property::FontSize)
                 .into_iter()
                 .collect(),
+            "line-height" => parse_line_height(value)
+                .map(Property::LineHeight)
+                .into_iter()
+                .collect(),
             "font-weight" => parse_font_weight(value)
                 .map(Property::FontWeight)
                 .into_iter()
@@ -347,6 +352,21 @@ fn parse_font_weight(source: &str) -> Option<u16> {
     }
 }
 
+fn parse_line_height(source: &str) -> Option<LineHeight> {
+    let source = source.trim();
+    if source.eq_ignore_ascii_case("normal") {
+        return Some(LineHeight::Normal);
+    }
+    if source
+        .get(source.len().saturating_sub(2)..)
+        .is_some_and(|unit| unit.eq_ignore_ascii_case("px"))
+    {
+        return parse_length(source, false).map(LineHeight::Length);
+    }
+    let value = source.parse::<f32>().ok()?;
+    (value.is_finite() && value >= 0.0).then_some(LineHeight::Number(value))
+}
+
 fn parse_color(source: &str) -> Option<Color> {
     let source = source.trim();
     if let Some(hex) = source.strip_prefix('#') {
@@ -397,6 +417,7 @@ fn hex_digit(byte: u8) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::{Property, parse_declarations, parse_length, parse_stylesheet};
+    use crate::LineHeight;
 
     #[test]
     fn parses_zero_without_a_unit_and_nonzero_ascii_case_insensitive_pixels() {
@@ -422,6 +443,20 @@ mod tests {
                 Property::MarginRight(-2.0),
                 Property::MarginBottom(-2.0),
                 Property::MarginLeft(-2.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_supported_line_height_values_and_rejects_negative_or_relative_values() {
+        assert_eq!(
+            parse_declarations(
+                "line-height: normal; line-height: 1.5; line-height: 24px; line-height: -1; line-height: 120%; line-height: -2px;"
+            ),
+            [
+                Property::LineHeight(LineHeight::Normal),
+                Property::LineHeight(LineHeight::Number(1.5)),
+                Property::LineHeight(LineHeight::Length(24.0)),
             ]
         );
     }

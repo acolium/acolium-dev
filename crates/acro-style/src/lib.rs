@@ -38,12 +38,21 @@ pub enum Display {
     Block,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum LineHeight {
+    #[default]
+    Normal,
+    Number(f32),
+    Length(f32),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ComputedStyle {
     pub display: Display,
     pub color: Color,
     pub background: Color,
     pub font_size: f32,
+    pub line_height: LineHeight,
     pub font_weight: u16,
     pub italic: bool,
     pub underline: bool,
@@ -66,6 +75,7 @@ impl Default for ComputedStyle {
             color: Color::BLACK,
             background: Color::TRANSPARENT,
             font_size: 16.0,
+            line_height: LineHeight::Normal,
             font_weight: 400,
             italic: false,
             underline: false,
@@ -284,6 +294,7 @@ fn apply_property(style: &mut ComputedStyle, property: css::Property) {
         Property::BackgroundColor(value) => style.background = value,
         Property::Display(value) => style.display = value,
         Property::FontSize(value) => style.font_size = value,
+        Property::LineHeight(value) => style.line_height = value,
         Property::FontWeight(value) => style.font_weight = value,
         Property::Italic(value) => style.italic = value,
         Property::Width(value) => style.width = Some(value),
@@ -303,6 +314,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
     let mut style = ComputedStyle {
         color: inherited.color,
         font_size: inherited.font_size,
+        line_height: inherited.line_height,
         font_weight: inherited.font_weight,
         italic: inherited.italic,
         underline: inherited.underline,
@@ -349,7 +361,7 @@ mod tests {
     use acro_dom::NodeKind;
     use acro_html::parse;
 
-    use super::{CanvasBackground, Display, compute_styles};
+    use super::{CanvasBackground, Display, LineHeight, compute_styles};
 
     #[test]
     fn hidden_head_does_not_enter_layout() {
@@ -551,6 +563,33 @@ mod tests {
         assert_eq!(style.width, Some(40.0));
         assert_eq!(style.background, super::Color::rgb(171, 205, 239));
         assert_eq!(style.padding_top, 2.0);
+    }
+
+    #[test]
+    fn line_height_inherits_numbers_as_multipliers_and_lengths_as_pixels() {
+        let document = parse(
+            "<style>body { line-height: 1.5; } span { font-size: 20px; } #fixed { line-height: 24px; }</style><span>scaled</span><i id='fixed'>fixed</i>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let span = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "span")
+            })
+            .unwrap();
+        let fixed = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "fixed"))
+            })
+            .unwrap();
+
+        assert_eq!(styles.get(span).font_size, 20.0);
+        assert_eq!(styles.get(span).line_height, LineHeight::Number(1.5));
+        assert_eq!(styles.get(fixed).line_height, LineHeight::Length(24.0));
     }
 
     #[test]
