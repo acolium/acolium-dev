@@ -169,6 +169,45 @@ mod tests {
     }
 
     #[test]
+    fn body_background_clears_the_canvas_without_painting_a_body_box() {
+        let output = render_html(
+            "<style>body { background-color: #123456; }</style><p>content</p>",
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let body = output
+            .document
+            .node_ids()
+            .find(|id| {
+                matches!(output.document.node(*id).map(|node| node.kind()),
+                Some(acro_dom::NodeKind::Element(element)) if &*element.tag_name == "body")
+            })
+            .unwrap();
+        let body_box = output
+            .layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == body)
+            .unwrap();
+
+        assert_eq!(output.layout.canvas_background.source, Some(body));
+        assert_eq!(
+            output.layout.canvas_background.color,
+            acro_style::Color::rgb(18, 52, 86)
+        );
+        assert!(matches!(
+            output.display_list.commands.first(),
+            Some(DisplayCommand::ClearCanvas { color })
+                if *color == acro_style::Color::rgb(18, 52, 86)
+        ));
+        assert!(!output.display_list.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::FillRect { rect, .. } if *rect == body_box.rect
+        )));
+    }
+
+    #[test]
     fn basic_fixture_wraps_in_logical_viewport_widths() {
         let html = include_str!("../../../tests/fixtures/basic.html");
         let narrow = render_html(html, Size::new(320.0, 480.0), &FixedMeasurer).unwrap();

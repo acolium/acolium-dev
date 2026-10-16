@@ -7,7 +7,7 @@ use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
-use acro_style::{Color, Display, StyleTree};
+use acro_style::{CanvasBackground, Color, Display, StyleTree};
 use acro_text::{
     ShapedText, ShapedTextId, TextDirection, TextResourceId, TextResources, TextResourcesBuilder,
 };
@@ -69,6 +69,7 @@ pub struct LayoutOutput {
     pub text: Vec<TextFragment>,
     pub images: Vec<ImageFragment>,
     pub text_sources: TextResources,
+    pub canvas_background: CanvasBackground,
     pub content_size: Size,
 }
 
@@ -117,7 +118,10 @@ pub fn layout_document_with_images(
     measurer: &dyn TextMeasurer,
     images: &ImageResources,
 ) -> Result<LayoutOutput, LayoutError> {
-    let mut output = LayoutOutput::default();
+    let mut output = LayoutOutput {
+        canvas_background: styles.canvas_background(document),
+        ..LayoutOutput::default()
+    };
     let mut text_sources = TextResourcesBuilder::default();
     let mut flow = Flow::new(viewport.width.max(0.0));
     let mut events = vec![Event::Visit {

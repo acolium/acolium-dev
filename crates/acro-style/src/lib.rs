@@ -83,6 +83,21 @@ impl Default for ComputedStyle {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CanvasBackground {
+    pub color: Color,
+    pub source: Option<NodeId>,
+}
+
+impl Default for CanvasBackground {
+    fn default() -> Self {
+        Self {
+            color: Color::WHITE,
+            source: None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct StyleTree {
     styles: Vec<ComputedStyle>,
@@ -102,6 +117,41 @@ impl StyleTree {
     #[must_use]
     pub fn get(&self, node: NodeId) -> ComputedStyle {
         self.styles[node.index()]
+    }
+
+    #[must_use]
+    pub fn canvas_background(&self, document: &Document) -> CanvasBackground {
+        let Some(root) = document.children(document.root()).find(|id| {
+            matches!(document.node(*id).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("html"))
+        }) else {
+            return CanvasBackground::default();
+        };
+        let root_style = self.get(root);
+        if root_style.display == Display::None {
+            return CanvasBackground::default();
+        }
+        if root_style.background.a != 0 {
+            return CanvasBackground {
+                color: root_style.background,
+                source: Some(root),
+            };
+        }
+
+        let Some(body) = document.children(root).find(|id| {
+            matches!(document.node(*id).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("body"))
+        }) else {
+            return CanvasBackground::default();
+        };
+        let body_style = self.get(body);
+        if body_style.display == Display::None || body_style.background.a == 0 {
+            return CanvasBackground::default();
+        }
+        CanvasBackground {
+            color: body_style.background,
+            source: Some(body),
+        }
     }
 }
 
@@ -261,7 +311,6 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
     match tag_name {
         "b" | "strong" => style.font_weight = 700,
         "i" | "em" => style.italic = true,
-        "body" => style.background = Color::WHITE,
         "p" => {
             style.margin_top = 8.0;
             style.margin_bottom = 8.0;
@@ -291,7 +340,7 @@ mod tests {
     use acro_dom::NodeKind;
     use acro_html::parse;
 
-    use super::{Display, compute_styles};
+    use super::{CanvasBackground, Display, compute_styles};
 
     #[test]
     fn hidden_head_does_not_enter_layout() {
@@ -300,6 +349,58 @@ mod tests {
         let html = document.children(document.root()).next().unwrap();
         let head = document.children(html).next().unwrap();
         assert_eq!(styles.get(head).display, Display::None);
+    }
+
+    #[test]
+    fn canvas_background_propagates_body_color_when_root_is_transparent() {
+        let document =
+            parse("<style>body { background-color: #123456; }</style><p>content</p>").unwrap();
+        let styles = compute_styles(&document);
+        let body = document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if &*element.tag_name == "body")
+            })
+            .unwrap();
+
+        assert_eq!(
+            styles.canvas_background(&document),
+            CanvasBackground {
+                color: super::Color::rgb(18, 52, 86),
+                source: Some(body),
+            }
+        );
+    }
+
+    #[test]
+    fn canvas_background_prefers_root_and_uses_surface_color_for_hidden_body() {
+        let document = parse(
+            "<style>html { background-color: #123456; } body { background-color: red; }</style><p>x</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let html = document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if &*element.tag_name == "html")
+            })
+            .unwrap();
+        assert_eq!(
+            styles.canvas_background(&document),
+            CanvasBackground {
+                color: super::Color::rgb(18, 52, 86),
+                source: Some(html),
+            }
+        );
+
+        let hidden_body =
+            parse("<style>body { display: none; background-color: red; }</style><p>x</p>").unwrap();
+        assert_eq!(
+            compute_styles(&hidden_body).canvas_background(&hidden_body),
+            CanvasBackground::default()
+        );
     }
 
     #[test]

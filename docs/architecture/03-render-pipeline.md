@@ -28,6 +28,6 @@ The macOS text measurer shapes word fragments with HarfRust and supplies Unicode
 - Layout supports basic block/inline text flow, `<br>`, and inline image reservation, not formatting contexts.
 - Text measurement and shaping are injected through `TextMeasurer`; the current macOS implementation retains glyph IDs and positioned clusters through the scene boundary. Selection, Unicode line breaking, color glyphs and full inline formatting remain future work.
 - Paint emits rectangles, underlined text, neutral image placeholders and scene-resolvable link hit regions; the Metal renderer presents the current fixture content and retains bounded glyph resources.
-- Paint begins each display list with a canvas clear command. This fills the viewport through the frame contract and does not stretch the body layout box; CSS canvas-background propagation is not implemented.
+- Paint begins each display list with a canvas clear command. For HTML documents, the opaque root background is used when present; otherwise the first body background is propagated to the viewport and its layout box is not painted again. A hidden root or body contributes no canvas background, leaving the platform's opaque white surface fallback visible. Background images and alpha colors are not part of the current CSS subset.
 
 These limitations extend existing contracts rather than requiring replacement architecture.

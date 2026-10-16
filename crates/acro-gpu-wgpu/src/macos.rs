@@ -819,6 +819,7 @@ impl WgpuRenderer {
         let pixel_size = (font_size * scale_factor)
             .round()
             .clamp(1.0, f32::from(u16::MAX)) as u16;
+        let linear_color = color_to_linear_array(color);
         let font = self.font.font_for(font_weight, italic);
         let logical_scale = font.raster.as_scaled(PxScale::from(font_size));
         let baseline = origin.y + logical_scale.ascent();
@@ -843,7 +844,14 @@ impl WgpuRenderer {
                     (glyph.x + glyph.width) as f32 / ATLAS_SIZE as f32,
                     (glyph.y + glyph.height) as f32 / ATLAS_SIZE as f32,
                 ];
-                if !append_quad(&mut self.vertices, rect, uv, color, 1.0, viewport) {
+                if !append_quad_with_linear_color(
+                    &mut self.vertices,
+                    rect,
+                    uv,
+                    linear_color,
+                    1.0,
+                    viewport,
+                ) {
                     return Err(WgpuRendererError::SceneTooLarge);
                 }
             }
@@ -872,6 +880,7 @@ impl WgpuRenderer {
         let pixel_size = (font_size * scale_factor)
             .round()
             .clamp(1.0, f32::from(u16::MAX)) as u16;
+        let linear_color = color_to_linear_array(color);
         let mut run_origin_x = origin.x;
 
         for run in &shaped.runs {
@@ -913,7 +922,14 @@ impl WgpuRenderer {
                         (glyph.x + glyph.width) as f32 / ATLAS_SIZE as f32,
                         (glyph.y + glyph.height) as f32 / ATLAS_SIZE as f32,
                     ];
-                    if !append_quad(&mut self.vertices, rect, uv, color, 1.0, viewport) {
+                    if !append_quad_with_linear_color(
+                        &mut self.vertices,
+                        rect,
+                        uv,
+                        linear_color,
+                        1.0,
+                        viewport,
+                    ) {
                         return Err(WgpuRendererError::SceneTooLarge);
                     }
                 }
@@ -1442,6 +1458,24 @@ fn append_quad(
     texture_kind: f32,
     viewport: Size,
 ) -> bool {
+    append_quad_with_linear_color(
+        vertices,
+        rect,
+        uv,
+        color_to_linear_array(color),
+        texture_kind,
+        viewport,
+    )
+}
+
+fn append_quad_with_linear_color(
+    vertices: &mut Vec<Vertex>,
+    rect: Rect,
+    uv: [f32; 4],
+    color: [f32; 4],
+    texture_kind: f32,
+    viewport: Size,
+) -> bool {
     if !rect.origin.x.is_finite()
         || !rect.origin.y.is_finite()
         || !rect.size.width.is_finite()
@@ -1467,12 +1501,6 @@ fn append_quad(
         ]
     };
     let [u0, v0, u1, v1] = uv;
-    let color = [
-        color.r as f32 / 255.0,
-        color.g as f32 / 255.0,
-        color.b as f32 / 255.0,
-        color.a as f32 / 255.0,
-    ];
     let tl = Vertex {
         position: position(x0, y0),
         uv: [u0, v0],
@@ -1503,10 +1531,28 @@ fn append_quad(
 
 fn color_to_wgpu(color: Color) -> wgpu::Color {
     wgpu::Color {
-        r: color.r as f64 / 255.0,
-        g: color.g as f64 / 255.0,
-        b: color.b as f64 / 255.0,
+        r: f64::from(srgb_channel_to_linear(color.r)),
+        g: f64::from(srgb_channel_to_linear(color.g)),
+        b: f64::from(srgb_channel_to_linear(color.b)),
         a: color.a as f64 / 255.0,
+    }
+}
+
+fn color_to_linear_array(color: Color) -> [f32; 4] {
+    [
+        srgb_channel_to_linear(color.r),
+        srgb_channel_to_linear(color.g),
+        srgb_channel_to_linear(color.b),
+        color.a as f32 / 255.0,
+    ]
+}
+
+fn srgb_channel_to_linear(channel: u8) -> f32 {
+    let srgb = f32::from(channel) / 255.0;
+    if srgb <= 0.04045 {
+        srgb / 12.92
+    } else {
+        ((srgb + 0.055) / 1.055).powf(2.4)
     }
 }
 
@@ -1541,7 +1587,11 @@ fn scene_transform(frame: FrameDescriptor) -> SceneTransform {
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_RENDER_VERTEX_BYTES, next_vertex_buffer_capacity};
+    use acro_style::Color;
+
+    use super::{
+        MAX_RENDER_VERTEX_BYTES, color_to_linear_array, color_to_wgpu, next_vertex_buffer_capacity,
+    };
 
     #[test]
     fn vertex_buffer_capacity_grows_geometrically_with_a_hard_limit() {
@@ -1552,5 +1602,19 @@ mod tests {
             next_vertex_buffer_capacity(262_144, MAX_RENDER_VERTEX_BYTES),
             MAX_RENDER_VERTEX_BYTES
         );
+    }
+
+    #[test]
+    fn css_colors_are_linearized_for_srgb_render_targets() {
+        let color = Color::rgb(240, 248, 255);
+        let vertex_color = color_to_linear_array(color);
+        let clear_color = color_to_wgpu(color);
+
+        assert!((vertex_color[0] - 0.871_367_1).abs() < 0.000_001);
+        assert!((vertex_color[1] - 0.938_685_7).abs() < 0.000_001);
+        assert_eq!(vertex_color[2..], [1.0, 1.0]);
+        assert!((clear_color.r as f32 - vertex_color[0]).abs() < 0.000_001);
+        assert!((clear_color.g as f32 - vertex_color[1]).abs() < 0.000_001);
+        assert_eq!(clear_color.a, 1.0);
     }
 }

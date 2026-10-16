@@ -77,11 +77,14 @@ pub fn build_display_list_with_images(
     let mut commands = Vec::with_capacity(command_capacity);
     let mut link_hit_regions: Vec<LinkHitRegion> = Vec::new();
     commands.push(DisplayCommand::ClearCanvas {
-        color: Color::WHITE,
+        color: layout.canvas_background.color,
     });
 
     for fragment in &layout.boxes {
-        if fragment.background.a != 0 && fragment.rect.size.height > 0.0 {
+        if Some(fragment.node) != layout.canvas_background.source
+            && fragment.background.a != 0
+            && fragment.rect.size.height > 0.0
+        {
             commands.push(DisplayCommand::FillRect {
                 rect: fragment.rect,
                 color: fragment.background,
