@@ -1,6 +1,6 @@
 # Native HTML render evidence
 
-Captured locally on macOS 14.7.1, arm64, Apple M1 Pro using WGPU's Metal backend. All five windows used a backing scale factor of 2; metadata reports CSS viewport sizes in logical pixels.
+Captured locally on macOS 14.7.1, arm64, Apple M1 Pro using WGPU's Metal backend. One native window produced all six captures at a backing scale factor of 2; metadata reports CSS viewport sizes in logical pixels.
 
 Reproduce the captures with `./scripts/native-render-smoke.sh`. The script saves PPM frames, JSON metadata and PNG previews under `target/native-captures/`. The checked-in PNGs are lossless previews generated from those PPM frames by Python's standard-library zlib/PNG writer. Each metadata sidecar records the original RGBA8 format and row stride.
 
@@ -13,6 +13,7 @@ Reproduce the captures with `./scripts/native-render-smoke.sh`. The script saves
 | `basic-1000x600` | 1000×600 | 2000×1200 | 4 | 46,676 | 13,813,760 B |
 | `tall-top-320x480` | 320×480 | 640×960 | 5 | 310,420 | 6,912,200 B |
 | `tall-scrolled-320x480` | 320×480 | 640×960 | 5 | 16 | 6,912,200 B |
+| `lists-400x500` | 400×500 | 800×1000 | 6 | 30,772 | 7,410,952 B |
 
 The tall fixture has 852.3983 logical pixels of content. Its scrolled capture uses a 120-pixel offset, keeps scene generation 5 and uploads only the 16-byte shader transform. The smoke run performs an unchanged redraw and records zero uploaded bytes. Each captured frame uses one queue submission. `run-status.json` contains the smoke assertions.
 
@@ -26,11 +27,15 @@ The CPU reference still reflects the pre-emphasis behavior, so the current bold 
 
 The top and scrolled tall captures differ as expected: `179,906` of `614,400` pixels changed (`29.28%`), MAE `34.11` and SSIM `0.3832`. The report is [tall-top-vs-scrolled.json](tall-top-vs-scrolled.json), with full diff artifacts under [tall-scroll-diff](tall-scroll-diff/). This indicates visible movement and viewport clipping; scene generation stays unchanged and the scroll upload remains 16 bytes.
 
+The list baseline was captured from the same recovered DOM before marker/indent layout was enabled. After support was added, `16,103` of `800,000` pixels changed (`2.012875%`, threshold 8), MAE was `2.2339`, SSIM was `0.959101`, and edge F1 was `0.497469`. The report classifies the frames as different; the changed regions are confined to the list-content area (`x=0..344`, `y=110..266` physical pixels), where markers and indentation are expected. Compare the [baseline](lists-400x500-before-markers.png) and [marked capture](lists-400x500.png). The [report](list-marker-diff/report.json), [overlay](list-marker-diff/list-markers_overlay.png), and [heatmap](list-marker-diff/list-markers_heatmap.png) preserve this comparison. Both captures use an 800×1000 image with strict size matching and a white alpha background. Metadata records one submission at scene generation 6; marker rendering increased the captured upload from 27,544 to 30,772 bytes and the renderer's accounted GPU capacity from 7,409,440 to 7,410,952 bytes.
+
 ![Basic fixture at 800×600 logical pixels](basic-800x600.png)
 
 ![Tall fixture before scrolling, with bold and italic text](tall-top-320x480.png)
 
 ![Tall fixture after scrolling 120 logical pixels](tall-scrolled-320x480.png)
+
+![List fixture with unordered, ordered and nested markers](lists-400x500.png)
 
 ## Verification boundary
 

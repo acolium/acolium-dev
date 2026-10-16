@@ -5,7 +5,7 @@ Every behavior should be reachable through deterministic tests below the platfor
 - Unit tests: tokenizer, DOM mutation, selector/style rules, geometry, layout algorithms, display-list generation.
 - Pipeline tests: HTML input to normalized DOM/layout/paint snapshots. The local render smoke check compares the full DOM/style/layout/paint trace against a checked-in fixture.
 - Visual tests: once a surface capture path exists, render fixtures to deterministic images and compare with explicit tolerances.
-- Native macOS rendering: `./scripts/native-render-smoke.sh` produces PPM/PNG frames and JSON metadata under `target/native-captures/`; the reviewed frame set and visual-diff summary live under `docs/evidence/native-render/`.
+- Native macOS rendering: `./scripts/native-render-smoke.sh` produces six PPM/PNG frames and JSON metadata under `target/native-captures/`; the reviewed frame set and visual-diff summaries, including before/after list markers, live under `docs/evidence/native-render/`.
 - Fuzzing: parsers, URL handling, CSS syntax, JS syntax/VM, image decoders, protocol parsers.
 - Performance tests: stable microbenchmarks plus document/tab-scale scenarios.
 - Platform tests: macOS locally; other platforms remain unverified until corresponding environments exist.

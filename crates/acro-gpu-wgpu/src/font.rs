@@ -116,9 +116,10 @@ mod tests {
     }
 
     #[test]
-    fn system_font_contains_common_numeric_reference_glyphs() {
+    fn system_font_contains_fixture_and_list_marker_glyphs() {
         let font = SystemFont::load_default().expect("system sans-serif font");
         assert_ne!(font.font_for(400, false).glyph_id('©').0, 0);
         assert_ne!(font.font_for(400, false).glyph_id('€').0, 0);
+        assert_ne!(font.font_for(400, false).glyph_id('•').0, 0);
     }
 }

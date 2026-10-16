@@ -59,6 +59,7 @@ enum Event {
     ExitBlock {
         box_index: usize,
         margin_bottom: f32,
+        previous_line_start_x: f32,
     },
 }
 
@@ -108,6 +109,7 @@ pub fn layout_document(
                         flow.break_line();
                     }
                     NodeKind::Element(_) if style.display == Display::Block => {
+                        let previous_line_start_x = flow.line_start_x;
                         flow.break_line();
                         flow.y += style.margin_top;
                         let box_index = output.boxes.len();
@@ -119,7 +121,49 @@ pub fn layout_document(
                         events.push(Event::ExitBlock {
                             box_index,
                             margin_bottom: style.margin_bottom,
+                            previous_line_start_x,
                         });
+                        if let NodeKind::Element(element) = node.kind() {
+                            match element.tag_name.as_ref() {
+                                "ul" | "ol" => flow.indent(24.0),
+                                "li" => {
+                                    if let Some(label) = list_marker_label(document, node_id) {
+                                        let source = text_sources
+                                            .push(&label)
+                                            .map_err(|_| LayoutError::TooManyTextResources)?;
+                                        let range_len = u32::try_from(label.len())
+                                            .map_err(|_| LayoutError::TextNodeTooLarge)?;
+                                        let size = measurer.measure_styled(
+                                            &label,
+                                            style.font_size,
+                                            style.font_weight,
+                                            style.italic,
+                                        );
+                                        output.text.push(TextFragment {
+                                            node: node_id,
+                                            source,
+                                            range: TextRange {
+                                                start: 0,
+                                                len: range_len,
+                                            },
+                                            rect: Rect::new(
+                                                flow.line_start_x,
+                                                flow.y,
+                                                size.width,
+                                                size.height,
+                                            ),
+                                            color: style.color,
+                                            font_size: style.font_size,
+                                            font_weight: style.font_weight,
+                                            italic: style.italic,
+                                        });
+                                        flow.line_height = flow.line_height.max(size.height);
+                                        flow.indent(24.0);
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit(child));
                         }
@@ -151,11 +195,14 @@ pub fn layout_document(
             Event::ExitBlock {
                 box_index,
                 margin_bottom,
+                previous_line_start_x,
             } => {
                 flow.break_line();
                 let start_y = output.boxes[box_index].rect.origin.y;
                 output.boxes[box_index].rect.size.height = (flow.y - start_y).max(0.0);
                 flow.y += margin_bottom;
+                flow.line_start_x = previous_line_start_x;
+                flow.x = previous_line_start_x;
             }
         }
     }
@@ -164,6 +211,32 @@ pub fn layout_document(
     output.content_size = Size::new(viewport.width.max(0.0), flow.y);
     output.text_sources = text_sources.finish();
     Ok(output)
+}
+
+fn list_marker_label(document: &Document, item: NodeId) -> Option<String> {
+    let parent = document.node(item)?.parent()?;
+    let NodeKind::Element(list) = document.node(parent)?.kind() else {
+        return None;
+    };
+    match list.tag_name.as_ref() {
+        "ul" => Some("•".to_owned()),
+        "ol" => {
+            let mut ordinal = 1;
+            for sibling in document.children(parent) {
+                if sibling == item {
+                    break;
+                }
+                if matches!(
+                    document.node(sibling).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "li"
+                ) {
+                    ordinal += 1;
+                }
+            }
+            Some(format!("{ordinal}."))
+        }
+        _ => None,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -252,7 +325,7 @@ fn emit_text_run(
 
     let word = &text[start..end];
     let word_size = measurer.measure_styled(word, font_size, font_weight, italic);
-    let space_width = if flow.pending_space && flow.x > 0.0 {
+    let space_width = if flow.pending_space && flow.x > flow.line_start_x {
         measurer
             .measure_styled(" ", font_size, font_weight, italic)
             .width
@@ -260,10 +333,10 @@ fn emit_text_run(
         0.0
     };
 
-    if flow.x > 0.0 && flow.x + space_width + word_size.width > flow.width {
+    if flow.x > flow.line_start_x && flow.x + space_width + word_size.width > flow.width {
         flow.break_line();
     }
-    if flow.pending_space && flow.x > 0.0 {
+    if flow.pending_space && flow.x > flow.line_start_x {
         flow.x += space_width;
     }
 
@@ -295,6 +368,7 @@ fn emit_text_run(
 struct Flow {
     width: f32,
     x: f32,
+    line_start_x: f32,
     y: f32,
     line_height: f32,
     pending_space: bool,
@@ -305,6 +379,7 @@ impl Flow {
         Self {
             width,
             x: 0.0,
+            line_start_x: 0.0,
             y: 0.0,
             line_height: 0.0,
             pending_space: false,
@@ -312,12 +387,17 @@ impl Flow {
     }
 
     fn break_line(&mut self) {
-        if self.x > 0.0 || self.line_height > 0.0 {
+        if self.x > self.line_start_x || self.line_height > 0.0 {
             self.y += self.line_height;
         }
-        self.x = 0.0;
+        self.x = self.line_start_x;
         self.line_height = 0.0;
         self.pending_space = false;
+    }
+
+    fn indent(&mut self, amount: f32) {
+        self.line_start_x = (self.line_start_x + amount).min(self.width);
+        self.x = self.line_start_x;
     }
 }
 
@@ -427,6 +507,46 @@ mod tests {
         assert!(layout.text[0].rect.size.width > layout.text[1].rect.size.width);
         assert!(measurer.styles.borrow().contains(&(700, false)));
         assert!(measurer.styles.borrow().contains(&(400, true)));
+    }
+
+    #[test]
+    fn unordered_and_ordered_lists_emit_scoped_markers_and_indented_text() {
+        let document = parse(include_str!("../../../tests/fixtures/lists.html")).unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(160.0, 600.0), &FixedMeasurer).unwrap();
+        let text = layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                (source.get(start..end).unwrap(), fragment.rect.origin)
+            })
+            .collect::<Vec<_>>();
+
+        let markers = text
+            .iter()
+            .filter(|(value, _)| matches!(*value, "•" | "1." | "2."))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            markers.iter().map(|(value, _)| *value).collect::<Vec<_>>(),
+            ["•", "•", "•", "1.", "2."]
+        );
+        assert_eq!(markers[0].1.x, 24.0);
+        assert_eq!(markers[2].1.x, 72.0);
+        assert_eq!(markers[3].1.x, 24.0);
+
+        let unordered_first = text
+            .iter()
+            .find(|(value, _)| *value == "Unordered")
+            .unwrap()
+            .1;
+        let unordered_second = text.iter().find(|(value, _)| *value == "first").unwrap().1;
+        assert_eq!(unordered_first.x, 48.0);
+        assert_eq!(unordered_second.x, 48.0);
+        assert!(unordered_second.y > unordered_first.y);
     }
 
     #[test]
