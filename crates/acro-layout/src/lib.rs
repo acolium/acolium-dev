@@ -69,6 +69,7 @@ enum Event {
     Visit {
         node_id: NodeId,
         link_target: Option<Arc<str>>,
+        ordered_list_ordinal: Option<u32>,
     },
     ExitBlock {
         box_index: usize,
@@ -93,6 +94,7 @@ pub fn layout_document(
     let mut events = vec![Event::Visit {
         node_id: document.root(),
         link_target: None,
+        ordered_list_ordinal: None,
     }];
 
     while let Some(event) = events.pop() {
@@ -100,14 +102,32 @@ pub fn layout_document(
             Event::Visit {
                 node_id,
                 link_target,
+                ordered_list_ordinal,
             } => {
                 let Some(node) = document.node(node_id) else {
                     continue;
                 };
                 if let Some(next) = node.next_sibling() {
+                    let next_ordered_list_ordinal = node.parent().and_then(|parent| {
+                        let parent_is_ordered_list = matches!(
+                            document.node(parent).map(|parent| parent.kind()),
+                            Some(NodeKind::Element(element))
+                                if element.tag_name.as_ref() == "ol"
+                        );
+                        parent_is_ordered_list.then(|| {
+                            ordered_list_ordinal.unwrap_or(1).saturating_add(
+                                if matches!(node.kind(), NodeKind::Element(element) if element.tag_name.as_ref() == "li") {
+                                    1
+                                } else {
+                                    0
+                                },
+                            )
+                        })
+                    });
                     events.push(Event::Visit {
                         node_id: next,
                         link_target: link_target.clone(),
+                        ordered_list_ordinal: next_ordered_list_ordinal,
                     });
                 }
 
@@ -122,6 +142,7 @@ pub fn layout_document(
                             events.push(Event::Visit {
                                 node_id: child,
                                 link_target,
+                                ordered_list_ordinal: None,
                             });
                         }
                     }
@@ -213,7 +234,9 @@ pub fn layout_document(
                         match element.tag_name.as_ref() {
                             "ul" | "ol" => flow.indent(24.0),
                             "li" => {
-                                if let Some(label) = list_marker_label(document, node_id) {
+                                if let Some(label) =
+                                    list_marker_label(document, node_id, ordered_list_ordinal)
+                                {
                                     let source = text_sources
                                         .push(&label)
                                         .map_err(|_| LayoutError::TooManyTextResources)?;
@@ -255,6 +278,8 @@ pub fn layout_document(
                             events.push(Event::Visit {
                                 node_id: child,
                                 link_target: link_target_for(element, link_target.as_ref()),
+                                ordered_list_ordinal: (element.tag_name.as_ref() == "ol")
+                                    .then_some(1),
                             });
                         }
                     }
@@ -263,6 +288,8 @@ pub fn layout_document(
                             events.push(Event::Visit {
                                 node_id: child,
                                 link_target: link_target_for(element, link_target.as_ref()),
+                                ordered_list_ordinal: (element.tag_name.as_ref() == "ol")
+                                    .then_some(1),
                             });
                         }
                     }
@@ -377,28 +404,18 @@ fn place_inline_image(
     rect
 }
 
-fn list_marker_label(document: &Document, item: NodeId) -> Option<String> {
+fn list_marker_label(
+    document: &Document,
+    item: NodeId,
+    ordered_list_ordinal: Option<u32>,
+) -> Option<String> {
     let parent = document.node(item)?.parent()?;
     let NodeKind::Element(list) = document.node(parent)?.kind() else {
         return None;
     };
     match list.tag_name.as_ref() {
         "ul" => Some("•".to_owned()),
-        "ol" => {
-            let mut ordinal = 1;
-            for sibling in document.children(parent) {
-                if sibling == item {
-                    break;
-                }
-                if matches!(
-                    document.node(sibling).map(|node| node.kind()),
-                    Some(NodeKind::Element(element)) if &*element.tag_name == "li"
-                ) {
-                    ordinal += 1;
-                }
-            }
-            Some(format!("{ordinal}."))
-        }
+        "ol" => Some(format!("{}.", ordered_list_ordinal?)),
         _ => None,
     }
 }
@@ -828,6 +845,68 @@ mod tests {
         assert_eq!(unordered_first.x, 48.0);
         assert_eq!(unordered_second.x, 48.0);
         assert!(unordered_second.y > unordered_first.y);
+    }
+
+    #[test]
+    fn ordered_list_ordinals_ignore_non_items_and_restart_in_nested_lists() {
+        let document = parse(
+            "<ol><span>not an item</span><li>outer first<ul><li>unordered one<li>unordered two</ul><ol><li>nested first<li>nested second</ol><li>outer second</ol>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(320.0, 600.0), &FixedMeasurer).unwrap();
+        let markers = layout
+            .text
+            .iter()
+            .filter_map(|fragment| {
+                let source = layout.text_sources.source(fragment.source)?;
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                let value = source.get(start..end)?;
+                matches!(value, "•" | "1." | "2.").then_some(value)
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(markers, ["1.", "•", "•", "1.", "2.", "2."]);
+    }
+
+    #[test]
+    fn large_ordered_list_numbers_thousands_of_items_in_traversal_order() {
+        const ITEM_COUNT: usize = 4_096;
+        let mut source = String::with_capacity(ITEM_COUNT * 24);
+        source.push_str("<ol>");
+        for index in 0..ITEM_COUNT {
+            source.push_str("<li>item");
+            source.push_str(&index.to_string());
+        }
+        source.push_str("</ol>");
+
+        let document = parse(&source).unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(320.0, 100_000.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let markers = layout
+            .text
+            .iter()
+            .filter_map(|fragment| {
+                let source = layout.text_sources.source(fragment.source)?;
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                let value = source.get(start..end)?;
+                value
+                    .strip_suffix('.')
+                    .and_then(|digits| digits.parse::<usize>().ok())
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(markers.len(), ITEM_COUNT);
+        assert!(markers.iter().copied().eq(1..=ITEM_COUNT));
     }
 
     #[test]
