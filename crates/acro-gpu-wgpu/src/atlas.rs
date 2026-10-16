@@ -11,8 +11,19 @@ const ATLAS_BYTES: usize = ATLAS_SIZE as usize * ATLAS_SIZE as usize;
 struct GlyphKey {
     id: GlyphId,
     pixel_size: u16,
-    font_weight: u16,
+    bold: bool,
     italic: bool,
+}
+
+impl GlyphKey {
+    fn new(id: GlyphId, pixel_size: u16, font_weight: u16, italic: bool) -> Self {
+        Self {
+            id,
+            pixel_size,
+            bold: font_weight >= 600,
+            italic,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -64,12 +75,7 @@ impl GlyphAtlas {
         font_weight: u16,
         italic: bool,
     ) -> Result<Option<AtlasGlyph>, AtlasFull> {
-        let key = GlyphKey {
-            id,
-            pixel_size,
-            font_weight,
-            italic,
-        };
+        let key = GlyphKey::new(id, pixel_size, font_weight, italic);
         if let Some(glyph) = self.glyphs.get(&key) {
             return Ok(Some(*glyph));
         }
@@ -139,5 +145,25 @@ impl GlyphAtlas {
 
     pub fn rasterization_count(&self) -> usize {
         self.rasterization_count
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ab_glyph::GlyphId;
+
+    use super::GlyphKey;
+
+    #[test]
+    fn cache_key_tracks_selected_face_instead_of_equivalent_weight_values() {
+        let regular = GlyphKey::new(GlyphId(7), 16, 400, false);
+        let regular_500 = GlyphKey::new(GlyphId(7), 16, 500, false);
+        let bold_600 = GlyphKey::new(GlyphId(7), 16, 600, false);
+        let bold_900 = GlyphKey::new(GlyphId(7), 16, 900, false);
+
+        assert_eq!(regular, regular_500);
+        assert_eq!(bold_600, bold_900);
+        assert_ne!(regular, bold_600);
+        assert_ne!(bold_600, GlyphKey::new(GlyphId(7), 16, 600, true));
     }
 }
