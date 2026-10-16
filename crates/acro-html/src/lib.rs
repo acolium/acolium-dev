@@ -7,6 +7,9 @@
 
 use acro_dom::{Attribute, Document, DomError, NodeKind};
 use acro_foundation::NodeId;
+use std::collections::HashSet;
+
+include!("named_character_references.rs");
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParseError {
@@ -169,6 +172,7 @@ impl<'a> Parser<'a> {
         }
 
         let mut attributes = Vec::new();
+        let mut attribute_names = HashSet::new();
         loop {
             self.skip_ascii_whitespace();
             match self.bytes.get(self.position).copied() {
@@ -183,7 +187,9 @@ impl<'a> Parser<'a> {
                 }
                 _ => {
                     if let Some(attribute) = self.consume_attribute() {
-                        attributes.push(attribute);
+                        if attribute_names.insert(attribute.name.clone()) {
+                            attributes.push(attribute);
+                        }
                     } else {
                         self.position += 1;
                     }
@@ -228,8 +234,80 @@ impl<'a> Parser<'a> {
             self.close_open_list_item();
         }
 
+        self.prepare_table_start_tag(&name, start)?;
         let is_void = is_void_element(&name);
         self.append_element(name, attributes, start, is_void)
+    }
+
+    fn prepare_table_start_tag(&mut self, name: &str, start: usize) -> Result<(), ParseError> {
+        if !matches!(name, "tbody" | "thead" | "tfoot" | "tr" | "td" | "th") {
+            return Ok(());
+        }
+        let Some(table_index) = self.open_element_index("table") else {
+            return Ok(());
+        };
+
+        match name {
+            "tbody" | "thead" | "tfoot" => {
+                self.close_table_cell(table_index);
+                self.close_table_row(table_index);
+                self.open_elements.truncate(table_index + 1);
+            }
+            "tr" => {
+                self.close_table_cell(table_index);
+                self.close_table_row(table_index);
+                self.ensure_table_section(table_index, start)?;
+            }
+            "td" | "th" => {
+                self.close_table_cell(table_index);
+                if let Some(row_index) = self.table_descendant_index(table_index, &["tr"]) {
+                    self.open_elements.truncate(row_index + 1);
+                } else {
+                    self.ensure_table_section(table_index, start)?;
+                    self.append_element("tr".to_owned(), Vec::new(), start, false)?;
+                }
+            }
+            _ => unreachable!("only table section, row and cell tags are handled"),
+        }
+        Ok(())
+    }
+
+    fn ensure_table_section(&mut self, table_index: usize, start: usize) -> Result<(), ParseError> {
+        if let Some(section_index) =
+            self.table_descendant_index(table_index, &["tbody", "thead", "tfoot"])
+        {
+            self.open_elements.truncate(section_index + 1);
+        } else {
+            self.open_elements.truncate(table_index + 1);
+            self.append_element("tbody".to_owned(), Vec::new(), start, false)?;
+        }
+        Ok(())
+    }
+
+    fn close_table_cell(&mut self, table_index: usize) {
+        if let Some(cell_index) = self.table_descendant_index(table_index, &["td", "th"]) {
+            self.open_elements.truncate(cell_index);
+        }
+    }
+
+    fn close_table_row(&mut self, table_index: usize) {
+        if let Some(row_index) = self.table_descendant_index(table_index, &["tr"]) {
+            self.open_elements.truncate(row_index);
+        }
+    }
+
+    fn table_descendant_index(&self, table_index: usize, names: &[&str]) -> Option<usize> {
+        (table_index + 1..self.open_elements.len())
+            .rev()
+            .find(|&stack_index| {
+                matches!(
+                    self.document
+                        .node(self.open_elements[stack_index])
+                        .map(|node| node.kind()),
+                    Some(NodeKind::Element(element))
+                        if names.contains(&element.tag_name.as_ref())
+                )
+            })
     }
 
     fn append_element(
@@ -241,7 +319,7 @@ impl<'a> Parser<'a> {
     ) -> Result<(), ParseError> {
         let node = self
             .document
-            .create_element(name, attributes)
+            .create_element(name.clone(), attributes)
             .map_err(|error| (start, error))?;
         self.document
             .append_child(self.current_parent(), node)
@@ -249,8 +327,55 @@ impl<'a> Parser<'a> {
 
         if !is_void {
             self.open_elements.push(node);
+            if matches!(name.as_str(), "script" | "style") {
+                self.consume_raw_text_element(&name)?;
+            }
         }
         Ok(())
+    }
+
+    fn consume_raw_text_element(&mut self, name: &str) -> Result<(), ParseError> {
+        let text_start = self.position;
+        let closing_start = self.find_raw_text_end_tag(name);
+        let text_end = closing_start.unwrap_or(self.bytes.len());
+        if text_start < text_end {
+            let text = self
+                .document
+                .create_text(Box::<str>::from(&self.source[text_start..text_end]))
+                .map_err(|error| (text_start, error))?;
+            self.document
+                .append_child(self.current_parent(), text)
+                .map_err(|error| (text_start, error))?;
+        }
+
+        if let Some(closing_start) = closing_start {
+            self.position = closing_start;
+            self.consume_end_tag()?;
+        } else {
+            self.position = self.bytes.len();
+        }
+        Ok(())
+    }
+
+    fn find_raw_text_end_tag(&self, name: &str) -> Option<usize> {
+        let name = name.as_bytes();
+        let mut position = self.position;
+        while position + name.len() + 2 <= self.bytes.len() {
+            if self.bytes[position..].starts_with(b"</") {
+                let name_start = position + 2;
+                let name_end = name_start + name.len();
+                let boundary = self.bytes.get(name_end).copied();
+                if self.bytes[name_start..name_end].eq_ignore_ascii_case(name)
+                    && boundary.is_some_and(|byte| {
+                        byte.is_ascii_whitespace() || matches!(byte, b'/' | b'>')
+                    })
+                {
+                    return Some(position);
+                }
+            }
+            position += 1;
+        }
+        None
     }
 
     fn consume_attribute(&mut self) -> Option<Attribute> {
@@ -281,7 +406,7 @@ impl<'a> Parser<'a> {
                 {
                     self.position += 1;
                 }
-                let value = decode_entities(&self.source[start..self.position]);
+                let value = decode_entities(&self.source[start..self.position], true);
                 if self.position < self.bytes.len() {
                     self.position += 1;
                 }
@@ -295,7 +420,7 @@ impl<'a> Parser<'a> {
                     }
                     self.position += 1;
                 }
-                decode_entities(&self.source[start..self.position])
+                decode_entities(&self.source[start..self.position], true)
             }
         };
         Some(Attribute::new(name, value))
@@ -309,7 +434,7 @@ impl<'a> Parser<'a> {
         if self.position == start {
             return Ok(());
         }
-        let decoded = decode_entities(&self.source[start..self.position]);
+        let decoded = decode_entities(&self.source[start..self.position], false);
         if decoded.is_empty() {
             return Ok(());
         }
@@ -481,7 +606,7 @@ fn is_void_element(name: &str) -> bool {
     )
 }
 
-fn decode_entities(input: &str) -> Box<str> {
+fn decode_entities(input: &str, in_attribute: bool) -> Box<str> {
     if !input.as_bytes().contains(&b'&') {
         return input.into();
     }
@@ -498,8 +623,8 @@ fn decode_entities(input: &str) -> Box<str> {
             cursor = ampersand + consumed;
             continue;
         }
-        if let Some((consumed, character)) = decode_named_reference(remaining) {
-            decoded.push(character);
+        if let Some((consumed, characters)) = decode_named_reference(remaining, in_attribute) {
+            decoded.push_str(characters);
             cursor = ampersand + consumed;
         } else {
             decoded.push('&');
@@ -510,39 +635,41 @@ fn decode_entities(input: &str) -> Box<str> {
     decoded.into_boxed_str()
 }
 
-fn decode_named_reference(input: &str) -> Option<(usize, char)> {
+fn decode_named_reference(input: &str, in_attribute: bool) -> Option<(usize, &'static str)> {
     let bytes = input.as_bytes();
     if bytes.first() != Some(&b'&') {
         return None;
     }
-    let mut end = 1;
-    while bytes.get(end).is_some_and(u8::is_ascii_alphanumeric) {
-        end += 1;
+    let mut name_end = 1;
+    while bytes.get(name_end).is_some_and(u8::is_ascii_alphanumeric) {
+        name_end += 1;
     }
-    if bytes.get(end) != Some(&b';') {
+    if name_end == 1 {
         return None;
     }
 
-    let character = match &input[1..end] {
-        "lt" => '<',
-        "gt" => '>',
-        "quot" => '"',
-        "apos" => '\'',
-        "amp" => '&',
-        "copy" => '©',
-        "reg" => '®',
-        "euro" => '€',
-        "ndash" => '–',
-        "mdash" => '—',
-        "hellip" => '…',
-        "trade" => '™',
-        "lsquo" => '‘',
-        "rsquo" => '’',
-        "ldquo" => '“',
-        "rdquo" => '”',
-        _ => return None,
-    };
-    Some((end + 1, character))
+    let mut longest_end = name_end;
+    if bytes.get(name_end) == Some(&b';') {
+        longest_end += 1;
+    }
+    for end in (2..=longest_end).rev() {
+        let name = &input[1..end];
+        let Ok(index) =
+            NAMED_CHARACTER_REFERENCES.binary_search_by(|(candidate, _)| candidate.cmp(&name))
+        else {
+            continue;
+        };
+        if !name.ends_with(';')
+            && in_attribute
+            && bytes
+                .get(end)
+                .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'=')
+        {
+            return None;
+        }
+        return Some((end, NAMED_CHARACTER_REFERENCES[index].1));
+    }
+    None
 }
 
 fn decode_numeric_reference(input: &str) -> Option<(usize, char)> {
@@ -623,13 +750,41 @@ mod tests {
     use acro_dom::NodeKind;
     use acro_foundation::NodeId;
 
-    use super::{decode_entities, parse};
+    use super::{NAMED_CHARACTER_REFERENCES, decode_entities, parse};
 
     fn child_element(document: &Document, parent: NodeId, name: &str) -> Option<NodeId> {
         document.children(parent).find(|&id| {
             matches!(
                 document.node(id).map(|node| node.kind()),
                 Some(NodeKind::Element(element)) if &*element.tag_name == name
+            )
+        })
+    }
+
+    fn child_elements(document: &Document, parent: NodeId, name: &str) -> Vec<NodeId> {
+        document
+            .children(parent)
+            .filter(|&id| {
+                matches!(
+                    document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == name
+                )
+            })
+            .collect()
+    }
+
+    fn child_element_with_id(
+        document: &Document,
+        parent: NodeId,
+        id_value: &str,
+    ) -> Option<NodeId> {
+        document.children(parent).find(|&id| {
+            matches!(
+                document.node(id).map(|node| node.kind()),
+                Some(NodeKind::Element(element))
+                    if &*element.tag_name == "table"
+                        && element.attributes.iter().any(|attribute|
+                            attribute.name.as_ref() == "id" && attribute.value.as_ref() == id_value)
             )
         })
     }
@@ -664,14 +819,14 @@ mod tests {
 
     #[test]
     fn named_entities_decode_once_and_preserve_unknown_references() {
-        let decoded = decode_entities("&lt;&amp;&gt;&quot;&apos; &amp;lt; &unknown;");
+        let decoded = decode_entities("&lt;&amp;&gt;&quot;&apos; &amp;lt; &unknown;", false);
         assert_eq!(decoded.as_ref(), "<&>\"' &lt; &unknown;");
     }
 
     #[test]
     fn common_named_punctuation_references_decode_once() {
         assert_eq!(
-            decode_entities("&copy; &reg; &euro; &mdash; &hellip; &unknown;").as_ref(),
+            decode_entities("&copy; &reg; &euro; &mdash; &hellip; &unknown;", false).as_ref(),
             "© ® € — … &unknown;"
         );
     }
@@ -679,18 +834,57 @@ mod tests {
     #[test]
     fn numeric_references_decode_decimal_hex_and_legacy_windows_1252_values() {
         assert_eq!(
-            decode_entities("&#65; &#x1F980; &#163 &#128;").as_ref(),
+            decode_entities("&#65; &#x1F980; &#163 &#128;", false).as_ref(),
             "A 🦀 £ €"
         );
-        assert_eq!(decode_entities("&#; &#x;").as_ref(), "&#; &#x;");
+        assert_eq!(decode_entities("&#; &#x;", false).as_ref(), "&#; &#x;");
     }
 
     #[test]
     fn invalid_numeric_references_use_the_replacement_character() {
         assert_eq!(
-            decode_entities("&#0; &#xD800; &#1114112; &#99999999999999999999;").as_ref(),
+            decode_entities("&#0; &#xD800; &#1114112; &#99999999999999999999;", false).as_ref(),
             "� � � �"
         );
+    }
+
+    #[test]
+    fn generated_named_reference_table_is_sorted_and_complete() {
+        assert_eq!(NAMED_CHARACTER_REFERENCES.len(), 2_231);
+        assert!(
+            NAMED_CHARACTER_REFERENCES
+                .windows(2)
+                .all(|pair| pair[0].0 < pair[1].0)
+        );
+        for (name, expected) in NAMED_CHARACTER_REFERENCES {
+            let source = format!("&{name}");
+            assert_eq!(
+                decode_entities(&source, false).as_ref(),
+                *expected,
+                "{name}"
+            );
+        }
+        assert_eq!(
+            decode_entities("&NotEqualTilde; &fjlig; &copy x &notin;", false).as_ref(),
+            "≂̸ fj © x ∉"
+        );
+    }
+
+    #[test]
+    fn semicolonless_named_references_follow_text_and_attribute_contexts() {
+        let document = parse(
+            "<div data-a='&copy x' data-b='&copyx' data-c='&copy;' data-d='&NotEqualTilde;'></div>",
+        )
+        .unwrap();
+        let div = child_element(&document, body(&document), "div").unwrap();
+        let NodeKind::Element(element) = document.node(div).unwrap().kind() else {
+            panic!("expected the div element");
+        };
+
+        assert_eq!(element.attributes[0].value.as_ref(), "© x");
+        assert_eq!(element.attributes[1].value.as_ref(), "&copyx");
+        assert_eq!(element.attributes[2].value.as_ref(), "©");
+        assert_eq!(element.attributes[3].value.as_ref(), "≂̸");
     }
 
     #[test]
@@ -767,6 +961,78 @@ mod tests {
     }
 
     #[test]
+    fn style_and_script_contents_preserve_raw_text_and_matching_end_tags() {
+        let document = parse(
+            "<style>.x { content: '<b>'; } &amp; </stylex></STYLE><script>if (a < b && c > d) { s = '&amp; </scriptx>'; }</script><p>after</p>",
+        )
+        .unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let head = child_element(&document, html, "head").unwrap();
+        let style = child_element(&document, head, "style").unwrap();
+        let script = child_element(&document, head, "script").unwrap();
+
+        assert!(matches!(
+            document.children(style).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text)
+                if &**text == ".x { content: '<b>'; } &amp; </stylex>")
+        ));
+        assert!(matches!(
+            document.children(script).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text)
+                if &**text == "if (a < b && c > d) { s = '&amp; </scriptx>'; }")
+        ));
+        assert_eq!(document.children(style).count(), 1);
+        assert_eq!(document.children(script).count(), 1);
+
+        let paragraph = child_element(&document, body(&document), "p").unwrap();
+        assert!(matches!(
+            document.children(paragraph).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "after")
+        ));
+    }
+
+    #[test]
+    fn duplicate_attributes_keep_the_first_ascii_case_insensitive_name() {
+        let document = parse(
+            "<html LANG=en lang=fr><body class=first CLASS=second><div ID=first id=second></div></body></html>",
+        )
+        .unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let body = child_element(&document, html, "body").unwrap();
+        let div = child_element(&document, body, "div").unwrap();
+
+        assert!(matches!(document.node(html).unwrap().kind(),
+            NodeKind::Element(element)
+                if element.attributes.len() == 1
+                    && element.attributes[0].name.as_ref() == "lang"
+                    && element.attributes[0].value.as_ref() == "en"));
+        assert!(matches!(document.node(body).unwrap().kind(),
+            NodeKind::Element(element)
+                if element.attributes.len() == 1
+                    && element.attributes[0].name.as_ref() == "class"
+                    && element.attributes[0].value.as_ref() == "first"));
+        assert!(matches!(document.node(div).unwrap().kind(),
+            NodeKind::Element(element)
+                if element.attributes.len() == 1
+                    && element.attributes[0].name.as_ref() == "id"
+                    && element.attributes[0].value.as_ref() == "first"));
+    }
+
+    #[test]
+    fn unclosed_raw_text_element_consumes_remaining_source_without_decoding() {
+        let document = parse("<script>if (a < b) &amp;").unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let head = child_element(&document, html, "head").unwrap();
+        let script = child_element(&document, head, "script").unwrap();
+
+        assert!(matches!(
+            document.children(script).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "if (a < b) &amp;")
+        ));
+        assert_eq!(document.children(script).count(), 1);
+    }
+
+    #[test]
     fn unmatched_paragraph_end_tag_recovers_as_empty_paragraph() {
         let document = parse("</p><div>after</div>").unwrap();
         let body = body(&document);
@@ -825,6 +1091,58 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn table_fixture_implies_sections_rows_and_closes_open_cells() {
+        let document = parse(include_str!("../../../tests/fixtures/table-recovery.html")).unwrap();
+        let body = body(&document);
+        let omitted_sections = child_element_with_id(&document, body, "omitted-sections").unwrap();
+        let omitted_row = child_element_with_id(&document, body, "omitted-row").unwrap();
+        let explicit_section = child_element_with_id(&document, body, "explicit-section").unwrap();
+        let nested_table = child_element_with_id(&document, body, "nested-table").unwrap();
+
+        let sections = child_elements(&document, omitted_sections, "tbody");
+        assert_eq!(sections.len(), 1);
+        let rows = child_elements(&document, sections[0], "tr");
+        assert_eq!(rows.len(), 2);
+        let headings = child_elements(&document, rows[0], "th");
+        let values = child_elements(&document, rows[1], "td");
+        assert_eq!(headings.len(), 2);
+        assert_eq!(values.len(), 2);
+        assert!(matches!(
+            document.children(headings[0]).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "Item")
+        ));
+        assert!(matches!(
+            document.children(values[1]).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if text.trim_end() == "2")
+        ));
+
+        let omitted_row = child_elements(&document, omitted_row, "tbody");
+        assert_eq!(omitted_row.len(), 1);
+        let rows = child_elements(&document, omitted_row[0], "tr");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(child_elements(&document, rows[0], "td").len(), 2);
+
+        let explicit_sections = child_elements(&document, explicit_section, "tbody");
+        assert_eq!(explicit_sections.len(), 1);
+        assert_eq!(
+            child_elements(&document, explicit_sections[0], "tr").len(),
+            1
+        );
+
+        let outer_section = child_element(&document, nested_table, "tbody").unwrap();
+        let outer_row = child_element(&document, outer_section, "tr").unwrap();
+        let outer_cell = child_element(&document, outer_row, "td").unwrap();
+        let inner_table = child_element(&document, outer_cell, "table").unwrap();
+        let inner_section = child_element(&document, inner_table, "tbody").unwrap();
+        let inner_row = child_element(&document, inner_section, "tr").unwrap();
+        let inner_cell = child_element(&document, inner_row, "td").unwrap();
+        assert!(matches!(
+            document.children(inner_cell).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "inner")
+        ));
     }
 
     #[test]

@@ -11,7 +11,7 @@ mod font;
 mod macos;
 
 #[cfg(target_os = "macos")]
-pub use font::SystemFont;
+pub use font::{ShapingCacheStats, SystemFont};
 
 #[cfg(target_os = "macos")]
 pub use macos::{WgpuFrameMetrics, WgpuRenderer, WgpuRendererError};

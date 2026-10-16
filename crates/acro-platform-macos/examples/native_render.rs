@@ -1,11 +1,13 @@
 #[cfg(target_os = "macos")]
-use acro_engine::{PipelineMetrics, render_html};
+use acro_engine::{PipelineMetrics, render_html, render_html_with_images};
 #[cfg(target_os = "macos")]
 use acro_geometry::{Point, Size};
 #[cfg(target_os = "macos")]
 use acro_gpu::{FrameDescriptor, GpuRenderer, PixelFormat};
 #[cfg(target_os = "macos")]
 use acro_gpu_wgpu::{SystemFont, TextMeasurer, WgpuFrameMetrics, WgpuRenderer};
+#[cfg(target_os = "macos")]
+use acro_image::ImageResourcesBuilder;
 #[cfg(target_os = "macos")]
 use acro_platform::{ApplicationHandler, PlatformEvent, SurfaceMetrics};
 #[cfg(target_os = "macos")]
@@ -38,9 +40,19 @@ struct RenderApplication {
     css_page: bool,
     capture_count: u8,
     warm_redraw_pending: bool,
+    image_redraw_pending: bool,
+    image_restore_pending: bool,
+    scroll_redraw_pending: bool,
     steady_upload_bytes: Option<u64>,
     scroll_upload_bytes: Option<u64>,
     steady_redraw_metrics: Option<WgpuFrameMetrics>,
+    image_redraw_uploaded_bytes: Option<u64>,
+    image_redraw_metrics: Option<WgpuFrameMetrics>,
+    image_capture_pixels: Option<Vec<u8>>,
+    image_trim_gpu_capacity: Option<u64>,
+    image_trim_idempotent: bool,
+    image_restore_uploaded_bytes: Option<u64>,
+    image_restore_metrics: Option<WgpuFrameMetrics>,
     scroll_metrics: Option<WgpuFrameMetrics>,
     reload_metrics: Option<ReloadMetrics>,
     error: Option<String>,
@@ -54,9 +66,20 @@ struct ReloadMetrics {
     scene: SceneResourceStats,
     gpu_capacity_before: u64,
     gpu_capacity_after: u64,
+    shaping_cache_hit_count: usize,
     glyph_cache_capacity_entries: usize,
     vertex_scratch_capacity_bytes: u64,
+    vertex_buffer_used_bytes: u64,
+    vertex_buffer_capacity_bytes: u64,
     blit_buffer_bytes: u64,
+    glyph_atlas_upload_bytes: u64,
+    frame_target_bytes: u64,
+    draw_call_count: u32,
+    trim_metrics: WgpuFrameMetrics,
+    trim_gpu_capacity_bytes: u64,
+    trim_idempotent: bool,
+    restore_metrics: WgpuFrameMetrics,
+    restore_upload_bytes: u64,
 }
 
 #[cfg(target_os = "macos")]
@@ -90,8 +113,26 @@ impl RenderApplication {
         } else {
             include_str!("../../../tests/fixtures/basic.html")
         };
-        let output = render_html(source, viewport, font as &dyn TextMeasurer)
-            .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
+        let output = if self.images_page {
+            let mut builder = ImageResourcesBuilder::default();
+            builder
+                .push_encoded(
+                    "explicit.png",
+                    include_bytes!("../../../tests/fixtures/explicit.png"),
+                )
+                .map_err(std::io::Error::other)?;
+            builder
+                .push_encoded(
+                    "intrinsic.jpg",
+                    include_bytes!("../../../tests/fixtures/intrinsic.jpg"),
+                )
+                .map_err(std::io::Error::other)?;
+            let images = builder.finish();
+            render_html_with_images(source, viewport, font as &dyn TextMeasurer, &images)
+        } else {
+            render_html(source, viewport, font as &dyn TextMeasurer)
+        }
+        .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
         self.pipeline_metrics = output.metrics;
         self.content_height = output.layout.content_size.height;
         self.scroll_offset.y = bounded_scroll_y(
@@ -115,7 +156,9 @@ fn verify_repeated_reloads(
 ) -> Result<ReloadMetrics, Box<dyn std::error::Error>> {
     const RELOAD_COUNT: usize = 16;
     let expected_scene = scene.resource_stats();
-    let gpu_capacity_before = renderer.gpu_capacity_bytes();
+    let gpu_capacity_before = renderer
+        .gpu_capacity_bytes()
+        .saturating_sub(renderer.frame_metrics().frame_target_bytes);
     let mut expected_renderer_storage = None;
     let started = Instant::now();
     for _ in 0..RELOAD_COUNT {
@@ -140,16 +183,20 @@ fn verify_repeated_reloads(
         let metrics = renderer.frame_metrics();
         if !metrics.scene_rebuilt
             || metrics.text_commands_processed == 0
-            || metrics.glyph_rasterization_count == 0
+            || metrics.glyph_rasterization_count != 0
+            || metrics.glyph_atlas_upload_bytes != 0
         {
-            return Err("page reload did not rebuild scene text and glyph resources".into());
+            return Err("warmed page reload did not reuse its glyph atlas".into());
         }
         let renderer_storage = (
+            metrics.glyph_count,
             metrics.glyph_cache_capacity_entries,
             metrics.glyph_atlas_accounted_bytes,
+            metrics.glyph_atlas_capacity_bytes,
             metrics.vertex_scratch_capacity_bytes,
             metrics.frame_target_bytes,
-            metrics.vertex_buffer_bytes,
+            metrics.vertex_buffer_used_bytes,
+            metrics.vertex_buffer_capacity_bytes,
             metrics.blit_buffer_bytes,
         );
         if expected_renderer_storage.is_some_and(|previous| previous != renderer_storage) {
@@ -160,15 +207,90 @@ fn verify_repeated_reloads(
             return Err("same-size page reload changed accounted GPU capacity".into());
         }
     }
+    let reload_total_cpu_ns = elapsed_ns(started);
+    let gpu_capacity_after_reloads = renderer.gpu_capacity_bytes();
+    let warmed_metrics = renderer.frame_metrics();
+    let glyph_atlas_upload_bytes = warmed_metrics.glyph_atlas_upload_bytes;
+    let before_trim = warmed_metrics;
+    let gpu_capacity_before_trim = renderer.gpu_capacity_bytes();
+    renderer.trim_memory();
+    let trim_metrics = renderer.frame_metrics();
+    let trim_gpu_capacity_bytes = renderer.gpu_capacity_bytes();
+    if trim_metrics.glyph_count != 0
+        || trim_metrics.glyph_cache_capacity_entries != 0
+        || trim_metrics.glyph_atlas_extent_width != 0
+        || trim_metrics.glyph_atlas_extent_height != 0
+        || trim_metrics.glyph_atlas_accounted_bytes != 0
+        || trim_metrics.glyph_atlas_capacity_bytes != 0
+        || trim_metrics.vertex_scratch_capacity_bytes != 0
+        || trim_metrics.vertex_buffer_used_bytes != 0
+        || trim_metrics.vertex_buffer_capacity_bytes != 0
+        || trim_metrics.frame_target_bytes != 0
+        || trim_gpu_capacity_bytes
+            != gpu_capacity_before_trim
+                .saturating_sub(before_trim.frame_target_bytes)
+                .saturating_sub(before_trim.vertex_buffer_capacity_bytes)
+    {
+        return Err(
+            format!("trim did not release accounted cold resources: {trim_metrics:?}").into(),
+        );
+    }
+    renderer.trim_memory();
+    let trim_idempotent = renderer.frame_metrics() == trim_metrics
+        && renderer.gpu_capacity_bytes() == trim_gpu_capacity_bytes;
+    if !trim_idempotent {
+        return Err("repeated renderer trim changed the released-resource state".into());
+    }
+
+    renderer.request_capture_next_frame();
+    let restore_stats = renderer.render(scene, frame)?;
+    let restore_metrics = renderer.frame_metrics();
+    let expected_frame_target_bytes =
+        u64::from(frame.physical_size.width) * u64::from(frame.physical_size.height) * 4;
+    if restore_stats.submission_count != 1
+        || restore_stats.uploaded_bytes == 0
+        || !restore_metrics.scene_rebuilt
+        || restore_metrics.glyph_rasterization_count == 0
+        || restore_metrics.glyph_atlas_upload_bytes == 0
+        || restore_metrics.frame_target_bytes != expected_frame_target_bytes
+        || restore_metrics.glyph_atlas_capacity_bytes == 0
+        || restore_metrics.vertex_scratch_capacity_bytes == 0
+        || restore_metrics.vertex_buffer_used_bytes == 0
+        || restore_metrics.vertex_buffer_capacity_bytes == 0
+    {
+        return Err(format!(
+            "render after trim did not restore cold resources: {restore_metrics:?}"
+        )
+        .into());
+    }
+    let capture = renderer
+        .take_capture()
+        .ok_or("render after trim did not produce its requested capture")?;
+    write_capture(
+        &format!("{CAPTURE_DIRECTORY}/author-css-500x520-after-trim.ppm"),
+        &capture,
+    )?;
+
     Ok(ReloadMetrics {
         count: RELOAD_COUNT,
-        total_cpu_ns: elapsed_ns(started),
+        total_cpu_ns: reload_total_cpu_ns,
         scene: scene.resource_stats(),
         gpu_capacity_before,
-        gpu_capacity_after: renderer.gpu_capacity_bytes(),
-        glyph_cache_capacity_entries: renderer.frame_metrics().glyph_cache_capacity_entries,
-        vertex_scratch_capacity_bytes: renderer.frame_metrics().vertex_scratch_capacity_bytes,
-        blit_buffer_bytes: renderer.frame_metrics().blit_buffer_bytes,
+        gpu_capacity_after: gpu_capacity_after_reloads,
+        shaping_cache_hit_count: warmed_metrics.shaping_cache_hit_count,
+        glyph_cache_capacity_entries: warmed_metrics.glyph_cache_capacity_entries,
+        vertex_scratch_capacity_bytes: warmed_metrics.vertex_scratch_capacity_bytes,
+        vertex_buffer_used_bytes: warmed_metrics.vertex_buffer_used_bytes,
+        vertex_buffer_capacity_bytes: warmed_metrics.vertex_buffer_capacity_bytes,
+        blit_buffer_bytes: warmed_metrics.blit_buffer_bytes,
+        glyph_atlas_upload_bytes,
+        frame_target_bytes: warmed_metrics.frame_target_bytes,
+        draw_call_count: warmed_metrics.draw_call_count,
+        trim_metrics,
+        trim_gpu_capacity_bytes,
+        trim_idempotent,
+        restore_metrics,
+        restore_upload_bytes: restore_stats.uploaded_bytes,
     })
 }
 
@@ -246,6 +368,8 @@ impl ApplicationHandler for RenderApplication {
                                 || metrics.scene_rebuilt
                                 || metrics.text_commands_processed != 0
                                 || metrics.glyph_rasterization_count != 0
+                                || metrics.frame_target_bytes != 0
+                                || metrics.draw_call_count != 1
                             {
                                 self.error = Some(format!(
                                     "unchanged redraw did scene/text work or uploaded {} bytes: {metrics:?}",
@@ -255,7 +379,129 @@ impl ApplicationHandler for RenderApplication {
                                 renderer.request_inner_size(Size::new(320.0, 480.0));
                             }
                         }
+                        if self.scroll_redraw_pending {
+                            self.scroll_redraw_pending = false;
+                            self.scroll_upload_bytes = Some(stats.uploaded_bytes);
+                            let metrics = renderer.frame_metrics();
+                            self.scroll_metrics = Some(metrics);
+                            if stats.uploaded_bytes != 16
+                                || metrics.scene_rebuilt
+                                || metrics.text_commands_processed != 0
+                                || metrics.glyph_rasterization_count != 0
+                                || metrics.frame_target_bytes != 0
+                                || metrics.draw_call_count != 1
+                            {
+                                self.error = Some(format!(
+                                    "direct scroll frame did avoidable scene work or allocation: uploaded={}, metrics={metrics:?}",
+                                    stats.uploaded_bytes,
+                                ));
+                                return;
+                            }
+                            self.list_page = true;
+                            self.scroll_offset = Point::default();
+                            renderer.request_inner_size(Size::new(400.0, 500.0));
+                        }
+                        if self.image_redraw_pending {
+                            self.image_redraw_pending = false;
+                            self.image_redraw_uploaded_bytes = Some(stats.uploaded_bytes);
+                            let image_metrics = renderer.frame_metrics();
+                            self.image_redraw_metrics = Some(image_metrics);
+                            if stats.uploaded_bytes != 0
+                                || image_metrics.scene_rebuilt
+                                || image_metrics.image_texture_count != 2
+                                || image_metrics.image_texture_bytes != 4096
+                                || image_metrics.image_texture_upload_bytes != 0
+                                || image_metrics.image_draw_call_count != 2
+                                || image_metrics.frame_target_bytes != 0
+                            {
+                                self.error = Some(format!(
+                                    "unchanged image redraw re-uploaded or rebuilt image resources: uploaded={}, metrics={image_metrics:?}",
+                                    stats.uploaded_bytes,
+                                ));
+                                return;
+                            }
+                            renderer.trim_memory();
+                            let trim_metrics = renderer.frame_metrics();
+                            let trim_gpu_capacity = renderer.gpu_capacity_bytes();
+                            self.image_trim_gpu_capacity = Some(trim_gpu_capacity);
+                            renderer.trim_memory();
+                            self.image_trim_idempotent = renderer.frame_metrics() == trim_metrics
+                                && renderer.gpu_capacity_bytes() == trim_gpu_capacity;
+                            if trim_metrics.image_texture_count != 0
+                                || trim_metrics.image_texture_bytes != 0
+                                || trim_metrics.glyph_atlas_capacity_bytes != 0
+                                || trim_metrics.vertex_buffer_capacity_bytes != 0
+                                || trim_gpu_capacity
+                                    != image_metrics
+                                        .gpu_capacity_bytes
+                                        .saturating_sub(image_metrics.vertex_buffer_capacity_bytes)
+                                        .saturating_sub(image_metrics.image_texture_bytes)
+                                || !self.image_trim_idempotent
+                            {
+                                self.error = Some(format!(
+                                    "image texture trim did not release accounted GPU resources: metrics={trim_metrics:?}, gpu_capacity={trim_gpu_capacity}"
+                                ));
+                                return;
+                            }
+                            self.image_restore_pending = true;
+                            renderer.request_capture_next_frame();
+                            renderer.request_redraw();
+                            return;
+                        }
+                        if self.image_restore_pending {
+                            self.image_restore_pending = false;
+                            self.image_restore_uploaded_bytes = Some(stats.uploaded_bytes);
+                            let restore_metrics = renderer.frame_metrics();
+                            self.image_restore_metrics = Some(restore_metrics);
+                            let Some(capture) = renderer.take_capture() else {
+                                self.error =
+                                    Some("image render after trim produced no capture".to_owned());
+                                return;
+                            };
+                            if stats.submission_count != 1
+                                || !restore_metrics.scene_rebuilt
+                                || restore_metrics.image_texture_count != 2
+                                || restore_metrics.image_texture_bytes != 4096
+                                || restore_metrics.image_texture_upload_bytes != 4096
+                                || self.image_capture_pixels.as_deref()
+                                    != Some(capture.pixels.as_slice())
+                            {
+                                self.error = Some(format!(
+                                    "render after image texture trim did not restore identical pixels: uploaded={}, metrics={restore_metrics:?}",
+                                    stats.uploaded_bytes,
+                                ));
+                                return;
+                            }
+                            let path = format!("{CAPTURE_DIRECTORY}/images-after-trim.ppm");
+                            if let Err(error) = write_capture(&path, &capture) {
+                                self.error = Some(error.to_string());
+                                return;
+                            }
+                            if let Err(error) = write_capture_metadata(
+                                &path,
+                                &capture,
+                                stats,
+                                CaptureMeasurements {
+                                    pipeline: self.pipeline_metrics,
+                                    replace_scene_total_ns: self.replace_scene_total_ns,
+                                    renderer: restore_metrics,
+                                    scene: self.scene.resource_stats(),
+                                    content_height: self.content_height,
+                                },
+                            ) {
+                                self.error = Some(error.to_string());
+                                return;
+                            }
+                            self.images_page = false;
+                            self.css_page = true;
+                            self.scroll_offset = Point::default();
+                            renderer.request_inner_size(Size::new(500.0, 520.0));
+                            return;
+                        }
                         if let Some(capture) = renderer.take_capture() {
+                            if self.capture_count == 7 {
+                                self.image_capture_pixels = Some(capture.pixels.clone());
+                            }
                             let Some(path) = capture_path(self.capture_count) else {
                                 self.error = Some("unexpected extra captured frame".to_owned());
                                 return;
@@ -296,8 +542,6 @@ impl ApplicationHandler for RenderApplication {
                                         renderer.frame_metrics().gpu_capacity_bytes,
                                     );
                                     if self.capture_count == 4 {
-                                        self.scroll_upload_bytes = Some(stats.uploaded_bytes);
-                                        self.scroll_metrics = Some(renderer.frame_metrics());
                                         let metrics = renderer.frame_metrics();
                                         if stats.uploaded_bytes != 16
                                             || metrics.scene_rebuilt
@@ -342,9 +586,22 @@ impl ApplicationHandler for RenderApplication {
                                             }
                                         }
                                         5 => {
-                                            self.list_page = true;
-                                            self.scroll_offset = Point::default();
-                                            renderer.request_inner_size(Size::new(400.0, 500.0));
+                                            let previous = self.scroll_offset;
+                                            self.scroll_offset.y = bounded_scroll_y(
+                                                previous.y,
+                                                40.0,
+                                                self.content_height,
+                                                frame.logical_viewport.height,
+                                            );
+                                            if self.scroll_offset == previous {
+                                                self.error = Some(
+                                                    "tall fixture stopped being scrollable"
+                                                        .to_owned(),
+                                                );
+                                            } else {
+                                                self.scroll_redraw_pending = true;
+                                                renderer.request_redraw();
+                                            }
                                         }
                                         6 => {
                                             self.links_page = true;
@@ -357,9 +614,8 @@ impl ApplicationHandler for RenderApplication {
                                             renderer.request_inner_size(Size::new(440.0, 540.0));
                                         }
                                         8 => {
-                                            self.css_page = true;
-                                            self.scroll_offset = Point::default();
-                                            renderer.request_inner_size(Size::new(500.0, 520.0));
+                                            self.image_redraw_pending = true;
+                                            renderer.request_redraw();
                                         }
                                         9 => {
                                             let Some(font) = self.font.as_ref() else {
@@ -507,7 +763,7 @@ fn write_capture_metadata(
         content_height,
     } = measurements;
     let json = format!(
-        "{{\n  \"logical_viewport\": [{logical_width}, {logical_height}],\n  \"physical_size\": [{physical_width}, {physical_height}],\n  \"scale_factor\": {scale_factor},\n  \"scroll_offset\": [{scroll_x}, {scroll_y}],\n  \"content_height\": {content_height},\n  \"pixel_format\": \"{pixel_format:?}\",\n  \"bytes_per_row\": {bytes_per_row},\n  \"scene_generation\": {scene_generation},\n  \"uploaded_bytes\": {uploaded_bytes},\n  \"submission_count\": {submission_count},\n  \"pipeline_parse_ns\": {parse_ns},\n  \"pipeline_style_ns\": {style_ns},\n  \"pipeline_layout_ns\": {layout_ns},\n  \"pipeline_paint_ns\": {paint_ns},\n  \"pipeline_dom_nodes\": {dom_nodes},\n  \"pipeline_style_records\": {style_records},\n  \"pipeline_layout_boxes\": {layout_boxes},\n  \"pipeline_text_fragments\": {text_fragments},\n  \"pipeline_image_fragments\": {image_fragments},\n  \"pipeline_paint_commands\": {paint_commands},\n  \"pipeline_text_resource_count\": {pipeline_text_resource_count},\n  \"pipeline_text_source_bytes\": {pipeline_text_source_bytes},\n  \"pipeline_text_source_capacity_bytes\": {pipeline_text_source_capacity_bytes},\n  \"replace_scene_total_ns\": {replace_scene_total_ns},\n  \"scene_command_count\": {scene_command_count},\n  \"scene_command_capacity\": {scene_command_capacity},\n  \"scene_link_hit_region_count\": {link_count},\n  \"scene_link_hit_region_capacity\": {link_capacity},\n  \"scene_text_resource_count\": {scene_text_resource_count},\n  \"scene_text_source_bytes\": {scene_text_source_bytes},\n  \"scene_text_source_capacity_bytes\": {scene_text_source_capacity_bytes},\n  \"renderer_scene_rebuilt\": {scene_rebuilt},\n  \"renderer_scene_rebuild_cpu_ns\": {scene_rebuild_ns},\n  \"renderer_text_processing_ns\": {text_processing_ns},\n  \"renderer_text_commands_processed\": {text_commands},\n  \"renderer_glyph_count\": {glyph_count},\n  \"renderer_glyph_rasterization_count\": {glyph_rasterizations},\n  \"renderer_glyph_atlas_extent\": [{atlas_width}, {atlas_height}],\n  \"renderer_glyph_atlas_accounted_bytes\": {atlas_bytes},\n  \"renderer_glyph_atlas_capacity_bytes\": {atlas_capacity},\n  \"renderer_text_resource_count\": {renderer_text_resource_count},\n  \"renderer_text_source_bytes\": {renderer_text_source_bytes},\n  \"renderer_text_source_capacity_bytes\": {renderer_text_source_capacity_bytes},\n  \"renderer_frame_target_bytes\": {frame_target_bytes},\n  \"renderer_vertex_buffer_bytes\": {vertex_buffer_bytes},\n  \"renderer_gpu_capacity_bytes\": {gpu_capacity_bytes},\n  \"renderer_draw_call_count\": {draw_calls}\n}}\n",
+        "{{\n  \"logical_viewport\": [{logical_width}, {logical_height}],\n  \"physical_size\": [{physical_width}, {physical_height}],\n  \"scale_factor\": {scale_factor},\n  \"scroll_offset\": [{scroll_x}, {scroll_y}],\n  \"content_height\": {content_height},\n  \"pixel_format\": \"{pixel_format:?}\",\n  \"bytes_per_row\": {bytes_per_row},\n  \"scene_generation\": {scene_generation},\n  \"uploaded_bytes\": {uploaded_bytes},\n  \"submission_count\": {submission_count},\n  \"pipeline_parse_ns\": {parse_ns},\n  \"pipeline_style_ns\": {style_ns},\n  \"pipeline_layout_ns\": {layout_ns},\n  \"pipeline_paint_ns\": {paint_ns},\n  \"pipeline_dom_nodes\": {dom_nodes},\n  \"pipeline_style_records\": {style_records},\n  \"pipeline_layout_boxes\": {layout_boxes},\n  \"pipeline_text_fragments\": {text_fragments},\n  \"pipeline_image_fragments\": {image_fragments},\n  \"pipeline_paint_commands\": {paint_commands},\n  \"pipeline_text_resource_count\": {pipeline_text_resource_count},\n  \"pipeline_text_source_bytes\": {pipeline_text_source_bytes},\n  \"pipeline_text_source_capacity_bytes\": {pipeline_text_source_capacity_bytes},\n  \"replace_scene_total_ns\": {replace_scene_total_ns},\n  \"scene_command_count\": {scene_command_count},\n  \"scene_command_capacity\": {scene_command_capacity},\n  \"scene_link_hit_region_count\": {link_count},\n  \"scene_link_hit_region_capacity\": {link_capacity},\n  \"scene_text_resource_count\": {scene_text_resource_count},\n  \"scene_text_source_bytes\": {scene_text_source_bytes},\n  \"scene_text_source_capacity_bytes\": {scene_text_source_capacity_bytes},\n  \"renderer_scene_rebuilt\": {scene_rebuilt},\n  \"renderer_scene_rebuild_cpu_ns\": {scene_rebuild_ns},\n  \"renderer_text_processing_ns\": {text_processing_ns},\n  \"renderer_text_commands_processed\": {text_commands},\n  \"renderer_glyph_count\": {glyph_count},\n  \"renderer_glyph_rasterization_count\": {glyph_rasterizations},\n  \"renderer_glyph_atlas_extent\": [{atlas_width}, {atlas_height}],\n  \"renderer_glyph_atlas_accounted_bytes\": {atlas_bytes},\n  \"renderer_glyph_atlas_capacity_bytes\": {atlas_capacity},\n  \"renderer_glyph_atlas_upload_bytes\": {atlas_upload_bytes},\n  \"renderer_text_resource_count\": {renderer_text_resource_count},\n  \"renderer_text_source_bytes\": {renderer_text_source_bytes},\n  \"renderer_text_source_capacity_bytes\": {renderer_text_source_capacity_bytes},\n  \"renderer_frame_target_bytes\": {frame_target_bytes},\n  \"renderer_vertex_buffer_used_bytes\": {vertex_buffer_used_bytes},\n  \"renderer_vertex_buffer_capacity_bytes\": {vertex_buffer_capacity_bytes},\n  \"renderer_gpu_capacity_bytes\": {gpu_capacity_bytes},\n  \"renderer_draw_call_count\": {draw_calls}\n}}\n",
         logical_width = frame.logical_viewport.width,
         logical_height = frame.logical_viewport.height,
         physical_width = frame.physical_size.width,
@@ -552,14 +808,41 @@ fn write_capture_metadata(
         atlas_height = renderer.glyph_atlas_extent_height,
         atlas_bytes = renderer.glyph_atlas_accounted_bytes,
         atlas_capacity = renderer.glyph_atlas_capacity_bytes,
+        atlas_upload_bytes = renderer.glyph_atlas_upload_bytes,
         renderer_text_resource_count = renderer.text_resource_count,
         renderer_text_source_bytes = renderer.text_source_bytes,
         renderer_text_source_capacity_bytes = renderer.text_source_capacity_bytes,
         frame_target_bytes = renderer.frame_target_bytes,
-        vertex_buffer_bytes = renderer.vertex_buffer_bytes,
+        vertex_buffer_used_bytes = renderer.vertex_buffer_used_bytes,
+        vertex_buffer_capacity_bytes = renderer.vertex_buffer_capacity_bytes,
         gpu_capacity_bytes = renderer.gpu_capacity_bytes,
         draw_calls = renderer.draw_call_count,
     );
+    let image_stats = format!(
+        "  \"pipeline_image_resource_count\": {},\n  \"pipeline_image_decoded_bytes\": {},\n  \"scene_image_resource_count\": {},\n  \"scene_image_decoded_bytes\": {},\n  \"renderer_image_texture_count\": {},\n  \"renderer_image_texture_bytes\": {},\n  \"renderer_image_texture_upload_bytes\": {},\n  \"renderer_image_draw_call_count\": {},\n",
+        pipeline.image_resource_count,
+        pipeline.image_decoded_bytes,
+        scene.image_resource_count,
+        scene.image_decoded_bytes,
+        renderer.image_texture_count,
+        renderer.image_texture_bytes,
+        renderer.image_texture_upload_bytes,
+        renderer.image_draw_call_count,
+    );
+    let json = json.replace(
+        "  \"pipeline_image_fragments\":",
+        &format!("{image_stats}  \"pipeline_image_fragments\":"),
+    );
+    let shaping_stats = format!(
+        "  \"renderer_shaping_cache_hit_count\": {},\n  \"renderer_shaping_cache_miss_count\": {},\n  \"renderer_shaping_cache_run_count\": {},\n  \"renderer_shaping_cache_retained_bytes\": {},\n  \"renderer_fallback_font_face_count\": {},\n  \"renderer_fallback_font_retained_bytes\": {},\n  \"renderer_glyph_count\":",
+        renderer.shaping_cache_hit_count,
+        renderer.shaping_cache_miss_count,
+        renderer.shaping_cache_run_count,
+        renderer.shaping_cache_retained_bytes,
+        renderer.fallback_font_face_count,
+        renderer.fallback_font_retained_bytes,
+    );
+    let json = json.replace("  \"renderer_glyph_count\":", &shaping_stats);
     std::fs::write(path, json)?;
     Ok(())
 }
@@ -600,9 +883,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         css_page: false,
         capture_count: 0,
         warm_redraw_pending: false,
+        image_redraw_pending: false,
+        image_restore_pending: false,
+        scroll_redraw_pending: false,
         steady_upload_bytes: None,
         scroll_upload_bytes: None,
         steady_redraw_metrics: None,
+        image_redraw_uploaded_bytes: None,
+        image_redraw_metrics: None,
+        image_capture_pixels: None,
+        image_trim_gpu_capacity: None,
+        image_trim_idempotent: false,
+        image_restore_uploaded_bytes: None,
+        image_restore_metrics: None,
         scroll_metrics: None,
         reload_metrics: None,
         error: None,
@@ -645,6 +938,43 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .then(|| "scroll frame performed scene/text work".to_owned())
         })
         .or_else(|| {
+            (application.image_redraw_uploaded_bytes != Some(0))
+                .then(|| "unchanged image redraw uploaded GPU data".to_owned())
+        })
+        .or_else(|| {
+            application
+                .image_redraw_metrics
+                .is_none_or(|metrics| {
+                    metrics.scene_rebuilt
+                        || metrics.image_texture_count != 2
+                        || metrics.image_texture_bytes != 4096
+                        || metrics.image_texture_upload_bytes != 0
+                        || metrics.image_draw_call_count != 2
+                })
+                .then(|| "unchanged image redraw did not reuse retained textures".to_owned())
+        })
+        .or_else(|| {
+            (!application.image_trim_idempotent || application.image_trim_gpu_capacity.is_none())
+                .then(|| "image trim did not release retained textures idempotently".to_owned())
+        })
+        .or_else(|| {
+            application
+                .image_restore_uploaded_bytes
+                .is_none_or(|bytes| bytes == 0)
+                .then(|| "image render after trim did not rebuild resources".to_owned())
+        })
+        .or_else(|| {
+            application
+                .image_restore_metrics
+                .is_none_or(|metrics| {
+                    !metrics.scene_rebuilt
+                        || metrics.image_texture_count != 2
+                        || metrics.image_texture_bytes != 4096
+                        || metrics.image_texture_upload_bytes != 4096
+                })
+                .then(|| "image render after trim did not restore retained textures".to_owned())
+        })
+        .or_else(|| {
             application
                 .reload_metrics
                 .is_none()
@@ -658,22 +988,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .steady_upload_bytes
         .map_or_else(|| "null".to_owned(), |bytes| bytes.to_string());
     let steady_metrics = application.steady_redraw_metrics.unwrap_or_default();
+    let image_metrics = application.image_redraw_metrics.unwrap_or_default();
     let scroll_metrics = application.scroll_metrics.unwrap_or_default();
     let reload_metrics = application.reload_metrics.unwrap_or_default();
     let status = format!(
-        "{{\n  \"successful\": {},\n  \"capture_count\": {},\n  \"steady_redraw_uploaded_bytes\": {},\n  \"steady_redraw_scene_rebuilt\": {},\n  \"steady_redraw_text_commands_processed\": {},\n  \"steady_redraw_glyph_rasterization_count\": {},\n  \"scroll_uploaded_bytes\": {},\n  \"scroll_scene_rebuilt\": {},\n  \"scroll_text_commands_processed\": {},\n  \"scroll_glyph_rasterization_count\": {},\n  \"reload_count\": {},\n  \"reload_total_cpu_ns\": {},\n  \"reload_scene_command_count\": {},\n  \"reload_scene_command_capacity\": {},\n  \"reload_scene_text_resource_count\": {},\n  \"reload_scene_text_source_bytes\": {},\n  \"reload_scene_text_source_capacity_bytes\": {},\n  \"reload_gpu_capacity_before\": {},\n  \"reload_gpu_capacity_after\": {},\n  \"reload_glyph_cache_capacity_entries\": {},\n  \"reload_vertex_scratch_capacity_bytes\": {},\n  \"reload_blit_buffer_bytes\": {},\n  \"error\": {}\n}}\n",
+        "{{\n  \"successful\": {},\n  \"capture_count\": {},\n  \"steady_redraw_uploaded_bytes\": {},\n  \"steady_redraw_scene_rebuilt\": {},\n  \"steady_redraw_text_commands_processed\": {},\n  \"steady_redraw_glyph_rasterization_count\": {},\n  \"steady_redraw_frame_target_bytes\": {},\n  \"steady_redraw_draw_call_count\": {},\n  \"scroll_uploaded_bytes\": {},\n  \"scroll_scene_rebuilt\": {},\n  \"scroll_text_commands_processed\": {},\n  \"scroll_glyph_rasterization_count\": {},\n  \"scroll_frame_target_bytes\": {},\n  \"scroll_draw_call_count\": {},\n  \"reload_count\": {},\n  \"reload_total_cpu_ns\": {},\n  \"reload_scene_command_count\": {},\n  \"reload_scene_command_capacity\": {},\n  \"reload_scene_text_resource_count\": {},\n  \"reload_scene_text_source_bytes\": {},\n  \"reload_scene_text_source_capacity_bytes\": {},\n  \"reload_gpu_capacity_before\": {},\n  \"reload_gpu_capacity_after\": {},\n  \"reload_glyph_cache_capacity_entries\": {},\n  \"reload_vertex_scratch_capacity_bytes\": {},\n  \"reload_vertex_buffer_used_bytes\": {},\n  \"reload_vertex_buffer_capacity_bytes\": {},\n  \"reload_blit_buffer_bytes\": {},\n  \"reload_glyph_atlas_upload_bytes\": {},\n  \"reload_frame_target_bytes\": {},\n  \"reload_draw_call_count\": {},\n  \"trim_glyph_atlas_capacity_bytes\": {},\n  \"trim_glyph_cache_capacity_entries\": {},\n  \"trim_vertex_scratch_capacity_bytes\": {},\n  \"trim_vertex_buffer_used_bytes\": {},\n  \"trim_vertex_buffer_capacity_bytes\": {},\n  \"trim_frame_target_bytes\": {},\n  \"trim_gpu_capacity_bytes\": {},\n  \"trim_idempotent\": {},\n  \"restore_uploaded_bytes\": {},\n  \"restore_scene_rebuilt\": {},\n  \"restore_glyph_rasterization_count\": {},\n  \"restore_glyph_atlas_upload_bytes\": {},\n  \"restore_glyph_atlas_capacity_bytes\": {},\n  \"restore_vertex_scratch_capacity_bytes\": {},\n  \"restore_vertex_buffer_used_bytes\": {},\n  \"restore_vertex_buffer_capacity_bytes\": {},\n  \"restore_frame_target_bytes\": {},\n  \"error\": {}\n}}\n",
         error.is_none(),
         application.capture_count,
         steady_upload,
         steady_metrics.scene_rebuilt,
         steady_metrics.text_commands_processed,
         steady_metrics.glyph_rasterization_count,
+        steady_metrics.frame_target_bytes,
+        steady_metrics.draw_call_count,
         application
             .scroll_upload_bytes
             .map_or_else(|| "null".to_owned(), |bytes| bytes.to_string()),
         scroll_metrics.scene_rebuilt,
         scroll_metrics.text_commands_processed,
         scroll_metrics.glyph_rasterization_count,
+        scroll_metrics.frame_target_bytes,
+        scroll_metrics.draw_call_count,
         reload_metrics.count,
         reload_metrics.total_cpu_ns,
         reload_metrics.scene.command_count,
@@ -685,8 +1020,64 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         reload_metrics.gpu_capacity_after,
         reload_metrics.glyph_cache_capacity_entries,
         reload_metrics.vertex_scratch_capacity_bytes,
+        reload_metrics.vertex_buffer_used_bytes,
+        reload_metrics.vertex_buffer_capacity_bytes,
         reload_metrics.blit_buffer_bytes,
+        reload_metrics.glyph_atlas_upload_bytes,
+        reload_metrics.frame_target_bytes,
+        reload_metrics.draw_call_count,
+        reload_metrics.trim_metrics.glyph_atlas_capacity_bytes,
+        reload_metrics.trim_metrics.glyph_cache_capacity_entries,
+        reload_metrics.trim_metrics.vertex_scratch_capacity_bytes,
+        reload_metrics.trim_metrics.vertex_buffer_used_bytes,
+        reload_metrics.trim_metrics.vertex_buffer_capacity_bytes,
+        reload_metrics.trim_metrics.frame_target_bytes,
+        reload_metrics.trim_gpu_capacity_bytes,
+        reload_metrics.trim_idempotent,
+        reload_metrics.restore_upload_bytes,
+        reload_metrics.restore_metrics.scene_rebuilt,
+        reload_metrics.restore_metrics.glyph_rasterization_count,
+        reload_metrics.restore_metrics.glyph_atlas_upload_bytes,
+        reload_metrics.restore_metrics.glyph_atlas_capacity_bytes,
+        reload_metrics.restore_metrics.vertex_scratch_capacity_bytes,
+        reload_metrics.restore_metrics.vertex_buffer_used_bytes,
+        reload_metrics.restore_metrics.vertex_buffer_capacity_bytes,
+        reload_metrics.restore_metrics.frame_target_bytes,
         error_value,
+    );
+    let image_redraw_upload = application
+        .image_redraw_uploaded_bytes
+        .map_or_else(|| "null".to_owned(), |bytes| bytes.to_string());
+    let image_trim_gpu_capacity = application
+        .image_trim_gpu_capacity
+        .map_or_else(|| "null".to_owned(), |bytes| bytes.to_string());
+    let image_restore_uploaded_bytes = application
+        .image_restore_uploaded_bytes
+        .map_or_else(|| "null".to_owned(), |bytes| bytes.to_string());
+    let image_restore_metrics = application.image_restore_metrics.unwrap_or_default();
+    let status = status.replace(
+        "  \"reload_count\":",
+        &format!(
+            "  \"image_redraw_uploaded_bytes\": {image_redraw_upload},\n  \"image_redraw_scene_rebuilt\": {},\n  \"image_redraw_texture_count\": {},\n  \"image_redraw_texture_bytes\": {},\n  \"image_redraw_texture_upload_bytes\": {},\n  \"image_redraw_image_draw_call_count\": {},\n  \"image_redraw_draw_call_count\": {},\n  \"image_trim_gpu_capacity\": {image_trim_gpu_capacity},\n  \"image_trim_idempotent\": {},\n  \"image_restore_uploaded_bytes\": {image_restore_uploaded_bytes},\n  \"image_restore_scene_rebuilt\": {},\n  \"image_restore_texture_count\": {},\n  \"image_restore_texture_bytes\": {},\n  \"image_restore_texture_upload_bytes\": {},\n  \"reload_count\":",
+            image_metrics.scene_rebuilt,
+            image_metrics.image_texture_count,
+            image_metrics.image_texture_bytes,
+            image_metrics.image_texture_upload_bytes,
+            image_metrics.image_draw_call_count,
+            image_metrics.draw_call_count,
+            application.image_trim_idempotent,
+            image_restore_metrics.scene_rebuilt,
+            image_restore_metrics.image_texture_count,
+            image_restore_metrics.image_texture_bytes,
+            image_restore_metrics.image_texture_upload_bytes,
+        ),
+    );
+    let status = status.replace(
+        "  \"reload_glyph_cache_capacity_entries\":",
+        &format!(
+            "  \"reload_shaping_cache_hit_count\": {},\n  \"reload_glyph_cache_capacity_entries\":",
+            reload_metrics.shaping_cache_hit_count
+        ),
     );
     std::fs::write(format!("{CAPTURE_DIRECTORY}/run-status.json"), status)?;
     if let Some(error) = error {

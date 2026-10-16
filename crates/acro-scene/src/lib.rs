@@ -2,10 +2,11 @@
 //! Retained-scene boundary between document paint and GPU backends.
 
 use acro_geometry::Point;
+use acro_image::{DecodedImage, ImageResourceId, ImageResourceStats, ImageResources};
 use acro_paint::LinkHitRegion;
 use acro_paint::{DisplayCommand, DisplayList};
 use acro_style::Color;
-use acro_text::{TextResourceId, TextResources};
+use acro_text::{ShapedText, ShapedTextId, TextResourceId, TextResources};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SceneGeneration(u64);
@@ -26,6 +27,10 @@ pub struct SceneResourceStats {
     pub text_resource_count: usize,
     pub text_source_bytes: usize,
     pub text_source_capacity_bytes: usize,
+    pub shaped_text_count: usize,
+    pub shaped_glyph_count: usize,
+    pub image_resource_count: usize,
+    pub image_decoded_bytes: usize,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -33,6 +38,7 @@ pub struct Scene {
     generation: SceneGeneration,
     commands: Vec<DisplayCommand>,
     text_sources: TextResources,
+    image_resources: ImageResources,
     link_hit_regions: Vec<LinkHitRegion>,
 }
 
@@ -50,6 +56,16 @@ impl Scene {
     #[must_use]
     pub fn text_source(&self, id: TextResourceId) -> Option<&str> {
         self.text_sources.source(id)
+    }
+
+    #[must_use]
+    pub fn shaped_text(&self, id: ShapedTextId) -> Option<&ShapedText> {
+        self.text_sources.shaped_text(id)
+    }
+
+    #[must_use]
+    pub fn image_resource(&self, id: ImageResourceId) -> Option<&DecodedImage> {
+        self.image_resources.get(id)
     }
 
     #[must_use]
@@ -81,8 +97,14 @@ impl Scene {
     }
 
     #[must_use]
+    pub fn image_resource_stats(&self) -> ImageResourceStats {
+        self.image_resources.stats()
+    }
+
+    #[must_use]
     pub fn resource_stats(&self) -> SceneResourceStats {
         let text = self.text_sources.stats();
+        let images = self.image_resources.stats();
         SceneResourceStats {
             command_count: self.commands.len(),
             command_capacity: self.commands.capacity(),
@@ -91,6 +113,10 @@ impl Scene {
             text_resource_count: text.resource_count,
             text_source_bytes: text.source_bytes,
             text_source_capacity_bytes: text.source_capacity_bytes,
+            shaped_text_count: text.shaped_text_count,
+            shaped_glyph_count: text.shaped_glyph_count,
+            image_resource_count: images.resource_count,
+            image_decoded_bytes: images.decoded_bytes,
         }
     }
 
@@ -112,6 +138,7 @@ impl Scene {
         self.commands.clear();
         self.commands.extend_from_slice(&display_list.commands);
         self.text_sources = display_list.text_sources.clone();
+        self.image_resources = display_list.image_resources.clone();
         self.link_hit_regions.clear();
         self.link_hit_regions
             .extend_from_slice(&display_list.link_hit_regions);

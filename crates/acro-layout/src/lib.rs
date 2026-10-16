@@ -6,21 +6,32 @@ use std::sync::Arc;
 use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect, Size};
-use acro_style::{Color, Display, StyleTree};
-use acro_text::{TextResourceId, TextResources, TextResourcesBuilder};
+use acro_image::{ImageInfo, ImageResourceId, ImageResources};
+use acro_style::{CanvasBackground, Color, Display, LineHeight, StyleTree};
+use acro_text::{
+    ShapedText, ShapedTextId, TextDirection, TextResourceId, TextResources, TextResourcesBuilder,
+};
+use unicode_bidi::BidiInfo;
+
+pub use acro_text::TextRange;
 
 pub trait TextMeasurer {
     fn measure(&self, text: &str, font_size: f32) -> Size;
 
+    fn shape_styled(
+        &self,
+        _text: &str,
+        _font_size: f32,
+        _font_weight: u16,
+        _italic: bool,
+        _direction: TextDirection,
+    ) -> Option<Arc<ShapedText>> {
+        None
+    }
+
     fn measure_styled(&self, text: &str, font_size: f32, _font_weight: u16, _italic: bool) -> Size {
         self.measure(text, font_size)
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TextRange {
-    pub start: u32,
-    pub len: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -35,6 +46,7 @@ pub struct TextFragment {
     pub node: NodeId,
     pub source: TextResourceId,
     pub range: TextRange,
+    pub shaped_text: Option<ShapedTextId>,
     pub rect: Rect,
     pub color: Color,
     pub font_size: f32,
@@ -47,6 +59,7 @@ pub struct TextFragment {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImageFragment {
     pub node: NodeId,
+    pub resource: Option<ImageResourceId>,
     pub rect: Rect,
 }
 
@@ -56,6 +69,7 @@ pub struct LayoutOutput {
     pub text: Vec<TextFragment>,
     pub images: Vec<ImageFragment>,
     pub text_sources: TextResources,
+    pub canvas_background: CanvasBackground,
     pub content_size: Size,
 }
 
@@ -69,6 +83,7 @@ enum Event {
     Visit {
         node_id: NodeId,
         link_target: Option<Arc<str>>,
+        ordered_list_ordinal: Option<u32>,
     },
     ExitBlock {
         box_index: usize,
@@ -87,12 +102,32 @@ pub fn layout_document(
     viewport: Size,
     measurer: &dyn TextMeasurer,
 ) -> Result<LayoutOutput, LayoutError> {
-    let mut output = LayoutOutput::default();
+    layout_document_with_images(
+        document,
+        styles,
+        viewport,
+        measurer,
+        &ImageResources::default(),
+    )
+}
+
+pub fn layout_document_with_images(
+    document: &Document,
+    styles: &StyleTree,
+    viewport: Size,
+    measurer: &dyn TextMeasurer,
+    images: &ImageResources,
+) -> Result<LayoutOutput, LayoutError> {
+    let mut output = LayoutOutput {
+        canvas_background: styles.canvas_background(document),
+        ..LayoutOutput::default()
+    };
     let mut text_sources = TextResourcesBuilder::default();
     let mut flow = Flow::new(viewport.width.max(0.0));
     let mut events = vec![Event::Visit {
         node_id: document.root(),
         link_target: None,
+        ordered_list_ordinal: None,
     }];
 
     while let Some(event) = events.pop() {
@@ -100,14 +135,32 @@ pub fn layout_document(
             Event::Visit {
                 node_id,
                 link_target,
+                ordered_list_ordinal,
             } => {
                 let Some(node) = document.node(node_id) else {
                     continue;
                 };
                 if let Some(next) = node.next_sibling() {
+                    let next_ordered_list_ordinal = node.parent().and_then(|parent| {
+                        let parent_is_ordered_list = matches!(
+                            document.node(parent).map(|parent| parent.kind()),
+                            Some(NodeKind::Element(element))
+                                if element.tag_name.as_ref() == "ol"
+                        );
+                        parent_is_ordered_list.then(|| {
+                            ordered_list_ordinal.unwrap_or(1).saturating_add(
+                                if matches!(node.kind(), NodeKind::Element(element) if element.tag_name.as_ref() == "li") {
+                                    1
+                                } else {
+                                    0
+                                },
+                            )
+                        })
+                    });
                     events.push(Event::Visit {
                         node_id: next,
                         link_target: link_target.clone(),
+                        ordered_list_ordinal: next_ordered_list_ordinal,
                     });
                 }
 
@@ -122,58 +175,74 @@ pub fn layout_document(
                             events.push(Event::Visit {
                                 node_id: child,
                                 link_target,
+                                ordered_list_ordinal: None,
                             });
                         }
                     }
                     NodeKind::Element(element) if element.tag_name.as_ref() == "br" => {
-                        if flow.line_height <= 0.0 {
-                            flow.line_height = measurer
-                                .measure_styled(
-                                    " ",
-                                    style.font_size,
-                                    style.font_weight,
-                                    style.italic,
-                                )
-                                .height;
-                        }
+                        let measured_height = measurer
+                            .measure_styled(" ", style.font_size, style.font_weight, style.italic)
+                            .height;
+                        flow.line_height = flow.line_height.max(used_line_height(
+                            style.line_height,
+                            style.font_size,
+                            measured_height,
+                        ));
                         flow.break_line();
                     }
                     NodeKind::Element(element)
                         if element.tag_name.as_ref() == "img"
                             && style.display == Display::Block =>
                     {
-                        let width = style
-                            .width
-                            .unwrap_or_else(|| image_dimension(element, "width", 300.0));
-                        let height = style
-                            .height
-                            .unwrap_or_else(|| image_dimension(element, "height", 150.0));
+                        let image_info = image_info(element, images);
+                        let (width, height) = image_size(element, style, image_info);
                         flow.break_line();
                         flow.y += style.margin_top + style.padding_top;
+                        let rect = Rect::new(
+                            flow.line_start_x + style.margin_left + style.padding_left,
+                            flow.y,
+                            width,
+                            height,
+                        );
                         output.images.push(ImageFragment {
                             node: node_id,
-                            rect: Rect::new(
-                                flow.line_start_x + style.margin_left + style.padding_left,
-                                flow.y,
-                                width,
-                                height,
-                            ),
+                            resource: image_info.map(|info| info.id),
+                            rect,
                         });
+                        if image_info.is_none() {
+                            append_image_alt_text(
+                                node_id,
+                                element,
+                                style,
+                                rect,
+                                measurer,
+                                &mut text_sources,
+                                &mut output.text,
+                            )?;
+                        }
                         flow.y += height + style.padding_bottom + style.margin_bottom;
                         flow.x = flow.line_start_x;
                     }
                     NodeKind::Element(element) if element.tag_name.as_ref() == "img" => {
-                        let width = style
-                            .width
-                            .unwrap_or_else(|| image_dimension(element, "width", 300.0));
-                        let height = style
-                            .height
-                            .unwrap_or_else(|| image_dimension(element, "height", 150.0));
+                        let image_info = image_info(element, images);
+                        let (width, height) = image_size(element, style, image_info);
                         let rect = place_inline_image(width, height, style, measurer, &mut flow);
                         output.images.push(ImageFragment {
                             node: node_id,
+                            resource: image_info.map(|info| info.id),
                             rect,
                         });
+                        if image_info.is_none() {
+                            append_image_alt_text(
+                                node_id,
+                                element,
+                                style,
+                                rect,
+                                measurer,
+                                &mut text_sources,
+                                &mut output.text,
+                            )?;
+                        }
                     }
                     NodeKind::Element(element) if style.display == Display::Block => {
                         let previous_line_start_x = flow.line_start_x;
@@ -213,18 +282,36 @@ pub fn layout_document(
                         match element.tag_name.as_ref() {
                             "ul" | "ol" => flow.indent(24.0),
                             "li" => {
-                                if let Some(label) = list_marker_label(document, node_id) {
+                                if let Some(label) =
+                                    list_marker_label(document, node_id, ordered_list_ordinal)
+                                {
                                     let source = text_sources
                                         .push(&label)
                                         .map_err(|_| LayoutError::TooManyTextResources)?;
                                     let range_len = u32::try_from(label.len())
                                         .map_err(|_| LayoutError::TextNodeTooLarge)?;
-                                    let size = measurer.measure_styled(
+                                    let shaped = measurer.shape_styled(
                                         &label,
                                         style.font_size,
                                         style.font_weight,
                                         style.italic,
+                                        TextDirection::LeftToRight,
                                     );
+                                    let size = shaped.as_ref().map_or_else(
+                                        || {
+                                            measurer.measure_styled(
+                                                &label,
+                                                style.font_size,
+                                                style.font_weight,
+                                                style.italic,
+                                            )
+                                        },
+                                        |shaped| Size::new(shaped.advance, shaped.line_height),
+                                    );
+                                    let shaped_text = shaped
+                                        .map(|shaped| text_sources.push_shaped(shaped))
+                                        .transpose()
+                                        .map_err(|_| LayoutError::TooManyTextResources)?;
                                     output.text.push(TextFragment {
                                         node: node_id,
                                         source,
@@ -232,9 +319,16 @@ pub fn layout_document(
                                             start: 0,
                                             len: range_len,
                                         },
+                                        shaped_text,
                                         rect: Rect::new(
                                             flow.line_start_x,
-                                            flow.y,
+                                            flow.y
+                                                + (used_line_height(
+                                                    style.line_height,
+                                                    style.font_size,
+                                                    size.height,
+                                                ) - size.height)
+                                                    * 0.5,
                                             size.width,
                                             size.height,
                                         ),
@@ -245,7 +339,11 @@ pub fn layout_document(
                                         underline: style.underline,
                                         link_target: link_target.clone(),
                                     });
-                                    flow.line_height = flow.line_height.max(size.height);
+                                    flow.line_height = flow.line_height.max(used_line_height(
+                                        style.line_height,
+                                        style.font_size,
+                                        size.height,
+                                    ));
                                     flow.indent(24.0);
                                 }
                             }
@@ -255,6 +353,8 @@ pub fn layout_document(
                             events.push(Event::Visit {
                                 node_id: child,
                                 link_target: link_target_for(element, link_target.as_ref()),
+                                ordered_list_ordinal: (element.tag_name.as_ref() == "ol")
+                                    .then_some(1),
                             });
                         }
                     }
@@ -263,6 +363,8 @@ pub fn layout_document(
                             events.push(Event::Visit {
                                 node_id: child,
                                 link_target: link_target_for(element, link_target.as_ref()),
+                                ordered_list_ordinal: (element.tag_name.as_ref() == "ol")
+                                    .then_some(1),
                             });
                         }
                     }
@@ -275,12 +377,14 @@ pub fn layout_document(
                             source,
                             text,
                             style.font_size,
+                            style.line_height,
                             style.color,
                             style.font_weight,
                             style.italic,
                             style.underline,
                             link_target,
                             measurer,
+                            &mut text_sources,
                             &mut flow,
                             &mut output.text,
                         )?;
@@ -333,19 +437,100 @@ fn link_target_for(
     inherited.cloned()
 }
 
-fn image_dimension(element: &acro_dom::ElementData, name: &str, fallback: f32) -> f32 {
+fn image_attribute<'a>(element: &'a acro_dom::ElementData, name: &str) -> Option<&'a str> {
     element
         .attributes
         .iter()
-        .find(|attribute| &*attribute.name == name)
-        .and_then(|attribute| {
-            attribute
-                .value
+        .find(|attribute| attribute.name.eq_ignore_ascii_case(name))
+        .map(|attribute| attribute.value.as_ref())
+}
+
+fn image_info(element: &acro_dom::ElementData, images: &ImageResources) -> Option<ImageInfo> {
+    images.resolve(image_attribute(element, "src")?)
+}
+
+fn image_dimension(element: &acro_dom::ElementData, name: &str) -> Option<f32> {
+    image_attribute(element, name)
+        .and_then(|value| {
+            value
                 .trim_matches(|character: char| character.is_ascii_whitespace())
                 .parse::<u32>()
                 .ok()
         })
-        .map_or(fallback, |dimension| dimension as f32)
+        .map(|dimension| dimension as f32)
+}
+
+fn image_size(
+    element: &acro_dom::ElementData,
+    style: acro_style::ComputedStyle,
+    image_info: Option<ImageInfo>,
+) -> (f32, f32) {
+    let width = style.width.or_else(|| image_dimension(element, "width"));
+    let height = style.height.or_else(|| image_dimension(element, "height"));
+    let intrinsic = image_info.map(|info| (info.width as f32, info.height as f32));
+    match (width, height, intrinsic) {
+        (Some(width), Some(height), _) => (width, height),
+        (Some(width), None, Some((intrinsic_width, intrinsic_height))) => {
+            (width, width * intrinsic_height / intrinsic_width)
+        }
+        (None, Some(height), Some((intrinsic_width, intrinsic_height))) => {
+            (height * intrinsic_width / intrinsic_height, height)
+        }
+        (Some(width), None, None) => (width, 150.0),
+        (None, Some(height), None) => (300.0, height),
+        (None, None, Some(intrinsic)) => intrinsic,
+        (None, None, None) => (300.0, 150.0),
+    }
+}
+
+fn append_image_alt_text(
+    node: NodeId,
+    element: &acro_dom::ElementData,
+    style: acro_style::ComputedStyle,
+    rect: Rect,
+    measurer: &dyn TextMeasurer,
+    text_resources: &mut TextResourcesBuilder,
+    fragments: &mut Vec<TextFragment>,
+) -> Result<(), LayoutError> {
+    let Some(alt) = image_attribute(element, "alt").filter(|alt| !alt.is_empty()) else {
+        return Ok(());
+    };
+    let source = text_resources
+        .push(alt)
+        .map_err(|_| LayoutError::TooManyTextResources)?;
+    let range_len = u32::try_from(alt.len()).map_err(|_| LayoutError::TextNodeTooLarge)?;
+    let shaped = measurer.shape_styled(
+        alt,
+        style.font_size,
+        style.font_weight,
+        style.italic,
+        TextDirection::LeftToRight,
+    );
+    let size = shaped.as_ref().map_or_else(
+        || measurer.measure_styled(alt, style.font_size, style.font_weight, style.italic),
+        |shaped| Size::new(shaped.advance, shaped.line_height),
+    );
+    let shaped_text = shaped
+        .map(|shaped| text_resources.push_shaped(shaped))
+        .transpose()
+        .map_err(|_| LayoutError::TooManyTextResources)?;
+    fragments.push(TextFragment {
+        node,
+        source,
+        range: TextRange {
+            start: 0,
+            len: range_len,
+        },
+        shaped_text,
+        rect: Rect::new(rect.origin.x, rect.origin.y, size.width, size.height),
+        color: style.color,
+        font_size: style.font_size,
+        font_weight: style.font_weight,
+        italic: style.italic,
+        underline: false,
+        link_target: None,
+    });
+    Ok(())
 }
 
 fn place_inline_image(
@@ -377,28 +562,18 @@ fn place_inline_image(
     rect
 }
 
-fn list_marker_label(document: &Document, item: NodeId) -> Option<String> {
+fn list_marker_label(
+    document: &Document,
+    item: NodeId,
+    ordered_list_ordinal: Option<u32>,
+) -> Option<String> {
     let parent = document.node(item)?.parent()?;
     let NodeKind::Element(list) = document.node(parent)?.kind() else {
         return None;
     };
     match list.tag_name.as_ref() {
         "ul" => Some("•".to_owned()),
-        "ol" => {
-            let mut ordinal = 1;
-            for sibling in document.children(parent) {
-                if sibling == item {
-                    break;
-                }
-                if matches!(
-                    document.node(sibling).map(|node| node.kind()),
-                    Some(NodeKind::Element(element)) if &*element.tag_name == "li"
-                ) {
-                    ordinal += 1;
-                }
-            }
-            Some(format!("{ordinal}."))
-        }
+        "ol" => Some(format!("{}.", ordered_list_ordinal?)),
         _ => None,
     }
 }
@@ -409,65 +584,98 @@ fn layout_text(
     source: TextResourceId,
     text: &str,
     font_size: f32,
+    line_height: LineHeight,
     color: Color,
     font_weight: u16,
     italic: bool,
     underline: bool,
     link_target: Option<Arc<str>>,
     measurer: &dyn TextMeasurer,
+    text_resources: &mut TextResourcesBuilder,
     flow: &mut Flow,
     fragments: &mut Vec<TextFragment>,
 ) -> Result<(), LayoutError> {
-    let mut run_start = 0;
-    let mut run_is_whitespace = None;
-
+    let bidi = BidiInfo::new(text, None);
+    let mut words = Vec::new();
+    let mut word_start = None;
+    let mut space_before = false;
     for (index, character) in text.char_indices() {
-        let is_whitespace = character.is_whitespace();
-        match run_is_whitespace {
-            None => run_is_whitespace = Some(is_whitespace),
-            Some(previous) if previous != is_whitespace => {
-                emit_text_run(
-                    node,
-                    source,
-                    text,
-                    run_start,
-                    index,
-                    previous,
-                    font_size,
-                    color,
-                    font_weight,
-                    italic,
-                    underline,
-                    link_target.as_ref(),
-                    measurer,
-                    flow,
-                    fragments,
-                )?;
-                run_start = index;
-                run_is_whitespace = Some(is_whitespace);
+        if character.is_whitespace() {
+            if let Some(start) = word_start.take() {
+                words.push((start, index, space_before));
             }
-            _ => {}
+            space_before = true;
+        } else if word_start.is_none() {
+            word_start = Some(index);
         }
     }
+    if let Some(start) = word_start {
+        words.push((start, text.len(), space_before));
+    }
 
-    if let Some(is_whitespace) = run_is_whitespace {
+    let mut visual_order = Vec::with_capacity(words.len());
+    if bidi.has_rtl() {
+        for paragraph in &bidi.paragraphs {
+            let (_, visual_runs) = bidi.visual_runs(paragraph, paragraph.range.clone());
+            for visual_run in visual_runs {
+                let first = words.partition_point(|(start, _, _)| *start < visual_run.start);
+                let end = words.partition_point(|(start, _, _)| *start < visual_run.end);
+                let is_rtl = first < end
+                    && bidi
+                        .levels
+                        .get(words[first].0)
+                        .is_some_and(|level| level.is_rtl());
+                if is_rtl {
+                    visual_order.extend((first..end).rev());
+                } else {
+                    visual_order.extend(first..end);
+                }
+            }
+        }
+        let mut included = vec![false; words.len()];
+        for index in &visual_order {
+            included[*index] = true;
+        }
+        visual_order.extend(
+            included
+                .iter()
+                .enumerate()
+                .filter_map(|(index, included)| (!included).then_some(index)),
+        );
+    } else {
+        visual_order.extend(0..words.len());
+    }
+
+    for (visual_index, index) in visual_order.into_iter().enumerate() {
+        let (start, end, original_space_before) = words[index];
+        let has_space_before = visual_index > 0 || original_space_before;
         emit_text_run(
             node,
             source,
             text,
-            run_start,
-            text.len(),
-            is_whitespace,
+            start,
+            end,
+            has_space_before,
             font_size,
+            line_height,
             color,
             font_weight,
             italic,
             underline,
             link_target.as_ref(),
             measurer,
+            if bidi.levels.get(start).is_some_and(|level| level.is_rtl()) {
+                TextDirection::RightToLeft
+            } else {
+                TextDirection::LeftToRight
+            },
+            text_resources,
             flow,
             fragments,
         )?;
+    }
+    if text.chars().last().is_some_and(char::is_whitespace) {
+        flow.pending_space = true;
     }
     Ok(())
 }
@@ -479,24 +687,31 @@ fn emit_text_run(
     text: &str,
     start: usize,
     end: usize,
-    is_whitespace: bool,
+    space_before: bool,
     font_size: f32,
+    line_height: LineHeight,
     color: Color,
     font_weight: u16,
     italic: bool,
     underline: bool,
     link_target: Option<&Arc<str>>,
     measurer: &dyn TextMeasurer,
+    direction: TextDirection,
+    text_resources: &mut TextResourcesBuilder,
     flow: &mut Flow,
     fragments: &mut Vec<TextFragment>,
 ) -> Result<(), LayoutError> {
-    if is_whitespace {
+    if space_before {
         flow.pending_space = true;
-        return Ok(());
     }
 
     let word = &text[start..end];
-    let word_size = measurer.measure_styled(word, font_size, font_weight, italic);
+    let shaped = measurer.shape_styled(word, font_size, font_weight, italic, direction);
+    let word_size = shaped.as_ref().map_or_else(
+        || measurer.measure_styled(word, font_size, font_weight, italic),
+        |shaped| Size::new(shaped.advance, shaped.line_height),
+    );
+    let used_line_height = used_line_height(line_height, font_size, word_size.height);
     let space_width = if flow.pending_space && flow.x > flow.line_start_x {
         measurer
             .measure_styled(" ", font_size, font_weight, italic)
@@ -514,8 +729,12 @@ fn emit_text_run(
 
     let range_start = u32::try_from(start).map_err(|_| LayoutError::TextNodeTooLarge)?;
     let range_len = u32::try_from(end - start).map_err(|_| LayoutError::TextNodeTooLarge)?;
+    let shaped_text = shaped
+        .map(|shaped| text_resources.push_shaped(shaped))
+        .transpose()
+        .map_err(|_| LayoutError::TooManyTextResources)?;
     let rect = Rect {
-        origin: Point::new(flow.x, flow.y),
+        origin: Point::new(flow.x, flow.y + (used_line_height - word_size.height) * 0.5),
         size: word_size,
     };
     fragments.push(TextFragment {
@@ -525,6 +744,7 @@ fn emit_text_run(
             start: range_start,
             len: range_len,
         },
+        shaped_text,
         rect,
         color,
         font_size,
@@ -534,9 +754,22 @@ fn emit_text_run(
         link_target: link_target.cloned(),
     });
     flow.x += word_size.width;
-    flow.line_height = flow.line_height.max(word_size.height);
+    flow.line_height = flow.line_height.max(used_line_height);
     flow.pending_space = false;
     Ok(())
+}
+
+fn used_line_height(value: LineHeight, font_size: f32, measured_height: f32) -> f32 {
+    let resolved = match value {
+        LineHeight::Normal => measured_height,
+        LineHeight::Number(multiplier) => font_size * multiplier,
+        LineHeight::Length(length) => length,
+    };
+    if resolved.is_finite() {
+        resolved.max(0.0)
+    } else {
+        measured_height.max(0.0)
+    }
 }
 
 struct Flow {
@@ -584,8 +817,10 @@ mod tests {
     use acro_geometry::Size;
     use acro_html::parse;
     use acro_style::compute_styles;
+    use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
 
-    use super::{TextMeasurer, layout_document};
+    use super::{TextMeasurer, layout_document, layout_document_with_images};
+    use acro_image::ImageResourcesBuilder;
 
     struct FixedMeasurer;
 
@@ -603,6 +838,70 @@ mod tests {
     #[derive(Default)]
     struct StyledMeasurer {
         styles: RefCell<Vec<(u16, bool)>>,
+    }
+
+    #[derive(Default)]
+    struct ShapingMeasurer {
+        directions: RefCell<Vec<(String, TextDirection)>>,
+    }
+
+    impl TextMeasurer for ShapingMeasurer {
+        fn measure(&self, text: &str, _font_size: f32) -> Size {
+            Size::new(text.chars().count() as f32 * 8.0, 16.0)
+        }
+
+        fn shape_styled(
+            &self,
+            text: &str,
+            _font_size: f32,
+            _font_weight: u16,
+            _italic: bool,
+            direction: TextDirection,
+        ) -> Option<Arc<ShapedText>> {
+            self.directions
+                .borrow_mut()
+                .push((text.to_owned(), direction));
+            let mut clusters: Vec<(usize, usize)> = Vec::new();
+            for (start, character) in text.char_indices() {
+                let end = start + character.len_utf8();
+                if matches!(character, '\u{0300}'..='\u{036f}') {
+                    if let Some((_, previous_end)) = clusters.last_mut() {
+                        *previous_end = end;
+                        continue;
+                    }
+                }
+                clusters.push((start, end));
+            }
+            let glyphs = clusters
+                .iter()
+                .enumerate()
+                .map(|(index, (start, end))| ShapedGlyph {
+                    glyph_id: index as u32 + 1,
+                    cluster: TextRange {
+                        start: *start as u32,
+                        len: (end - start) as u32,
+                    },
+                    x_advance: 8.0,
+                    y_advance: 0.0,
+                    x_offset: 0.0,
+                    y_offset: 0.0,
+                })
+                .collect::<Vec<_>>();
+            let advance = glyphs.iter().map(|glyph| glyph.x_advance).sum();
+            Some(Arc::new(ShapedText {
+                runs: vec![ShapedRun {
+                    font_face: FontFaceId::new(1).unwrap(),
+                    direction,
+                    source_range: TextRange {
+                        start: 0,
+                        len: text.len() as u32,
+                    },
+                    glyphs,
+                }],
+                advance,
+                line_height: 16.0,
+            }))
+        }
     }
 
     impl TextMeasurer for StyledMeasurer {
@@ -643,6 +942,132 @@ mod tests {
     }
 
     #[test]
+    fn mixed_bidi_words_are_emitted_in_visual_order_with_their_run_direction() {
+        let document = parse("<span>אבג abc דהו</span>").unwrap();
+        let styles = compute_styles(&document);
+        let measurer = ShapingMeasurer::default();
+        let layout =
+            layout_document(&document, &styles, Size::new(400.0, 80.0), &measurer).unwrap();
+        let fragments = layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                let shaped = layout
+                    .text_sources
+                    .shaped_text(fragment.shaped_text.unwrap())
+                    .unwrap();
+                (&source[start..end], shaped.runs[0].direction)
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            fragments,
+            [
+                ("דהו", TextDirection::RightToLeft),
+                ("abc", TextDirection::LeftToRight),
+                ("אבג", TextDirection::RightToLeft),
+            ]
+        );
+        assert_eq!(
+            layout
+                .text
+                .iter()
+                .map(|fragment| fragment.rect.origin.x)
+                .collect::<Vec<_>>(),
+            [0.0, 32.0, 64.0]
+        );
+    }
+
+    #[test]
+    fn large_mixed_bidi_text_emits_every_visual_word_once() {
+        const WORD_COUNT: usize = 1_024;
+        let mut source = String::with_capacity(WORD_COUNT * 8);
+        source.push_str("<span>");
+        for index in 0..WORD_COUNT {
+            if index % 2 == 0 {
+                source.push_str("אבג ");
+            } else {
+                source.push_str("word ");
+            }
+        }
+        source.push_str("</span>");
+        let document = parse(&source).unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(4_096.0, 20_000.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+
+        assert_eq!(layout.text.len(), WORD_COUNT);
+        let mut words = layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                &source[start..end]
+            })
+            .collect::<Vec<_>>();
+        words.sort_unstable();
+        assert_eq!(
+            words.iter().filter(|word| **word == "אבג").count(),
+            WORD_COUNT / 2
+        );
+        assert_eq!(
+            words.iter().filter(|word| **word == "word").count(),
+            WORD_COUNT / 2
+        );
+    }
+
+    #[test]
+    fn wrapping_keeps_combining_cluster_inside_its_shaped_word_resource() {
+        let document = parse("<span>one Cafe\u{301} two</span>").unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(60.0, 80.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+        let words = layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                (
+                    &source[start..end],
+                    fragment.rect.origin.y,
+                    fragment.shaped_text.unwrap(),
+                )
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            words.iter().map(|(word, _, _)| *word).collect::<Vec<_>>(),
+            ["one", "Cafe\u{301}", "two"]
+        );
+        assert_eq!(
+            words.iter().map(|(_, y, _)| *y).collect::<Vec<_>>(),
+            [0.0, 16.0, 32.0]
+        );
+        let shaped = layout.text_sources.shaped_text(words[1].2).unwrap();
+        assert_eq!(
+            shaped.runs[0].glyphs.last().unwrap().cluster,
+            TextRange { start: 3, len: 3 }
+        );
+    }
+
+    #[test]
     fn preserves_blank_lines_from_consecutive_breaks() {
         let document = parse("<div>a<br><br>b</div>").unwrap();
         let styles = compute_styles(&document);
@@ -652,6 +1077,42 @@ mod tests {
         assert_eq!(layout.text.len(), 2);
         assert_eq!(layout.text[0].rect.origin.y, 0.0);
         assert_eq!(layout.text[1].rect.origin.y, 32.0);
+    }
+
+    #[test]
+    fn line_height_controls_line_spacing_and_centers_glyph_bounds() {
+        let document = parse("<p style='line-height: 30px'>one<br>two</p>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 120.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(
+            layout
+                .text
+                .iter()
+                .map(|fragment| fragment.rect.origin.y)
+                .collect::<Vec<_>>(),
+            [15.0, 45.0]
+        );
+        assert_eq!(layout.content_size.height, 76.0);
+    }
+
+    #[test]
+    fn inline_descendants_share_the_line_flow_and_wrap_at_container_width() {
+        let document = parse("<p style='line-height: 30px'>aa <span>bb</span> cc</p>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(40.0, 120.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(
+            layout
+                .text
+                .iter()
+                .map(|fragment| fragment.rect.origin.y)
+                .collect::<Vec<_>>(),
+            [15.0, 15.0, 45.0]
+        );
+        assert_eq!(layout.content_size.height, 76.0);
     }
 
     #[test]
@@ -791,6 +1252,67 @@ mod tests {
     }
 
     #[test]
+    fn images_use_intrinsic_dimensions_and_preserve_aspect_ratio() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:intrinsic.jpg",
+                include_bytes!("../../../tests/fixtures/intrinsic.jpg"),
+            )
+            .unwrap();
+        builder
+            .push_encoded(
+                "memory:explicit.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<img src='memory:intrinsic.jpg'><img src='memory:intrinsic.jpg' width='64'><img src='memory:explicit.png' width='80' height='36'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(400.0, 200.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+
+        assert_eq!(layout.images.len(), 3);
+        assert_eq!(layout.images[0].rect.size, Size::new(32.0, 16.0));
+        assert_eq!(layout.images[1].rect.size, Size::new(64.0, 32.0));
+        assert_eq!(layout.images[2].rect.size, Size::new(80.0, 36.0));
+        assert!(layout.images.iter().all(|image| image.resource.is_some()));
+    }
+
+    #[test]
+    fn failed_image_keeps_placeholder_geometry_and_emits_alt_text() {
+        let document = parse("<img src='memory:missing' alt='unavailable image'>").unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(400.0, 200.0),
+            &FixedMeasurer,
+            &ImageResourcesBuilder::default().finish(),
+        )
+        .unwrap();
+
+        assert_eq!(layout.images.len(), 1);
+        assert_eq!(layout.images[0].rect.size, Size::new(300.0, 150.0));
+        assert_eq!(layout.images[0].resource, None);
+        assert!(layout.text.iter().any(|fragment| {
+            let source = layout.text_sources.source(fragment.source).unwrap();
+            let start = fragment.range.start as usize;
+            let end = start + fragment.range.len as usize;
+            &source[start..end] == "unavailable image"
+        }));
+    }
+
+    #[test]
     fn unordered_and_ordered_lists_emit_scoped_markers_and_indented_text() {
         let document = parse(include_str!("../../../tests/fixtures/lists.html")).unwrap();
         let styles = compute_styles(&document);
@@ -828,6 +1350,68 @@ mod tests {
         assert_eq!(unordered_first.x, 48.0);
         assert_eq!(unordered_second.x, 48.0);
         assert!(unordered_second.y > unordered_first.y);
+    }
+
+    #[test]
+    fn ordered_list_ordinals_ignore_non_items_and_restart_in_nested_lists() {
+        let document = parse(
+            "<ol><span>not an item</span><li>outer first<ul><li>unordered one<li>unordered two</ul><ol><li>nested first<li>nested second</ol><li>outer second</ol>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(320.0, 600.0), &FixedMeasurer).unwrap();
+        let markers = layout
+            .text
+            .iter()
+            .filter_map(|fragment| {
+                let source = layout.text_sources.source(fragment.source)?;
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                let value = source.get(start..end)?;
+                matches!(value, "•" | "1." | "2.").then_some(value)
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(markers, ["1.", "•", "•", "1.", "2.", "2."]);
+    }
+
+    #[test]
+    fn large_ordered_list_numbers_thousands_of_items_in_traversal_order() {
+        const ITEM_COUNT: usize = 4_096;
+        let mut source = String::with_capacity(ITEM_COUNT * 24);
+        source.push_str("<ol>");
+        for index in 0..ITEM_COUNT {
+            source.push_str("<li>item");
+            source.push_str(&index.to_string());
+        }
+        source.push_str("</ol>");
+
+        let document = parse(&source).unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(320.0, 100_000.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let markers = layout
+            .text
+            .iter()
+            .filter_map(|fragment| {
+                let source = layout.text_sources.source(fragment.source)?;
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                let value = source.get(start..end)?;
+                value
+                    .strip_suffix('.')
+                    .and_then(|digits| digits.parse::<usize>().ok())
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(markers.len(), ITEM_COUNT);
+        assert!(markers.iter().copied().eq(1..=ITEM_COUNT));
     }
 
     #[test]

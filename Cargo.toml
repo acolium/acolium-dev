@@ -8,6 +8,7 @@ members = [
     "crates/acro-style",
     "crates/acro-layout",
     "crates/acro-text",
+    "crates/acro-image",
     "crates/acro-paint",
     "crates/acro-scene",
     "crates/acro-platform",

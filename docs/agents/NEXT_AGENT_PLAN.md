@@ -1,548 +1,398 @@
-# Next Agent Plan — Renderer Hardening and Web Fidelity
+# Next Agent Plan — Rendering Correctness, Cold-Memory Release, and Standards Fidelity
 
-## Repository state
+## Current repository and PR state
 
 - Repository: `acolium/acolium-dev`.
-- Current pull request: PR #3 — `Add native HTML rendering with CSS and performance evidence`.
-- Current PR branch: `codex/html-rendering-vertical-slice`.
-- PR base at review start: `main` at `3fbc93e4bfe5215b53abf155633eb19a1548b775`.
-- Original PR head before reviewer commits: `47d1b1fe7e0c3d80b4148220b8e660b8a7f0bfa4`.
-- Head immediately before this handover commit: `3151d41fa6076dd0134075c85ef2023a06462586`.
-- `main...codex/html-rendering-vertical-slice` was still strictly ahead and not behind during the final review audit.
-- PR #1 and PR #2 are already merged.
-- Hosted CI remains intentionally forbidden unless a human explicitly authorizes it.
-- Do **not** create another pull request unless a human explicitly instructs you to do so.
+- Existing pull request: **PR #4 — `Advance native rendering and HTML/CSS fidelity`**.
+- PR base: `main` at `bebf7e3165c82e02f3bd2e035f5dd198714473f4` when this review began.
+- Working branch: `codex/shaped-text-resource-path`.
+- PR #3 is already merged and is the base of this branch.
+- Hosted CI remains intentionally forbidden unless the human explicitly authorizes it.
+- Do **not** create a new pull request unless the human explicitly asks for one. Continue on the assigned PR branch when reviewing/fixing PR #4.
+- Treat every stage in this document as one continuous task. Do not pause for ordinary design approval, milestone approval, or “continue?” confirmation. Ask the human only when a genuine product/policy/legal/secret/external-access decision cannot be inferred safely from repository policy and standards.
 
-If PR #3 is still open when you start and the human assigns work on it, continue on this existing branch. If PR #3 has already been merged, fetch current `main`, verify the merge, and create/use a local implementation branch as needed, but do not publish a new PR without explicit human authorization.
+The PR #4 implementation materially advances the browser core: retained shaped-text resources, Unicode bidi/fallback foundations, bounded PNG/JPEG decoding, real decoded-image drawing, reusable GPU buffers, retained glyph resources, direct-surface presentation for normal frames, stricter CSS values, inline styles/line-height, canvas background propagation, linear ordered-list numbering, substantially broader HTML character references, raw style/script data, duplicate-attribute recovery, and a first table-recovery subset.
 
----
-
-## Target pursued by the PR #3 review
-
-Review the complete native HTML-rendering vertical slice for:
-
-- correctness;
-- robustness on malformed/adversarial inputs and platform edge cases;
-- runtime performance;
-- retained-memory effectiveness;
-- rendering-test reliability;
-- architecture boundaries that can survive future browser growth.
-
-The review was required to make safe, independently justified corrections directly on PR #3 whenever possible without needing an emulator or real device, then leave a detailed continuous next-agent plan that minimizes agent/reviewer back-and-forth.
+This handover intentionally replaces older PR #3 history. The next agent should start from the current PR #4 state and the priorities below, not replay completed stages.
 
 ---
 
-## Review outcome
+## Review correction added to PR #4
 
-The overall vertical slice is architecturally coherent enough to continue: HTML/DOM/style/layout/paint remain above retained scene/GPU/platform layers; text source resources are retained independently of the DOM; the native renderer has an unchanged-scene fast path; scroll is a transform-only update; logical and physical pixel concepts are separated; renderer resource accounting is explicit; and native visual evidence exists.
+### `4d336c1408c80cc4680a022e643939f92e98f2f9` — `image: scope resource ids to collections`
 
-The review did **not** find a reason to discard or redesign the whole PR. It did find one user-visible platform bug, one test/evidence workflow weakness, one avoidable glyph-cache duplication, and several important follow-up performance/memory/standards debts described below.
+The review found a real cross-scene renderer correctness bug.
 
-### Corrections committed during review
+`ImageResourceId` was previously just a collection-local one-based slot. The WGPU renderer intentionally keeps decoded-image GPU textures across scene replacements and keyed them by `ImageResourceId`. Two independently built `ImageResources` collections could therefore both assign local slot `1` to different images. Replacing scene A with scene B could leave cache key `1` present and cause scene B to sample scene A's stale GPU texture.
 
-1. **Normalize native wheel/trackpad scrolling into Acrolium document-offset semantics.**
-   - Acrolium's platform contract defines positive scroll deltas as revealing content farther right/down in the document.
-   - winit's wheel delta semantics describe positive deltas in terms of content movement, which is the opposite sign for document offsets.
-   - The macOS adapter had forwarded the sign unchanged, so real device scrolling was reversed relative to Acrolium's own contract.
-   - The adapter now negates line and pixel deltas while retaining logical-pixel scaling.
-   - The deterministic mapping test was updated accordingly.
+The fix makes resource identity include the immutable collection identity while preserving O(1) local lookup and bounded storage:
 
-2. **Make native visual baselines immutable during ordinary verification.**
-   - The original smoke script regenerated tracked evidence metadata during a normal run and did not itself enforce the checked-in visual baseline.
-   - Ordinary `native-render-smoke.sh` runs now compare generated frames against checked-in visual baselines and leave `docs/evidence/native-render/` unchanged.
-   - Intentional evidence regeneration requires `ACRO_UPDATE_NATIVE_EVIDENCE=1`.
-   - This prevents an accidental golden-file update from masquerading as a passing visual regression test.
+- `ImageResourceId` is now an 8-byte packed nonzero handle;
+- the low six bits store the zero-based local slot, matching the existing hard maximum of 64 image resources per collection;
+- the remaining bits store a process-unique collection identity;
+- `get()` still returns the existing one-based local slot value for diagnostics/tests;
+- `ImageResources::get` rejects an ID from another collection;
+- clones of the same immutable resource collection retain the same IDs, so true same-resource GPU texture reuse is preserved;
+- separately built resource collections no longer compare/hash as the same texture identity;
+- deterministic tests bind successful own-collection lookup and rejected cross-collection lookup.
 
-3. **Compare rendered pixels rather than compressed PNG bytes.**
-   - PNG compression bytes may differ across zlib versions even when every rendered pixel is identical.
-   - The smoke script now validates the simple checked-in PNG structure/CRC, decompresses its filter-0 RGB payload, and compares exact dimensions and RGB pixels.
-   - Visual regression remains strict without coupling correctness to compressor output.
+No persistent browser storage, serialized format, URL identity, or network identity uses this handle. It remains an internal retained-render resource identifier.
 
-4. **Deduplicate equivalent system-font faces in the glyph cache key.**
-   - `SystemFont::font_for` maps all weights below 600 to the same regular face and all weights at/above 600 to the same bold face.
-   - The atlas had nevertheless keyed glyphs by the complete numeric weight, allowing identical glyphs from the same actual face to occupy separate cache entries for e.g. 600, 700, 800 and 900.
-   - The cache key now records the selected regular/bold face rather than the equivalent numeric weight value, preserving output while avoiding redundant atlas entries/rasterization.
-   - A deterministic key-equivalence test binds this behavior.
+### Verification boundary for the review correction
 
-### Review commits added to PR #3
+The reviewer environment did **not** provide `rustc`, `cargo`, a macOS window, or Metal runtime access. The correction above was source-reviewed but was not compiled or executed in this review environment. The original PR head had successful local/native evidence before this review commit; do not misrepresent that earlier evidence as verification of the later review head.
 
-- `447a8f8b878c0b3e0e7db8cacebfa861836f8f20` — `macos: normalize scroll direction`
-- `04c2cf3f0dc3bb09cdbb017dc98b7fbc27bff107` — `test: make native visual baselines immutable by default`
-- `b120752293b02113212eac752881e0374f51c0b8` — `gpu: normalize glyph cache face key`
-- `3151d41fa6076dd0134075c85ef2023a06462586` — `test: compare native baseline pixels`
-- This handover is committed separately after those review commits.
+The first task of the next Rust-capable agent or the human final check is therefore to compile/test the final PR head before making any further semantic changes.
 
 ---
 
-## Verification performed during this review
+# Continuous execution protocol
 
-The reviewer inspected:
+For every stage below:
 
-- PR #3 metadata, base/head relationship and complete changed-file inventory;
-- existing PR comments and reviews (none required resolution at review start);
-- the retained text-resource boundary;
-- scene replacement/resource statistics/link hit testing;
-- frame/capture/GPU contracts;
-- HTML tree construction and character-reference handling;
-- initial author-CSS parser/cascade;
-- iterative layout, box sizing, list markers, links and image placeholders;
-- paint ordering, canvas clear, underlines and hit regions;
-- macOS event adaptation and scroll mapping;
-- WGPU Metal renderer state, scene caching, glyph atlas, frame targets, readback and surface-error handling;
-- native smoke application, repeated reload checks and visual capture workflow;
-- recorded native performance/resource evidence;
-- the existing project/agent architecture and performance policies.
+1. establish the exact invariant/bug and smallest durable architecture boundary;
+2. add a deterministic failing test or measurable before-state whenever practical;
+3. implement the smallest complete fix rather than a temporary special case;
+4. run the strongest available local checks;
+5. inspect the complete diff for unrelated changes;
+6. commit one coherent concern with a descriptive message;
+7. immediately continue to the next reachable stage without asking for approval.
 
-The reviewer also checked the external semantic rules needed for two findings:
+Prefer standards/specification behavior over ad-hoc compatibility rules. Prefer bounded representations and explicit ownership over convenience cloning. Preserve the DOM/style/layout/paint/scene/GPU/platform layering. Do not push DOM/CSS ownership into GPU code. Do not introduce hosted CI.
 
-- current winit 0.30 wheel-delta direction semantics before changing the adapter sign;
-- the CSS `<length>` rule that non-zero lengths require a unit while zero may omit it.
+If native macOS execution is unavailable, complete all platform-neutral code, unit tests, parsers, data structures, resource-lifetime proofs, and static review first. Stop only when the remaining claim genuinely requires unavailable native evidence, and record the exact command/manual action that must be run next.
 
-The final branch comparison during review showed the PR branch directly ahead of `main` and not behind it, with no hosted workflow/CI configuration introduced.
+---
 
-### Verification that was **not** performed by this reviewer
+## Stage 0 — verify the final PR #4 review head
 
-This reviewer environment did not provide the PR checkout with a runnable Rust/macOS toolchain, native window, Metal device or real input device. Therefore the review commits above were source-reviewed but were **not** compiled or executed by this reviewer.
-
-Do not misrepresent the original PR's successful native/Cargo evidence as verification of the later review commits. Before merging PR #3, run the final head on the macOS development machine.
-
-Required pre-merge checks at the final PR head:
+Before new feature work, run:
 
 ```sh
 CARGO_NET_OFFLINE=true ./scripts/check-local.sh
 CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh
-CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh
-cargo test -p acro-platform-macos
+cargo test -p acro-image
+cargo test -p acro-text
+cargo test -p acro-layout
+cargo test -p acro-html
 cargo test -p acro-gpu-wgpu
+cargo fmt --all -- --check
 git diff --check
-git status --short
+./scripts/assert-no-ci.sh
 ```
 
-Expected properties of the last command after an ordinary native smoke run:
-
-- no tracked evidence files should be modified;
-- generated captures/performance output remain under `target/native-captures/`;
-- native rendered pixels must match the checked-in baselines;
-- no hosted CI files should appear.
-
-Only when a visual change is intentional, understood and separately reviewed should evidence be regenerated with:
+On a macOS machine with the native renderer available, also run:
 
 ```sh
-ACRO_UPDATE_NATIVE_EVIDENCE=1 CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh
+CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh
 ```
 
-Inspect every changed baseline before committing it.
+If LaunchServices still returns `NSOSStatusErrorDomain -10822` for the generated `.app`, use the direct native example executable path documented by the current native-render evidence, but preserve the distinction between direct-binary success and `.app` launcher success.
 
-Also perform one real trackpad/wheel sanity check on the tall fixture: a normal downward scroll gesture must reveal content farther down the document. The unit test binds adapter sign conversion, but the PR's automated capture sequence injects a document offset directly and therefore does not exercise actual device-wheel direction.
+After an ordinary smoke run:
 
----
+- checked-in evidence must remain unchanged;
+- the nine canonical visual baselines must match exact decoded RGB pixels;
+- unchanged redraw must perform no scene rebuild/upload work;
+- scroll should remain transform-only;
+- normal non-capture frames must not regain a permanent full-size offscreen target;
+- `.github/workflows/` must remain absent.
 
-## Important unresolved findings
-
-These findings should guide the next implementation work. They are not permission to make speculative changes; each must retain before/after evidence and atomic commits.
-
-### 1. `trim_memory()` does not release all CPU-retained renderer memory
-
-Current WGPU trimming drops the GPU document vertex buffer and clears logical cache state, but:
-
-- `GlyphAtlas::clear()` retains the full 2048×2048 CPU pixel backing allocation (4 MiB) and the `HashMap` capacity;
-- `vertices.clear()` retains the CPU vertex scratch capacity, which can grow to tens of MiB under the current vertex limit;
-- renderer GPU-capacity accounting is not recomputed immediately after dropping the vertex buffer;
-- the active offscreen frame target is retained.
-
-This means the memory-pressure API does not yet provide a trustworthy "release cold resources" path.
-
-### 2. Every scene rebuild clears and rerasterizes the glyph atlas
-
-`rebuild_scene()` currently calls `atlas.clear()` for every scene generation/viewport/scale rebuild. Consequently a same-page reload rerasterizes all visible glyphs even when font face, glyph IDs and pixel size are unchanged.
-
-The current 16-reload native smoke actually requires non-zero glyph rasterization on every reload, so the test currently codifies expensive behavior rather than cache reuse.
-
-The recorded native evidence reports roughly 233.6 ms total CPU time for those 16 reload-and-render cycles. Treat this as an observation from one instrumented run, not a benchmark threshold.
-
-### 3. GPU vertex buffers are recreated on every scene rebuild
-
-The renderer uses `create_buffer_init` for each scene rebuild instead of reusing a bounded grow-on-demand buffer and uploading only used bytes. This creates avoidable GPU allocation churn on navigation/reload/resize.
-
-### 4. The offscreen frame target is always allocated and every frame is blitted
-
-The native path renders to a full-size RGBA8 offscreen texture and then performs a second pass to the surface even when no capture is requested. At 2000×1200 physical pixels the recorded frame target alone is 9.6 MiB, in addition to the presentation surface managed by WGPU/Metal.
-
-The offscreen target is useful for deterministic capture, but it should not automatically become a permanent memory/draw-call tax unless measurements show that tradeoff is worthwhile.
-
-### 5. Ordered-list marker generation is quadratic
-
-For each `<li>` in an ordered list, `list_marker_label` scans preceding siblings from the start to determine the ordinal. A flat list with N items therefore performs O(N²) sibling work. Replace this with linear traversal/state before relying on list rendering for untrusted large pages.
-
-### 6. The CSS length subset accepts invalid non-zero unitless lengths
-
-The current `parse_length` accepts `width: 10` as if it were 10px. CSS `<length>` syntax requires a unit for non-zero values; the unit may be omitted only for zero. The parser should also accept ASCII case-insensitive `px` consistently rather than only `px`/`PX` spellings.
-
-This is deterministic CPU-only work and should be one of the first standards-correctness fixes after the PR head is verified.
-
-### 7. Style matching scales as elements × rules
-
-Every element currently scans every author rule and sorts matching declarations. This is acceptable for the intentionally tiny CSS subset, but will not scale to real pages. Do not prematurely over-engineer it, but add representative large-rule/large-DOM measurements before expanding selector coverage, then introduce tag/id/class/universal indexing when evidence shows the crossover.
-
-### 8. Text is still codepoint rendering, not browser text shaping
-
-`ab_glyph` lookup/kerning is sufficient for the present ASCII-oriented visual slice but does not establish:
-
-- grapheme/cluster shaping;
-- ligatures;
-- combining marks;
-- complex scripts;
-- bidi;
-- broad font fallback;
-- Unicode line breaking.
-
-The next text architecture must keep scene resources self-contained and GPU-independent from DOM/CSS ownership.
-
-### 9. Images are still placeholders
-
-Layout reserves explicit/default boxes and paint draws neutral rectangles. There is no fetch/decode/intrinsic size/aspect ratio/alt rendering/resource cache yet.
-
-### 10. Browser canvas background propagation remains simplified
-
-Paint clears white and the initial UA body style also uses a white background. Real HTML/CSS canvas background propagation between root/body and viewport is not implemented. Do not fake this by stretching body layout geometry to viewport height.
-
-### 11. HTML `<style>` handling is not a complete raw-text state machine
-
-The parser can collect ordinary style text for the current fixture, but the tokenizer/tree builder is still a deliberate subset. CSS text containing markup-like `<` sequences and broader HTML insertion-mode behavior need standards-shaped handling.
-
-### 12. Checked-in evidence volume is large
-
-The PR contains canonical captures plus many derived visual-diff reports/artifacts. Future agents should avoid continuously growing Git history with every temporary diff heatmap/overlay. Prefer:
-
-- canonical visual baselines and compact metadata in the repository;
-- generated exploratory diff artifacts under `target/` by default;
-- checking in a derived report only when it documents an important architecture/behavior decision.
-
-Do not rewrite PR #3 history merely to address this observation; apply the policy prospectively unless the human explicitly requests history cleanup.
+If the new collection-scoped image handle creates any compile/lint failure, repair that in a dedicated commit before continuing. Do not weaken the cross-collection identity invariant merely to restore compilation.
 
 ---
 
-# Next continuous target
+## Stage 1 — add an explicit cross-scene image-cache regression
 
-## Goal
+The `acro-image` unit test proves collection identity, but the renderer-level failure mode should also be bound at the highest deterministic layer possible.
 
-Turn the current successful native rendering slice into a **reusable, memory-disciplined rendering substrate**, then immediately advance real-page fidelity through standards-correct CSS, shaped text and decoded images.
+Add a test/harness case equivalent to:
 
-This is one continuous target, not a sequence of approval checkpoints. Commit each coherent concern separately, verify it, inspect the diff, and continue. Do not ask the human whether to proceed between the stages below.
+1. construct scene A with decoded image A in local slot 1;
+2. render/prepare/cache it;
+3. construct a **different** `ImageResources` collection with different image B also in local slot 1;
+4. replace scene A with scene B;
+5. prove the renderer resolves/uploads/samples B rather than reusing A solely because the local slot matches.
 
-### Overall success condition
+If a GPU-independent cache-planning helper can express this invariant, test there. Otherwise add a native smoke capture with two deliberately different tiny images and exact pixel comparison. Do not solve this by clearing all image textures on every scene replacement unless measurement shows cross-scene reuse is worthless; the collection-scoped identity exists specifically to keep correct reuse available.
 
-Continue until all work reachable in the available environment is completed and the following are true:
-
-1. final PR #3 review commits have first been compiled/tested on macOS or, if already merged, current `main` is green;
-2. renderer memory-pressure trimming actually releases cold CPU/GPU allocations and reports post-trim state honestly;
-3. same-page/same-font scene rebuilds reuse glyph cache data rather than rerasterizing all glyphs;
-4. scene vertex storage reuses bounded GPU allocations rather than recreating a buffer every rebuild;
-5. ordinary non-capture presentation no longer pays avoidable full-frame offscreen memory/draw overhead unless measurement proves it beneficial;
-6. large ordered lists lay out in linear rather than quadratic sibling work;
-7. the current CSS length subset rejects invalid unitless non-zero lengths;
-8. Unicode shaping is introduced behind the durable text-resource boundary with deterministic multilingual fixtures;
-9. at least PNG/JPEG image resources can enter layout/paint/render with bounded cache ownership and correct intrinsic sizing/aspect behavior;
-10. visual baselines and resource/performance evidence remain deterministic and ordinary smoke runs leave the working tree clean.
-
-If native runtime is temporarily unavailable, complete all CPU/platform-neutral items and tests first, including CSS/list/text resource/data-model work. Stop only when remaining safe progress genuinely requires native evidence.
+Also test that replacing a scene while retaining/cloning the exact same immutable image collection does **not** force duplicate image upload.
 
 ---
 
-## Stage 0 — verify the reviewed head before new feature work
+## Stage 2 — make `trim_memory()` a truthful cold-memory release path
 
-1. Read `AGENTS.md`, `docs/agents/MASTER_AGENT_PLAN.md`, this file and the renderer architecture/performance/testing docs.
-2. Determine whether PR #3 is still open or already merged.
-3. Run the complete final-head checks listed above.
-4. Confirm ordinary native smoke leaves tracked evidence unchanged.
-5. Confirm the tall page scrolls in the intuitive direction with a real trackpad/wheel.
-6. If any reviewer commit fails compile/test/lint, repair that defect in its own commit before continuing.
-7. Do not update visual baselines to hide an unexplained failure.
+The renderer has improved substantially, but “bounded” is not the same as “released under pressure.” Audit all retained CPU/GPU objects after realistic text/image use.
 
----
+### Font memory
 
-## Stage 1 — make memory-pressure trimming real
+`SystemFont::trim_memory()` currently clears the shaping-run cache but retained fallback faces can remain resident. The fallback pool is bounded, but its configured retained font-data budget is large enough to matter for a browser with many tabs/renderers.
 
-Implement a deliberate cold-memory release path.
+Implement and measure a cold-memory policy that can release nonessential fallback faces. Required proof:
 
-### Required behavior
+- load at least one fallback face through a deterministic shaping case;
+- observe retained fallback face count/bytes before trim;
+- call trim;
+- prove optional fallback cache memory reaches the intended cold state;
+- reshape afterward and prove fallback can be lazily restored correctly;
+- repeated trim remains idempotent.
 
-- release CPU glyph-atlas pixel backing storage rather than merely zero-filling it;
-- release/shrink glyph map capacity;
-- release the CPU vertex scratch allocation;
-- drop the document vertex GPU buffer;
-- decide explicitly whether the offscreen frame target should be dropped under memory pressure/background-tab suspension;
-- recompute renderer resource accounting immediately after trim;
-- invalidate only the cache state needed so the next render reconstructs correctly;
-- make repeated trim calls idempotent.
+Audit `FontFace` storage as well. It currently needs both shaping bytes and a raster face; determine whether raw font bytes are duplicated in memory by the chosen HarfRust/`ab_glyph` representation. Measure before redesigning. If duplication is real and materially large, choose an owned backing representation that both consumers can safely share or otherwise minimize copies without unsafe lifetime tricks.
 
-Prefer an explicit `GlyphAtlas::trim_memory`/`release` operation rather than changing hot-path `clear()` into an allocation-heavy operation.
+### GPU atlas memory
 
-### Required proof
+The CPU glyph-atlas backing store can be released, but the fixed 2048×2048 R8 GPU texture remains allocated. That is a bounded ~4 MiB allocation per renderer even in a cold state.
 
-- resource/capacity metrics fall after trim;
-- next render reproduces identical pixels;
-- second trim is safe;
-- no stale scene-generation cache suppresses the necessary rebuild;
-- no capacity metric claims memory that was already dropped.
+Do not blindly make it lazy. First measure/reason about recreation cost and expected renderer/tab topology. Then choose one of:
+
+- lazy GPU atlas recreation after pressure;
+- shared atlas ownership across compatible renderers/tabs;
+- keeping the fixed texture when measured simplicity/rebuild latency is preferable.
+
+Whichever policy is chosen, metrics must distinguish logical used bytes, CPU retained capacity, GPU reserved capacity, and driver/RSS limitations. Never label renderer accounting as process RSS.
+
+### Image memory
+
+Keep both decoded CPU image resources and GPU image texture budgets explicit. A background/suspended/discarded tab policy must eventually release the appropriate layer without corrupting retained page/session state.
 
 ---
 
-## Stage 2 — retain glyph resources across ordinary scene rebuilds
+## Stage 3 — reduce retained-render rebuild bandwidth without breaking cache correctness
 
-Stop treating every scene generation change as a reason to destroy the glyph cache.
+The glyph atlas now survives scene rebuilds, which is a major improvement. Continue with measured upload efficiency.
 
-### Design constraints
+### Dirty atlas uploads
 
-- key cached glyphs by actual selected face + pixel size + glyph ID/style dimensions that change raster output;
-- retain atlas entries across page reload/resize where scale/font compatibility permits;
-- track newly dirtied atlas regions/rows and upload only changed content when practical;
-- maintain a hard capacity bound;
-- on atlas exhaustion, use a deterministic eviction/reset strategy that cannot grow without bound and does not fail ordinary pages merely because many glyphs were seen;
-- keep scale-factor changes correct: pixel-size changes naturally select different cache entries;
-- `trim_memory()` must still be able to discard everything.
+When new glyphs are rasterized, the renderer can still upload a large used atlas rectangle rather than only dirty regions. Add instrumentation for:
 
-### Change the native reuse test
+- new glyph count;
+- dirty texel/byte extent;
+- actual uploaded atlas bytes;
+- total atlas used/reserved bytes.
 
-For a warmed identical page reload, the desirable expectation becomes:
+Then implement dirty-row/rectangle uploads if the data shows meaningful avoidable bandwidth. Keep upload alignment/API constraints explicit.
 
-- scene geometry may be rebuilt if the scene generation changes;
-- already cached glyphs should have zero new rasterizations;
-- no full atlas clear/fill should occur;
-- atlas upload bytes should be zero when no new glyph appears;
-- visual output remains identical.
+### Vertex buffers
 
-Record before/after CPU and upload observations; do not claim broad benchmark results from one run.
+Retain the grow-on-demand GPU vertex buffer design. Verify:
 
----
+- same/smaller scenes reuse the existing capacity;
+- growth is bounded;
+- a memory-pressure trim can release oversized capacity;
+- a pathological page cannot request unbounded scratch/GPU vertices;
+- metrics report capacity separately from used bytes.
 
-## Stage 3 — reuse document vertex GPU storage
+Do not shrink-to-fit on routine navigation; that simply trades retained memory for allocation churn.
 
-Replace per-rebuild `create_buffer_init` churn with a bounded reusable buffer policy.
+### Cross-tab/global budgets
 
-Recommended direction:
-
-- track used bytes separately from capacity bytes;
-- grow capacity geometrically only when required, with a hard maximum matching the renderer's scene limit;
-- use `queue.write_buffer` for current used data;
-- retain capacity for active hot pages;
-- release it through `trim_memory()` for cold/background pages;
-- never expose stale vertices beyond the active vertex count.
-
-Add resource metrics for used vs retained capacity and make repeated same-size reloads prove allocation stability.
+Per-renderer bounds multiply with tab count. Before declaring memory behavior production-ready, introduce a browser-level accounting model for glyph/image/decoded-image/render scratch resources across many tabs and lifecycle states. Enforce global or profile-scoped pressure policy where appropriate.
 
 ---
 
-## Stage 4 — remove unnecessary always-on offscreen presentation cost
+## Stage 4 — fix bidi shaping at actual directional runs inside tokens
 
-Measure the current two-pass path, then implement the simplest safe split:
+The current bidi work is useful but tokenization remains primarily word/whitespace based. Existing tests cover mixed-direction text separated by spaces; they do not prove a single non-whitespace token containing multiple directional levels.
 
-- normal presentation should render directly to the surface when no readback/capture requires the offscreen target;
-- capture mode may allocate/reuse an offscreen target or use another WGPU-supported copy path if that is more robust;
-- do not allocate/destroy a capture texture every frame during repeated capture sequences;
-- preserve color-space semantics and exact visual output;
-- preserve resize/backing-scale correctness.
+Add deterministic cases such as:
 
-Required evidence:
+- `abcאבג`
+- `אבגabc`
+- RTL text containing European numbers;
+- punctuation/neutrals between LTR and RTL spans;
+- combining marks at run boundaries;
+- emoji adjacent to opposite-direction script;
+- an RTL paragraph containing an embedded LTR URL-like token.
 
-- ordinary frame target retained bytes decrease appropriately;
-- ordinary presentation uses one document draw pass instead of mandatory document+blit when safe;
-- capture pixels still match the canonical baseline;
-- unchanged redraw and transform-only scroll remain allocation/upload efficient.
+The layout/shaping boundary must split at the Unicode bidi algorithm's actual level/run boundaries rather than assigning an entire mixed token the direction of its first byte/character.
 
-If direct surface rendering materially complicates deterministic capture or creates instability, keep the two-pass architecture and document measured reasons rather than forcing the optimization.
+Preserve source byte/cluster mapping so hit testing, selection, caret movement, accessibility and future editing can be built without reconstructing lossy text positions later.
 
----
-
-## Stage 5 — eliminate CPU algorithmic traps
-
-### Ordered list numbering
-
-Make ordered-list marker generation O(N) for N siblings. Preserve nested list semantics and marker numbering with fixtures including:
-
-- thousands of flat `<li>` elements;
-- nested ordered/unordered lists;
-- non-`li` children;
-- malformed list recovery already supported by the parser.
-
-Use either traversal-carried ordinal state or a compact precomputed map; do not add a full DOM sibling scan per item.
-
-### CSS lengths
-
-Correct the current initial subset so:
-
-- `0`, `+0`, `-0` are accepted where otherwise allowed without a unit;
-- non-zero values require the supported `px` unit;
-- `px` is ASCII case-insensitive;
-- negative values are rejected for properties that forbid them;
-- invalid declarations are ignored rather than partially applied.
-
-Bind this with direct parser/style tests before touching broader units.
-
-### CSS matching scalability
-
-Add a representative benchmark/test corpus before optimizing rule lookup. When warranted, index simple selectors by ID/class/tag/universal buckets while preserving cascade source order/specificity exactly. Avoid making the tiny current stylesheet path more complex without evidence.
+After directional-run correctness, continue into Unicode line-break opportunities and grapheme-aware behavior. Do not call current per-word layout a complete browser inline formatting context.
 
 ---
 
-## Stage 6 — make text browser-grade behind the existing resource boundary
+## Stage 5 — implement HTML RCDATA for `<title>` and `<textarea>`
 
-Do not continue extending the per-codepoint renderer into a pseudo-shaper.
+This is a high-value CPU-only correctness fix.
 
-Introduce a shaped-run abstraction that can represent:
+`<style>`/`<script>` have special raw-data handling, but `<title>` and `<textarea>` currently fall through ordinary markup tokenization. In HTML they use RCDATA semantics: character references are decoded, but markup-looking start tags inside the content are text; the matching appropriate end tag terminates the element.
 
-- glyph IDs;
-- advances and offsets;
-- cluster/source ranges;
-- font-face identity/fallback;
-- direction;
-- style attributes needed by paint;
-- compact shared source ownership where still useful.
+Add fixtures/tests covering at least:
 
-Keep DOM/CSS out of the GPU crate.
+- `<title>A &amp; B <b>x</b></title>` — `&amp;` decodes while `<b>x</b>` remains title text rather than creating body markup;
+- case-insensitive matching closing tag;
+- a non-matching `</not-title>` sequence remains text;
+- unclosed title consumes the appropriate remaining RCDATA input under the current parser subset;
+- `<textarea>&lt;b&gt;<b>x</b></textarea>` keeps markup-looking content as text while decoding references;
+- textarea's initial newline handling per HTML parsing rules;
+- markup after the real closing tag resumes normal parsing.
 
-### Minimum next compatibility fixtures
-
-Add deterministic fixtures for:
-
-- Latin kerning and common ligature opportunities;
-- combining marks;
-- emoji/supplementary code points;
-- Arabic or another joining script;
-- mixed LTR/RTL text;
-- fallback to a second installed font when the primary face lacks a glyph;
-- line wrapping that respects shaped cluster boundaries.
-
-Use a mature pure-Rust shaping/bidi/line-breaking dependency only after checking license, maintenance, binary/memory cost and architecture fit. Keep the dependency behind `acro-text`-level abstractions so it can be replaced without rewriting layout/GPU code.
-
-Measure shaping cache reuse. Unchanged text must not be reshaped every frame.
+Reuse a tokenizer/data-mode abstraction rather than cloning another ad-hoc end-tag scanner if doing so keeps the code simpler and prepares for later full tokenizer states.
 
 ---
 
-## Stage 7 — replace image placeholders with real bounded resources
+## Stage 6 — finish script-data tokenizer states without executing scripts
 
-Implement image support incrementally:
+The current script handling is deliberately incomplete. Implement explicit tokenizer states for the standards-relevant script-data escaped/double-escaped behavior so literal `</script>`-looking sequences in double-escaped content do not prematurely terminate the element.
 
-1. decode local/in-memory PNG first;
-2. add JPEG when the resource contract is stable;
-3. expose intrinsic dimensions and aspect ratio to layout;
-4. upload texture resources through retained scene/GPU IDs;
-5. bound decoded-image and GPU texture caches;
-6. release inactive image resources under memory pressure;
-7. render `alt` text when loading/decoding fails where applicable to the supported subset.
+Keep scope narrow:
 
-Do not make layout own decoded pixel buffers.
+- tokenizer/tree correctness only;
+- no JavaScript execution requirement;
+- deterministic malformed/edge fixtures;
+- bounded iterative scanning;
+- no regex-based parser replacement.
 
-Before networking exists, fixture resources can be local/embedded so decoding/layout/paint/GPU behavior is deterministic.
+Preserve style raw-text behavior and the new RCDATA behavior independently.
 
 ---
 
-## Stage 8 — continue visible HTML/CSS fidelity without replacing the pipeline
+## Stage 7 — deepen table tree construction
 
-Once the substrate above is stable, continue autonomously through the highest-value visible browser semantics:
+Current implied `tbody`/`tr`/cell recovery is a useful subset, not a complete HTML tree builder.
 
-- real root/body canvas background propagation;
-- line-height and a real inline formatting context;
-- borders and border radius only after box edges are modeled cleanly;
-- percentage/relative units with explicit containing-block rules;
-- inline `style` attributes and cascade origin handling;
-- more selector syntax through the existing CSS module;
-- overflow and scroll containers;
+Next implement standards-shaped table insertion behavior in small commits:
+
+- foster parenting of inappropriate table content;
+- row/cell/table scope handling;
+- nested-table boundaries;
+- implied end tags where relevant;
+- malformed table text/phrasing content;
+- interaction with paragraphs/forms only when the insertion-mode foundation requires it.
+
+Use DOM structural fixtures, not screenshots, as the primary proof. The renderer should merely consume the corrected tree.
+
+---
+
+## Stage 8 — complete numeric and named character-reference edge behavior
+
+The generated 2,231-entry named table is a good reproducible foundation. Continue conformance around tokenizer context rather than expanding handwritten exceptions.
+
+Cover:
+
+- numeric control replacements;
+- invalid/surrogate/out-of-range references;
+- missing semicolon cases;
+- attribute ambiguity around ASCII alphanumeric/`=` following characters;
+- longest matching named prefixes;
+- multi-codepoint replacements;
+- text versus attribute context differences.
+
+Keep generator output deterministic. Do not introduce runtime Python dependence; generation remains a development-time artifact step.
+
+---
+
+## Stage 9 — grow image loading from fixture resources into a browser resource lifecycle
+
+The current decoded-image path is intentionally bounded and much better than placeholders, but resource creation is still a local vertical-slice mechanism rather than a full browser fetch/decode lifecycle.
+
+Build toward:
+
+`URL/resource request → bounded encoded bytes → MIME/type validation → decode task → immutable decoded image resource → intrinsic sizing/layout invalidation → retained scene resource → bounded GPU texture`
+
+Required architectural properties:
+
+- no unbounded whole-response buffering;
+- encoded and decoded size limits remain separate;
+- decompression-bomb protection remains before large allocation;
+- intrinsic dimensions/aspect ratio feed layout when available;
+- width/height CSS/attributes override intrinsic size correctly;
+- `alt`/broken-image behavior has an explicit model;
+- decode/fetch does not block the UI/event loop;
+- decoded/GPU caches have observable budgets and lifecycle eviction;
+- identical resources can share immutable backing where safe;
+- resource identity is never confused merely because two collections reuse a local slot number.
+
+Color management, animation and advanced formats can remain later targets unless needed by a chosen compatibility fixture.
+
+---
+
+## Stage 10 — mature CSS/style/layout with measurements before selector-scale work
+
+Preserve the corrected rule that nonzero lengths require units while unitless zero is allowed.
+
+Near-term layout correctness priorities should include measured, testable foundations rather than many shallow properties:
+
+- real inline formatting/baselines;
+- margin collapsing;
+- line-height and vertical metrics across mixed fonts;
+- overflow/clipping/scroll containers;
 - positioning;
-- flexbox;
-- grid;
-- tables/replaced elements.
+- min/max sizing and percentage-resolution foundations;
+- tables/flex/grid only after block/inline invariants are stable enough to compose.
 
-For each feature, prefer small WPT/spec-shaped fixtures and screenshot/pixel evidence over ad hoc visual tuning.
+The current style matcher broadly scales as elements × rules. Do not prematurely build a huge selector engine, but add representative DOM/rule-count benchmarks before expanding selector coverage substantially. When evidence shows the need, index candidates by ID/class/tag/universal buckets while preserving cascade/specificity/source-order correctness.
 
-Do not widen CSS syntax faster than layout can interpret it correctly.
-
----
-
-## Stage 9 — harden HTML parsing where it directly affects rendering
-
-Prioritize parser gaps that block common pages:
-
-- proper raw-text handling for `<style>` and `<script>`;
-- duplicate attributes according to HTML tokenizer behavior;
-- more insertion-mode/implied-element recovery;
-- table-related tree construction before table layout work;
-- complete character-reference behavior through a generated/static lookup strategy rather than a long handwritten match table.
-
-Keep traversal iterative/bounded for attacker-controlled depth.
+Keep browser canvas/background propagation separate from body/root layout geometry.
 
 ---
 
-## Stage 10 — evidence and benchmark discipline
+## Stage 11 — browser-level performance and memory gates
 
-Treat screenshots/performance artifacts as engineering evidence, not repository decoration.
+Every major representation/cache change should report before/after evidence appropriate to the layer:
 
-Permanent baseline policy:
+- CPU time distributions, not one cherry-picked sample;
+- allocation/owned-byte counts where available;
+- scene command/resource counts and capacities;
+- decoded-image bytes;
+- shaping/glyph/cache hit/miss counts;
+- GPU used/reserved/upload bytes;
+- process RSS only when actually measured as RSS;
+- idle redraw/upload behavior;
+- 1/10/50-tab lifecycle scenarios when browser-model tabs reach this renderer.
 
-- ordinary native smoke compares exact rendered pixels and does not modify tracked baselines;
-- baseline regeneration is explicit and every changed image is reviewed;
-- canonical captures + compact metadata are preferred;
-- exploratory heatmaps/overlays/large diff reports belong in `target/` unless they justify an important decision;
-- performance samples record hardware/OS/build mode and are observations unless a repeatable benchmark methodology is established.
-
-Add measurements that are currently missing when tooling is available:
-
-- allocator allocation counts/bytes for parse/style/layout/paint and scene rebuild;
-- process RSS/physical footprint over repeated reloads and tab-like scene retention;
-- memory before/after `trim_memory()`;
-- GPU upload bytes by resource class;
-- repeated native window open/close footprint;
-- idle CPU usage;
-- scroll frame CPU/GPU timing;
-- worst-case list/CSS/text fixtures.
-
-Do not optimize a metric by retaining unbounded memory elsewhere.
+Look specifically for Pareto improvements: lower memory without repeated CPU churn, or lower CPU/upload work without uncontrolled retention. If a tradeoff is unavoidable, document the measured tradeoff rather than silently optimizing one metric.
 
 ---
 
-## Decision defaults to minimize reviewer back-and-forth
+## Stage 12 — platform portability only behind stable contracts
 
-For ordinary internal engineering decisions, do **not** ask the human to choose between reasonable implementations. Use these defaults:
+macOS remains the only verified runtime. Continue to keep core geometry/events/text resources/scene/GPU contracts free of AppKit/Metal/winit-specific ownership.
 
-1. choose the smallest design that preserves the documented long-lived layer boundary;
-2. prefer deterministic correctness and bounded memory over feature breadth;
-3. prefer a measurable Pareto improvement over a clever speculative optimization;
-4. prefer a local pure-Rust dependency with a narrow abstraction boundary when reimplementing the domain would be large and error-prone;
-5. do not introduce unsafe code into engine/layout/style/parser crates;
-6. do not weaken a regression test simply to make a new implementation pass;
-7. if a visual baseline changes, identify the exact semantic cause before updating it;
-8. if two designs are equivalent, prefer fewer allocations/copies, smaller retained state and better data locality;
-9. make one coherent concern per commit and keep every commit reversible;
-10. continue immediately to the next stage while safe work remains.
+Windows/Linux work may use public egui/GPUI source as architecture study material per project policy, but:
 
-Ask the human only for a genuine external blocker such as unavailable credentials/resources, an irreversible product/legal choice, destructive history operation, or runtime evidence that cannot be obtained or safely isolated.
+- do not use egui or GPUI as runtime dependencies;
+- do not copy their implementation/comments/private names/shaders;
+- do not claim runtime verification without actual platform execution;
+- land portable contract/tests before backend-specific code where possible.
 
 ---
 
-## Invariants that must not regress
+# Reviewer-facing execution rules
 
-- HTML/DOM/CSS ownership never leaks into GPU/platform rendering contracts.
-- Scene resources remain independently renderable after the parsed `Document` is dropped.
-- untrusted tree depth does not map directly to recursive native stack depth.
-- caches have explicit bounds and a real release path.
-- logical CSS pixels remain distinct from physical/backing-scale pixels.
-- unchanged frames do no avoidable scene/text rebuild or bulk upload.
-- transform-only scroll does not force reparse/restyle/relayout/reshaping.
-- native event loops remain idle when no redraw is requested.
-- visual verification never silently overwrites its own expected output.
-- macOS claims require macOS evidence; Windows/Linux behavior remains designed but unverified until those platforms are available.
-- no hosted CI without explicit authorization.
-- no new PR without explicit authorization.
-- every stop updates this handover with the exact reason and next executable target.
+To minimize back-and-forth:
+
+- choose the smallest standards-conformant design when normal engineering alternatives exist;
+- use repository architecture/performance policy as the default decision rule;
+- add deterministic tests before asking whether expected behavior is correct when a public web standard answers it;
+- do not ask whether to proceed from one stage to the next;
+- do not ask the reviewer to choose routine data structures, naming, helper boundaries or commit grouping;
+- do ask only when the decision changes product policy, security policy, licensing/legal posture, secrets/credentials, or requires unavailable proprietary information;
+- if a native-only proof is unavailable, complete everything else and leave the exact verification action rather than waiting for reviewer conversation;
+- keep commits small enough to revert independently;
+- inspect after every commit for unintended generated/evidence changes;
+- never enable hosted CI or create another PR without explicit authorization.
 
 ---
 
-## Why this reviewer stopped
+# Exit criteria for the next handover
 
-**PR #3 review target completed within the available environment.**
+A future handover should state, with exact commit SHAs and commands actually run:
 
-The reviewer inspected the architecture and high-risk code paths, pushed the safe corrections that could be robustly justified without native execution, recorded the remaining concrete correctness/performance/memory findings, and replaced the stale handover with this executable continuation plan.
+1. whether the final PR #4 review head compiled/tested cleanly;
+2. whether the cross-scene different-image/same-slot regression is bound at renderer level;
+3. which cold-memory allocations `trim_memory()` truly releases and which deliberately remain;
+4. shaping/bidi cache memory before/after trim and restoration behavior;
+5. whether bidi splitting is correct inside mixed-direction non-whitespace tokens;
+6. whether title/textarea RCDATA and script-data states are covered;
+7. which table/character-reference conformance cases were added;
+8. before/after performance/memory evidence for any renderer/cache representation change;
+9. native visual evidence status and whether any baseline changed intentionally;
+10. exact unresolved blocker/stop reason and the first command/action for the following agent.
 
-The remaining pre-merge action is not an implementation-design question: the latest review commits must be compiled/tested and the native visual smoke rerun on the macOS host. After the human performs the final PR check/merge, the next agent should begin at Stage 0 and then continue through all reachable stages above without pausing for approval.
+Do not claim macOS/native success for code that was only statically reviewed. Do not claim Windows/Linux runtime behavior without those platforms. Keep canonical evidence small and avoid checking in exploratory heatmaps/diff artifacts unless they document a durable engineering decision.
 
-Do not infer final-head runtime success from the earlier PR evidence. The original branch head had strong Cargo/native evidence; the later reviewer commits require final-head verification before merge.
+## Current review stop reason
+
+The reviewer completed the source-level PR audit and landed the independently provable image-resource identity correction. The reviewer environment lacks the Rust toolchain and macOS/Metal runtime needed to compile or execute the changed final head. Remaining high-priority work above is intentionally structured so the next Rust-capable agent can continue autonomously without an architecture decision round-trip. The immediate next action is **Stage 0 final-head verification**, followed by the renderer-level cross-scene image regression and true cold-memory trimming.

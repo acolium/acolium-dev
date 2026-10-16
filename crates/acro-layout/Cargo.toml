@@ -8,9 +8,11 @@ repository.workspace = true
 [dependencies]
 acro-dom = { path = "../acro-dom" }
 acro-foundation = { path = "../acro-foundation" }
+acro-image = { path = "../acro-image" }
 acro-geometry = { path = "../acro-geometry" }
 acro-style = { path = "../acro-style" }
 acro-text = { path = "../acro-text" }
+unicode-bidi = "0.3.18"
 
 [dev-dependencies]
 acro-html = { path = "../acro-html" }

@@ -90,20 +90,67 @@ assert status["successful"] is True, status
 assert status["capture_count"] == 9, status
 assert status["steady_redraw_uploaded_bytes"] == 0, status
 assert status["scroll_uploaded_bytes"] == 16, status
+assert status["image_redraw_uploaded_bytes"] == 0, status
+assert status["image_redraw_scene_rebuilt"] is False, status
+assert status["image_redraw_texture_count"] == 2, status
+assert status["image_redraw_texture_bytes"] == 4096, status
+assert status["image_redraw_texture_upload_bytes"] == 0, status
+assert status["image_redraw_image_draw_call_count"] == 2, status
+assert status["image_trim_gpu_capacity"] > 0, status
+assert status["image_trim_idempotent"] is True, status
+assert status["image_restore_uploaded_bytes"] > 0, status
+assert status["image_restore_scene_rebuilt"] is True, status
+assert status["image_restore_texture_count"] == 2, status
+assert status["image_restore_texture_bytes"] == 4096, status
+assert status["image_restore_texture_upload_bytes"] == 4096, status
+assert status["steady_redraw_frame_target_bytes"] == 0, status
+assert status["steady_redraw_draw_call_count"] == 1, status
+assert status["scroll_frame_target_bytes"] == 0, status
+assert status["scroll_draw_call_count"] == 1, status
+assert status["reload_frame_target_bytes"] == 0, status
+assert status["reload_draw_call_count"] == 1, status
 for prefix in ("steady_redraw", "scroll"):
     assert status[f"{prefix}_scene_rebuilt"] is False, status
     assert status[f"{prefix}_text_commands_processed"] == 0, status
     assert status[f"{prefix}_glyph_rasterization_count"] == 0, status
 assert status["reload_count"] == 16, status
 assert status["reload_total_cpu_ns"] > 0, status
+assert status["reload_shaping_cache_hit_count"] > 0, status
 assert status["reload_gpu_capacity_before"] == status["reload_gpu_capacity_after"], status
 assert status["reload_blit_buffer_bytes"] > 0, status
 assert status["reload_glyph_cache_capacity_entries"] >= 1, status
 assert status["reload_vertex_scratch_capacity_bytes"] > 0, status
+assert status["reload_vertex_buffer_used_bytes"] > 0, status
+assert status["reload_vertex_buffer_used_bytes"] <= status["reload_vertex_buffer_capacity_bytes"], status
 assert status["reload_scene_command_count"] > 0, status
 assert status["reload_scene_command_capacity"] >= status["reload_scene_command_count"], status
 assert status["reload_scene_text_resource_count"] > 0, status
 assert status["reload_scene_text_source_capacity_bytes"] >= status["reload_scene_text_source_bytes"], status
+assert status["reload_glyph_atlas_upload_bytes"] == 0, status
+author_css_metadata = json.loads((directory / "author-css-500x520.json").read_text())
+for key in (
+    "trim_glyph_atlas_capacity_bytes",
+    "trim_glyph_cache_capacity_entries",
+    "trim_vertex_scratch_capacity_bytes",
+    "trim_vertex_buffer_used_bytes",
+    "trim_vertex_buffer_capacity_bytes",
+    "trim_frame_target_bytes",
+):
+    assert status[key] == 0, (key, status)
+assert status["trim_gpu_capacity_bytes"] == (
+    status["reload_gpu_capacity_before"]
+    - author_css_metadata["renderer_vertex_buffer_capacity_bytes"]
+), status
+assert status["trim_idempotent"] is True, status
+assert status["restore_uploaded_bytes"] > 0, status
+assert status["restore_scene_rebuilt"] is True, status
+assert status["restore_glyph_rasterization_count"] > 0, status
+assert status["restore_glyph_atlas_upload_bytes"] > 0, status
+assert status["restore_glyph_atlas_capacity_bytes"] > 0, status
+assert status["restore_vertex_scratch_capacity_bytes"] > 0, status
+assert status["restore_vertex_buffer_used_bytes"] > 0, status
+assert status["restore_vertex_buffer_used_bytes"] <= status["restore_vertex_buffer_capacity_bytes"], status
+assert status["restore_frame_target_bytes"] == author_css_metadata["renderer_frame_target_bytes"], status
 
 names = (
     "basic-800x600",
@@ -132,18 +179,32 @@ for name in names:
     assert metadata["scene_text_resource_count"] == metadata["pipeline_text_resource_count"], (name, metadata)
     assert metadata["scene_text_source_bytes"] <= metadata["scene_text_source_capacity_bytes"], (name, metadata)
     assert metadata["renderer_text_source_bytes"] <= metadata["renderer_text_source_capacity_bytes"], (name, metadata)
+    assert metadata["pipeline_image_resource_count"] == metadata["scene_image_resource_count"], (name, metadata)
+    assert metadata["pipeline_image_decoded_bytes"] == metadata["scene_image_decoded_bytes"], (name, metadata)
+    assert metadata["renderer_image_texture_count"] <= metadata["scene_image_resource_count"], (name, metadata)
+    assert metadata["renderer_image_texture_bytes"] <= metadata["scene_image_decoded_bytes"], (name, metadata)
+    assert metadata["renderer_image_texture_upload_bytes"] <= metadata["renderer_image_texture_bytes"], (name, metadata)
+    assert metadata["renderer_image_draw_call_count"] <= metadata["pipeline_image_fragments"], (name, metadata)
+    assert metadata["renderer_shaping_cache_run_count"] <= 4096, (name, metadata)
+    assert metadata["renderer_shaping_cache_retained_bytes"] <= 4 * 1024 * 1024, (name, metadata)
+    assert metadata["renderer_fallback_font_face_count"] <= 8, (name, metadata)
+    assert metadata["renderer_fallback_font_retained_bytes"] <= 32 * 1024 * 1024, (name, metadata)
     assert metadata["renderer_glyph_atlas_accounted_bytes"] <= metadata["renderer_glyph_atlas_capacity_bytes"], (name, metadata)
+    assert metadata["renderer_glyph_atlas_upload_bytes"] <= metadata["renderer_glyph_atlas_accounted_bytes"], (name, metadata)
     assert metadata["renderer_glyph_rasterization_count"] <= metadata["renderer_glyph_count"], (name, metadata)
     assert metadata["renderer_frame_target_bytes"] == width * height * 4, (name, metadata)
+    assert metadata["renderer_vertex_buffer_used_bytes"] <= metadata["renderer_vertex_buffer_capacity_bytes"], (name, metadata)
     assert metadata["renderer_gpu_capacity_bytes"] == (
         metadata["renderer_glyph_atlas_capacity_bytes"]
         + metadata["renderer_frame_target_bytes"]
         + 16
         + status["reload_blit_buffer_bytes"]
-        + metadata["renderer_vertex_buffer_bytes"]
+        + metadata["renderer_vertex_buffer_capacity_bytes"]
+        + metadata["renderer_image_texture_bytes"]
     ), (name, metadata)
     assert metadata["submission_count"] == 1, (name, metadata)
-    assert metadata["renderer_draw_call_count"] == 2, (name, metadata)
+    expected_draw_calls = 4 if name == "images-440x540" else 2
+    assert metadata["renderer_draw_call_count"] == expected_draw_calls, (name, metadata)
     if name != "tall-scrolled-320x480":
         assert metadata["renderer_scene_rebuilt"] is True, (name, metadata)
         assert metadata["renderer_text_commands_processed"] > 0, (name, metadata)
@@ -175,6 +236,10 @@ for name in names:
         assert (baseline_width, baseline_height) == (width, height), f"native render baseline size mismatch: {name}"
         assert baseline_pixels == lines[3], f"native render baseline pixel mismatch: {name}"
 
+canonical_after_trim = (directory / "author-css-500x520.ppm").read_bytes()
+trimmed_restore = (directory / "author-css-500x520-after-trim.ppm").read_bytes()
+assert trimmed_restore == canonical_after_trim, "trim changed the restored frame pixels"
+
 top = json.loads((directory / "tall-top-320x480.json").read_text())
 scrolled = json.loads((directory / "tall-scrolled-320x480.json").read_text())
 assert top["content_height"] > top["logical_viewport"][1], top
@@ -194,13 +259,24 @@ assert links["logical_viewport"] == [420, 520], links
 assert links["physical_size"] == [840, 1040], links
 assert links["scene_generation"] == 7, links
 images = json.loads((directory / "images-440x540.json").read_text())
+assert (directory / "images-after-trim.ppm").read_bytes() == (directory / "images-440x540.ppm").read_bytes(), "image render after trim changed captured pixels"
 assert images["logical_viewport"] == [440, 540], images
 assert images["physical_size"] == [880, 1080], images
 assert images["scene_generation"] == 8, images
+assert images["pipeline_image_resource_count"] == 2, images
+assert images["pipeline_image_decoded_bytes"] == 4096, images
+assert images["scene_image_resource_count"] == 2, images
+assert images["scene_image_decoded_bytes"] == 4096, images
+assert images["renderer_image_texture_count"] == 2, images
+assert images["renderer_image_texture_bytes"] == 4096, images
+assert images["renderer_image_texture_upload_bytes"] == 4096, images
+assert images["renderer_image_draw_call_count"] == 2, images
 css = json.loads((directory / "author-css-500x520.json").read_text())
 assert css["logical_viewport"] == [500, 520], css
 assert css["physical_size"] == [1000, 1040], css
 assert css["scene_generation"] == 9, css
+assert css["renderer_image_texture_count"] == 0, css
+assert css["renderer_image_texture_bytes"] == 0, css
 small = json.loads((directory / "basic-320x480.json").read_text())
 tall_small = json.loads((directory / "tall-top-320x480.json").read_text())
 assert small["renderer_frame_target_bytes"] == tall_small["renderer_frame_target_bytes"], (small, tall_small)
@@ -226,7 +302,7 @@ performance = {
     "frames": frames,
     "limits": [
         "single-run CPU timings include instrumentation overhead",
-        "text_processing_ns measures the renderer codepoint loop, not Unicode shaping",
+        "renderer_text_processing_ns covers shaped glyph lookup, rasterization, and quad emission; layout shaping reuse is reported separately",
         "GPU capacity is renderer accounting, not driver or process memory",
         "allocator counts and repeated native window open/close behavior are not measured",
     ],

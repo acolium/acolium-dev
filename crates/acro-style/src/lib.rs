@@ -38,12 +38,21 @@ pub enum Display {
     Block,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum LineHeight {
+    #[default]
+    Normal,
+    Number(f32),
+    Length(f32),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ComputedStyle {
     pub display: Display,
     pub color: Color,
     pub background: Color,
     pub font_size: f32,
+    pub line_height: LineHeight,
     pub font_weight: u16,
     pub italic: bool,
     pub underline: bool,
@@ -66,6 +75,7 @@ impl Default for ComputedStyle {
             color: Color::BLACK,
             background: Color::TRANSPARENT,
             font_size: 16.0,
+            line_height: LineHeight::Normal,
             font_weight: 400,
             italic: false,
             underline: false,
@@ -79,6 +89,21 @@ impl Default for ComputedStyle {
             padding_right: 0.0,
             padding_bottom: 0.0,
             padding_left: 0.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CanvasBackground {
+    pub color: Color,
+    pub source: Option<NodeId>,
+}
+
+impl Default for CanvasBackground {
+    fn default() -> Self {
+        Self {
+            color: Color::WHITE,
+            source: None,
         }
     }
 }
@@ -102,6 +127,41 @@ impl StyleTree {
     #[must_use]
     pub fn get(&self, node: NodeId) -> ComputedStyle {
         self.styles[node.index()]
+    }
+
+    #[must_use]
+    pub fn canvas_background(&self, document: &Document) -> CanvasBackground {
+        let Some(root) = document.children(document.root()).find(|id| {
+            matches!(document.node(*id).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("html"))
+        }) else {
+            return CanvasBackground::default();
+        };
+        let root_style = self.get(root);
+        if root_style.display == Display::None {
+            return CanvasBackground::default();
+        }
+        if root_style.background.a != 0 {
+            return CanvasBackground {
+                color: root_style.background,
+                source: Some(root),
+            };
+        }
+
+        let Some(body) = document.children(root).find(|id| {
+            matches!(document.node(*id).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("body"))
+        }) else {
+            return CanvasBackground::default();
+        };
+        let body_style = self.get(body);
+        if body_style.display == Display::None || body_style.background.a == 0 {
+            return CanvasBackground::default();
+        }
+        CanvasBackground {
+            color: body_style.background,
+            source: Some(body),
+        }
     }
 }
 
@@ -134,6 +194,15 @@ pub fn compute_styles(document: &Document) -> StyleTree {
                             .any(|attribute| &*attribute.name == "href"),
                 );
                 apply_author_styles(&author_rules, element, &mut computed, &mut candidates);
+                if let Some(inline_style) = element
+                    .attributes
+                    .iter()
+                    .find(|attribute| attribute.name.eq_ignore_ascii_case("style"))
+                {
+                    for property in css::parse_declarations(&inline_style.value) {
+                        apply_property(&mut computed, property);
+                    }
+                }
                 computed
             }
         };
@@ -225,6 +294,7 @@ fn apply_property(style: &mut ComputedStyle, property: css::Property) {
         Property::BackgroundColor(value) => style.background = value,
         Property::Display(value) => style.display = value,
         Property::FontSize(value) => style.font_size = value,
+        Property::LineHeight(value) => style.line_height = value,
         Property::FontWeight(value) => style.font_weight = value,
         Property::Italic(value) => style.italic = value,
         Property::Width(value) => style.width = Some(value),
@@ -244,6 +314,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
     let mut style = ComputedStyle {
         color: inherited.color,
         font_size: inherited.font_size,
+        line_height: inherited.line_height,
         font_weight: inherited.font_weight,
         italic: inherited.italic,
         underline: inherited.underline,
@@ -261,7 +332,6 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
     match tag_name {
         "b" | "strong" => style.font_weight = 700,
         "i" | "em" => style.italic = true,
-        "body" => style.background = Color::WHITE,
         "p" => {
             style.margin_top = 8.0;
             style.margin_bottom = 8.0;
@@ -291,7 +361,7 @@ mod tests {
     use acro_dom::NodeKind;
     use acro_html::parse;
 
-    use super::{Display, compute_styles};
+    use super::{CanvasBackground, Display, LineHeight, compute_styles};
 
     #[test]
     fn hidden_head_does_not_enter_layout() {
@@ -300,6 +370,58 @@ mod tests {
         let html = document.children(document.root()).next().unwrap();
         let head = document.children(html).next().unwrap();
         assert_eq!(styles.get(head).display, Display::None);
+    }
+
+    #[test]
+    fn canvas_background_propagates_body_color_when_root_is_transparent() {
+        let document =
+            parse("<style>body { background-color: #123456; }</style><p>content</p>").unwrap();
+        let styles = compute_styles(&document);
+        let body = document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if &*element.tag_name == "body")
+            })
+            .unwrap();
+
+        assert_eq!(
+            styles.canvas_background(&document),
+            CanvasBackground {
+                color: super::Color::rgb(18, 52, 86),
+                source: Some(body),
+            }
+        );
+    }
+
+    #[test]
+    fn canvas_background_prefers_root_and_uses_surface_color_for_hidden_body() {
+        let document = parse(
+            "<style>html { background-color: #123456; } body { background-color: red; }</style><p>x</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let html = document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if &*element.tag_name == "html")
+            })
+            .unwrap();
+        assert_eq!(
+            styles.canvas_background(&document),
+            CanvasBackground {
+                color: super::Color::rgb(18, 52, 86),
+                source: Some(html),
+            }
+        );
+
+        let hidden_body =
+            parse("<style>body { display: none; background-color: red; }</style><p>x</p>").unwrap();
+        assert_eq!(
+            compute_styles(&hidden_body).canvas_background(&hidden_body),
+            CanvasBackground::default()
+        );
     }
 
     #[test]
@@ -419,6 +541,149 @@ mod tests {
         assert_eq!(text.font_size, paragraph.font_size);
         assert_eq!(text.font_weight, paragraph.font_weight);
         assert!(text.italic);
+    }
+
+    #[test]
+    fn inline_style_declarations_override_rules_and_ignore_invalid_values() {
+        let document = parse(
+            "<style>#target { color: red; width: 40px; }</style><p id='target' style='color: #123456; width: 10; background-color: #abcdef; padding: 2px;'>text</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let target = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "target"))
+            })
+            .unwrap();
+        let style = styles.get(target);
+
+        assert_eq!(style.color, super::Color::rgb(18, 52, 86));
+        assert_eq!(style.width, Some(40.0));
+        assert_eq!(style.background, super::Color::rgb(171, 205, 239));
+        assert_eq!(style.padding_top, 2.0);
+    }
+
+    #[test]
+    fn line_height_inherits_numbers_as_multipliers_and_lengths_as_pixels() {
+        let document = parse(
+            "<style>body { line-height: 1.5; } span { font-size: 20px; } #fixed { line-height: 24px; }</style><span>scaled</span><i id='fixed'>fixed</i>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let span = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "span")
+            })
+            .unwrap();
+        let fixed = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "fixed"))
+            })
+            .unwrap();
+
+        assert_eq!(styles.get(span).font_size, 20.0);
+        assert_eq!(styles.get(span).line_height, LineHeight::Number(1.5));
+        assert_eq!(styles.get(fixed).line_height, LineHeight::Length(24.0));
+    }
+
+    #[test]
+    fn invalid_length_declarations_do_not_override_valid_computed_values() {
+        let document = parse(
+            "<style>div { width: 40px; height: 20px; margin-left: 2px; padding: 1px; } div { width: 10; height: -1px; margin-left: 7; padding: 1px 2px 3; }</style><div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let div = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .unwrap();
+        let style = styles.get(div);
+
+        assert_eq!(style.width, Some(40.0));
+        assert_eq!(style.height, Some(20.0));
+        assert_eq!(style.margin_left, 2.0);
+        assert_eq!(style.padding_top, 1.0);
+        assert_eq!(style.padding_right, 1.0);
+        assert_eq!(style.padding_bottom, 1.0);
+        assert_eq!(style.padding_left, 1.0);
+    }
+
+    #[test]
+    fn large_author_rule_corpus_preserves_selector_and_cascade_results() {
+        const RULE_COUNT: usize = 64;
+        const ELEMENT_COUNT: usize = 512;
+
+        let mut source = String::from("<style>");
+        for bucket in 0..RULE_COUNT {
+            source.push_str(&format!(".bucket{bucket} {{ color: #{bucket:06x}; }}"));
+        }
+        source.push_str(
+            ".bucket37 { color: #010203; } #winner { color: #aabbcc; } div { font-size: 15px; }",
+        );
+        source.push_str("</style>");
+        for index in 0..ELEMENT_COUNT {
+            if index + 1 == ELEMENT_COUNT {
+                source.push_str(&format!(
+                    "<div id='winner' class='bucket{}'></div>",
+                    index % RULE_COUNT
+                ));
+            } else {
+                source.push_str(&format!("<div class='bucket{}'></div>", index % RULE_COUNT));
+            }
+        }
+
+        let document = parse(&source).unwrap();
+        let styles = compute_styles(&document);
+        let mut seen = 0;
+        for id in document.node_ids() {
+            let Some(node) = document.node(id) else {
+                continue;
+            };
+            let NodeKind::Element(element) = node.kind() else {
+                continue;
+            };
+            if &*element.tag_name != "div" {
+                continue;
+            }
+            let class = element
+                .attributes
+                .iter()
+                .find(|attribute| &*attribute.name == "class")
+                .unwrap()
+                .value
+                .as_ref();
+            let bucket = class
+                .strip_prefix("bucket")
+                .unwrap()
+                .parse::<usize>()
+                .unwrap();
+            let is_winner = element
+                .attributes
+                .iter()
+                .any(|attribute| &*attribute.name == "id" && &*attribute.value == "winner");
+            let expected_color = if is_winner {
+                super::Color::rgb(0xaa, 0xbb, 0xcc)
+            } else if bucket == 37 {
+                super::Color::rgb(1, 2, 3)
+            } else {
+                super::Color::rgb(0, 0, bucket as u8)
+            };
+            let style = styles.get(id);
+            assert_eq!(style.color, expected_color);
+            assert_eq!(style.font_size, 15.0);
+            seen += 1;
+        }
+
+        assert_eq!(seen, ELEMENT_COUNT);
     }
 
     #[test]

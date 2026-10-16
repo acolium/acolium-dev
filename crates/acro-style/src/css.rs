@@ -1,4 +1,4 @@
-use crate::{Color, Display};
+use crate::{Color, Display, LineHeight};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Property {
@@ -6,6 +6,7 @@ pub(super) enum Property {
     BackgroundColor(Color),
     Display(Display),
     FontSize(f32),
+    LineHeight(LineHeight),
     FontWeight(u16),
     Italic(bool),
     Width(f32),
@@ -197,7 +198,7 @@ fn consume_identifier(bytes: &[u8], start: usize) -> Option<usize> {
     Some(end)
 }
 
-fn parse_declarations(source: &str) -> Vec<Property> {
+pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
     let mut properties = Vec::new();
     for declaration in source.split(';') {
         let Some((name, value)) = declaration.split_once(':') else {
@@ -224,6 +225,10 @@ fn parse_declarations(source: &str) -> Vec<Property> {
             .collect(),
             "font-size" => parse_length(value, false)
                 .map(Property::FontSize)
+                .into_iter()
+                .collect(),
+            "line-height" => parse_line_height(value)
+                .map(Property::LineHeight)
                 .into_iter()
                 .collect(),
             "font-weight" => parse_font_weight(value)
@@ -321,13 +326,19 @@ fn parse_box_shorthand(source: &str, margin: bool) -> Vec<Property> {
 
 fn parse_length(source: &str, allow_negative: bool) -> Option<f32> {
     let source = source.trim();
-    let number = source
-        .strip_suffix("px")
-        .or_else(|| source.strip_suffix("PX"))
-        .unwrap_or(source)
-        .trim();
+    let (number, has_px) = match source.len().checked_sub(2) {
+        Some(unit_start)
+            if source
+                .get(unit_start..)
+                .is_some_and(|unit| unit.eq_ignore_ascii_case("px")) =>
+        {
+            (source.get(..unit_start)?, true)
+        }
+        _ => (source, false),
+    };
     let value = number.parse::<f32>().ok()?;
-    (value.is_finite() && (allow_negative || value >= 0.0)).then_some(value)
+    (value.is_finite() && (has_px || value == 0.0) && (allow_negative || value >= 0.0))
+        .then_some(value)
 }
 
 fn parse_font_weight(source: &str) -> Option<u16> {
@@ -339,6 +350,21 @@ fn parse_font_weight(source: &str) -> Option<u16> {
             ((100..=900).contains(&weight) && weight % 100 == 0).then_some(weight)
         }
     }
+}
+
+fn parse_line_height(source: &str) -> Option<LineHeight> {
+    let source = source.trim();
+    if source.eq_ignore_ascii_case("normal") {
+        return Some(LineHeight::Normal);
+    }
+    if source
+        .get(source.len().saturating_sub(2)..)
+        .is_some_and(|unit| unit.eq_ignore_ascii_case("px"))
+    {
+        return parse_length(source, false).map(LineHeight::Length);
+    }
+    let value = source.parse::<f32>().ok()?;
+    (value.is_finite() && value >= 0.0).then_some(LineHeight::Number(value))
 }
 
 fn parse_color(source: &str) -> Option<Color> {
@@ -390,7 +416,50 @@ fn hex_digit(byte: u8) -> Option<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Property, parse_stylesheet};
+    use super::{Property, parse_declarations, parse_length, parse_stylesheet};
+    use crate::LineHeight;
+
+    #[test]
+    fn parses_zero_without_a_unit_and_nonzero_ascii_case_insensitive_pixels() {
+        assert_eq!(parse_length("0", false), Some(0.0));
+        assert_eq!(parse_length("+0", false), Some(0.0));
+        assert_eq!(parse_length("-0", false), Some(-0.0));
+        assert_eq!(parse_length("12px", false), Some(12.0));
+        assert_eq!(parse_length("12pX", false), Some(12.0));
+        assert_eq!(parse_length("12", false), None);
+        assert_eq!(parse_length("12 px", false), None);
+        assert_eq!(parse_length("-1px", false), None);
+        assert_eq!(parse_length("-1PX", true), Some(-1.0));
+        assert_eq!(parse_length("NaNpx", true), None);
+    }
+
+    #[test]
+    fn invalid_length_declarations_are_ignored_atomically() {
+        assert_eq!(
+            parse_declarations("width: 12; padding: 1px 2px 3; height: +0; margin: -2pX;"),
+            [
+                Property::Height(0.0),
+                Property::MarginTop(-2.0),
+                Property::MarginRight(-2.0),
+                Property::MarginBottom(-2.0),
+                Property::MarginLeft(-2.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_supported_line_height_values_and_rejects_negative_or_relative_values() {
+        assert_eq!(
+            parse_declarations(
+                "line-height: normal; line-height: 1.5; line-height: 24px; line-height: -1; line-height: 120%; line-height: -2px;"
+            ),
+            [
+                Property::LineHeight(LineHeight::Normal),
+                Property::LineHeight(LineHeight::Number(1.5)),
+                Property::LineHeight(LineHeight::Length(24.0)),
+            ]
+        );
+    }
 
     #[test]
     fn parses_compound_selectors_comment_and_declaration_shorthands() {
