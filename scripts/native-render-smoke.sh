@@ -100,6 +100,8 @@ assert status["reload_gpu_capacity_before"] == status["reload_gpu_capacity_after
 assert status["reload_blit_buffer_bytes"] > 0, status
 assert status["reload_glyph_cache_capacity_entries"] >= 1, status
 assert status["reload_vertex_scratch_capacity_bytes"] > 0, status
+assert status["reload_vertex_buffer_used_bytes"] > 0, status
+assert status["reload_vertex_buffer_used_bytes"] <= status["reload_vertex_buffer_capacity_bytes"], status
 assert status["reload_scene_command_count"] > 0, status
 assert status["reload_scene_command_capacity"] >= status["reload_scene_command_count"], status
 assert status["reload_scene_text_resource_count"] > 0, status
@@ -110,14 +112,15 @@ for key in (
     "trim_glyph_atlas_capacity_bytes",
     "trim_glyph_cache_capacity_entries",
     "trim_vertex_scratch_capacity_bytes",
-    "trim_vertex_buffer_bytes",
+    "trim_vertex_buffer_used_bytes",
+    "trim_vertex_buffer_capacity_bytes",
     "trim_frame_target_bytes",
 ):
     assert status[key] == 0, (key, status)
 assert status["trim_gpu_capacity_bytes"] == (
     status["reload_gpu_capacity_before"]
     - author_css_metadata["renderer_frame_target_bytes"]
-    - author_css_metadata["renderer_vertex_buffer_bytes"]
+    - author_css_metadata["renderer_vertex_buffer_capacity_bytes"]
 ), status
 assert status["trim_idempotent"] is True, status
 assert status["restore_uploaded_bytes"] > 0, status
@@ -126,7 +129,8 @@ assert status["restore_glyph_rasterization_count"] > 0, status
 assert status["restore_glyph_atlas_upload_bytes"] > 0, status
 assert status["restore_glyph_atlas_capacity_bytes"] > 0, status
 assert status["restore_vertex_scratch_capacity_bytes"] > 0, status
-assert status["restore_vertex_buffer_bytes"] > 0, status
+assert status["restore_vertex_buffer_used_bytes"] > 0, status
+assert status["restore_vertex_buffer_used_bytes"] <= status["restore_vertex_buffer_capacity_bytes"], status
 assert status["restore_frame_target_bytes"] == author_css_metadata["renderer_frame_target_bytes"], status
 
 names = (
@@ -160,12 +164,13 @@ for name in names:
     assert metadata["renderer_glyph_atlas_upload_bytes"] <= metadata["renderer_glyph_atlas_accounted_bytes"], (name, metadata)
     assert metadata["renderer_glyph_rasterization_count"] <= metadata["renderer_glyph_count"], (name, metadata)
     assert metadata["renderer_frame_target_bytes"] == width * height * 4, (name, metadata)
+    assert metadata["renderer_vertex_buffer_used_bytes"] <= metadata["renderer_vertex_buffer_capacity_bytes"], (name, metadata)
     assert metadata["renderer_gpu_capacity_bytes"] == (
         metadata["renderer_glyph_atlas_capacity_bytes"]
         + metadata["renderer_frame_target_bytes"]
         + 16
         + status["reload_blit_buffer_bytes"]
-        + metadata["renderer_vertex_buffer_bytes"]
+        + metadata["renderer_vertex_buffer_capacity_bytes"]
     ), (name, metadata)
     assert metadata["submission_count"] == 1, (name, metadata)
     assert metadata["renderer_draw_call_count"] == 2, (name, metadata)

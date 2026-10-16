@@ -38,7 +38,8 @@ pub struct WgpuFrameMetrics {
     pub text_source_bytes: usize,
     pub text_source_capacity_bytes: usize,
     pub frame_target_bytes: u64,
-    pub vertex_buffer_bytes: u64,
+    pub vertex_buffer_used_bytes: u64,
+    pub vertex_buffer_capacity_bytes: u64,
     pub vertex_scratch_capacity_bytes: u64,
     pub blit_buffer_bytes: u64,
     pub gpu_capacity_bytes: u64,
@@ -59,6 +60,8 @@ struct Vertex {
     color: [f32; 4],
     textured: f32,
 }
+
+const MAX_RENDER_VERTEX_BYTES: u64 = (MAX_RENDER_VERTICES * std::mem::size_of::<Vertex>()) as u64;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -413,7 +416,9 @@ impl WgpuRenderer {
         self.last_frame_metrics.glyph_atlas_accounted_bytes = extent.0 as usize * extent.1 as usize;
         self.last_frame_metrics.glyph_atlas_capacity_bytes = self.atlas.capacity_bytes();
         self.last_frame_metrics.frame_target_bytes = self.frame_target_bytes;
-        self.last_frame_metrics.vertex_buffer_bytes =
+        self.last_frame_metrics.vertex_buffer_used_bytes =
+            u64::from(self.vertex_count) * std::mem::size_of::<Vertex>() as u64;
+        self.last_frame_metrics.vertex_buffer_capacity_bytes =
             self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size);
         self.last_frame_metrics.vertex_scratch_capacity_bytes = u64::try_from(
             self.vertices
@@ -431,6 +436,27 @@ impl WgpuRenderer {
             + std::mem::size_of::<SceneTransform>() as u64
             + self.blit_buffer.size()
             + self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size);
+    }
+
+    fn ensure_vertex_buffer_capacity(&mut self, used_bytes: u64) -> Result<(), WgpuRendererError> {
+        let minimum_bytes = std::mem::size_of::<Vertex>() as u64;
+        let required_bytes = used_bytes.max(minimum_bytes);
+        if required_bytes > MAX_RENDER_VERTEX_BYTES {
+            return Err(WgpuRendererError::SceneTooLarge);
+        }
+        let current_bytes = self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size);
+        if current_bytes >= required_bytes {
+            return Ok(());
+        }
+        let capacity_bytes = next_vertex_buffer_capacity(current_bytes, required_bytes);
+        self.vertex_buffer = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Acrolium reusable scene vertices"),
+            size: capacity_bytes,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        }));
+        self.update_gpu_capacity_bytes();
+        Ok(())
     }
 
     fn rebuild_scene(
@@ -478,21 +504,20 @@ impl WgpuRenderer {
                 );
             }
 
-            let vertices = if self.vertices.is_empty() {
-                &[Vertex::zeroed()][..]
-            } else {
-                self.vertices.as_slice()
-            };
             self.vertex_count =
                 u32::try_from(self.vertices.len()).map_err(|_| WgpuRendererError::SceneTooLarge)?;
-            self.vertex_buffer = Some(self.device.create_buffer_init(
-                &wgpu::util::BufferInitDescriptor {
-                    label: Some("Acrolium retained scene vertices"),
-                    contents: bytemuck::cast_slice(vertices),
-                    usage: wgpu::BufferUsages::VERTEX,
-                },
-            ));
-            let vertex_upload_bytes = bytemuck::cast_slice::<Vertex, u8>(vertices).len() as u64;
+            let vertex_upload_bytes =
+                u64::from(self.vertex_count) * std::mem::size_of::<Vertex>() as u64;
+            self.ensure_vertex_buffer_capacity(vertex_upload_bytes)?;
+            if vertex_upload_bytes > 0 {
+                self.queue.write_buffer(
+                    self.vertex_buffer
+                        .as_ref()
+                        .expect("capacity allocation creates the vertex buffer"),
+                    0,
+                    bytemuck::cast_slice(self.vertices.as_slice()),
+                );
+            }
             self.last_frame_metrics.glyph_atlas_upload_bytes = atlas_upload_bytes as u64;
             self.update_gpu_capacity_bytes();
             self.last_upload_bytes += atlas_upload_bytes as u64 + vertex_upload_bytes;
@@ -753,6 +778,16 @@ impl WgpuRenderer {
         buffer.unmap();
         FrameCapture::new(frame, PixelFormat::Rgba8, width_bytes, pixels).map_err(Into::into)
     }
+}
+
+fn next_vertex_buffer_capacity(current_bytes: u64, required_bytes: u64) -> u64 {
+    let rounded_required_bytes = required_bytes.next_power_of_two();
+    let grown_bytes = if current_bytes == 0 {
+        rounded_required_bytes
+    } else {
+        current_bytes.saturating_mul(2).max(rounded_required_bytes)
+    };
+    grown_bytes.min(MAX_RENDER_VERTEX_BYTES).max(required_bytes)
 }
 
 impl GpuRenderer for WgpuRenderer {
@@ -1152,5 +1187,21 @@ fn scene_transform(frame: FrameDescriptor) -> SceneTransform {
     SceneTransform {
         offset: [x, y],
         padding: [0.0; 2],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_RENDER_VERTEX_BYTES, next_vertex_buffer_capacity};
+
+    #[test]
+    fn vertex_buffer_capacity_grows_geometrically_with_a_hard_limit() {
+        assert_eq!(next_vertex_buffer_capacity(0, 36_072), 65_536);
+        assert_eq!(next_vertex_buffer_capacity(65_536, 100_000), 131_072);
+        assert_eq!(next_vertex_buffer_capacity(65_536, 200_000), 262_144);
+        assert_eq!(
+            next_vertex_buffer_capacity(262_144, MAX_RENDER_VERTEX_BYTES),
+            MAX_RENDER_VERTEX_BYTES
+        );
     }
 }
