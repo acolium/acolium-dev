@@ -94,6 +94,12 @@ struct ImageTexture {
     bytes: u64,
 }
 
+#[derive(Default)]
+struct ImageTexturePlan {
+    active: HashSet<ImageResourceId>,
+    missing: HashSet<ImageResourceId>,
+}
+
 const MAX_RENDER_VERTEX_BYTES: u64 = (MAX_RENDER_VERTICES * std::mem::size_of::<Vertex>()) as u64;
 
 #[repr(C)]
@@ -179,6 +185,18 @@ impl From<CaptureError> for WgpuRendererError {
     fn from(error: CaptureError) -> Self {
         Self::Capture(error)
     }
+}
+
+fn image_texture_plan<T>(scene: &Scene, cached: &HashMap<ImageResourceId, T>) -> ImageTexturePlan {
+    let mut plan = ImageTexturePlan::default();
+    for command in scene.commands() {
+        if let DisplayCommand::DrawImage { resource, .. } = command {
+            if plan.active.insert(*resource) && !cached.contains_key(resource) {
+                plan.missing.insert(*resource);
+            }
+        }
+    }
+    plan
 }
 
 pub struct WgpuRenderer {
@@ -499,25 +517,22 @@ impl WgpuRenderer {
             + self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size);
     }
 
-    fn retain_scene_image_textures(&mut self, scene: &Scene) {
-        let mut active = HashSet::new();
-        for command in scene.commands() {
-            if let DisplayCommand::DrawImage { resource, .. } = command {
-                active.insert(*resource);
-            }
-        }
+    fn retain_scene_image_textures(&mut self, scene: &Scene) -> HashSet<ImageResourceId> {
+        let plan = image_texture_plan(scene, &self.image_textures);
         self.image_textures
-            .retain(|resource, _| active.contains(resource));
+            .retain(|resource, _| plan.active.contains(resource));
         self.image_texture_bytes = self.image_textures.values().map(|image| image.bytes).sum();
         self.update_gpu_capacity_bytes();
+        plan.missing
     }
 
     fn ensure_image_texture(
         &mut self,
         resource: ImageResourceId,
         image: &DecodedImage,
+        pending: &mut HashSet<ImageResourceId>,
     ) -> Result<(), WgpuRendererError> {
-        if self.image_textures.contains_key(&resource) {
+        if !pending.remove(&resource) {
             return Ok(());
         }
         let bytes =
@@ -602,19 +617,20 @@ impl WgpuRenderer {
         scene: &Scene,
         frame: FrameDescriptor,
     ) -> Result<TextProcessingMetrics, WgpuRendererError> {
-        self.retain_scene_image_textures(scene);
+        let mut pending_image_textures = self.retain_scene_image_textures(scene);
         for attempt in 0..2 {
             self.vertices.clear();
             self.draw_batches.clear();
             self.atlas.begin_rebuild();
-            let text_metrics = match self.build_scene_vertices(scene, frame) {
-                Ok(metrics) => metrics,
-                Err(WgpuRendererError::AtlasFull) if attempt == 0 => {
-                    self.atlas.clear();
-                    continue;
-                }
-                Err(error) => return Err(error),
-            };
+            let text_metrics =
+                match self.build_scene_vertices(scene, frame, &mut pending_image_textures) {
+                    Ok(metrics) => metrics,
+                    Err(WgpuRendererError::AtlasFull) if attempt == 0 => {
+                        self.atlas.clear();
+                        continue;
+                    }
+                    Err(error) => return Err(error),
+                };
 
             let extent = self.atlas.used_extent();
             let atlas_upload_bytes = if self.atlas.rasterization_count() > 0 {
@@ -674,6 +690,7 @@ impl WgpuRenderer {
         &mut self,
         scene: &Scene,
         frame: FrameDescriptor,
+        pending_image_textures: &mut HashSet<ImageResourceId>,
     ) -> Result<TextProcessingMetrics, WgpuRendererError> {
         let viewport = frame.logical_viewport;
         let scale_factor = frame.scale_factor;
@@ -696,7 +713,7 @@ impl WgpuRenderer {
                     let image = scene
                         .image_resource(*resource)
                         .ok_or(WgpuRendererError::MissingImageResource)?;
-                    self.ensure_image_texture(*resource, image)?;
+                    self.ensure_image_texture(*resource, image, pending_image_textures)?;
                     if !append_quad(
                         &mut self.vertices,
                         *rect,
@@ -1587,11 +1604,29 @@ fn scene_transform(frame: FrameDescriptor) -> SceneTransform {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
+    use acro_geometry::Rect;
+    use acro_image::{ImageResourceId, ImageResources, ImageResourcesBuilder};
+    use acro_paint::{DisplayCommand, DisplayList};
+    use acro_scene::Scene;
     use acro_style::Color;
 
     use super::{
-        MAX_RENDER_VERTEX_BYTES, color_to_linear_array, color_to_wgpu, next_vertex_buffer_capacity,
+        MAX_RENDER_VERTEX_BYTES, color_to_linear_array, color_to_wgpu, image_texture_plan,
+        next_vertex_buffer_capacity,
     };
+
+    fn image_display_list(resource: ImageResourceId, images: ImageResources) -> DisplayList {
+        DisplayList {
+            commands: vec![DisplayCommand::DrawImage {
+                resource,
+                rect: Rect::new(0.0, 0.0, 32.0, 16.0),
+            }],
+            image_resources: images,
+            ..DisplayList::default()
+        }
+    }
 
     #[test]
     fn vertex_buffer_capacity_grows_geometrically_with_a_hard_limit() {
@@ -1616,5 +1651,51 @@ mod tests {
         assert!((clear_color.r as f32 - vertex_color[0]).abs() < 0.000_001);
         assert!((clear_color.g as f32 - vertex_color[1]).abs() < 0.000_001);
         assert_eq!(clear_color.a, 1.0);
+    }
+
+    #[test]
+    fn scene_image_cache_plan_distinguishes_collections_and_reuses_clones() {
+        let mut first_builder = ImageResourcesBuilder::default();
+        let first_id = first_builder
+            .push_encoded(
+                "memory:first.jpg",
+                include_bytes!("../../../tests/fixtures/intrinsic.jpg"),
+            )
+            .unwrap();
+        let first_images = first_builder.finish();
+
+        let mut second_builder = ImageResourcesBuilder::default();
+        let second_id = second_builder
+            .push_encoded(
+                "memory:second.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let second_images = second_builder.finish();
+
+        assert_eq!(first_id.get(), second_id.get());
+        assert_ne!(first_id, second_id);
+        assert_ne!(
+            first_images.get(first_id).unwrap().rgba8(),
+            second_images.get(second_id).unwrap().rgba8()
+        );
+
+        let mut scene = Scene::default();
+        scene.replace(&image_display_list(first_id, first_images.clone()));
+        let cached = HashMap::from([(first_id, ())]);
+
+        let same_collection_plan = image_texture_plan(&scene, &cached);
+        assert!(same_collection_plan.missing.is_empty());
+
+        scene.replace(&image_display_list(second_id, second_images.clone()));
+        let replacement_plan = image_texture_plan(&scene, &cached);
+        assert!(!replacement_plan.active.contains(&first_id));
+        assert!(replacement_plan.active.contains(&second_id));
+        assert!(!replacement_plan.missing.contains(&first_id));
+        assert!(replacement_plan.missing.contains(&second_id));
+        assert_eq!(
+            scene.image_resource(second_id).unwrap().rgba8(),
+            second_images.get(second_id).unwrap().rgba8()
+        );
     }
 }
