@@ -994,7 +994,7 @@ fn collapse_margins(first: f32, second: f32) -> f32 {
     } else if first <= 0.0 && second <= 0.0 {
         first.min(second)
     } else {
-        first.max(0.0) + second.min(0.0)
+        first.max(second).max(0.0) + first.min(second).min(0.0)
     }
 }
 
@@ -1617,7 +1617,12 @@ mod tests {
     #[test]
     fn adjacent_block_margins_collapse_and_inline_content_separates_them() {
         let measurer = FixedMeasurer;
-        for (bottom, top, expected_gap) in [(20, 30, 30.0), (20, -5, 15.0), (-10, -20, -20.0)] {
+        for (bottom, top, expected_gap) in [
+            (20, 30, 30.0),
+            (20, -5, 15.0),
+            (-5, 20, 15.0),
+            (-10, -20, -20.0),
+        ] {
             let source = format!(
                 "<div style='height:10px;margin-bottom:{bottom}px'></div><div style='height:10px;margin-top:{top}px'></div>"
             );
