@@ -34,6 +34,7 @@ PLIST
 
 python3 - "$root/target/native-captures" "$root" <<'PY'
 import json
+import os
 import platform
 import struct
 import sys
@@ -42,6 +43,9 @@ from pathlib import Path
 
 directory = Path(sys.argv[1])
 root = Path(sys.argv[2])
+evidence_directory = root / "docs/evidence/native-render"
+update_evidence = os.environ.get("ACRO_UPDATE_NATIVE_EVIDENCE") == "1"
+
 status = json.loads((directory / "run-status.json").read_text())
 assert status["successful"] is True, status
 assert status["capture_count"] == 9, status
@@ -121,7 +125,14 @@ for name in names:
         + chunk(b"IDAT", zlib.compress(raw, 9))
         + chunk(b"IEND", b"")
     )
-    capture.with_suffix(".png").write_bytes(png)
+    generated_png = capture.with_suffix(".png")
+    generated_png.write_bytes(png)
+    baseline_png = evidence_directory / f"{name}.png"
+    if update_evidence:
+        baseline_png.write_bytes(png)
+    else:
+        assert baseline_png.exists(), f"missing native render baseline: {baseline_png}"
+        assert baseline_png.read_bytes() == png, f"native render baseline mismatch: {name}"
 
 top = json.loads((directory / "tall-top-320x480.json").read_text())
 scrolled = json.loads((directory / "tall-scrolled-320x480.json").read_text())
@@ -154,14 +165,6 @@ tall_small = json.loads((directory / "tall-top-320x480.json").read_text())
 assert small["renderer_frame_target_bytes"] == tall_small["renderer_frame_target_bytes"], (small, tall_small)
 
 frames = {name: json.loads((directory / f"{name}.json").read_text()) for name in names}
-evidence_directory = root / "docs/evidence/native-render"
-for name, metadata in frames.items():
-    (evidence_directory / f"{name}.json").write_text(
-        json.dumps(metadata, indent=2, sort_keys=True) + "\n"
-    )
-(evidence_directory / "run-status.json").write_text(
-    json.dumps(status, indent=2, sort_keys=True) + "\n"
-)
 performance = {
     "platform": platform.platform(),
     "reload": {
@@ -187,8 +190,20 @@ performance = {
         "allocator counts and repeated native window open/close behavior are not measured",
     ],
 }
-evidence = evidence_directory / "performance/native-run.json"
-evidence.parent.mkdir(parents=True, exist_ok=True)
-evidence.write_text(json.dumps(performance, indent=2, sort_keys=True) + "\n")
-print("native render smoke passed: nine frames, idle/scroll reuse, 16 same-size reloads, retained-capacity accounting")
+(directory / "native-run.json").write_text(json.dumps(performance, indent=2, sort_keys=True) + "\n")
+
+if update_evidence:
+    for name, metadata in frames.items():
+        (evidence_directory / f"{name}.json").write_text(
+            json.dumps(metadata, indent=2, sort_keys=True) + "\n"
+        )
+    (evidence_directory / "run-status.json").write_text(
+        json.dumps(status, indent=2, sort_keys=True) + "\n"
+    )
+    evidence = evidence_directory / "performance/native-run.json"
+    evidence.parent.mkdir(parents=True, exist_ok=True)
+    evidence.write_text(json.dumps(performance, indent=2, sort_keys=True) + "\n")
+    print("native render smoke passed and checked-in evidence was explicitly updated")
+else:
+    print("native render smoke passed: nine visual baselines matched; tracked evidence unchanged")
 PY
