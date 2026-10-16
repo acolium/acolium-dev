@@ -197,7 +197,7 @@ fn consume_identifier(bytes: &[u8], start: usize) -> Option<usize> {
     Some(end)
 }
 
-fn parse_declarations(source: &str) -> Vec<Property> {
+pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
     let mut properties = Vec::new();
     for declaration in source.split(';') {
         let Some((name, value)) = declaration.split_once(':') else {

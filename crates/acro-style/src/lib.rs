@@ -184,6 +184,15 @@ pub fn compute_styles(document: &Document) -> StyleTree {
                             .any(|attribute| &*attribute.name == "href"),
                 );
                 apply_author_styles(&author_rules, element, &mut computed, &mut candidates);
+                if let Some(inline_style) = element
+                    .attributes
+                    .iter()
+                    .find(|attribute| attribute.name.eq_ignore_ascii_case("style"))
+                {
+                    for property in css::parse_declarations(&inline_style.value) {
+                        apply_property(&mut computed, property);
+                    }
+                }
                 computed
             }
         };
@@ -520,6 +529,28 @@ mod tests {
         assert_eq!(text.font_size, paragraph.font_size);
         assert_eq!(text.font_weight, paragraph.font_weight);
         assert!(text.italic);
+    }
+
+    #[test]
+    fn inline_style_declarations_override_rules_and_ignore_invalid_values() {
+        let document = parse(
+            "<style>#target { color: red; width: 40px; }</style><p id='target' style='color: #123456; width: 10; background-color: #abcdef; padding: 2px;'>text</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let target = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "target"))
+            })
+            .unwrap();
+        let style = styles.get(target);
+
+        assert_eq!(style.color, super::Color::rgb(18, 52, 86));
+        assert_eq!(style.width, Some(40.0));
+        assert_eq!(style.background, super::Color::rgb(171, 205, 239));
+        assert_eq!(style.padding_top, 2.0);
     }
 
     #[test]
