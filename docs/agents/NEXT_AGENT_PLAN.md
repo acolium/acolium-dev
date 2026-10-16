@@ -5,7 +5,7 @@
 - Repository: `acolium/acolium-dev`.
 - PR #4, **Advance native rendering and HTML/CSS fidelity**, is merged. Its merge commit is `ea1d758151f5564abe757d80050a6f60b0eaa6b9`.
 - `origin/main` was refreshed on 2026-10-17 and still points at that merge commit. The current branch `codex/renderer-cache-memory` was created from that exact main revision; `git merge-base HEAD origin/main` matched it.
-- The implementation comprises 13 local commits listed below. This handover is kept in a separate final commit before PR creation. At the point this plan is committed, the branch is still local.
+- The implementation comprises 14 local commits listed below. Handover changes are in separate documentation commits before PR creation. At the point this plan is committed, the branch is still local.
 - PR state at handover: not yet created. The user explicitly authorized submitting it for reviewer inspection. The current agent will publish this committed head as its final action; after the PR opens, stop code work and wait until it is merged. When merge is confirmed, fetch the latest `main`, create a fresh branch from it, and read this plan again before continuing.
 - Hosted CI remains intentionally disabled. Keep `.github/workflows/` absent and run local checks.
 - Do not use the `ai-dev-loop` skill for this repository task.
@@ -59,6 +59,7 @@ That review environment lacked the Rust toolchain and macOS/Metal runtime, so th
 - `679b476d99c268fd654791e02f89533cb5408099` — `html: handle script data escaped states`.
 - `ba8fe925291b1ace7e8ac7900a52ec7cbf57b42a` — `html: foster malformed table content`.
 - `93b5e2fab2b976784c3228b5b5e5468af4a13867` — `html: cover character reference edge cases`.
+- `3c1a7d195e602b5a3c17386c63fdbde40952c726` — `test(html): encode table fixture whitespace`; represents the in-table ASCII space as `&#32;` so the fixture keeps its parser input without introducing trailing source whitespace.
 - `b69aa2b01aaedcaf73e40f669f06a8df252a92ce` — `image: validate declared encoded formats`; checks PNG/JPEG signatures before decode.
 - `8d99322e0bfd4c3a62e837fbf0b47927cf2b27bd` — `layout: avoid indexed test-range marking`; removes the Clippy range-index warning without changing test semantics.
 - `e51e69360ab2ee2b2a081239f1102323f8520bc8` — `layout: collapse adjacent block margins`; covers positive, negative, mixed-sign, whitespace-only and inline-interrupted siblings, updates the trace fixture and refreshes native evidence.
@@ -71,6 +72,7 @@ Stage 1 is covered by the cross-collection cache-planning regression, including 
 - `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` — passed; `tests/fixtures/basic.trace` matches current output.
 - `ACRO_UPDATE_NATIVE_EVIDENCE=1 CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` — passed; captured nine macOS/Metal frames, validated exact RGB pixels, checked unchanged redraw and transform-only scroll, and refreshed `docs/evidence/native-render/`.
 - The first native comparison against the previous baselines failed only at the expected pixel comparison. Exact RGB inspection found vertical text/block shifts in eight captures; `lists-400x500` was identical. The documented changed-pixel counts, ratios and content heights are in `docs/evidence/layout-margin-collapse.md`.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-html` — passed, 31 tests after the fixture whitespace encoding change. `git diff --check origin/main...HEAD` passed for the complete review diff.
 - `CARGO_NET_OFFLINE=true cargo test -p acro-layout` — passed, 25 tests. `cargo fmt --all -- --check` and `git diff --check` passed.
 - `./scripts/assert-no-ci.sh` ran through both repository smoke scripts and reported no hosted CI configuration.
 
