@@ -46,6 +46,45 @@ root = Path(sys.argv[2])
 evidence_directory = root / "docs/evidence/native-render"
 update_evidence = os.environ.get("ACRO_UPDATE_NATIVE_EVIDENCE") == "1"
 
+
+def read_simple_rgb_png(path):
+    data = path.read_bytes()
+    assert data.startswith(b"\x89PNG\r\n\x1a\n"), path
+    cursor = 8
+    width = height = None
+    idat = bytearray()
+    while cursor < len(data):
+        assert cursor + 12 <= len(data), path
+        length = struct.unpack(">I", data[cursor : cursor + 4])[0]
+        kind = data[cursor + 4 : cursor + 8]
+        payload_start = cursor + 8
+        payload_end = payload_start + length
+        assert payload_end + 4 <= len(data), path
+        payload = data[payload_start:payload_end]
+        expected_crc = struct.unpack(">I", data[payload_end : payload_end + 4])[0]
+        assert zlib.crc32(kind + payload) & 0xFFFFFFFF == expected_crc, path
+        cursor = payload_end + 4
+        if kind == b"IHDR":
+            width, height, depth, color_type, compression, filtering, interlace = struct.unpack(
+                ">IIBBBBB", payload
+            )
+            assert (depth, color_type, compression, filtering, interlace) == (8, 2, 0, 0, 0), path
+        elif kind == b"IDAT":
+            idat.extend(payload)
+        elif kind == b"IEND":
+            break
+    assert width is not None and height is not None, path
+    decoded = zlib.decompress(bytes(idat))
+    stride = width * 3
+    assert len(decoded) == (stride + 1) * height, path
+    rows = []
+    for row_index in range(height):
+        start = row_index * (stride + 1)
+        assert decoded[start] == 0, path
+        rows.append(decoded[start + 1 : start + 1 + stride])
+    return width, height, b"".join(rows)
+
+
 status = json.loads((directory / "run-status.json").read_text())
 assert status["successful"] is True, status
 assert status["capture_count"] == 9, status
@@ -132,7 +171,9 @@ for name in names:
         baseline_png.write_bytes(png)
     else:
         assert baseline_png.exists(), f"missing native render baseline: {baseline_png}"
-        assert baseline_png.read_bytes() == png, f"native render baseline mismatch: {name}"
+        baseline_width, baseline_height, baseline_pixels = read_simple_rgb_png(baseline_png)
+        assert (baseline_width, baseline_height) == (width, height), f"native render baseline size mismatch: {name}"
+        assert baseline_pixels == lines[3], f"native render baseline pixel mismatch: {name}"
 
 top = json.loads((directory / "tall-top-320x480.json").read_text())
 scrolled = json.loads((directory / "tall-scrolled-320x480.json").read_text())
