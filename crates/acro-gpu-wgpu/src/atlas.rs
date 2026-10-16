@@ -35,6 +35,14 @@ pub(super) struct AtlasGlyph {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct AtlasUploadRegion {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct AtlasFull;
 
 #[derive(Default)]
@@ -47,6 +55,8 @@ pub(super) struct GlyphAtlas {
     used_width: u32,
     used_height: u32,
     rasterization_count: usize,
+    dirty_texel_bytes: usize,
+    dirty_upload_regions: Vec<AtlasUploadRegion>,
 }
 
 impl GlyphAtlas {
@@ -60,6 +70,8 @@ impl GlyphAtlas {
             self.used_height = 1;
         }
         self.rasterization_count = 0;
+        self.dirty_texel_bytes = 0;
+        self.dirty_upload_regions.clear();
     }
 
     pub fn clear(&mut self) {
@@ -75,6 +87,8 @@ impl GlyphAtlas {
         self.used_width = 1;
         self.used_height = 1;
         self.rasterization_count = 0;
+        self.dirty_texel_bytes = 0;
+        self.dirty_upload_regions.clear();
     }
 
     pub fn release(&mut self) {
@@ -125,6 +139,10 @@ impl GlyphAtlas {
             self.pixels[index] = (coverage.clamp(0.0, 1.0) * 255.0).round() as u8;
         });
         self.rasterization_count += 1;
+        self.dirty_texel_bytes = self
+            .dirty_texel_bytes
+            .saturating_add(width as usize * height as usize);
+        self.mark_dirty_upload_region(atlas_x, atlas_y, width, height);
 
         let atlas_glyph = AtlasGlyph {
             x: atlas_x,
@@ -165,15 +183,56 @@ impl GlyphAtlas {
     pub fn rasterization_count(&self) -> usize {
         self.rasterization_count
     }
+
+    pub fn dirty_texel_bytes(&self) -> usize {
+        self.dirty_texel_bytes
+    }
+
+    pub fn dirty_upload_regions(&self) -> &[AtlasUploadRegion] {
+        &self.dirty_upload_regions
+    }
+
+    fn mark_dirty_upload_region(&mut self, x: u32, y: u32, width: u32, height: u32) {
+        let region_x = x.saturating_sub(1);
+        let region_y = y.saturating_sub(1);
+        let region_right = (x + width + 1).min(ATLAS_SIZE);
+        let region_bottom = (y + height + 1).min(ATLAS_SIZE);
+        if let Some(region) = self
+            .dirty_upload_regions
+            .last_mut()
+            .filter(|region| region_y == region.y)
+        {
+            let left = region.x.min(region_x);
+            let top = region.y.min(region_y);
+            let right = (region.x + region.width).max(region_right);
+            let bottom = (region.y + region.height).max(region_bottom);
+            *region = AtlasUploadRegion {
+                x: left,
+                y: top,
+                width: right - left,
+                height: bottom - top,
+            };
+        } else {
+            self.dirty_upload_regions.push(AtlasUploadRegion {
+                x: region_x,
+                y: region_y,
+                width: region_right - region_x,
+                height: region_bottom - region_y,
+            });
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use ab_glyph::GlyphId;
+    use ab_glyph::{Font, GlyphId};
 
     use acro_text::FontFaceId;
 
-    use super::{ATLAS_BYTES, AtlasFull, AtlasGlyph, GlyphAtlas, GlyphKey, MAX_CACHED_GLYPHS};
+    use super::{
+        ATLAS_BYTES, AtlasFull, AtlasGlyph, AtlasUploadRegion, GlyphAtlas, GlyphKey,
+        MAX_CACHED_GLYPHS,
+    };
     use crate::font::SystemFont;
 
     #[test]
@@ -221,6 +280,86 @@ mod tests {
         atlas.clear();
         assert!(atlas.capacity_bytes() >= ATLAS_BYTES);
         assert_eq!(atlas.used_extent(), (1, 1));
+    }
+
+    #[test]
+    fn dirty_texel_bytes_count_only_new_glyph_pixels_per_rebuild() {
+        let mut atlas = GlyphAtlas::default();
+        atlas.clear();
+        let font = SystemFont::load_default().expect("system font should be available");
+        let face = font.font_for(400, false);
+        let glyph_id = face.raster.glyph_id('A');
+
+        let glyph = atlas
+            .glyph(&face.raster, glyph_id, 18, face.id)
+            .expect("atlas has capacity")
+            .expect("A has an outline");
+        let dirty_bytes = glyph.width as usize * glyph.height as usize;
+        assert_eq!(atlas.dirty_texel_bytes(), dirty_bytes);
+
+        atlas
+            .glyph(&face.raster, glyph_id, 18, face.id)
+            .expect("cached glyph lookup succeeds");
+        assert_eq!(atlas.dirty_texel_bytes(), dirty_bytes);
+
+        atlas.begin_rebuild();
+        assert_eq!(atlas.dirty_texel_bytes(), 0);
+        atlas
+            .glyph(&face.raster, glyph_id, 18, face.id)
+            .expect("cached glyph lookup succeeds");
+        assert_eq!(atlas.dirty_texel_bytes(), 0);
+    }
+
+    #[test]
+    fn dirty_upload_regions_merge_glyphs_on_the_same_atlas_row_with_gutters() {
+        let mut atlas = GlyphAtlas::default();
+        atlas.clear();
+        let font = SystemFont::load_default().expect("system font should be available");
+        let face = font.font_for(400, false);
+        let first = atlas
+            .glyph(&face.raster, face.raster.glyph_id('A'), 18, face.id)
+            .expect("atlas has capacity")
+            .expect("A has an outline");
+        let second = atlas
+            .glyph(&face.raster, face.raster.glyph_id('B'), 18, face.id)
+            .expect("atlas has capacity")
+            .expect("B has an outline");
+
+        assert_eq!(
+            atlas.dirty_upload_regions(),
+            &[AtlasUploadRegion {
+                x: 0,
+                y: 0,
+                width: second.x + second.width + 1,
+                height: first.height.max(second.height) + 2,
+            }]
+        );
+
+        atlas.begin_rebuild();
+        assert!(atlas.dirty_upload_regions().is_empty());
+        atlas
+            .glyph(&face.raster, face.raster.glyph_id('A'), 18, face.id)
+            .expect("cached glyph lookup succeeds");
+        assert!(atlas.dirty_upload_regions().is_empty());
+    }
+
+    #[test]
+    fn dirty_upload_regions_split_when_glyph_packing_wraps_to_another_row() {
+        let mut atlas = GlyphAtlas::default();
+        atlas.clear();
+        let font = SystemFont::load_default().expect("system font should be available");
+        let face = font.font_for(400, false);
+        let glyph_id = face.raster.glyph_id('A');
+
+        for pixel_size in 10..=100 {
+            atlas
+                .glyph(&face.raster, glyph_id, pixel_size, face.id)
+                .expect("atlas has capacity");
+        }
+
+        let regions = atlas.dirty_upload_regions();
+        assert!(regions.len() >= 2);
+        assert!(regions.windows(2).all(|pair| pair[0].y < pair[1].y));
     }
 
     #[test]

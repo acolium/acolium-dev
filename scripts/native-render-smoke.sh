@@ -126,10 +126,12 @@ assert status["reload_scene_command_count"] > 0, status
 assert status["reload_scene_command_capacity"] >= status["reload_scene_command_count"], status
 assert status["reload_scene_text_resource_count"] > 0, status
 assert status["reload_scene_text_source_capacity_bytes"] >= status["reload_scene_text_source_bytes"], status
+assert status["reload_glyph_atlas_dirty_bytes"] == 0, status
 assert status["reload_glyph_atlas_upload_bytes"] == 0, status
 author_css_metadata = json.loads((directory / "author-css-500x520.json").read_text())
 for key in (
     "trim_glyph_atlas_capacity_bytes",
+    "trim_glyph_atlas_dirty_bytes",
     "trim_glyph_cache_capacity_entries",
     "trim_vertex_scratch_capacity_bytes",
     "trim_vertex_buffer_used_bytes",
@@ -145,6 +147,8 @@ assert status["trim_idempotent"] is True, status
 assert status["restore_uploaded_bytes"] > 0, status
 assert status["restore_scene_rebuilt"] is True, status
 assert status["restore_glyph_rasterization_count"] > 0, status
+assert status["restore_glyph_atlas_dirty_bytes"] > 0, status
+assert status["restore_glyph_atlas_dirty_bytes"] <= status["restore_glyph_atlas_upload_bytes"], status
 assert status["restore_glyph_atlas_upload_bytes"] > 0, status
 assert status["restore_glyph_atlas_capacity_bytes"] > 0, status
 assert status["restore_vertex_scratch_capacity_bytes"] > 0, status
@@ -175,6 +179,17 @@ for name in names:
     assert metadata["pipeline_style_ns"] > 0, (name, metadata)
     assert metadata["pipeline_layout_ns"] > 0, (name, metadata)
     assert metadata["pipeline_paint_ns"] > 0, (name, metadata)
+    assert metadata["renderer_glyph_atlas_dirty_bytes"] <= metadata["renderer_glyph_atlas_upload_bytes"], (
+        name,
+        metadata,
+    )
+    assert metadata["renderer_glyph_atlas_upload_bytes"] <= metadata["renderer_glyph_atlas_accounted_bytes"], (
+        name,
+        metadata,
+    )
+    assert (metadata["renderer_glyph_atlas_upload_region_count"] > 0) == (
+        metadata["renderer_glyph_atlas_dirty_bytes"] > 0
+    ), (name, metadata)
     assert metadata["scene_command_count"] == metadata["pipeline_paint_commands"], (name, metadata)
     assert metadata["scene_text_resource_count"] == metadata["pipeline_text_resource_count"], (name, metadata)
     assert metadata["scene_text_source_bytes"] <= metadata["scene_text_source_capacity_bytes"], (name, metadata)

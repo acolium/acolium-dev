@@ -42,6 +42,8 @@ pub struct WgpuFrameMetrics {
     pub glyph_atlas_extent_height: u32,
     pub glyph_atlas_accounted_bytes: usize,
     pub glyph_atlas_capacity_bytes: usize,
+    pub glyph_atlas_dirty_bytes: usize,
+    pub glyph_atlas_upload_region_count: usize,
     pub glyph_atlas_upload_bytes: u64,
     pub scene_command_count: usize,
     pub image_texture_count: usize,
@@ -632,32 +634,40 @@ impl WgpuRenderer {
                     Err(error) => return Err(error),
                 };
 
-            let extent = self.atlas.used_extent();
-            let atlas_upload_bytes = if self.atlas.rasterization_count() > 0 {
-                extent.0 as usize * extent.1 as usize
-            } else {
-                0
-            };
+            let atlas_upload_region_count = self.atlas.dirty_upload_regions().len();
+            let atlas_upload_bytes = self
+                .atlas
+                .dirty_upload_regions()
+                .iter()
+                .map(|region| region.width as usize * region.height as usize)
+                .sum::<usize>();
             if atlas_upload_bytes > 0 {
-                self.queue.write_texture(
-                    wgpu::TexelCopyTextureInfo {
-                        texture: &self.atlas_texture,
-                        mip_level: 0,
-                        origin: wgpu::Origin3d::ZERO,
-                        aspect: wgpu::TextureAspect::All,
-                    },
-                    self.atlas.pixels(),
-                    wgpu::TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some(ATLAS_SIZE),
-                        rows_per_image: Some(extent.1),
-                    },
-                    wgpu::Extent3d {
-                        width: extent.0,
-                        height: extent.1,
-                        depth_or_array_layers: 1,
-                    },
-                );
+                let atlas_pixels = self.atlas.pixels();
+                for region in self.atlas.dirty_upload_regions() {
+                    self.queue.write_texture(
+                        wgpu::TexelCopyTextureInfo {
+                            texture: &self.atlas_texture,
+                            mip_level: 0,
+                            origin: wgpu::Origin3d {
+                                x: region.x,
+                                y: region.y,
+                                z: 0,
+                            },
+                            aspect: wgpu::TextureAspect::All,
+                        },
+                        &atlas_pixels[(region.y * ATLAS_SIZE + region.x) as usize..],
+                        wgpu::TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(ATLAS_SIZE),
+                            rows_per_image: Some(region.height),
+                        },
+                        wgpu::Extent3d {
+                            width: region.width,
+                            height: region.height,
+                            depth_or_array_layers: 1,
+                        },
+                    );
+                }
             }
 
             self.vertex_count =
@@ -675,6 +685,7 @@ impl WgpuRenderer {
                 );
             }
             self.last_frame_metrics.glyph_atlas_upload_bytes = atlas_upload_bytes as u64;
+            self.last_frame_metrics.glyph_atlas_upload_region_count = atlas_upload_region_count;
             self.update_gpu_capacity_bytes();
             self.last_upload_bytes += atlas_upload_bytes as u64 + vertex_upload_bytes;
             self.cached_scene_generation = Some(frame.scene_generation);
@@ -1153,6 +1164,7 @@ impl GpuRenderer for WgpuRenderer {
             self.last_frame_metrics.text_processing_ns = text_metrics.duration_ns;
             self.last_frame_metrics.text_commands_processed = text_metrics.command_count;
             self.last_frame_metrics.glyph_rasterization_count = self.atlas.rasterization_count();
+            self.last_frame_metrics.glyph_atlas_dirty_bytes = self.atlas.dirty_texel_bytes();
         }
         if self.capture_next_frame {
             self.ensure_frame_target(frame.physical_size)?;
