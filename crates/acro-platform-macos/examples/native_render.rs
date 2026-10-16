@@ -31,6 +31,7 @@ struct RenderApplication {
     list_page: bool,
     links_page: bool,
     images_page: bool,
+    css_page: bool,
     capture_count: u8,
     warm_redraw_pending: bool,
     steady_upload_bytes: Option<u64>,
@@ -45,7 +46,9 @@ impl RenderApplication {
             .font
             .as_ref()
             .ok_or("system font was not initialized")?;
-        let source = if self.images_page {
+        let source = if self.css_page {
+            include_str!("../../../tests/fixtures/author-css.html")
+        } else if self.images_page {
             include_str!("../../../tests/fixtures/images.html")
         } else if self.links_page {
             include_str!("../../../tests/fixtures/links.html")
@@ -93,6 +96,7 @@ fn capture_path(capture_count: u8) -> Option<String> {
         5 => Some(format!("{CAPTURE_DIRECTORY}/lists-400x500.ppm")),
         6 => Some(format!("{CAPTURE_DIRECTORY}/links-420x520.ppm")),
         7 => Some(format!("{CAPTURE_DIRECTORY}/images-440x540.ppm")),
+        8 => Some(format!("{CAPTURE_DIRECTORY}/author-css-500x520.ppm")),
         _ => None,
     }
 }
@@ -221,7 +225,12 @@ impl ApplicationHandler for RenderApplication {
                                             self.scroll_offset = Point::default();
                                             renderer.request_inner_size(Size::new(440.0, 540.0));
                                         }
-                                        8 => {}
+                                        8 => {
+                                            self.css_page = true;
+                                            self.scroll_offset = Point::default();
+                                            renderer.request_inner_size(Size::new(500.0, 520.0));
+                                        }
+                                        9 => {}
                                         _ => {
                                             self.error = Some("unexpected capture count".to_owned())
                                         }
@@ -234,7 +243,7 @@ impl ApplicationHandler for RenderApplication {
                     Err(error) => self.error = Some(error.to_string()),
                 }
             }
-            PlatformEvent::CloseRequested { .. } if self.capture_count != 8 => {
+            PlatformEvent::CloseRequested { .. } if self.capture_count != 9 => {
                 self.error = Some("native window closed before all captures completed".to_owned());
             }
             PlatformEvent::CloseRequested { .. } => {}
@@ -294,7 +303,7 @@ impl MacWindowHandler for RenderApplication {
     }
 
     fn should_exit(&self) -> bool {
-        self.capture_count == 8 || self.error.is_some()
+        self.capture_count == 9 || self.error.is_some()
     }
 }
 
@@ -397,6 +406,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         list_page: false,
         links_page: false,
         images_page: false,
+        css_page: false,
         capture_count: 0,
         warm_redraw_pending: false,
         steady_upload_bytes: None,
@@ -409,7 +419,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .clone()
         .or_else(|| run_result.as_ref().err().map(ToString::to_string))
         .or_else(|| {
-            (application.capture_count != 8)
+            (application.capture_count != 9)
                 .then(|| "native render exited before completing all captures".to_owned())
         })
         .or_else(|| {
