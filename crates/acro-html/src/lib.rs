@@ -234,8 +234,80 @@ impl<'a> Parser<'a> {
             self.close_open_list_item();
         }
 
+        self.prepare_table_start_tag(&name, start)?;
         let is_void = is_void_element(&name);
         self.append_element(name, attributes, start, is_void)
+    }
+
+    fn prepare_table_start_tag(&mut self, name: &str, start: usize) -> Result<(), ParseError> {
+        if !matches!(name, "tbody" | "thead" | "tfoot" | "tr" | "td" | "th") {
+            return Ok(());
+        }
+        let Some(table_index) = self.open_element_index("table") else {
+            return Ok(());
+        };
+
+        match name {
+            "tbody" | "thead" | "tfoot" => {
+                self.close_table_cell(table_index);
+                self.close_table_row(table_index);
+                self.open_elements.truncate(table_index + 1);
+            }
+            "tr" => {
+                self.close_table_cell(table_index);
+                self.close_table_row(table_index);
+                self.ensure_table_section(table_index, start)?;
+            }
+            "td" | "th" => {
+                self.close_table_cell(table_index);
+                if let Some(row_index) = self.table_descendant_index(table_index, &["tr"]) {
+                    self.open_elements.truncate(row_index + 1);
+                } else {
+                    self.ensure_table_section(table_index, start)?;
+                    self.append_element("tr".to_owned(), Vec::new(), start, false)?;
+                }
+            }
+            _ => unreachable!("only table section, row and cell tags are handled"),
+        }
+        Ok(())
+    }
+
+    fn ensure_table_section(&mut self, table_index: usize, start: usize) -> Result<(), ParseError> {
+        if let Some(section_index) =
+            self.table_descendant_index(table_index, &["tbody", "thead", "tfoot"])
+        {
+            self.open_elements.truncate(section_index + 1);
+        } else {
+            self.open_elements.truncate(table_index + 1);
+            self.append_element("tbody".to_owned(), Vec::new(), start, false)?;
+        }
+        Ok(())
+    }
+
+    fn close_table_cell(&mut self, table_index: usize) {
+        if let Some(cell_index) = self.table_descendant_index(table_index, &["td", "th"]) {
+            self.open_elements.truncate(cell_index);
+        }
+    }
+
+    fn close_table_row(&mut self, table_index: usize) {
+        if let Some(row_index) = self.table_descendant_index(table_index, &["tr"]) {
+            self.open_elements.truncate(row_index);
+        }
+    }
+
+    fn table_descendant_index(&self, table_index: usize, names: &[&str]) -> Option<usize> {
+        (table_index + 1..self.open_elements.len())
+            .rev()
+            .find(|&stack_index| {
+                matches!(
+                    self.document
+                        .node(self.open_elements[stack_index])
+                        .map(|node| node.kind()),
+                    Some(NodeKind::Element(element))
+                        if names.iter().any(|name| &*element.tag_name == *name)
+                )
+            })
     }
 
     fn append_element(
@@ -689,6 +761,34 @@ mod tests {
         })
     }
 
+    fn child_elements(document: &Document, parent: NodeId, name: &str) -> Vec<NodeId> {
+        document
+            .children(parent)
+            .filter(|&id| {
+                matches!(
+                    document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == name
+                )
+            })
+            .collect()
+    }
+
+    fn child_element_with_id(
+        document: &Document,
+        parent: NodeId,
+        id_value: &str,
+    ) -> Option<NodeId> {
+        document.children(parent).find(|&id| {
+            matches!(
+                document.node(id).map(|node| node.kind()),
+                Some(NodeKind::Element(element))
+                    if &*element.tag_name == "table"
+                        && element.attributes.iter().any(|attribute|
+                            attribute.name.as_ref() == "id" && attribute.value.as_ref() == id_value)
+            )
+        })
+    }
+
     fn body(document: &Document) -> NodeId {
         let html = child_element(document, document.root(), "html").unwrap();
         child_element(document, html, "body").unwrap()
@@ -991,6 +1091,58 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn table_fixture_implies_sections_rows_and_closes_open_cells() {
+        let document = parse(include_str!("../../../tests/fixtures/table-recovery.html")).unwrap();
+        let body = body(&document);
+        let omitted_sections = child_element_with_id(&document, body, "omitted-sections").unwrap();
+        let omitted_row = child_element_with_id(&document, body, "omitted-row").unwrap();
+        let explicit_section = child_element_with_id(&document, body, "explicit-section").unwrap();
+        let nested_table = child_element_with_id(&document, body, "nested-table").unwrap();
+
+        let sections = child_elements(&document, omitted_sections, "tbody");
+        assert_eq!(sections.len(), 1);
+        let rows = child_elements(&document, sections[0], "tr");
+        assert_eq!(rows.len(), 2);
+        let headings = child_elements(&document, rows[0], "th");
+        let values = child_elements(&document, rows[1], "td");
+        assert_eq!(headings.len(), 2);
+        assert_eq!(values.len(), 2);
+        assert!(matches!(
+            document.children(headings[0]).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "Item")
+        ));
+        assert!(matches!(
+            document.children(values[1]).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if text.trim_end() == "2")
+        ));
+
+        let omitted_row = child_elements(&document, omitted_row, "tbody");
+        assert_eq!(omitted_row.len(), 1);
+        let rows = child_elements(&document, omitted_row[0], "tr");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(child_elements(&document, rows[0], "td").len(), 2);
+
+        let explicit_sections = child_elements(&document, explicit_section, "tbody");
+        assert_eq!(explicit_sections.len(), 1);
+        assert_eq!(
+            child_elements(&document, explicit_sections[0], "tr").len(),
+            1
+        );
+
+        let outer_section = child_element(&document, nested_table, "tbody").unwrap();
+        let outer_row = child_element(&document, outer_section, "tr").unwrap();
+        let outer_cell = child_element(&document, outer_row, "td").unwrap();
+        let inner_table = child_element(&document, outer_cell, "table").unwrap();
+        let inner_section = child_element(&document, inner_table, "tbody").unwrap();
+        let inner_row = child_element(&document, inner_section, "tr").unwrap();
+        let inner_cell = child_element(&document, inner_row, "td").unwrap();
+        assert!(matches!(
+            document.children(inner_cell).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "inner")
+        ));
     }
 
     #[test]
