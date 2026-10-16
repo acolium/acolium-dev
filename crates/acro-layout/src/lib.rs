@@ -72,8 +72,12 @@ enum Event {
     },
     ExitBlock {
         box_index: usize,
+        content_start_y: f32,
+        specified_height: Option<f32>,
+        padding_bottom: f32,
         margin_bottom: f32,
         previous_line_start_x: f32,
+        previous_width: f32,
     },
 }
 
@@ -134,9 +138,37 @@ pub fn layout_document(
                         }
                         flow.break_line();
                     }
+                    NodeKind::Element(element)
+                        if element.tag_name.as_ref() == "img"
+                            && style.display == Display::Block =>
+                    {
+                        let width = style
+                            .width
+                            .unwrap_or_else(|| image_dimension(element, "width", 300.0));
+                        let height = style
+                            .height
+                            .unwrap_or_else(|| image_dimension(element, "height", 150.0));
+                        flow.break_line();
+                        flow.y += style.margin_top + style.padding_top;
+                        output.images.push(ImageFragment {
+                            node: node_id,
+                            rect: Rect::new(
+                                flow.line_start_x + style.margin_left + style.padding_left,
+                                flow.y,
+                                width,
+                                height,
+                            ),
+                        });
+                        flow.y += height + style.padding_bottom + style.margin_bottom;
+                        flow.x = flow.line_start_x;
+                    }
                     NodeKind::Element(element) if element.tag_name.as_ref() == "img" => {
-                        let width = image_dimension(element, "width", 300.0);
-                        let height = image_dimension(element, "height", 150.0);
+                        let width = style
+                            .width
+                            .unwrap_or_else(|| image_dimension(element, "width", 300.0));
+                        let height = style
+                            .height
+                            .unwrap_or_else(|| image_dimension(element, "height", 150.0));
                         let rect = place_inline_image(width, height, style, measurer, &mut flow);
                         output.images.push(ImageFragment {
                             node: node_id,
@@ -145,19 +177,39 @@ pub fn layout_document(
                     }
                     NodeKind::Element(element) if style.display == Display::Block => {
                         let previous_line_start_x = flow.line_start_x;
+                        let previous_width = flow.width;
                         flow.break_line();
                         flow.y += style.margin_top;
+                        let box_x = flow.line_start_x + style.margin_left;
+                        let content_width = style.width.unwrap_or_else(|| {
+                            (flow.width
+                                - box_x
+                                - style.margin_right
+                                - style.padding_left
+                                - style.padding_right)
+                                .max(0.0)
+                        });
+                        let box_width = content_width + style.padding_left + style.padding_right;
                         let box_index = output.boxes.len();
                         output.boxes.push(BoxFragment {
                             node: node_id,
-                            rect: Rect::new(0.0, flow.y, flow.width, 0.0),
+                            rect: Rect::new(box_x, flow.y, box_width, 0.0),
                             background: style.background,
                         });
+                        let content_start_y = flow.y + style.padding_top;
                         events.push(Event::ExitBlock {
                             box_index,
+                            content_start_y,
+                            specified_height: style.height,
+                            padding_bottom: style.padding_bottom,
                             margin_bottom: style.margin_bottom,
                             previous_line_start_x,
+                            previous_width,
                         });
+                        flow.y = content_start_y;
+                        flow.line_start_x = box_x + style.padding_left;
+                        flow.x = flow.line_start_x;
+                        flow.width = flow.line_start_x + content_width;
                         match element.tag_name.as_ref() {
                             "ul" | "ol" => flow.indent(24.0),
                             "li" => {
@@ -237,13 +289,22 @@ pub fn layout_document(
             }
             Event::ExitBlock {
                 box_index,
+                content_start_y,
+                specified_height,
+                padding_bottom,
                 margin_bottom,
                 previous_line_start_x,
+                previous_width,
             } => {
                 flow.break_line();
+                if let Some(height) = specified_height {
+                    flow.y = flow.y.max(content_start_y + height);
+                }
+                flow.y += padding_bottom;
                 let start_y = output.boxes[box_index].rect.origin.y;
                 output.boxes[box_index].rect.size.height = (flow.y - start_y).max(0.0);
                 flow.y += margin_bottom;
+                flow.width = previous_width;
                 flow.line_start_x = previous_line_start_x;
                 flow.x = previous_line_start_x;
             }
@@ -519,6 +580,7 @@ mod tests {
     use std::cell::{Cell, RefCell};
     use std::sync::Arc;
 
+    use acro_dom::NodeKind;
     use acro_geometry::Size;
     use acro_html::parse;
     use acro_style::compute_styles;
@@ -661,6 +723,71 @@ mod tests {
             })
             .unwrap();
         assert_eq!(after.rect.origin.y, 52.0);
+    }
+
+    #[test]
+    fn author_css_applies_block_width_height_margin_padding_and_background() {
+        let document = parse(
+            "<style>.box { width: 60px; height: 40px; margin: 4px 5px 6px 7px; padding: 6px 8px; background-color: #e8f0ff; }</style><div class='box'>one two three</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let box_node = document
+            .node_ids()
+            .find(|id| matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Element(element)) if &*element.tag_name == "div"))
+            .unwrap();
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 150.0), &FixedMeasurer).unwrap();
+
+        let block = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == box_node)
+            .unwrap();
+        assert_eq!(block.rect.origin, acro_geometry::Point::new(7.0, 4.0));
+        assert_eq!(block.rect.size, Size::new(76.0, 52.0));
+        assert_eq!(block.background, acro_style::Color::rgb(232, 240, 255));
+
+        let text = layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                (&source[start..end], fragment.rect.origin)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(text[0].1, acro_geometry::Point::new(15.0, 10.0));
+        assert_eq!(text[2].0, "three");
+        assert_eq!(text[2].1, acro_geometry::Point::new(15.0, 26.0));
+    }
+
+    #[test]
+    fn author_css_can_make_an_image_block_level_and_override_its_dimensions() {
+        let document = parse(
+            "<style>img { display: block; width: 40px; height: 20px; margin: 3px 0; }</style><span>before</span><img width='80' height='36'><span>after</span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(layout.images.len(), 1);
+        assert_eq!(layout.images[0].rect.size, Size::new(40.0, 20.0));
+        let before = &layout.text[0];
+        let after = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                &source[start..end] == "after"
+            })
+            .unwrap();
+        assert!(after.rect.origin.y > layout.images[0].rect.origin.y);
+        assert!(after.rect.origin.y > before.rect.origin.y);
     }
 
     #[test]

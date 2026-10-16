@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 //! Computed style storage and the initial user-agent style rules.
 
+mod css;
+
 use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
 
@@ -45,8 +47,16 @@ pub struct ComputedStyle {
     pub font_weight: u16,
     pub italic: bool,
     pub underline: bool,
+    pub width: Option<f32>,
+    pub height: Option<f32>,
     pub margin_top: f32,
+    pub margin_right: f32,
     pub margin_bottom: f32,
+    pub margin_left: f32,
+    pub padding_top: f32,
+    pub padding_right: f32,
+    pub padding_bottom: f32,
+    pub padding_left: f32,
 }
 
 impl Default for ComputedStyle {
@@ -59,8 +69,16 @@ impl Default for ComputedStyle {
             font_weight: 400,
             italic: false,
             underline: false,
+            width: None,
+            height: None,
             margin_top: 0.0,
+            margin_right: 0.0,
             margin_bottom: 0.0,
+            margin_left: 0.0,
+            padding_top: 0.0,
+            padding_right: 0.0,
+            padding_bottom: 0.0,
+            padding_left: 0.0,
         }
     }
 }
@@ -90,6 +108,8 @@ impl StyleTree {
 #[must_use]
 pub fn compute_styles(document: &Document) -> StyleTree {
     let mut styles = vec![ComputedStyle::default(); document.len()];
+    let author_rules = author_styles(document);
+    let mut candidates = Vec::new();
     let root_style = ComputedStyle {
         display: Display::Block,
         ..ComputedStyle::default()
@@ -103,15 +123,19 @@ pub fn compute_styles(document: &Document) -> StyleTree {
         let computed = match node.kind() {
             NodeKind::Document => root_style,
             NodeKind::Text(_) => inherited,
-            NodeKind::Element(element) => user_agent_style(
-                &element.tag_name,
-                inherited,
-                element.tag_name.as_ref() == "a"
-                    && element
-                        .attributes
-                        .iter()
-                        .any(|attribute| &*attribute.name == "href"),
-            ),
+            NodeKind::Element(element) => {
+                let mut computed = user_agent_style(
+                    &element.tag_name,
+                    inherited,
+                    element.tag_name.as_ref() == "a"
+                        && element
+                            .attributes
+                            .iter()
+                            .any(|attribute| &*attribute.name == "href"),
+                );
+                apply_author_styles(&author_rules, element, &mut computed, &mut candidates);
+                computed
+            }
         };
         styles[node_id.index()] = computed;
 
@@ -124,6 +148,96 @@ pub fn compute_styles(document: &Document) -> StyleTree {
     }
 
     StyleTree { styles }
+}
+
+fn author_styles(document: &Document) -> Vec<css::Rule> {
+    let mut rules = Vec::new();
+    for node_id in document.node_ids() {
+        let Some(node) = document.node(node_id) else {
+            continue;
+        };
+        if !matches!(node.kind(), NodeKind::Element(element) if &*element.tag_name == "style") {
+            continue;
+        }
+
+        let mut source = String::new();
+        for child in document.children(node_id) {
+            if let Some(NodeKind::Text(text)) = document.node(child).map(|node| node.kind()) {
+                source.push_str(text);
+            }
+        }
+        let parsed = css::parse_stylesheet(&source, rules.len());
+        rules.extend(parsed);
+    }
+    rules
+}
+
+#[derive(Clone, Copy)]
+struct CascadeCandidate {
+    specificity: css::Specificity,
+    rule_order: usize,
+    declaration_order: usize,
+    property: css::Property,
+}
+
+fn apply_author_styles(
+    rules: &[css::Rule],
+    element: &acro_dom::ElementData,
+    style: &mut ComputedStyle,
+    candidates: &mut Vec<CascadeCandidate>,
+) {
+    candidates.clear();
+    for rule in rules {
+        let specificity = rule
+            .selectors
+            .iter()
+            .filter(|selector| selector.matches(element))
+            .map(css::Selector::specificity)
+            .max();
+        let Some(specificity) = specificity else {
+            continue;
+        };
+        candidates.extend(rule.declarations.iter().copied().enumerate().map(
+            |(declaration_order, property)| CascadeCandidate {
+                specificity,
+                rule_order: rule.source_order,
+                declaration_order,
+                property,
+            },
+        ));
+    }
+    candidates.sort_by_key(|candidate| {
+        (
+            candidate.specificity,
+            candidate.rule_order,
+            candidate.declaration_order,
+        )
+    });
+    for candidate in candidates {
+        apply_property(style, candidate.property);
+    }
+}
+
+fn apply_property(style: &mut ComputedStyle, property: css::Property) {
+    use css::Property;
+    match property {
+        Property::Color(value) => style.color = value,
+        Property::BackgroundColor(value) => style.background = value,
+        Property::Display(value) => style.display = value,
+        Property::FontSize(value) => style.font_size = value,
+        Property::FontWeight(value) => style.font_weight = value,
+        Property::Italic(value) => style.italic = value,
+        Property::Width(value) => style.width = Some(value),
+        Property::Height(value) => style.height = Some(value),
+        Property::MarginTop(value) => style.margin_top = value,
+        Property::MarginRight(value) => style.margin_right = value,
+        Property::MarginBottom(value) => style.margin_bottom = value,
+        Property::MarginLeft(value) => style.margin_left = value,
+        Property::PaddingTop(value) => style.padding_top = value,
+        Property::PaddingRight(value) => style.padding_right = value,
+        Property::PaddingBottom(value) => style.padding_bottom = value,
+        Property::PaddingLeft(value) => style.padding_left = value,
+    }
 }
 
 fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) -> ComputedStyle {
@@ -271,5 +385,79 @@ mod tests {
 
         assert!(linked);
         assert!(plain);
+    }
+
+    #[test]
+    fn author_styles_extract_cascade_and_inherit_supported_properties() {
+        let document = parse(
+            "<style>body { color: navy; } p { color: blue; } .note { color: green; font-size: 20px; } .note { color: red; font-weight: bold; font-style: italic; } #target { color: #123456; } p.note { background-color: #abc; }</style><p id='target' class='note other'><span>text</span></p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let mut paragraph = None;
+        let mut text = None;
+        for id in document.node_ids() {
+            let Some(node) = document.node(id) else {
+                continue;
+            };
+            match node.kind() {
+                NodeKind::Element(element) if &*element.tag_name == "p" => paragraph = Some(id),
+                NodeKind::Text(value) if &**value == "text" => text = Some(id),
+                _ => {}
+            }
+        }
+
+        let paragraph = styles.get(paragraph.unwrap());
+        assert_eq!(paragraph.color, super::Color::rgb(18, 52, 86));
+        assert_eq!(paragraph.background, super::Color::rgb(170, 187, 204));
+        assert_eq!(paragraph.font_size, 20.0);
+        assert_eq!(paragraph.font_weight, 700);
+        assert!(paragraph.italic);
+
+        let text = styles.get(text.unwrap());
+        assert_eq!(text.color, paragraph.color);
+        assert_eq!(text.font_size, paragraph.font_size);
+        assert_eq!(text.font_weight, paragraph.font_weight);
+        assert!(text.italic);
+    }
+
+    #[test]
+    fn author_styles_control_display_and_block_box_values() {
+        let document = parse(
+            "<style>.hidden { display: none; } .box { display: block; width: 60px; height: 40px; margin: 4px 5px 6px 7px; padding: 6px 8px; }</style><div class='hidden'>gone</div><div class='box'>shown</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let mut hidden = None;
+        let mut visible = None;
+        for id in document.node_ids() {
+            let Some(node) = document.node(id) else {
+                continue;
+            };
+            if let NodeKind::Element(element) = node.kind() {
+                match element.tag_name.as_ref() {
+                    "div" if element.attributes.iter().any(|a| &*a.value == "hidden") => {
+                        hidden = Some(id)
+                    }
+                    "div" if element.attributes.iter().any(|a| &*a.value == "box") => {
+                        visible = Some(id)
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        assert_eq!(styles.get(hidden.unwrap()).display, Display::None);
+        let style = styles.get(visible.unwrap());
+        assert_eq!(style.width, Some(60.0));
+        assert_eq!(style.height, Some(40.0));
+        assert_eq!(style.margin_top, 4.0);
+        assert_eq!(style.margin_right, 5.0);
+        assert_eq!(style.margin_bottom, 6.0);
+        assert_eq!(style.margin_left, 7.0);
+        assert_eq!(style.padding_top, 6.0);
+        assert_eq!(style.padding_right, 8.0);
+        assert_eq!(style.padding_bottom, 6.0);
+        assert_eq!(style.padding_left, 8.0);
     }
 }

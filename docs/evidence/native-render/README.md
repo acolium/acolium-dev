@@ -1,6 +1,6 @@
 # Native HTML render evidence
 
-Captured locally on macOS 14.7.1, arm64, Apple M1 Pro using WGPU's Metal backend. One native window produced all eight captures at a backing scale factor of 2; metadata reports CSS viewport sizes in logical pixels.
+Captured locally on macOS 14.7.1, arm64, Apple M1 Pro using WGPU's Metal backend. One native window produced all nine captures at a backing scale factor of 2; metadata reports CSS viewport sizes in logical pixels.
 
 Reproduce the captures with `./scripts/native-render-smoke.sh`. The script saves PPM frames, JSON metadata and PNG previews under `target/native-captures/`. The checked-in PNGs are lossless previews generated from those PPM frames by Python's standard-library zlib/PNG writer. Each metadata sidecar records the original RGBA8 format and row stride.
 
@@ -16,6 +16,7 @@ Reproduce the captures with `./scripts/native-render-smoke.sh`. The script saves
 | `lists-400x500` | 400×500 | 800×1000 | 6 | 30,772 | 7,410,952 B |
 | `links-420x520` | 420×520 | 840×1040 | 7 | 27,804 | 7,700,816 B |
 | `images-440x540` | 440×540 | 880×1080 | 8 | 33,066 | 8,009,528 B |
+| `author-css-500x520` | 500×520 | 1000×1040 | 9 | 69,232 | 8,390,392 B |
 
 The tall fixture has 852.3983 logical pixels of content. Its scrolled capture uses a 120-pixel offset, keeps scene generation 5 and uploads only the 16-byte shader transform. The smoke run performs an unchanged redraw and records zero uploaded bytes. Each captured frame uses one queue submission. `run-status.json` contains the smoke assertions.
 
@@ -35,6 +36,8 @@ The link fixture baseline uses black text without decoration. The styled frame c
 
 The image-sizing baseline is captured before image fragments participated in inline flow: both images were absent and following text flowed as if they had no size. With sizing enabled, explicit `80×36` and fallback `300×150` logical-pixel neutral placeholders are visible. The strict-size comparison changes `200,195` of `950,400` pixels (`21.0643%`), with MAE `4.0194`, SSIM `0.970781`, and edge F1 `0.426862`; the comparator classifies it as different, as expected for two newly reserved image boxes and the resulting text flow. The largest changed component matches the default placeholder at physical pixels `[166,226,766,526]`. Inputs are both 880×1080, with no resizing or padding, `diff_threshold=8`, and white alpha compositing. See the [before capture](images-440x540-before-sizing.png), [sized capture](images-440x540.png), [metadata](images-440x540.json), [full report](image-sizing-diff/report.json) and [overlay](image-sizing-diff/image-sizing_overlay.png). The image frame upload increased from 32,634 to 33,066 bytes and accounted GPU capacity from 8,009,096 to 8,009,528 bytes (432 bytes for two rectangle quads). Images are still placeholders: no fetch, decode, intrinsic dimensions/ratio, or `alt` rendering is implemented.
 
+The author-CSS baseline predates stylesheet extraction and displays all fixture text in default styling, including the paragraph later hidden by `display:none`. The final frame applies type, compound class/type, class and ID rules with source-order and specificity, inherited text color/size/weight/style, a colored block background, width, margins and padding. The strict-size comparison changes `110,997` of `1,040,000` pixels (`10.6728%`), with MAE `4.9276`, SSIM `0.910154` and edge F1 `0.430839`; the comparator classifies the expected color, visibility and box-layout changes as different. The largest changed region is the padded panel (`x=19..720`, `y=176..311` physical pixels). The baseline and final captures are both 1000×1040; comparison used no resizing or padding, `diff_threshold=8`, and white alpha compositing. See the [unstyled baseline](author-css-500x520-before-css.png), [styled capture](author-css-500x520.png), [metadata](author-css-500x520.json), [full report](author-css-diff/report.json) and [overlay](author-css-diff/author-css_overlay.png). The frame uploaded 69,232 bytes versus 67,446 before CSS; accounted GPU capacity was 8,390,392 versus 8,394,496 bytes. Each capture used one queue submission. These are renderer counters, not measurements of driver-retained memory. CSS remains a deliberately small embedded subset; its parser and property limits are listed in the render-pipeline architecture note.
+
 ![Basic fixture at 800×600 logical pixels](basic-800x600.png)
 
 ![Tall fixture before scrolling, with bold and italic text](tall-top-320x480.png)
@@ -46,6 +49,8 @@ The image-sizing baseline is captured before image fragments participated in inl
 ![Link fixture with blue underlined links and a plain anchor](links-420x520.png)
 
 ![Image fixture with explicit-size and fallback-size placeholders](images-440x540.png)
+
+![Author CSS fixture with cascade, inheritance, hidden text and a padded colored block](author-css-500x520.png)
 
 ## Verification boundary
 

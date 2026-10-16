@@ -18,11 +18,13 @@ Anchors with an `href` carry one shared target string through their text fragmen
 
 Inline `<img>` elements reserve a replaced-element rectangle using valid non-negative integer `width` and `height` attributes as logical pixels. Missing or invalid dimensions independently fall back to 300×150 when no intrinsic image data is available. Paint draws a neutral placeholder rectangle for that geometry; image fetching/decoding, intrinsic dimensions and ratio, object fitting, and `alt` text rendering are not implemented.
 
+Embedded `<style>` contents support one compound type/class/id selector per selector-list entry, selector specificity and source order. The computed-style subset covers color, background color, display, font size/weight/style, margin, padding, width and height. `px` and unitless numeric lengths use logical CSS pixels. Block widths/heights use a content box plus padding, margins do not collapse, and width/height can override image attributes. Relative/percentage/`auto` values and inline box-model properties are ignored. CSS selector parsing, declaration parsing, matching/cascade, computed values and block layout live in separate code paths. Descendant/combinator/pseudo selectors, external sheets, `!important`, font families, line-height and full CSS tokenization are not supported.
+
 The native macOS backend currently rasterizes codepoints from one system sans-serif family. It does not implement full text shaping, font fallback, bidi, advanced line breaking, selection or incremental scene updates. CPU traces prove layout/paint command generation; native captures establish rendering only for the checked-in fixtures and current platform.
 
 ## Known intentionally-small behavior
 - HTML tokenization/tree construction is a growing subset, not yet WHATWG complete.
-- Style contains initial user-agent defaults, including basic link color/decoration; author CSS is not parsed yet.
+- Style combines initial user-agent defaults, basic link color/decoration and the limited embedded author-CSS subset described above.
 - Layout supports basic block/inline text flow, `<br>`, and inline image reservation, not formatting contexts.
 - Text measurement is abstract; the current macOS implementation maps codepoints through one system sans-serif family and a bounded glyph atlas. Full shaping, fallback, bidi, selection and advanced line breaking remain future work.
 - Paint emits rectangles, underlined text, neutral image placeholders and scene-resolvable link hit regions; the Metal renderer presents the current fixture content and retains bounded glyph resources.
