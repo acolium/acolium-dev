@@ -6,7 +6,7 @@ use std::sync::Arc;
 use acro_geometry::{Point, Rect};
 use acro_layout::{LayoutOutput, TextRange};
 use acro_style::Color;
-use acro_text::{TextResourceId, TextResources};
+use acro_text::{ShapedTextId, TextResourceId, TextResources};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum DisplayCommand {
@@ -20,6 +20,7 @@ pub enum DisplayCommand {
     DrawText {
         source: TextResourceId,
         range: TextRange,
+        shaped_text: Option<ShapedTextId>,
         origin: Point,
         color: Color,
         font_size: f32,
@@ -143,6 +144,7 @@ pub fn build_display_list(layout: &LayoutOutput) -> DisplayList {
         commands.push(DisplayCommand::DrawText {
             source: fragment.source,
             range: fragment.range,
+            shaped_text: fragment.shaped_text,
             origin: fragment.rect.origin,
             color: fragment.color,
             font_size: fragment.font_size,

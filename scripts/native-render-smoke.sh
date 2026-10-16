@@ -102,6 +102,7 @@ for prefix in ("steady_redraw", "scroll"):
     assert status[f"{prefix}_glyph_rasterization_count"] == 0, status
 assert status["reload_count"] == 16, status
 assert status["reload_total_cpu_ns"] > 0, status
+assert status["reload_shaping_cache_hit_count"] > 0, status
 assert status["reload_gpu_capacity_before"] == status["reload_gpu_capacity_after"], status
 assert status["reload_blit_buffer_bytes"] > 0, status
 assert status["reload_glyph_cache_capacity_entries"] >= 1, status
@@ -165,6 +166,10 @@ for name in names:
     assert metadata["scene_text_resource_count"] == metadata["pipeline_text_resource_count"], (name, metadata)
     assert metadata["scene_text_source_bytes"] <= metadata["scene_text_source_capacity_bytes"], (name, metadata)
     assert metadata["renderer_text_source_bytes"] <= metadata["renderer_text_source_capacity_bytes"], (name, metadata)
+    assert metadata["renderer_shaping_cache_run_count"] <= 4096, (name, metadata)
+    assert metadata["renderer_shaping_cache_retained_bytes"] <= 4 * 1024 * 1024, (name, metadata)
+    assert metadata["renderer_fallback_font_face_count"] <= 8, (name, metadata)
+    assert metadata["renderer_fallback_font_retained_bytes"] <= 32 * 1024 * 1024, (name, metadata)
     assert metadata["renderer_glyph_atlas_accounted_bytes"] <= metadata["renderer_glyph_atlas_capacity_bytes"], (name, metadata)
     assert metadata["renderer_glyph_atlas_upload_bytes"] <= metadata["renderer_glyph_atlas_accounted_bytes"], (name, metadata)
     assert metadata["renderer_glyph_rasterization_count"] <= metadata["renderer_glyph_count"], (name, metadata)
@@ -265,7 +270,7 @@ performance = {
     "frames": frames,
     "limits": [
         "single-run CPU timings include instrumentation overhead",
-        "text_processing_ns measures the renderer codepoint loop, not Unicode shaping",
+        "renderer_text_processing_ns covers shaped glyph lookup, rasterization, and quad emission; layout shaping reuse is reported separately",
         "GPU capacity is renderer accounting, not driver or process memory",
         "allocator counts and repeated native window open/close behavior are not measured",
     ],

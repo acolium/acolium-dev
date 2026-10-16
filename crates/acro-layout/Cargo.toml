@@ -11,6 +11,7 @@ acro-foundation = { path = "../acro-foundation" }
 acro-geometry = { path = "../acro-geometry" }
 acro-style = { path = "../acro-style" }
 acro-text = { path = "../acro-text" }
+unicode-bidi = "0.3.18"
 
 [dev-dependencies]
 acro-html = { path = "../acro-html" }

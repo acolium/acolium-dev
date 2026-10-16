@@ -1,13 +1,56 @@
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::ops::Range;
+use std::sync::{Arc, Mutex};
+
 use ab_glyph::{Font, FontArc, FontVec, PxScale, ScaleFont};
 use acro_geometry::Size;
 use acro_layout::TextMeasurer;
+use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
+use harfrust::{Buffer, ClusterLevel, Direction, ShapeOptions, ShaperFont};
+
+const MAX_SHAPING_CACHE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_SHAPING_CACHE_RUNS: usize = 4_096;
+const MAX_CACHED_SOURCE_BYTES: usize = 64 * 1024;
+const MAX_FALLBACK_FACES: usize = 8;
+const MAX_FALLBACK_FONT_BYTES: usize = 32 * 1024 * 1024;
+const MAX_FALLBACK_FACE_SCANS: usize = 512;
 
 #[derive(Clone)]
 pub struct SystemFont {
-    regular: FontArc,
-    bold: FontArc,
-    italic: FontArc,
-    bold_italic: FontArc,
+    regular: Arc<FontFace>,
+    bold: Arc<FontFace>,
+    italic: Arc<FontFace>,
+    bold_italic: Arc<FontFace>,
+    database: Arc<fontdb::Database>,
+    fallback_faces: Arc<Mutex<FallbackFontCache>>,
+    shaping_cache: Arc<Mutex<ShapingCache>>,
+}
+
+#[derive(Clone)]
+pub(super) struct FontFace {
+    pub id: FontFaceId,
+    pub raster: FontArc,
+    shaping_data: Arc<[u8]>,
+    face_index: u32,
+    database_id: fontdb::ID,
+}
+
+#[derive(Default)]
+struct FallbackFontCache {
+    faces: Vec<Arc<FontFace>>,
+    tested_face_ids: HashSet<fontdb::ID>,
+    retained_bytes: usize,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ShapingCacheStats {
+    pub hit_count: usize,
+    pub miss_count: usize,
+    pub cached_run_count: usize,
+    pub retained_bytes: usize,
+    pub fallback_face_count: usize,
+    pub fallback_retained_bytes: usize,
 }
 
 #[derive(Debug)]
@@ -27,19 +70,154 @@ impl std::fmt::Display for FontError {
 
 impl std::error::Error for FontError {}
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct ShapingCacheKey {
+    text_hash: u64,
+    font_size: u32,
+    font_face: FontFaceId,
+    direction: TextDirection,
+}
+
+struct ShapingCacheEntry {
+    text: Arc<str>,
+    shaped: Arc<ShapedText>,
+    retained_bytes: usize,
+}
+
+#[derive(Default)]
+struct ShapingCache {
+    entries: HashMap<ShapingCacheKey, Vec<ShapingCacheEntry>>,
+    insertion_order: VecDeque<(ShapingCacheKey, Arc<str>)>,
+    stats: ShapingCacheStats,
+}
+
+impl ShapingCache {
+    fn get(&mut self, key: ShapingCacheKey, text: &str) -> Option<Arc<ShapedText>> {
+        let result = self
+            .entries
+            .get(&key)
+            .and_then(|entries| entries.iter().find(|entry| entry.text.as_ref() == text))
+            .map(|entry| Arc::clone(&entry.shaped));
+        if result.is_some() {
+            self.stats.hit_count = self.stats.hit_count.saturating_add(1);
+        } else {
+            self.stats.miss_count = self.stats.miss_count.saturating_add(1);
+        }
+        result
+    }
+
+    fn insert(&mut self, key: ShapingCacheKey, text: &str, shaped: Arc<ShapedText>) {
+        if text.len() > MAX_CACHED_SOURCE_BYTES {
+            return;
+        }
+        if self
+            .entries
+            .get(&key)
+            .is_some_and(|entries| entries.iter().any(|entry| entry.text.as_ref() == text))
+        {
+            return;
+        }
+        let retained_bytes = text.len().saturating_add(
+            shaped_glyph_count(&shaped).saturating_mul(std::mem::size_of::<ShapedGlyph>()),
+        );
+        if retained_bytes > MAX_SHAPING_CACHE_BYTES {
+            return;
+        }
+
+        while self.stats.cached_run_count >= MAX_SHAPING_CACHE_RUNS
+            || self.stats.retained_bytes.saturating_add(retained_bytes) > MAX_SHAPING_CACHE_BYTES
+        {
+            if !self.evict_oldest() {
+                return;
+            }
+        }
+
+        let text: Arc<str> = Arc::from(text);
+        self.entries
+            .entry(key)
+            .or_default()
+            .push(ShapingCacheEntry {
+                text: Arc::clone(&text),
+                shaped,
+                retained_bytes,
+            });
+        self.insertion_order.push_back((key, text));
+        self.stats.cached_run_count = self.stats.cached_run_count.saturating_add(1);
+        self.stats.retained_bytes = self.stats.retained_bytes.saturating_add(retained_bytes);
+    }
+
+    fn evict_oldest(&mut self) -> bool {
+        while let Some((key, text)) = self.insertion_order.pop_front() {
+            let mut removed_entry = false;
+            let mut removed_bytes = 0;
+            let mut remove_key = false;
+            if let Some(entries) = self.entries.get_mut(&key) {
+                if let Some(index) = entries
+                    .iter()
+                    .position(|entry| Arc::ptr_eq(&entry.text, &text))
+                {
+                    removed_entry = true;
+                    removed_bytes = entries.swap_remove(index).retained_bytes;
+                }
+                remove_key = entries.is_empty();
+            }
+            if remove_key {
+                self.entries.remove(&key);
+            }
+            if removed_entry {
+                self.stats.cached_run_count -= 1;
+                self.stats.retained_bytes -= removed_bytes;
+                return true;
+            }
+        }
+        false
+    }
+}
+
+fn shaped_glyph_count(shaped: &ShapedText) -> usize {
+    shaped.runs.iter().map(|run| run.glyphs.len()).sum()
+}
+
 impl SystemFont {
     pub fn load_default() -> Result<Self, FontError> {
         let mut database = fontdb::Database::new();
         database.load_system_fonts();
+        let regular = Arc::new(load_face(
+            &database,
+            fontdb::Weight::NORMAL,
+            fontdb::Style::Normal,
+            1,
+        )?);
+        let bold = Arc::new(load_face(
+            &database,
+            fontdb::Weight::BOLD,
+            fontdb::Style::Normal,
+            2,
+        )?);
+        let italic = Arc::new(load_face(
+            &database,
+            fontdb::Weight::NORMAL,
+            fontdb::Style::Italic,
+            3,
+        )?);
+        let bold_italic = Arc::new(load_face(
+            &database,
+            fontdb::Weight::BOLD,
+            fontdb::Style::Italic,
+            4,
+        )?);
         Ok(Self {
-            regular: load_face(&database, fontdb::Weight::NORMAL, fontdb::Style::Normal)?,
-            bold: load_face(&database, fontdb::Weight::BOLD, fontdb::Style::Normal)?,
-            italic: load_face(&database, fontdb::Weight::NORMAL, fontdb::Style::Italic)?,
-            bold_italic: load_face(&database, fontdb::Weight::BOLD, fontdb::Style::Italic)?,
+            regular,
+            bold,
+            italic,
+            bold_italic,
+            database: Arc::new(database),
+            fallback_faces: Arc::new(Mutex::new(FallbackFontCache::default())),
+            shaping_cache: Arc::new(Mutex::new(ShapingCache::default())),
         })
     }
 
-    pub(super) fn font_for(&self, font_weight: u16, italic: bool) -> &FontArc {
+    pub(super) fn font_for(&self, font_weight: u16, italic: bool) -> &FontFace {
         match (font_weight >= 600, italic) {
             (false, false) => &self.regular,
             (true, false) => &self.bold,
@@ -47,13 +225,349 @@ impl SystemFont {
             (true, true) => &self.bold_italic,
         }
     }
+
+    pub(super) fn font_by_id(&self, id: FontFaceId) -> Option<Arc<FontFace>> {
+        [&self.regular, &self.bold, &self.italic, &self.bold_italic]
+            .into_iter()
+            .find(|face| face.id == id)
+            .cloned()
+            .or_else(|| {
+                self.fallback_faces
+                    .lock()
+                    .expect("fallback font cache mutex poisoned")
+                    .faces
+                    .iter()
+                    .find(|face| face.id == id)
+                    .cloned()
+            })
+    }
+
+    pub fn shaping_cache_stats(&self) -> ShapingCacheStats {
+        let mut stats = self
+            .shaping_cache
+            .lock()
+            .expect("font shaping cache mutex poisoned")
+            .stats;
+        let fallback = self
+            .fallback_faces
+            .lock()
+            .expect("fallback font cache mutex poisoned");
+        stats.fallback_face_count = fallback.faces.len();
+        stats.fallback_retained_bytes = fallback.retained_bytes;
+        stats
+    }
+
+    pub fn trim_memory(&self) {
+        *self
+            .shaping_cache
+            .lock()
+            .expect("font shaping cache mutex poisoned") = ShapingCache::default();
+    }
+
+    fn shape_text(
+        &self,
+        text: &str,
+        font_size: f32,
+        font_weight: u16,
+        italic: bool,
+        direction: TextDirection,
+    ) -> Option<Arc<ShapedText>> {
+        let font_size = if font_size.is_finite() {
+            font_size.max(0.0)
+        } else {
+            0.0
+        };
+        let face = self.font_for(font_weight, italic);
+        let key = shaping_cache_key(text, font_size, face.id, direction);
+        if let Some(shaped) = self
+            .shaping_cache
+            .lock()
+            .expect("font shaping cache mutex poisoned")
+            .get(key, text)
+        {
+            return Some(shaped);
+        }
+
+        let primary = shape_with_face(face, text, font_size, direction)?;
+        let shaped = if primary
+            .runs
+            .iter()
+            .flat_map(|run| &run.glyphs)
+            .any(|glyph| glyph.glyph_id == 0)
+        {
+            Arc::new(self.shape_with_fallback(
+                text,
+                font_size,
+                font_weight,
+                italic,
+                direction,
+                primary,
+            )?)
+        } else {
+            Arc::new(primary)
+        };
+        self.shaping_cache
+            .lock()
+            .expect("font shaping cache mutex poisoned")
+            .insert(key, text, Arc::clone(&shaped));
+        Some(shaped)
+    }
+
+    fn shape_with_fallback(
+        &self,
+        text: &str,
+        font_size: f32,
+        font_weight: u16,
+        italic: bool,
+        direction: TextDirection,
+        primary: ShapedText,
+    ) -> Option<ShapedText> {
+        let primary_face = Arc::clone(self.primary_font_for(font_weight, italic));
+        let glyphs = &primary.runs.first()?.glyphs;
+        let mut starts = glyphs
+            .iter()
+            .map(|glyph| glyph.cluster.start)
+            .collect::<Vec<_>>();
+        starts.sort_unstable();
+        starts.dedup();
+        let mut segments: Vec<(Arc<FontFace>, Range<usize>)> = Vec::new();
+
+        for (index, start) in starts.iter().copied().enumerate() {
+            let end = starts
+                .get(index + 1)
+                .copied()
+                .unwrap_or_else(|| u32::try_from(text.len()).unwrap_or(u32::MAX));
+            let start = usize::try_from(start).ok()?;
+            let end = usize::try_from(end).ok()?.min(text.len());
+            let cluster = text.get(start..end)?;
+            let is_missing = glyphs
+                .iter()
+                .any(|glyph| glyph.cluster.start == start as u32 && glyph.glyph_id == 0);
+            let face = if is_missing {
+                self.fallback_font_for(cluster, italic)
+                    .unwrap_or_else(|| Arc::clone(&primary_face))
+            } else {
+                Arc::clone(&primary_face)
+            };
+
+            if let Some((_, last_range)) = segments.last_mut().filter(|(last_face, last_range)| {
+                last_face.id == face.id && last_range.end == start
+            }) {
+                last_range.end = end;
+            } else {
+                segments.push((face, start..end));
+            }
+        }
+
+        if direction == TextDirection::RightToLeft {
+            segments.reverse();
+        }
+
+        let mut runs = Vec::with_capacity(segments.len());
+        let mut advance = 0.0;
+        let mut line_height: f32 = 0.0;
+        for (face, range) in segments {
+            let mut shaped =
+                shape_with_face(&face, text.get(range.clone())?, font_size, direction)?;
+            advance += shaped.advance;
+            line_height = line_height.max(shaped.line_height);
+            for run in &mut shaped.runs {
+                run.source_range.start = run.source_range.start.saturating_add(range.start as u32);
+                for glyph in &mut run.glyphs {
+                    glyph.cluster.start = glyph.cluster.start.saturating_add(range.start as u32);
+                }
+                runs.push(run.clone());
+            }
+        }
+        Some(ShapedText {
+            runs,
+            advance,
+            line_height,
+        })
+    }
+
+    fn primary_font_for(&self, font_weight: u16, italic: bool) -> &Arc<FontFace> {
+        match (font_weight >= 600, italic) {
+            (false, false) => &self.regular,
+            (true, false) => &self.bold,
+            (false, true) => &self.italic,
+            (true, true) => &self.bold_italic,
+        }
+    }
+
+    fn fallback_font_for(&self, text: &str, italic: bool) -> Option<Arc<FontFace>> {
+        let mut cache = self
+            .fallback_faces
+            .lock()
+            .expect("fallback font cache mutex poisoned");
+        if let Some(face) = cache.faces.iter().find(|face| face.supports(text)) {
+            return Some(Arc::clone(face));
+        }
+        if cache.faces.len() >= MAX_FALLBACK_FACES
+            || cache.tested_face_ids.len() >= MAX_FALLBACK_FACE_SCANS
+        {
+            return None;
+        }
+
+        let requested_style = if italic {
+            fontdb::Style::Italic
+        } else {
+            fontdb::Style::Normal
+        };
+        let primary_face_ids = [
+            self.regular.database_id,
+            self.bold.database_id,
+            self.italic.database_id,
+            self.bold_italic.database_id,
+        ];
+        for style_matches in [true, false] {
+            for candidate in self.database.faces() {
+                if (candidate.style == requested_style) != style_matches
+                    || primary_face_ids.contains(&candidate.id)
+                    || cache.tested_face_ids.contains(&candidate.id)
+                {
+                    continue;
+                }
+                if cache.tested_face_ids.len() >= MAX_FALLBACK_FACE_SCANS {
+                    return None;
+                }
+                let database_id = candidate.id;
+                cache.tested_face_ids.insert(database_id);
+                let face_id = FontFaceId::new(5_u32.saturating_add(cache.faces.len() as u32))?;
+                let Ok(face) = load_face_by_id(&self.database, database_id, face_id) else {
+                    continue;
+                };
+                if !face.supports(text) {
+                    continue;
+                }
+                let retained_bytes = face.shaping_data.len().saturating_mul(2);
+                if cache.retained_bytes.saturating_add(retained_bytes) > MAX_FALLBACK_FONT_BYTES {
+                    continue;
+                }
+                let face = Arc::new(face);
+                cache.retained_bytes += retained_bytes;
+                cache.faces.push(Arc::clone(&face));
+                return Some(face);
+            }
+        }
+        None
+    }
+}
+
+fn shaping_cache_key(
+    text: &str,
+    font_size: f32,
+    font_face: FontFaceId,
+    direction: TextDirection,
+) -> ShapingCacheKey {
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    ShapingCacheKey {
+        text_hash: hasher.finish(),
+        font_size: font_size.to_bits(),
+        font_face,
+        direction,
+    }
+}
+
+fn shape_with_face(
+    face: &FontFace,
+    text: &str,
+    font_size: f32,
+    direction: TextDirection,
+) -> Option<ShapedText> {
+    if font_size <= 0.0 || text.len() > u32::MAX as usize {
+        return None;
+    }
+    let source: Arc<dyn AsRef<[u8]> + Send + Sync> = Arc::new(face.shaping_data.clone());
+    let font = harfrust::Font::new(source, face.face_index)?;
+    let units_per_em = f32::from(font.units_per_em());
+    if units_per_em <= 0.0 {
+        return None;
+    }
+
+    let mut buffer = Buffer::new();
+    buffer.push_str(text);
+    buffer.set_direction(match direction {
+        TextDirection::LeftToRight => Direction::LeftToRight,
+        TextDirection::RightToLeft => Direction::RightToLeft,
+    });
+    buffer.set_cluster_level(ClusterLevel::MonotoneGraphemes);
+    buffer.guess_segment_properties();
+    if !buffer.allocation_successful() {
+        return None;
+    }
+    let shaper_font = ShaperFont::new(&font);
+    harfrust::shape(&shaper_font, &mut buffer, ShapeOptions::new()).ok()?;
+    if !buffer.allocation_successful() {
+        return None;
+    }
+
+    let byte_len = u32::try_from(text.len()).ok()?;
+    let infos = buffer.glyph_infos();
+    let positions = buffer.glyph_positions();
+    if infos.len() != positions.len() {
+        return None;
+    }
+    let mut cluster_starts = infos
+        .iter()
+        .map(|info| info.cluster.min(byte_len))
+        .collect::<Vec<_>>();
+    cluster_starts.sort_unstable();
+    cluster_starts.dedup();
+    let scale = font_size / units_per_em;
+    let mut advance = 0.0;
+    let glyphs = infos
+        .iter()
+        .zip(positions)
+        .map(|(info, position)| {
+            let cluster_start = info.cluster.min(byte_len);
+            let cluster_index = cluster_starts
+                .binary_search(&cluster_start)
+                .unwrap_or(cluster_starts.len());
+            let cluster_end = cluster_starts
+                .get(cluster_index + 1)
+                .copied()
+                .unwrap_or(byte_len);
+            let x_advance = position.x_advance as f32 * scale;
+            advance += x_advance;
+            ShapedGlyph {
+                glyph_id: info.glyph_id,
+                cluster: TextRange {
+                    start: cluster_start,
+                    len: cluster_end.saturating_sub(cluster_start),
+                },
+                x_advance,
+                y_advance: position.y_advance as f32 * scale,
+                x_offset: position.x_offset as f32 * scale,
+                y_offset: position.y_offset as f32 * scale,
+            }
+        })
+        .collect::<Vec<_>>();
+    let scaled = face.raster.as_scaled(PxScale::from(font_size));
+    let line_height = (scaled.ascent() - scaled.descent() + scaled.line_gap()).max(font_size);
+
+    Some(ShapedText {
+        runs: vec![ShapedRun {
+            font_face: face.id,
+            direction,
+            source_range: TextRange {
+                start: 0,
+                len: byte_len,
+            },
+            glyphs,
+        }],
+        advance: advance.abs(),
+        line_height,
+    })
 }
 
 fn load_face(
     database: &fontdb::Database,
     weight: fontdb::Weight,
     style: fontdb::Style,
-) -> Result<FontArc, FontError> {
+    face_id: u32,
+) -> Result<FontFace, FontError> {
     let id = database
         .query(&fontdb::Query {
             families: &[fontdb::Family::SansSerif],
@@ -62,12 +576,44 @@ fn load_face(
             style,
         })
         .ok_or(FontError::NoSansSerifFace)?;
+    load_face_by_id(
+        database,
+        id,
+        FontFaceId::new(face_id).expect("font face IDs are nonzero"),
+    )
+}
+
+fn load_face_by_id(
+    database: &fontdb::Database,
+    database_id: fontdb::ID,
+    face_id: FontFaceId,
+) -> Result<FontFace, FontError> {
     database
-        .with_face_data(id, |data, index| {
-            FontVec::try_from_vec_and_index(data.to_vec(), index).map(FontArc::new)
+        .with_face_data(database_id, |data, index| -> Result<FontFace, FontError> {
+            let shaping_data: Arc<[u8]> = Arc::from(data);
+            let raster = FontVec::try_from_vec_and_index(shaping_data.to_vec(), index)
+                .map(FontArc::new)
+                .map_err(|_| FontError::InvalidFontData)?;
+            Ok(FontFace {
+                id: face_id,
+                raster,
+                shaping_data,
+                face_index: index,
+                database_id,
+            })
         })
         .and_then(Result::ok)
         .ok_or(FontError::InvalidFontData)
+}
+
+impl FontFace {
+    fn supports(&self, text: &str) -> bool {
+        text.chars().all(|character| {
+            matches!(character, '\u{200c}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}')
+                || character.is_control()
+                || self.raster.glyph_id(character).0 != 0
+        })
+    }
 }
 
 impl TextMeasurer for SystemFont {
@@ -75,18 +621,39 @@ impl TextMeasurer for SystemFont {
         self.measure_styled(text, font_size, 400, false)
     }
 
+    fn shape_styled(
+        &self,
+        text: &str,
+        font_size: f32,
+        font_weight: u16,
+        italic: bool,
+        direction: TextDirection,
+    ) -> Option<Arc<ShapedText>> {
+        self.shape_text(text, font_size, font_weight, italic, direction)
+    }
+
     fn measure_styled(&self, text: &str, font_size: f32, font_weight: u16, italic: bool) -> Size {
+        if let Some(shaped) = self.shape_text(
+            text,
+            font_size,
+            font_weight,
+            italic,
+            TextDirection::LeftToRight,
+        ) {
+            return Size::new(shaped.advance, shaped.line_height);
+        }
+
         let size = if font_size.is_finite() {
             font_size.max(0.0)
         } else {
             0.0
         };
         let font = self.font_for(font_weight, italic);
-        let scaled = font.as_scaled(PxScale::from(size));
+        let scaled = font.raster.as_scaled(PxScale::from(size));
         let mut width: f32 = 0.0;
         let mut previous = None;
         for character in text.chars() {
-            let glyph = font.glyph_id(character);
+            let glyph = font.raster.glyph_id(character);
             if let Some(previous) = previous {
                 width += scaled.kern(previous, glyph);
             }
@@ -102,24 +669,199 @@ impl TextMeasurer for SystemFont {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use ab_glyph::Font;
     use acro_layout::TextMeasurer;
+    use acro_text::{FontFaceId, ShapedText, TextDirection};
 
-    use super::SystemFont;
+    use super::{ShapingCache, SystemFont, shaping_cache_key};
 
     #[test]
-    fn system_font_measures_and_shapes_fixture_ascii_with_positive_metrics() {
+    fn shaping_cache_evicts_zero_payload_runs_consistently() {
+        let mut cache = ShapingCache::default();
+        let key = shaping_cache_key(
+            "",
+            16.0,
+            FontFaceId::new(1).unwrap(),
+            TextDirection::LeftToRight,
+        );
+        cache.insert(
+            key,
+            "",
+            Arc::new(ShapedText {
+                runs: Vec::new(),
+                advance: 0.0,
+                line_height: 0.0,
+            }),
+        );
+        cache.insert(
+            key,
+            "",
+            Arc::new(ShapedText {
+                runs: Vec::new(),
+                advance: 0.0,
+                line_height: 0.0,
+            }),
+        );
+        assert_eq!(cache.stats.cached_run_count, 1);
+        assert_eq!(cache.stats.retained_bytes, 0);
+
+        assert!(cache.evict_oldest());
+        assert_eq!(cache.stats.cached_run_count, 0);
+        assert_eq!(cache.stats.retained_bytes, 0);
+        assert!(!cache.evict_oldest());
+    }
+
+    #[test]
+    fn system_font_shapes_ligature_combining_and_supplementary_text() {
         let font = SystemFont::load_default().expect("system sans-serif font");
-        let measured = font.measure("Acrolium fixture", 16.0);
-        assert!(measured.width > 0.0);
-        assert!(measured.height >= 16.0);
+        let office = font
+            .shape_styled("office", 16.0, 400, false, TextDirection::LeftToRight)
+            .expect("Latin text shapes");
+        assert!(office.runs[0].glyphs.len() <= "office".chars().count());
+        assert!(office.advance > 0.0);
+
+        let pair = font
+            .shape_styled("To", 16.0, 400, false, TextDirection::LeftToRight)
+            .unwrap();
+        let separate = font
+            .shape_styled("T", 16.0, 400, false, TextDirection::LeftToRight)
+            .unwrap()
+            .advance
+            + font
+                .shape_styled("o", 16.0, 400, false, TextDirection::LeftToRight)
+                .unwrap()
+                .advance;
+        assert!(pair.advance < separate);
+
+        let combining = font
+            .shape_styled("Cafe\u{301}", 16.0, 400, false, TextDirection::LeftToRight)
+            .expect("combining text shapes");
+        assert!(
+            combining.runs[0]
+                .glyphs
+                .iter()
+                .any(|glyph| { glyph.cluster == acro_text::TextRange { start: 3, len: 3 } })
+        );
+
+        let supplementary = font
+            .shape_styled("𐐀", 16.0, 400, false, TextDirection::LeftToRight)
+            .expect("supplementary text shapes");
+        assert_eq!(supplementary.runs[0].glyphs.len(), 1);
+
+        let emoji = font
+            .shape_styled("👩‍💻", 16.0, 400, false, TextDirection::LeftToRight)
+            .expect("emoji sequence shapes");
+        assert!(!emoji.runs[0].glyphs.is_empty());
+        assert!(emoji.runs.iter().all(|run| {
+            run.source_range.start + run.source_range.len <= "👩‍💻".len() as u32
+                && run
+                    .glyphs
+                    .iter()
+                    .all(|glyph| glyph.cluster.start + glyph.cluster.len <= "👩‍💻".len() as u32)
+        }));
+    }
+
+    #[test]
+    fn system_font_shapes_arabic_with_right_to_left_clusters() {
+        let font = SystemFont::load_default().expect("system sans-serif font");
+        let shaped = font
+            .shape_styled("مرحبا", 18.0, 400, false, TextDirection::RightToLeft)
+            .expect("Arabic text shapes");
+
+        assert_eq!(shaped.runs[0].direction, TextDirection::RightToLeft);
+        assert!(shaped.runs[0].glyphs.len() <= "مرحبا".chars().count());
+        assert!(shaped.advance > 0.0);
+        let nominal_glyphs = "مرحبا"
+            .chars()
+            .map(|character| u32::from(font.font_for(400, false).raster.glyph_id(character).0))
+            .collect::<std::collections::HashSet<_>>();
+        assert!(
+            shaped.runs[0]
+                .glyphs
+                .iter()
+                .any(|glyph| !nominal_glyphs.contains(&glyph.glyph_id))
+        );
+    }
+
+    #[test]
+    fn missing_primary_glyph_uses_a_bounded_installed_fallback_face() {
+        let font = SystemFont::load_default().expect("system sans-serif font");
+        let primary = font.font_for(400, false).id;
+        let candidates = ['\u{1f600}', '\u{1f680}', '\u{4e2d}', '\u{3042}', '\u{ac00}'];
+        let mut selected = None;
+
+        for character in candidates {
+            if font.font_for(400, false).raster.glyph_id(character).0 != 0 {
+                continue;
+            }
+            let mut encoded = [0; 4];
+            let text = character.encode_utf8(&mut encoded);
+            let shaped = font
+                .shape_styled(text, 18.0, 400, false, TextDirection::LeftToRight)
+                .expect("fallback candidate shapes");
+            if shaped.runs.iter().any(|run| run.font_face != primary) {
+                selected = Some(shaped);
+                break;
+            }
+        }
+
+        let selected = selected.expect("an installed font covers a missing primary glyph");
+        assert!(selected.runs.iter().all(|run| {
+            font.font_by_id(run.font_face).is_some()
+                && run.glyphs.iter().all(|glyph| glyph.glyph_id != 0)
+        }));
+        let cache = font
+            .fallback_faces
+            .lock()
+            .expect("fallback font cache mutex poisoned");
+        assert!(cache.faces.len() <= super::MAX_FALLBACK_FACES);
+        assert!(cache.retained_bytes <= super::MAX_FALLBACK_FONT_BYTES);
+    }
+
+    #[test]
+    fn shaping_cache_reuses_identical_runs_with_a_hard_capacity_bound() {
+        let font = SystemFont::load_default().expect("system sans-serif font");
+        let first = font
+            .shape_styled("Acrolium", 16.0, 400, false, TextDirection::LeftToRight)
+            .unwrap();
+        let second = font
+            .shape_styled("Acrolium", 16.0, 400, false, TextDirection::LeftToRight)
+            .unwrap();
+
+        assert!(Arc::ptr_eq(&first, &second));
+        let stats = font.shaping_cache_stats();
+        assert_eq!(stats.hit_count, 1);
+        assert_eq!(stats.miss_count, 1);
+        assert_eq!(stats.cached_run_count, 1);
+        assert!(stats.retained_bytes <= super::MAX_SHAPING_CACHE_BYTES);
+    }
+
+    #[test]
+    fn shaping_cache_trim_releases_entries_and_allows_repopulation() {
+        let font = SystemFont::load_default().expect("system sans-serif font");
+        font.shape_styled("warm cache", 16.0, 400, false, TextDirection::LeftToRight)
+            .unwrap();
+        assert_eq!(font.shaping_cache_stats().cached_run_count, 1);
+
+        font.trim_memory();
+
+        let trimmed = font.shaping_cache_stats();
+        assert_eq!(trimmed.cached_run_count, 0);
+        assert_eq!(trimmed.retained_bytes, 0);
+        font.shape_styled("warm cache", 16.0, 400, false, TextDirection::LeftToRight)
+            .unwrap();
+        let restored = font.shaping_cache_stats();
+        assert_eq!(restored.cached_run_count, 1);
+        assert_eq!(restored.miss_count, 1);
     }
 
     #[test]
     fn system_font_contains_fixture_and_list_marker_glyphs() {
-        let font = SystemFont::load_default().expect("system sans-serif font");
-        assert_ne!(font.font_for(400, false).glyph_id('©').0, 0);
-        assert_ne!(font.font_for(400, false).glyph_id('€').0, 0);
-        assert_ne!(font.font_for(400, false).glyph_id('•').0, 0);
+        let font = SystemFont::load_default().expect("system font should be available");
+        assert_ne!(font.font_for(400, false).raster.glyph_id('©').0, 0);
+        assert_ne!(font.font_for(400, false).raster.glyph_id('€').0, 0);
+        assert_ne!(font.font_for(400, false).raster.glyph_id('•').0, 0);
     }
 }

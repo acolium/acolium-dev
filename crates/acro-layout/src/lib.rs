@@ -7,20 +7,30 @@ use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect, Size};
 use acro_style::{Color, Display, StyleTree};
-use acro_text::{TextResourceId, TextResources, TextResourcesBuilder};
+use acro_text::{
+    ShapedText, ShapedTextId, TextDirection, TextResourceId, TextResources, TextResourcesBuilder,
+};
+use unicode_bidi::BidiInfo;
+
+pub use acro_text::TextRange;
 
 pub trait TextMeasurer {
     fn measure(&self, text: &str, font_size: f32) -> Size;
 
+    fn shape_styled(
+        &self,
+        _text: &str,
+        _font_size: f32,
+        _font_weight: u16,
+        _italic: bool,
+        _direction: TextDirection,
+    ) -> Option<Arc<ShapedText>> {
+        None
+    }
+
     fn measure_styled(&self, text: &str, font_size: f32, _font_weight: u16, _italic: bool) -> Size {
         self.measure(text, font_size)
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TextRange {
-    pub start: u32,
-    pub len: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -35,6 +45,7 @@ pub struct TextFragment {
     pub node: NodeId,
     pub source: TextResourceId,
     pub range: TextRange,
+    pub shaped_text: Option<ShapedTextId>,
     pub rect: Rect,
     pub color: Color,
     pub font_size: f32,
@@ -242,12 +253,28 @@ pub fn layout_document(
                                         .map_err(|_| LayoutError::TooManyTextResources)?;
                                     let range_len = u32::try_from(label.len())
                                         .map_err(|_| LayoutError::TextNodeTooLarge)?;
-                                    let size = measurer.measure_styled(
+                                    let shaped = measurer.shape_styled(
                                         &label,
                                         style.font_size,
                                         style.font_weight,
                                         style.italic,
+                                        TextDirection::LeftToRight,
                                     );
+                                    let size = shaped.as_ref().map_or_else(
+                                        || {
+                                            measurer.measure_styled(
+                                                &label,
+                                                style.font_size,
+                                                style.font_weight,
+                                                style.italic,
+                                            )
+                                        },
+                                        |shaped| Size::new(shaped.advance, shaped.line_height),
+                                    );
+                                    let shaped_text = shaped
+                                        .map(|shaped| text_sources.push_shaped(shaped))
+                                        .transpose()
+                                        .map_err(|_| LayoutError::TooManyTextResources)?;
                                     output.text.push(TextFragment {
                                         node: node_id,
                                         source,
@@ -255,6 +282,7 @@ pub fn layout_document(
                                             start: 0,
                                             len: range_len,
                                         },
+                                        shaped_text,
                                         rect: Rect::new(
                                             flow.line_start_x,
                                             flow.y,
@@ -308,6 +336,7 @@ pub fn layout_document(
                             style.underline,
                             link_target,
                             measurer,
+                            &mut text_sources,
                             &mut flow,
                             &mut output.text,
                         )?;
@@ -432,49 +461,71 @@ fn layout_text(
     underline: bool,
     link_target: Option<Arc<str>>,
     measurer: &dyn TextMeasurer,
+    text_resources: &mut TextResourcesBuilder,
     flow: &mut Flow,
     fragments: &mut Vec<TextFragment>,
 ) -> Result<(), LayoutError> {
-    let mut run_start = 0;
-    let mut run_is_whitespace = None;
-
+    let bidi = BidiInfo::new(text, None);
+    let mut words = Vec::new();
+    let mut word_start = None;
+    let mut space_before = false;
     for (index, character) in text.char_indices() {
-        let is_whitespace = character.is_whitespace();
-        match run_is_whitespace {
-            None => run_is_whitespace = Some(is_whitespace),
-            Some(previous) if previous != is_whitespace => {
-                emit_text_run(
-                    node,
-                    source,
-                    text,
-                    run_start,
-                    index,
-                    previous,
-                    font_size,
-                    color,
-                    font_weight,
-                    italic,
-                    underline,
-                    link_target.as_ref(),
-                    measurer,
-                    flow,
-                    fragments,
-                )?;
-                run_start = index;
-                run_is_whitespace = Some(is_whitespace);
+        if character.is_whitespace() {
+            if let Some(start) = word_start.take() {
+                words.push((start, index, space_before));
             }
-            _ => {}
+            space_before = true;
+        } else if word_start.is_none() {
+            word_start = Some(index);
         }
     }
+    if let Some(start) = word_start {
+        words.push((start, text.len(), space_before));
+    }
 
-    if let Some(is_whitespace) = run_is_whitespace {
+    let mut visual_order = Vec::with_capacity(words.len());
+    if bidi.has_rtl() {
+        for paragraph in &bidi.paragraphs {
+            let (_, visual_runs) = bidi.visual_runs(paragraph, paragraph.range.clone());
+            for visual_run in visual_runs {
+                let first = words.partition_point(|(start, _, _)| *start < visual_run.start);
+                let end = words.partition_point(|(start, _, _)| *start < visual_run.end);
+                let is_rtl = first < end
+                    && bidi
+                        .levels
+                        .get(words[first].0)
+                        .is_some_and(|level| level.is_rtl());
+                if is_rtl {
+                    visual_order.extend((first..end).rev());
+                } else {
+                    visual_order.extend(first..end);
+                }
+            }
+        }
+        let mut included = vec![false; words.len()];
+        for index in &visual_order {
+            included[*index] = true;
+        }
+        visual_order.extend(
+            included
+                .iter()
+                .enumerate()
+                .filter_map(|(index, included)| (!included).then_some(index)),
+        );
+    } else {
+        visual_order.extend(0..words.len());
+    }
+
+    for (visual_index, index) in visual_order.into_iter().enumerate() {
+        let (start, end, original_space_before) = words[index];
+        let has_space_before = visual_index > 0 || original_space_before;
         emit_text_run(
             node,
             source,
             text,
-            run_start,
-            text.len(),
-            is_whitespace,
+            start,
+            end,
+            has_space_before,
             font_size,
             color,
             font_weight,
@@ -482,9 +533,18 @@ fn layout_text(
             underline,
             link_target.as_ref(),
             measurer,
+            if bidi.levels.get(start).is_some_and(|level| level.is_rtl()) {
+                TextDirection::RightToLeft
+            } else {
+                TextDirection::LeftToRight
+            },
+            text_resources,
             flow,
             fragments,
         )?;
+    }
+    if text.chars().last().is_some_and(char::is_whitespace) {
+        flow.pending_space = true;
     }
     Ok(())
 }
@@ -496,7 +556,7 @@ fn emit_text_run(
     text: &str,
     start: usize,
     end: usize,
-    is_whitespace: bool,
+    space_before: bool,
     font_size: f32,
     color: Color,
     font_weight: u16,
@@ -504,16 +564,21 @@ fn emit_text_run(
     underline: bool,
     link_target: Option<&Arc<str>>,
     measurer: &dyn TextMeasurer,
+    direction: TextDirection,
+    text_resources: &mut TextResourcesBuilder,
     flow: &mut Flow,
     fragments: &mut Vec<TextFragment>,
 ) -> Result<(), LayoutError> {
-    if is_whitespace {
+    if space_before {
         flow.pending_space = true;
-        return Ok(());
     }
 
     let word = &text[start..end];
-    let word_size = measurer.measure_styled(word, font_size, font_weight, italic);
+    let shaped = measurer.shape_styled(word, font_size, font_weight, italic, direction);
+    let word_size = shaped.as_ref().map_or_else(
+        || measurer.measure_styled(word, font_size, font_weight, italic),
+        |shaped| Size::new(shaped.advance, shaped.line_height),
+    );
     let space_width = if flow.pending_space && flow.x > flow.line_start_x {
         measurer
             .measure_styled(" ", font_size, font_weight, italic)
@@ -531,6 +596,10 @@ fn emit_text_run(
 
     let range_start = u32::try_from(start).map_err(|_| LayoutError::TextNodeTooLarge)?;
     let range_len = u32::try_from(end - start).map_err(|_| LayoutError::TextNodeTooLarge)?;
+    let shaped_text = shaped
+        .map(|shaped| text_resources.push_shaped(shaped))
+        .transpose()
+        .map_err(|_| LayoutError::TooManyTextResources)?;
     let rect = Rect {
         origin: Point::new(flow.x, flow.y),
         size: word_size,
@@ -542,6 +611,7 @@ fn emit_text_run(
             start: range_start,
             len: range_len,
         },
+        shaped_text,
         rect,
         color,
         font_size,
@@ -601,6 +671,7 @@ mod tests {
     use acro_geometry::Size;
     use acro_html::parse;
     use acro_style::compute_styles;
+    use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
 
     use super::{TextMeasurer, layout_document};
 
@@ -620,6 +691,70 @@ mod tests {
     #[derive(Default)]
     struct StyledMeasurer {
         styles: RefCell<Vec<(u16, bool)>>,
+    }
+
+    #[derive(Default)]
+    struct ShapingMeasurer {
+        directions: RefCell<Vec<(String, TextDirection)>>,
+    }
+
+    impl TextMeasurer for ShapingMeasurer {
+        fn measure(&self, text: &str, _font_size: f32) -> Size {
+            Size::new(text.chars().count() as f32 * 8.0, 16.0)
+        }
+
+        fn shape_styled(
+            &self,
+            text: &str,
+            _font_size: f32,
+            _font_weight: u16,
+            _italic: bool,
+            direction: TextDirection,
+        ) -> Option<Arc<ShapedText>> {
+            self.directions
+                .borrow_mut()
+                .push((text.to_owned(), direction));
+            let mut clusters: Vec<(usize, usize)> = Vec::new();
+            for (start, character) in text.char_indices() {
+                let end = start + character.len_utf8();
+                if matches!(character, '\u{0300}'..='\u{036f}') {
+                    if let Some((_, previous_end)) = clusters.last_mut() {
+                        *previous_end = end;
+                        continue;
+                    }
+                }
+                clusters.push((start, end));
+            }
+            let glyphs = clusters
+                .iter()
+                .enumerate()
+                .map(|(index, (start, end))| ShapedGlyph {
+                    glyph_id: index as u32 + 1,
+                    cluster: TextRange {
+                        start: *start as u32,
+                        len: (end - start) as u32,
+                    },
+                    x_advance: 8.0,
+                    y_advance: 0.0,
+                    x_offset: 0.0,
+                    y_offset: 0.0,
+                })
+                .collect::<Vec<_>>();
+            let advance = glyphs.iter().map(|glyph| glyph.x_advance).sum();
+            Some(Arc::new(ShapedText {
+                runs: vec![ShapedRun {
+                    font_face: FontFaceId::new(1).unwrap(),
+                    direction,
+                    source_range: TextRange {
+                        start: 0,
+                        len: text.len() as u32,
+                    },
+                    glyphs,
+                }],
+                advance,
+                line_height: 16.0,
+            }))
+        }
     }
 
     impl TextMeasurer for StyledMeasurer {
@@ -657,6 +792,132 @@ mod tests {
             layout_document(&document, &styles, Size::new(50.0, 100.0), &FixedMeasurer).unwrap();
         assert_eq!(layout.text.len(), 3);
         assert!(layout.text[2].rect.origin.y > layout.text[0].rect.origin.y);
+    }
+
+    #[test]
+    fn mixed_bidi_words_are_emitted_in_visual_order_with_their_run_direction() {
+        let document = parse("<span>אבג abc דהו</span>").unwrap();
+        let styles = compute_styles(&document);
+        let measurer = ShapingMeasurer::default();
+        let layout =
+            layout_document(&document, &styles, Size::new(400.0, 80.0), &measurer).unwrap();
+        let fragments = layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                let shaped = layout
+                    .text_sources
+                    .shaped_text(fragment.shaped_text.unwrap())
+                    .unwrap();
+                (&source[start..end], shaped.runs[0].direction)
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            fragments,
+            [
+                ("דהו", TextDirection::RightToLeft),
+                ("abc", TextDirection::LeftToRight),
+                ("אבג", TextDirection::RightToLeft),
+            ]
+        );
+        assert_eq!(
+            layout
+                .text
+                .iter()
+                .map(|fragment| fragment.rect.origin.x)
+                .collect::<Vec<_>>(),
+            [0.0, 32.0, 64.0]
+        );
+    }
+
+    #[test]
+    fn large_mixed_bidi_text_emits_every_visual_word_once() {
+        const WORD_COUNT: usize = 1_024;
+        let mut source = String::with_capacity(WORD_COUNT * 8);
+        source.push_str("<span>");
+        for index in 0..WORD_COUNT {
+            if index % 2 == 0 {
+                source.push_str("אבג ");
+            } else {
+                source.push_str("word ");
+            }
+        }
+        source.push_str("</span>");
+        let document = parse(&source).unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(4_096.0, 20_000.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+
+        assert_eq!(layout.text.len(), WORD_COUNT);
+        let mut words = layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                &source[start..end]
+            })
+            .collect::<Vec<_>>();
+        words.sort_unstable();
+        assert_eq!(
+            words.iter().filter(|word| **word == "אבג").count(),
+            WORD_COUNT / 2
+        );
+        assert_eq!(
+            words.iter().filter(|word| **word == "word").count(),
+            WORD_COUNT / 2
+        );
+    }
+
+    #[test]
+    fn wrapping_keeps_combining_cluster_inside_its_shaped_word_resource() {
+        let document = parse("<span>one Cafe\u{301} two</span>").unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(60.0, 80.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+        let words = layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                (
+                    &source[start..end],
+                    fragment.rect.origin.y,
+                    fragment.shaped_text.unwrap(),
+                )
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            words.iter().map(|(word, _, _)| *word).collect::<Vec<_>>(),
+            ["one", "Cafe\u{301}", "two"]
+        );
+        assert_eq!(
+            words.iter().map(|(_, y, _)| *y).collect::<Vec<_>>(),
+            [0.0, 16.0, 32.0]
+        );
+        let shaped = layout.text_sources.shaped_text(words[1].2).unwrap();
+        assert_eq!(
+            shaped.runs[0].glyphs.last().unwrap().cluster,
+            TextRange { start: 3, len: 3 }
+        );
     }
 
     #[test]

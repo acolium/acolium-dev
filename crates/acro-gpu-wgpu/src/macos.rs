@@ -1,13 +1,14 @@
 use std::sync::{Arc, mpsc};
 use std::time::Instant;
 
-use ab_glyph::{Font, PxScale, ScaleFont};
-use acro_geometry::{Rect, Size};
+use ab_glyph::{Font, GlyphId, PxScale, ScaleFont};
+use acro_geometry::{Point, Rect, Size};
 use acro_gpu::{CaptureError, FrameCapture, FrameDescriptor, FrameStats, GpuRenderer, PixelFormat};
 use acro_paint::DisplayCommand;
 use acro_platform::{PhysicalSize, SurfaceMetrics};
 use acro_scene::Scene;
 use acro_style::Color;
+use acro_text::{ShapedText, TextDirection};
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 use winit::dpi::LogicalSize;
@@ -25,6 +26,12 @@ pub struct WgpuFrameMetrics {
     pub scene_rebuild_cpu_ns: u64,
     pub text_processing_ns: u64,
     pub text_commands_processed: usize,
+    pub shaping_cache_hit_count: usize,
+    pub shaping_cache_miss_count: usize,
+    pub shaping_cache_run_count: usize,
+    pub shaping_cache_retained_bytes: usize,
+    pub fallback_font_face_count: usize,
+    pub fallback_font_retained_bytes: usize,
     pub glyph_count: usize,
     pub glyph_cache_capacity_entries: usize,
     pub glyph_rasterization_count: usize,
@@ -97,6 +104,8 @@ pub enum WgpuRendererError {
     Font(FontError),
     AtlasFull,
     MissingTextResource,
+    MissingShapedText,
+    MissingFontFace,
     InvalidTextRange,
     SceneTooLarge,
     InvalidFrameSize,
@@ -113,6 +122,8 @@ impl std::fmt::Display for WgpuRendererError {
             Self::Font(error) => write!(f, "font setup failed: {error}"),
             Self::AtlasFull => f.write_str("glyph atlas is full"),
             Self::MissingTextResource => f.write_str("scene text resource is missing"),
+            Self::MissingShapedText => f.write_str("scene shaped text resource is missing"),
+            Self::MissingFontFace => f.write_str("scene font face is missing"),
             Self::InvalidTextRange => f.write_str("scene text range is invalid"),
             Self::SceneTooLarge => f.write_str("scene exceeds the bounded vertex capacity"),
             Self::InvalidFrameSize => f.write_str("frame size overflows capture storage"),
@@ -415,6 +426,7 @@ impl WgpuRenderer {
 
     fn refresh_storage_metrics(&mut self) {
         let extent = self.atlas.used_extent();
+        let shaping = self.font.shaping_cache_stats();
         self.last_frame_metrics.glyph_count = self.atlas.glyph_count();
         self.last_frame_metrics.glyph_cache_capacity_entries = self.atlas.glyph_capacity();
         self.last_frame_metrics.glyph_atlas_extent_width = extent.0;
@@ -434,6 +446,12 @@ impl WgpuRenderer {
         .unwrap_or(u64::MAX);
         self.last_frame_metrics.blit_buffer_bytes = self.blit_buffer.size();
         self.last_frame_metrics.gpu_capacity_bytes = self.gpu_capacity_bytes;
+        self.last_frame_metrics.shaping_cache_hit_count = shaping.hit_count;
+        self.last_frame_metrics.shaping_cache_miss_count = shaping.miss_count;
+        self.last_frame_metrics.shaping_cache_run_count = shaping.cached_run_count;
+        self.last_frame_metrics.shaping_cache_retained_bytes = shaping.retained_bytes;
+        self.last_frame_metrics.fallback_font_face_count = shaping.fallback_face_count;
+        self.last_frame_metrics.fallback_font_retained_bytes = shaping.fallback_retained_bytes;
     }
 
     fn update_gpu_capacity_bytes(&mut self) {
@@ -556,6 +574,7 @@ impl WgpuRenderer {
                 DisplayCommand::DrawText {
                     source,
                     range,
+                    shaped_text,
                     origin,
                     color,
                     font_size,
@@ -564,27 +583,41 @@ impl WgpuRenderer {
                 } => {
                     let started = Instant::now();
                     text_metrics.command_count += 1;
-                    let text = scene
-                        .text_source(*source)
-                        .ok_or(WgpuRendererError::MissingTextResource)?;
-                    let start = usize::try_from(range.start)
-                        .map_err(|_| WgpuRendererError::InvalidTextRange)?;
-                    let end = start
-                        .checked_add(range.len as usize)
-                        .ok_or(WgpuRendererError::InvalidTextRange)?;
-                    let text = text
-                        .get(start..end)
-                        .ok_or(WgpuRendererError::InvalidTextRange)?;
-                    self.append_text(
-                        text,
-                        *origin,
-                        *color,
-                        *font_size,
-                        *font_weight,
-                        *italic,
-                        scale_factor,
-                        viewport,
-                    )?;
+                    if let Some(shaped_text) = shaped_text {
+                        let shaped = scene
+                            .shaped_text(*shaped_text)
+                            .ok_or(WgpuRendererError::MissingShapedText)?;
+                        self.append_shaped_text(
+                            shaped,
+                            *origin,
+                            *color,
+                            *font_size,
+                            scale_factor,
+                            viewport,
+                        )?;
+                    } else {
+                        let text = scene
+                            .text_source(*source)
+                            .ok_or(WgpuRendererError::MissingTextResource)?;
+                        let start = usize::try_from(range.start)
+                            .map_err(|_| WgpuRendererError::InvalidTextRange)?;
+                        let end = start
+                            .checked_add(range.len as usize)
+                            .ok_or(WgpuRendererError::InvalidTextRange)?;
+                        let text = text
+                            .get(start..end)
+                            .ok_or(WgpuRendererError::InvalidTextRange)?;
+                        self.append_text(
+                            text,
+                            *origin,
+                            *color,
+                            *font_size,
+                            *font_weight,
+                            *italic,
+                            scale_factor,
+                            viewport,
+                        )?;
+                    }
                     text_metrics.duration_ns =
                         text_metrics.duration_ns.saturating_add(elapsed_ns(started));
                 }
@@ -616,20 +649,17 @@ impl WgpuRenderer {
             .round()
             .clamp(1.0, f32::from(u16::MAX)) as u16;
         let font = self.font.font_for(font_weight, italic);
-        let logical_scale = font.as_scaled(PxScale::from(font_size));
+        let logical_scale = font.raster.as_scaled(PxScale::from(font_size));
         let baseline = origin.y + logical_scale.ascent();
         let mut cursor_x = origin.x;
         let mut previous = None;
 
         for character in text.chars() {
-            let id = font.glyph_id(character);
+            let id = font.raster.glyph_id(character);
             if let Some(previous) = previous {
                 cursor_x += logical_scale.kern(previous, id);
             }
-            if let Some(glyph) =
-                self.atlas
-                    .glyph(&self.font, id, pixel_size, font_weight, italic)?
-            {
+            if let Some(glyph) = self.atlas.glyph(&self.font, id, pixel_size, font.id)? {
                 let rect = Rect::new(
                     cursor_x + glyph.bearing_x / scale_factor,
                     baseline + glyph.bearing_y / scale_factor,
@@ -648,6 +678,81 @@ impl WgpuRenderer {
             }
             cursor_x += logical_scale.h_advance(id);
             previous = Some(id);
+        }
+        Ok(())
+    }
+
+    fn append_shaped_text(
+        &mut self,
+        shaped: &ShapedText,
+        origin: Point,
+        color: Color,
+        font_size: f32,
+        scale_factor: f32,
+        viewport: Size,
+    ) -> Result<(), WgpuRendererError> {
+        if !font_size.is_finite()
+            || font_size <= 0.0
+            || !scale_factor.is_finite()
+            || scale_factor <= 0.0
+        {
+            return Ok(());
+        }
+        let pixel_size = (font_size * scale_factor)
+            .round()
+            .clamp(1.0, f32::from(u16::MAX)) as u16;
+        let mut run_origin_x = origin.x;
+
+        for run in &shaped.runs {
+            let face = self
+                .font
+                .font_by_id(run.font_face)
+                .ok_or(WgpuRendererError::MissingFontFace)?;
+            let logical_scale = face.raster.as_scaled(PxScale::from(font_size));
+            let run_advance = run
+                .glyphs
+                .iter()
+                .map(|glyph| glyph.x_advance.abs())
+                .sum::<f32>();
+            let rtl = run.direction == TextDirection::RightToLeft;
+            let mut cursor_x = if rtl {
+                run_origin_x + run_advance
+            } else {
+                run_origin_x
+            };
+            let baseline = origin.y + logical_scale.ascent();
+
+            for shaped_glyph in &run.glyphs {
+                let glyph_id = u16::try_from(shaped_glyph.glyph_id)
+                    .map_err(|_| WgpuRendererError::InvalidTextRange)?;
+                let id = GlyphId(glyph_id);
+                if let Some(glyph) = self
+                    .atlas
+                    .glyph(&self.font, id, pixel_size, run.font_face)?
+                {
+                    let rect = Rect::new(
+                        cursor_x + shaped_glyph.x_offset + glyph.bearing_x / scale_factor,
+                        baseline - shaped_glyph.y_offset + glyph.bearing_y / scale_factor,
+                        glyph.width as f32 / scale_factor,
+                        glyph.height as f32 / scale_factor,
+                    );
+                    let uv = [
+                        glyph.x as f32 / ATLAS_SIZE as f32,
+                        glyph.y as f32 / ATLAS_SIZE as f32,
+                        (glyph.x + glyph.width) as f32 / ATLAS_SIZE as f32,
+                        (glyph.y + glyph.height) as f32 / ATLAS_SIZE as f32,
+                    ];
+                    if !append_quad(&mut self.vertices, rect, uv, color, true, viewport) {
+                        return Err(WgpuRendererError::SceneTooLarge);
+                    }
+                }
+                cursor_x += if rtl {
+                    -shaped_glyph.x_advance.abs()
+                } else {
+                    shaped_glyph.x_advance.abs()
+                };
+            }
+            run_origin_x += run_advance;
         }
         Ok(())
     }
@@ -984,6 +1089,7 @@ impl GpuRenderer for WgpuRenderer {
 
     fn trim_memory(&mut self) {
         self.atlas.release();
+        self.font.trim_memory();
         self.vertices = Vec::new();
         self.vertex_count = 0;
         self.vertex_buffer = None;

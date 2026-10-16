@@ -5,7 +5,7 @@ use acro_geometry::Point;
 use acro_paint::LinkHitRegion;
 use acro_paint::{DisplayCommand, DisplayList};
 use acro_style::Color;
-use acro_text::{TextResourceId, TextResources};
+use acro_text::{ShapedText, ShapedTextId, TextResourceId, TextResources};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SceneGeneration(u64);
@@ -26,6 +26,8 @@ pub struct SceneResourceStats {
     pub text_resource_count: usize,
     pub text_source_bytes: usize,
     pub text_source_capacity_bytes: usize,
+    pub shaped_text_count: usize,
+    pub shaped_glyph_count: usize,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -50,6 +52,11 @@ impl Scene {
     #[must_use]
     pub fn text_source(&self, id: TextResourceId) -> Option<&str> {
         self.text_sources.source(id)
+    }
+
+    #[must_use]
+    pub fn shaped_text(&self, id: ShapedTextId) -> Option<&ShapedText> {
+        self.text_sources.shaped_text(id)
     }
 
     #[must_use]
@@ -91,6 +98,8 @@ impl Scene {
             text_resource_count: text.resource_count,
             text_source_bytes: text.source_bytes,
             text_source_capacity_bytes: text.source_capacity_bytes,
+            shaped_text_count: text.shaped_text_count,
+            shaped_glyph_count: text.shaped_glyph_count,
         }
     }
 

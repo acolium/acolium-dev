@@ -55,6 +55,7 @@ struct ReloadMetrics {
     scene: SceneResourceStats,
     gpu_capacity_before: u64,
     gpu_capacity_after: u64,
+    shaping_cache_hit_count: usize,
     glyph_cache_capacity_entries: usize,
     vertex_scratch_capacity_bytes: u64,
     vertex_buffer_used_bytes: u64,
@@ -247,6 +248,7 @@ fn verify_repeated_reloads(
         scene: scene.resource_stats(),
         gpu_capacity_before,
         gpu_capacity_after: gpu_capacity_after_reloads,
+        shaping_cache_hit_count: warmed_metrics.shaping_cache_hit_count,
         glyph_cache_capacity_entries: warmed_metrics.glyph_cache_capacity_entries,
         vertex_scratch_capacity_bytes: warmed_metrics.vertex_scratch_capacity_bytes,
         vertex_buffer_used_bytes: warmed_metrics.vertex_buffer_used_bytes,
@@ -688,6 +690,16 @@ fn write_capture_metadata(
         gpu_capacity_bytes = renderer.gpu_capacity_bytes,
         draw_calls = renderer.draw_call_count,
     );
+    let shaping_stats = format!(
+        "  \"renderer_shaping_cache_hit_count\": {},\n  \"renderer_shaping_cache_miss_count\": {},\n  \"renderer_shaping_cache_run_count\": {},\n  \"renderer_shaping_cache_retained_bytes\": {},\n  \"renderer_fallback_font_face_count\": {},\n  \"renderer_fallback_font_retained_bytes\": {},\n  \"renderer_glyph_count\":",
+        renderer.shaping_cache_hit_count,
+        renderer.shaping_cache_miss_count,
+        renderer.shaping_cache_run_count,
+        renderer.shaping_cache_retained_bytes,
+        renderer.fallback_font_face_count,
+        renderer.fallback_font_retained_bytes,
+    );
+    let json = json.replace("  \"renderer_glyph_count\":", &shaping_stats);
     std::fs::write(path, json)?;
     Ok(())
 }
@@ -842,6 +854,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         reload_metrics.restore_metrics.vertex_buffer_capacity_bytes,
         reload_metrics.restore_metrics.frame_target_bytes,
         error_value,
+    );
+    let status = status.replace(
+        "  \"reload_glyph_cache_capacity_entries\":",
+        &format!(
+            "  \"reload_shaping_cache_hit_count\": {},\n  \"reload_glyph_cache_capacity_entries\":",
+            reload_metrics.shaping_cache_hit_count
+        ),
     );
     std::fs::write(format!("{CAPTURE_DIRECTORY}/run-status.json"), status)?;
     if let Some(error) = error {

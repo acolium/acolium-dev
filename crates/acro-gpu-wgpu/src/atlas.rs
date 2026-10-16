@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use ab_glyph::{Font, GlyphId, PxScale, point};
+use acro_text::FontFaceId;
 
 use crate::font::SystemFont;
 
@@ -12,17 +13,15 @@ const MAX_CACHED_GLYPHS: usize = 65_536;
 struct GlyphKey {
     id: GlyphId,
     pixel_size: u16,
-    bold: bool,
-    italic: bool,
+    font_face: FontFaceId,
 }
 
 impl GlyphKey {
-    fn new(id: GlyphId, pixel_size: u16, font_weight: u16, italic: bool) -> Self {
+    fn new(id: GlyphId, pixel_size: u16, font_face: FontFaceId) -> Self {
         Self {
             id,
             pixel_size,
-            bold: font_weight >= 600,
-            italic,
+            font_face,
         }
     }
 }
@@ -89,10 +88,9 @@ impl GlyphAtlas {
         font: &SystemFont,
         id: GlyphId,
         pixel_size: u16,
-        font_weight: u16,
-        italic: bool,
+        font_face: FontFaceId,
     ) -> Result<Option<AtlasGlyph>, AtlasFull> {
-        let key = GlyphKey::new(id, pixel_size, font_weight, italic);
+        let key = GlyphKey::new(id, pixel_size, font_face);
         if let Some(glyph) = self.glyphs.get(&key) {
             return Ok(Some(*glyph));
         }
@@ -100,10 +98,12 @@ impl GlyphAtlas {
             return Err(AtlasFull);
         }
 
-        let font_face = font.font_for(font_weight, italic);
+        let Some(font_face) = font.font_by_id(font_face) else {
+            return Err(AtlasFull);
+        };
         let glyph =
             id.with_scale_and_position(PxScale::from(f32::from(pixel_size)), point(0.0, 0.0));
-        let Some(outline) = font_face.outline_glyph(glyph) else {
+        let Some(outline) = font_face.raster.outline_glyph(glyph) else {
             return Ok(None);
         };
         let bounds = outline.px_bounds();
@@ -176,20 +176,25 @@ impl GlyphAtlas {
 mod tests {
     use ab_glyph::GlyphId;
 
+    use acro_text::FontFaceId;
+
     use super::{ATLAS_BYTES, AtlasFull, AtlasGlyph, GlyphAtlas, GlyphKey, MAX_CACHED_GLYPHS};
     use crate::font::SystemFont;
 
     #[test]
     fn cache_key_tracks_selected_face_instead_of_equivalent_weight_values() {
-        let regular = GlyphKey::new(GlyphId(7), 16, 400, false);
-        let regular_500 = GlyphKey::new(GlyphId(7), 16, 500, false);
-        let bold_600 = GlyphKey::new(GlyphId(7), 16, 600, false);
-        let bold_900 = GlyphKey::new(GlyphId(7), 16, 900, false);
+        let regular = GlyphKey::new(GlyphId(7), 16, FontFaceId::new(1).unwrap());
+        let regular_500 = GlyphKey::new(GlyphId(7), 16, FontFaceId::new(1).unwrap());
+        let bold_600 = GlyphKey::new(GlyphId(7), 16, FontFaceId::new(2).unwrap());
+        let bold_900 = GlyphKey::new(GlyphId(7), 16, FontFaceId::new(2).unwrap());
 
         assert_eq!(regular, regular_500);
         assert_eq!(bold_600, bold_900);
         assert_ne!(regular, bold_600);
-        assert_ne!(bold_600, GlyphKey::new(GlyphId(7), 16, 600, true));
+        assert_ne!(
+            bold_600,
+            GlyphKey::new(GlyphId(7), 16, FontFaceId::new(4).unwrap())
+        );
     }
 
     #[test]
@@ -197,7 +202,7 @@ mod tests {
         let mut atlas = GlyphAtlas::default();
         atlas.clear();
         atlas.glyphs.insert(
-            GlyphKey::new(GlyphId(7), 16, 400, false),
+            GlyphKey::new(GlyphId(7), 16, FontFaceId::new(1).unwrap()),
             AtlasGlyph {
                 x: 1,
                 y: 1,
@@ -227,7 +232,7 @@ mod tests {
     fn begin_rebuild_retains_cached_glyphs_and_resets_only_frame_counts() {
         let mut atlas = GlyphAtlas::default();
         atlas.clear();
-        let key = GlyphKey::new(GlyphId(7), 16, 400, false);
+        let key = GlyphKey::new(GlyphId(7), 16, FontFaceId::new(1).unwrap());
         let glyph = AtlasGlyph {
             x: 1,
             y: 1,
@@ -262,15 +267,16 @@ mod tests {
             bearing_y: 0.0,
         };
         for id in 0..MAX_CACHED_GLYPHS {
-            atlas
-                .glyphs
-                .insert(GlyphKey::new(GlyphId(id as u16), 16, 400, false), glyph);
+            atlas.glyphs.insert(
+                GlyphKey::new(GlyphId(id as u16), 16, FontFaceId::new(1).unwrap()),
+                glyph,
+            );
         }
         assert_eq!(atlas.glyph_count(), MAX_CACHED_GLYPHS);
 
         let font = SystemFont::load_default().expect("system font should be available");
         assert!(matches!(
-            atlas.glyph(&font, GlyphId(0), 17, 400, false),
+            atlas.glyph(&font, GlyphId(0), 17, FontFaceId::new(1).unwrap()),
             Err(AtlasFull)
         ));
         assert_eq!(atlas.glyph_count(), MAX_CACHED_GLYPHS);
