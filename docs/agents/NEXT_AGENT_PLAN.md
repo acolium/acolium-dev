@@ -4,9 +4,9 @@
 
 - Repository: `acolium/acolium-dev`.
 - GitHub PR #2 is closed and merged at `3fbc93e4bfe5215b53abf155633eb19a1548b775`; the live GitHub query and local `main`/`origin/main` resolve to the same commit.
-- Working branch: `codex/html-rendering-vertical-slice`, created from that latest `main` commit. Before this handover update it had 18 local commits ahead of `origin/main` and no uncommitted source changes.
-- Current-run commits: `7a254c4 style: apply initial author CSS rules`; `b07d0b0 perf: record native rendering phase metrics`.
-- No commits have been pushed and no new PR has been created. Continue to keep commits local under the current user instruction.
+- Working branch: `codex/html-rendering-vertical-slice`, created from latest `main` at `3fbc93e4bfe5215b53abf155633eb19a1548b775`. The implementation and performance handover are committed; this refresh is a docs-only commit.
+- Current-run commits: `7a254c4 style: apply initial author CSS rules`; `b07d0b0 perf: record native rendering phase metrics`; `fae8db5 docs: record rendering performance handover`.
+- The user explicitly authorized submitting this completed branch as a PR. After submission, wait for reviewer review and merge to `main`; do not begin the next implementation target while the PR is unmerged.
 - The completed vertical slice now covers image sizing, link styling/hit metadata, the initial embedded author-CSS subset, and native performance/resource accounting. Stage 12 is instrumented for the renderer behavior that exists; actual Unicode shaping is still absent.
 
 The original PR #2 review record below is retained as historical context. The rendering stages that follow remain the active engineering roadmap.
@@ -545,7 +545,7 @@ Choose reasonable internal designs, prove them, commit them and continue. Do not
 
 ### Why this pass stopped
 
-The initial author-CSS slice and the measurable Stage 12 counters for the renderer that currently exists are complete, with native output and repeated-reload evidence checked in. The next missing behavior is an actual shaped-text resource path; recording a “shaping” duration against the current character loop would be a false claim. Continue with the bounded target below, then extend performance and lifecycle evidence to the new implementation.
+The initial author-CSS slice and the measurable Stage 12 counters for the renderer that currently exists are complete, with native output and repeated-reload evidence checked in. The next missing behavior is an actual shaped-text resource path; recording a “shaping” duration against the current character loop would be a false claim. Submit this completed slice for review and wait until it is merged before starting the bounded target below.
 
 ### Next bounded target and invariants
 
@@ -554,7 +554,6 @@ Replace the macOS renderer’s ad hoc codepoint walk with an owned shaped-run/gl
 ## Current PR / CI constraints
 
 - PR #2 is merged: https://github.com/acolium/acolium-dev/pull/2
-- The active branch is local-only under the current user instruction. Do not push or create a PR from it in this task.
-- If a later explicit instruction authorizes a PR, submit it for review and wait for its merge before starting follow-on work that depends on its commits being on `main`.
+- The user explicitly authorized a PR for the completed rendering slice on `codex/html-rendering-vertical-slice`; submit the verified branch and wait for review and merge before follow-on implementation.
 - Do not add hosted CI or `.github/workflows/` without explicit human instruction.
 - Recheck the latest `main` and PR merge state before a later continuation. Before every stop, update and commit this handover with exact state, verification, limitations, stop reason and next bounded target.
