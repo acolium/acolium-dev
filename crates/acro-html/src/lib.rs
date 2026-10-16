@@ -305,7 +305,7 @@ impl<'a> Parser<'a> {
                         .node(self.open_elements[stack_index])
                         .map(|node| node.kind()),
                     Some(NodeKind::Element(element))
-                        if names.iter().any(|name| &*element.tag_name == *name)
+                        if names.contains(&element.tag_name.as_ref())
                 )
             })
     }
