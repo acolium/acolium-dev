@@ -67,6 +67,10 @@ impl GlyphAtlas {
         self.rasterization_count = 0;
     }
 
+    pub fn release(&mut self) {
+        *self = Self::default();
+    }
+
     pub fn glyph(
         &mut self,
         font: &SystemFont,
@@ -143,6 +147,10 @@ impl GlyphAtlas {
         self.glyphs.capacity()
     }
 
+    pub fn capacity_bytes(&self) -> usize {
+        self.pixels.capacity()
+    }
+
     pub fn rasterization_count(&self) -> usize {
         self.rasterization_count
     }
@@ -152,7 +160,7 @@ impl GlyphAtlas {
 mod tests {
     use ab_glyph::GlyphId;
 
-    use super::GlyphKey;
+    use super::{ATLAS_BYTES, AtlasGlyph, GlyphAtlas, GlyphKey};
 
     #[test]
     fn cache_key_tracks_selected_face_instead_of_equivalent_weight_values() {
@@ -165,5 +173,36 @@ mod tests {
         assert_eq!(bold_600, bold_900);
         assert_ne!(regular, bold_600);
         assert_ne!(bold_600, GlyphKey::new(GlyphId(7), 16, 600, true));
+    }
+
+    #[test]
+    fn release_drops_atlas_and_cache_capacity_and_is_idempotent() {
+        let mut atlas = GlyphAtlas::default();
+        atlas.clear();
+        atlas.glyphs.insert(
+            GlyphKey::new(GlyphId(7), 16, 400, false),
+            AtlasGlyph {
+                x: 1,
+                y: 1,
+                width: 1,
+                height: 1,
+                bearing_x: 0.0,
+                bearing_y: 0.0,
+            },
+        );
+        assert!(atlas.capacity_bytes() >= ATLAS_BYTES);
+        assert!(atlas.glyph_capacity() > 0);
+
+        atlas.release();
+        atlas.release();
+
+        assert_eq!(atlas.capacity_bytes(), 0);
+        assert_eq!(atlas.glyph_capacity(), 0);
+        assert_eq!(atlas.glyph_count(), 0);
+        assert_eq!(atlas.used_extent(), (0, 0));
+
+        atlas.clear();
+        assert!(atlas.capacity_bytes() >= ATLAS_BYTES);
+        assert_eq!(atlas.used_extent(), (1, 1));
     }
 }

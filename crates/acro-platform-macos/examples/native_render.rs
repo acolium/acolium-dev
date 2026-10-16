@@ -57,6 +57,11 @@ struct ReloadMetrics {
     glyph_cache_capacity_entries: usize,
     vertex_scratch_capacity_bytes: u64,
     blit_buffer_bytes: u64,
+    trim_metrics: WgpuFrameMetrics,
+    trim_gpu_capacity_bytes: u64,
+    trim_idempotent: bool,
+    restore_metrics: WgpuFrameMetrics,
+    restore_upload_bytes: u64,
 }
 
 #[cfg(target_os = "macos")]
@@ -160,6 +165,61 @@ fn verify_repeated_reloads(
             return Err("same-size page reload changed accounted GPU capacity".into());
         }
     }
+    let before_trim = renderer.frame_metrics();
+    let gpu_capacity_before_trim = renderer.gpu_capacity_bytes();
+    renderer.trim_memory();
+    let trim_metrics = renderer.frame_metrics();
+    let trim_gpu_capacity_bytes = renderer.gpu_capacity_bytes();
+    if trim_metrics.glyph_count != 0
+        || trim_metrics.glyph_cache_capacity_entries != 0
+        || trim_metrics.glyph_atlas_extent_width != 0
+        || trim_metrics.glyph_atlas_extent_height != 0
+        || trim_metrics.glyph_atlas_accounted_bytes != 0
+        || trim_metrics.glyph_atlas_capacity_bytes != 0
+        || trim_metrics.vertex_scratch_capacity_bytes != 0
+        || trim_metrics.vertex_buffer_bytes != 0
+        || trim_metrics.frame_target_bytes != 0
+        || trim_gpu_capacity_bytes
+            != gpu_capacity_before_trim
+                .saturating_sub(before_trim.frame_target_bytes)
+                .saturating_sub(before_trim.vertex_buffer_bytes)
+    {
+        return Err(
+            format!("trim did not release accounted cold resources: {trim_metrics:?}").into(),
+        );
+    }
+    renderer.trim_memory();
+    let trim_idempotent = renderer.frame_metrics() == trim_metrics
+        && renderer.gpu_capacity_bytes() == trim_gpu_capacity_bytes;
+    if !trim_idempotent {
+        return Err("repeated renderer trim changed the released-resource state".into());
+    }
+
+    renderer.request_capture_next_frame();
+    let restore_stats = renderer.render(scene, frame)?;
+    let restore_metrics = renderer.frame_metrics();
+    if restore_stats.submission_count != 1
+        || restore_stats.uploaded_bytes == 0
+        || !restore_metrics.scene_rebuilt
+        || restore_metrics.glyph_rasterization_count == 0
+        || restore_metrics.frame_target_bytes != before_trim.frame_target_bytes
+        || restore_metrics.glyph_atlas_capacity_bytes == 0
+        || restore_metrics.vertex_scratch_capacity_bytes == 0
+        || restore_metrics.vertex_buffer_bytes == 0
+    {
+        return Err(format!(
+            "render after trim did not restore cold resources: {restore_metrics:?}"
+        )
+        .into());
+    }
+    let capture = renderer
+        .take_capture()
+        .ok_or("render after trim did not produce its requested capture")?;
+    write_capture(
+        &format!("{CAPTURE_DIRECTORY}/author-css-500x520-after-trim.ppm"),
+        &capture,
+    )?;
+
     Ok(ReloadMetrics {
         count: RELOAD_COUNT,
         total_cpu_ns: elapsed_ns(started),
@@ -169,6 +229,11 @@ fn verify_repeated_reloads(
         glyph_cache_capacity_entries: renderer.frame_metrics().glyph_cache_capacity_entries,
         vertex_scratch_capacity_bytes: renderer.frame_metrics().vertex_scratch_capacity_bytes,
         blit_buffer_bytes: renderer.frame_metrics().blit_buffer_bytes,
+        trim_metrics,
+        trim_gpu_capacity_bytes,
+        trim_idempotent,
+        restore_metrics,
+        restore_upload_bytes: restore_stats.uploaded_bytes,
     })
 }
 
@@ -661,7 +726,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let scroll_metrics = application.scroll_metrics.unwrap_or_default();
     let reload_metrics = application.reload_metrics.unwrap_or_default();
     let status = format!(
-        "{{\n  \"successful\": {},\n  \"capture_count\": {},\n  \"steady_redraw_uploaded_bytes\": {},\n  \"steady_redraw_scene_rebuilt\": {},\n  \"steady_redraw_text_commands_processed\": {},\n  \"steady_redraw_glyph_rasterization_count\": {},\n  \"scroll_uploaded_bytes\": {},\n  \"scroll_scene_rebuilt\": {},\n  \"scroll_text_commands_processed\": {},\n  \"scroll_glyph_rasterization_count\": {},\n  \"reload_count\": {},\n  \"reload_total_cpu_ns\": {},\n  \"reload_scene_command_count\": {},\n  \"reload_scene_command_capacity\": {},\n  \"reload_scene_text_resource_count\": {},\n  \"reload_scene_text_source_bytes\": {},\n  \"reload_scene_text_source_capacity_bytes\": {},\n  \"reload_gpu_capacity_before\": {},\n  \"reload_gpu_capacity_after\": {},\n  \"reload_glyph_cache_capacity_entries\": {},\n  \"reload_vertex_scratch_capacity_bytes\": {},\n  \"reload_blit_buffer_bytes\": {},\n  \"error\": {}\n}}\n",
+        "{{\n  \"successful\": {},\n  \"capture_count\": {},\n  \"steady_redraw_uploaded_bytes\": {},\n  \"steady_redraw_scene_rebuilt\": {},\n  \"steady_redraw_text_commands_processed\": {},\n  \"steady_redraw_glyph_rasterization_count\": {},\n  \"scroll_uploaded_bytes\": {},\n  \"scroll_scene_rebuilt\": {},\n  \"scroll_text_commands_processed\": {},\n  \"scroll_glyph_rasterization_count\": {},\n  \"reload_count\": {},\n  \"reload_total_cpu_ns\": {},\n  \"reload_scene_command_count\": {},\n  \"reload_scene_command_capacity\": {},\n  \"reload_scene_text_resource_count\": {},\n  \"reload_scene_text_source_bytes\": {},\n  \"reload_scene_text_source_capacity_bytes\": {},\n  \"reload_gpu_capacity_before\": {},\n  \"reload_gpu_capacity_after\": {},\n  \"reload_glyph_cache_capacity_entries\": {},\n  \"reload_vertex_scratch_capacity_bytes\": {},\n  \"reload_blit_buffer_bytes\": {},\n  \"trim_glyph_atlas_capacity_bytes\": {},\n  \"trim_glyph_cache_capacity_entries\": {},\n  \"trim_vertex_scratch_capacity_bytes\": {},\n  \"trim_vertex_buffer_bytes\": {},\n  \"trim_frame_target_bytes\": {},\n  \"trim_gpu_capacity_bytes\": {},\n  \"trim_idempotent\": {},\n  \"restore_uploaded_bytes\": {},\n  \"restore_scene_rebuilt\": {},\n  \"restore_glyph_rasterization_count\": {},\n  \"restore_glyph_atlas_capacity_bytes\": {},\n  \"restore_vertex_scratch_capacity_bytes\": {},\n  \"restore_vertex_buffer_bytes\": {},\n  \"restore_frame_target_bytes\": {},\n  \"error\": {}\n}}\n",
         error.is_none(),
         application.capture_count,
         steady_upload,
@@ -686,6 +751,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         reload_metrics.glyph_cache_capacity_entries,
         reload_metrics.vertex_scratch_capacity_bytes,
         reload_metrics.blit_buffer_bytes,
+        reload_metrics.trim_metrics.glyph_atlas_capacity_bytes,
+        reload_metrics.trim_metrics.glyph_cache_capacity_entries,
+        reload_metrics.trim_metrics.vertex_scratch_capacity_bytes,
+        reload_metrics.trim_metrics.vertex_buffer_bytes,
+        reload_metrics.trim_metrics.frame_target_bytes,
+        reload_metrics.trim_gpu_capacity_bytes,
+        reload_metrics.trim_idempotent,
+        reload_metrics.restore_upload_bytes,
+        reload_metrics.restore_metrics.scene_rebuilt,
+        reload_metrics.restore_metrics.glyph_rasterization_count,
+        reload_metrics.restore_metrics.glyph_atlas_capacity_bytes,
+        reload_metrics.restore_metrics.vertex_scratch_capacity_bytes,
+        reload_metrics.restore_metrics.vertex_buffer_bytes,
+        reload_metrics.restore_metrics.frame_target_bytes,
         error_value,
     );
     std::fs::write(format!("{CAPTURE_DIRECTORY}/run-status.json"), status)?;

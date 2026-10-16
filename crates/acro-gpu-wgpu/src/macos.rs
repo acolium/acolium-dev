@@ -17,7 +17,6 @@ use crate::atlas::{ATLAS_SIZE, AtlasFull, GlyphAtlas};
 use crate::font::{FontError, SystemFont};
 
 const FRAME_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
-const MAX_GLYPH_ATLAS_BYTES: usize = ATLAS_SIZE as usize * ATLAS_SIZE as usize;
 const MAX_RENDER_VERTICES: usize = 1_000_000;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -391,7 +390,7 @@ impl WgpuRenderer {
 
     #[must_use]
     pub fn glyph_atlas_capacity_bytes(&self) -> usize {
-        MAX_GLYPH_ATLAS_BYTES
+        self.atlas.capacity_bytes()
     }
 
     #[must_use]
@@ -411,7 +410,7 @@ impl WgpuRenderer {
         self.last_frame_metrics.glyph_atlas_extent_width = extent.0;
         self.last_frame_metrics.glyph_atlas_extent_height = extent.1;
         self.last_frame_metrics.glyph_atlas_accounted_bytes = extent.0 as usize * extent.1 as usize;
-        self.last_frame_metrics.glyph_atlas_capacity_bytes = MAX_GLYPH_ATLAS_BYTES;
+        self.last_frame_metrics.glyph_atlas_capacity_bytes = self.atlas.capacity_bytes();
         self.last_frame_metrics.frame_target_bytes = self.frame_target_bytes;
         self.last_frame_metrics.vertex_buffer_bytes =
             self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size);
@@ -885,17 +884,22 @@ impl GpuRenderer for WgpuRenderer {
     }
 
     fn trim_memory(&mut self) {
-        self.atlas.clear();
-        self.vertices.clear();
+        self.atlas.release();
+        self.vertices = Vec::new();
         self.vertex_count = 0;
         self.vertex_buffer = None;
+        self.frame_target = None;
+        self.frame_target_bytes = 0;
         self.cached_scene_generation = None;
         self.cached_viewport = None;
+        self.cached_scale_factor = 0.0;
         self.cached_transform = None;
         self.capture = None;
         self.capture_next_frame = false;
         self.last_upload_bytes = 0;
         self.last_frame_metrics = WgpuFrameMetrics::default();
+        self.update_gpu_capacity_bytes();
+        self.refresh_storage_metrics();
     }
 }
 

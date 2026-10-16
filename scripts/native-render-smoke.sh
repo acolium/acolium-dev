@@ -104,6 +104,28 @@ assert status["reload_scene_command_count"] > 0, status
 assert status["reload_scene_command_capacity"] >= status["reload_scene_command_count"], status
 assert status["reload_scene_text_resource_count"] > 0, status
 assert status["reload_scene_text_source_capacity_bytes"] >= status["reload_scene_text_source_bytes"], status
+author_css_metadata = json.loads((directory / "author-css-500x520.json").read_text())
+for key in (
+    "trim_glyph_atlas_capacity_bytes",
+    "trim_glyph_cache_capacity_entries",
+    "trim_vertex_scratch_capacity_bytes",
+    "trim_vertex_buffer_bytes",
+    "trim_frame_target_bytes",
+):
+    assert status[key] == 0, (key, status)
+assert status["trim_gpu_capacity_bytes"] == (
+    status["reload_gpu_capacity_before"]
+    - author_css_metadata["renderer_frame_target_bytes"]
+    - author_css_metadata["renderer_vertex_buffer_bytes"]
+), status
+assert status["trim_idempotent"] is True, status
+assert status["restore_uploaded_bytes"] > 0, status
+assert status["restore_scene_rebuilt"] is True, status
+assert status["restore_glyph_rasterization_count"] > 0, status
+assert status["restore_glyph_atlas_capacity_bytes"] > 0, status
+assert status["restore_vertex_scratch_capacity_bytes"] > 0, status
+assert status["restore_vertex_buffer_bytes"] > 0, status
+assert status["restore_frame_target_bytes"] == author_css_metadata["renderer_frame_target_bytes"], status
 
 names = (
     "basic-800x600",
@@ -174,6 +196,10 @@ for name in names:
         baseline_width, baseline_height, baseline_pixels = read_simple_rgb_png(baseline_png)
         assert (baseline_width, baseline_height) == (width, height), f"native render baseline size mismatch: {name}"
         assert baseline_pixels == lines[3], f"native render baseline pixel mismatch: {name}"
+
+canonical_after_trim = (directory / "author-css-500x520.ppm").read_bytes()
+trimmed_restore = (directory / "author-css-500x520-after-trim.ppm").read_bytes()
+assert trimmed_restore == canonical_after_trim, "trim changed the restored frame pixels"
 
 top = json.loads((directory / "tall-top-320x480.json").read_text())
 scrolled = json.loads((directory / "tall-scrolled-320x480.json").read_text())
