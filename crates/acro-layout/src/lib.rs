@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 //! Initial non-recursive normal-flow layout.
 
+use std::sync::Arc;
+
 use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect, Size};
@@ -38,6 +40,8 @@ pub struct TextFragment {
     pub font_size: f32,
     pub font_weight: u16,
     pub italic: bool,
+    pub underline: bool,
+    pub link_target: Option<Arc<str>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -55,7 +59,10 @@ pub enum LayoutError {
 }
 
 enum Event {
-    Visit(NodeId),
+    Visit {
+        node_id: NodeId,
+        link_target: Option<Arc<str>>,
+    },
     ExitBlock {
         box_index: usize,
         margin_bottom: f32,
@@ -72,16 +79,25 @@ pub fn layout_document(
     let mut output = LayoutOutput::default();
     let mut text_sources = TextResourcesBuilder::default();
     let mut flow = Flow::new(viewport.width.max(0.0));
-    let mut events = vec![Event::Visit(document.root())];
+    let mut events = vec![Event::Visit {
+        node_id: document.root(),
+        link_target: None,
+    }];
 
     while let Some(event) = events.pop() {
         match event {
-            Event::Visit(node_id) => {
+            Event::Visit {
+                node_id,
+                link_target,
+            } => {
                 let Some(node) = document.node(node_id) else {
                     continue;
                 };
                 if let Some(next) = node.next_sibling() {
-                    events.push(Event::Visit(next));
+                    events.push(Event::Visit {
+                        node_id: next,
+                        link_target: link_target.clone(),
+                    });
                 }
 
                 let style = styles.get(node_id);
@@ -92,7 +108,10 @@ pub fn layout_document(
                 match node.kind() {
                     NodeKind::Document => {
                         if let Some(child) = node.first_child() {
-                            events.push(Event::Visit(child));
+                            events.push(Event::Visit {
+                                node_id: child,
+                                link_target,
+                            });
                         }
                     }
                     NodeKind::Element(element) if element.tag_name.as_ref() == "br" => {
@@ -108,7 +127,7 @@ pub fn layout_document(
                         }
                         flow.break_line();
                     }
-                    NodeKind::Element(_) if style.display == Display::Block => {
+                    NodeKind::Element(element) if style.display == Display::Block => {
                         let previous_line_start_x = flow.line_start_x;
                         flow.break_line();
                         flow.y += style.margin_top;
@@ -123,54 +142,60 @@ pub fn layout_document(
                             margin_bottom: style.margin_bottom,
                             previous_line_start_x,
                         });
-                        if let NodeKind::Element(element) = node.kind() {
-                            match element.tag_name.as_ref() {
-                                "ul" | "ol" => flow.indent(24.0),
-                                "li" => {
-                                    if let Some(label) = list_marker_label(document, node_id) {
-                                        let source = text_sources
-                                            .push(&label)
-                                            .map_err(|_| LayoutError::TooManyTextResources)?;
-                                        let range_len = u32::try_from(label.len())
-                                            .map_err(|_| LayoutError::TextNodeTooLarge)?;
-                                        let size = measurer.measure_styled(
-                                            &label,
-                                            style.font_size,
-                                            style.font_weight,
-                                            style.italic,
-                                        );
-                                        output.text.push(TextFragment {
-                                            node: node_id,
-                                            source,
-                                            range: TextRange {
-                                                start: 0,
-                                                len: range_len,
-                                            },
-                                            rect: Rect::new(
-                                                flow.line_start_x,
-                                                flow.y,
-                                                size.width,
-                                                size.height,
-                                            ),
-                                            color: style.color,
-                                            font_size: style.font_size,
-                                            font_weight: style.font_weight,
-                                            italic: style.italic,
-                                        });
-                                        flow.line_height = flow.line_height.max(size.height);
-                                        flow.indent(24.0);
-                                    }
+                        match element.tag_name.as_ref() {
+                            "ul" | "ol" => flow.indent(24.0),
+                            "li" => {
+                                if let Some(label) = list_marker_label(document, node_id) {
+                                    let source = text_sources
+                                        .push(&label)
+                                        .map_err(|_| LayoutError::TooManyTextResources)?;
+                                    let range_len = u32::try_from(label.len())
+                                        .map_err(|_| LayoutError::TextNodeTooLarge)?;
+                                    let size = measurer.measure_styled(
+                                        &label,
+                                        style.font_size,
+                                        style.font_weight,
+                                        style.italic,
+                                    );
+                                    output.text.push(TextFragment {
+                                        node: node_id,
+                                        source,
+                                        range: TextRange {
+                                            start: 0,
+                                            len: range_len,
+                                        },
+                                        rect: Rect::new(
+                                            flow.line_start_x,
+                                            flow.y,
+                                            size.width,
+                                            size.height,
+                                        ),
+                                        color: style.color,
+                                        font_size: style.font_size,
+                                        font_weight: style.font_weight,
+                                        italic: style.italic,
+                                        underline: style.underline,
+                                        link_target: link_target.clone(),
+                                    });
+                                    flow.line_height = flow.line_height.max(size.height);
+                                    flow.indent(24.0);
                                 }
-                                _ => {}
                             }
+                            _ => {}
                         }
                         if let Some(child) = node.first_child() {
-                            events.push(Event::Visit(child));
+                            events.push(Event::Visit {
+                                node_id: child,
+                                link_target: link_target_for(element, link_target.as_ref()),
+                            });
                         }
                     }
-                    NodeKind::Element(_) => {
+                    NodeKind::Element(element) => {
                         if let Some(child) = node.first_child() {
-                            events.push(Event::Visit(child));
+                            events.push(Event::Visit {
+                                node_id: child,
+                                link_target: link_target_for(element, link_target.as_ref()),
+                            });
                         }
                     }
                     NodeKind::Text(text) => {
@@ -185,6 +210,8 @@ pub fn layout_document(
                             style.color,
                             style.font_weight,
                             style.italic,
+                            style.underline,
+                            link_target,
                             measurer,
                             &mut flow,
                             &mut output.text,
@@ -211,6 +238,22 @@ pub fn layout_document(
     output.content_size = Size::new(viewport.width.max(0.0), flow.y);
     output.text_sources = text_sources.finish();
     Ok(output)
+}
+
+fn link_target_for(
+    element: &acro_dom::ElementData,
+    inherited: Option<&Arc<str>>,
+) -> Option<Arc<str>> {
+    if element.tag_name.as_ref() == "a" {
+        if let Some(href) = element
+            .attributes
+            .iter()
+            .find(|attribute| &*attribute.name == "href")
+        {
+            return Some(Arc::from(href.value.as_ref()));
+        }
+    }
+    inherited.cloned()
 }
 
 fn list_marker_label(document: &Document, item: NodeId) -> Option<String> {
@@ -248,6 +291,8 @@ fn layout_text(
     color: Color,
     font_weight: u16,
     italic: bool,
+    underline: bool,
+    link_target: Option<Arc<str>>,
     measurer: &dyn TextMeasurer,
     flow: &mut Flow,
     fragments: &mut Vec<TextFragment>,
@@ -271,6 +316,8 @@ fn layout_text(
                     color,
                     font_weight,
                     italic,
+                    underline,
+                    link_target.as_ref(),
                     measurer,
                     flow,
                     fragments,
@@ -294,6 +341,8 @@ fn layout_text(
             color,
             font_weight,
             italic,
+            underline,
+            link_target.as_ref(),
             measurer,
             flow,
             fragments,
@@ -314,6 +363,8 @@ fn emit_text_run(
     color: Color,
     font_weight: u16,
     italic: bool,
+    underline: bool,
+    link_target: Option<&Arc<str>>,
     measurer: &dyn TextMeasurer,
     flow: &mut Flow,
     fragments: &mut Vec<TextFragment>,
@@ -358,6 +409,8 @@ fn emit_text_run(
         font_size,
         font_weight,
         italic,
+        underline,
+        link_target: link_target.cloned(),
     });
     flow.x += word_size.width;
     flow.line_height = flow.line_height.max(word_size.height);
@@ -404,6 +457,7 @@ impl Flow {
 #[cfg(test)]
 mod tests {
     use std::cell::{Cell, RefCell};
+    use std::sync::Arc;
 
     use acro_geometry::Size;
     use acro_html::parse;
@@ -547,6 +601,40 @@ mod tests {
         assert_eq!(unordered_first.x, 48.0);
         assert_eq!(unordered_second.x, 48.0);
         assert!(unordered_second.y > unordered_first.y);
+    }
+
+    #[test]
+    fn link_targets_are_shared_across_wrapped_fragments_and_stop_at_anchor_end() {
+        let document = parse("<a href=\"/target\">linked words</a> outside").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(64.0, 200.0), &FixedMeasurer).unwrap();
+        let linked = layout
+            .text
+            .iter()
+            .filter(|fragment| fragment.link_target.is_some())
+            .collect::<Vec<_>>();
+        let outside = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                &source[start..end] == "outside"
+            })
+            .unwrap();
+
+        assert_eq!(linked.len(), 2);
+        assert!(linked.iter().all(|fragment| {
+            fragment.underline && fragment.link_target.as_deref() == Some("/target")
+        }));
+        assert!(Arc::ptr_eq(
+            linked[0].link_target.as_ref().unwrap(),
+            linked[1].link_target.as_ref().unwrap()
+        ));
+        assert!(!outside.underline);
+        assert!(outside.link_target.is_none());
     }
 
     #[test]

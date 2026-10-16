@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 //! Retained-scene boundary between document paint and GPU backends.
 
+use acro_geometry::Point;
+use acro_paint::LinkHitRegion;
 use acro_paint::{DisplayCommand, DisplayList};
 use acro_style::Color;
 use acro_text::{TextResourceId, TextResources};
@@ -20,6 +22,7 @@ pub struct Scene {
     generation: SceneGeneration,
     commands: Vec<DisplayCommand>,
     text_sources: TextResources,
+    link_hit_regions: Vec<LinkHitRegion>,
 }
 
 impl Scene {
@@ -36,6 +39,21 @@ impl Scene {
     #[must_use]
     pub fn text_source(&self, id: TextResourceId) -> Option<&str> {
         self.text_sources.source(id)
+    }
+
+    #[must_use]
+    pub fn link_hit_regions(&self) -> &[LinkHitRegion] {
+        &self.link_hit_regions
+    }
+
+    #[must_use]
+    pub fn hit_test_link(&self, point: Point, scroll_offset: Point) -> Option<&str> {
+        let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
+        self.link_hit_regions
+            .iter()
+            .rev()
+            .find(|region| region.rect.contains(document_point))
+            .map(|region| region.target.as_ref())
     }
 
     #[must_use]
@@ -69,6 +87,9 @@ impl Scene {
         self.commands.clear();
         self.commands.extend_from_slice(&display_list.commands);
         self.text_sources = display_list.text_sources.clone();
+        self.link_hit_regions.clear();
+        self.link_hit_regions
+            .extend_from_slice(&display_list.link_hit_regions);
         self.generation.0 = self.generation.0.wrapping_add(1);
         self.generation
     }
@@ -76,12 +97,16 @@ impl Scene {
     /// Trims retained command capacity after a document/tab has become inactive.
     pub fn shrink_to_fit(&mut self) {
         self.commands.shrink_to_fit();
+        self.link_hit_regions.shrink_to_fit();
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use acro_paint::DisplayList;
+    use std::sync::Arc;
+
+    use acro_geometry::{Point, Rect};
+    use acro_paint::{DisplayList, LinkHitRegion};
 
     use super::Scene;
 
@@ -91,5 +116,29 @@ mod tests {
         let first = scene.replace(&DisplayList::default());
         let second = scene.replace(&DisplayList::default());
         assert!(second > first);
+    }
+
+    #[test]
+    fn link_hit_testing_uses_logical_document_coordinates_and_replaces_regions() {
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            link_hit_regions: vec![LinkHitRegion {
+                rect: Rect::new(10.0, 20.0, 40.0, 16.0),
+                target: Arc::from("/local"),
+            }],
+            ..DisplayList::default()
+        });
+
+        assert_eq!(
+            scene.hit_test_link(Point::new(15.0, 10.0), Point::new(0.0, 10.0)),
+            Some("/local")
+        );
+        assert_eq!(
+            scene.hit_test_link(Point::new(50.0, 10.0), Point::new(0.0, 10.0)),
+            None
+        );
+
+        scene.replace(&DisplayList::default());
+        assert!(scene.link_hit_regions().is_empty());
     }
 }

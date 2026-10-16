@@ -101,6 +101,7 @@ name = "acro-paint"
 version = "0.0.1"
 dependencies = [
  "acro-geometry",
+ "acro-html",
  "acro-layout",
  "acro-style",
  "acro-text",
@@ -131,6 +132,7 @@ dependencies = [
 name = "acro-scene"
 version = "0.0.1"
 dependencies = [
+ "acro-geometry",
  "acro-paint",
  "acro-style",
  "acro-text",

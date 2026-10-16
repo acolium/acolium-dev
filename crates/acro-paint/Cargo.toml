@@ -11,5 +11,8 @@ acro-layout = { path = "../acro-layout" }
 acro-style = { path = "../acro-style" }
 acro-text = { path = "../acro-text" }
 
+[dev-dependencies]
+acro-html = { path = "../acro-html" }
+
 [lints]
 workspace = true

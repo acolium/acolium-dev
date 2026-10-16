@@ -1,6 +1,6 @@
 # Native HTML render evidence
 
-Captured locally on macOS 14.7.1, arm64, Apple M1 Pro using WGPU's Metal backend. One native window produced all six captures at a backing scale factor of 2; metadata reports CSS viewport sizes in logical pixels.
+Captured locally on macOS 14.7.1, arm64, Apple M1 Pro using WGPU's Metal backend. One native window produced all seven captures at a backing scale factor of 2; metadata reports CSS viewport sizes in logical pixels.
 
 Reproduce the captures with `./scripts/native-render-smoke.sh`. The script saves PPM frames, JSON metadata and PNG previews under `target/native-captures/`. The checked-in PNGs are lossless previews generated from those PPM frames by Python's standard-library zlib/PNG writer. Each metadata sidecar records the original RGBA8 format and row stride.
 
@@ -14,6 +14,7 @@ Reproduce the captures with `./scripts/native-render-smoke.sh`. The script saves
 | `tall-top-320x480` | 320×480 | 640×960 | 5 | 310,420 | 6,912,200 B |
 | `tall-scrolled-320x480` | 320×480 | 640×960 | 5 | 16 | 6,912,200 B |
 | `lists-400x500` | 400×500 | 800×1000 | 6 | 30,772 | 7,410,952 B |
+| `links-420x520` | 420×520 | 840×1040 | 7 | 27,804 | 7,700,816 B |
 
 The tall fixture has 852.3983 logical pixels of content. Its scrolled capture uses a 120-pixel offset, keeps scene generation 5 and uploads only the 16-byte shader transform. The smoke run performs an unchanged redraw and records zero uploaded bytes. Each captured frame uses one queue submission. `run-status.json` contains the smoke assertions.
 
@@ -29,6 +30,8 @@ The top and scrolled tall captures differ as expected: `179,906` of `614,400` pi
 
 The list baseline was captured from the same recovered DOM before marker/indent layout was enabled. After support was added, `16,103` of `800,000` pixels changed (`2.012875%`, threshold 8), MAE was `2.2339`, SSIM was `0.959101`, and edge F1 was `0.497469`. The report classifies the frames as different; the changed regions are confined to the list-content area (`x=0..344`, `y=110..266` physical pixels), where markers and indentation are expected. Compare the [baseline](lists-400x500-before-markers.png) and [marked capture](lists-400x500.png). The [report](list-marker-diff/report.json), [overlay](list-marker-diff/list-markers_overlay.png), and [heatmap](list-marker-diff/list-markers_heatmap.png) preserve this comparison. Both captures use an 800×1000 image with strict size matching and a white alpha background. Metadata records one submission at scene generation 6; marker rendering increased the captured upload from 27,544 to 30,772 bytes and the renderer's accounted GPU capacity from 7,409,440 to 7,410,952 bytes.
 
+The link fixture baseline uses black text without decoration. The styled frame changes `3,440` of `873,600` pixels above threshold 8 (`0.394%`), with MAE `0.2418`, SSIM `0.996652` and edge F1 `0.958928`; the comparator classifies it as similar. Changed regions stay on the linked text row (`x=0..363`, `y=127..155` physical pixels). The [unstyled baseline](links-420x520-before-styling.png), [styled capture](links-420x520.png), [report](link-style-diff/report.json), and [overlay](link-style-diff/link-style_overlay.png) preserve the comparison. The native hit-test is covered by deterministic layout/paint/scene tests; actual pointer-driven navigation is not implemented. Link styling added 432 uploaded bytes and 432 bytes to accounted renderer capacity for underline geometry.
+
 ![Basic fixture at 800×600 logical pixels](basic-800x600.png)
 
 ![Tall fixture before scrolling, with bold and italic text](tall-top-320x480.png)
@@ -37,6 +40,8 @@ The list baseline was captured from the same recovered DOM before marker/indent 
 
 ![List fixture with unordered, ordered and nested markers](lists-400x500.png)
 
+![Link fixture with blue underlined links and a plain anchor](links-420x520.png)
+
 ## Verification boundary
 
-This evidence covers the ASCII fixture, copyright/euro punctuation, four system sans-serif style faces (regular, bold, italic and bold italic), three viewport sizes, and one 120-pixel scroll at backing scale 2. It does not establish real device-wheel input, display-to-display scale changes, repeated open/close memory behavior, idle CPU usage, complex shaping, font fallback, bidi, broad Unicode or non-macOS runtime behavior. GPU capacity is the renderer's explicit accounting for its fixed atlas, current offscreen target, transform uniform and vertex buffer; it is not an operating-system measurement of driver-retained allocations.
+This evidence covers the ASCII fixture, copyright/euro punctuation, four system sans-serif style faces (regular, bold, italic and bold italic), ordered/unordered/nested list markers, link color/underline, three viewport sizes, and one 120-pixel scroll at backing scale 2. Link hit testing is verified by deterministic engine/scene tests, not native pointer input. It does not establish real device-wheel input, display-to-display scale changes, repeated open/close memory behavior, idle CPU usage, complex shaping, font fallback, bidi, broad Unicode or non-macOS runtime behavior. GPU capacity is the renderer's explicit accounting for its fixed atlas, current offscreen target, transform uniform and vertex buffer; it is not an operating-system measurement of driver-retained allocations.

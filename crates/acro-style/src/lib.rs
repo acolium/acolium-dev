@@ -44,6 +44,7 @@ pub struct ComputedStyle {
     pub font_size: f32,
     pub font_weight: u16,
     pub italic: bool,
+    pub underline: bool,
     pub margin_top: f32,
     pub margin_bottom: f32,
 }
@@ -57,6 +58,7 @@ impl Default for ComputedStyle {
             font_size: 16.0,
             font_weight: 400,
             italic: false,
+            underline: false,
             margin_top: 0.0,
             margin_bottom: 0.0,
         }
@@ -101,7 +103,15 @@ pub fn compute_styles(document: &Document) -> StyleTree {
         let computed = match node.kind() {
             NodeKind::Document => root_style,
             NodeKind::Text(_) => inherited,
-            NodeKind::Element(element) => user_agent_style(&element.tag_name, inherited),
+            NodeKind::Element(element) => user_agent_style(
+                &element.tag_name,
+                inherited,
+                element.tag_name.as_ref() == "a"
+                    && element
+                        .attributes
+                        .iter()
+                        .any(|attribute| &*attribute.name == "href"),
+            ),
         };
         styles[node_id.index()] = computed;
 
@@ -116,12 +126,13 @@ pub fn compute_styles(document: &Document) -> StyleTree {
     StyleTree { styles }
 }
 
-fn user_agent_style(tag_name: &str, inherited: ComputedStyle) -> ComputedStyle {
+fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) -> ComputedStyle {
     let mut style = ComputedStyle {
         color: inherited.color,
         font_size: inherited.font_size,
         font_weight: inherited.font_weight,
         italic: inherited.italic,
+        underline: inherited.underline,
         ..ComputedStyle::default()
     };
 
@@ -152,6 +163,10 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle) -> ComputedStyle {
             style.margin_bottom = 6.0;
         }
         "small" => style.font_size = inherited.font_size * 0.8,
+        "a" if has_href => {
+            style.color = Color::rgb(0, 0, 238);
+            style.underline = true;
+        }
         _ => {}
     }
     style
@@ -225,5 +240,36 @@ mod tests {
         }
 
         assert!(strong && emphasis && bold && italic && small);
+    }
+
+    #[test]
+    fn anchors_with_href_get_default_link_style_and_descendants_inherit_it() {
+        let document =
+            parse("<a href=\"/target\"><span>linked</span></a><a id=\"plain\">plain</a>").unwrap();
+        let styles = compute_styles(&document);
+        let mut linked = false;
+        let mut plain = false;
+
+        for id in document.node_ids() {
+            let Some(node) = document.node(id) else {
+                continue;
+            };
+            let NodeKind::Text(text) = node.kind() else {
+                continue;
+            };
+            let style = styles.get(id);
+            match &**text {
+                "linked" => {
+                    linked = style.color == super::Color::rgb(0, 0, 238) && style.underline;
+                }
+                "plain" => {
+                    plain = style.color == super::Color::BLACK && !style.underline;
+                }
+                _ => {}
+            }
+        }
+
+        assert!(linked);
+        assert!(plain);
     }
 }

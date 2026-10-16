@@ -10,20 +10,20 @@ The `trace_html --dump` example exposes DOM nodes, computed styles, layout fragm
 
 Layout traversal is iterative rather than recursive. A malformed page with extreme nesting therefore grows an explicit heap work stack instead of risking the native thread stack.
 
-## Text rendering boundary that must be completed before native drawing
+## Retained text, links and native drawing
 
-Text paint now references compact `TextResourceId` slots. Layout creates one owned source resource per DOM text node, and multiple word fragments reference that same resource with byte ranges. `DisplayList` and retained `Scene` share immutable source storage, so a GPU backend can resolve the characters without a `Document` and the DOM can be dropped after scene creation. IDs are scoped to their resource table; a renderer that caches derived glyphs across scene replacement must include the scene generation in its cache key.
+Text paint references compact `TextResourceId` slots. Layout creates one owned source resource per DOM text node, and multiple word fragments reference that same resource with byte ranges. `DisplayList` and retained `Scene` share immutable source storage, so a GPU backend resolves the characters without a `Document` and the DOM can be dropped after scene creation. IDs are scoped to their resource table; a renderer that caches derived glyphs across scene replacement must include the scene generation in its cache key.
 
-This establishes source-resource ownership, but not text shaping or glyph resources: native drawing is still blocked until a backend-neutral shaped-run contract and platform font implementation exist. Keep `acro-gpu` independent of DOM/HTML/CSS ownership. Extend the retained resource boundary with explicit shaping/cache lifetime, bounded glyph memory, font fallback, future bidi/line breaking, and later incremental scene updates. Do not clone source strings per word fragment.
+Anchors with an `href` carry one shared target string through their text fragments. Paint creates underlines and logical-pixel hit regions; the scene retains those regions and exposes reverse-order hit testing that accounts for the caller's scroll offset. These regions describe word runs joined across inter-word spaces. The scene and GPU remain independent of DOM/HTML ownership; pointer activation and URL navigation belong to a future platform/navigation layer.
 
-Until shaping and native presentation exist, CPU paint traces prove layout/paint command generation only; they do not prove that text can be presented by a native renderer.
+The native macOS backend currently rasterizes codepoints from one system sans-serif family. It does not implement full text shaping, font fallback, bidi, advanced line breaking, selection or incremental scene updates. CPU traces prove layout/paint command generation; native captures establish rendering only for the checked-in fixtures and current platform.
 
 ## Known intentionally-small behavior
 - HTML tokenization/tree construction is a growing subset, not yet WHATWG complete.
-- Style contains only initial user-agent defaults; author CSS is not parsed yet.
+- Style contains initial user-agent defaults, including basic link color/decoration; author CSS is not parsed yet.
 - Layout supports basic block/inline text flow and `<br>`, not formatting contexts.
-- Text measurement is abstract; shaping, bidi, fonts, glyph caches, selection and line breaking are future crates.
-- Paint emits rectangles and scene-resolvable source text references; native shaping, glyph resources, Metal drawing and retained GPU upload still need implementation.
+- Text measurement is abstract; the current macOS implementation maps codepoints through one system sans-serif family and a bounded glyph atlas. Full shaping, fallback, bidi, selection and advanced line breaking remain future work.
+- Paint emits rectangles, underlined text and scene-resolvable link hit regions; the Metal renderer presents the current fixture text and retains bounded glyph resources.
 - Paint begins each display list with a canvas clear command. This fills the viewport through the frame contract and does not stretch the body layout box; CSS canvas-background propagation is not implemented.
 
 These limitations extend existing contracts rather than requiring replacement architecture.

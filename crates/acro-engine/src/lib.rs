@@ -176,4 +176,26 @@ mod tests {
             DisplayCommand::ClearCanvas { .. } => true,
         }));
     }
+
+    #[test]
+    fn retained_scene_keeps_link_targets_and_hit_regions_after_document_drop() {
+        let result = render_html(
+            "<a href=\"/target\">open page</a>",
+            Size::new(800.0, 600.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let region = &result.display_list.link_hit_regions[0];
+        assert_eq!(region.rect.size.width, 72.0);
+        let point =
+            acro_geometry::Point::new(region.rect.origin.x + 36.0, region.rect.origin.y + 1.0);
+        let mut scene = Scene::default();
+        scene.replace(&result.display_list);
+        drop(result);
+
+        assert_eq!(
+            scene.hit_test_link(point, acro_geometry::Point::default()),
+            Some("/target")
+        );
+    }
 }

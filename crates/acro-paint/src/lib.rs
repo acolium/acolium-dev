@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 //! Backend-neutral paint command generation.
 
+use std::sync::Arc;
+
 use acro_geometry::{Point, Rect};
 use acro_layout::{LayoutOutput, TextRange};
 use acro_style::Color;
@@ -26,10 +28,17 @@ pub enum DisplayCommand {
     },
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkHitRegion {
+    pub rect: Rect,
+    pub target: Arc<str>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DisplayList {
     pub commands: Vec<DisplayCommand>,
     pub text_sources: TextResources,
+    pub link_hit_regions: Vec<LinkHitRegion>,
 }
 
 impl DisplayList {
@@ -46,7 +55,11 @@ impl DisplayList {
 
 #[must_use]
 pub fn build_display_list(layout: &LayoutOutput) -> DisplayList {
-    let mut commands = Vec::with_capacity(1 + layout.boxes.len() + layout.text.len());
+    let command_capacity = 1usize
+        .saturating_add(layout.boxes.len())
+        .saturating_add(layout.text.len().saturating_mul(2));
+    let mut commands = Vec::with_capacity(command_capacity);
+    let mut link_hit_regions: Vec<LinkHitRegion> = Vec::new();
     commands.push(DisplayCommand::ClearCanvas {
         color: Color::WHITE,
     });
@@ -60,7 +73,65 @@ pub fn build_display_list(layout: &LayoutOutput) -> DisplayList {
         }
     }
 
+    let mut underline_command = None;
     for fragment in &layout.text {
+        let mut underline_merged = false;
+        if fragment.underline && fragment.rect.size.width > 0.0 && fragment.rect.size.height > 0.0 {
+            let underline_rect = Rect::new(
+                fragment.rect.origin.x,
+                fragment.rect.origin.y + (fragment.rect.size.height - 1.0).max(0.0),
+                fragment.rect.size.width,
+                1.0,
+            );
+            if let Some(index) = underline_command {
+                if let Some(DisplayCommand::FillRect { rect, color }) = commands.get_mut(index) {
+                    if *color == fragment.color
+                        && rect.origin.y == underline_rect.origin.y
+                        && rect.origin.x + rect.size.width <= underline_rect.origin.x
+                    {
+                        rect.size.width =
+                            underline_rect.origin.x + underline_rect.size.width - rect.origin.x;
+                        underline_merged = true;
+                    }
+                }
+            }
+            if !underline_merged {
+                commands.push(DisplayCommand::FillRect {
+                    rect: underline_rect,
+                    color: fragment.color,
+                });
+                underline_command = Some(commands.len() - 1);
+            }
+        } else {
+            underline_command = None;
+        }
+        if let Some(target) = fragment.link_target.as_ref() {
+            if fragment.rect.size.width > 0.0 && fragment.rect.size.height > 0.0 {
+                if let Some(previous) = link_hit_regions.last_mut() {
+                    if Arc::ptr_eq(&previous.target, target)
+                        && previous.rect.origin.y == fragment.rect.origin.y
+                        && previous.rect.origin.x + previous.rect.size.width
+                            <= fragment.rect.origin.x
+                    {
+                        previous.rect.size.width = fragment.rect.origin.x
+                            + fragment.rect.size.width
+                            - previous.rect.origin.x;
+                        previous.rect.size.height =
+                            previous.rect.size.height.max(fragment.rect.size.height);
+                    } else {
+                        link_hit_regions.push(LinkHitRegion {
+                            rect: fragment.rect,
+                            target: Arc::clone(target),
+                        });
+                    }
+                } else {
+                    link_hit_regions.push(LinkHitRegion {
+                        rect: fragment.rect,
+                        target: Arc::clone(target),
+                    });
+                }
+            }
+        }
         commands.push(DisplayCommand::DrawText {
             source: fragment.source,
             range: fragment.range,
@@ -75,5 +146,47 @@ pub fn build_display_list(layout: &LayoutOutput) -> DisplayList {
     DisplayList {
         commands,
         text_sources: layout.text_sources.clone(),
+        link_hit_regions,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use acro_geometry::Size;
+    use acro_html::parse;
+    use acro_layout::{TextMeasurer, layout_document};
+    use acro_style::{Color, compute_styles};
+
+    use super::{DisplayCommand, build_display_list};
+
+    struct FixedMeasurer;
+
+    impl TextMeasurer for FixedMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+        }
+    }
+
+    #[test]
+    fn linked_text_emits_underlines_and_compact_targeted_hit_regions() {
+        let document = parse("<a href=\"/target\">Open page</a> <a>plain</a>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+
+        assert_eq!(display.link_hit_regions.len(), 1);
+        assert_eq!(&*display.link_hit_regions[0].target, "/target");
+        assert_eq!(display.link_hit_regions[0].rect.size.width, 72.0);
+        assert_eq!(
+            display
+                .commands
+                .iter()
+                .filter(|command| matches!(command,
+                    DisplayCommand::FillRect { rect, color }
+                        if rect.size.height == 1.0 && *color == Color::rgb(0, 0, 238)))
+                .count(),
+            1
+        );
     }
 }
