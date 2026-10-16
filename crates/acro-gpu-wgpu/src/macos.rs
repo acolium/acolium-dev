@@ -848,7 +848,7 @@ impl WgpuRenderer {
             if let Some(previous) = previous {
                 cursor_x += logical_scale.kern(previous, id);
             }
-            if let Some(glyph) = self.atlas.glyph(&self.font, id, pixel_size, font.id)? {
+            if let Some(glyph) = self.atlas.glyph(&font.raster, id, pixel_size, font.id)? {
                 let rect = Rect::new(
                     cursor_x + glyph.bearing_x / scale_factor,
                     baseline + glyph.bearing_y / scale_factor,
@@ -923,9 +923,9 @@ impl WgpuRenderer {
                 let glyph_id = u16::try_from(shaped_glyph.glyph_id)
                     .map_err(|_| WgpuRendererError::InvalidTextRange)?;
                 let id = GlyphId(glyph_id);
-                if let Some(glyph) = self
-                    .atlas
-                    .glyph(&self.font, id, pixel_size, run.font_face)?
+                if let Some(glyph) =
+                    self.atlas
+                        .glyph(&face.raster, id, pixel_size, run.font_face)?
                 {
                     let rect = Rect::new(
                         cursor_x + shaped_glyph.x_offset + glyph.bearing_x / scale_factor,

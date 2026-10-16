@@ -32,9 +32,16 @@ pub struct SystemFont {
 pub(super) struct FontFace {
     pub id: FontFaceId,
     pub raster: FontArc,
-    shaping_data: Arc<[u8]>,
     face_index: u32,
     database_id: fontdb::ID,
+}
+
+struct FontData(FontArc);
+
+impl AsRef<[u8]> for FontData {
+    fn as_ref(&self) -> &[u8] {
+        self.0.font_data()
+    }
 }
 
 #[derive(Default)]
@@ -461,7 +468,7 @@ impl SystemFont {
                 if !face.supports(text) {
                     continue;
                 }
-                let retained_bytes = face.shaping_data.len().saturating_mul(2);
+                let retained_bytes = face.raster.font_data().len();
                 if cache.retained_bytes.saturating_add(retained_bytes) > MAX_FALLBACK_FONT_BYTES {
                     continue;
                 }
@@ -497,7 +504,7 @@ impl SystemFont {
         if required_text.is_some_and(|text| !face.supports(text)) {
             return None;
         }
-        let retained_bytes = face.shaping_data.len().saturating_mul(2);
+        let retained_bytes = face.raster.font_data().len();
         if cache.retained_bytes.saturating_add(retained_bytes) > MAX_FALLBACK_FONT_BYTES {
             return None;
         }
@@ -532,7 +539,7 @@ fn shape_with_face(
     if font_size <= 0.0 || text.len() > u32::MAX as usize {
         return None;
     }
-    let source: Arc<dyn AsRef<[u8]> + Send + Sync> = Arc::new(face.shaping_data.clone());
+    let source: Arc<dyn AsRef<[u8]> + Send + Sync> = Arc::new(FontData(face.raster.clone()));
     let font = harfrust::Font::new(source, face.face_index)?;
     let units_per_em = f32::from(font.units_per_em());
     if units_per_em <= 0.0 {
@@ -643,14 +650,12 @@ fn load_face_by_id(
 ) -> Result<FontFace, FontError> {
     database
         .with_face_data(database_id, |data, index| -> Result<FontFace, FontError> {
-            let shaping_data: Arc<[u8]> = Arc::from(data);
-            let raster = FontVec::try_from_vec_and_index(shaping_data.to_vec(), index)
+            let raster = FontVec::try_from_vec_and_index(data.to_vec(), index)
                 .map(FontArc::new)
                 .map_err(|_| FontError::InvalidFontData)?;
             Ok(FontFace {
                 id: face_id,
                 raster,
-                shaping_data,
                 face_index: index,
                 database_id,
             })
@@ -728,7 +733,7 @@ mod tests {
     use acro_layout::TextMeasurer;
     use acro_text::{FontFaceId, ShapedText, TextDirection};
 
-    use super::{ShapingCache, SystemFont, shaping_cache_key};
+    use super::{FontData, ShapingCache, SystemFont, shaping_cache_key};
 
     #[test]
     fn shaping_cache_evicts_zero_payload_runs_consistently() {
@@ -764,6 +769,16 @@ mod tests {
         assert_eq!(cache.stats.cached_run_count, 0);
         assert_eq!(cache.stats.retained_bytes, 0);
         assert!(!cache.evict_oldest());
+    }
+
+    #[test]
+    fn harfrust_source_shares_the_raster_face_byte_storage() {
+        let font = SystemFont::load_default().expect("system sans-serif font");
+        let raster_bytes = font.regular.raster.font_data();
+        let shaping_source = FontData(font.regular.raster.clone());
+
+        assert_eq!(shaping_source.as_ref().as_ptr(), raster_bytes.as_ptr());
+        assert_eq!(shaping_source.as_ref().len(), raster_bytes.len());
     }
 
     #[test]
@@ -826,9 +841,10 @@ mod tests {
         assert_eq!(shaped.runs[0].direction, TextDirection::RightToLeft);
         assert!(shaped.runs[0].glyphs.len() <= "مرحبا".chars().count());
         assert!(shaped.advance > 0.0);
+        let raster = &font.font_for(400, false).raster;
         let nominal_glyphs = "مرحبا"
             .chars()
-            .map(|character| u32::from(font.font_for(400, false).raster.glyph_id(character).0))
+            .map(|character| u32::from(raster.glyph_id(character).0))
             .collect::<std::collections::HashSet<_>>();
         assert!(
             shaped.runs[0]
@@ -842,11 +858,12 @@ mod tests {
     fn missing_primary_glyph_uses_a_bounded_installed_fallback_face() {
         let font = SystemFont::load_default().expect("system sans-serif font");
         let primary = font.font_for(400, false).id;
+        let primary_raster = &font.font_for(400, false).raster;
         let candidates = ['\u{1f600}', '\u{1f680}', '\u{4e2d}', '\u{3042}', '\u{ac00}'];
         let mut selected = None;
 
         for character in candidates {
-            if font.font_for(400, false).raster.glyph_id(character).0 != 0 {
+            if primary_raster.glyph_id(character).0 != 0 {
                 continue;
             }
             let mut encoded = [0; 4];
@@ -914,11 +931,12 @@ mod tests {
     fn trim_releases_optional_fallback_faces_and_restores_stable_ids() {
         let font = SystemFont::load_default().expect("system sans-serif font");
         let primary = font.font_for(400, false).id;
+        let primary_raster = &font.font_for(400, false).raster;
         let candidates = ['\u{1f600}', '\u{1f680}', '\u{4e2d}', '\u{3042}', '\u{ac00}'];
         let mut selected = None;
 
         for character in candidates {
-            if font.font_for(400, false).raster.glyph_id(character).0 != 0 {
+            if primary_raster.glyph_id(character).0 != 0 {
                 continue;
             }
             let text = character.to_string();
@@ -972,7 +990,7 @@ mod tests {
         assert_eq!(final_cold.fallback_retained_bytes, 0);
         let primary_font_bytes = [&font.regular, &font.bold, &font.italic, &font.bold_italic]
             .iter()
-            .map(|face| face.shaping_data.len().saturating_mul(2))
+            .map(|face| face.raster.font_data().len())
             .sum::<usize>();
         eprintln!(
             "primary font bytes={} fallback retained bytes: before={} trimmed={} restored={} final={}",
@@ -987,8 +1005,9 @@ mod tests {
     #[test]
     fn system_font_contains_fixture_and_list_marker_glyphs() {
         let font = SystemFont::load_default().expect("system font should be available");
-        assert_ne!(font.font_for(400, false).raster.glyph_id('©').0, 0);
-        assert_ne!(font.font_for(400, false).raster.glyph_id('€').0, 0);
-        assert_ne!(font.font_for(400, false).raster.glyph_id('•').0, 0);
+        let raster = &font.font_for(400, false).raster;
+        assert_ne!(raster.glyph_id('©').0, 0);
+        assert_ne!(raster.glyph_id('€').0, 0);
+        assert_ne!(raster.glyph_id('•').0, 0);
     }
 }

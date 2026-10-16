@@ -3,8 +3,6 @@ use std::collections::HashMap;
 use ab_glyph::{Font, GlyphId, PxScale, point};
 use acro_text::FontFaceId;
 
-use crate::font::SystemFont;
-
 pub(super) const ATLAS_SIZE: u32 = 2048;
 const ATLAS_BYTES: usize = ATLAS_SIZE as usize * ATLAS_SIZE as usize;
 const MAX_CACHED_GLYPHS: usize = 65_536;
@@ -85,7 +83,7 @@ impl GlyphAtlas {
 
     pub fn glyph(
         &mut self,
-        font: &SystemFont,
+        raster_font: &impl Font,
         id: GlyphId,
         pixel_size: u16,
         font_face: FontFaceId,
@@ -98,12 +96,9 @@ impl GlyphAtlas {
             return Err(AtlasFull);
         }
 
-        let Some(font_face) = font.font_by_id(font_face) else {
-            return Err(AtlasFull);
-        };
         let glyph =
             id.with_scale_and_position(PxScale::from(f32::from(pixel_size)), point(0.0, 0.0));
-        let Some(outline) = font_face.raster.outline_glyph(glyph) else {
+        let Some(outline) = raster_font.outline_glyph(glyph) else {
             return Ok(None);
         };
         let bounds = outline.px_bounds();
@@ -275,8 +270,10 @@ mod tests {
         assert_eq!(atlas.glyph_count(), MAX_CACHED_GLYPHS);
 
         let font = SystemFont::load_default().expect("system font should be available");
+        let face = font.font_for(400, false);
+        let raster_font = &face.raster;
         assert!(matches!(
-            atlas.glyph(&font, GlyphId(0), 17, FontFaceId::new(1).unwrap()),
+            atlas.glyph(&raster_font, GlyphId(0), 17, face.id),
             Err(AtlasFull)
         ));
         assert_eq!(atlas.glyph_count(), MAX_CACHED_GLYPHS);
