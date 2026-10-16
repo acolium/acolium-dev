@@ -16,14 +16,16 @@ Text paint references compact `TextResourceId` slots. Layout creates one owned s
 
 Anchors with an `href` carry one shared target string through their text fragments. Paint creates underlines and logical-pixel hit regions; the scene retains those regions and exposes reverse-order hit testing that accounts for the caller's scroll offset. These regions describe word runs joined across inter-word spaces. The scene and GPU remain independent of DOM/HTML ownership; pointer activation and URL navigation belong to a future platform/navigation layer.
 
+Inline `<img>` elements reserve a replaced-element rectangle using valid non-negative integer `width` and `height` attributes as logical pixels. Missing or invalid dimensions independently fall back to 300×150 when no intrinsic image data is available. Paint draws a neutral placeholder rectangle for that geometry; image fetching/decoding, intrinsic dimensions and ratio, object fitting, and `alt` text rendering are not implemented.
+
 The native macOS backend currently rasterizes codepoints from one system sans-serif family. It does not implement full text shaping, font fallback, bidi, advanced line breaking, selection or incremental scene updates. CPU traces prove layout/paint command generation; native captures establish rendering only for the checked-in fixtures and current platform.
 
 ## Known intentionally-small behavior
 - HTML tokenization/tree construction is a growing subset, not yet WHATWG complete.
 - Style contains initial user-agent defaults, including basic link color/decoration; author CSS is not parsed yet.
-- Layout supports basic block/inline text flow and `<br>`, not formatting contexts.
+- Layout supports basic block/inline text flow, `<br>`, and inline image reservation, not formatting contexts.
 - Text measurement is abstract; the current macOS implementation maps codepoints through one system sans-serif family and a bounded glyph atlas. Full shaping, fallback, bidi, selection and advanced line breaking remain future work.
-- Paint emits rectangles, underlined text and scene-resolvable link hit regions; the Metal renderer presents the current fixture text and retains bounded glyph resources.
+- Paint emits rectangles, underlined text, neutral image placeholders and scene-resolvable link hit regions; the Metal renderer presents the current fixture content and retains bounded glyph resources.
 - Paint begins each display list with a canvas clear command. This fills the viewport through the frame contract and does not stretch the body layout box; CSS canvas-background propagation is not implemented.
 
 These limitations extend existing contracts rather than requiring replacement architecture.

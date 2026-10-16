@@ -44,10 +44,17 @@ pub struct TextFragment {
     pub link_target: Option<Arc<str>>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct ImageFragment {
+    pub node: NodeId,
+    pub rect: Rect,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LayoutOutput {
     pub boxes: Vec<BoxFragment>,
     pub text: Vec<TextFragment>,
+    pub images: Vec<ImageFragment>,
     pub text_sources: TextResources,
     pub content_size: Size,
 }
@@ -126,6 +133,15 @@ pub fn layout_document(
                                 .height;
                         }
                         flow.break_line();
+                    }
+                    NodeKind::Element(element) if element.tag_name.as_ref() == "img" => {
+                        let width = image_dimension(element, "width", 300.0);
+                        let height = image_dimension(element, "height", 150.0);
+                        let rect = place_inline_image(width, height, style, measurer, &mut flow);
+                        output.images.push(ImageFragment {
+                            node: node_id,
+                            rect,
+                        });
                     }
                     NodeKind::Element(element) if style.display == Display::Block => {
                         let previous_line_start_x = flow.line_start_x;
@@ -254,6 +270,50 @@ fn link_target_for(
         }
     }
     inherited.cloned()
+}
+
+fn image_dimension(element: &acro_dom::ElementData, name: &str, fallback: f32) -> f32 {
+    element
+        .attributes
+        .iter()
+        .find(|attribute| &*attribute.name == name)
+        .and_then(|attribute| {
+            attribute
+                .value
+                .trim_matches(|character: char| character.is_ascii_whitespace())
+                .parse::<u32>()
+                .ok()
+        })
+        .map_or(fallback, |dimension| dimension as f32)
+}
+
+fn place_inline_image(
+    width: f32,
+    height: f32,
+    style: acro_style::ComputedStyle,
+    measurer: &dyn TextMeasurer,
+    flow: &mut Flow,
+) -> Rect {
+    let space_width = if flow.pending_space && flow.x > flow.line_start_x {
+        measurer
+            .measure_styled(" ", style.font_size, style.font_weight, style.italic)
+            .width
+    } else {
+        0.0
+    };
+
+    if flow.x > flow.line_start_x && flow.x + space_width + width > flow.width {
+        flow.break_line();
+    }
+    if flow.pending_space && flow.x > flow.line_start_x {
+        flow.x += space_width;
+    }
+
+    let rect = Rect::new(flow.x, flow.y, width, height);
+    flow.x += width;
+    flow.line_height = flow.line_height.max(height);
+    flow.pending_space = false;
+    rect
 }
 
 fn list_marker_label(document: &Document, item: NodeId) -> Option<String> {
@@ -561,6 +621,46 @@ mod tests {
         assert!(layout.text[0].rect.size.width > layout.text[1].rect.size.width);
         assert!(measurer.styles.borrow().contains(&(700, false)));
         assert!(measurer.styles.borrow().contains(&(400, true)));
+    }
+
+    #[test]
+    fn inline_images_use_dimensions_or_default_object_size() {
+        let document =
+            parse("<p><img width=' 80 ' height='36'> <img width='invalid' height='-1'></p>")
+                .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(440.0, 540.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(layout.images.len(), 2);
+        assert_eq!(layout.images[0].rect.size, Size::new(80.0, 36.0));
+        assert_eq!(layout.images[1].rect.size, Size::new(300.0, 150.0));
+        assert!(layout.images[1].rect.origin.x > layout.images[0].rect.origin.x);
+    }
+
+    #[test]
+    fn inline_images_wrap_and_contribute_their_height_to_the_line() {
+        let document = parse("<span>a <img width='80' height='36'> b</span>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(90.0, 100.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(layout.images.len(), 1);
+        assert_eq!(
+            layout.images[0].rect.origin,
+            acro_geometry::Point::new(0.0, 16.0)
+        );
+        let after = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                &source[start..end] == "b"
+            })
+            .unwrap();
+        assert_eq!(after.rect.origin.y, 52.0);
     }
 
     #[test]

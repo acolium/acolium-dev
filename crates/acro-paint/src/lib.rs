@@ -57,6 +57,7 @@ impl DisplayList {
 pub fn build_display_list(layout: &LayoutOutput) -> DisplayList {
     let command_capacity = 1usize
         .saturating_add(layout.boxes.len())
+        .saturating_add(layout.images.len())
         .saturating_add(layout.text.len().saturating_mul(2));
     let mut commands = Vec::with_capacity(command_capacity);
     let mut link_hit_regions: Vec<LinkHitRegion> = Vec::new();
@@ -71,6 +72,13 @@ pub fn build_display_list(layout: &LayoutOutput) -> DisplayList {
                 color: fragment.background,
             });
         }
+    }
+
+    for fragment in &layout.images {
+        commands.push(DisplayCommand::FillRect {
+            rect: fragment.rect,
+            color: Color::rgb(224, 224, 224),
+        });
     }
 
     let mut underline_command = None;
@@ -188,5 +196,21 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn image_fragments_paint_neutral_placeholder_rectangles() {
+        let document = parse("<img width='80' height='36'>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+
+        assert!(display.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::FillRect { rect, color }
+                if *rect == layout.images[0].rect
+                    && *color == Color::rgb(224, 224, 224)
+        )));
     }
 }

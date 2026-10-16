@@ -1,6 +1,6 @@
 # Native HTML render evidence
 
-Captured locally on macOS 14.7.1, arm64, Apple M1 Pro using WGPU's Metal backend. One native window produced all seven captures at a backing scale factor of 2; metadata reports CSS viewport sizes in logical pixels.
+Captured locally on macOS 14.7.1, arm64, Apple M1 Pro using WGPU's Metal backend. One native window produced all eight captures at a backing scale factor of 2; metadata reports CSS viewport sizes in logical pixels.
 
 Reproduce the captures with `./scripts/native-render-smoke.sh`. The script saves PPM frames, JSON metadata and PNG previews under `target/native-captures/`. The checked-in PNGs are lossless previews generated from those PPM frames by Python's standard-library zlib/PNG writer. Each metadata sidecar records the original RGBA8 format and row stride.
 
@@ -15,6 +15,7 @@ Reproduce the captures with `./scripts/native-render-smoke.sh`. The script saves
 | `tall-scrolled-320x480` | 320×480 | 640×960 | 5 | 16 | 6,912,200 B |
 | `lists-400x500` | 400×500 | 800×1000 | 6 | 30,772 | 7,410,952 B |
 | `links-420x520` | 420×520 | 840×1040 | 7 | 27,804 | 7,700,816 B |
+| `images-440x540` | 440×540 | 880×1080 | 8 | 33,066 | 8,009,528 B |
 
 The tall fixture has 852.3983 logical pixels of content. Its scrolled capture uses a 120-pixel offset, keeps scene generation 5 and uploads only the 16-byte shader transform. The smoke run performs an unchanged redraw and records zero uploaded bytes. Each captured frame uses one queue submission. `run-status.json` contains the smoke assertions.
 
@@ -32,6 +33,8 @@ The list baseline was captured from the same recovered DOM before marker/indent 
 
 The link fixture baseline uses black text without decoration. The styled frame changes `3,440` of `873,600` pixels above threshold 8 (`0.394%`), with MAE `0.2418`, SSIM `0.996652` and edge F1 `0.958928`; the comparator classifies it as similar. Changed regions stay on the linked text row (`x=0..363`, `y=127..155` physical pixels). The [unstyled baseline](links-420x520-before-styling.png), [styled capture](links-420x520.png), [report](link-style-diff/report.json), and [overlay](link-style-diff/link-style_overlay.png) preserve the comparison. The native hit-test is covered by deterministic layout/paint/scene tests; actual pointer-driven navigation is not implemented. Link styling added 432 uploaded bytes and 432 bytes to accounted renderer capacity for underline geometry.
 
+The image-sizing baseline is captured before image fragments participated in inline flow: both images were absent and following text flowed as if they had no size. With sizing enabled, explicit `80×36` and fallback `300×150` logical-pixel neutral placeholders are visible. The strict-size comparison changes `200,195` of `950,400` pixels (`21.0643%`), with MAE `4.0194`, SSIM `0.970781`, and edge F1 `0.426862`; the comparator classifies it as different, as expected for two newly reserved image boxes and the resulting text flow. The largest changed component matches the default placeholder at physical pixels `[166,226,766,526]`. Inputs are both 880×1080, with no resizing or padding, `diff_threshold=8`, and white alpha compositing. See the [before capture](images-440x540-before-sizing.png), [sized capture](images-440x540.png), [metadata](images-440x540.json), [full report](image-sizing-diff/report.json) and [overlay](image-sizing-diff/image-sizing_overlay.png). The image frame upload increased from 32,634 to 33,066 bytes and accounted GPU capacity from 8,009,096 to 8,009,528 bytes (432 bytes for two rectangle quads). Images are still placeholders: no fetch, decode, intrinsic dimensions/ratio, or `alt` rendering is implemented.
+
 ![Basic fixture at 800×600 logical pixels](basic-800x600.png)
 
 ![Tall fixture before scrolling, with bold and italic text](tall-top-320x480.png)
@@ -41,6 +44,8 @@ The link fixture baseline uses black text without decoration. The styled frame c
 ![List fixture with unordered, ordered and nested markers](lists-400x500.png)
 
 ![Link fixture with blue underlined links and a plain anchor](links-420x520.png)
+
+![Image fixture with explicit-size and fallback-size placeholders](images-440x540.png)
 
 ## Verification boundary
 
