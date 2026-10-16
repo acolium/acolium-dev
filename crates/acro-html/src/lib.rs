@@ -241,7 +241,7 @@ impl<'a> Parser<'a> {
     ) -> Result<(), ParseError> {
         let node = self
             .document
-            .create_element(name, attributes)
+            .create_element(name.clone(), attributes)
             .map_err(|error| (start, error))?;
         self.document
             .append_child(self.current_parent(), node)
@@ -249,8 +249,55 @@ impl<'a> Parser<'a> {
 
         if !is_void {
             self.open_elements.push(node);
+            if matches!(name.as_str(), "script" | "style") {
+                self.consume_raw_text_element(&name)?;
+            }
         }
         Ok(())
+    }
+
+    fn consume_raw_text_element(&mut self, name: &str) -> Result<(), ParseError> {
+        let text_start = self.position;
+        let closing_start = self.find_raw_text_end_tag(name);
+        let text_end = closing_start.unwrap_or(self.bytes.len());
+        if text_start < text_end {
+            let text = self
+                .document
+                .create_text(Box::<str>::from(&self.source[text_start..text_end]))
+                .map_err(|error| (text_start, error))?;
+            self.document
+                .append_child(self.current_parent(), text)
+                .map_err(|error| (text_start, error))?;
+        }
+
+        if let Some(closing_start) = closing_start {
+            self.position = closing_start;
+            self.consume_end_tag()?;
+        } else {
+            self.position = self.bytes.len();
+        }
+        Ok(())
+    }
+
+    fn find_raw_text_end_tag(&self, name: &str) -> Option<usize> {
+        let name = name.as_bytes();
+        let mut position = self.position;
+        while position + name.len() + 2 <= self.bytes.len() {
+            if self.bytes[position..].starts_with(b"</") {
+                let name_start = position + 2;
+                let name_end = name_start + name.len();
+                let boundary = self.bytes.get(name_end).copied();
+                if self.bytes[name_start..name_end].eq_ignore_ascii_case(name)
+                    && boundary.is_some_and(|byte| {
+                        byte.is_ascii_whitespace() || matches!(byte, b'/' | b'>')
+                    })
+                {
+                    return Some(position);
+                }
+            }
+            position += 1;
+        }
+        None
     }
 
     fn consume_attribute(&mut self) -> Option<Attribute> {
@@ -764,6 +811,51 @@ mod tests {
         assert!(matches!(document.node(body).unwrap().kind(),
             NodeKind::Element(element) if element.attributes[0].name.as_ref() == "class" && element.attributes[0].value.as_ref() == "page"));
         assert!(child_element(&document, head, "title").is_some());
+    }
+
+    #[test]
+    fn style_and_script_contents_preserve_raw_text_and_matching_end_tags() {
+        let document = parse(
+            "<style>.x { content: '<b>'; } &amp; </stylex></STYLE><script>if (a < b && c > d) { s = '&amp; </scriptx>'; }</script><p>after</p>",
+        )
+        .unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let head = child_element(&document, html, "head").unwrap();
+        let style = child_element(&document, head, "style").unwrap();
+        let script = child_element(&document, head, "script").unwrap();
+
+        assert!(matches!(
+            document.children(style).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text)
+                if &**text == ".x { content: '<b>'; } &amp; </stylex>")
+        ));
+        assert!(matches!(
+            document.children(script).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text)
+                if &**text == "if (a < b && c > d) { s = '&amp; </scriptx>'; }")
+        ));
+        assert_eq!(document.children(style).count(), 1);
+        assert_eq!(document.children(script).count(), 1);
+
+        let paragraph = child_element(&document, body(&document), "p").unwrap();
+        assert!(matches!(
+            document.children(paragraph).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "after")
+        ));
+    }
+
+    #[test]
+    fn unclosed_raw_text_element_consumes_remaining_source_without_decoding() {
+        let document = parse("<script>if (a < b) &amp;").unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let head = child_element(&document, html, "head").unwrap();
+        let script = child_element(&document, head, "script").unwrap();
+
+        assert!(matches!(
+            document.children(script).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "if (a < b) &amp;")
+        ));
+        assert_eq!(document.children(script).count(), 1);
     }
 
     #[test]
