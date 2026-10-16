@@ -1,0 +1,26 @@
+[package]
+name = "acro-gpu-wgpu"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+acro-geometry = { path = "../acro-geometry" }
+acro-gpu = { path = "../acro-gpu" }
+acro-layout = { path = "../acro-layout" }
+acro-paint = { path = "../acro-paint" }
+acro-platform = { path = "../acro-platform" }
+acro-scene = { path = "../acro-scene" }
+acro-style = { path = "../acro-style" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ab_glyph = "0.2.32"
+bytemuck = { version = "1.22", features = ["derive"] }
+fontdb = { version = "0.23.0", default-features = false, features = ["std", "fs"] }
+pollster = "0.4.0"
+wgpu = { version = "26.0.1", default-features = false, features = ["std", "wgsl", "metal"] }
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
+
+[lints]
+workspace = true

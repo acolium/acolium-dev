@@ -1,0 +1,14 @@
+{
+  "logical_viewport": [440, 540],
+  "physical_size": [880, 1080],
+  "scale_factor": 2,
+  "scroll_offset": [0, 0],
+  "content_height": 117.87412,
+  "pixel_format": "Rgba8",
+  "bytes_per_row": 3520,
+  "scene_generation": 8,
+  "uploaded_bytes": 32634,
+  "submission_count": 1,
+  "glyph_atlas_capacity_bytes": 4194304,
+  "gpu_capacity_bytes": 8009096
+}

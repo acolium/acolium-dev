@@ -7,10 +7,13 @@ members = [
     "crates/acro-html",
     "crates/acro-style",
     "crates/acro-layout",
+    "crates/acro-text",
     "crates/acro-paint",
     "crates/acro-scene",
     "crates/acro-platform",
+    "crates/acro-platform-macos",
     "crates/acro-gpu",
+    "crates/acro-gpu-wgpu",
     "crates/acro-engine",
 ]
 

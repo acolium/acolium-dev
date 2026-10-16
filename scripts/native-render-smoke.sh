@@ -1,0 +1,250 @@
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+
+if [ "$(uname -s)" != "Darwin" ]; then
+    echo "error: native render smoke requires macOS" >&2
+    exit 1
+fi
+
+./scripts/assert-no-ci.sh
+cargo build --locked -p acro-platform-macos --example native_render
+
+app="$root/target/Acrolium.app"
+mkdir -p "$app/Contents/MacOS"
+ln -sf "$root/target/debug/examples/native_render" "$app/Contents/MacOS/native_render"
+cat >"$app/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>native_render</string>
+  <key>CFBundleIdentifier</key><string>dev.acrolium.native-render</string>
+  <key>CFBundleName</key><string>Acrolium</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>0.0.1</string>
+  <key>CFBundleShortVersionString</key><string>0.0.1</string>
+</dict>
+</plist>
+PLIST
+
+/usr/bin/open -n -W "$app"
+
+python3 - "$root/target/native-captures" "$root" <<'PY'
+import json
+import os
+import platform
+import struct
+import sys
+import zlib
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+root = Path(sys.argv[2])
+evidence_directory = root / "docs/evidence/native-render"
+update_evidence = os.environ.get("ACRO_UPDATE_NATIVE_EVIDENCE") == "1"
+
+
+def read_simple_rgb_png(path):
+    data = path.read_bytes()
+    assert data.startswith(b"\x89PNG\r\n\x1a\n"), path
+    cursor = 8
+    width = height = None
+    idat = bytearray()
+    while cursor < len(data):
+        assert cursor + 12 <= len(data), path
+        length = struct.unpack(">I", data[cursor : cursor + 4])[0]
+        kind = data[cursor + 4 : cursor + 8]
+        payload_start = cursor + 8
+        payload_end = payload_start + length
+        assert payload_end + 4 <= len(data), path
+        payload = data[payload_start:payload_end]
+        expected_crc = struct.unpack(">I", data[payload_end : payload_end + 4])[0]
+        assert zlib.crc32(kind + payload) & 0xFFFFFFFF == expected_crc, path
+        cursor = payload_end + 4
+        if kind == b"IHDR":
+            width, height, depth, color_type, compression, filtering, interlace = struct.unpack(
+                ">IIBBBBB", payload
+            )
+            assert (depth, color_type, compression, filtering, interlace) == (8, 2, 0, 0, 0), path
+        elif kind == b"IDAT":
+            idat.extend(payload)
+        elif kind == b"IEND":
+            break
+    assert width is not None and height is not None, path
+    decoded = zlib.decompress(bytes(idat))
+    stride = width * 3
+    assert len(decoded) == (stride + 1) * height, path
+    rows = []
+    for row_index in range(height):
+        start = row_index * (stride + 1)
+        assert decoded[start] == 0, path
+        rows.append(decoded[start + 1 : start + 1 + stride])
+    return width, height, b"".join(rows)
+
+
+status = json.loads((directory / "run-status.json").read_text())
+assert status["successful"] is True, status
+assert status["capture_count"] == 9, status
+assert status["steady_redraw_uploaded_bytes"] == 0, status
+assert status["scroll_uploaded_bytes"] == 16, status
+for prefix in ("steady_redraw", "scroll"):
+    assert status[f"{prefix}_scene_rebuilt"] is False, status
+    assert status[f"{prefix}_text_commands_processed"] == 0, status
+    assert status[f"{prefix}_glyph_rasterization_count"] == 0, status
+assert status["reload_count"] == 16, status
+assert status["reload_total_cpu_ns"] > 0, status
+assert status["reload_gpu_capacity_before"] == status["reload_gpu_capacity_after"], status
+assert status["reload_blit_buffer_bytes"] > 0, status
+assert status["reload_glyph_cache_capacity_entries"] >= 1, status
+assert status["reload_vertex_scratch_capacity_bytes"] > 0, status
+assert status["reload_scene_command_count"] > 0, status
+assert status["reload_scene_command_capacity"] >= status["reload_scene_command_count"], status
+assert status["reload_scene_text_resource_count"] > 0, status
+assert status["reload_scene_text_source_capacity_bytes"] >= status["reload_scene_text_source_bytes"], status
+
+names = (
+    "basic-800x600",
+    "basic-320x480",
+    "basic-1000x600",
+    "tall-top-320x480",
+    "tall-scrolled-320x480",
+    "lists-400x500",
+    "links-420x520",
+    "images-440x540",
+    "author-css-500x520",
+)
+for name in names:
+    capture = directory / f"{name}.ppm"
+    metadata = json.loads(capture.with_suffix(".json").read_text())
+    lines = capture.read_bytes().split(b"\n", 3)
+    assert len(lines) == 4 and lines[0] == b"P6" and lines[2] == b"255", name
+    width, height = map(int, lines[1].split())
+    assert [width, height] == metadata["physical_size"], name
+    assert len(lines[3]) == width * height * 3, name
+    assert metadata["pipeline_parse_ns"] > 0, (name, metadata)
+    assert metadata["pipeline_style_ns"] > 0, (name, metadata)
+    assert metadata["pipeline_layout_ns"] > 0, (name, metadata)
+    assert metadata["pipeline_paint_ns"] > 0, (name, metadata)
+    assert metadata["scene_command_count"] == metadata["pipeline_paint_commands"], (name, metadata)
+    assert metadata["scene_text_resource_count"] == metadata["pipeline_text_resource_count"], (name, metadata)
+    assert metadata["scene_text_source_bytes"] <= metadata["scene_text_source_capacity_bytes"], (name, metadata)
+    assert metadata["renderer_text_source_bytes"] <= metadata["renderer_text_source_capacity_bytes"], (name, metadata)
+    assert metadata["renderer_glyph_atlas_accounted_bytes"] <= metadata["renderer_glyph_atlas_capacity_bytes"], (name, metadata)
+    assert metadata["renderer_glyph_rasterization_count"] <= metadata["renderer_glyph_count"], (name, metadata)
+    assert metadata["renderer_frame_target_bytes"] == width * height * 4, (name, metadata)
+    assert metadata["renderer_gpu_capacity_bytes"] == (
+        metadata["renderer_glyph_atlas_capacity_bytes"]
+        + metadata["renderer_frame_target_bytes"]
+        + 16
+        + status["reload_blit_buffer_bytes"]
+        + metadata["renderer_vertex_buffer_bytes"]
+    ), (name, metadata)
+    assert metadata["submission_count"] == 1, (name, metadata)
+    assert metadata["renderer_draw_call_count"] == 2, (name, metadata)
+    if name != "tall-scrolled-320x480":
+        assert metadata["renderer_scene_rebuilt"] is True, (name, metadata)
+        assert metadata["renderer_text_commands_processed"] > 0, (name, metadata)
+    stride = width * 3
+    raw = b"".join(b"\0" + lines[3][y * stride : (y + 1) * stride] for y in range(height))
+
+    def chunk(kind, payload):
+        return (
+            struct.pack(">I", len(payload))
+            + kind
+            + payload
+            + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF)
+        )
+
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(raw, 9))
+        + chunk(b"IEND", b"")
+    )
+    generated_png = capture.with_suffix(".png")
+    generated_png.write_bytes(png)
+    baseline_png = evidence_directory / f"{name}.png"
+    if update_evidence:
+        baseline_png.write_bytes(png)
+    else:
+        assert baseline_png.exists(), f"missing native render baseline: {baseline_png}"
+        baseline_width, baseline_height, baseline_pixels = read_simple_rgb_png(baseline_png)
+        assert (baseline_width, baseline_height) == (width, height), f"native render baseline size mismatch: {name}"
+        assert baseline_pixels == lines[3], f"native render baseline pixel mismatch: {name}"
+
+top = json.loads((directory / "tall-top-320x480.json").read_text())
+scrolled = json.loads((directory / "tall-scrolled-320x480.json").read_text())
+assert top["content_height"] > top["logical_viewport"][1], top
+assert top["scene_generation"] == scrolled["scene_generation"], (top, scrolled)
+assert top["scroll_offset"][1] == 0, top
+assert scrolled["scroll_offset"][1] == 120, scrolled
+assert scrolled["uploaded_bytes"] == 16, scrolled
+assert scrolled["renderer_scene_rebuilt"] is False, scrolled
+assert scrolled["renderer_text_commands_processed"] == 0, scrolled
+assert scrolled["renderer_glyph_rasterization_count"] == 0, scrolled
+lists = json.loads((directory / "lists-400x500.json").read_text())
+assert lists["logical_viewport"] == [400, 500], lists
+assert lists["physical_size"] == [800, 1000], lists
+assert lists["scene_generation"] == 6, lists
+links = json.loads((directory / "links-420x520.json").read_text())
+assert links["logical_viewport"] == [420, 520], links
+assert links["physical_size"] == [840, 1040], links
+assert links["scene_generation"] == 7, links
+images = json.loads((directory / "images-440x540.json").read_text())
+assert images["logical_viewport"] == [440, 540], images
+assert images["physical_size"] == [880, 1080], images
+assert images["scene_generation"] == 8, images
+css = json.loads((directory / "author-css-500x520.json").read_text())
+assert css["logical_viewport"] == [500, 520], css
+assert css["physical_size"] == [1000, 1040], css
+assert css["scene_generation"] == 9, css
+small = json.loads((directory / "basic-320x480.json").read_text())
+tall_small = json.loads((directory / "tall-top-320x480.json").read_text())
+assert small["renderer_frame_target_bytes"] == tall_small["renderer_frame_target_bytes"], (small, tall_small)
+
+frames = {name: json.loads((directory / f"{name}.json").read_text()) for name in names}
+performance = {
+    "platform": platform.platform(),
+    "reload": {
+        key: value
+        for key, value in status.items()
+        if key.startswith("reload_")
+    },
+    "steady_redraw": {
+        key: value
+        for key, value in status.items()
+        if key.startswith("steady_redraw_")
+    },
+    "scroll": {
+        key: value
+        for key, value in status.items()
+        if key.startswith("scroll_")
+    },
+    "frames": frames,
+    "limits": [
+        "single-run CPU timings include instrumentation overhead",
+        "text_processing_ns measures the renderer codepoint loop, not Unicode shaping",
+        "GPU capacity is renderer accounting, not driver or process memory",
+        "allocator counts and repeated native window open/close behavior are not measured",
+    ],
+}
+(directory / "native-run.json").write_text(json.dumps(performance, indent=2, sort_keys=True) + "\n")
+
+if update_evidence:
+    for name, metadata in frames.items():
+        (evidence_directory / f"{name}.json").write_text(
+            json.dumps(metadata, indent=2, sort_keys=True) + "\n"
+        )
+    (evidence_directory / "run-status.json").write_text(
+        json.dumps(status, indent=2, sort_keys=True) + "\n"
+    )
+    evidence = evidence_directory / "performance/native-run.json"
+    evidence.parent.mkdir(parents=True, exist_ok=True)
+    evidence.write_text(json.dumps(performance, indent=2, sort_keys=True) + "\n")
+    print("native render smoke passed and checked-in evidence was explicitly updated")
+else:
+    print("native render smoke passed: nine visual baselines matched; tracked evidence unchanged")
+PY

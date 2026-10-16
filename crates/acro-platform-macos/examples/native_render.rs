@@ -1,0 +1,715 @@
+#[cfg(target_os = "macos")]
+use acro_engine::{PipelineMetrics, render_html};
+#[cfg(target_os = "macos")]
+use acro_geometry::{Point, Size};
+#[cfg(target_os = "macos")]
+use acro_gpu::{FrameDescriptor, GpuRenderer, PixelFormat};
+#[cfg(target_os = "macos")]
+use acro_gpu_wgpu::{SystemFont, TextMeasurer, WgpuFrameMetrics, WgpuRenderer};
+#[cfg(target_os = "macos")]
+use acro_platform::{ApplicationHandler, PlatformEvent, SurfaceMetrics};
+#[cfg(target_os = "macos")]
+use acro_platform_macos::{MacApplication, MacWindow, MacWindowHandler};
+#[cfg(target_os = "macos")]
+use acro_scene::{Scene, SceneResourceStats};
+#[cfg(target_os = "macos")]
+use std::sync::Arc;
+#[cfg(target_os = "macos")]
+use std::time::Instant;
+
+#[cfg(target_os = "macos")]
+const CAPTURE_DIRECTORY: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/native-captures");
+
+#[cfg(target_os = "macos")]
+struct RenderApplication {
+    scene: Scene,
+    renderer: Option<WgpuRenderer>,
+    font: Option<SystemFont>,
+    metrics: Option<SurfaceMetrics>,
+    content_height: f32,
+    pipeline_metrics: PipelineMetrics,
+    replace_scene_total_ns: u64,
+    scroll_offset: Point,
+    tall_page: bool,
+    list_page: bool,
+    links_page: bool,
+    images_page: bool,
+    css_page: bool,
+    capture_count: u8,
+    warm_redraw_pending: bool,
+    steady_upload_bytes: Option<u64>,
+    scroll_upload_bytes: Option<u64>,
+    steady_redraw_metrics: Option<WgpuFrameMetrics>,
+    scroll_metrics: Option<WgpuFrameMetrics>,
+    reload_metrics: Option<ReloadMetrics>,
+    error: Option<String>,
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Clone, Copy, Debug, Default)]
+struct ReloadMetrics {
+    count: usize,
+    total_cpu_ns: u64,
+    scene: SceneResourceStats,
+    gpu_capacity_before: u64,
+    gpu_capacity_after: u64,
+    glyph_cache_capacity_entries: usize,
+    vertex_scratch_capacity_bytes: u64,
+    blit_buffer_bytes: u64,
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Clone, Copy, Debug)]
+struct CaptureMeasurements {
+    pipeline: PipelineMetrics,
+    replace_scene_total_ns: u64,
+    renderer: WgpuFrameMetrics,
+    scene: SceneResourceStats,
+    content_height: f32,
+}
+
+#[cfg(target_os = "macos")]
+impl RenderApplication {
+    fn replace_scene(&mut self, viewport: Size) -> Result<(), Box<dyn std::error::Error>> {
+        let started = Instant::now();
+        let font = self
+            .font
+            .as_ref()
+            .ok_or("system font was not initialized")?;
+        let source = if self.css_page {
+            include_str!("../../../tests/fixtures/author-css.html")
+        } else if self.images_page {
+            include_str!("../../../tests/fixtures/images.html")
+        } else if self.links_page {
+            include_str!("../../../tests/fixtures/links.html")
+        } else if self.list_page {
+            include_str!("../../../tests/fixtures/lists.html")
+        } else if self.tall_page {
+            include_str!("../../../tests/fixtures/tall.html")
+        } else {
+            include_str!("../../../tests/fixtures/basic.html")
+        };
+        let output = render_html(source, viewport, font as &dyn TextMeasurer)
+            .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
+        self.pipeline_metrics = output.metrics;
+        self.content_height = output.layout.content_size.height;
+        self.scroll_offset.y = bounded_scroll_y(
+            self.scroll_offset.y,
+            0.0,
+            self.content_height,
+            viewport.height,
+        );
+        self.scene.replace(&output.display_list);
+        self.replace_scene_total_ns = elapsed_ns(started);
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn verify_repeated_reloads(
+    scene: &mut Scene,
+    font: &SystemFont,
+    renderer: &mut WgpuRenderer,
+    frame: FrameDescriptor,
+) -> Result<ReloadMetrics, Box<dyn std::error::Error>> {
+    const RELOAD_COUNT: usize = 16;
+    let expected_scene = scene.resource_stats();
+    let gpu_capacity_before = renderer.gpu_capacity_bytes();
+    let mut expected_renderer_storage = None;
+    let started = Instant::now();
+    for _ in 0..RELOAD_COUNT {
+        let output = render_html(
+            include_str!("../../../tests/fixtures/author-css.html"),
+            frame.logical_viewport,
+            font as &dyn TextMeasurer,
+        )
+        .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
+        scene.replace(&output.display_list);
+        let current = scene.resource_stats();
+        if current != expected_scene {
+            return Err("same-size page reload changed retained scene counts/capacities".into());
+        }
+        let mut reload_frame = frame;
+        reload_frame.scene_generation = scene.generation().get();
+        reload_frame.clear_color = scene.canvas_background();
+        let stats = renderer.render(scene, reload_frame)?;
+        if stats.submission_count != 1 || stats.uploaded_bytes == 0 {
+            return Err("same-size page reload did not submit a rebuilt frame".into());
+        }
+        let metrics = renderer.frame_metrics();
+        if !metrics.scene_rebuilt
+            || metrics.text_commands_processed == 0
+            || metrics.glyph_rasterization_count == 0
+        {
+            return Err("page reload did not rebuild scene text and glyph resources".into());
+        }
+        let renderer_storage = (
+            metrics.glyph_cache_capacity_entries,
+            metrics.glyph_atlas_accounted_bytes,
+            metrics.vertex_scratch_capacity_bytes,
+            metrics.frame_target_bytes,
+            metrics.vertex_buffer_bytes,
+            metrics.blit_buffer_bytes,
+        );
+        if expected_renderer_storage.is_some_and(|previous| previous != renderer_storage) {
+            return Err("same-size page reload changed retained renderer capacities".into());
+        }
+        expected_renderer_storage = Some(renderer_storage);
+        if renderer.gpu_capacity_bytes() != gpu_capacity_before {
+            return Err("same-size page reload changed accounted GPU capacity".into());
+        }
+    }
+    Ok(ReloadMetrics {
+        count: RELOAD_COUNT,
+        total_cpu_ns: elapsed_ns(started),
+        scene: scene.resource_stats(),
+        gpu_capacity_before,
+        gpu_capacity_after: renderer.gpu_capacity_bytes(),
+        glyph_cache_capacity_entries: renderer.frame_metrics().glyph_cache_capacity_entries,
+        vertex_scratch_capacity_bytes: renderer.frame_metrics().vertex_scratch_capacity_bytes,
+        blit_buffer_bytes: renderer.frame_metrics().blit_buffer_bytes,
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn bounded_scroll_y(current: f32, delta: f32, content_height: f32, viewport_height: f32) -> f32 {
+    let maximum = if content_height.is_finite() && viewport_height.is_finite() {
+        (content_height - viewport_height).max(0.0)
+    } else {
+        0.0
+    };
+    let current = if current.is_finite() { current } else { 0.0 };
+    let delta = if delta.is_finite() { delta } else { 0.0 };
+    (current + delta).clamp(0.0, maximum)
+}
+
+#[cfg(target_os = "macos")]
+fn elapsed_ns(started: Instant) -> u64 {
+    u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX)
+}
+
+#[cfg(target_os = "macos")]
+fn capture_path(capture_count: u8) -> Option<String> {
+    match capture_count {
+        0 => Some(format!("{CAPTURE_DIRECTORY}/basic-800x600.ppm")),
+        1 => Some(format!("{CAPTURE_DIRECTORY}/basic-320x480.ppm")),
+        2 => Some(format!("{CAPTURE_DIRECTORY}/basic-1000x600.ppm")),
+        3 => Some(format!("{CAPTURE_DIRECTORY}/tall-top-320x480.ppm")),
+        4 => Some(format!("{CAPTURE_DIRECTORY}/tall-scrolled-320x480.ppm")),
+        5 => Some(format!("{CAPTURE_DIRECTORY}/lists-400x500.ppm")),
+        6 => Some(format!("{CAPTURE_DIRECTORY}/links-420x520.ppm")),
+        7 => Some(format!("{CAPTURE_DIRECTORY}/images-440x540.ppm")),
+        8 => Some(format!("{CAPTURE_DIRECTORY}/author-css-500x520.ppm")),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl ApplicationHandler for RenderApplication {
+    fn event(&mut self, event: PlatformEvent) {
+        match event {
+            PlatformEvent::Resized { metrics, .. } => {
+                eprintln!("native render: resize {metrics:?}");
+                if self.metrics == Some(metrics) {
+                    return;
+                }
+                self.metrics = Some(metrics);
+                if let Err(error) = self.replace_scene(metrics.logical_size) {
+                    self.error = Some(error.to_string());
+                }
+                if let Some(renderer) = self.renderer.as_mut() {
+                    if let Err(error) = renderer.resize(metrics) {
+                        self.error = Some(error.to_string());
+                    }
+                    if self.capture_count > 0 {
+                        renderer.request_capture_next_frame();
+                    }
+                    renderer.request_redraw();
+                }
+            }
+            PlatformEvent::RedrawRequested { .. } => {
+                eprintln!("native render: redraw requested");
+                let (Some(renderer), Some(metrics)) = (self.renderer.as_mut(), self.metrics) else {
+                    return;
+                };
+                let mut frame = FrameDescriptor::for_scene(metrics, &self.scene);
+                frame.scroll_offset = self.scroll_offset;
+                match renderer.render(&self.scene, frame) {
+                    Ok(stats) => {
+                        if self.warm_redraw_pending {
+                            self.warm_redraw_pending = false;
+                            self.steady_upload_bytes = Some(stats.uploaded_bytes);
+                            let metrics = renderer.frame_metrics();
+                            self.steady_redraw_metrics = Some(metrics);
+                            if stats.uploaded_bytes != 0
+                                || metrics.scene_rebuilt
+                                || metrics.text_commands_processed != 0
+                                || metrics.glyph_rasterization_count != 0
+                            {
+                                self.error = Some(format!(
+                                    "unchanged redraw did scene/text work or uploaded {} bytes: {metrics:?}",
+                                    stats.uploaded_bytes,
+                                ));
+                            } else {
+                                renderer.request_inner_size(Size::new(320.0, 480.0));
+                            }
+                        }
+                        if let Some(capture) = renderer.take_capture() {
+                            let Some(path) = capture_path(self.capture_count) else {
+                                self.error = Some("unexpected extra captured frame".to_owned());
+                                return;
+                            };
+                            match write_capture(&path, &capture) {
+                                Ok(()) => {
+                                    if let Err(error) = write_capture_metadata(
+                                        &path,
+                                        &capture,
+                                        stats,
+                                        CaptureMeasurements {
+                                            pipeline: self.pipeline_metrics,
+                                            replace_scene_total_ns: self.replace_scene_total_ns,
+                                            renderer: renderer.frame_metrics(),
+                                            scene: self.scene.resource_stats(),
+                                            content_height: self.content_height,
+                                        },
+                                    ) {
+                                        self.error = Some(error.to_string());
+                                        return;
+                                    }
+                                    println!(
+                                        "capture={} logical={}x{} physical={}x{} scale={} scroll_y={} uploaded_bytes={} submissions={} scene_rebuilt={} text_commands={} glyphs={} glyph_rasters={} atlas_capacity={} gpu_capacity={}",
+                                        path,
+                                        frame.logical_viewport.width,
+                                        frame.logical_viewport.height,
+                                        frame.physical_size.width,
+                                        frame.physical_size.height,
+                                        frame.scale_factor,
+                                        frame.scroll_offset.y,
+                                        stats.uploaded_bytes,
+                                        stats.submission_count,
+                                        renderer.frame_metrics().scene_rebuilt,
+                                        renderer.frame_metrics().text_commands_processed,
+                                        renderer.frame_metrics().glyph_count,
+                                        renderer.frame_metrics().glyph_rasterization_count,
+                                        renderer.frame_metrics().glyph_atlas_capacity_bytes,
+                                        renderer.frame_metrics().gpu_capacity_bytes,
+                                    );
+                                    if self.capture_count == 4 {
+                                        self.scroll_upload_bytes = Some(stats.uploaded_bytes);
+                                        self.scroll_metrics = Some(renderer.frame_metrics());
+                                        let metrics = renderer.frame_metrics();
+                                        if stats.uploaded_bytes != 16
+                                            || metrics.scene_rebuilt
+                                            || metrics.text_commands_processed != 0
+                                            || metrics.glyph_rasterization_count != 0
+                                        {
+                                            self.error = Some(format!(
+                                                "scroll frame did scene/text work or uploaded unexpected bytes: uploaded={}, metrics={metrics:?}",
+                                                stats.uploaded_bytes,
+                                            ));
+                                            return;
+                                        }
+                                    }
+                                    self.capture_count += 1;
+                                    match self.capture_count {
+                                        1 => {
+                                            self.warm_redraw_pending = true;
+                                            renderer.request_redraw();
+                                        }
+                                        2 => renderer.request_inner_size(Size::new(1000.0, 600.0)),
+                                        3 => {
+                                            self.tall_page = true;
+                                            self.scroll_offset = Point::default();
+                                            renderer.request_inner_size(Size::new(320.0, 480.0));
+                                        }
+                                        4 => {
+                                            let previous = self.scroll_offset;
+                                            self.scroll_offset.y = bounded_scroll_y(
+                                                previous.y,
+                                                120.0,
+                                                self.content_height,
+                                                frame.logical_viewport.height,
+                                            );
+                                            if self.scroll_offset == previous {
+                                                self.error = Some(
+                                                    "tall fixture has no scrollable content"
+                                                        .to_owned(),
+                                                );
+                                            } else {
+                                                renderer.request_capture_next_frame();
+                                                renderer.request_redraw();
+                                            }
+                                        }
+                                        5 => {
+                                            self.list_page = true;
+                                            self.scroll_offset = Point::default();
+                                            renderer.request_inner_size(Size::new(400.0, 500.0));
+                                        }
+                                        6 => {
+                                            self.links_page = true;
+                                            self.scroll_offset = Point::default();
+                                            renderer.request_inner_size(Size::new(420.0, 520.0));
+                                        }
+                                        7 => {
+                                            self.images_page = true;
+                                            self.scroll_offset = Point::default();
+                                            renderer.request_inner_size(Size::new(440.0, 540.0));
+                                        }
+                                        8 => {
+                                            self.css_page = true;
+                                            self.scroll_offset = Point::default();
+                                            renderer.request_inner_size(Size::new(500.0, 520.0));
+                                        }
+                                        9 => {
+                                            let Some(font) = self.font.as_ref() else {
+                                                self.error = Some(
+                                                    "system font missing for reload measurement"
+                                                        .to_owned(),
+                                                );
+                                                return;
+                                            };
+                                            match verify_repeated_reloads(
+                                                &mut self.scene,
+                                                font,
+                                                renderer,
+                                                frame,
+                                            ) {
+                                                Ok(metrics) => self.reload_metrics = Some(metrics),
+                                                Err(error) => self.error = Some(error.to_string()),
+                                            }
+                                        }
+                                        _ => {
+                                            self.error = Some("unexpected capture count".to_owned())
+                                        }
+                                    }
+                                }
+                                Err(error) => self.error = Some(error.to_string()),
+                            }
+                        }
+                    }
+                    Err(error) => self.error = Some(error.to_string()),
+                }
+            }
+            PlatformEvent::CloseRequested { .. } if self.capture_count != 9 => {
+                self.error = Some("native window closed before all captures completed".to_owned());
+            }
+            PlatformEvent::CloseRequested { .. } => {}
+            PlatformEvent::Scroll { delta, .. } => self.apply_scroll(delta),
+            _ => {}
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl RenderApplication {
+    fn apply_scroll(&mut self, delta: Point) {
+        let Some(metrics) = self.metrics else {
+            return;
+        };
+        let viewport = metrics.logical_viewport();
+        let next_y = bounded_scroll_y(
+            self.scroll_offset.y,
+            delta.y,
+            self.content_height,
+            viewport.height,
+        );
+        if next_y != self.scroll_offset.y {
+            self.scroll_offset.y = next_y;
+            if let Some(renderer) = self.renderer.as_ref() {
+                renderer.request_redraw();
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl MacWindowHandler for RenderApplication {
+    fn window_created(&mut self, window: Arc<MacWindow>) {
+        eprintln!("native render: window created");
+        let setup = (|| -> Result<(SystemFont, WgpuRenderer), Box<dyn std::error::Error>> {
+            let font = SystemFont::load_default()?;
+            eprintln!("native render: system font loaded");
+            self.font = Some(font.clone());
+            self.replace_scene(Size::new(800.0, 600.0))?;
+            eprintln!("native render: requesting Metal device");
+            let mut renderer = WgpuRenderer::new(window, font)?;
+            eprintln!("native render: Metal device ready");
+            renderer.request_capture_next_frame();
+            Ok((
+                self.font.clone().ok_or("system font was not initialized")?,
+                renderer,
+            ))
+        })();
+        match setup {
+            Ok((font, renderer)) => {
+                self.font = Some(font);
+                self.renderer = Some(renderer);
+            }
+            Err(error) => self.error = Some(error.to_string()),
+        }
+    }
+
+    fn should_exit(&self) -> bool {
+        self.capture_count == 9 || self.error.is_some()
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn write_capture(
+    path: &str,
+    capture: &acro_gpu::FrameCapture,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use std::io::Write;
+
+    let parent = std::path::Path::new(path)
+        .parent()
+        .ok_or("capture output has no parent directory")?;
+    std::fs::create_dir_all(parent)?;
+    let mut file = std::fs::File::create(path)?;
+    write!(
+        file,
+        "P6\n{} {}\n255\n",
+        capture.frame.physical_size.width, capture.frame.physical_size.height
+    )?;
+    for row in capture
+        .pixels
+        .chunks_exact(capture.bytes_per_row)
+        .take(capture.frame.physical_size.height as usize)
+    {
+        for pixel in row
+            .chunks_exact(4)
+            .take(capture.frame.physical_size.width as usize)
+        {
+            match capture.format {
+                PixelFormat::Rgba8 => file.write_all(&pixel[..3])?,
+                PixelFormat::Bgra8 => file.write_all(&[pixel[2], pixel[1], pixel[0]])?,
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn write_capture_metadata(
+    capture_path: &str,
+    capture: &acro_gpu::FrameCapture,
+    stats: acro_gpu::FrameStats,
+    measurements: CaptureMeasurements,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let path = std::path::Path::new(capture_path).with_extension("json");
+    let frame = capture.frame;
+    let CaptureMeasurements {
+        pipeline,
+        replace_scene_total_ns,
+        renderer,
+        scene,
+        content_height,
+    } = measurements;
+    let json = format!(
+        "{{\n  \"logical_viewport\": [{logical_width}, {logical_height}],\n  \"physical_size\": [{physical_width}, {physical_height}],\n  \"scale_factor\": {scale_factor},\n  \"scroll_offset\": [{scroll_x}, {scroll_y}],\n  \"content_height\": {content_height},\n  \"pixel_format\": \"{pixel_format:?}\",\n  \"bytes_per_row\": {bytes_per_row},\n  \"scene_generation\": {scene_generation},\n  \"uploaded_bytes\": {uploaded_bytes},\n  \"submission_count\": {submission_count},\n  \"pipeline_parse_ns\": {parse_ns},\n  \"pipeline_style_ns\": {style_ns},\n  \"pipeline_layout_ns\": {layout_ns},\n  \"pipeline_paint_ns\": {paint_ns},\n  \"pipeline_dom_nodes\": {dom_nodes},\n  \"pipeline_style_records\": {style_records},\n  \"pipeline_layout_boxes\": {layout_boxes},\n  \"pipeline_text_fragments\": {text_fragments},\n  \"pipeline_image_fragments\": {image_fragments},\n  \"pipeline_paint_commands\": {paint_commands},\n  \"pipeline_text_resource_count\": {pipeline_text_resource_count},\n  \"pipeline_text_source_bytes\": {pipeline_text_source_bytes},\n  \"pipeline_text_source_capacity_bytes\": {pipeline_text_source_capacity_bytes},\n  \"replace_scene_total_ns\": {replace_scene_total_ns},\n  \"scene_command_count\": {scene_command_count},\n  \"scene_command_capacity\": {scene_command_capacity},\n  \"scene_link_hit_region_count\": {link_count},\n  \"scene_link_hit_region_capacity\": {link_capacity},\n  \"scene_text_resource_count\": {scene_text_resource_count},\n  \"scene_text_source_bytes\": {scene_text_source_bytes},\n  \"scene_text_source_capacity_bytes\": {scene_text_source_capacity_bytes},\n  \"renderer_scene_rebuilt\": {scene_rebuilt},\n  \"renderer_scene_rebuild_cpu_ns\": {scene_rebuild_ns},\n  \"renderer_text_processing_ns\": {text_processing_ns},\n  \"renderer_text_commands_processed\": {text_commands},\n  \"renderer_glyph_count\": {glyph_count},\n  \"renderer_glyph_rasterization_count\": {glyph_rasterizations},\n  \"renderer_glyph_atlas_extent\": [{atlas_width}, {atlas_height}],\n  \"renderer_glyph_atlas_accounted_bytes\": {atlas_bytes},\n  \"renderer_glyph_atlas_capacity_bytes\": {atlas_capacity},\n  \"renderer_text_resource_count\": {renderer_text_resource_count},\n  \"renderer_text_source_bytes\": {renderer_text_source_bytes},\n  \"renderer_text_source_capacity_bytes\": {renderer_text_source_capacity_bytes},\n  \"renderer_frame_target_bytes\": {frame_target_bytes},\n  \"renderer_vertex_buffer_bytes\": {vertex_buffer_bytes},\n  \"renderer_gpu_capacity_bytes\": {gpu_capacity_bytes},\n  \"renderer_draw_call_count\": {draw_calls}\n}}\n",
+        logical_width = frame.logical_viewport.width,
+        logical_height = frame.logical_viewport.height,
+        physical_width = frame.physical_size.width,
+        physical_height = frame.physical_size.height,
+        scale_factor = frame.scale_factor,
+        scroll_x = frame.scroll_offset.x,
+        scroll_y = frame.scroll_offset.y,
+        content_height = content_height,
+        pixel_format = capture.format,
+        bytes_per_row = capture.bytes_per_row,
+        scene_generation = frame.scene_generation,
+        uploaded_bytes = stats.uploaded_bytes,
+        submission_count = stats.submission_count,
+        parse_ns = pipeline.parse_ns,
+        style_ns = pipeline.style_ns,
+        layout_ns = pipeline.layout_ns,
+        paint_ns = pipeline.paint_ns,
+        dom_nodes = pipeline.dom_nodes,
+        style_records = pipeline.style_records,
+        layout_boxes = pipeline.layout_boxes,
+        text_fragments = pipeline.text_fragments,
+        image_fragments = pipeline.image_fragments,
+        paint_commands = pipeline.paint_commands,
+        pipeline_text_resource_count = pipeline.text_resource_count,
+        pipeline_text_source_bytes = pipeline.text_source_bytes,
+        pipeline_text_source_capacity_bytes = pipeline.text_source_capacity_bytes,
+        replace_scene_total_ns = replace_scene_total_ns,
+        scene_command_count = scene.command_count,
+        scene_command_capacity = scene.command_capacity,
+        link_count = scene.link_hit_region_count,
+        link_capacity = scene.link_hit_region_capacity,
+        scene_text_resource_count = scene.text_resource_count,
+        scene_text_source_bytes = scene.text_source_bytes,
+        scene_text_source_capacity_bytes = scene.text_source_capacity_bytes,
+        scene_rebuilt = renderer.scene_rebuilt,
+        scene_rebuild_ns = renderer.scene_rebuild_cpu_ns,
+        text_processing_ns = renderer.text_processing_ns,
+        text_commands = renderer.text_commands_processed,
+        glyph_count = renderer.glyph_count,
+        glyph_rasterizations = renderer.glyph_rasterization_count,
+        atlas_width = renderer.glyph_atlas_extent_width,
+        atlas_height = renderer.glyph_atlas_extent_height,
+        atlas_bytes = renderer.glyph_atlas_accounted_bytes,
+        atlas_capacity = renderer.glyph_atlas_capacity_bytes,
+        renderer_text_resource_count = renderer.text_resource_count,
+        renderer_text_source_bytes = renderer.text_source_bytes,
+        renderer_text_source_capacity_bytes = renderer.text_source_capacity_bytes,
+        frame_target_bytes = renderer.frame_target_bytes,
+        vertex_buffer_bytes = renderer.vertex_buffer_bytes,
+        gpu_capacity_bytes = renderer.gpu_capacity_bytes,
+        draw_calls = renderer.draw_call_count,
+    );
+    std::fs::write(path, json)?;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn json_string(value: &str) -> String {
+    let mut escaped = String::from("\"");
+    for character in value.chars() {
+        match character {
+            '\\' => escaped.push_str("\\\\"),
+            '"' => escaped.push_str("\\\""),
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            '\t' => escaped.push_str("\\t"),
+            character if character.is_control() => escaped.push(' '),
+            character => escaped.push(character),
+        }
+    }
+    escaped.push('"');
+    escaped
+}
+
+#[cfg(target_os = "macos")]
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut application = RenderApplication {
+        scene: Scene::default(),
+        renderer: None,
+        font: None,
+        metrics: None,
+        content_height: 0.0,
+        pipeline_metrics: PipelineMetrics::default(),
+        replace_scene_total_ns: 0,
+        scroll_offset: Point::default(),
+        tall_page: false,
+        list_page: false,
+        links_page: false,
+        images_page: false,
+        css_page: false,
+        capture_count: 0,
+        warm_redraw_pending: false,
+        steady_upload_bytes: None,
+        scroll_upload_bytes: None,
+        steady_redraw_metrics: None,
+        scroll_metrics: None,
+        reload_metrics: None,
+        error: None,
+    };
+    let run_result = MacApplication.run_native(&mut application);
+    let error = application
+        .error
+        .clone()
+        .or_else(|| run_result.as_ref().err().map(ToString::to_string))
+        .or_else(|| {
+            (application.capture_count != 9)
+                .then(|| "native render exited before completing all captures".to_owned())
+        })
+        .or_else(|| {
+            (application.steady_upload_bytes != Some(0))
+                .then(|| "unchanged redraw did not report zero GPU upload bytes".to_owned())
+        })
+        .or_else(|| {
+            (application.scroll_upload_bytes != Some(16))
+                .then(|| "scroll frame did not upload only the view transform".to_owned())
+        })
+        .or_else(|| {
+            application
+                .steady_redraw_metrics
+                .is_none_or(|metrics| {
+                    metrics.scene_rebuilt
+                        || metrics.text_commands_processed != 0
+                        || metrics.glyph_rasterization_count != 0
+                })
+                .then(|| "unchanged redraw performed scene/text work".to_owned())
+        })
+        .or_else(|| {
+            application
+                .scroll_metrics
+                .is_none_or(|metrics| {
+                    metrics.scene_rebuilt
+                        || metrics.text_commands_processed != 0
+                        || metrics.glyph_rasterization_count != 0
+                })
+                .then(|| "scroll frame performed scene/text work".to_owned())
+        })
+        .or_else(|| {
+            application
+                .reload_metrics
+                .is_none()
+                .then(|| "repeated page reload measurement did not complete".to_owned())
+        });
+    let error_value = error
+        .as_deref()
+        .map(json_string)
+        .unwrap_or_else(|| "null".to_owned());
+    let steady_upload = application
+        .steady_upload_bytes
+        .map_or_else(|| "null".to_owned(), |bytes| bytes.to_string());
+    let steady_metrics = application.steady_redraw_metrics.unwrap_or_default();
+    let scroll_metrics = application.scroll_metrics.unwrap_or_default();
+    let reload_metrics = application.reload_metrics.unwrap_or_default();
+    let status = format!(
+        "{{\n  \"successful\": {},\n  \"capture_count\": {},\n  \"steady_redraw_uploaded_bytes\": {},\n  \"steady_redraw_scene_rebuilt\": {},\n  \"steady_redraw_text_commands_processed\": {},\n  \"steady_redraw_glyph_rasterization_count\": {},\n  \"scroll_uploaded_bytes\": {},\n  \"scroll_scene_rebuilt\": {},\n  \"scroll_text_commands_processed\": {},\n  \"scroll_glyph_rasterization_count\": {},\n  \"reload_count\": {},\n  \"reload_total_cpu_ns\": {},\n  \"reload_scene_command_count\": {},\n  \"reload_scene_command_capacity\": {},\n  \"reload_scene_text_resource_count\": {},\n  \"reload_scene_text_source_bytes\": {},\n  \"reload_scene_text_source_capacity_bytes\": {},\n  \"reload_gpu_capacity_before\": {},\n  \"reload_gpu_capacity_after\": {},\n  \"reload_glyph_cache_capacity_entries\": {},\n  \"reload_vertex_scratch_capacity_bytes\": {},\n  \"reload_blit_buffer_bytes\": {},\n  \"error\": {}\n}}\n",
+        error.is_none(),
+        application.capture_count,
+        steady_upload,
+        steady_metrics.scene_rebuilt,
+        steady_metrics.text_commands_processed,
+        steady_metrics.glyph_rasterization_count,
+        application
+            .scroll_upload_bytes
+            .map_or_else(|| "null".to_owned(), |bytes| bytes.to_string()),
+        scroll_metrics.scene_rebuilt,
+        scroll_metrics.text_commands_processed,
+        scroll_metrics.glyph_rasterization_count,
+        reload_metrics.count,
+        reload_metrics.total_cpu_ns,
+        reload_metrics.scene.command_count,
+        reload_metrics.scene.command_capacity,
+        reload_metrics.scene.text_resource_count,
+        reload_metrics.scene.text_source_bytes,
+        reload_metrics.scene.text_source_capacity_bytes,
+        reload_metrics.gpu_capacity_before,
+        reload_metrics.gpu_capacity_after,
+        reload_metrics.glyph_cache_capacity_entries,
+        reload_metrics.vertex_scratch_capacity_bytes,
+        reload_metrics.blit_buffer_bytes,
+        error_value,
+    );
+    std::fs::write(format!("{CAPTURE_DIRECTORY}/run-status.json"), status)?;
+    if let Some(error) = error {
+        return Err(error.into());
+    }
+    run_result?;
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn main() {
+    eprintln!("the native renderer example is only available on macOS");
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::bounded_scroll_y;
+
+    #[test]
+    fn scroll_offset_is_clamped_to_document_bounds() {
+        assert_eq!(bounded_scroll_y(0.0, 120.0, 900.0, 480.0), 120.0);
+        assert_eq!(bounded_scroll_y(350.0, 100.0, 900.0, 480.0), 420.0);
+        assert_eq!(bounded_scroll_y(10.0, -30.0, 900.0, 480.0), 0.0);
+        assert_eq!(bounded_scroll_y(5.0, f32::NAN, 900.0, 480.0), 5.0);
+    }
+}

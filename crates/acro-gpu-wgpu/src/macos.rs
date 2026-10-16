@@ -1,0 +1,1124 @@
+use std::sync::{Arc, mpsc};
+use std::time::Instant;
+
+use ab_glyph::{Font, PxScale, ScaleFont};
+use acro_geometry::{Rect, Size};
+use acro_gpu::{CaptureError, FrameCapture, FrameDescriptor, FrameStats, GpuRenderer, PixelFormat};
+use acro_paint::DisplayCommand;
+use acro_platform::{PhysicalSize, SurfaceMetrics};
+use acro_scene::Scene;
+use acro_style::Color;
+use bytemuck::{Pod, Zeroable};
+use wgpu::util::DeviceExt;
+use winit::dpi::LogicalSize;
+use winit::window::Window;
+
+use crate::atlas::{ATLAS_SIZE, AtlasFull, GlyphAtlas};
+use crate::font::{FontError, SystemFont};
+
+const FRAME_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+const MAX_GLYPH_ATLAS_BYTES: usize = ATLAS_SIZE as usize * ATLAS_SIZE as usize;
+const MAX_RENDER_VERTICES: usize = 1_000_000;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WgpuFrameMetrics {
+    pub scene_rebuilt: bool,
+    pub scene_rebuild_cpu_ns: u64,
+    pub text_processing_ns: u64,
+    pub text_commands_processed: usize,
+    pub glyph_count: usize,
+    pub glyph_cache_capacity_entries: usize,
+    pub glyph_rasterization_count: usize,
+    pub glyph_atlas_extent_width: u32,
+    pub glyph_atlas_extent_height: u32,
+    pub glyph_atlas_accounted_bytes: usize,
+    pub glyph_atlas_capacity_bytes: usize,
+    pub scene_command_count: usize,
+    pub text_resource_count: usize,
+    pub text_source_bytes: usize,
+    pub text_source_capacity_bytes: usize,
+    pub frame_target_bytes: u64,
+    pub vertex_buffer_bytes: u64,
+    pub vertex_scratch_capacity_bytes: u64,
+    pub blit_buffer_bytes: u64,
+    pub gpu_capacity_bytes: u64,
+    pub draw_call_count: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct TextProcessingMetrics {
+    duration_ns: u64,
+    command_count: usize,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Vertex {
+    position: [f32; 2],
+    uv: [f32; 2],
+    color: [f32; 4],
+    textured: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct BlitVertex {
+    position: [f32; 2],
+    uv: [f32; 2],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+struct SceneTransform {
+    offset: [f32; 2],
+    padding: [f32; 2],
+}
+
+const SCENE_ATTRIBUTES: &[wgpu::VertexAttribute] =
+    &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32];
+const BLIT_ATTRIBUTES: &[wgpu::VertexAttribute] =
+    &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2];
+
+struct FrameTarget {
+    _texture: wgpu::Texture,
+    view: wgpu::TextureView,
+    bind_group: wgpu::BindGroup,
+}
+
+#[derive(Debug)]
+pub enum WgpuRendererError {
+    Surface(String),
+    NoAdapter,
+    Device(String),
+    Font(FontError),
+    AtlasFull,
+    MissingTextResource,
+    InvalidTextRange,
+    SceneTooLarge,
+    InvalidFrameSize,
+    Capture(CaptureError),
+    Readback(String),
+}
+
+impl std::fmt::Display for WgpuRendererError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Surface(error) => write!(f, "surface setup failed: {error}"),
+            Self::NoAdapter => f.write_str("no Metal adapter supports the native window"),
+            Self::Device(error) => write!(f, "GPU device setup failed: {error}"),
+            Self::Font(error) => write!(f, "font setup failed: {error}"),
+            Self::AtlasFull => f.write_str("glyph atlas is full"),
+            Self::MissingTextResource => f.write_str("scene text resource is missing"),
+            Self::InvalidTextRange => f.write_str("scene text range is invalid"),
+            Self::SceneTooLarge => f.write_str("scene exceeds the bounded vertex capacity"),
+            Self::InvalidFrameSize => f.write_str("frame size overflows capture storage"),
+            Self::Capture(error) => write!(f, "frame capture failed: {error:?}"),
+            Self::Readback(error) => write!(f, "GPU readback failed: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for WgpuRendererError {}
+
+impl From<FontError> for WgpuRendererError {
+    fn from(error: FontError) -> Self {
+        Self::Font(error)
+    }
+}
+
+impl From<AtlasFull> for WgpuRendererError {
+    fn from(_error: AtlasFull) -> Self {
+        Self::AtlasFull
+    }
+}
+
+impl From<CaptureError> for WgpuRendererError {
+    fn from(error: CaptureError) -> Self {
+        Self::Capture(error)
+    }
+}
+
+pub struct WgpuRenderer {
+    window: Arc<Window>,
+    surface: wgpu::Surface<'static>,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    surface_config: wgpu::SurfaceConfiguration,
+    font: SystemFont,
+    atlas: GlyphAtlas,
+    atlas_texture: wgpu::Texture,
+    atlas_bind_group: wgpu::BindGroup,
+    frame_target: Option<FrameTarget>,
+    texture_layout: wgpu::BindGroupLayout,
+    transform_buffer: wgpu::Buffer,
+    transform_bind_group: wgpu::BindGroup,
+    cached_transform: Option<SceneTransform>,
+    sampler: wgpu::Sampler,
+    scene_pipeline: wgpu::RenderPipeline,
+    blit_pipeline: wgpu::RenderPipeline,
+    blit_buffer: wgpu::Buffer,
+    vertices: Vec<Vertex>,
+    vertex_buffer: Option<wgpu::Buffer>,
+    vertex_count: u32,
+    cached_scene_generation: Option<u64>,
+    cached_viewport: Option<Size>,
+    cached_scale_factor: f32,
+    capture_next_frame: bool,
+    capture: Option<FrameCapture>,
+    gpu_capacity_bytes: u64,
+    frame_target_bytes: u64,
+    last_upload_bytes: u64,
+    last_frame_metrics: WgpuFrameMetrics,
+}
+
+impl WgpuRenderer {
+    pub fn new(window: Arc<Window>, font: SystemFont) -> Result<Self, WgpuRendererError> {
+        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::METAL,
+            ..Default::default()
+        });
+        let surface = instance
+            .create_surface(Arc::clone(&window))
+            .map_err(|error| WgpuRendererError::Surface(error.to_string()))?;
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            force_fallback_adapter: false,
+            compatible_surface: Some(&surface),
+        }))
+        .map_err(|_| WgpuRendererError::NoAdapter)?;
+        let capabilities = surface.get_capabilities(&adapter);
+        let surface_format = capabilities
+            .formats
+            .iter()
+            .copied()
+            .find(wgpu::TextureFormat::is_srgb)
+            .or_else(|| capabilities.formats.first().copied())
+            .ok_or_else(|| WgpuRendererError::Surface("surface has no formats".into()))?;
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("Acrolium Metal device"),
+            required_features: wgpu::Features::empty(),
+            required_limits: wgpu::Limits::default(),
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
+            trace: wgpu::Trace::Off,
+        }))
+        .map_err(|error| WgpuRendererError::Device(error.to_string()))?;
+
+        let physical_size = window.inner_size();
+        let scale_factor = window.scale_factor() as f32;
+        let initial_metrics = SurfaceMetrics {
+            logical_size: Size::new(
+                physical_size.width as f32 / scale_factor,
+                physical_size.height as f32 / scale_factor,
+            ),
+            scale_factor,
+        };
+        let initial_physical = initial_metrics.physical_size();
+        let mut surface_config = surface
+            .get_default_config(
+                &adapter,
+                initial_physical.width.max(1),
+                initial_physical.height.max(1),
+            )
+            .ok_or_else(|| WgpuRendererError::Surface("Metal surface is unsupported".into()))?;
+        surface_config.format = surface_format;
+        surface_config.present_mode = wgpu::PresentMode::Fifo;
+        surface_config.alpha_mode = wgpu::CompositeAlphaMode::Opaque;
+        surface.configure(&device, &surface_config);
+
+        let texture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Acrolium sampled texture layout"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let transform_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Acrolium document transform layout"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+        let transform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Acrolium document transform"),
+            contents: bytemuck::bytes_of(&SceneTransform::zeroed()),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+        let transform_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Acrolium document transform bind group"),
+            layout: &transform_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: transform_buffer.as_entire_binding(),
+            }],
+        });
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("Acrolium linear texture sampler"),
+            address_mode_u: wgpu::AddressMode::ClampToEdge,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::FilterMode::Nearest,
+            ..Default::default()
+        });
+        let atlas_texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Acrolium bounded glyph atlas"),
+            size: wgpu::Extent3d {
+                width: ATLAS_SIZE,
+                height: ATLAS_SIZE,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let atlas_view = atlas_texture.create_view(&Default::default());
+        let atlas_bind_group = texture_bind_group(&device, &texture_layout, &atlas_view, &sampler);
+        let scene_pipeline = create_scene_pipeline(&device, &texture_layout, &transform_layout);
+        let blit_pipeline = create_blit_pipeline(&device, &texture_layout, surface_format);
+        let blit_vertices = [
+            BlitVertex {
+                position: [-1.0, 1.0],
+                uv: [0.0, 0.0],
+            },
+            BlitVertex {
+                position: [-1.0, -1.0],
+                uv: [0.0, 1.0],
+            },
+            BlitVertex {
+                position: [1.0, 1.0],
+                uv: [1.0, 0.0],
+            },
+            BlitVertex {
+                position: [1.0, 1.0],
+                uv: [1.0, 0.0],
+            },
+            BlitVertex {
+                position: [-1.0, -1.0],
+                uv: [0.0, 1.0],
+            },
+            BlitVertex {
+                position: [1.0, -1.0],
+                uv: [1.0, 1.0],
+            },
+        ];
+        let blit_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Acrolium fullscreen blit vertices"),
+            contents: bytemuck::cast_slice(&blit_vertices),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+        let initial_gpu_capacity_bytes = u64::from(ATLAS_SIZE) * u64::from(ATLAS_SIZE)
+            + std::mem::size_of::<SceneTransform>() as u64
+            + blit_buffer.size();
+        let mut renderer = Self {
+            window,
+            surface,
+            device,
+            queue,
+            surface_config,
+            font,
+            atlas: GlyphAtlas::default(),
+            atlas_texture,
+            atlas_bind_group,
+            frame_target: None,
+            texture_layout,
+            transform_buffer,
+            transform_bind_group,
+            cached_transform: Some(SceneTransform::zeroed()),
+            sampler,
+            scene_pipeline,
+            blit_pipeline,
+            blit_buffer,
+            vertices: Vec::new(),
+            vertex_buffer: None,
+            vertex_count: 0,
+            cached_scene_generation: None,
+            cached_viewport: None,
+            cached_scale_factor: 0.0,
+            capture_next_frame: false,
+            capture: None,
+            gpu_capacity_bytes: initial_gpu_capacity_bytes,
+            frame_target_bytes: 0,
+            last_upload_bytes: 0,
+            last_frame_metrics: WgpuFrameMetrics::default(),
+        };
+        renderer.resize(initial_metrics).map_err(|error| {
+            WgpuRendererError::Surface(format!("initial resize failed: {error}"))
+        })?;
+        Ok(renderer)
+    }
+
+    pub fn request_redraw(&self) {
+        self.window.request_redraw();
+    }
+
+    pub fn request_inner_size(&self, size: Size) {
+        let _ = self
+            .window
+            .request_inner_size(LogicalSize::new(size.width as f64, size.height as f64));
+    }
+
+    pub fn request_capture_next_frame(&mut self) {
+        self.capture_next_frame = true;
+    }
+
+    pub fn take_capture(&mut self) -> Option<FrameCapture> {
+        self.capture.take()
+    }
+
+    #[must_use]
+    pub fn glyph_atlas_capacity_bytes(&self) -> usize {
+        MAX_GLYPH_ATLAS_BYTES
+    }
+
+    #[must_use]
+    pub fn gpu_capacity_bytes(&self) -> u64 {
+        self.gpu_capacity_bytes
+    }
+
+    #[must_use]
+    pub fn frame_metrics(&self) -> WgpuFrameMetrics {
+        self.last_frame_metrics
+    }
+
+    fn refresh_storage_metrics(&mut self) {
+        let extent = self.atlas.used_extent();
+        self.last_frame_metrics.glyph_count = self.atlas.glyph_count();
+        self.last_frame_metrics.glyph_cache_capacity_entries = self.atlas.glyph_capacity();
+        self.last_frame_metrics.glyph_atlas_extent_width = extent.0;
+        self.last_frame_metrics.glyph_atlas_extent_height = extent.1;
+        self.last_frame_metrics.glyph_atlas_accounted_bytes = extent.0 as usize * extent.1 as usize;
+        self.last_frame_metrics.glyph_atlas_capacity_bytes = MAX_GLYPH_ATLAS_BYTES;
+        self.last_frame_metrics.frame_target_bytes = self.frame_target_bytes;
+        self.last_frame_metrics.vertex_buffer_bytes =
+            self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size);
+        self.last_frame_metrics.vertex_scratch_capacity_bytes = u64::try_from(
+            self.vertices
+                .capacity()
+                .saturating_mul(std::mem::size_of::<Vertex>()),
+        )
+        .unwrap_or(u64::MAX);
+        self.last_frame_metrics.blit_buffer_bytes = self.blit_buffer.size();
+        self.last_frame_metrics.gpu_capacity_bytes = self.gpu_capacity_bytes;
+    }
+
+    fn update_gpu_capacity_bytes(&mut self) {
+        self.gpu_capacity_bytes = u64::from(ATLAS_SIZE) * u64::from(ATLAS_SIZE)
+            + self.frame_target_bytes
+            + std::mem::size_of::<SceneTransform>() as u64
+            + self.blit_buffer.size()
+            + self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size);
+    }
+
+    fn rebuild_scene(
+        &mut self,
+        scene: &Scene,
+        frame: FrameDescriptor,
+    ) -> Result<TextProcessingMetrics, WgpuRendererError> {
+        self.vertices.clear();
+        self.atlas.clear();
+        let viewport = frame.logical_viewport;
+        let scale_factor = frame.scale_factor;
+        let mut text_metrics = TextProcessingMetrics::default();
+
+        for command in scene.commands() {
+            match command {
+                DisplayCommand::ClearCanvas { .. } => {}
+                DisplayCommand::FillRect { rect, color } => {
+                    if !append_quad(&mut self.vertices, *rect, [0.0; 4], *color, false, viewport) {
+                        return Err(WgpuRendererError::SceneTooLarge);
+                    }
+                }
+                DisplayCommand::DrawText {
+                    source,
+                    range,
+                    origin,
+                    color,
+                    font_size,
+                    font_weight,
+                    italic,
+                } => {
+                    let started = Instant::now();
+                    text_metrics.command_count += 1;
+                    let text = scene
+                        .text_source(*source)
+                        .ok_or(WgpuRendererError::MissingTextResource)?;
+                    let start = usize::try_from(range.start)
+                        .map_err(|_| WgpuRendererError::InvalidTextRange)?;
+                    let end = start
+                        .checked_add(range.len as usize)
+                        .ok_or(WgpuRendererError::InvalidTextRange)?;
+                    let text = text
+                        .get(start..end)
+                        .ok_or(WgpuRendererError::InvalidTextRange)?;
+                    self.append_text(
+                        text,
+                        *origin,
+                        *color,
+                        *font_size,
+                        *font_weight,
+                        *italic,
+                        scale_factor,
+                        viewport,
+                    )?;
+                    text_metrics.duration_ns =
+                        text_metrics.duration_ns.saturating_add(elapsed_ns(started));
+                }
+            }
+        }
+
+        let extent = self.atlas.used_extent();
+        let atlas_upload_bytes = extent.0 as usize * extent.1 as usize;
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.atlas_texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            self.atlas.pixels(),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(ATLAS_SIZE),
+                rows_per_image: Some(extent.1),
+            },
+            wgpu::Extent3d {
+                width: extent.0,
+                height: extent.1,
+                depth_or_array_layers: 1,
+            },
+        );
+
+        let vertices = if self.vertices.is_empty() {
+            &[Vertex::zeroed()][..]
+        } else {
+            self.vertices.as_slice()
+        };
+        self.vertex_count =
+            u32::try_from(self.vertices.len()).map_err(|_| WgpuRendererError::SceneTooLarge)?;
+        self.vertex_buffer = Some(self.device.create_buffer_init(
+            &wgpu::util::BufferInitDescriptor {
+                label: Some("Acrolium retained scene vertices"),
+                contents: bytemuck::cast_slice(vertices),
+                usage: wgpu::BufferUsages::VERTEX,
+            },
+        ));
+        let vertex_upload_bytes = bytemuck::cast_slice::<Vertex, u8>(vertices).len() as u64;
+        self.update_gpu_capacity_bytes();
+        self.last_upload_bytes += atlas_upload_bytes as u64 + vertex_upload_bytes;
+        self.cached_scene_generation = Some(frame.scene_generation);
+        self.cached_viewport = Some(frame.logical_viewport);
+        self.cached_scale_factor = frame.scale_factor;
+        Ok(text_metrics)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn append_text(
+        &mut self,
+        text: &str,
+        origin: acro_geometry::Point,
+        color: Color,
+        font_size: f32,
+        font_weight: u16,
+        italic: bool,
+        scale_factor: f32,
+        viewport: Size,
+    ) -> Result<(), WgpuRendererError> {
+        if !font_size.is_finite()
+            || font_size <= 0.0
+            || !scale_factor.is_finite()
+            || scale_factor <= 0.0
+        {
+            return Ok(());
+        }
+        let pixel_size = (font_size * scale_factor)
+            .round()
+            .clamp(1.0, f32::from(u16::MAX)) as u16;
+        let font = self.font.font_for(font_weight, italic);
+        let logical_scale = font.as_scaled(PxScale::from(font_size));
+        let baseline = origin.y + logical_scale.ascent();
+        let mut cursor_x = origin.x;
+        let mut previous = None;
+
+        for character in text.chars() {
+            let id = font.glyph_id(character);
+            if let Some(previous) = previous {
+                cursor_x += logical_scale.kern(previous, id);
+            }
+            if let Some(glyph) =
+                self.atlas
+                    .glyph(&self.font, id, pixel_size, font_weight, italic)?
+            {
+                let rect = Rect::new(
+                    cursor_x + glyph.bearing_x / scale_factor,
+                    baseline + glyph.bearing_y / scale_factor,
+                    glyph.width as f32 / scale_factor,
+                    glyph.height as f32 / scale_factor,
+                );
+                let uv = [
+                    glyph.x as f32 / ATLAS_SIZE as f32,
+                    glyph.y as f32 / ATLAS_SIZE as f32,
+                    (glyph.x + glyph.width) as f32 / ATLAS_SIZE as f32,
+                    (glyph.y + glyph.height) as f32 / ATLAS_SIZE as f32,
+                ];
+                if !append_quad(&mut self.vertices, rect, uv, color, true, viewport) {
+                    return Err(WgpuRendererError::SceneTooLarge);
+                }
+            }
+            cursor_x += logical_scale.h_advance(id);
+            previous = Some(id);
+        }
+        Ok(())
+    }
+
+    fn ensure_frame_target(&mut self, size: PhysicalSize) -> Result<(), WgpuRendererError> {
+        if size.width == 0 || size.height == 0 {
+            self.frame_target = None;
+            self.frame_target_bytes = 0;
+            self.update_gpu_capacity_bytes();
+            return Ok(());
+        }
+        if self.surface_config.width == size.width
+            && self.surface_config.height == size.height
+            && self.frame_target.is_some()
+        {
+            return Ok(());
+        }
+        self.surface_config.width = size.width;
+        self.surface_config.height = size.height;
+        self.surface.configure(&self.device, &self.surface_config);
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Acrolium frame target"),
+            size: wgpu::Extent3d {
+                width: size.width,
+                height: size.height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: FRAME_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
+        let bind_group =
+            texture_bind_group(&self.device, &self.texture_layout, &view, &self.sampler);
+        self.frame_target = Some(FrameTarget {
+            _texture: texture,
+            view,
+            bind_group,
+        });
+        self.frame_target_bytes = u64::from(size.width) * u64::from(size.height) * 4;
+        self.update_gpu_capacity_bytes();
+        Ok(())
+    }
+
+    fn capture_target(
+        &self,
+        frame: FrameDescriptor,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> Result<wgpu::Buffer, WgpuRendererError> {
+        let row_bytes = usize::try_from(frame.physical_size.width)
+            .ok()
+            .and_then(|width| width.checked_mul(4))
+            .ok_or(WgpuRendererError::InvalidFrameSize)?;
+        let alignment = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize;
+        let padded_row = row_bytes
+            .checked_add(alignment - 1)
+            .map(|value| value / alignment * alignment)
+            .ok_or(WgpuRendererError::InvalidFrameSize)?;
+        let size = padded_row
+            .checked_mul(frame.physical_size.height as usize)
+            .ok_or(WgpuRendererError::InvalidFrameSize)?;
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Acrolium frame capture readback"),
+            size: size as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let target = self
+            .frame_target
+            .as_ref()
+            .expect("nonzero frame size has a frame target");
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: &target._texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded_row as u32),
+                    rows_per_image: Some(frame.physical_size.height),
+                },
+            },
+            wgpu::Extent3d {
+                width: frame.physical_size.width,
+                height: frame.physical_size.height,
+                depth_or_array_layers: 1,
+            },
+        );
+        Ok(buffer)
+    }
+
+    fn finish_capture(
+        &self,
+        frame: FrameDescriptor,
+        buffer: wgpu::Buffer,
+    ) -> Result<FrameCapture, WgpuRendererError> {
+        let (sender, receiver) = mpsc::sync_channel(1);
+        buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                let _ = sender.send(result);
+            });
+        self.device
+            .poll(wgpu::PollType::wait())
+            .map_err(|error| WgpuRendererError::Readback(error.to_string()))?;
+        receiver
+            .recv()
+            .map_err(|error| WgpuRendererError::Readback(error.to_string()))?
+            .map_err(|error| WgpuRendererError::Readback(error.to_string()))?;
+
+        let source = buffer.slice(..).get_mapped_range();
+        let width_bytes = frame.physical_size.width as usize * 4;
+        let padded_row = width_bytes
+            .checked_add(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize - 1)
+            .map(|value| {
+                value / wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize
+                    * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize
+            })
+            .ok_or(WgpuRendererError::InvalidFrameSize)?;
+        let mut pixels = Vec::with_capacity(width_bytes * frame.physical_size.height as usize);
+        for row in source.chunks_exact(padded_row) {
+            pixels.extend_from_slice(&row[..width_bytes]);
+        }
+        drop(source);
+        buffer.unmap();
+        FrameCapture::new(frame, PixelFormat::Rgba8, width_bytes, pixels).map_err(Into::into)
+    }
+}
+
+impl GpuRenderer for WgpuRenderer {
+    type Error = WgpuRendererError;
+
+    fn resize(&mut self, metrics: SurfaceMetrics) -> Result<(), Self::Error> {
+        self.ensure_frame_target(metrics.physical_size())
+    }
+
+    fn render(&mut self, scene: &Scene, frame: FrameDescriptor) -> Result<FrameStats, Self::Error> {
+        self.last_upload_bytes = 0;
+        let resources = scene.resource_stats();
+        self.last_frame_metrics = WgpuFrameMetrics {
+            scene_command_count: resources.command_count,
+            text_resource_count: resources.text_resource_count,
+            text_source_bytes: resources.text_source_bytes,
+            text_source_capacity_bytes: resources.text_source_capacity_bytes,
+            ..WgpuFrameMetrics::default()
+        };
+        if self.cached_scene_generation != Some(frame.scene_generation)
+            || self.cached_viewport != Some(frame.logical_viewport)
+            || self.cached_scale_factor != frame.scale_factor
+        {
+            let started = Instant::now();
+            let text_metrics = self.rebuild_scene(scene, frame)?;
+            self.last_frame_metrics.scene_rebuilt = true;
+            self.last_frame_metrics.scene_rebuild_cpu_ns = elapsed_ns(started);
+            self.last_frame_metrics.text_processing_ns = text_metrics.duration_ns;
+            self.last_frame_metrics.text_commands_processed = text_metrics.command_count;
+            self.last_frame_metrics.glyph_rasterization_count = self.atlas.rasterization_count();
+        }
+        self.ensure_frame_target(frame.physical_size)?;
+        self.refresh_storage_metrics();
+        if frame.physical_size.width == 0 || frame.physical_size.height == 0 {
+            return Ok(FrameStats {
+                uploaded_bytes: self.last_upload_bytes,
+                submission_count: 0,
+                scene_generation: frame.scene_generation,
+            });
+        }
+        let transform = scene_transform(frame);
+        if self.cached_transform != Some(transform) {
+            self.queue
+                .write_buffer(&self.transform_buffer, 0, bytemuck::bytes_of(&transform));
+            self.cached_transform = Some(transform);
+            self.last_upload_bytes += std::mem::size_of::<SceneTransform>() as u64;
+        }
+
+        let surface_texture = match self.surface.get_current_texture() {
+            Ok(texture) => texture,
+            Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+                self.surface.configure(&self.device, &self.surface_config);
+                self.surface
+                    .get_current_texture()
+                    .map_err(|error| WgpuRendererError::Surface(error.to_string()))?
+            }
+            Err(wgpu::SurfaceError::Timeout) => {
+                self.last_frame_metrics.draw_call_count = 0;
+                return Ok(FrameStats {
+                    uploaded_bytes: self.last_upload_bytes,
+                    submission_count: 0,
+                    scene_generation: frame.scene_generation,
+                });
+            }
+            Err(error) => return Err(WgpuRendererError::Surface(error.to_string())),
+        };
+        let surface_view = surface_texture.texture.create_view(&Default::default());
+        let target = self
+            .frame_target
+            .as_ref()
+            .expect("nonzero frame size has a frame target");
+        let vertex_buffer = self
+            .vertex_buffer
+            .as_ref()
+            .expect("scene rebuild creates the vertex buffer");
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Acrolium frame command encoder"),
+            });
+        let width = frame
+            .scissor
+            .width
+            .min(frame.physical_size.width.saturating_sub(frame.scissor.x));
+        let height = frame
+            .scissor
+            .height
+            .min(frame.physical_size.height.saturating_sub(frame.scissor.y));
+        let scene_drawn = width > 0 && height > 0 && self.vertex_count > 0;
+        {
+            let attachments = [Some(wgpu::RenderPassColorAttachment {
+                view: &target.view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(color_to_wgpu(frame.clear_color)),
+                    store: wgpu::StoreOp::Store,
+                },
+            })];
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Acrolium scene pass"),
+                color_attachments: &attachments,
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            pass.set_pipeline(&self.scene_pipeline);
+            pass.set_bind_group(0, &self.atlas_bind_group, &[]);
+            pass.set_bind_group(1, &self.transform_bind_group, &[]);
+            pass.set_vertex_buffer(0, vertex_buffer.slice(..));
+            if scene_drawn {
+                pass.set_scissor_rect(frame.scissor.x, frame.scissor.y, width, height);
+                pass.draw(0..self.vertex_count, 0..1);
+            }
+        }
+        {
+            let attachments = [Some(wgpu::RenderPassColorAttachment {
+                view: &surface_view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(color_to_wgpu(frame.clear_color)),
+                    store: wgpu::StoreOp::Store,
+                },
+            })];
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Acrolium presentation blit"),
+                color_attachments: &attachments,
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            pass.set_pipeline(&self.blit_pipeline);
+            pass.set_bind_group(0, &target.bind_group, &[]);
+            pass.set_vertex_buffer(0, self.blit_buffer.slice(..));
+            pass.draw(0..6, 0..1);
+        }
+        let readback = if self.capture_next_frame {
+            Some(self.capture_target(frame, &mut encoder)?)
+        } else {
+            None
+        };
+        let _submission = self.queue.submit(Some(encoder.finish()));
+        surface_texture.present();
+        self.last_frame_metrics.draw_call_count = 1 + u32::from(scene_drawn);
+        self.refresh_storage_metrics();
+
+        if let Some(readback) = readback {
+            self.capture = Some(self.finish_capture(frame, readback)?);
+            self.capture_next_frame = false;
+        }
+        Ok(FrameStats {
+            uploaded_bytes: self.last_upload_bytes,
+            submission_count: 1,
+            scene_generation: frame.scene_generation,
+        })
+    }
+
+    fn trim_memory(&mut self) {
+        self.atlas.clear();
+        self.vertices.clear();
+        self.vertex_count = 0;
+        self.vertex_buffer = None;
+        self.cached_scene_generation = None;
+        self.cached_viewport = None;
+        self.cached_transform = None;
+        self.capture = None;
+        self.capture_next_frame = false;
+        self.last_upload_bytes = 0;
+        self.last_frame_metrics = WgpuFrameMetrics::default();
+    }
+}
+
+fn elapsed_ns(started: Instant) -> u64 {
+    u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX)
+}
+
+fn texture_bind_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    view: &wgpu::TextureView,
+    sampler: &wgpu::Sampler,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("Acrolium sampled texture bind group"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+        ],
+    })
+}
+
+fn create_scene_pipeline(
+    device: &wgpu::Device,
+    texture_layout: &wgpu::BindGroupLayout,
+    transform_layout: &wgpu::BindGroupLayout,
+) -> wgpu::RenderPipeline {
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("Acrolium rectangle and glyph shader"),
+        source: wgpu::ShaderSource::Wgsl(include_str!("scene.wgsl").into()),
+    });
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("Acrolium scene pipeline layout"),
+        bind_group_layouts: &[texture_layout, transform_layout],
+        push_constant_ranges: &[],
+    });
+    let targets = [Some(wgpu::ColorTargetState {
+        format: FRAME_FORMAT,
+        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+        write_mask: wgpu::ColorWrites::ALL,
+    })];
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("Acrolium retained scene pipeline"),
+        layout: Some(&layout),
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: Some("vs_main"),
+            compilation_options: Default::default(),
+            buffers: &[wgpu::VertexBufferLayout {
+                array_stride: std::mem::size_of::<Vertex>() as wgpu::BufferAddress,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: SCENE_ATTRIBUTES,
+            }],
+        },
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        fragment: Some(wgpu::FragmentState {
+            module: &shader,
+            entry_point: Some("fs_main"),
+            compilation_options: Default::default(),
+            targets: &targets,
+        }),
+        multiview: None,
+        cache: None,
+    })
+}
+
+fn create_blit_pipeline(
+    device: &wgpu::Device,
+    texture_layout: &wgpu::BindGroupLayout,
+    format: wgpu::TextureFormat,
+) -> wgpu::RenderPipeline {
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("Acrolium presentation shader"),
+        source: wgpu::ShaderSource::Wgsl(include_str!("blit.wgsl").into()),
+    });
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("Acrolium presentation pipeline layout"),
+        bind_group_layouts: &[texture_layout],
+        push_constant_ranges: &[],
+    });
+    let targets = [Some(wgpu::ColorTargetState {
+        format,
+        blend: None,
+        write_mask: wgpu::ColorWrites::ALL,
+    })];
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("Acrolium surface presentation pipeline"),
+        layout: Some(&layout),
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: Some("vs_main"),
+            compilation_options: Default::default(),
+            buffers: &[wgpu::VertexBufferLayout {
+                array_stride: std::mem::size_of::<BlitVertex>() as wgpu::BufferAddress,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: BLIT_ATTRIBUTES,
+            }],
+        },
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        fragment: Some(wgpu::FragmentState {
+            module: &shader,
+            entry_point: Some("fs_main"),
+            compilation_options: Default::default(),
+            targets: &targets,
+        }),
+        multiview: None,
+        cache: None,
+    })
+}
+
+fn append_quad(
+    vertices: &mut Vec<Vertex>,
+    rect: Rect,
+    uv: [f32; 4],
+    color: Color,
+    textured: bool,
+    viewport: Size,
+) -> bool {
+    if !rect.origin.x.is_finite()
+        || !rect.origin.y.is_finite()
+        || !rect.size.width.is_finite()
+        || !rect.size.height.is_finite()
+        || rect.size.width <= 0.0
+        || rect.size.height <= 0.0
+        || viewport.width <= 0.0
+        || viewport.height <= 0.0
+    {
+        return true;
+    }
+    if vertices.len().saturating_add(6) > MAX_RENDER_VERTICES {
+        return false;
+    }
+    let x0 = rect.origin.x;
+    let y0 = rect.origin.y;
+    let x1 = x0 + rect.size.width;
+    let y1 = y0 + rect.size.height;
+    let position = |x: f32, y: f32| {
+        [
+            x * 2.0 / viewport.width - 1.0,
+            1.0 - y * 2.0 / viewport.height,
+        ]
+    };
+    let [u0, v0, u1, v1] = uv;
+    let color = [
+        color.r as f32 / 255.0,
+        color.g as f32 / 255.0,
+        color.b as f32 / 255.0,
+        color.a as f32 / 255.0,
+    ];
+    let textured = if textured { 1.0 } else { 0.0 };
+    let tl = Vertex {
+        position: position(x0, y0),
+        uv: [u0, v0],
+        color,
+        textured,
+    };
+    let bl = Vertex {
+        position: position(x0, y1),
+        uv: [u0, v1],
+        color,
+        textured,
+    };
+    let tr = Vertex {
+        position: position(x1, y0),
+        uv: [u1, v0],
+        color,
+        textured,
+    };
+    let br = Vertex {
+        position: position(x1, y1),
+        uv: [u1, v1],
+        color,
+        textured,
+    };
+    vertices.extend_from_slice(&[tl, bl, tr, tr, bl, br]);
+    true
+}
+
+fn color_to_wgpu(color: Color) -> wgpu::Color {
+    wgpu::Color {
+        r: color.r as f64 / 255.0,
+        g: color.g as f64 / 255.0,
+        b: color.b as f64 / 255.0,
+        a: color.a as f64 / 255.0,
+    }
+}
+
+fn scene_transform(frame: FrameDescriptor) -> SceneTransform {
+    let width = frame.logical_viewport.width;
+    let height = frame.logical_viewport.height;
+    let scroll_x = if frame.scroll_offset.x.is_finite() {
+        frame.scroll_offset.x
+    } else {
+        0.0
+    };
+    let scroll_y = if frame.scroll_offset.y.is_finite() {
+        frame.scroll_offset.y
+    } else {
+        0.0
+    };
+    let x = if width.is_finite() && width > 0.0 {
+        -2.0 * scroll_x / width
+    } else {
+        0.0
+    };
+    let y = if height.is_finite() && height > 0.0 {
+        2.0 * scroll_y / height
+    } else {
+        0.0
+    };
+    SceneTransform {
+        offset: [x, y],
+        padding: [0.0; 2],
+    }
+}
