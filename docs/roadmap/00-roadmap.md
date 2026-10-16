@@ -1,45 +1,46 @@
 # Acrolium implementation roadmap
 
-Phases are capability gates, not deadlines. A later phase may start in parallel when its contracts are stable, but correctness/performance debt must not be hidden by adding features.
+Phases are capability gates, not deadlines or approval gates. Work may overlap when contracts are stable, but correctness/performance debt must not be hidden by adding features. Status labels below describe the repository as of the current PR #5 review; they are not completion claims.
 
-## Phase 0 — repository/core bootstrap (current)
-Compact IDs, geometry, DOM ownership, local verification policy, architecture contracts.
+## Phase 0 — repository/core bootstrap — foundation established
+Compact IDs, geometry, DOM ownership, local verification policy, architecture contracts and autonomous-agent/Git discipline are established. These foundations continue to evolve rather than being replaced.
 
-## Phase 1 — minimal document renderer (started)
-Grow HTML tokenizer/tree construction, UA style, normal-flow layout, text measurement contract, paint commands and deterministic fixtures until representative basic pages render correctly.
+## Phase 1 — minimal document renderer — active
+The repository has a deterministic HTML→DOM→style→layout→paint CPU slice with structural recovery, author-style subsets, links, images, lists and adjacent sibling margin collapse. Continue toward representative basic-page correctness without turning current subsets into special-case dead ends.
 
-## Phase 2 — native macOS graphics substrate
-Implement event loop/window lifecycle, Metal device/surface/command submission, retained scene, clipping/transforms, deterministic surface capture, resource lifetime accounting and resize/device-scale handling. Unsafe FFI must remain isolated here.
+## Phase 2 — native macOS graphics substrate — active baseline established
+A macOS Winit + WGPU/Metal retained renderer, resize/device-scale handling, exact-pixel capture, transform-only scrolling, renderer resource accounting, memory trim/restore and bounded glyph/image resources exist. Broader window/input lifecycle verification, device/display transitions and production shell integration remain open.
 
-## Phase 3 — text and images
-Font discovery/fallback, shaping, bidi, Unicode line breaking, glyph atlas/cache budgets, raster/vector image decoding, image cache and intrinsic sizing.
+## Phase 3 — text and images — active subset
+HarfRust shaping, installed-font fallback, Unicode bidi run segmentation, bounded shaping/glyph caches, PNG/JPEG decoding, intrinsic sizing and retained image textures exist. Unicode line breaking, grapheme/editing semantics, mixed-font baselines, color glyphs, broader formats and asynchronous resource loading remain open.
 
-## Phase 4 — CSS syntax/cascade
-Tokenizer/parser, selectors, specificity, inheritance, custom properties, units/colors, cascade origins/layers. Add style invalidation metadata from the start.
+## Phase 4 — CSS syntax/cascade — active subset
+Embedded author CSS supports type/class/id compounds, specificity/source order, inline style, inheritance and a bounded property/value set. Full tokenizer/parser coverage, combinators/pseudos, cascade origins/layers, variables and invalidation metadata remain open.
 
-## Phase 5 — modern layout
-Inline formatting, block formatting, margin collapsing, floats, positioning, overflow/scroll, flexbox, grid, tables, replaced elements, fragmentation foundations. Each algorithm gets isolated fixtures and benchmarks.
+## Phase 5 — modern layout — started
+Iterative normal flow, line wrapping, replaced images, lists and adjacent sibling margin collapse exist. Full inline formatting/baselines, parent/child margin collapse, floats, positioning, overflow/scroll, flexbox, grid, tables as layout, fragmentation and broader sizing remain open.
 
-## Phase 6 — networking/navigation
+## Phase 6 — networking/navigation — planned
 URL, HTTP semantics, TLS strategy, streaming bodies, redirects, cookies, cache, navigation lifecycle, download boundaries and resource scheduling. Bound memory/backpressure explicitly.
 
-## Phase 7 — JavaScript/WebIDL/Web APIs
+## Phase 7 — JavaScript/WebIDL/Web APIs — planned
 Own syntax/bytecode/VM architecture in Rust, garbage collection with measured heap behavior, event loop/tasks/microtasks, DOM bindings and staged Web APIs. Parser/VM/web bindings remain separate crates.
 
-## Phase 8 — incremental rendering
-Mutation/version tracking, selector dependency maps, style invalidation, incremental layout/paint damage, scene diffs, GPU upload reuse and scroll fast paths.
+## Phase 8 — incremental rendering — planned, with early resource-reuse work already present
+Mutation/version tracking, selector dependency maps, style invalidation, incremental layout/paint damage, scene diffs, GPU upload reuse and scroll fast paths. The current renderer already reuses selected GPU/text resources and supports transform-only scrolling, but document/style/layout invalidation is not incremental.
 
-## Phase 9 — browser application
+## Phase 9 — browser application — planned
 Windows/tabs/vertical tabs, address/search, navigation controls, history, bookmarks, downloads, session restore, settings, permissions, site data and background-tab lifecycle budgets.
 
-## Phase 10 — security/process architecture
+## Phase 10 — security/process architecture — planned
 Origin/site isolation policy, sandbox/process model, IPC schema, permissions, mixed content/CSP/CORS, certificate UI, crash containment and untrusted parser hardening.
 
-## Phase 11 — accessibility/devtools
+## Phase 11 — accessibility/devtools — planned
 Accessibility tree/platform bridge, keyboard/focus semantics, inspector, console, network panel, performance/memory tools and protocol design.
 
-## Phase 12 — compatibility/performance hardening
-Web-platform corpus expansion, fuzzing, long-session memory tests, tab-scale tests, representative site suites, startup/scroll/input latency budgets and release packaging.
+## Phase 12 — compatibility/performance hardening — continuous, final gate later
+Compatibility, fuzzing and measurement begin before this phase, but production hardening requires broad web-platform corpora, long-session memory tests, multi-tab scale tests, representative site suites, startup/scroll/input latency budgets and release packaging.
 
 ## Permanent rule
-Do not replace an early layer merely because coverage is small. Extend the tokenizer, style system, layout algorithms, scene and VM behind durable module contracts.
+
+Do not replace an early layer merely because coverage is small. Extend the tokenizer, style system, layout algorithms, scene and future VM behind durable module contracts. Runtime/memory claims require representative measurements; macOS evidence does not imply Windows/Linux verification.

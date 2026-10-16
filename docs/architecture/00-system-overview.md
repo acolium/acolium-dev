@@ -17,6 +17,10 @@ Browser application state (tabs, history, bookmarks, navigation) sits above the 
 7. Browser chrome uses the same low-level graphics/platform substrate but not the web DOM.
 8. macOS is the first verified backend. Windows/Linux implementations must satisfy the same contracts but are marked unverified until run there.
 
-## Initial vertical slice
+## Current vertical slice
 
-The first executable engine parses a deliberately small HTML subset, constructs a compact DOM, derives basic UA style, lays out block/text fragments using an injected text measurer, and emits backend-neutral paint commands. Each layer is independently testable.
+The executable engine parses a deliberately bounded but growing HTML subset into the compact DOM, computes basic UA/author styles, performs iterative normal-flow layout, shapes text through an injected backend-neutral contract, emits rectangle/text/image/link paint commands, replaces a retained scene, and renders it through the macOS WGPU/Metal backend. The renderer supports exact-pixel capture, transform-only scrolling, reusable vertex storage, retained bounded glyph/image resources and explicit upload/capacity accounting.
+
+The current text path uses HarfRust shaping, installed-font fallback and Unicode bidi run segmentation while preserving source-byte ranges. The image path decodes bounded local/in-memory PNG/JPEG resources and exposes intrinsic dimensions to layout. These are capability slices, not claims of complete HTML/CSS/text/image compatibility.
+
+Every layer remains independently testable. Platform-neutral behavior is exercised through unit/trace fixtures; current native visual/runtime evidence is macOS-only.
