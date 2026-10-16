@@ -86,6 +86,7 @@ struct FrameTarget {
     _texture: wgpu::Texture,
     view: wgpu::TextureView,
     bind_group: wgpu::BindGroup,
+    size: PhysicalSize,
 }
 
 #[derive(Debug)]
@@ -158,6 +159,7 @@ pub struct WgpuRenderer {
     cached_transform: Option<SceneTransform>,
     sampler: wgpu::Sampler,
     scene_pipeline: wgpu::RenderPipeline,
+    direct_scene_pipeline: wgpu::RenderPipeline,
     blit_pipeline: wgpu::RenderPipeline,
     blit_buffer: wgpu::Buffer,
     vertices: Vec<Vertex>,
@@ -300,7 +302,10 @@ impl WgpuRenderer {
         });
         let atlas_view = atlas_texture.create_view(&Default::default());
         let atlas_bind_group = texture_bind_group(&device, &texture_layout, &atlas_view, &sampler);
-        let scene_pipeline = create_scene_pipeline(&device, &texture_layout, &transform_layout);
+        let scene_pipeline =
+            create_scene_pipeline(&device, &texture_layout, &transform_layout, FRAME_FORMAT);
+        let direct_scene_pipeline =
+            create_scene_pipeline(&device, &texture_layout, &transform_layout, surface_format);
         let blit_pipeline = create_blit_pipeline(&device, &texture_layout, surface_format);
         let blit_vertices = [
             BlitVertex {
@@ -353,6 +358,7 @@ impl WgpuRenderer {
             cached_transform: Some(SceneTransform::zeroed()),
             sampler,
             scene_pipeline,
+            direct_scene_pipeline,
             blit_pipeline,
             blit_buffer,
             vertices: Vec::new(),
@@ -646,22 +652,39 @@ impl WgpuRenderer {
         Ok(())
     }
 
-    fn ensure_frame_target(&mut self, size: PhysicalSize) -> Result<(), WgpuRendererError> {
+    fn configure_surface(&mut self, size: PhysicalSize) {
         if size.width == 0 || size.height == 0 {
-            self.frame_target = None;
+            return;
+        }
+        if self.surface_config.width != size.width || self.surface_config.height != size.height {
+            self.surface_config.width = size.width;
+            self.surface_config.height = size.height;
+            self.surface.configure(&self.device, &self.surface_config);
+        }
+    }
+
+    fn release_frame_target(&mut self) {
+        if self.frame_target.take().is_some() || self.frame_target_bytes != 0 {
             self.frame_target_bytes = 0;
             self.update_gpu_capacity_bytes();
+            self.refresh_storage_metrics();
+        }
+    }
+
+    fn ensure_frame_target(&mut self, size: PhysicalSize) -> Result<(), WgpuRendererError> {
+        if size.width == 0 || size.height == 0 {
+            self.release_frame_target();
             return Ok(());
         }
-        if self.surface_config.width == size.width
-            && self.surface_config.height == size.height
-            && self.frame_target.is_some()
+        self.configure_surface(size);
+        if self
+            .frame_target
+            .as_ref()
+            .is_some_and(|target| target.size == size)
         {
             return Ok(());
         }
-        self.surface_config.width = size.width;
-        self.surface_config.height = size.height;
-        self.surface.configure(&self.device, &self.surface_config);
+        self.frame_target = None;
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Acrolium frame target"),
             size: wgpu::Extent3d {
@@ -685,6 +708,7 @@ impl WgpuRenderer {
             _texture: texture,
             view,
             bind_group,
+            size,
         });
         self.frame_target_bytes = u64::from(size.width) * u64::from(size.height) * 4;
         self.update_gpu_capacity_bytes();
@@ -794,7 +818,9 @@ impl GpuRenderer for WgpuRenderer {
     type Error = WgpuRendererError;
 
     fn resize(&mut self, metrics: SurfaceMetrics) -> Result<(), Self::Error> {
-        self.ensure_frame_target(metrics.physical_size())
+        self.configure_surface(metrics.physical_size());
+        self.release_frame_target();
+        Ok(())
     }
 
     fn render(&mut self, scene: &Scene, frame: FrameDescriptor) -> Result<FrameStats, Self::Error> {
@@ -819,7 +845,12 @@ impl GpuRenderer for WgpuRenderer {
             self.last_frame_metrics.text_commands_processed = text_metrics.command_count;
             self.last_frame_metrics.glyph_rasterization_count = self.atlas.rasterization_count();
         }
-        self.ensure_frame_target(frame.physical_size)?;
+        if self.capture_next_frame {
+            self.ensure_frame_target(frame.physical_size)?;
+        } else {
+            self.configure_surface(frame.physical_size);
+            self.release_frame_target();
+        }
         self.refresh_storage_metrics();
         if frame.physical_size.width == 0 || frame.physical_size.height == 0 {
             return Ok(FrameStats {
@@ -855,10 +886,14 @@ impl GpuRenderer for WgpuRenderer {
             Err(error) => return Err(WgpuRendererError::Surface(error.to_string())),
         };
         let surface_view = surface_texture.texture.create_view(&Default::default());
-        let target = self
-            .frame_target
-            .as_ref()
-            .expect("nonzero frame size has a frame target");
+        let capture_frame = self.capture_next_frame;
+        let target = self.frame_target.as_ref();
+        let scene_view = target.map_or(&surface_view, |target| &target.view);
+        let scene_pipeline = if capture_frame {
+            &self.scene_pipeline
+        } else {
+            &self.direct_scene_pipeline
+        };
         let vertex_buffer = self
             .vertex_buffer
             .as_ref()
@@ -879,7 +914,7 @@ impl GpuRenderer for WgpuRenderer {
         let scene_drawn = width > 0 && height > 0 && self.vertex_count > 0;
         {
             let attachments = [Some(wgpu::RenderPassColorAttachment {
-                view: &target.view,
+                view: scene_view,
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
@@ -894,7 +929,7 @@ impl GpuRenderer for WgpuRenderer {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
-            pass.set_pipeline(&self.scene_pipeline);
+            pass.set_pipeline(scene_pipeline);
             pass.set_bind_group(0, &self.atlas_bind_group, &[]);
             pass.set_bind_group(1, &self.transform_bind_group, &[]);
             pass.set_vertex_buffer(0, vertex_buffer.slice(..));
@@ -903,7 +938,8 @@ impl GpuRenderer for WgpuRenderer {
                 pass.draw(0..self.vertex_count, 0..1);
             }
         }
-        {
+        if capture_frame {
+            let target = target.expect("capture frames allocate an offscreen target");
             let attachments = [Some(wgpu::RenderPassColorAttachment {
                 view: &surface_view,
                 depth_slice: None,
@@ -925,14 +961,14 @@ impl GpuRenderer for WgpuRenderer {
             pass.set_vertex_buffer(0, self.blit_buffer.slice(..));
             pass.draw(0..6, 0..1);
         }
-        let readback = if self.capture_next_frame {
+        let readback = if capture_frame {
             Some(self.capture_target(frame, &mut encoder)?)
         } else {
             None
         };
         let _submission = self.queue.submit(Some(encoder.finish()));
         surface_texture.present();
-        self.last_frame_metrics.draw_call_count = 1 + u32::from(scene_drawn);
+        self.last_frame_metrics.draw_call_count = u32::from(scene_drawn) + u32::from(capture_frame);
         self.refresh_storage_metrics();
 
         if let Some(readback) = readback {
@@ -996,6 +1032,7 @@ fn create_scene_pipeline(
     device: &wgpu::Device,
     texture_layout: &wgpu::BindGroupLayout,
     transform_layout: &wgpu::BindGroupLayout,
+    format: wgpu::TextureFormat,
 ) -> wgpu::RenderPipeline {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("Acrolium rectangle and glyph shader"),
@@ -1007,7 +1044,7 @@ fn create_scene_pipeline(
         push_constant_ranges: &[],
     });
     let targets = [Some(wgpu::ColorTargetState {
-        format: FRAME_FORMAT,
+        format,
         blend: Some(wgpu::BlendState::ALPHA_BLENDING),
         write_mask: wgpu::ColorWrites::ALL,
     })];

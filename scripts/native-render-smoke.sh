@@ -90,6 +90,12 @@ assert status["successful"] is True, status
 assert status["capture_count"] == 9, status
 assert status["steady_redraw_uploaded_bytes"] == 0, status
 assert status["scroll_uploaded_bytes"] == 16, status
+assert status["steady_redraw_frame_target_bytes"] == 0, status
+assert status["steady_redraw_draw_call_count"] == 1, status
+assert status["scroll_frame_target_bytes"] == 0, status
+assert status["scroll_draw_call_count"] == 1, status
+assert status["reload_frame_target_bytes"] == 0, status
+assert status["reload_draw_call_count"] == 1, status
 for prefix in ("steady_redraw", "scroll"):
     assert status[f"{prefix}_scene_rebuilt"] is False, status
     assert status[f"{prefix}_text_commands_processed"] == 0, status
@@ -119,7 +125,6 @@ for key in (
     assert status[key] == 0, (key, status)
 assert status["trim_gpu_capacity_bytes"] == (
     status["reload_gpu_capacity_before"]
-    - author_css_metadata["renderer_frame_target_bytes"]
     - author_css_metadata["renderer_vertex_buffer_capacity_bytes"]
 ), status
 assert status["trim_idempotent"] is True, status
