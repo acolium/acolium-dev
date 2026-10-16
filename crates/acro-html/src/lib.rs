@@ -11,6 +11,34 @@ use std::collections::HashSet;
 
 include!("named_character_references.rs");
 
+#[derive(Clone, Copy)]
+enum TextMode {
+    RawText,
+    RcData { ignore_initial_newline: bool },
+}
+
+#[derive(Clone, Copy)]
+enum ScriptDataState {
+    Data,
+    LessThanSign,
+    EndTagOpen,
+    EndTagName,
+    EscapeStart,
+    EscapeStartDash,
+    Escaped,
+    EscapedDash,
+    EscapedDashDash,
+    EscapedLessThanSign,
+    EscapedEndTagOpen,
+    EscapedEndTagName,
+    DoubleEscapeStart,
+    DoubleEscaped,
+    DoubleEscapedDash,
+    DoubleEscapedDashDash,
+    DoubleEscapedLessThanSign,
+    DoubleEscapeEnd,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParseError {
     pub byte_offset: usize,
@@ -127,6 +155,10 @@ impl<'a> Parser<'a> {
         self.consume_until_gt();
         let name = &self.source[name_start..name_end];
 
+        if self.handle_table_end_tag(name) {
+            return Ok(());
+        }
+
         if name.eq_ignore_ascii_case("html")
             || name.eq_ignore_ascii_case("body")
             || name.eq_ignore_ascii_case("head")
@@ -222,7 +254,7 @@ impl<'a> Parser<'a> {
 
         if self.in_head && is_head_element(&name) {
             let is_void = is_void_element(&name);
-            return self.append_element(name, attributes, start, is_void);
+            return self.append_element(name, attributes, start, is_void, false);
         }
         if self.in_head {
             self.enter_body();
@@ -234,13 +266,85 @@ impl<'a> Parser<'a> {
             self.close_open_list_item();
         }
 
+        if name == "table" {
+            self.close_table_before_nested_start();
+        }
+        let foster_parent =
+            self.should_foster_table_content() && !is_table_context_start_tag(&name, &attributes);
         self.prepare_table_start_tag(&name, start)?;
         let is_void = is_void_element(&name);
-        self.append_element(name, attributes, start, is_void)
+        self.append_element(name, attributes, start, is_void, foster_parent)
+    }
+
+    fn handle_table_end_tag(&mut self, name: &str) -> bool {
+        let Some(table_index) = self.open_element_index("table") else {
+            return false;
+        };
+        let normalized = name.to_ascii_lowercase();
+        match normalized.as_str() {
+            "table" => self.open_elements.truncate(table_index),
+            "tbody" | "tfoot" | "thead" | "tr" | "td" | "th" | "caption" | "colgroup" => {
+                if let Some(stack_index) = self.table_descendant_index(table_index, &[&normalized])
+                {
+                    self.open_elements.truncate(stack_index);
+                }
+            }
+            "body" | "head" | "html" | "col" => {}
+            _ => return false,
+        }
+        true
+    }
+
+    fn close_table_before_nested_start(&mut self) {
+        if let Some(table_index) = self.open_element_index("table")
+            && self
+                .table_descendant_index(table_index, &["td", "th"])
+                .is_none()
+        {
+            self.open_elements.truncate(table_index);
+        }
+    }
+
+    fn should_foster_table_content(&self) -> bool {
+        let parent = self.current_parent();
+        matches!(
+            self.document.node(parent).map(|node| node.kind()),
+            Some(NodeKind::Element(element))
+                if matches!(
+                    &*element.tag_name,
+                    "table" | "tbody" | "thead" | "tfoot" | "tr"
+                )
+        ) && self.open_element_index("table").is_some()
+    }
+
+    fn insert_before_table(&mut self, node: NodeId, byte_offset: usize) -> Result<(), ParseError> {
+        let Some(table_index) = self.open_element_index("table") else {
+            return self
+                .document
+                .append_child(self.current_parent(), node)
+                .map_err(|error| (byte_offset, error).into());
+        };
+        let table = self.open_elements[table_index];
+        let parent = self
+            .document
+            .node(table)
+            .and_then(|table_node| table_node.parent())
+            .or_else(|| {
+                table_index
+                    .checked_sub(1)
+                    .map(|index| self.open_elements[index])
+            })
+            .unwrap_or(self.current_parent());
+        self.document
+            .insert_before(parent, table, node)
+            .map_err(|error| (byte_offset, error).into())
     }
 
     fn prepare_table_start_tag(&mut self, name: &str, start: usize) -> Result<(), ParseError> {
-        if !matches!(name, "tbody" | "thead" | "tfoot" | "tr" | "td" | "th") {
+        if !matches!(
+            name,
+            "caption" | "colgroup" | "col" | "tbody" | "thead" | "tfoot" | "tr" | "td" | "th"
+        ) {
             return Ok(());
         }
         let Some(table_index) = self.open_element_index("table") else {
@@ -248,6 +352,23 @@ impl<'a> Parser<'a> {
         };
 
         match name {
+            "caption" | "colgroup" => {
+                self.close_table_cell(table_index);
+                self.close_table_row(table_index);
+                self.open_elements.truncate(table_index + 1);
+            }
+            "col" => {
+                self.close_table_cell(table_index);
+                self.close_table_row(table_index);
+                if let Some(colgroup_index) =
+                    self.table_descendant_index(table_index, &["colgroup"])
+                {
+                    self.open_elements.truncate(colgroup_index + 1);
+                } else {
+                    self.open_elements.truncate(table_index + 1);
+                    self.append_element("colgroup".to_owned(), Vec::new(), start, false, false)?;
+                }
+            }
             "tbody" | "thead" | "tfoot" => {
                 self.close_table_cell(table_index);
                 self.close_table_row(table_index);
@@ -264,10 +385,10 @@ impl<'a> Parser<'a> {
                     self.open_elements.truncate(row_index + 1);
                 } else {
                     self.ensure_table_section(table_index, start)?;
-                    self.append_element("tr".to_owned(), Vec::new(), start, false)?;
+                    self.append_element("tr".to_owned(), Vec::new(), start, false, false)?;
                 }
             }
-            _ => unreachable!("only table section, row and cell tags are handled"),
+            _ => unreachable!("only table insertion tags are handled"),
         }
         Ok(())
     }
@@ -279,7 +400,7 @@ impl<'a> Parser<'a> {
             self.open_elements.truncate(section_index + 1);
         } else {
             self.open_elements.truncate(table_index + 1);
-            self.append_element("tbody".to_owned(), Vec::new(), start, false)?;
+            self.append_element("tbody".to_owned(), Vec::new(), start, false, false)?;
         }
         Ok(())
     }
@@ -316,36 +437,69 @@ impl<'a> Parser<'a> {
         attributes: Vec<Attribute>,
         start: usize,
         is_void: bool,
+        foster_parent: bool,
     ) -> Result<(), ParseError> {
         let node = self
             .document
             .create_element(name.clone(), attributes)
             .map_err(|error| (start, error))?;
-        self.document
-            .append_child(self.current_parent(), node)
-            .map_err(|error| (start, error))?;
+        if foster_parent && self.should_foster_table_content() {
+            self.insert_before_table(node, start)?;
+        } else {
+            self.document
+                .append_child(self.current_parent(), node)
+                .map_err(|error| (start, error))?;
+        }
 
         if !is_void {
             self.open_elements.push(node);
-            if matches!(name.as_str(), "script" | "style") {
-                self.consume_raw_text_element(&name)?;
+            let text_mode = match name.as_str() {
+                "script" | "style" => Some(TextMode::RawText),
+                "title" => Some(TextMode::RcData {
+                    ignore_initial_newline: false,
+                }),
+                "textarea" => Some(TextMode::RcData {
+                    ignore_initial_newline: true,
+                }),
+                _ => None,
+            };
+            if let Some(mode) = text_mode {
+                self.consume_text_element(&name, mode)?;
             }
         }
         Ok(())
     }
 
-    fn consume_raw_text_element(&mut self, name: &str) -> Result<(), ParseError> {
+    fn consume_text_element(&mut self, name: &str, mode: TextMode) -> Result<(), ParseError> {
+        if matches!(
+            mode,
+            TextMode::RcData {
+                ignore_initial_newline: true
+            }
+        ) {
+            self.consume_initial_newline();
+        }
         let text_start = self.position;
-        let closing_start = self.find_raw_text_end_tag(name);
+        let closing_start = match mode {
+            TextMode::RawText if name == "script" => self.find_script_end_tag(),
+            TextMode::RawText | TextMode::RcData { .. } => self.find_appropriate_end_tag(name),
+        };
         let text_end = closing_start.unwrap_or(self.bytes.len());
         if text_start < text_end {
-            let text = self
-                .document
-                .create_text(Box::<str>::from(&self.source[text_start..text_end]))
-                .map_err(|error| (text_start, error))?;
-            self.document
-                .append_child(self.current_parent(), text)
-                .map_err(|error| (text_start, error))?;
+            let source_text = &self.source[text_start..text_end];
+            let text = match mode {
+                TextMode::RawText => Box::<str>::from(source_text),
+                TextMode::RcData { .. } => decode_entities(source_text, false),
+            };
+            if !text.is_empty() {
+                let text = self
+                    .document
+                    .create_text(text)
+                    .map_err(|error| (text_start, error))?;
+                self.document
+                    .append_child(self.current_parent(), text)
+                    .map_err(|error| (text_start, error))?;
+            }
         }
 
         if let Some(closing_start) = closing_start {
@@ -357,7 +511,20 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    fn find_raw_text_end_tag(&self, name: &str) -> Option<usize> {
+    fn consume_initial_newline(&mut self) {
+        match self.bytes.get(self.position).copied() {
+            Some(b'\n') => self.position += 1,
+            Some(b'\r') => {
+                self.position += 1;
+                if self.bytes.get(self.position) == Some(&b'\n') {
+                    self.position += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn find_appropriate_end_tag(&self, name: &str) -> Option<usize> {
         let name = name.as_bytes();
         let mut position = self.position;
         while position + name.len() + 2 <= self.bytes.len() {
@@ -366,14 +533,227 @@ impl<'a> Parser<'a> {
                 let name_end = name_start + name.len();
                 let boundary = self.bytes.get(name_end).copied();
                 if self.bytes[name_start..name_end].eq_ignore_ascii_case(name)
-                    && boundary.is_some_and(|byte| {
-                        byte.is_ascii_whitespace() || matches!(byte, b'/' | b'>')
-                    })
+                    && boundary.is_some_and(is_appropriate_end_tag_delimiter)
                 {
                     return Some(position);
                 }
             }
             position += 1;
+        }
+        None
+    }
+
+    fn find_script_end_tag(&self) -> Option<usize> {
+        let mut position = self.position;
+        let mut state = ScriptDataState::Data;
+        let mut tag_start = 0;
+        let mut tag_name_start = 0;
+        let mut temporary_start = 0;
+
+        while let Some(byte) = self.bytes.get(position).copied() {
+            match state {
+                ScriptDataState::Data => {
+                    if byte == b'<' {
+                        tag_start = position;
+                        position += 1;
+                        state = ScriptDataState::LessThanSign;
+                    } else {
+                        position += 1;
+                    }
+                }
+                ScriptDataState::LessThanSign => match byte {
+                    b'/' => {
+                        position += 1;
+                        state = ScriptDataState::EndTagOpen;
+                    }
+                    b'!' => {
+                        position += 1;
+                        state = ScriptDataState::EscapeStart;
+                    }
+                    _ => state = ScriptDataState::Data,
+                },
+                ScriptDataState::EndTagOpen | ScriptDataState::EscapedEndTagOpen => {
+                    if byte.is_ascii_alphabetic() {
+                        tag_name_start = position;
+                        state = if matches!(state, ScriptDataState::EndTagOpen) {
+                            ScriptDataState::EndTagName
+                        } else {
+                            ScriptDataState::EscapedEndTagName
+                        };
+                    } else {
+                        state = if matches!(state, ScriptDataState::EndTagOpen) {
+                            ScriptDataState::Data
+                        } else {
+                            ScriptDataState::Escaped
+                        };
+                    }
+                }
+                ScriptDataState::EndTagName | ScriptDataState::EscapedEndTagName => {
+                    if is_appropriate_end_tag_delimiter(byte) {
+                        if self.bytes[tag_name_start..position].eq_ignore_ascii_case(b"script") {
+                            return Some(tag_start);
+                        }
+                        state = if matches!(state, ScriptDataState::EndTagName) {
+                            ScriptDataState::Data
+                        } else {
+                            ScriptDataState::Escaped
+                        };
+                    } else {
+                        position += 1;
+                    }
+                }
+                ScriptDataState::EscapeStart => {
+                    if byte == b'-' {
+                        position += 1;
+                        state = ScriptDataState::EscapeStartDash;
+                    } else {
+                        state = ScriptDataState::Data;
+                    }
+                }
+                ScriptDataState::EscapeStartDash => {
+                    if byte == b'-' {
+                        position += 1;
+                        state = ScriptDataState::EscapedDashDash;
+                    } else {
+                        state = ScriptDataState::Data;
+                    }
+                }
+                ScriptDataState::Escaped => match byte {
+                    b'-' => {
+                        position += 1;
+                        state = ScriptDataState::EscapedDash;
+                    }
+                    b'<' => {
+                        tag_start = position;
+                        position += 1;
+                        state = ScriptDataState::EscapedLessThanSign;
+                    }
+                    _ => position += 1,
+                },
+                ScriptDataState::EscapedDash => match byte {
+                    b'-' => {
+                        position += 1;
+                        state = ScriptDataState::EscapedDashDash;
+                    }
+                    b'<' => {
+                        tag_start = position;
+                        position += 1;
+                        state = ScriptDataState::EscapedLessThanSign;
+                    }
+                    _ => {
+                        position += 1;
+                        state = ScriptDataState::Escaped;
+                    }
+                },
+                ScriptDataState::EscapedDashDash => match byte {
+                    b'-' => position += 1,
+                    b'<' => {
+                        tag_start = position;
+                        position += 1;
+                        state = ScriptDataState::EscapedLessThanSign;
+                    }
+                    b'>' => {
+                        position += 1;
+                        state = ScriptDataState::Data;
+                    }
+                    _ => {
+                        position += 1;
+                        state = ScriptDataState::Escaped;
+                    }
+                },
+                ScriptDataState::EscapedLessThanSign => match byte {
+                    b'/' => {
+                        position += 1;
+                        state = ScriptDataState::EscapedEndTagOpen;
+                    }
+                    byte if byte.is_ascii_alphabetic() => {
+                        temporary_start = position;
+                        state = ScriptDataState::DoubleEscapeStart;
+                    }
+                    _ => state = ScriptDataState::Escaped,
+                },
+                ScriptDataState::DoubleEscapeStart => {
+                    if byte.is_ascii_alphabetic() {
+                        position += 1;
+                    } else if is_appropriate_end_tag_delimiter(byte) {
+                        state = if self.bytes[temporary_start..position]
+                            .eq_ignore_ascii_case(b"script")
+                        {
+                            ScriptDataState::DoubleEscaped
+                        } else {
+                            ScriptDataState::Escaped
+                        };
+                        position += 1;
+                    } else {
+                        state = ScriptDataState::Escaped;
+                    }
+                }
+                ScriptDataState::DoubleEscaped => match byte {
+                    b'-' => {
+                        position += 1;
+                        state = ScriptDataState::DoubleEscapedDash;
+                    }
+                    b'<' => {
+                        position += 1;
+                        state = ScriptDataState::DoubleEscapedLessThanSign;
+                    }
+                    _ => position += 1,
+                },
+                ScriptDataState::DoubleEscapedDash => match byte {
+                    b'-' => {
+                        position += 1;
+                        state = ScriptDataState::DoubleEscapedDashDash;
+                    }
+                    b'<' => {
+                        position += 1;
+                        state = ScriptDataState::DoubleEscapedLessThanSign;
+                    }
+                    _ => {
+                        position += 1;
+                        state = ScriptDataState::DoubleEscaped;
+                    }
+                },
+                ScriptDataState::DoubleEscapedDashDash => match byte {
+                    b'-' => position += 1,
+                    b'<' => {
+                        position += 1;
+                        state = ScriptDataState::DoubleEscapedLessThanSign;
+                    }
+                    b'>' => {
+                        position += 1;
+                        state = ScriptDataState::Data;
+                    }
+                    _ => {
+                        position += 1;
+                        state = ScriptDataState::DoubleEscaped;
+                    }
+                },
+                ScriptDataState::DoubleEscapedLessThanSign => {
+                    if byte == b'/' {
+                        position += 1;
+                        temporary_start = position;
+                        state = ScriptDataState::DoubleEscapeEnd;
+                    } else {
+                        state = ScriptDataState::DoubleEscaped;
+                    }
+                }
+                ScriptDataState::DoubleEscapeEnd => {
+                    if byte.is_ascii_alphabetic() {
+                        position += 1;
+                    } else if is_appropriate_end_tag_delimiter(byte) {
+                        state = if self.bytes[temporary_start..position]
+                            .eq_ignore_ascii_case(b"script")
+                        {
+                            ScriptDataState::Escaped
+                        } else {
+                            ScriptDataState::DoubleEscaped
+                        };
+                        position += 1;
+                    } else {
+                        state = ScriptDataState::DoubleEscaped;
+                    }
+                }
+            }
         }
         None
     }
@@ -444,13 +824,18 @@ impl<'a> Parser<'a> {
         {
             self.enter_body();
         }
+        let table_whitespace = decoded.chars().all(is_html_whitespace);
         let text = self
             .document
             .create_text(decoded)
             .map_err(|error| (start, error))?;
-        self.document
-            .append_child(self.current_parent(), text)
-            .map_err(|error| (start, error))?;
+        if self.should_foster_table_content() && !table_whitespace {
+            self.insert_before_table(text, start)?;
+        } else {
+            self.document
+                .append_child(self.current_parent(), text)
+                .map_err(|error| (start, error))?;
+        }
         Ok(())
     }
 
@@ -552,6 +937,35 @@ fn is_head_element(name: &str) -> bool {
         name,
         "base" | "link" | "meta" | "script" | "style" | "title"
     )
+}
+
+fn is_html_whitespace(character: char) -> bool {
+    matches!(character, '\t' | '\n' | '\u{000C}' | '\r' | ' ')
+}
+
+fn is_table_context_start_tag(name: &str, attributes: &[Attribute]) -> bool {
+    matches!(
+        name,
+        "table"
+            | "caption"
+            | "col"
+            | "colgroup"
+            | "tbody"
+            | "tfoot"
+            | "thead"
+            | "tr"
+            | "td"
+            | "th"
+            | "style"
+            | "script"
+    ) || (name == "input"
+        && attributes.iter().any(|attribute| {
+            attribute.name.as_ref() == "type" && attribute.value.eq_ignore_ascii_case("hidden")
+        }))
+}
+
+fn is_appropriate_end_tag_delimiter(byte: u8) -> bool {
+    byte.is_ascii_whitespace() || matches!(byte, b'/' | b'>')
 }
 
 fn closes_paragraph(name: &str) -> bool {
@@ -849,6 +1263,40 @@ mod tests {
     }
 
     #[test]
+    fn numeric_control_references_apply_the_complete_c1_replacement_table() {
+        let replacements = [
+            0x20ac, 0x81, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6, 0x2030, 0x0160,
+            0x2039, 0x0152, 0x8d, 0x017d, 0x8f, 0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022,
+            0x2013, 0x2014, 0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0x9d, 0x017e, 0x0178,
+        ];
+        let input = (0x80..=0x9f)
+            .map(|code_point| format!("&#x{code_point:X};"))
+            .collect::<String>();
+        let expected = replacements
+            .into_iter()
+            .map(|code_point| char::from_u32(code_point).unwrap())
+            .collect::<String>();
+
+        assert_eq!(decode_entities(&input, false).as_ref(), expected);
+        assert_eq!(
+            decode_entities("&#1; &#11; &#13; &#127; &#xFDD0; &#xFFFF;", false).as_ref(),
+            "\u{1} \u{b} \r \u{7f} \u{fdd0} \u{ffff}"
+        );
+    }
+
+    #[test]
+    fn named_reference_prefixes_and_attribute_ambiguity_follow_context() {
+        assert_eq!(
+            decode_entities("&notin &copyx &copy=1 &NotEqualTilde;", false).as_ref(),
+            "¬in ©x ©=1 ≂̸"
+        );
+        assert_eq!(
+            decode_entities("&notin &copyx &copy=1 &NotEqualTilde;", true).as_ref(),
+            "&notin &copyx &copy=1 ≂̸"
+        );
+    }
+
+    #[test]
     fn generated_named_reference_table_is_sorted_and_complete() {
         assert_eq!(NAMED_CHARACTER_REFERENCES.len(), 2_231);
         assert!(
@@ -992,6 +1440,65 @@ mod tests {
     }
 
     #[test]
+    fn title_and_textarea_use_rcdata_until_the_matching_end_tag() {
+        let document = parse(include_str!("../../../tests/fixtures/rcdata.html")).unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let head = child_element(&document, html, "head").unwrap();
+        let title = child_element(&document, head, "title").unwrap();
+        let textarea = child_element(&document, body(&document), "textarea").unwrap();
+        let paragraph = child_element(&document, body(&document), "p").unwrap();
+
+        assert!(matches!(
+            document.children(title).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text)
+                if &**text == "A & B <b>x</b> </not-title>")
+        ));
+        assert_eq!(document.children(title).count(), 1);
+        assert!(matches!(
+            document.children(textarea).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text)
+                if &**text == "<b><b>x</b>")
+        ));
+        assert_eq!(document.children(textarea).count(), 1);
+        assert!(matches!(
+            document.children(paragraph).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "after")
+        ));
+    }
+
+    #[test]
+    fn unclosed_title_consumes_remaining_rcdata_and_decodes_references() {
+        let document = parse("<title>open &amp; <b>x</b><div>tail").unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let head = child_element(&document, html, "head").unwrap();
+        let title = child_element(&document, head, "title").unwrap();
+
+        assert!(matches!(
+            document.children(title).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text)
+                if &**text == "open & <b>x</b><div>tail")
+        ));
+        assert_eq!(document.children(title).count(), 1);
+        assert_eq!(document.children(body(&document)).count(), 0);
+    }
+
+    #[test]
+    fn textarea_discards_one_initial_newline_after_input_normalization() {
+        for (source, expected) in [
+            ("<textarea>\n\nfirst</textarea>", "\nfirst"),
+            ("<textarea>\r\nfirst</textarea>", "first"),
+            ("<textarea>\rfirst</textarea>", "first"),
+        ] {
+            let document = parse(source).unwrap();
+            let textarea = child_element(&document, body(&document), "textarea").unwrap();
+            assert!(matches!(
+                document.children(textarea).next().and_then(|id| document.node(id)),
+                Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == expected)
+            ));
+        }
+    }
+
+    #[test]
     fn duplicate_attributes_keep_the_first_ascii_case_insensitive_name() {
         let document = parse(
             "<html LANG=en lang=fr><body class=first CLASS=second><div ID=first id=second></div></body></html>",
@@ -1030,6 +1537,86 @@ mod tests {
             Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "if (a < b) &amp;")
         ));
         assert_eq!(document.children(script).count(), 1);
+    }
+
+    #[test]
+    fn script_double_escaped_end_tag_is_text_until_double_escape_ends() {
+        let document = parse(include_str!("../../../tests/fixtures/script-data.html")).unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let head = child_element(&document, html, "head").unwrap();
+        let script = child_element(&document, head, "script").unwrap();
+        let paragraph = child_element(&document, body(&document), "p").unwrap();
+
+        assert!(matches!(
+            document.children(script).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text)
+                if &**text == "<!--before <ScRiPt>inside </scriptx> </sCrIpT/> after")
+        ));
+        assert_eq!(document.children(script).count(), 1);
+        assert!(matches!(
+            document.children(paragraph).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "body")
+        ));
+    }
+
+    #[test]
+    fn script_escaped_matching_end_tag_closes_without_double_escape() {
+        let document = parse("<script><!-- escaped </script><p>after</p>").unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let head = child_element(&document, html, "head").unwrap();
+        let script = child_element(&document, head, "script").unwrap();
+
+        assert!(matches!(
+            document.children(script).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "<!-- escaped ")
+        ));
+        assert!(child_element(&document, body(&document), "p").is_some());
+    }
+
+    #[test]
+    fn script_escape_dash_states_return_to_the_correct_data_mode() {
+        let cases = [
+            (
+                "<script><!-- one --> <script>two</script>tail</script><p>after</p>",
+                "<!-- one --> <script>two",
+            ),
+            (
+                "<script><!--<script>one --> <script>two</script>tail</script><p>after</p>",
+                "<!--<script>one --> <script>two",
+            ),
+        ];
+
+        for (source, expected) in cases {
+            let document = parse(source).unwrap();
+            let html = child_element(&document, document.root(), "html").unwrap();
+            let head = child_element(&document, html, "head").unwrap();
+            let script = child_element(&document, head, "script").unwrap();
+            assert!(matches!(
+                document.children(script).next().and_then(|id| document.node(id)),
+                Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == expected)
+            ));
+        }
+    }
+
+    #[test]
+    fn malformed_script_end_tag_candidates_remain_text() {
+        let document =
+            parse("<script>before </scriptx> middle </script=foo> after</script><p>body</p>")
+                .unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let head = child_element(&document, html, "head").unwrap();
+        let script = child_element(&document, head, "script").unwrap();
+        let paragraph = child_element(&document, body(&document), "p").unwrap();
+
+        assert!(matches!(
+            document.children(script).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text)
+                if &**text == "before </scriptx> middle </script=foo> after")
+        ));
+        assert!(matches!(
+            document.children(paragraph).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "body")
+        ));
     }
 
     #[test]
@@ -1143,6 +1730,84 @@ mod tests {
             document.children(inner_cell).next().and_then(|id| document.node(id)),
             Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "inner")
         ));
+    }
+
+    #[test]
+    fn table_fixture_foster_parents_inappropriate_content_and_bounds_nested_tables() {
+        let document = parse(include_str!("../../../tests/fixtures/table-foster.html")).unwrap();
+        let body = body(&document);
+        let children = document.children(body).collect::<Vec<_>>();
+
+        assert_eq!(children.len(), 6);
+        assert!(matches!(document.node(children[0]).unwrap().kind(),
+            NodeKind::Text(text) if &**text == "A"));
+        assert!(matches!(document.node(children[1]).unwrap().kind(),
+            NodeKind::Text(text) if &**text == "\u{00a0}before "));
+        assert!(matches!(document.node(children[2]).unwrap().kind(),
+            NodeKind::Element(element) if &*element.tag_name == "b"));
+        assert!(matches!(document.node(children[3]).unwrap().kind(),
+            NodeKind::Text(text) if &**text == " after"));
+        assert!(matches!(document.node(children[4]).unwrap().kind(),
+            NodeKind::Element(element) if &*element.tag_name == "table"));
+        assert!(matches!(document.node(children[5]).unwrap().kind(),
+            NodeKind::Text(text) if &**text == " tail\n"));
+
+        let outer = child_element_with_id(&document, body, "outer").unwrap();
+        let table_children = document.children(outer).collect::<Vec<_>>();
+        assert!(matches!(document.node(table_children[0]).unwrap().kind(),
+            NodeKind::Text(text) if &**text == " \n"));
+        let outer_section = child_element(&document, outer, "tbody").unwrap();
+        let outer_row = child_element(&document, outer_section, "tr").unwrap();
+        let outer_cell = child_element(&document, outer_row, "td").unwrap();
+        let inner = child_element_with_id(&document, outer_cell, "inner").unwrap();
+        let inner_section = child_element(&document, inner, "tbody").unwrap();
+        let inner_row = child_element(&document, inner_section, "tr").unwrap();
+        let inner_cell = child_element(&document, inner_row, "td").unwrap();
+        assert!(
+            matches!(document.children(inner_cell).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "nested cell"))
+        );
+
+        let foster_bold = children[2];
+        assert!(child_element(&document, foster_bold, "i").is_some());
+        assert!(
+            matches!(document.children(foster_bold).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "bold "))
+        );
+    }
+
+    #[test]
+    fn table_columns_imply_a_column_group_and_new_tables_close_table_scope() {
+        let document = parse(
+            "<table id=first><caption>caption</caption><col><tr><td>one</td></tr><table id=second><tr><td>two</td></tr></table>",
+        )
+        .unwrap();
+        let body = body(&document);
+        let tables = child_elements(&document, body, "table");
+        assert_eq!(tables.len(), 2);
+
+        let first_children = document.children(tables[0]).collect::<Vec<_>>();
+        assert!(matches!(document.node(first_children[0]).unwrap().kind(),
+            NodeKind::Element(element) if &*element.tag_name == "caption"));
+        let column_group = child_element(&document, tables[0], "colgroup").unwrap();
+        assert!(child_element(&document, column_group, "col").is_some());
+        assert!(child_element(&document, tables[0], "tbody").is_some());
+
+        let first_section = child_element(&document, tables[0], "tbody").unwrap();
+        let first_row = child_element(&document, first_section, "tr").unwrap();
+        let first_cell = child_element(&document, first_row, "td").unwrap();
+        assert!(
+            matches!(document.children(first_cell).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "one"))
+        );
+
+        let second_section = child_element(&document, tables[1], "tbody").unwrap();
+        let second_row = child_element(&document, second_section, "tr").unwrap();
+        let second_cell = child_element(&document, second_row, "td").unwrap();
+        assert!(
+            matches!(document.children(second_cell).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "two"))
+        );
     }
 
     #[test]

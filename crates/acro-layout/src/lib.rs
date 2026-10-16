@@ -180,6 +180,7 @@ pub fn layout_document_with_images(
                         }
                     }
                     NodeKind::Element(element) if element.tag_name.as_ref() == "br" => {
+                        flow.flush_pending_margin();
                         let measured_height = measurer
                             .measure_styled(" ", style.font_size, style.font_weight, style.italic)
                             .height;
@@ -197,7 +198,8 @@ pub fn layout_document_with_images(
                         let image_info = image_info(element, images);
                         let (width, height) = image_size(element, style, image_info);
                         flow.break_line();
-                        flow.y += style.margin_top + style.padding_top;
+                        flow.apply_block_margin_top(style.margin_top);
+                        flow.y += style.padding_top;
                         let rect = Rect::new(
                             flow.line_start_x + style.margin_left + style.padding_left,
                             flow.y,
@@ -220,10 +222,12 @@ pub fn layout_document_with_images(
                                 &mut output.text,
                             )?;
                         }
-                        flow.y += height + style.padding_bottom + style.margin_bottom;
+                        flow.y += height + style.padding_bottom;
+                        flow.set_block_margin_bottom(style.margin_bottom);
                         flow.x = flow.line_start_x;
                     }
                     NodeKind::Element(element) if element.tag_name.as_ref() == "img" => {
+                        flow.flush_pending_margin();
                         let image_info = image_info(element, images);
                         let (width, height) = image_size(element, style, image_info);
                         let rect = place_inline_image(width, height, style, measurer, &mut flow);
@@ -248,7 +252,7 @@ pub fn layout_document_with_images(
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
                         flow.break_line();
-                        flow.y += style.margin_top;
+                        flow.apply_block_margin_top(style.margin_top);
                         let box_x = flow.line_start_x + style.margin_left;
                         let content_width = style.width.unwrap_or_else(|| {
                             (flow.width
@@ -275,6 +279,7 @@ pub fn layout_document_with_images(
                             previous_line_start_x,
                             previous_width,
                         });
+                        flow.block_depth += 1;
                         flow.y = content_start_y;
                         flow.line_start_x = box_x + style.padding_left;
                         flow.x = flow.line_start_x;
@@ -359,6 +364,7 @@ pub fn layout_document_with_images(
                         }
                     }
                     NodeKind::Element(element) => {
+                        flow.flush_pending_margin();
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit {
                                 node_id: child,
@@ -369,6 +375,9 @@ pub fn layout_document_with_images(
                         }
                     }
                     NodeKind::Text(text) => {
+                        if text.chars().any(|character| !character.is_whitespace()) {
+                            flow.flush_pending_margin();
+                        }
                         let source = text_sources
                             .push(text)
                             .map_err(|_| LayoutError::TooManyTextResources)?;
@@ -401,20 +410,23 @@ pub fn layout_document_with_images(
                 previous_width,
             } => {
                 flow.break_line();
+                flow.flush_pending_margin();
                 if let Some(height) = specified_height {
                     flow.y = flow.y.max(content_start_y + height);
                 }
                 flow.y += padding_bottom;
                 let start_y = output.boxes[box_index].rect.origin.y;
                 output.boxes[box_index].rect.size.height = (flow.y - start_y).max(0.0);
-                flow.y += margin_bottom;
                 flow.width = previous_width;
                 flow.line_start_x = previous_line_start_x;
                 flow.x = previous_line_start_x;
+                flow.block_depth = flow.block_depth.saturating_sub(1);
+                flow.set_block_margin_bottom(margin_bottom);
             }
         }
     }
 
+    flow.flush_pending_margin();
     flow.break_line();
     output.content_size = Size::new(viewport.width.max(0.0), flow.y);
     output.text_sources = text_sources.finish();
@@ -578,6 +590,21 @@ fn list_marker_label(
     }
 }
 
+#[derive(Clone, Copy)]
+struct DirectionalTextSegment {
+    start: usize,
+    end: usize,
+    direction: TextDirection,
+    visual_order: usize,
+}
+
+struct PendingTextSegment {
+    start: usize,
+    end: usize,
+    shaped: Option<Arc<ShapedText>>,
+    size: Size,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn layout_text(
     node: NodeId,
@@ -613,28 +640,54 @@ fn layout_text(
         words.push((start, text.len(), space_before));
     }
 
+    let has_rtl = bidi.has_rtl();
     let mut visual_order = Vec::with_capacity(words.len());
-    if bidi.has_rtl() {
-        for paragraph in &bidi.paragraphs {
-            let (_, visual_runs) = bidi.visual_runs(paragraph, paragraph.range.clone());
-            for visual_run in visual_runs {
-                let first = words.partition_point(|(start, _, _)| *start < visual_run.start);
-                let end = words.partition_point(|(start, _, _)| *start < visual_run.end);
-                let is_rtl = first < end
-                    && bidi
-                        .levels
-                        .get(words[first].0)
-                        .is_some_and(|level| level.is_rtl());
-                if is_rtl {
-                    visual_order.extend((first..end).rev());
-                } else {
-                    visual_order.extend(first..end);
-                }
-            }
-        }
+    let mut visual_runs = Vec::new();
+    if has_rtl {
         let mut included = vec![false; words.len()];
-        for index in &visual_order {
-            included[*index] = true;
+        for paragraph in &bidi.paragraphs {
+            let (_, paragraph_runs) = bidi.visual_runs(paragraph, paragraph.range.clone());
+            for range in paragraph_runs {
+                let direction = if bidi
+                    .levels
+                    .get(range.start)
+                    .is_some_and(|level| level.is_rtl())
+                {
+                    TextDirection::RightToLeft
+                } else {
+                    TextDirection::LeftToRight
+                };
+                let first = words.partition_point(|(_, end, _)| *end <= range.start);
+                let end = words.partition_point(|(start, _, _)| *start < range.end);
+                let indices = first..end;
+                if direction == TextDirection::RightToLeft {
+                    for index in indices.rev() {
+                        if words[index].0 < range.end
+                            && words[index].1 > range.start
+                            && !included[index]
+                        {
+                            included[index] = true;
+                            visual_order.push(index);
+                        }
+                    }
+                } else {
+                    for index in indices {
+                        if words[index].0 < range.end
+                            && words[index].1 > range.start
+                            && !included[index]
+                        {
+                            included[index] = true;
+                            visual_order.push(index);
+                        }
+                    }
+                }
+                visual_runs.push(DirectionalTextSegment {
+                    start: range.start,
+                    end: range.end,
+                    direction,
+                    visual_order: visual_runs.len(),
+                });
+            }
         }
         visual_order.extend(
             included
@@ -646,15 +699,89 @@ fn layout_text(
         visual_order.extend(0..words.len());
     }
 
+    let mut logical_runs = visual_runs.clone();
+    logical_runs.sort_unstable_by_key(|run| run.start);
+    let mut segments = Vec::with_capacity(words.len().saturating_add(visual_runs.len()));
+    let mut word_segment_ranges = Vec::with_capacity(words.len());
+    if has_rtl {
+        for (start, end, _) in &words {
+            let first_segment = segments.len();
+            let first_run = logical_runs.partition_point(|run| run.end <= *start);
+            let mut covered_end = *start;
+            for run in logical_runs[first_run..]
+                .iter()
+                .take_while(|run| run.start < *end)
+            {
+                let segment_start = covered_end.max(run.start).max(*start);
+                let segment_end = run.end.min(*end);
+                if segment_start > covered_end {
+                    segments.push(DirectionalTextSegment {
+                        start: covered_end,
+                        end: segment_start,
+                        direction: if bidi
+                            .levels
+                            .get(covered_end)
+                            .is_some_and(|level| level.is_rtl())
+                        {
+                            TextDirection::RightToLeft
+                        } else {
+                            TextDirection::LeftToRight
+                        },
+                        visual_order: usize::MAX,
+                    });
+                }
+                if segment_end > segment_start {
+                    segments.push(DirectionalTextSegment {
+                        start: segment_start,
+                        end: segment_end,
+                        direction: run.direction,
+                        visual_order: run.visual_order,
+                    });
+                    covered_end = segment_end;
+                }
+            }
+            if covered_end < *end {
+                segments.push(DirectionalTextSegment {
+                    start: covered_end,
+                    end: *end,
+                    direction: if bidi
+                        .levels
+                        .get(covered_end)
+                        .is_some_and(|level| level.is_rtl())
+                    {
+                        TextDirection::RightToLeft
+                    } else {
+                        TextDirection::LeftToRight
+                    },
+                    visual_order: usize::MAX,
+                });
+            }
+            segments[first_segment..].sort_unstable_by_key(|segment| segment.visual_order);
+            word_segment_ranges.push((first_segment, segments.len()));
+        }
+    } else {
+        for (index, (start, end, _)) in words.iter().enumerate() {
+            let first_segment = segments.len();
+            segments.push(DirectionalTextSegment {
+                start: *start,
+                end: *end,
+                direction: TextDirection::LeftToRight,
+                visual_order: index,
+            });
+            word_segment_ranges.push((first_segment, segments.len()));
+        }
+    }
+
+    let mut pending_segments = Vec::new();
     for (visual_index, index) in visual_order.into_iter().enumerate() {
-        let (start, end, original_space_before) = words[index];
+        let original_space_before = words[index].2;
+        let (first_segment, end_segment) = word_segment_ranges[index];
         let has_space_before = visual_index > 0 || original_space_before;
-        emit_text_run(
+        emit_directional_word(
             node,
             source,
             text,
-            start,
-            end,
+            &segments[first_segment..end_segment],
             has_space_before,
             font_size,
             line_height,
@@ -664,14 +791,10 @@ fn layout_text(
             underline,
             link_target.as_ref(),
             measurer,
-            if bidi.levels.get(start).is_some_and(|level| level.is_rtl()) {
-                TextDirection::RightToLeft
-            } else {
-                TextDirection::LeftToRight
-            },
             text_resources,
             flow,
             fragments,
+            &mut pending_segments,
         )?;
     }
     if text.chars().last().is_some_and(char::is_whitespace) {
@@ -681,12 +804,11 @@ fn layout_text(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn emit_text_run(
+fn emit_directional_word(
     node: NodeId,
     source: TextResourceId,
     text: &str,
-    start: usize,
-    end: usize,
+    segments: &[DirectionalTextSegment],
     space_before: bool,
     font_size: f32,
     line_height: LineHeight,
@@ -696,21 +818,45 @@ fn emit_text_run(
     underline: bool,
     link_target: Option<&Arc<str>>,
     measurer: &dyn TextMeasurer,
-    direction: TextDirection,
     text_resources: &mut TextResourcesBuilder,
     flow: &mut Flow,
     fragments: &mut Vec<TextFragment>,
+    pending_segments: &mut Vec<PendingTextSegment>,
 ) -> Result<(), LayoutError> {
     if space_before {
         flow.pending_space = true;
     }
 
-    let word = &text[start..end];
-    let shaped = measurer.shape_styled(word, font_size, font_weight, italic, direction);
-    let word_size = shaped.as_ref().map_or_else(
-        || measurer.measure_styled(word, font_size, font_weight, italic),
-        |shaped| Size::new(shaped.advance, shaped.line_height),
-    );
+    pending_segments.clear();
+    let mut word_size = Size::default();
+    for segment in segments {
+        let shaped = measurer.shape_styled(
+            &text[segment.start..segment.end],
+            font_size,
+            font_weight,
+            italic,
+            segment.direction,
+        );
+        let size = shaped.as_ref().map_or_else(
+            || {
+                measurer.measure_styled(
+                    &text[segment.start..segment.end],
+                    font_size,
+                    font_weight,
+                    italic,
+                )
+            },
+            |shaped| Size::new(shaped.advance, shaped.line_height),
+        );
+        word_size.width += size.width;
+        word_size.height = word_size.height.max(size.height);
+        pending_segments.push(PendingTextSegment {
+            start: segment.start,
+            end: segment.end,
+            shaped,
+            size,
+        });
+    }
     let used_line_height = used_line_height(line_height, font_size, word_size.height);
     let space_width = if flow.pending_space && flow.x > flow.line_start_x {
         measurer
@@ -727,33 +873,42 @@ fn emit_text_run(
         flow.x += space_width;
     }
 
-    let range_start = u32::try_from(start).map_err(|_| LayoutError::TextNodeTooLarge)?;
-    let range_len = u32::try_from(end - start).map_err(|_| LayoutError::TextNodeTooLarge)?;
-    let shaped_text = shaped
-        .map(|shaped| text_resources.push_shaped(shaped))
-        .transpose()
-        .map_err(|_| LayoutError::TooManyTextResources)?;
-    let rect = Rect {
-        origin: Point::new(flow.x, flow.y + (used_line_height - word_size.height) * 0.5),
-        size: word_size,
-    };
-    fragments.push(TextFragment {
-        node,
-        source,
-        range: TextRange {
-            start: range_start,
-            len: range_len,
-        },
-        shaped_text,
-        rect,
-        color,
-        font_size,
-        font_weight,
-        italic,
-        underline,
-        link_target: link_target.cloned(),
-    });
-    flow.x += word_size.width;
+    for pending in pending_segments {
+        let range_start =
+            u32::try_from(pending.start).map_err(|_| LayoutError::TextNodeTooLarge)?;
+        let range_len = u32::try_from(pending.end - pending.start)
+            .map_err(|_| LayoutError::TextNodeTooLarge)?;
+        let shaped_text = pending
+            .shaped
+            .take()
+            .map(|shaped| text_resources.push_shaped(shaped))
+            .transpose()
+            .map_err(|_| LayoutError::TooManyTextResources)?;
+        let rect = Rect {
+            origin: Point::new(
+                flow.x,
+                flow.y + (used_line_height - pending.size.height) * 0.5,
+            ),
+            size: pending.size,
+        };
+        fragments.push(TextFragment {
+            node,
+            source,
+            range: TextRange {
+                start: range_start,
+                len: range_len,
+            },
+            shaped_text,
+            rect,
+            color,
+            font_size,
+            font_weight,
+            italic,
+            underline,
+            link_target: link_target.cloned(),
+        });
+        flow.x += pending.size.width;
+    }
     flow.line_height = flow.line_height.max(used_line_height);
     flow.pending_space = false;
     Ok(())
@@ -779,6 +934,8 @@ struct Flow {
     y: f32,
     line_height: f32,
     pending_space: bool,
+    block_depth: usize,
+    pending_block_margin: Option<(usize, f32)>,
 }
 
 impl Flow {
@@ -790,6 +947,8 @@ impl Flow {
             y: 0.0,
             line_height: 0.0,
             pending_space: false,
+            block_depth: 0,
+            pending_block_margin: None,
         }
     }
 
@@ -805,6 +964,37 @@ impl Flow {
     fn indent(&mut self, amount: f32) {
         self.line_start_x = (self.line_start_x + amount).min(self.width);
         self.x = self.line_start_x;
+    }
+
+    fn apply_block_margin_top(&mut self, margin_top: f32) {
+        if let Some((depth, margin_bottom)) = self.pending_block_margin.take() {
+            if depth == self.block_depth {
+                self.y += collapse_margins(margin_bottom, margin_top);
+                return;
+            }
+            self.y += margin_bottom;
+        }
+        self.y += margin_top;
+    }
+
+    fn set_block_margin_bottom(&mut self, margin_bottom: f32) {
+        self.pending_block_margin = Some((self.block_depth, margin_bottom));
+    }
+
+    fn flush_pending_margin(&mut self) {
+        if let Some((_, margin)) = self.pending_block_margin.take() {
+            self.y += margin;
+        }
+    }
+}
+
+fn collapse_margins(first: f32, second: f32) -> f32 {
+    if first >= 0.0 && second >= 0.0 {
+        first.max(second)
+    } else if first <= 0.0 && second <= 0.0 {
+        first.min(second)
+    } else {
+        first.max(second).max(0.0) + first.min(second).min(0.0)
     }
 }
 
@@ -931,6 +1121,78 @@ mod tests {
         }
     }
 
+    fn layout_shaped_segments(
+        text: &str,
+        width: f32,
+    ) -> Vec<(String, TextDirection, TextRange, f32, f32)> {
+        let document = parse(&format!("<span>{text}</span>")).unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(width, 400.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+        layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                let shaped = layout
+                    .text_sources
+                    .shaped_text(fragment.shaped_text.unwrap())
+                    .unwrap();
+                assert_eq!(shaped.runs.len(), 1);
+                let run = &shaped.runs[0];
+                assert_eq!(
+                    run.source_range,
+                    TextRange {
+                        start: 0,
+                        len: fragment.range.len,
+                    }
+                );
+                for glyph in &run.glyphs {
+                    let cluster_start = glyph.cluster.start as usize;
+                    let cluster_end = cluster_start + glyph.cluster.len as usize;
+                    assert!(source[start..end].is_char_boundary(cluster_start));
+                    assert!(source[start..end].is_char_boundary(cluster_end));
+                }
+                (
+                    source[start..end].to_owned(),
+                    shaped.runs[0].direction,
+                    fragment.range,
+                    fragment.rect.origin.x,
+                    fragment.rect.origin.y,
+                )
+            })
+            .collect()
+    }
+
+    fn assert_source_ranges_cover_non_whitespace(text: &str, ranges: &[TextRange]) {
+        let mut covered = vec![false; text.len()];
+        for range in ranges {
+            let start = range.start as usize;
+            let end = start + range.len as usize;
+            assert!(text.is_char_boundary(start));
+            assert!(text.is_char_boundary(end));
+            for byte in &mut covered[start..end] {
+                assert!(!*byte, "overlapping source range in {text}");
+                *byte = true;
+            }
+        }
+        for (index, character) in text.char_indices() {
+            let covered_character = (index..index + character.len_utf8()).all(|byte| covered[byte]);
+            assert_eq!(
+                covered_character,
+                !character.is_whitespace(),
+                "source: {text}"
+            );
+        }
+    }
+
     #[test]
     fn wraps_words_without_recursive_tree_walk() {
         let document = parse("<p>one two three</p>").unwrap();
@@ -979,6 +1241,134 @@ mod tests {
                 .collect::<Vec<_>>(),
             [0.0, 32.0, 64.0]
         );
+    }
+
+    #[test]
+    fn mixed_direction_runs_inside_one_token_keep_their_source_ranges() {
+        let fragments = layout_shaped_segments("abcאבג", 400.0);
+
+        assert_eq!(
+            fragments
+                .iter()
+                .map(|(text, direction, _, x, _)| (text.as_str(), *direction, *x))
+                .collect::<Vec<_>>(),
+            [
+                ("abc", TextDirection::LeftToRight, 0.0),
+                ("אבג", TextDirection::RightToLeft, 24.0),
+            ]
+        );
+        assert_eq!(fragments[0].2, TextRange { start: 0, len: 3 });
+        assert_eq!(fragments[1].2, TextRange { start: 3, len: 6 });
+    }
+
+    #[test]
+    fn mixed_bidi_runs_cover_combining_punctuation_emoji_and_rtl_url_tokens() {
+        let cases = [
+            (
+                "אבגabc",
+                vec![
+                    ("abc", TextDirection::LeftToRight),
+                    ("אבג", TextDirection::RightToLeft),
+                ],
+            ),
+            (
+                "אבג123",
+                vec![
+                    ("123", TextDirection::LeftToRight),
+                    ("אבג", TextDirection::RightToLeft),
+                ],
+            ),
+            (
+                "abc(אבג)",
+                vec![
+                    ("abc(", TextDirection::LeftToRight),
+                    ("אבג", TextDirection::RightToLeft),
+                    (")", TextDirection::LeftToRight),
+                ],
+            ),
+            (
+                "abc\u{0301}אבג",
+                vec![
+                    ("abc\u{0301}", TextDirection::LeftToRight),
+                    ("אבג", TextDirection::RightToLeft),
+                ],
+            ),
+            (
+                "abc😀אבג",
+                vec![
+                    ("abc😀", TextDirection::LeftToRight),
+                    ("אבג", TextDirection::RightToLeft),
+                ],
+            ),
+        ];
+
+        for (source, expected) in cases {
+            let fragments = layout_shaped_segments(source, 1_000.0);
+            assert_eq!(
+                fragments
+                    .iter()
+                    .map(|(text, direction, _, _, _)| (text.as_str(), *direction))
+                    .collect::<Vec<_>>(),
+                expected,
+                "source: {source}"
+            );
+            for (text, _, range, _, _) in &fragments {
+                let start = range.start as usize;
+                let end = start + range.len as usize;
+                assert_eq!(&source[start..end], text);
+            }
+            assert_source_ranges_cover_non_whitespace(
+                source,
+                &fragments
+                    .iter()
+                    .map(|fragment| fragment.2)
+                    .collect::<Vec<_>>(),
+            );
+        }
+
+        let url = "אבג https://example.com/path?id=42";
+        let fragments = layout_shaped_segments(url, 1_000.0);
+        assert!(fragments.iter().any(|(text, direction, _, _, _)| {
+            text.contains("https") && *direction == TextDirection::LeftToRight
+        }));
+        assert!(fragments.iter().any(|(text, direction, _, _, _)| {
+            text.contains("אבג") && *direction == TextDirection::RightToLeft
+        }));
+        assert_source_ranges_cover_non_whitespace(
+            url,
+            &fragments
+                .iter()
+                .map(|fragment| fragment.2)
+                .collect::<Vec<_>>(),
+        );
+    }
+
+    #[test]
+    fn large_mixed_directional_token_preserves_every_source_range() {
+        let source = "abcאבג".repeat(256);
+        let fragments = layout_shaped_segments(&source, 100_000.0);
+
+        assert!(fragments.len() > 256);
+        assert_source_ranges_cover_non_whitespace(
+            &source,
+            &fragments
+                .iter()
+                .map(|fragment| fragment.2)
+                .collect::<Vec<_>>(),
+        );
+    }
+
+    #[test]
+    fn directional_segments_of_one_word_stay_together_when_wrapping() {
+        let fragments = layout_shaped_segments("x abcאבג", 50.0);
+        let mixed_word = fragments
+            .iter()
+            .filter(|(text, _, _, _, _)| text == "abc" || text == "אבג")
+            .collect::<Vec<_>>();
+
+        assert_eq!(mixed_word.len(), 2);
+        assert_eq!(mixed_word[0].4, mixed_word[1].4);
+        assert!(mixed_word[0].4 > 0.0);
     }
 
     #[test]
@@ -1222,6 +1612,75 @@ mod tests {
         assert_eq!(text[0].1, acro_geometry::Point::new(15.0, 10.0));
         assert_eq!(text[2].0, "three");
         assert_eq!(text[2].1, acro_geometry::Point::new(15.0, 26.0));
+    }
+
+    #[test]
+    fn adjacent_block_margins_collapse_and_inline_content_separates_them() {
+        let measurer = FixedMeasurer;
+        for (bottom, top, expected_gap) in [
+            (20, 30, 30.0),
+            (20, -5, 15.0),
+            (-5, 20, 15.0),
+            (-10, -20, -20.0),
+        ] {
+            let source = format!(
+                "<div style='height:10px;margin-bottom:{bottom}px'></div><div style='height:10px;margin-top:{top}px'></div>"
+            );
+            let document = parse(&source).unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(200.0, 100.0), &measurer).unwrap();
+            let div_boxes = layout
+                .boxes
+                .iter()
+                .filter(|fragment| {
+                    matches!(document.node(fragment.node).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(div_boxes.len(), 2);
+            assert_eq!(div_boxes[0].rect.origin.y, 0.0);
+            let actual_gap = div_boxes[1].rect.origin.y
+                - (div_boxes[0].rect.origin.y + div_boxes[0].rect.size.height);
+            assert_eq!(actual_gap, expected_gap);
+            assert_eq!(div_boxes[1].rect.origin.y, 10.0 + expected_gap);
+        }
+
+        let document = parse(
+            "<div style='height:10px;margin-bottom:20px'></div><span>middle</span><div style='height:10px;margin-top:30px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &measurer).unwrap();
+        let div_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(div_boxes.len(), 2);
+        assert_eq!(div_boxes[1].rect.origin.y, 76.0);
+
+        let document = parse(
+            "<div style='height:10px;margin-bottom:20px'></div>\n  <div style='height:10px;margin-top:30px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &measurer).unwrap();
+        let div_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(div_boxes.len(), 2);
+        assert_eq!(div_boxes[1].rect.origin.y, 40.0);
     }
 
     #[test]

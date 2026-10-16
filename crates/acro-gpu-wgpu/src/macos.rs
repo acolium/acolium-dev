@@ -42,6 +42,8 @@ pub struct WgpuFrameMetrics {
     pub glyph_atlas_extent_height: u32,
     pub glyph_atlas_accounted_bytes: usize,
     pub glyph_atlas_capacity_bytes: usize,
+    pub glyph_atlas_dirty_bytes: usize,
+    pub glyph_atlas_upload_region_count: usize,
     pub glyph_atlas_upload_bytes: u64,
     pub scene_command_count: usize,
     pub image_texture_count: usize,
@@ -92,6 +94,12 @@ struct ImageTexture {
     _texture: wgpu::Texture,
     bind_group: wgpu::BindGroup,
     bytes: u64,
+}
+
+#[derive(Default)]
+struct ImageTexturePlan {
+    active: HashSet<ImageResourceId>,
+    missing: HashSet<ImageResourceId>,
 }
 
 const MAX_RENDER_VERTEX_BYTES: u64 = (MAX_RENDER_VERTICES * std::mem::size_of::<Vertex>()) as u64;
@@ -179,6 +187,18 @@ impl From<CaptureError> for WgpuRendererError {
     fn from(error: CaptureError) -> Self {
         Self::Capture(error)
     }
+}
+
+fn image_texture_plan<T>(scene: &Scene, cached: &HashMap<ImageResourceId, T>) -> ImageTexturePlan {
+    let mut plan = ImageTexturePlan::default();
+    for command in scene.commands() {
+        if let DisplayCommand::DrawImage { resource, .. } = command {
+            if plan.active.insert(*resource) && !cached.contains_key(resource) {
+                plan.missing.insert(*resource);
+            }
+        }
+    }
+    plan
 }
 
 pub struct WgpuRenderer {
@@ -499,25 +519,22 @@ impl WgpuRenderer {
             + self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size);
     }
 
-    fn retain_scene_image_textures(&mut self, scene: &Scene) {
-        let mut active = HashSet::new();
-        for command in scene.commands() {
-            if let DisplayCommand::DrawImage { resource, .. } = command {
-                active.insert(*resource);
-            }
-        }
+    fn retain_scene_image_textures(&mut self, scene: &Scene) -> HashSet<ImageResourceId> {
+        let plan = image_texture_plan(scene, &self.image_textures);
         self.image_textures
-            .retain(|resource, _| active.contains(resource));
+            .retain(|resource, _| plan.active.contains(resource));
         self.image_texture_bytes = self.image_textures.values().map(|image| image.bytes).sum();
         self.update_gpu_capacity_bytes();
+        plan.missing
     }
 
     fn ensure_image_texture(
         &mut self,
         resource: ImageResourceId,
         image: &DecodedImage,
+        pending: &mut HashSet<ImageResourceId>,
     ) -> Result<(), WgpuRendererError> {
-        if self.image_textures.contains_key(&resource) {
+        if !pending.remove(&resource) {
             return Ok(());
         }
         let bytes =
@@ -602,46 +619,55 @@ impl WgpuRenderer {
         scene: &Scene,
         frame: FrameDescriptor,
     ) -> Result<TextProcessingMetrics, WgpuRendererError> {
-        self.retain_scene_image_textures(scene);
+        let mut pending_image_textures = self.retain_scene_image_textures(scene);
         for attempt in 0..2 {
             self.vertices.clear();
             self.draw_batches.clear();
             self.atlas.begin_rebuild();
-            let text_metrics = match self.build_scene_vertices(scene, frame) {
-                Ok(metrics) => metrics,
-                Err(WgpuRendererError::AtlasFull) if attempt == 0 => {
-                    self.atlas.clear();
-                    continue;
-                }
-                Err(error) => return Err(error),
-            };
+            let text_metrics =
+                match self.build_scene_vertices(scene, frame, &mut pending_image_textures) {
+                    Ok(metrics) => metrics,
+                    Err(WgpuRendererError::AtlasFull) if attempt == 0 => {
+                        self.atlas.clear();
+                        continue;
+                    }
+                    Err(error) => return Err(error),
+                };
 
-            let extent = self.atlas.used_extent();
-            let atlas_upload_bytes = if self.atlas.rasterization_count() > 0 {
-                extent.0 as usize * extent.1 as usize
-            } else {
-                0
-            };
+            let atlas_upload_region_count = self.atlas.dirty_upload_regions().len();
+            let atlas_upload_bytes = self
+                .atlas
+                .dirty_upload_regions()
+                .iter()
+                .map(|region| region.width as usize * region.height as usize)
+                .sum::<usize>();
             if atlas_upload_bytes > 0 {
-                self.queue.write_texture(
-                    wgpu::TexelCopyTextureInfo {
-                        texture: &self.atlas_texture,
-                        mip_level: 0,
-                        origin: wgpu::Origin3d::ZERO,
-                        aspect: wgpu::TextureAspect::All,
-                    },
-                    self.atlas.pixels(),
-                    wgpu::TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some(ATLAS_SIZE),
-                        rows_per_image: Some(extent.1),
-                    },
-                    wgpu::Extent3d {
-                        width: extent.0,
-                        height: extent.1,
-                        depth_or_array_layers: 1,
-                    },
-                );
+                let atlas_pixels = self.atlas.pixels();
+                for region in self.atlas.dirty_upload_regions() {
+                    self.queue.write_texture(
+                        wgpu::TexelCopyTextureInfo {
+                            texture: &self.atlas_texture,
+                            mip_level: 0,
+                            origin: wgpu::Origin3d {
+                                x: region.x,
+                                y: region.y,
+                                z: 0,
+                            },
+                            aspect: wgpu::TextureAspect::All,
+                        },
+                        &atlas_pixels[(region.y * ATLAS_SIZE + region.x) as usize..],
+                        wgpu::TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(ATLAS_SIZE),
+                            rows_per_image: Some(region.height),
+                        },
+                        wgpu::Extent3d {
+                            width: region.width,
+                            height: region.height,
+                            depth_or_array_layers: 1,
+                        },
+                    );
+                }
             }
 
             self.vertex_count =
@@ -659,6 +685,7 @@ impl WgpuRenderer {
                 );
             }
             self.last_frame_metrics.glyph_atlas_upload_bytes = atlas_upload_bytes as u64;
+            self.last_frame_metrics.glyph_atlas_upload_region_count = atlas_upload_region_count;
             self.update_gpu_capacity_bytes();
             self.last_upload_bytes += atlas_upload_bytes as u64 + vertex_upload_bytes;
             self.cached_scene_generation = Some(frame.scene_generation);
@@ -674,6 +701,7 @@ impl WgpuRenderer {
         &mut self,
         scene: &Scene,
         frame: FrameDescriptor,
+        pending_image_textures: &mut HashSet<ImageResourceId>,
     ) -> Result<TextProcessingMetrics, WgpuRendererError> {
         let viewport = frame.logical_viewport;
         let scale_factor = frame.scale_factor;
@@ -696,7 +724,7 @@ impl WgpuRenderer {
                     let image = scene
                         .image_resource(*resource)
                         .ok_or(WgpuRendererError::MissingImageResource)?;
-                    self.ensure_image_texture(*resource, image)?;
+                    self.ensure_image_texture(*resource, image, pending_image_textures)?;
                     if !append_quad(
                         &mut self.vertices,
                         *rect,
@@ -831,7 +859,7 @@ impl WgpuRenderer {
             if let Some(previous) = previous {
                 cursor_x += logical_scale.kern(previous, id);
             }
-            if let Some(glyph) = self.atlas.glyph(&self.font, id, pixel_size, font.id)? {
+            if let Some(glyph) = self.atlas.glyph(&font.raster, id, pixel_size, font.id)? {
                 let rect = Rect::new(
                     cursor_x + glyph.bearing_x / scale_factor,
                     baseline + glyph.bearing_y / scale_factor,
@@ -906,9 +934,9 @@ impl WgpuRenderer {
                 let glyph_id = u16::try_from(shaped_glyph.glyph_id)
                     .map_err(|_| WgpuRendererError::InvalidTextRange)?;
                 let id = GlyphId(glyph_id);
-                if let Some(glyph) = self
-                    .atlas
-                    .glyph(&self.font, id, pixel_size, run.font_face)?
+                if let Some(glyph) =
+                    self.atlas
+                        .glyph(&face.raster, id, pixel_size, run.font_face)?
                 {
                     let rect = Rect::new(
                         cursor_x + shaped_glyph.x_offset + glyph.bearing_x / scale_factor,
@@ -1136,6 +1164,7 @@ impl GpuRenderer for WgpuRenderer {
             self.last_frame_metrics.text_processing_ns = text_metrics.duration_ns;
             self.last_frame_metrics.text_commands_processed = text_metrics.command_count;
             self.last_frame_metrics.glyph_rasterization_count = self.atlas.rasterization_count();
+            self.last_frame_metrics.glyph_atlas_dirty_bytes = self.atlas.dirty_texel_bytes();
         }
         if self.capture_next_frame {
             self.ensure_frame_target(frame.physical_size)?;
@@ -1587,11 +1616,29 @@ fn scene_transform(frame: FrameDescriptor) -> SceneTransform {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
+    use acro_geometry::Rect;
+    use acro_image::{ImageResourceId, ImageResources, ImageResourcesBuilder};
+    use acro_paint::{DisplayCommand, DisplayList};
+    use acro_scene::Scene;
     use acro_style::Color;
 
     use super::{
-        MAX_RENDER_VERTEX_BYTES, color_to_linear_array, color_to_wgpu, next_vertex_buffer_capacity,
+        MAX_RENDER_VERTEX_BYTES, color_to_linear_array, color_to_wgpu, image_texture_plan,
+        next_vertex_buffer_capacity,
     };
+
+    fn image_display_list(resource: ImageResourceId, images: ImageResources) -> DisplayList {
+        DisplayList {
+            commands: vec![DisplayCommand::DrawImage {
+                resource,
+                rect: Rect::new(0.0, 0.0, 32.0, 16.0),
+            }],
+            image_resources: images,
+            ..DisplayList::default()
+        }
+    }
 
     #[test]
     fn vertex_buffer_capacity_grows_geometrically_with_a_hard_limit() {
@@ -1616,5 +1663,51 @@ mod tests {
         assert!((clear_color.r as f32 - vertex_color[0]).abs() < 0.000_001);
         assert!((clear_color.g as f32 - vertex_color[1]).abs() < 0.000_001);
         assert_eq!(clear_color.a, 1.0);
+    }
+
+    #[test]
+    fn scene_image_cache_plan_distinguishes_collections_and_reuses_clones() {
+        let mut first_builder = ImageResourcesBuilder::default();
+        let first_id = first_builder
+            .push_encoded(
+                "memory:first.jpg",
+                include_bytes!("../../../tests/fixtures/intrinsic.jpg"),
+            )
+            .unwrap();
+        let first_images = first_builder.finish();
+
+        let mut second_builder = ImageResourcesBuilder::default();
+        let second_id = second_builder
+            .push_encoded(
+                "memory:second.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let second_images = second_builder.finish();
+
+        assert_eq!(first_id.get(), second_id.get());
+        assert_ne!(first_id, second_id);
+        assert_ne!(
+            first_images.get(first_id).unwrap().rgba8(),
+            second_images.get(second_id).unwrap().rgba8()
+        );
+
+        let mut scene = Scene::default();
+        scene.replace(&image_display_list(first_id, first_images.clone()));
+        let cached = HashMap::from([(first_id, ())]);
+
+        let same_collection_plan = image_texture_plan(&scene, &cached);
+        assert!(same_collection_plan.missing.is_empty());
+
+        scene.replace(&image_display_list(second_id, second_images.clone()));
+        let replacement_plan = image_texture_plan(&scene, &cached);
+        assert!(!replacement_plan.active.contains(&first_id));
+        assert!(replacement_plan.active.contains(&second_id));
+        assert!(!replacement_plan.missing.contains(&first_id));
+        assert!(replacement_plan.missing.contains(&second_id));
+        assert_eq!(
+            scene.image_resource(second_id).unwrap().rgba8(),
+            second_images.get(second_id).unwrap().rgba8()
+        );
     }
 }

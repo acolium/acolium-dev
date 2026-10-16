@@ -15,6 +15,7 @@ const MAX_CACHED_SOURCE_BYTES: usize = 64 * 1024;
 const MAX_FALLBACK_FACES: usize = 8;
 const MAX_FALLBACK_FONT_BYTES: usize = 32 * 1024 * 1024;
 const MAX_FALLBACK_FACE_SCANS: usize = 512;
+const FIRST_FALLBACK_FACE_ID: u32 = 5;
 
 #[derive(Clone)]
 pub struct SystemFont {
@@ -31,16 +32,28 @@ pub struct SystemFont {
 pub(super) struct FontFace {
     pub id: FontFaceId,
     pub raster: FontArc,
-    shaping_data: Arc<[u8]>,
     face_index: u32,
     database_id: fontdb::ID,
 }
 
+struct FontData(FontArc);
+
+impl AsRef<[u8]> for FontData {
+    fn as_ref(&self) -> &[u8] {
+        self.0.font_data()
+    }
+}
+
 #[derive(Default)]
 struct FallbackFontCache {
-    faces: Vec<Arc<FontFace>>,
+    faces: Vec<FallbackFontEntry>,
     tested_face_ids: HashSet<fontdb::ID>,
     retained_bytes: usize,
+}
+
+struct FallbackFontEntry {
+    database_id: fontdb::ID,
+    face: Option<Arc<FontFace>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -227,19 +240,18 @@ impl SystemFont {
     }
 
     pub(super) fn font_by_id(&self, id: FontFaceId) -> Option<Arc<FontFace>> {
-        [&self.regular, &self.bold, &self.italic, &self.bold_italic]
+        if let Some(face) = [&self.regular, &self.bold, &self.italic, &self.bold_italic]
             .into_iter()
             .find(|face| face.id == id)
-            .cloned()
-            .or_else(|| {
-                self.fallback_faces
-                    .lock()
-                    .expect("fallback font cache mutex poisoned")
-                    .faces
-                    .iter()
-                    .find(|face| face.id == id)
-                    .cloned()
-            })
+        {
+            return Some(Arc::clone(face));
+        }
+        let index = usize::try_from(id.get().checked_sub(FIRST_FALLBACK_FACE_ID)?).ok()?;
+        let mut cache = self
+            .fallback_faces
+            .lock()
+            .expect("fallback font cache mutex poisoned");
+        self.fallback_face_at(&mut cache, index, None)
     }
 
     pub fn shaping_cache_stats(&self) -> ShapingCacheStats {
@@ -252,7 +264,11 @@ impl SystemFont {
             .fallback_faces
             .lock()
             .expect("fallback font cache mutex poisoned");
-        stats.fallback_face_count = fallback.faces.len();
+        stats.fallback_face_count = fallback
+            .faces
+            .iter()
+            .filter(|entry| entry.face.is_some())
+            .count();
         stats.fallback_retained_bytes = fallback.retained_bytes;
         stats
     }
@@ -262,6 +278,14 @@ impl SystemFont {
             .shaping_cache
             .lock()
             .expect("font shaping cache mutex poisoned") = ShapingCache::default();
+        let mut fallback = self
+            .fallback_faces
+            .lock()
+            .expect("fallback font cache mutex poisoned");
+        for entry in &mut fallback.faces {
+            entry.face = None;
+        }
+        fallback.retained_bytes = 0;
     }
 
     fn shape_text(
@@ -400,8 +424,10 @@ impl SystemFont {
             .fallback_faces
             .lock()
             .expect("fallback font cache mutex poisoned");
-        if let Some(face) = cache.faces.iter().find(|face| face.supports(text)) {
-            return Some(Arc::clone(face));
+        for index in 0..cache.faces.len() {
+            if let Some(face) = self.fallback_face_at(&mut cache, index, Some(text)) {
+                return Some(face);
+            }
         }
         if cache.faces.len() >= MAX_FALLBACK_FACES
             || cache.tested_face_ids.len() >= MAX_FALLBACK_FACE_SCANS
@@ -433,24 +459,58 @@ impl SystemFont {
                 }
                 let database_id = candidate.id;
                 cache.tested_face_ids.insert(database_id);
-                let face_id = FontFaceId::new(5_u32.saturating_add(cache.faces.len() as u32))?;
+                let face_id = FontFaceId::new(
+                    FIRST_FALLBACK_FACE_ID.saturating_add(cache.faces.len() as u32),
+                )?;
                 let Ok(face) = load_face_by_id(&self.database, database_id, face_id) else {
                     continue;
                 };
                 if !face.supports(text) {
                     continue;
                 }
-                let retained_bytes = face.shaping_data.len().saturating_mul(2);
+                let retained_bytes = face.raster.font_data().len();
                 if cache.retained_bytes.saturating_add(retained_bytes) > MAX_FALLBACK_FONT_BYTES {
                     continue;
                 }
                 let face = Arc::new(face);
                 cache.retained_bytes += retained_bytes;
-                cache.faces.push(Arc::clone(&face));
+                cache.faces.push(FallbackFontEntry {
+                    database_id,
+                    face: Some(Arc::clone(&face)),
+                });
                 return Some(face);
             }
         }
         None
+    }
+
+    fn fallback_face_at(
+        &self,
+        cache: &mut FallbackFontCache,
+        index: usize,
+        required_text: Option<&str>,
+    ) -> Option<Arc<FontFace>> {
+        let entry = cache.faces.get(index)?;
+        if let Some(face) = &entry.face {
+            return required_text
+                .is_none_or(|text| face.supports(text))
+                .then(|| Arc::clone(face));
+        }
+
+        let database_id = entry.database_id;
+        let face_id =
+            FontFaceId::new(FIRST_FALLBACK_FACE_ID.saturating_add(u32::try_from(index).ok()?))?;
+        let face = Arc::new(load_face_by_id(&self.database, database_id, face_id).ok()?);
+        if required_text.is_some_and(|text| !face.supports(text)) {
+            return None;
+        }
+        let retained_bytes = face.raster.font_data().len();
+        if cache.retained_bytes.saturating_add(retained_bytes) > MAX_FALLBACK_FONT_BYTES {
+            return None;
+        }
+        cache.retained_bytes += retained_bytes;
+        cache.faces.get_mut(index)?.face = Some(Arc::clone(&face));
+        Some(face)
     }
 }
 
@@ -479,7 +539,7 @@ fn shape_with_face(
     if font_size <= 0.0 || text.len() > u32::MAX as usize {
         return None;
     }
-    let source: Arc<dyn AsRef<[u8]> + Send + Sync> = Arc::new(face.shaping_data.clone());
+    let source: Arc<dyn AsRef<[u8]> + Send + Sync> = Arc::new(FontData(face.raster.clone()));
     let font = harfrust::Font::new(source, face.face_index)?;
     let units_per_em = f32::from(font.units_per_em());
     if units_per_em <= 0.0 {
@@ -590,14 +650,12 @@ fn load_face_by_id(
 ) -> Result<FontFace, FontError> {
     database
         .with_face_data(database_id, |data, index| -> Result<FontFace, FontError> {
-            let shaping_data: Arc<[u8]> = Arc::from(data);
-            let raster = FontVec::try_from_vec_and_index(shaping_data.to_vec(), index)
+            let raster = FontVec::try_from_vec_and_index(data.to_vec(), index)
                 .map(FontArc::new)
                 .map_err(|_| FontError::InvalidFontData)?;
             Ok(FontFace {
                 id: face_id,
                 raster,
-                shaping_data,
                 face_index: index,
                 database_id,
             })
@@ -675,7 +733,7 @@ mod tests {
     use acro_layout::TextMeasurer;
     use acro_text::{FontFaceId, ShapedText, TextDirection};
 
-    use super::{ShapingCache, SystemFont, shaping_cache_key};
+    use super::{FontData, ShapingCache, SystemFont, shaping_cache_key};
 
     #[test]
     fn shaping_cache_evicts_zero_payload_runs_consistently() {
@@ -711,6 +769,16 @@ mod tests {
         assert_eq!(cache.stats.cached_run_count, 0);
         assert_eq!(cache.stats.retained_bytes, 0);
         assert!(!cache.evict_oldest());
+    }
+
+    #[test]
+    fn harfrust_source_shares_the_raster_face_byte_storage() {
+        let font = SystemFont::load_default().expect("system sans-serif font");
+        let raster_bytes = font.regular.raster.font_data();
+        let shaping_source = FontData(font.regular.raster.clone());
+
+        assert_eq!(shaping_source.as_ref().as_ptr(), raster_bytes.as_ptr());
+        assert_eq!(shaping_source.as_ref().len(), raster_bytes.len());
     }
 
     #[test]
@@ -773,9 +841,10 @@ mod tests {
         assert_eq!(shaped.runs[0].direction, TextDirection::RightToLeft);
         assert!(shaped.runs[0].glyphs.len() <= "مرحبا".chars().count());
         assert!(shaped.advance > 0.0);
+        let raster = &font.font_for(400, false).raster;
         let nominal_glyphs = "مرحبا"
             .chars()
-            .map(|character| u32::from(font.font_for(400, false).raster.glyph_id(character).0))
+            .map(|character| u32::from(raster.glyph_id(character).0))
             .collect::<std::collections::HashSet<_>>();
         assert!(
             shaped.runs[0]
@@ -789,11 +858,12 @@ mod tests {
     fn missing_primary_glyph_uses_a_bounded_installed_fallback_face() {
         let font = SystemFont::load_default().expect("system sans-serif font");
         let primary = font.font_for(400, false).id;
+        let primary_raster = &font.font_for(400, false).raster;
         let candidates = ['\u{1f600}', '\u{1f680}', '\u{4e2d}', '\u{3042}', '\u{ac00}'];
         let mut selected = None;
 
         for character in candidates {
-            if font.font_for(400, false).raster.glyph_id(character).0 != 0 {
+            if primary_raster.glyph_id(character).0 != 0 {
                 continue;
             }
             let mut encoded = [0; 4];
@@ -858,10 +928,86 @@ mod tests {
     }
 
     #[test]
+    fn trim_releases_optional_fallback_faces_and_restores_stable_ids() {
+        let font = SystemFont::load_default().expect("system sans-serif font");
+        let primary = font.font_for(400, false).id;
+        let primary_raster = &font.font_for(400, false).raster;
+        let candidates = ['\u{1f600}', '\u{1f680}', '\u{4e2d}', '\u{3042}', '\u{ac00}'];
+        let mut selected = None;
+
+        for character in candidates {
+            if primary_raster.glyph_id(character).0 != 0 {
+                continue;
+            }
+            let text = character.to_string();
+            let shaped = font
+                .shape_styled(&text, 18.0, 400, false, TextDirection::LeftToRight)
+                .expect("fallback candidate shapes");
+            if let Some(run) = shaped.runs.iter().find(|run| run.font_face != primary) {
+                selected = Some((text, run.font_face));
+                break;
+            }
+        }
+
+        let (text, fallback_id) =
+            selected.expect("an installed font covers a missing primary glyph");
+        let before = font.shaping_cache_stats();
+        assert!(before.fallback_face_count > 0);
+        assert!(before.fallback_retained_bytes > 0);
+
+        font.trim_memory();
+        let cold = font.shaping_cache_stats();
+        assert_eq!(cold.cached_run_count, 0);
+        assert_eq!(cold.retained_bytes, 0);
+        assert_eq!(cold.fallback_face_count, 0);
+        assert_eq!(cold.fallback_retained_bytes, 0);
+
+        assert_eq!(font.font_by_id(fallback_id).unwrap().id, fallback_id);
+        let restored_for_existing_scene = font.shaping_cache_stats();
+        assert_eq!(restored_for_existing_scene.fallback_face_count, 1);
+        assert!(restored_for_existing_scene.fallback_retained_bytes > 0);
+
+        font.trim_memory();
+        font.trim_memory();
+        let repeatedly_trimmed = font.shaping_cache_stats();
+        assert_eq!(repeatedly_trimmed.fallback_face_count, 0);
+        assert_eq!(repeatedly_trimmed.fallback_retained_bytes, 0);
+
+        let reshaped = font
+            .shape_styled(&text, 18.0, 400, false, TextDirection::LeftToRight)
+            .expect("fallback restores after trim");
+        assert!(reshaped.runs.iter().any(|run| run.font_face == fallback_id));
+        let after = font.shaping_cache_stats();
+        assert_eq!(after.fallback_face_count, 1);
+        assert!(after.fallback_retained_bytes > 0);
+        assert_eq!(after.cached_run_count, 1);
+
+        font.trim_memory();
+        font.trim_memory();
+        let final_cold = font.shaping_cache_stats();
+        assert_eq!(final_cold.cached_run_count, 0);
+        assert_eq!(final_cold.fallback_face_count, 0);
+        assert_eq!(final_cold.fallback_retained_bytes, 0);
+        let primary_font_bytes = [&font.regular, &font.bold, &font.italic, &font.bold_italic]
+            .iter()
+            .map(|face| face.raster.font_data().len())
+            .sum::<usize>();
+        eprintln!(
+            "primary font bytes={} fallback retained bytes: before={} trimmed={} restored={} final={}",
+            primary_font_bytes,
+            before.fallback_retained_bytes,
+            cold.fallback_retained_bytes,
+            after.fallback_retained_bytes,
+            final_cold.fallback_retained_bytes
+        );
+    }
+
+    #[test]
     fn system_font_contains_fixture_and_list_marker_glyphs() {
         let font = SystemFont::load_default().expect("system font should be available");
-        assert_ne!(font.font_for(400, false).raster.glyph_id('©').0, 0);
-        assert_ne!(font.font_for(400, false).raster.glyph_id('€').0, 0);
-        assert_ne!(font.font_for(400, false).raster.glyph_id('•').0, 0);
+        let raster = &font.font_for(400, false).raster;
+        assert_ne!(raster.glyph_id('©').0, 0);
+        assert_ne!(raster.glyph_id('€').0, 0);
+        assert_ne!(raster.glyph_id('•').0, 0);
     }
 }

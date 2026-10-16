@@ -2,38 +2,44 @@
 
 Acrolium is a from-scratch Rust browser project focused on excellent runtime performance, disciplined memory use, and a responsive native experience.
 
-The project starts with a tiny renderer but does **not** use throwaway architecture. The permanent growth path is:
+The project grows one permanent pipeline rather than replacing prototypes:
 
 `HTML → DOM → style → layout → paint → retained scene → GPU → native surface`
 
 CSS, JavaScript/Web APIs, networking, storage, accessibility, browser chrome, tabs, history, bookmarks and devtools are added around that pipeline as independent modules.
 
-## Current bootstrap
+## Current implementation
 
-The repository currently contains the first platform-neutral CPU vertical slice:
+The repository now contains a macOS-verified native rendering vertical slice, not only the original CPU bootstrap. Current implemented subsets include:
 
-- compact 32-bit niche-optimized DOM identities;
-- document-owned contiguous DOM arena;
-- initial HTML tokenizer/tree builder for structural markup;
-- basic user-agent computed styles;
-- non-recursive block/inline text flow with injected text measurement;
-- backend-neutral rectangle/text display commands;
-- end-to-end `acro-engine::render_html` orchestration;
-- deterministic unit tests and a local smoke example.
+- compact document-owned DOM identities and iterative tree/layout traversal;
+- a growing HTML tokenizer/tree builder with named/numeric references, RCDATA/raw-text/script-data handling and bounded table recovery/foster parenting;
+- basic user-agent and embedded author CSS with selector specificity, inline style, inheritance, logical-pixel box properties and adjacent sibling margin collapse;
+- backend-neutral layout/paint resources, link hit regions and decoded-image fragments;
+- HarfRust text shaping, system-font fallback, Unicode bidi run segmentation and bounded shaping/glyph caches;
+- bounded PNG/JPEG decoding with intrinsic sizing, aspect-ratio preservation and failed-image alternate text;
+- retained scenes and a WGPU Metal renderer with reusable vertex storage, retained glyph/image resources, dirty glyph-atlas uploads, transform-only scrolling and explicit resource accounting;
+- deterministic CPU trace tests plus macOS native capture of nine checked-in exact-pixel baselines.
 
-This is intentionally **not yet standards complete**. Each small implementation is placed behind the boundary intended to survive as standards coverage grows.
+This remains intentionally **far from a standards-complete browser**. HTML tree construction, CSS/layout, text line breaking/editing, networking/navigation, JavaScript/Web APIs, browser chrome/process isolation, accessibility and non-macOS backends are all incomplete or not yet implemented. Windows/Linux runtime behavior must not be claimed until verified on those platforms.
 
 ## Local verification
 
-Hosted CI is intentionally disabled unless the user explicitly authorizes it.
+Hosted CI is intentionally disabled unless the user explicitly authorizes it. Run the platform-neutral checks locally:
 
 ```sh
-./scripts/check-local.sh
-./scripts/render-smoke.sh
+CARGO_NET_OFFLINE=true ./scripts/check-local.sh
+CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh
 ```
 
-The smoke command prints a summary of the HTML→layout→paint pipeline. Native GPU/window integration and screenshot capture are the next platform phase; macOS is the first platform that may be claimed as runtime-verified.
+On a macOS development machine with the native renderer available, also run:
+
+```sh
+CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh
+```
+
+The native smoke writes generated captures under `target/native-captures/`, compares decoded RGB pixels with the checked-in baselines, and exercises renderer upload/resource invariants. Checked-in evidence under `docs/evidence/native-render/` is refreshed only for intentional reviewed visual changes. A LaunchServices `.app` launch failure does not imply the direct example binary was unverified; keep those two execution paths distinguished in evidence.
 
 ## Agent workflow
 
-Read `AGENTS.md`, `docs/architecture/`, `docs/performance/00-performance-charter.md`, `docs/testing/00-testing-strategy.md`, and `docs/roadmap/00-roadmap.md` before making broad changes. GPUI and egui may be studied as architectural references only; they are not Acrolium dependencies and their implementation must not be copied.
+Read `AGENTS.md`, `docs/agents/MASTER_AGENT_PLAN.md`, the current `docs/agents/NEXT_AGENT_PLAN.md`, relevant `docs/architecture/`, `docs/performance/00-performance-charter.md`, `docs/testing/00-testing-strategy.md`, and `docs/roadmap/00-roadmap.md` before broad changes. GPUI and egui may be studied as architectural references only; they are not Acrolium dependencies and their implementation must not be copied.
