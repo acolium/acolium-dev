@@ -447,6 +447,75 @@ mod tests {
     }
 
     #[test]
+    fn large_author_rule_corpus_preserves_selector_and_cascade_results() {
+        const RULE_COUNT: usize = 64;
+        const ELEMENT_COUNT: usize = 512;
+
+        let mut source = String::from("<style>");
+        for bucket in 0..RULE_COUNT {
+            source.push_str(&format!(".bucket{bucket} {{ color: #{bucket:06x}; }}"));
+        }
+        source.push_str(
+            ".bucket37 { color: #010203; } #winner { color: #aabbcc; } div { font-size: 15px; }",
+        );
+        source.push_str("</style>");
+        for index in 0..ELEMENT_COUNT {
+            if index + 1 == ELEMENT_COUNT {
+                source.push_str(&format!(
+                    "<div id='winner' class='bucket{}'></div>",
+                    index % RULE_COUNT
+                ));
+            } else {
+                source.push_str(&format!("<div class='bucket{}'></div>", index % RULE_COUNT));
+            }
+        }
+
+        let document = parse(&source).unwrap();
+        let styles = compute_styles(&document);
+        let mut seen = 0;
+        for id in document.node_ids() {
+            let Some(node) = document.node(id) else {
+                continue;
+            };
+            let NodeKind::Element(element) = node.kind() else {
+                continue;
+            };
+            if &*element.tag_name != "div" {
+                continue;
+            }
+            let class = element
+                .attributes
+                .iter()
+                .find(|attribute| &*attribute.name == "class")
+                .unwrap()
+                .value
+                .as_ref();
+            let bucket = class
+                .strip_prefix("bucket")
+                .unwrap()
+                .parse::<usize>()
+                .unwrap();
+            let is_winner = element
+                .attributes
+                .iter()
+                .any(|attribute| &*attribute.name == "id" && &*attribute.value == "winner");
+            let expected_color = if is_winner {
+                super::Color::rgb(0xaa, 0xbb, 0xcc)
+            } else if bucket == 37 {
+                super::Color::rgb(1, 2, 3)
+            } else {
+                super::Color::rgb(0, 0, bucket as u8)
+            };
+            let style = styles.get(id);
+            assert_eq!(style.color, expected_color);
+            assert_eq!(style.font_size, 15.0);
+            seen += 1;
+        }
+
+        assert_eq!(seen, ELEMENT_COUNT);
+    }
+
+    #[test]
     fn author_styles_control_display_and_block_box_values() {
         let document = parse(
             "<style>.hidden { display: none; } .box { display: block; width: 60px; height: 40px; margin: 4px 5px 6px 7px; padding: 6px 8px; }</style><div class='hidden'>gone</div><div class='box'>shown</div>",
