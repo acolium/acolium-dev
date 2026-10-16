@@ -1,6 +1,17 @@
 # Next Agent Plan — Actual HTML Page Rendering
 
-## Repository state
+## Current execution state (2026-10-16)
+
+- Repository: `acolium/acolium-dev`.
+- GitHub PR #2 is closed and merged at `3fbc93e4bfe5215b53abf155633eb19a1548b775`; the live GitHub query and local `main`/`origin/main` resolve to the same commit.
+- Working branch: `codex/html-rendering-vertical-slice`, created from that latest `main` commit. Before this handover update it had 18 local commits ahead of `origin/main` and no uncommitted source changes.
+- Current-run commits: `7a254c4 style: apply initial author CSS rules`; `b07d0b0 perf: record native rendering phase metrics`.
+- No commits have been pushed and no new PR has been created. Continue to keep commits local under the current user instruction.
+- The completed vertical slice now covers image sizing, link styling/hit metadata, the initial embedded author-CSS subset, and native performance/resource accounting. Stage 12 is instrumented for the renderer behavior that exists; actual Unicode shaping is still absent.
+
+The original PR #2 review record below is retained as historical context. The rendering stages that follow remain the active engineering roadmap.
+
+## Original PR #2 review state (historical)
 
 - Repository: `acolium/acolium-dev`.
 - Current review branch: `codex/next-agent-plan-phase1`.
@@ -13,7 +24,7 @@
 
 If PR #2 has been merged when you start, re-read current `main` and create/use an appropriate local work branch for implementation, but do not publish a new PR without explicit human instruction. If PR #2 is still open and the human explicitly assigns you work on it, continue on its existing branch rather than opening another PR.
 
-## Target pursued by the review session
+## Original PR #2 review target (historical)
 
 Review PR #2 for correctness, robustness, runtime-performance implications, and memory effectiveness; repair issues that can be justified without emulator/device verification; then leave the next agent a rendering-first execution plan that minimizes reviewer back-and-forth.
 
@@ -499,16 +510,51 @@ Choose reasonable internal designs, prove them, commit them and continue. Do not
 - Do not assume cache growth is acceptable because the initial fixture is small.
 - Do not assume Windows/Linux implementation has been verified; only preserve platform-neutral contracts for them.
 
-## Why this review agent stopped
+## Current execution record and next bounded target
 
-**The bounded PR-review target is complete.** The review found concrete issues, pushed corrections that do not require a native device by design, and converted the handover from a parser-only next step into a continuous actual-rendering target.
+### Changes and commits
 
-The remaining highest-value work is the native/text rendering vertical slice above. This execution environment lacks Cargo and macOS runtime access, so it cannot honestly provide the compile/native evidence required for that next stage. This is an environmental proof boundary, not an approval checkpoint.
+- Added the first embedded author-CSS slice with type/class/id compound selectors, source order/specificity, inheritance, supported text styling, display, block/image dimensions and margin/padding. The CSS fixture now has before/after native captures and a strict-size visual-diff report.
+- Added `PipelineMetrics` for parse/style/layout/paint durations and output/resource counts. Added scene, glyph-atlas, WGPU target, vertex-buffer, upload, draw and submission accounting to the native renderer.
+- Added a repeated same-size reload measurement that reparses, replaces the retained scene and renders through the same Metal/WGPU renderer 16 times. The harness asserts retained scene and renderer capacities remain stable.
+- Strengthened native smoke checks for a warmed unchanged redraw (zero upload, rebuild, text commands and glyph rasterization) and a pure scroll (16-byte transform upload, with no rebuild/text/glyph work).
+- Captured all nine native frames and JSON sidecars, refreshed `performance/native-run.json`, and verified each generated PNG matches its checked-in counterpart byte-for-byte.
+- Commits created for this continuation: `7a254c4` and `b07d0b0` above. No push or new PR was made.
 
-## PR / CI constraints
+### Verification performed
 
-- Current authorized PR: https://github.com/acolium/acolium-dev/pull/2
-- Do not merge it autonomously; the human will perform the final check and merge.
-- Do not create a new PR without explicit human instruction.
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed after the final Rust changes. This ran formatting, workspace checks, unit/doc tests, clippy with warnings denied, and the no-CI guard.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed; the CPU trace matched its fixture.
+- `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` passed on macOS 14.7.1 arm64. It captured nine frames, validated all metadata equations and fixture dimensions, exercised the 16 reloads, and refreshed the checked-in JSON evidence.
+- `cargo fmt --all -- --check`, `git diff --check`, and `./scripts/assert-no-ci.sh` passed.
+- PR #2 was rechecked against GitHub and remains merged at `3fbc93e4bfe5215b53abf155633eb19a1548b775`.
+
+### Before/after observations
+
+- The CSS baseline displayed default text and the paragraph that is now hidden. The styled capture changed `110,997/1,040,000` pixels (`10.6728%`, threshold 8); MAE was `4.9276`, SSIM `0.910154`, and edge F1 `0.430839`. The panel, colors, text styles and hidden content account for the expected difference.
+- In the recorded native run, the warmed unchanged redraw uploaded `0` bytes and reported no scene/text/glyph work. The 120-pixel scroll uploaded `16` bytes and also reported no scene/text/glyph work.
+- Sixteen CSS reload-and-render cycles took `233,555,042` CPU nanoseconds in total. Scene storage stayed at 36 commands/capacity 218 and 13 text resources/213 source bytes. Glyph-map capacity stayed at 112 entries, CPU vertex scratch at 442,368 bytes, and renderer-accounted GPU capacity at `8,390,488` bytes before and after the cycle.
+- For the eight scene-building captures, this single instrumented run measured parse at 25.7–60.7 μs, style at 10.9–90.1 μs, layout at 0.279–5.977 ms, paint at 1.1–4.3 μs, scene rebuild at 1.13–19.11 ms, and the per-codepoint renderer path at 0.92–8.13 ms. These are observations, not benchmark guarantees.
+
+### Verification not performed and known limits
+
+- The macOS renderer still processes codepoints with `ab_glyph`; it does not perform Unicode shaping. Therefore shaping duration/run count are not measured, and complex scripts, bidi, fallback and broad Unicode behavior remain unverified.
+- Timings are from one instrumented run and include timer overhead. Allocator counts, GPU execution time, process RSS, WGPU/driver metadata, retained native surface memory, idle CPU use, repeated window open/close cycles, and many-cycle resize oscillation were not measured.
+- GPU bytes are the renderer’s accounted fixed atlas, active offscreen target, transform uniform, document vertex buffer and presentation blit vertex buffer. They are not a driver/process memory measurement. The resize captures include repeated 320×480 target size, not a dedicated long resize loop.
+- No hosted CI was run or added. Non-macOS runtime behavior remains unverified.
+
+### Why this pass stopped
+
+The initial author-CSS slice and the measurable Stage 12 counters for the renderer that currently exists are complete, with native output and repeated-reload evidence checked in. The next missing behavior is an actual shaped-text resource path; recording a “shaping” duration against the current character loop would be a false claim. Continue with the bounded target below, then extend performance and lifecycle evidence to the new implementation.
+
+### Next bounded target and invariants
+
+Replace the macOS renderer’s ad hoc codepoint walk with an owned shaped-run/glyph resource contract that layout and paint can reference and the GPU can consume without DOM access. Add the smallest CoreText-backed shaping slice needed by the existing fixtures, keeping unsafe FFI isolated in the macOS text boundary. Preserve readable current fixture output, logical CSS-pixel layout, scene-scoped resource ownership, shared text sources without per-word cloning, bounded atlas/cache accounting, and deterministic CPU tests. Capture before/after native frames and report measured shaping time/run counts only after that path exists. Then add dedicated repeated-resize and native window open/close memory checks.
+
+## Current PR / CI constraints
+
+- PR #2 is merged: https://github.com/acolium/acolium-dev/pull/2
+- The active branch is local-only under the current user instruction. Do not push or create a PR from it in this task.
+- If a later explicit instruction authorizes a PR, submit it for review and wait for its merge before starting follow-on work that depends on its commits being on `main`.
 - Do not add hosted CI or `.github/workflows/` without explicit human instruction.
-- Before every future stop, replace/update this handover with the new exact state, verification evidence, reason for stopping and next bounded target.
+- Recheck the latest `main` and PR merge state before a later continuation. Before every stop, update and commit this handover with exact state, verification, limitations, stop reason and next bounded target.
