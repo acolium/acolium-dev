@@ -17,6 +17,28 @@ enum TextMode {
     RcData { ignore_initial_newline: bool },
 }
 
+#[derive(Clone, Copy)]
+enum ScriptDataState {
+    Data,
+    LessThanSign,
+    EndTagOpen,
+    EndTagName,
+    EscapeStart,
+    EscapeStartDash,
+    Escaped,
+    EscapedDash,
+    EscapedDashDash,
+    EscapedLessThanSign,
+    EscapedEndTagOpen,
+    EscapedEndTagName,
+    DoubleEscapeStart,
+    DoubleEscaped,
+    DoubleEscapedDash,
+    DoubleEscapedDashDash,
+    DoubleEscapedLessThanSign,
+    DoubleEscapeEnd,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParseError {
     pub byte_offset: usize,
@@ -360,7 +382,10 @@ impl<'a> Parser<'a> {
             self.consume_initial_newline();
         }
         let text_start = self.position;
-        let closing_start = self.find_appropriate_end_tag(name);
+        let closing_start = match mode {
+            TextMode::RawText if name == "script" => self.find_script_end_tag(),
+            TextMode::RawText | TextMode::RcData { .. } => self.find_appropriate_end_tag(name),
+        };
         let text_end = closing_start.unwrap_or(self.bytes.len());
         if text_start < text_end {
             let source_text = &self.source[text_start..text_end];
@@ -410,14 +435,227 @@ impl<'a> Parser<'a> {
                 let name_end = name_start + name.len();
                 let boundary = self.bytes.get(name_end).copied();
                 if self.bytes[name_start..name_end].eq_ignore_ascii_case(name)
-                    && boundary.is_some_and(|byte| {
-                        byte.is_ascii_whitespace() || matches!(byte, b'/' | b'>')
-                    })
+                    && boundary.is_some_and(is_appropriate_end_tag_delimiter)
                 {
                     return Some(position);
                 }
             }
             position += 1;
+        }
+        None
+    }
+
+    fn find_script_end_tag(&self) -> Option<usize> {
+        let mut position = self.position;
+        let mut state = ScriptDataState::Data;
+        let mut tag_start = 0;
+        let mut tag_name_start = 0;
+        let mut temporary_start = 0;
+
+        while let Some(byte) = self.bytes.get(position).copied() {
+            match state {
+                ScriptDataState::Data => {
+                    if byte == b'<' {
+                        tag_start = position;
+                        position += 1;
+                        state = ScriptDataState::LessThanSign;
+                    } else {
+                        position += 1;
+                    }
+                }
+                ScriptDataState::LessThanSign => match byte {
+                    b'/' => {
+                        position += 1;
+                        state = ScriptDataState::EndTagOpen;
+                    }
+                    b'!' => {
+                        position += 1;
+                        state = ScriptDataState::EscapeStart;
+                    }
+                    _ => state = ScriptDataState::Data,
+                },
+                ScriptDataState::EndTagOpen | ScriptDataState::EscapedEndTagOpen => {
+                    if byte.is_ascii_alphabetic() {
+                        tag_name_start = position;
+                        state = if matches!(state, ScriptDataState::EndTagOpen) {
+                            ScriptDataState::EndTagName
+                        } else {
+                            ScriptDataState::EscapedEndTagName
+                        };
+                    } else {
+                        state = if matches!(state, ScriptDataState::EndTagOpen) {
+                            ScriptDataState::Data
+                        } else {
+                            ScriptDataState::Escaped
+                        };
+                    }
+                }
+                ScriptDataState::EndTagName | ScriptDataState::EscapedEndTagName => {
+                    if is_appropriate_end_tag_delimiter(byte) {
+                        if self.bytes[tag_name_start..position].eq_ignore_ascii_case(b"script") {
+                            return Some(tag_start);
+                        }
+                        state = if matches!(state, ScriptDataState::EndTagName) {
+                            ScriptDataState::Data
+                        } else {
+                            ScriptDataState::Escaped
+                        };
+                    } else {
+                        position += 1;
+                    }
+                }
+                ScriptDataState::EscapeStart => {
+                    if byte == b'-' {
+                        position += 1;
+                        state = ScriptDataState::EscapeStartDash;
+                    } else {
+                        state = ScriptDataState::Data;
+                    }
+                }
+                ScriptDataState::EscapeStartDash => {
+                    if byte == b'-' {
+                        position += 1;
+                        state = ScriptDataState::EscapedDashDash;
+                    } else {
+                        state = ScriptDataState::Data;
+                    }
+                }
+                ScriptDataState::Escaped => match byte {
+                    b'-' => {
+                        position += 1;
+                        state = ScriptDataState::EscapedDash;
+                    }
+                    b'<' => {
+                        tag_start = position;
+                        position += 1;
+                        state = ScriptDataState::EscapedLessThanSign;
+                    }
+                    _ => position += 1,
+                },
+                ScriptDataState::EscapedDash => match byte {
+                    b'-' => {
+                        position += 1;
+                        state = ScriptDataState::EscapedDashDash;
+                    }
+                    b'<' => {
+                        tag_start = position;
+                        position += 1;
+                        state = ScriptDataState::EscapedLessThanSign;
+                    }
+                    _ => {
+                        position += 1;
+                        state = ScriptDataState::Escaped;
+                    }
+                },
+                ScriptDataState::EscapedDashDash => match byte {
+                    b'-' => position += 1,
+                    b'<' => {
+                        tag_start = position;
+                        position += 1;
+                        state = ScriptDataState::EscapedLessThanSign;
+                    }
+                    b'>' => {
+                        position += 1;
+                        state = ScriptDataState::Data;
+                    }
+                    _ => {
+                        position += 1;
+                        state = ScriptDataState::Escaped;
+                    }
+                },
+                ScriptDataState::EscapedLessThanSign => match byte {
+                    b'/' => {
+                        position += 1;
+                        state = ScriptDataState::EscapedEndTagOpen;
+                    }
+                    byte if byte.is_ascii_alphabetic() => {
+                        temporary_start = position;
+                        state = ScriptDataState::DoubleEscapeStart;
+                    }
+                    _ => state = ScriptDataState::Escaped,
+                },
+                ScriptDataState::DoubleEscapeStart => {
+                    if byte.is_ascii_alphabetic() {
+                        position += 1;
+                    } else if is_appropriate_end_tag_delimiter(byte) {
+                        state = if self.bytes[temporary_start..position]
+                            .eq_ignore_ascii_case(b"script")
+                        {
+                            ScriptDataState::DoubleEscaped
+                        } else {
+                            ScriptDataState::Escaped
+                        };
+                        position += 1;
+                    } else {
+                        state = ScriptDataState::Escaped;
+                    }
+                }
+                ScriptDataState::DoubleEscaped => match byte {
+                    b'-' => {
+                        position += 1;
+                        state = ScriptDataState::DoubleEscapedDash;
+                    }
+                    b'<' => {
+                        position += 1;
+                        state = ScriptDataState::DoubleEscapedLessThanSign;
+                    }
+                    _ => position += 1,
+                },
+                ScriptDataState::DoubleEscapedDash => match byte {
+                    b'-' => {
+                        position += 1;
+                        state = ScriptDataState::DoubleEscapedDashDash;
+                    }
+                    b'<' => {
+                        position += 1;
+                        state = ScriptDataState::DoubleEscapedLessThanSign;
+                    }
+                    _ => {
+                        position += 1;
+                        state = ScriptDataState::DoubleEscaped;
+                    }
+                },
+                ScriptDataState::DoubleEscapedDashDash => match byte {
+                    b'-' => position += 1,
+                    b'<' => {
+                        position += 1;
+                        state = ScriptDataState::DoubleEscapedLessThanSign;
+                    }
+                    b'>' => {
+                        position += 1;
+                        state = ScriptDataState::Data;
+                    }
+                    _ => {
+                        position += 1;
+                        state = ScriptDataState::DoubleEscaped;
+                    }
+                },
+                ScriptDataState::DoubleEscapedLessThanSign => {
+                    if byte == b'/' {
+                        position += 1;
+                        temporary_start = position;
+                        state = ScriptDataState::DoubleEscapeEnd;
+                    } else {
+                        state = ScriptDataState::DoubleEscaped;
+                    }
+                }
+                ScriptDataState::DoubleEscapeEnd => {
+                    if byte.is_ascii_alphabetic() {
+                        position += 1;
+                    } else if is_appropriate_end_tag_delimiter(byte) {
+                        state = if self.bytes[temporary_start..position]
+                            .eq_ignore_ascii_case(b"script")
+                        {
+                            ScriptDataState::Escaped
+                        } else {
+                            ScriptDataState::DoubleEscaped
+                        };
+                        position += 1;
+                    } else {
+                        state = ScriptDataState::DoubleEscaped;
+                    }
+                }
+            }
         }
         None
     }
@@ -596,6 +834,10 @@ fn is_head_element(name: &str) -> bool {
         name,
         "base" | "link" | "meta" | "script" | "style" | "title"
     )
+}
+
+fn is_appropriate_end_tag_delimiter(byte: u8) -> bool {
+    byte.is_ascii_whitespace() || matches!(byte, b'/' | b'>')
 }
 
 fn closes_paragraph(name: &str) -> bool {
@@ -1133,6 +1375,86 @@ mod tests {
             Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "if (a < b) &amp;")
         ));
         assert_eq!(document.children(script).count(), 1);
+    }
+
+    #[test]
+    fn script_double_escaped_end_tag_is_text_until_double_escape_ends() {
+        let document = parse(include_str!("../../../tests/fixtures/script-data.html")).unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let head = child_element(&document, html, "head").unwrap();
+        let script = child_element(&document, head, "script").unwrap();
+        let paragraph = child_element(&document, body(&document), "p").unwrap();
+
+        assert!(matches!(
+            document.children(script).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text)
+                if &**text == "<!--before <ScRiPt>inside </scriptx> </sCrIpT/> after")
+        ));
+        assert_eq!(document.children(script).count(), 1);
+        assert!(matches!(
+            document.children(paragraph).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "body")
+        ));
+    }
+
+    #[test]
+    fn script_escaped_matching_end_tag_closes_without_double_escape() {
+        let document = parse("<script><!-- escaped </script><p>after</p>").unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let head = child_element(&document, html, "head").unwrap();
+        let script = child_element(&document, head, "script").unwrap();
+
+        assert!(matches!(
+            document.children(script).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "<!-- escaped ")
+        ));
+        assert!(child_element(&document, body(&document), "p").is_some());
+    }
+
+    #[test]
+    fn script_escape_dash_states_return_to_the_correct_data_mode() {
+        let cases = [
+            (
+                "<script><!-- one --> <script>two</script>tail</script><p>after</p>",
+                "<!-- one --> <script>two",
+            ),
+            (
+                "<script><!--<script>one --> <script>two</script>tail</script><p>after</p>",
+                "<!--<script>one --> <script>two",
+            ),
+        ];
+
+        for (source, expected) in cases {
+            let document = parse(source).unwrap();
+            let html = child_element(&document, document.root(), "html").unwrap();
+            let head = child_element(&document, html, "head").unwrap();
+            let script = child_element(&document, head, "script").unwrap();
+            assert!(matches!(
+                document.children(script).next().and_then(|id| document.node(id)),
+                Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == expected)
+            ));
+        }
+    }
+
+    #[test]
+    fn malformed_script_end_tag_candidates_remain_text() {
+        let document =
+            parse("<script>before </scriptx> middle </script=foo> after</script><p>body</p>")
+                .unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let head = child_element(&document, html, "head").unwrap();
+        let script = child_element(&document, head, "script").unwrap();
+        let paragraph = child_element(&document, body(&document), "p").unwrap();
+
+        assert!(matches!(
+            document.children(script).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text)
+                if &**text == "before </scriptx> middle </script=foo> after")
+        ));
+        assert!(matches!(
+            document.children(paragraph).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "body")
+        ));
     }
 
     #[test]
