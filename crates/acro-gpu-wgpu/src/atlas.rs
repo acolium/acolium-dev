@@ -37,6 +37,7 @@ pub(super) struct GlyphAtlas {
     row_height: u32,
     used_width: u32,
     used_height: u32,
+    rasterization_count: usize,
 }
 
 impl GlyphAtlas {
@@ -52,6 +53,7 @@ impl GlyphAtlas {
         self.row_height = 0;
         self.used_width = 1;
         self.used_height = 1;
+        self.rasterization_count = 0;
     }
 
     pub fn glyph(
@@ -101,6 +103,7 @@ impl GlyphAtlas {
             let index = (atlas_y as usize + y as usize) * row_bytes + atlas_x as usize + x as usize;
             self.pixels[index] = (coverage.clamp(0.0, 1.0) * 255.0).round() as u8;
         });
+        self.rasterization_count += 1;
 
         let atlas_glyph = AtlasGlyph {
             x: atlas_x,
@@ -124,5 +127,17 @@ impl GlyphAtlas {
 
     pub fn used_extent(&self) -> (u32, u32) {
         (self.used_width, self.used_height)
+    }
+
+    pub fn glyph_count(&self) -> usize {
+        self.glyphs.len()
+    }
+
+    pub fn glyph_capacity(&self) -> usize {
+        self.glyphs.capacity()
+    }
+
+    pub fn rasterization_count(&self) -> usize {
+        self.rasterization_count
     }
 }

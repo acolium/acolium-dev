@@ -1,4 +1,5 @@
 use std::sync::{Arc, mpsc};
+use std::time::Instant;
 
 use ab_glyph::{Font, PxScale, ScaleFont};
 use acro_geometry::{Rect, Size};
@@ -18,6 +19,37 @@ use crate::font::{FontError, SystemFont};
 const FRAME_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const MAX_GLYPH_ATLAS_BYTES: usize = ATLAS_SIZE as usize * ATLAS_SIZE as usize;
 const MAX_RENDER_VERTICES: usize = 1_000_000;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WgpuFrameMetrics {
+    pub scene_rebuilt: bool,
+    pub scene_rebuild_cpu_ns: u64,
+    pub text_processing_ns: u64,
+    pub text_commands_processed: usize,
+    pub glyph_count: usize,
+    pub glyph_cache_capacity_entries: usize,
+    pub glyph_rasterization_count: usize,
+    pub glyph_atlas_extent_width: u32,
+    pub glyph_atlas_extent_height: u32,
+    pub glyph_atlas_accounted_bytes: usize,
+    pub glyph_atlas_capacity_bytes: usize,
+    pub scene_command_count: usize,
+    pub text_resource_count: usize,
+    pub text_source_bytes: usize,
+    pub text_source_capacity_bytes: usize,
+    pub frame_target_bytes: u64,
+    pub vertex_buffer_bytes: u64,
+    pub vertex_scratch_capacity_bytes: u64,
+    pub blit_buffer_bytes: u64,
+    pub gpu_capacity_bytes: u64,
+    pub draw_call_count: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct TextProcessingMetrics {
+    duration_ns: u64,
+    command_count: usize,
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -136,6 +168,7 @@ pub struct WgpuRenderer {
     gpu_capacity_bytes: u64,
     frame_target_bytes: u64,
     last_upload_bytes: u64,
+    last_frame_metrics: WgpuFrameMetrics,
 }
 
 impl WgpuRenderer {
@@ -297,6 +330,9 @@ impl WgpuRenderer {
             contents: bytemuck::cast_slice(&blit_vertices),
             usage: wgpu::BufferUsages::VERTEX,
         });
+        let initial_gpu_capacity_bytes = u64::from(ATLAS_SIZE) * u64::from(ATLAS_SIZE)
+            + std::mem::size_of::<SceneTransform>() as u64
+            + blit_buffer.size();
         let mut renderer = Self {
             window,
             surface,
@@ -324,10 +360,10 @@ impl WgpuRenderer {
             cached_scale_factor: 0.0,
             capture_next_frame: false,
             capture: None,
-            gpu_capacity_bytes: u64::from(ATLAS_SIZE) * u64::from(ATLAS_SIZE)
-                + std::mem::size_of::<SceneTransform>() as u64,
+            gpu_capacity_bytes: initial_gpu_capacity_bytes,
             frame_target_bytes: 0,
             last_upload_bytes: 0,
+            last_frame_metrics: WgpuFrameMetrics::default(),
         };
         renderer.resize(initial_metrics).map_err(|error| {
             WgpuRendererError::Surface(format!("initial resize failed: {error}"))
@@ -363,15 +399,50 @@ impl WgpuRenderer {
         self.gpu_capacity_bytes
     }
 
+    #[must_use]
+    pub fn frame_metrics(&self) -> WgpuFrameMetrics {
+        self.last_frame_metrics
+    }
+
+    fn refresh_storage_metrics(&mut self) {
+        let extent = self.atlas.used_extent();
+        self.last_frame_metrics.glyph_count = self.atlas.glyph_count();
+        self.last_frame_metrics.glyph_cache_capacity_entries = self.atlas.glyph_capacity();
+        self.last_frame_metrics.glyph_atlas_extent_width = extent.0;
+        self.last_frame_metrics.glyph_atlas_extent_height = extent.1;
+        self.last_frame_metrics.glyph_atlas_accounted_bytes = extent.0 as usize * extent.1 as usize;
+        self.last_frame_metrics.glyph_atlas_capacity_bytes = MAX_GLYPH_ATLAS_BYTES;
+        self.last_frame_metrics.frame_target_bytes = self.frame_target_bytes;
+        self.last_frame_metrics.vertex_buffer_bytes =
+            self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size);
+        self.last_frame_metrics.vertex_scratch_capacity_bytes = u64::try_from(
+            self.vertices
+                .capacity()
+                .saturating_mul(std::mem::size_of::<Vertex>()),
+        )
+        .unwrap_or(u64::MAX);
+        self.last_frame_metrics.blit_buffer_bytes = self.blit_buffer.size();
+        self.last_frame_metrics.gpu_capacity_bytes = self.gpu_capacity_bytes;
+    }
+
+    fn update_gpu_capacity_bytes(&mut self) {
+        self.gpu_capacity_bytes = u64::from(ATLAS_SIZE) * u64::from(ATLAS_SIZE)
+            + self.frame_target_bytes
+            + std::mem::size_of::<SceneTransform>() as u64
+            + self.blit_buffer.size()
+            + self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size);
+    }
+
     fn rebuild_scene(
         &mut self,
         scene: &Scene,
         frame: FrameDescriptor,
-    ) -> Result<(), WgpuRendererError> {
+    ) -> Result<TextProcessingMetrics, WgpuRendererError> {
         self.vertices.clear();
         self.atlas.clear();
         let viewport = frame.logical_viewport;
         let scale_factor = frame.scale_factor;
+        let mut text_metrics = TextProcessingMetrics::default();
 
         for command in scene.commands() {
             match command {
@@ -390,6 +461,8 @@ impl WgpuRenderer {
                     font_weight,
                     italic,
                 } => {
+                    let started = Instant::now();
+                    text_metrics.command_count += 1;
                     let text = scene
                         .text_source(*source)
                         .ok_or(WgpuRendererError::MissingTextResource)?;
@@ -411,6 +484,8 @@ impl WgpuRenderer {
                         scale_factor,
                         viewport,
                     )?;
+                    text_metrics.duration_ns =
+                        text_metrics.duration_ns.saturating_add(elapsed_ns(started));
                 }
             }
         }
@@ -452,18 +527,12 @@ impl WgpuRenderer {
             },
         ));
         let vertex_upload_bytes = bytemuck::cast_slice::<Vertex, u8>(vertices).len() as u64;
-        self.gpu_capacity_bytes = u64::from(ATLAS_SIZE) * u64::from(ATLAS_SIZE)
-            + self.frame_target_bytes
-            + std::mem::size_of::<SceneTransform>() as u64
-            + self
-                .vertex_buffer
-                .as_ref()
-                .map_or(0, |buffer| buffer.size());
+        self.update_gpu_capacity_bytes();
         self.last_upload_bytes += atlas_upload_bytes as u64 + vertex_upload_bytes;
         self.cached_scene_generation = Some(frame.scene_generation);
         self.cached_viewport = Some(frame.logical_viewport);
         self.cached_scale_factor = frame.scale_factor;
-        Ok(())
+        Ok(text_metrics)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -529,12 +598,7 @@ impl WgpuRenderer {
         if size.width == 0 || size.height == 0 {
             self.frame_target = None;
             self.frame_target_bytes = 0;
-            self.gpu_capacity_bytes = u64::from(ATLAS_SIZE) * u64::from(ATLAS_SIZE)
-                + std::mem::size_of::<SceneTransform>() as u64
-                + self
-                    .vertex_buffer
-                    .as_ref()
-                    .map_or(0, |buffer| buffer.size());
+            self.update_gpu_capacity_bytes();
             return Ok(());
         }
         if self.surface_config.width == size.width
@@ -571,13 +635,7 @@ impl WgpuRenderer {
             bind_group,
         });
         self.frame_target_bytes = u64::from(size.width) * u64::from(size.height) * 4;
-        self.gpu_capacity_bytes = u64::from(ATLAS_SIZE) * u64::from(ATLAS_SIZE)
-            + self.frame_target_bytes
-            + std::mem::size_of::<SceneTransform>() as u64
-            + self
-                .vertex_buffer
-                .as_ref()
-                .map_or(0, |buffer| buffer.size());
+        self.update_gpu_capacity_bytes();
         Ok(())
     }
 
@@ -679,13 +737,28 @@ impl GpuRenderer for WgpuRenderer {
 
     fn render(&mut self, scene: &Scene, frame: FrameDescriptor) -> Result<FrameStats, Self::Error> {
         self.last_upload_bytes = 0;
+        let resources = scene.resource_stats();
+        self.last_frame_metrics = WgpuFrameMetrics {
+            scene_command_count: resources.command_count,
+            text_resource_count: resources.text_resource_count,
+            text_source_bytes: resources.text_source_bytes,
+            text_source_capacity_bytes: resources.text_source_capacity_bytes,
+            ..WgpuFrameMetrics::default()
+        };
         if self.cached_scene_generation != Some(frame.scene_generation)
             || self.cached_viewport != Some(frame.logical_viewport)
             || self.cached_scale_factor != frame.scale_factor
         {
-            self.rebuild_scene(scene, frame)?;
+            let started = Instant::now();
+            let text_metrics = self.rebuild_scene(scene, frame)?;
+            self.last_frame_metrics.scene_rebuilt = true;
+            self.last_frame_metrics.scene_rebuild_cpu_ns = elapsed_ns(started);
+            self.last_frame_metrics.text_processing_ns = text_metrics.duration_ns;
+            self.last_frame_metrics.text_commands_processed = text_metrics.command_count;
+            self.last_frame_metrics.glyph_rasterization_count = self.atlas.rasterization_count();
         }
         self.ensure_frame_target(frame.physical_size)?;
+        self.refresh_storage_metrics();
         if frame.physical_size.width == 0 || frame.physical_size.height == 0 {
             return Ok(FrameStats {
                 uploaded_bytes: self.last_upload_bytes,
@@ -710,6 +783,7 @@ impl GpuRenderer for WgpuRenderer {
                     .map_err(|error| WgpuRendererError::Surface(error.to_string()))?
             }
             Err(wgpu::SurfaceError::Timeout) => {
+                self.last_frame_metrics.draw_call_count = 0;
                 return Ok(FrameStats {
                     uploaded_bytes: self.last_upload_bytes,
                     submission_count: 0,
@@ -732,6 +806,15 @@ impl GpuRenderer for WgpuRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("Acrolium frame command encoder"),
             });
+        let width = frame
+            .scissor
+            .width
+            .min(frame.physical_size.width.saturating_sub(frame.scissor.x));
+        let height = frame
+            .scissor
+            .height
+            .min(frame.physical_size.height.saturating_sub(frame.scissor.y));
+        let scene_drawn = width > 0 && height > 0 && self.vertex_count > 0;
         {
             let attachments = [Some(wgpu::RenderPassColorAttachment {
                 view: &target.view,
@@ -753,15 +836,7 @@ impl GpuRenderer for WgpuRenderer {
             pass.set_bind_group(0, &self.atlas_bind_group, &[]);
             pass.set_bind_group(1, &self.transform_bind_group, &[]);
             pass.set_vertex_buffer(0, vertex_buffer.slice(..));
-            let width = frame
-                .scissor
-                .width
-                .min(frame.physical_size.width.saturating_sub(frame.scissor.x));
-            let height = frame
-                .scissor
-                .height
-                .min(frame.physical_size.height.saturating_sub(frame.scissor.y));
-            if width > 0 && height > 0 && self.vertex_count > 0 {
+            if scene_drawn {
                 pass.set_scissor_rect(frame.scissor.x, frame.scissor.y, width, height);
                 pass.draw(0..self.vertex_count, 0..1);
             }
@@ -795,6 +870,8 @@ impl GpuRenderer for WgpuRenderer {
         };
         let _submission = self.queue.submit(Some(encoder.finish()));
         surface_texture.present();
+        self.last_frame_metrics.draw_call_count = 1 + u32::from(scene_drawn);
+        self.refresh_storage_metrics();
 
         if let Some(readback) = readback {
             self.capture = Some(self.finish_capture(frame, readback)?);
@@ -818,7 +895,12 @@ impl GpuRenderer for WgpuRenderer {
         self.capture = None;
         self.capture_next_frame = false;
         self.last_upload_bytes = 0;
+        self.last_frame_metrics = WgpuFrameMetrics::default();
     }
+}
+
+fn elapsed_ns(started: Instant) -> u64 {
+    u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX)
 }
 
 fn texture_bind_group(

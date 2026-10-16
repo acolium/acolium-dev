@@ -17,6 +17,17 @@ impl SceneGeneration {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SceneResourceStats {
+    pub command_count: usize,
+    pub command_capacity: usize,
+    pub link_hit_region_count: usize,
+    pub link_hit_region_capacity: usize,
+    pub text_resource_count: usize,
+    pub text_source_bytes: usize,
+    pub text_source_capacity_bytes: usize,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Scene {
     generation: SceneGeneration,
@@ -70,6 +81,20 @@ impl Scene {
     }
 
     #[must_use]
+    pub fn resource_stats(&self) -> SceneResourceStats {
+        let text = self.text_sources.stats();
+        SceneResourceStats {
+            command_count: self.commands.len(),
+            command_capacity: self.commands.capacity(),
+            link_hit_region_count: self.link_hit_regions.len(),
+            link_hit_region_capacity: self.link_hit_regions.capacity(),
+            text_resource_count: text.resource_count,
+            text_source_bytes: text.source_bytes,
+            text_source_capacity_bytes: text.source_capacity_bytes,
+        }
+    }
+
+    #[must_use]
     pub fn len(&self) -> usize {
         self.commands.len()
     }
@@ -116,6 +141,38 @@ mod tests {
         let first = scene.replace(&DisplayList::default());
         let second = scene.replace(&DisplayList::default());
         assert!(second > first);
+    }
+
+    #[test]
+    fn repeated_equal_scene_replacements_keep_retained_capacities_stable() {
+        let display_list = DisplayList {
+            commands: vec![
+                acro_paint::DisplayCommand::ClearCanvas {
+                    color: acro_style::Color::WHITE,
+                },
+                acro_paint::DisplayCommand::FillRect {
+                    rect: Rect::new(0.0, 0.0, 10.0, 10.0),
+                    color: acro_style::Color::BLACK,
+                },
+            ],
+            link_hit_regions: vec![LinkHitRegion {
+                rect: Rect::new(1.0, 1.0, 4.0, 4.0),
+                target: Arc::from("/same"),
+            }],
+            ..DisplayList::default()
+        };
+        let mut scene = Scene::default();
+        let mut expected = None;
+
+        for _ in 0..32 {
+            scene.replace(&display_list);
+            let stats = scene.resource_stats();
+            if let Some(expected) = expected {
+                assert_eq!(stats, expected);
+            } else {
+                expected = Some(stats);
+            }
+        }
     }
 
     #[test]

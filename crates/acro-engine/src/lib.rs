@@ -7,6 +7,7 @@ use acro_html::ParseError;
 use acro_layout::{LayoutError, LayoutOutput, TextMeasurer, layout_document};
 use acro_paint::{DisplayList, build_display_list};
 use acro_style::{StyleTree, compute_styles};
+use std::time::Instant;
 
 #[derive(Debug)]
 pub struct RenderOutput {
@@ -14,6 +15,24 @@ pub struct RenderOutput {
     pub styles: StyleTree,
     pub layout: LayoutOutput,
     pub display_list: DisplayList,
+    pub metrics: PipelineMetrics,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PipelineMetrics {
+    pub parse_ns: u64,
+    pub style_ns: u64,
+    pub layout_ns: u64,
+    pub paint_ns: u64,
+    pub dom_nodes: usize,
+    pub style_records: usize,
+    pub layout_boxes: usize,
+    pub text_fragments: usize,
+    pub image_fragments: usize,
+    pub paint_commands: usize,
+    pub text_resource_count: usize,
+    pub text_source_bytes: usize,
+    pub text_source_capacity_bytes: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,16 +58,45 @@ pub fn render_html(
     viewport: Size,
     measurer: &dyn TextMeasurer,
 ) -> Result<RenderOutput, RenderError> {
+    let started = Instant::now();
     let document = acro_html::parse(source)?;
+    let parse_ns = elapsed_ns(started);
+    let started = Instant::now();
     let styles = compute_styles(&document);
+    let style_ns = elapsed_ns(started);
+    let started = Instant::now();
     let layout = layout_document(&document, &styles, viewport, measurer)?;
+    let layout_ns = elapsed_ns(started);
+    let text_stats = layout.text_sources.stats();
+    let started = Instant::now();
     let display_list = build_display_list(&layout);
+    let paint_ns = elapsed_ns(started);
+    let metrics = PipelineMetrics {
+        parse_ns,
+        style_ns,
+        layout_ns,
+        paint_ns,
+        dom_nodes: document.len(),
+        style_records: styles.len(),
+        layout_boxes: layout.boxes.len(),
+        text_fragments: layout.text.len(),
+        image_fragments: layout.images.len(),
+        paint_commands: display_list.commands.len(),
+        text_resource_count: text_stats.resource_count,
+        text_source_bytes: text_stats.source_bytes,
+        text_source_capacity_bytes: text_stats.source_capacity_bytes,
+    };
     Ok(RenderOutput {
         document,
         styles,
         layout,
         display_list,
+        metrics,
     })
+}
+
+fn elapsed_ns(started: Instant) -> u64 {
+    u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]
@@ -81,6 +129,14 @@ mod tests {
         .unwrap();
 
         assert!(result.document.len() > 1);
+        assert_eq!(result.metrics.dom_nodes, result.document.len());
+        assert_eq!(result.metrics.style_records, result.styles.len());
+        assert_eq!(result.metrics.layout_boxes, result.layout.boxes.len());
+        assert_eq!(result.metrics.text_fragments, result.layout.text.len());
+        assert_eq!(
+            result.metrics.paint_commands,
+            result.display_list.commands.len()
+        );
         assert!(result.layout.content_size.height > 0.0);
         assert!(
             result

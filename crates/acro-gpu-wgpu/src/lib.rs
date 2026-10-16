@@ -14,7 +14,7 @@ mod macos;
 pub use font::SystemFont;
 
 #[cfg(target_os = "macos")]
-pub use macos::{WgpuRenderer, WgpuRendererError};
+pub use macos::{WgpuFrameMetrics, WgpuRenderer, WgpuRendererError};
 
 #[cfg(target_os = "macos")]
 pub use acro_layout::TextMeasurer;
