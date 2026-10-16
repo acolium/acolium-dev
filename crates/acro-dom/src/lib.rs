@@ -182,6 +182,48 @@ impl Document {
         Ok(())
     }
 
+    pub fn insert_before(
+        &mut self,
+        parent: NodeId,
+        reference: NodeId,
+        child: NodeId,
+    ) -> Result<(), DomError> {
+        if parent.index() >= self.nodes.len()
+            || reference.index() >= self.nodes.len()
+            || child.index() >= self.nodes.len()
+        {
+            return Err(DomError::InvalidNode);
+        }
+        if parent == child || matches!(&self.nodes[parent.index()].kind, NodeKind::Text(_)) {
+            return Err(DomError::InvalidParent);
+        }
+        if self.nodes[reference.index()].parent != Some(parent) {
+            return Err(DomError::InvalidParent);
+        }
+        if self.nodes[child.index()].parent.is_some() || child == self.root {
+            return Err(DomError::AlreadyParented);
+        }
+        if self.would_create_cycle(parent, child) {
+            return Err(DomError::InvalidParent);
+        }
+
+        let mut previous = None;
+        let mut current = self.nodes[parent.index()].first_child;
+        while current != Some(reference) {
+            previous = current;
+            current = current.and_then(|id| self.nodes[id.index()].next_sibling);
+        }
+
+        self.nodes[child.index()].parent = Some(parent);
+        self.nodes[child.index()].next_sibling = Some(reference);
+        if let Some(previous) = previous {
+            self.nodes[previous.index()].next_sibling = Some(child);
+        } else {
+            self.nodes[parent.index()].first_child = Some(child);
+        }
+        Ok(())
+    }
+
     fn would_create_cycle(&self, parent: NodeId, child: NodeId) -> bool {
         // Newly created nodes are leaves, so parser appends take this constant-time fast path.
         if self.nodes[child.index()].first_child.is_none() {
@@ -262,6 +304,32 @@ mod tests {
         let node = document.node(element).unwrap();
         assert_eq!(node.parent(), None);
         assert_eq!(node.first_child(), None);
+    }
+
+    #[test]
+    fn insert_before_preserves_sibling_order_and_rejects_wrong_parent() {
+        let mut document = Document::new();
+        let parent = document.create_element("parent", vec![]).unwrap();
+        let first = document.create_element("first", vec![]).unwrap();
+        let last = document.create_element("last", vec![]).unwrap();
+        let inserted = document.create_element("inserted", vec![]).unwrap();
+        let other_parent = document.create_element("other", vec![]).unwrap();
+        document.append_child(document.root(), parent).unwrap();
+        document
+            .append_child(document.root(), other_parent)
+            .unwrap();
+        document.append_child(parent, first).unwrap();
+        document.append_child(parent, last).unwrap();
+
+        document.insert_before(parent, last, inserted).unwrap();
+        assert_eq!(
+            document.children(parent).collect::<Vec<_>>(),
+            vec![first, inserted, last]
+        );
+        assert_eq!(
+            document.insert_before(other_parent, last, first),
+            Err(DomError::InvalidParent)
+        );
     }
 
     #[test]

@@ -155,6 +155,10 @@ impl<'a> Parser<'a> {
         self.consume_until_gt();
         let name = &self.source[name_start..name_end];
 
+        if self.handle_table_end_tag(name) {
+            return Ok(());
+        }
+
         if name.eq_ignore_ascii_case("html")
             || name.eq_ignore_ascii_case("body")
             || name.eq_ignore_ascii_case("head")
@@ -250,7 +254,7 @@ impl<'a> Parser<'a> {
 
         if self.in_head && is_head_element(&name) {
             let is_void = is_void_element(&name);
-            return self.append_element(name, attributes, start, is_void);
+            return self.append_element(name, attributes, start, is_void, false);
         }
         if self.in_head {
             self.enter_body();
@@ -262,13 +266,85 @@ impl<'a> Parser<'a> {
             self.close_open_list_item();
         }
 
+        if name == "table" {
+            self.close_table_before_nested_start();
+        }
+        let foster_parent =
+            self.should_foster_table_content() && !is_table_context_start_tag(&name, &attributes);
         self.prepare_table_start_tag(&name, start)?;
         let is_void = is_void_element(&name);
-        self.append_element(name, attributes, start, is_void)
+        self.append_element(name, attributes, start, is_void, foster_parent)
+    }
+
+    fn handle_table_end_tag(&mut self, name: &str) -> bool {
+        let Some(table_index) = self.open_element_index("table") else {
+            return false;
+        };
+        let normalized = name.to_ascii_lowercase();
+        match normalized.as_str() {
+            "table" => self.open_elements.truncate(table_index),
+            "tbody" | "tfoot" | "thead" | "tr" | "td" | "th" | "caption" | "colgroup" => {
+                if let Some(stack_index) = self.table_descendant_index(table_index, &[&normalized])
+                {
+                    self.open_elements.truncate(stack_index);
+                }
+            }
+            "body" | "head" | "html" | "col" => {}
+            _ => return false,
+        }
+        true
+    }
+
+    fn close_table_before_nested_start(&mut self) {
+        if let Some(table_index) = self.open_element_index("table")
+            && self
+                .table_descendant_index(table_index, &["td", "th"])
+                .is_none()
+        {
+            self.open_elements.truncate(table_index);
+        }
+    }
+
+    fn should_foster_table_content(&self) -> bool {
+        let parent = self.current_parent();
+        matches!(
+            self.document.node(parent).map(|node| node.kind()),
+            Some(NodeKind::Element(element))
+                if matches!(
+                    &*element.tag_name,
+                    "table" | "tbody" | "thead" | "tfoot" | "tr"
+                )
+        ) && self.open_element_index("table").is_some()
+    }
+
+    fn insert_before_table(&mut self, node: NodeId, byte_offset: usize) -> Result<(), ParseError> {
+        let Some(table_index) = self.open_element_index("table") else {
+            return self
+                .document
+                .append_child(self.current_parent(), node)
+                .map_err(|error| (byte_offset, error).into());
+        };
+        let table = self.open_elements[table_index];
+        let parent = self
+            .document
+            .node(table)
+            .and_then(|table_node| table_node.parent())
+            .or_else(|| {
+                table_index
+                    .checked_sub(1)
+                    .map(|index| self.open_elements[index])
+            })
+            .unwrap_or(self.current_parent());
+        self.document
+            .insert_before(parent, table, node)
+            .map_err(|error| (byte_offset, error).into())
     }
 
     fn prepare_table_start_tag(&mut self, name: &str, start: usize) -> Result<(), ParseError> {
-        if !matches!(name, "tbody" | "thead" | "tfoot" | "tr" | "td" | "th") {
+        if !matches!(
+            name,
+            "caption" | "colgroup" | "col" | "tbody" | "thead" | "tfoot" | "tr" | "td" | "th"
+        ) {
             return Ok(());
         }
         let Some(table_index) = self.open_element_index("table") else {
@@ -276,6 +352,23 @@ impl<'a> Parser<'a> {
         };
 
         match name {
+            "caption" | "colgroup" => {
+                self.close_table_cell(table_index);
+                self.close_table_row(table_index);
+                self.open_elements.truncate(table_index + 1);
+            }
+            "col" => {
+                self.close_table_cell(table_index);
+                self.close_table_row(table_index);
+                if let Some(colgroup_index) =
+                    self.table_descendant_index(table_index, &["colgroup"])
+                {
+                    self.open_elements.truncate(colgroup_index + 1);
+                } else {
+                    self.open_elements.truncate(table_index + 1);
+                    self.append_element("colgroup".to_owned(), Vec::new(), start, false, false)?;
+                }
+            }
             "tbody" | "thead" | "tfoot" => {
                 self.close_table_cell(table_index);
                 self.close_table_row(table_index);
@@ -292,10 +385,10 @@ impl<'a> Parser<'a> {
                     self.open_elements.truncate(row_index + 1);
                 } else {
                     self.ensure_table_section(table_index, start)?;
-                    self.append_element("tr".to_owned(), Vec::new(), start, false)?;
+                    self.append_element("tr".to_owned(), Vec::new(), start, false, false)?;
                 }
             }
-            _ => unreachable!("only table section, row and cell tags are handled"),
+            _ => unreachable!("only table insertion tags are handled"),
         }
         Ok(())
     }
@@ -307,7 +400,7 @@ impl<'a> Parser<'a> {
             self.open_elements.truncate(section_index + 1);
         } else {
             self.open_elements.truncate(table_index + 1);
-            self.append_element("tbody".to_owned(), Vec::new(), start, false)?;
+            self.append_element("tbody".to_owned(), Vec::new(), start, false, false)?;
         }
         Ok(())
     }
@@ -344,14 +437,19 @@ impl<'a> Parser<'a> {
         attributes: Vec<Attribute>,
         start: usize,
         is_void: bool,
+        foster_parent: bool,
     ) -> Result<(), ParseError> {
         let node = self
             .document
             .create_element(name.clone(), attributes)
             .map_err(|error| (start, error))?;
-        self.document
-            .append_child(self.current_parent(), node)
-            .map_err(|error| (start, error))?;
+        if foster_parent && self.should_foster_table_content() {
+            self.insert_before_table(node, start)?;
+        } else {
+            self.document
+                .append_child(self.current_parent(), node)
+                .map_err(|error| (start, error))?;
+        }
 
         if !is_void {
             self.open_elements.push(node);
@@ -726,13 +824,18 @@ impl<'a> Parser<'a> {
         {
             self.enter_body();
         }
+        let table_whitespace = decoded.chars().all(is_html_whitespace);
         let text = self
             .document
             .create_text(decoded)
             .map_err(|error| (start, error))?;
-        self.document
-            .append_child(self.current_parent(), text)
-            .map_err(|error| (start, error))?;
+        if self.should_foster_table_content() && !table_whitespace {
+            self.insert_before_table(text, start)?;
+        } else {
+            self.document
+                .append_child(self.current_parent(), text)
+                .map_err(|error| (start, error))?;
+        }
         Ok(())
     }
 
@@ -834,6 +937,31 @@ fn is_head_element(name: &str) -> bool {
         name,
         "base" | "link" | "meta" | "script" | "style" | "title"
     )
+}
+
+fn is_html_whitespace(character: char) -> bool {
+    matches!(character, '\t' | '\n' | '\u{000C}' | '\r' | ' ')
+}
+
+fn is_table_context_start_tag(name: &str, attributes: &[Attribute]) -> bool {
+    matches!(
+        name,
+        "table"
+            | "caption"
+            | "col"
+            | "colgroup"
+            | "tbody"
+            | "tfoot"
+            | "thead"
+            | "tr"
+            | "td"
+            | "th"
+            | "style"
+            | "script"
+    ) || (name == "input"
+        && attributes.iter().any(|attribute| {
+            attribute.name.as_ref() == "type" && attribute.value.eq_ignore_ascii_case("hidden")
+        }))
 }
 
 fn is_appropriate_end_tag_delimiter(byte: u8) -> bool {
@@ -1568,6 +1696,84 @@ mod tests {
             document.children(inner_cell).next().and_then(|id| document.node(id)),
             Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "inner")
         ));
+    }
+
+    #[test]
+    fn table_fixture_foster_parents_inappropriate_content_and_bounds_nested_tables() {
+        let document = parse(include_str!("../../../tests/fixtures/table-foster.html")).unwrap();
+        let body = body(&document);
+        let children = document.children(body).collect::<Vec<_>>();
+
+        assert_eq!(children.len(), 6);
+        assert!(matches!(document.node(children[0]).unwrap().kind(),
+            NodeKind::Text(text) if &**text == "A"));
+        assert!(matches!(document.node(children[1]).unwrap().kind(),
+            NodeKind::Text(text) if &**text == "\u{00a0}before "));
+        assert!(matches!(document.node(children[2]).unwrap().kind(),
+            NodeKind::Element(element) if &*element.tag_name == "b"));
+        assert!(matches!(document.node(children[3]).unwrap().kind(),
+            NodeKind::Text(text) if &**text == " after"));
+        assert!(matches!(document.node(children[4]).unwrap().kind(),
+            NodeKind::Element(element) if &*element.tag_name == "table"));
+        assert!(matches!(document.node(children[5]).unwrap().kind(),
+            NodeKind::Text(text) if &**text == " tail\n"));
+
+        let outer = child_element_with_id(&document, body, "outer").unwrap();
+        let table_children = document.children(outer).collect::<Vec<_>>();
+        assert!(matches!(document.node(table_children[0]).unwrap().kind(),
+            NodeKind::Text(text) if &**text == " \n"));
+        let outer_section = child_element(&document, outer, "tbody").unwrap();
+        let outer_row = child_element(&document, outer_section, "tr").unwrap();
+        let outer_cell = child_element(&document, outer_row, "td").unwrap();
+        let inner = child_element_with_id(&document, outer_cell, "inner").unwrap();
+        let inner_section = child_element(&document, inner, "tbody").unwrap();
+        let inner_row = child_element(&document, inner_section, "tr").unwrap();
+        let inner_cell = child_element(&document, inner_row, "td").unwrap();
+        assert!(
+            matches!(document.children(inner_cell).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "nested cell"))
+        );
+
+        let foster_bold = children[2];
+        assert!(child_element(&document, foster_bold, "i").is_some());
+        assert!(
+            matches!(document.children(foster_bold).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "bold "))
+        );
+    }
+
+    #[test]
+    fn table_columns_imply_a_column_group_and_new_tables_close_table_scope() {
+        let document = parse(
+            "<table id=first><caption>caption</caption><col><tr><td>one</td></tr><table id=second><tr><td>two</td></tr></table>",
+        )
+        .unwrap();
+        let body = body(&document);
+        let tables = child_elements(&document, body, "table");
+        assert_eq!(tables.len(), 2);
+
+        let first_children = document.children(tables[0]).collect::<Vec<_>>();
+        assert!(matches!(document.node(first_children[0]).unwrap().kind(),
+            NodeKind::Element(element) if &*element.tag_name == "caption"));
+        let column_group = child_element(&document, tables[0], "colgroup").unwrap();
+        assert!(child_element(&document, column_group, "col").is_some());
+        assert!(child_element(&document, tables[0], "tbody").is_some());
+
+        let first_section = child_element(&document, tables[0], "tbody").unwrap();
+        let first_row = child_element(&document, first_section, "tr").unwrap();
+        let first_cell = child_element(&document, first_row, "td").unwrap();
+        assert!(
+            matches!(document.children(first_cell).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "one"))
+        );
+
+        let second_section = child_element(&document, tables[1], "tbody").unwrap();
+        let second_row = child_element(&document, second_section, "tr").unwrap();
+        let second_cell = child_element(&document, second_row, "td").unwrap();
+        assert!(
+            matches!(document.children(second_cell).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "two"))
+        );
     }
 
     #[test]
