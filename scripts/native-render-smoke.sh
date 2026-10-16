@@ -42,7 +42,7 @@ from pathlib import Path
 directory = Path(sys.argv[1])
 status = json.loads((directory / "run-status.json").read_text())
 assert status["successful"] is True, status
-assert status["capture_count"] == 6, status
+assert status["capture_count"] == 7, status
 assert status["steady_redraw_uploaded_bytes"] == 0, status
 assert status["scroll_uploaded_bytes"] == 16, status
 
@@ -53,6 +53,7 @@ names = (
     "tall-top-320x480",
     "tall-scrolled-320x480",
     "lists-400x500",
+    "links-420x520",
 )
 for name in names:
     capture = directory / f"{name}.ppm"
@@ -92,5 +93,9 @@ lists = json.loads((directory / "lists-400x500.json").read_text())
 assert lists["logical_viewport"] == [400, 500], lists
 assert lists["physical_size"] == [800, 1000], lists
 assert lists["scene_generation"] == 6, lists
-print("native render smoke passed: six frames, zero unchanged uploads, 16-byte scroll transform")
+links = json.loads((directory / "links-420x520.json").read_text())
+assert links["logical_viewport"] == [420, 520], links
+assert links["physical_size"] == [840, 1040], links
+assert links["scene_generation"] == 7, links
+print("native render smoke passed: seven frames, zero unchanged uploads, 16-byte scroll transform")
 PY
