@@ -7,6 +7,7 @@
 
 use acro_dom::{Attribute, Document, DomError, NodeKind};
 use acro_foundation::NodeId;
+use std::collections::HashSet;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParseError {
@@ -169,6 +170,7 @@ impl<'a> Parser<'a> {
         }
 
         let mut attributes = Vec::new();
+        let mut attribute_names = HashSet::new();
         loop {
             self.skip_ascii_whitespace();
             match self.bytes.get(self.position).copied() {
@@ -183,7 +185,9 @@ impl<'a> Parser<'a> {
                 }
                 _ => {
                     if let Some(attribute) = self.consume_attribute() {
-                        attributes.push(attribute);
+                        if attribute_names.insert(attribute.name.clone()) {
+                            attributes.push(attribute);
+                        }
                     } else {
                         self.position += 1;
                     }
@@ -842,6 +846,33 @@ mod tests {
             document.children(paragraph).next().and_then(|id| document.node(id)),
             Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "after")
         ));
+    }
+
+    #[test]
+    fn duplicate_attributes_keep_the_first_ascii_case_insensitive_name() {
+        let document = parse(
+            "<html LANG=en lang=fr><body class=first CLASS=second><div ID=first id=second></div></body></html>",
+        )
+        .unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let body = child_element(&document, html, "body").unwrap();
+        let div = child_element(&document, body, "div").unwrap();
+
+        assert!(matches!(document.node(html).unwrap().kind(),
+            NodeKind::Element(element)
+                if element.attributes.len() == 1
+                    && element.attributes[0].name.as_ref() == "lang"
+                    && element.attributes[0].value.as_ref() == "en"));
+        assert!(matches!(document.node(body).unwrap().kind(),
+            NodeKind::Element(element)
+                if element.attributes.len() == 1
+                    && element.attributes[0].name.as_ref() == "class"
+                    && element.attributes[0].value.as_ref() == "first"));
+        assert!(matches!(document.node(div).unwrap().kind(),
+            NodeKind::Element(element)
+                if element.attributes.len() == 1
+                    && element.attributes[0].name.as_ref() == "id"
+                    && element.attributes[0].value.as_ref() == "first"));
     }
 
     #[test]
