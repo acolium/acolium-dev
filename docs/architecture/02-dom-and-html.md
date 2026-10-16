@@ -10,7 +10,9 @@ The tree builder creates one implied `html`, `head`, and `body` element for ever
 
 Numeric character references replace null, surrogate, and out-of-range values and apply the HTML C1 replacement table. Named references use the longest match from a sorted static table generated from Python's `html.entities.html5` using `python3 scripts/generate-html-entities.py`; text and attribute contexts follow the semicolonless ambiguity rule. The source table is documented by Python as the [WHATWG HTML named character-reference set](https://html.spec.whatwg.org/entities.json).
 
-This remains a bounded tokenizer/tree-builder subset rather than the complete WHATWG parsing algorithm. In particular, some general tag/attribute whitespace helpers still use Rust's broader ASCII-whitespace classification rather than HTML's exact five ASCII whitespace code points; vertical-tab edge cases therefore remain a known conformance gap. Full insertion modes, active formatting reconstruction, template modes, foreign content, parser scripting hooks and many foster-parenting edge cases are also unimplemented.
+Tokenizer byte-level whitespace decisions share one HTML ASCII whitespace predicate for TAB, LF, FF, CR and SPACE. U+000B VERTICAL TAB is not a delimiter: it remains in attribute names and unquoted values, and does not close RCDATA or script elements. Deterministic regressions cover these token boundaries.
+
+This remains a bounded tokenizer/tree-builder subset rather than the complete WHATWG parsing algorithm. Full insertion modes, active formatting reconstruction, template modes, foreign content, parser scripting hooks and many foster-parenting edge cases are also unimplemented.
 
 Anchor `href` values remain decoded DOM attributes. The current style/layout/scene path provides the default blue underline and text hit regions for anchors with `href`; URL resolution, activation and navigation are not part of this parser/rendering slice.
 
