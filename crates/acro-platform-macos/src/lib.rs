@@ -207,10 +207,10 @@ mod macos {
             1.0
         };
         match delta {
-            MouseScrollDelta::LineDelta(x, y) => Point::new(x * 40.0, y * 40.0),
+            MouseScrollDelta::LineDelta(x, y) => Point::new(-x * 40.0, -y * 40.0),
             MouseScrollDelta::PixelDelta(position) => Point::new(
-                position.x as f32 / scale_factor,
-                position.y as f32 / scale_factor,
+                -(position.x as f32) / scale_factor,
+                -(position.y as f32) / scale_factor,
             ),
         }
     }
@@ -282,24 +282,24 @@ mod macos {
         }
 
         #[test]
-        fn native_scroll_deltas_are_normalized_to_logical_pixels() {
+        fn native_scroll_deltas_are_normalized_to_document_offsets() {
             assert_eq!(
                 map_scroll_delta(MouseScrollDelta::LineDelta(1.0, -2.0), 2.0),
-                Point::new(40.0, -80.0)
+                Point::new(-40.0, 80.0)
             );
             assert_eq!(
                 map_scroll_delta(
                     MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(20.0, 40.0)),
                     2.0,
                 ),
-                Point::new(10.0, 20.0)
+                Point::new(-10.0, -20.0)
             );
             assert_eq!(
                 map_scroll_delta(
                     MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(20.0, 40.0)),
                     0.0,
                 ),
-                Point::new(20.0, 40.0)
+                Point::new(-20.0, -40.0)
             );
         }
     }
