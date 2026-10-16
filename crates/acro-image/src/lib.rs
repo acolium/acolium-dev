@@ -3,8 +3,9 @@
 
 use std::collections::HashMap;
 use std::io::Cursor;
-use std::num::NonZeroU32;
+use std::num::NonZeroU64;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const MAX_INPUT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_SOURCE_BYTES: usize = 4096;
@@ -12,22 +13,50 @@ const MAX_IMAGE_DIMENSION: u32 = 4096;
 const MAX_IMAGE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_RESOURCE_COUNT: usize = 64;
 const MAX_TOTAL_DECODED_BYTES: usize = 32 * 1024 * 1024;
+const RESOURCE_INDEX_BITS: u32 = 6;
+const RESOURCE_INDEX_MASK: u64 = (1 << RESOURCE_INDEX_BITS) - 1;
+const MAX_COLLECTION_ID: u64 = u64::MAX >> RESOURCE_INDEX_BITS;
+static NEXT_COLLECTION_ID: AtomicU64 = AtomicU64::new(1);
 
+/// An image slot scoped to one immutable [`ImageResources`] collection.
+///
+/// The collection component is part of equality and hashing so renderer caches
+/// cannot confuse equal slot numbers from different documents/resource sets.
+/// The low six bits encode the zero-based slot, matching the collection's hard
+/// limit of 64 decoded images; the remaining bits provide a process-unique
+/// collection identity without increasing the handle beyond eight bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ImageResourceId(NonZeroU32);
+pub struct ImageResourceId(NonZeroU64);
 
 impl ImageResourceId {
     #[must_use]
     pub const fn get(self) -> u32 {
-        self.0.get()
+        ((self.0.get() & RESOURCE_INDEX_MASK) as u32) + 1
     }
 
-    fn from_index(index: usize) -> Option<Self> {
-        let encoded = index
-            .checked_add(1)
-            .and_then(|value| u32::try_from(value).ok())?;
-        NonZeroU32::new(encoded).map(Self)
+    fn from_index(collection_id: u64, index: usize) -> Option<Self> {
+        if collection_id == 0 || collection_id > MAX_COLLECTION_ID || index >= MAX_RESOURCE_COUNT {
+            return None;
+        }
+        let encoded = (collection_id << RESOURCE_INDEX_BITS) | u64::try_from(index).ok()?;
+        NonZeroU64::new(encoded).map(Self)
     }
+
+    const fn index(self) -> usize {
+        (self.0.get() & RESOURCE_INDEX_MASK) as usize
+    }
+
+    const fn collection_id(self) -> u64 {
+        self.0.get() >> RESOURCE_INDEX_BITS
+    }
+}
+
+fn next_collection_id() -> u64 {
+    NEXT_COLLECTION_ID
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+            (current < MAX_COLLECTION_ID).then_some(current + 1)
+        })
+        .expect("image resource collection ID space exhausted")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,17 +95,31 @@ impl DecodedImage {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImageResources {
+    collection_id: u64,
     images: Arc<[DecodedImage]>,
     sources: Arc<HashMap<Box<str>, ImageResourceId>>,
     decoded_bytes: usize,
 }
 
+impl Default for ImageResources {
+    fn default() -> Self {
+        Self {
+            collection_id: 0,
+            images: Arc::from([]),
+            sources: Arc::new(HashMap::new()),
+            decoded_bytes: 0,
+        }
+    }
+}
+
 impl ImageResources {
     #[must_use]
     pub fn get(&self, id: ImageResourceId) -> Option<&DecodedImage> {
-        self.images.get(id.get() as usize - 1)
+        (id.collection_id() == self.collection_id)
+            .then(|| self.images.get(id.index()))
+            .flatten()
     }
 
     #[must_use]
@@ -132,11 +175,23 @@ impl std::fmt::Display for ImageError {
 
 impl std::error::Error for ImageError {}
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct ImageResourcesBuilder {
+    collection_id: u64,
     images: Vec<DecodedImage>,
     sources: HashMap<Box<str>, ImageResourceId>,
     decoded_bytes: usize,
+}
+
+impl Default for ImageResourcesBuilder {
+    fn default() -> Self {
+        Self {
+            collection_id: next_collection_id(),
+            images: Vec::new(),
+            sources: HashMap::new(),
+            decoded_bytes: 0,
+        }
+    }
 }
 
 impl ImageResourcesBuilder {
@@ -161,7 +216,8 @@ impl ImageResourcesBuilder {
         if self.decoded_bytes.saturating_add(image.decoded_bytes()) > MAX_TOTAL_DECODED_BYTES {
             return Err(ImageError::ResourceLimit);
         }
-        let id = ImageResourceId::from_index(self.images.len()).ok_or(ImageError::ResourceLimit)?;
+        let id = ImageResourceId::from_index(self.collection_id, self.images.len())
+            .ok_or(ImageError::ResourceLimit)?;
         self.decoded_bytes += image.decoded_bytes();
         self.images.push(image);
         self.sources.insert(source.into(), id);
@@ -171,6 +227,7 @@ impl ImageResourcesBuilder {
     #[must_use]
     pub fn finish(self) -> ImageResources {
         ImageResources {
+            collection_id: self.collection_id,
             images: self.images.into(),
             sources: Arc::new(self.sources),
             decoded_bytes: self.decoded_bytes,
@@ -383,5 +440,24 @@ mod tests {
             Err(ImageError::SourceTooLarge)
         );
         assert_eq!(builder.finish().stats().resource_count, 1);
+    }
+
+    #[test]
+    fn resource_ids_are_scoped_to_their_immutable_collection() {
+        let bytes = tiny_png();
+        let mut first = ImageResourcesBuilder::default();
+        let first_id = first.push_encoded("memory:first", &bytes).unwrap();
+        let first = first.finish();
+        let mut second = ImageResourcesBuilder::default();
+        let second_id = second.push_encoded("memory:second", &bytes).unwrap();
+        let second = second.finish();
+
+        assert_eq!(first_id.get(), 1);
+        assert_eq!(second_id.get(), 1);
+        assert_ne!(first_id, second_id);
+        assert!(first.get(first_id).is_some());
+        assert!(second.get(second_id).is_some());
+        assert!(first.get(second_id).is_none());
+        assert!(second.get(first_id).is_none());
     }
 }
