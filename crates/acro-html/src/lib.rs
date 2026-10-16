@@ -11,6 +11,12 @@ use std::collections::HashSet;
 
 include!("named_character_references.rs");
 
+#[derive(Clone, Copy)]
+enum TextMode {
+    RawText,
+    RcData { ignore_initial_newline: bool },
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParseError {
     pub byte_offset: usize,
@@ -327,25 +333,50 @@ impl<'a> Parser<'a> {
 
         if !is_void {
             self.open_elements.push(node);
-            if matches!(name.as_str(), "script" | "style") {
-                self.consume_raw_text_element(&name)?;
+            let text_mode = match name.as_str() {
+                "script" | "style" => Some(TextMode::RawText),
+                "title" => Some(TextMode::RcData {
+                    ignore_initial_newline: false,
+                }),
+                "textarea" => Some(TextMode::RcData {
+                    ignore_initial_newline: true,
+                }),
+                _ => None,
+            };
+            if let Some(mode) = text_mode {
+                self.consume_text_element(&name, mode)?;
             }
         }
         Ok(())
     }
 
-    fn consume_raw_text_element(&mut self, name: &str) -> Result<(), ParseError> {
+    fn consume_text_element(&mut self, name: &str, mode: TextMode) -> Result<(), ParseError> {
+        if matches!(
+            mode,
+            TextMode::RcData {
+                ignore_initial_newline: true
+            }
+        ) {
+            self.consume_initial_newline();
+        }
         let text_start = self.position;
-        let closing_start = self.find_raw_text_end_tag(name);
+        let closing_start = self.find_appropriate_end_tag(name);
         let text_end = closing_start.unwrap_or(self.bytes.len());
         if text_start < text_end {
-            let text = self
-                .document
-                .create_text(Box::<str>::from(&self.source[text_start..text_end]))
-                .map_err(|error| (text_start, error))?;
-            self.document
-                .append_child(self.current_parent(), text)
-                .map_err(|error| (text_start, error))?;
+            let source_text = &self.source[text_start..text_end];
+            let text = match mode {
+                TextMode::RawText => Box::<str>::from(source_text),
+                TextMode::RcData { .. } => decode_entities(source_text, false),
+            };
+            if !text.is_empty() {
+                let text = self
+                    .document
+                    .create_text(text)
+                    .map_err(|error| (text_start, error))?;
+                self.document
+                    .append_child(self.current_parent(), text)
+                    .map_err(|error| (text_start, error))?;
+            }
         }
 
         if let Some(closing_start) = closing_start {
@@ -357,7 +388,20 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    fn find_raw_text_end_tag(&self, name: &str) -> Option<usize> {
+    fn consume_initial_newline(&mut self) {
+        match self.bytes.get(self.position).copied() {
+            Some(b'\n') => self.position += 1,
+            Some(b'\r') => {
+                self.position += 1;
+                if self.bytes.get(self.position) == Some(&b'\n') {
+                    self.position += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn find_appropriate_end_tag(&self, name: &str) -> Option<usize> {
         let name = name.as_bytes();
         let mut position = self.position;
         while position + name.len() + 2 <= self.bytes.len() {
@@ -989,6 +1033,65 @@ mod tests {
             document.children(paragraph).next().and_then(|id| document.node(id)),
             Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "after")
         ));
+    }
+
+    #[test]
+    fn title_and_textarea_use_rcdata_until_the_matching_end_tag() {
+        let document = parse(include_str!("../../../tests/fixtures/rcdata.html")).unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let head = child_element(&document, html, "head").unwrap();
+        let title = child_element(&document, head, "title").unwrap();
+        let textarea = child_element(&document, body(&document), "textarea").unwrap();
+        let paragraph = child_element(&document, body(&document), "p").unwrap();
+
+        assert!(matches!(
+            document.children(title).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text)
+                if &**text == "A & B <b>x</b> </not-title>")
+        ));
+        assert_eq!(document.children(title).count(), 1);
+        assert!(matches!(
+            document.children(textarea).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text)
+                if &**text == "<b><b>x</b>")
+        ));
+        assert_eq!(document.children(textarea).count(), 1);
+        assert!(matches!(
+            document.children(paragraph).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "after")
+        ));
+    }
+
+    #[test]
+    fn unclosed_title_consumes_remaining_rcdata_and_decodes_references() {
+        let document = parse("<title>open &amp; <b>x</b><div>tail").unwrap();
+        let html = child_element(&document, document.root(), "html").unwrap();
+        let head = child_element(&document, html, "head").unwrap();
+        let title = child_element(&document, head, "title").unwrap();
+
+        assert!(matches!(
+            document.children(title).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text)
+                if &**text == "open & <b>x</b><div>tail")
+        ));
+        assert_eq!(document.children(title).count(), 1);
+        assert_eq!(document.children(body(&document)).count(), 0);
+    }
+
+    #[test]
+    fn textarea_discards_one_initial_newline_after_input_normalization() {
+        for (source, expected) in [
+            ("<textarea>\n\nfirst</textarea>", "\nfirst"),
+            ("<textarea>\r\nfirst</textarea>", "first"),
+            ("<textarea>\rfirst</textarea>", "first"),
+        ] {
+            let document = parse(source).unwrap();
+            let textarea = child_element(&document, body(&document), "textarea").unwrap();
+            assert!(matches!(
+                document.children(textarea).next().and_then(|id| document.node(id)),
+                Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == expected)
+            ));
+        }
     }
 
     #[test]
