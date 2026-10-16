@@ -12,6 +12,7 @@ acro-platform = { path = "../acro-platform" }
 [target.'cfg(target_os = "macos")'.dependencies]
 acro-geometry = { path = "../acro-geometry" }
 acro-engine = { path = "../acro-engine" }
+acro-image = { path = "../acro-image" }
 acro-gpu = { path = "../acro-gpu" }
 acro-gpu-wgpu = { path = "../acro-gpu-wgpu" }
 acro-layout = { path = "../acro-layout" }

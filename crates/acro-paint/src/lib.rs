@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use acro_geometry::{Point, Rect};
+use acro_image::{ImageResourceId, ImageResources};
 use acro_layout::{LayoutOutput, TextRange};
 use acro_style::Color;
 use acro_text::{ShapedTextId, TextResourceId, TextResources};
@@ -16,6 +17,10 @@ pub enum DisplayCommand {
     FillRect {
         rect: Rect,
         color: Color,
+    },
+    DrawImage {
+        resource: ImageResourceId,
+        rect: Rect,
     },
     DrawText {
         source: TextResourceId,
@@ -39,6 +44,7 @@ pub struct LinkHitRegion {
 pub struct DisplayList {
     pub commands: Vec<DisplayCommand>,
     pub text_sources: TextResources,
+    pub image_resources: ImageResources,
     pub link_hit_regions: Vec<LinkHitRegion>,
 }
 
@@ -56,6 +62,14 @@ impl DisplayList {
 
 #[must_use]
 pub fn build_display_list(layout: &LayoutOutput) -> DisplayList {
+    build_display_list_with_images(layout, &ImageResources::default())
+}
+
+#[must_use]
+pub fn build_display_list_with_images(
+    layout: &LayoutOutput,
+    image_resources: &ImageResources,
+) -> DisplayList {
     let command_capacity = 1usize
         .saturating_add(layout.boxes.len())
         .saturating_add(layout.images.len())
@@ -76,10 +90,20 @@ pub fn build_display_list(layout: &LayoutOutput) -> DisplayList {
     }
 
     for fragment in &layout.images {
-        commands.push(DisplayCommand::FillRect {
-            rect: fragment.rect,
-            color: Color::rgb(224, 224, 224),
-        });
+        if let Some(resource) = fragment
+            .resource
+            .filter(|resource| image_resources.get(*resource).is_some())
+        {
+            commands.push(DisplayCommand::DrawImage {
+                resource,
+                rect: fragment.rect,
+            });
+        } else {
+            commands.push(DisplayCommand::FillRect {
+                rect: fragment.rect,
+                color: Color::rgb(224, 224, 224),
+            });
+        }
     }
 
     let mut underline_command = None;
@@ -156,6 +180,7 @@ pub fn build_display_list(layout: &LayoutOutput) -> DisplayList {
     DisplayList {
         commands,
         text_sources: layout.text_sources.clone(),
+        image_resources: image_resources.clone(),
         link_hit_regions,
     }
 }
@@ -164,10 +189,11 @@ pub fn build_display_list(layout: &LayoutOutput) -> DisplayList {
 mod tests {
     use acro_geometry::Size;
     use acro_html::parse;
-    use acro_layout::{TextMeasurer, layout_document};
+    use acro_image::ImageResourcesBuilder;
+    use acro_layout::{TextMeasurer, layout_document, layout_document_with_images};
     use acro_style::{Color, compute_styles};
 
-    use super::{DisplayCommand, build_display_list};
+    use super::{DisplayCommand, build_display_list, build_display_list_with_images};
 
     struct FixedMeasurer;
 
@@ -214,5 +240,40 @@ mod tests {
                 if *rect == layout.images[0].rect
                     && *color == Color::rgb(224, 224, 224)
         )));
+    }
+
+    #[test]
+    fn decoded_image_fragments_carry_resource_ids_into_the_display_list() {
+        let mut builder = ImageResourcesBuilder::default();
+        let resource = builder
+            .push_encoded(
+                "memory:intrinsic.jpg",
+                include_bytes!("../../../tests/fixtures/intrinsic.jpg"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse("<img src='memory:intrinsic.jpg' alt='photo'>").unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+        let display = build_display_list_with_images(&layout, &images);
+
+        assert!(display.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawImage { resource: found, rect }
+                if *found == resource && *rect == layout.images[0].rect
+        )));
+        assert!(display.commands.iter().all(|command| !matches!(
+            command,
+            DisplayCommand::FillRect { rect, color }
+                if *rect == layout.images[0].rect && *color == Color::rgb(224, 224, 224)
+        )));
+        assert_eq!(display.image_resources.get(resource).unwrap().width(), 32);
     }
 }

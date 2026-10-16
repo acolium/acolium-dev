@@ -90,6 +90,19 @@ assert status["successful"] is True, status
 assert status["capture_count"] == 9, status
 assert status["steady_redraw_uploaded_bytes"] == 0, status
 assert status["scroll_uploaded_bytes"] == 16, status
+assert status["image_redraw_uploaded_bytes"] == 0, status
+assert status["image_redraw_scene_rebuilt"] is False, status
+assert status["image_redraw_texture_count"] == 2, status
+assert status["image_redraw_texture_bytes"] == 4096, status
+assert status["image_redraw_texture_upload_bytes"] == 0, status
+assert status["image_redraw_image_draw_call_count"] == 2, status
+assert status["image_trim_gpu_capacity"] > 0, status
+assert status["image_trim_idempotent"] is True, status
+assert status["image_restore_uploaded_bytes"] > 0, status
+assert status["image_restore_scene_rebuilt"] is True, status
+assert status["image_restore_texture_count"] == 2, status
+assert status["image_restore_texture_bytes"] == 4096, status
+assert status["image_restore_texture_upload_bytes"] == 4096, status
 assert status["steady_redraw_frame_target_bytes"] == 0, status
 assert status["steady_redraw_draw_call_count"] == 1, status
 assert status["scroll_frame_target_bytes"] == 0, status
@@ -166,6 +179,12 @@ for name in names:
     assert metadata["scene_text_resource_count"] == metadata["pipeline_text_resource_count"], (name, metadata)
     assert metadata["scene_text_source_bytes"] <= metadata["scene_text_source_capacity_bytes"], (name, metadata)
     assert metadata["renderer_text_source_bytes"] <= metadata["renderer_text_source_capacity_bytes"], (name, metadata)
+    assert metadata["pipeline_image_resource_count"] == metadata["scene_image_resource_count"], (name, metadata)
+    assert metadata["pipeline_image_decoded_bytes"] == metadata["scene_image_decoded_bytes"], (name, metadata)
+    assert metadata["renderer_image_texture_count"] <= metadata["scene_image_resource_count"], (name, metadata)
+    assert metadata["renderer_image_texture_bytes"] <= metadata["scene_image_decoded_bytes"], (name, metadata)
+    assert metadata["renderer_image_texture_upload_bytes"] <= metadata["renderer_image_texture_bytes"], (name, metadata)
+    assert metadata["renderer_image_draw_call_count"] <= metadata["pipeline_image_fragments"], (name, metadata)
     assert metadata["renderer_shaping_cache_run_count"] <= 4096, (name, metadata)
     assert metadata["renderer_shaping_cache_retained_bytes"] <= 4 * 1024 * 1024, (name, metadata)
     assert metadata["renderer_fallback_font_face_count"] <= 8, (name, metadata)
@@ -181,9 +200,11 @@ for name in names:
         + 16
         + status["reload_blit_buffer_bytes"]
         + metadata["renderer_vertex_buffer_capacity_bytes"]
+        + metadata["renderer_image_texture_bytes"]
     ), (name, metadata)
     assert metadata["submission_count"] == 1, (name, metadata)
-    assert metadata["renderer_draw_call_count"] == 2, (name, metadata)
+    expected_draw_calls = 5 if name == "images-440x540" else 2
+    assert metadata["renderer_draw_call_count"] == expected_draw_calls, (name, metadata)
     if name != "tall-scrolled-320x480":
         assert metadata["renderer_scene_rebuilt"] is True, (name, metadata)
         assert metadata["renderer_text_commands_processed"] > 0, (name, metadata)
@@ -238,13 +259,24 @@ assert links["logical_viewport"] == [420, 520], links
 assert links["physical_size"] == [840, 1040], links
 assert links["scene_generation"] == 7, links
 images = json.loads((directory / "images-440x540.json").read_text())
+assert (directory / "images-after-trim.ppm").read_bytes() == (directory / "images-440x540.ppm").read_bytes(), "image render after trim changed captured pixels"
 assert images["logical_viewport"] == [440, 540], images
 assert images["physical_size"] == [880, 1080], images
 assert images["scene_generation"] == 8, images
+assert images["pipeline_image_resource_count"] == 2, images
+assert images["pipeline_image_decoded_bytes"] == 4096, images
+assert images["scene_image_resource_count"] == 2, images
+assert images["scene_image_decoded_bytes"] == 4096, images
+assert images["renderer_image_texture_count"] == 2, images
+assert images["renderer_image_texture_bytes"] == 4096, images
+assert images["renderer_image_texture_upload_bytes"] == 4096, images
+assert images["renderer_image_draw_call_count"] == 2, images
 css = json.loads((directory / "author-css-500x520.json").read_text())
 assert css["logical_viewport"] == [500, 520], css
 assert css["physical_size"] == [1000, 1040], css
 assert css["scene_generation"] == 9, css
+assert css["renderer_image_texture_count"] == 0, css
+assert css["renderer_image_texture_bytes"] == 0, css
 small = json.loads((directory / "basic-320x480.json").read_text())
 tall_small = json.loads((directory / "tall-top-320x480.json").read_text())
 assert small["renderer_frame_target_bytes"] == tall_small["renderer_frame_target_bytes"], (small, tall_small)

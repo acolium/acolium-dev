@@ -1,11 +1,13 @@
 #[cfg(target_os = "macos")]
-use acro_engine::{PipelineMetrics, render_html};
+use acro_engine::{PipelineMetrics, render_html, render_html_with_images};
 #[cfg(target_os = "macos")]
 use acro_geometry::{Point, Size};
 #[cfg(target_os = "macos")]
 use acro_gpu::{FrameDescriptor, GpuRenderer, PixelFormat};
 #[cfg(target_os = "macos")]
 use acro_gpu_wgpu::{SystemFont, TextMeasurer, WgpuFrameMetrics, WgpuRenderer};
+#[cfg(target_os = "macos")]
+use acro_image::ImageResourcesBuilder;
 #[cfg(target_os = "macos")]
 use acro_platform::{ApplicationHandler, PlatformEvent, SurfaceMetrics};
 #[cfg(target_os = "macos")]
@@ -38,10 +40,19 @@ struct RenderApplication {
     css_page: bool,
     capture_count: u8,
     warm_redraw_pending: bool,
+    image_redraw_pending: bool,
+    image_restore_pending: bool,
     scroll_redraw_pending: bool,
     steady_upload_bytes: Option<u64>,
     scroll_upload_bytes: Option<u64>,
     steady_redraw_metrics: Option<WgpuFrameMetrics>,
+    image_redraw_uploaded_bytes: Option<u64>,
+    image_redraw_metrics: Option<WgpuFrameMetrics>,
+    image_capture_pixels: Option<Vec<u8>>,
+    image_trim_gpu_capacity: Option<u64>,
+    image_trim_idempotent: bool,
+    image_restore_uploaded_bytes: Option<u64>,
+    image_restore_metrics: Option<WgpuFrameMetrics>,
     scroll_metrics: Option<WgpuFrameMetrics>,
     reload_metrics: Option<ReloadMetrics>,
     error: Option<String>,
@@ -102,8 +113,26 @@ impl RenderApplication {
         } else {
             include_str!("../../../tests/fixtures/basic.html")
         };
-        let output = render_html(source, viewport, font as &dyn TextMeasurer)
-            .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
+        let output = if self.images_page {
+            let mut builder = ImageResourcesBuilder::default();
+            builder
+                .push_encoded(
+                    "explicit.png",
+                    include_bytes!("../../../tests/fixtures/explicit.png"),
+                )
+                .map_err(std::io::Error::other)?;
+            builder
+                .push_encoded(
+                    "intrinsic.jpg",
+                    include_bytes!("../../../tests/fixtures/intrinsic.jpg"),
+                )
+                .map_err(std::io::Error::other)?;
+            let images = builder.finish();
+            render_html_with_images(source, viewport, font as &dyn TextMeasurer, &images)
+        } else {
+            render_html(source, viewport, font as &dyn TextMeasurer)
+        }
+        .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
         self.pipeline_metrics = output.metrics;
         self.content_height = output.layout.content_size.height;
         self.scroll_offset.y = bounded_scroll_y(
@@ -372,7 +401,107 @@ impl ApplicationHandler for RenderApplication {
                             self.scroll_offset = Point::default();
                             renderer.request_inner_size(Size::new(400.0, 500.0));
                         }
+                        if self.image_redraw_pending {
+                            self.image_redraw_pending = false;
+                            self.image_redraw_uploaded_bytes = Some(stats.uploaded_bytes);
+                            let image_metrics = renderer.frame_metrics();
+                            self.image_redraw_metrics = Some(image_metrics);
+                            if stats.uploaded_bytes != 0
+                                || image_metrics.scene_rebuilt
+                                || image_metrics.image_texture_count != 2
+                                || image_metrics.image_texture_bytes != 4096
+                                || image_metrics.image_texture_upload_bytes != 0
+                                || image_metrics.image_draw_call_count != 2
+                                || image_metrics.frame_target_bytes != 0
+                            {
+                                self.error = Some(format!(
+                                    "unchanged image redraw re-uploaded or rebuilt image resources: uploaded={}, metrics={image_metrics:?}",
+                                    stats.uploaded_bytes,
+                                ));
+                                return;
+                            }
+                            renderer.trim_memory();
+                            let trim_metrics = renderer.frame_metrics();
+                            let trim_gpu_capacity = renderer.gpu_capacity_bytes();
+                            self.image_trim_gpu_capacity = Some(trim_gpu_capacity);
+                            renderer.trim_memory();
+                            self.image_trim_idempotent = renderer.frame_metrics() == trim_metrics
+                                && renderer.gpu_capacity_bytes() == trim_gpu_capacity;
+                            if trim_metrics.image_texture_count != 0
+                                || trim_metrics.image_texture_bytes != 0
+                                || trim_metrics.glyph_atlas_capacity_bytes != 0
+                                || trim_metrics.vertex_buffer_capacity_bytes != 0
+                                || trim_gpu_capacity
+                                    != image_metrics
+                                        .gpu_capacity_bytes
+                                        .saturating_sub(image_metrics.vertex_buffer_capacity_bytes)
+                                        .saturating_sub(image_metrics.image_texture_bytes)
+                                || !self.image_trim_idempotent
+                            {
+                                self.error = Some(format!(
+                                    "image texture trim did not release accounted GPU resources: metrics={trim_metrics:?}, gpu_capacity={trim_gpu_capacity}"
+                                ));
+                                return;
+                            }
+                            self.image_restore_pending = true;
+                            renderer.request_capture_next_frame();
+                            renderer.request_redraw();
+                            return;
+                        }
+                        if self.image_restore_pending {
+                            self.image_restore_pending = false;
+                            self.image_restore_uploaded_bytes = Some(stats.uploaded_bytes);
+                            let restore_metrics = renderer.frame_metrics();
+                            self.image_restore_metrics = Some(restore_metrics);
+                            let Some(capture) = renderer.take_capture() else {
+                                self.error =
+                                    Some("image render after trim produced no capture".to_owned());
+                                return;
+                            };
+                            if stats.submission_count != 1
+                                || !restore_metrics.scene_rebuilt
+                                || restore_metrics.image_texture_count != 2
+                                || restore_metrics.image_texture_bytes != 4096
+                                || restore_metrics.image_texture_upload_bytes != 4096
+                                || self.image_capture_pixels.as_deref()
+                                    != Some(capture.pixels.as_slice())
+                            {
+                                self.error = Some(format!(
+                                    "render after image texture trim did not restore identical pixels: uploaded={}, metrics={restore_metrics:?}",
+                                    stats.uploaded_bytes,
+                                ));
+                                return;
+                            }
+                            let path = format!("{CAPTURE_DIRECTORY}/images-after-trim.ppm");
+                            if let Err(error) = write_capture(&path, &capture) {
+                                self.error = Some(error.to_string());
+                                return;
+                            }
+                            if let Err(error) = write_capture_metadata(
+                                &path,
+                                &capture,
+                                stats,
+                                CaptureMeasurements {
+                                    pipeline: self.pipeline_metrics,
+                                    replace_scene_total_ns: self.replace_scene_total_ns,
+                                    renderer: restore_metrics,
+                                    scene: self.scene.resource_stats(),
+                                    content_height: self.content_height,
+                                },
+                            ) {
+                                self.error = Some(error.to_string());
+                                return;
+                            }
+                            self.images_page = false;
+                            self.css_page = true;
+                            self.scroll_offset = Point::default();
+                            renderer.request_inner_size(Size::new(500.0, 520.0));
+                            return;
+                        }
                         if let Some(capture) = renderer.take_capture() {
+                            if self.capture_count == 7 {
+                                self.image_capture_pixels = Some(capture.pixels.clone());
+                            }
                             let Some(path) = capture_path(self.capture_count) else {
                                 self.error = Some("unexpected extra captured frame".to_owned());
                                 return;
@@ -485,9 +614,8 @@ impl ApplicationHandler for RenderApplication {
                                             renderer.request_inner_size(Size::new(440.0, 540.0));
                                         }
                                         8 => {
-                                            self.css_page = true;
-                                            self.scroll_offset = Point::default();
-                                            renderer.request_inner_size(Size::new(500.0, 520.0));
+                                            self.image_redraw_pending = true;
+                                            renderer.request_redraw();
                                         }
                                         9 => {
                                             let Some(font) = self.font.as_ref() else {
@@ -690,6 +818,21 @@ fn write_capture_metadata(
         gpu_capacity_bytes = renderer.gpu_capacity_bytes,
         draw_calls = renderer.draw_call_count,
     );
+    let image_stats = format!(
+        "  \"pipeline_image_resource_count\": {},\n  \"pipeline_image_decoded_bytes\": {},\n  \"scene_image_resource_count\": {},\n  \"scene_image_decoded_bytes\": {},\n  \"renderer_image_texture_count\": {},\n  \"renderer_image_texture_bytes\": {},\n  \"renderer_image_texture_upload_bytes\": {},\n  \"renderer_image_draw_call_count\": {},\n",
+        pipeline.image_resource_count,
+        pipeline.image_decoded_bytes,
+        scene.image_resource_count,
+        scene.image_decoded_bytes,
+        renderer.image_texture_count,
+        renderer.image_texture_bytes,
+        renderer.image_texture_upload_bytes,
+        renderer.image_draw_call_count,
+    );
+    let json = json.replace(
+        "  \"pipeline_image_fragments\":",
+        &format!("{image_stats}  \"pipeline_image_fragments\":"),
+    );
     let shaping_stats = format!(
         "  \"renderer_shaping_cache_hit_count\": {},\n  \"renderer_shaping_cache_miss_count\": {},\n  \"renderer_shaping_cache_run_count\": {},\n  \"renderer_shaping_cache_retained_bytes\": {},\n  \"renderer_fallback_font_face_count\": {},\n  \"renderer_fallback_font_retained_bytes\": {},\n  \"renderer_glyph_count\":",
         renderer.shaping_cache_hit_count,
@@ -740,10 +883,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         css_page: false,
         capture_count: 0,
         warm_redraw_pending: false,
+        image_redraw_pending: false,
+        image_restore_pending: false,
         scroll_redraw_pending: false,
         steady_upload_bytes: None,
         scroll_upload_bytes: None,
         steady_redraw_metrics: None,
+        image_redraw_uploaded_bytes: None,
+        image_redraw_metrics: None,
+        image_capture_pixels: None,
+        image_trim_gpu_capacity: None,
+        image_trim_idempotent: false,
+        image_restore_uploaded_bytes: None,
+        image_restore_metrics: None,
         scroll_metrics: None,
         reload_metrics: None,
         error: None,
@@ -786,6 +938,43 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .then(|| "scroll frame performed scene/text work".to_owned())
         })
         .or_else(|| {
+            (application.image_redraw_uploaded_bytes != Some(0))
+                .then(|| "unchanged image redraw uploaded GPU data".to_owned())
+        })
+        .or_else(|| {
+            application
+                .image_redraw_metrics
+                .is_none_or(|metrics| {
+                    metrics.scene_rebuilt
+                        || metrics.image_texture_count != 2
+                        || metrics.image_texture_bytes != 4096
+                        || metrics.image_texture_upload_bytes != 0
+                        || metrics.image_draw_call_count != 2
+                })
+                .then(|| "unchanged image redraw did not reuse retained textures".to_owned())
+        })
+        .or_else(|| {
+            (!application.image_trim_idempotent || application.image_trim_gpu_capacity.is_none())
+                .then(|| "image trim did not release retained textures idempotently".to_owned())
+        })
+        .or_else(|| {
+            application
+                .image_restore_uploaded_bytes
+                .is_none_or(|bytes| bytes == 0)
+                .then(|| "image render after trim did not rebuild resources".to_owned())
+        })
+        .or_else(|| {
+            application
+                .image_restore_metrics
+                .is_none_or(|metrics| {
+                    !metrics.scene_rebuilt
+                        || metrics.image_texture_count != 2
+                        || metrics.image_texture_bytes != 4096
+                        || metrics.image_texture_upload_bytes != 4096
+                })
+                .then(|| "image render after trim did not restore retained textures".to_owned())
+        })
+        .or_else(|| {
             application
                 .reload_metrics
                 .is_none()
@@ -799,6 +988,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .steady_upload_bytes
         .map_or_else(|| "null".to_owned(), |bytes| bytes.to_string());
     let steady_metrics = application.steady_redraw_metrics.unwrap_or_default();
+    let image_metrics = application.image_redraw_metrics.unwrap_or_default();
     let scroll_metrics = application.scroll_metrics.unwrap_or_default();
     let reload_metrics = application.reload_metrics.unwrap_or_default();
     let status = format!(
@@ -854,6 +1044,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         reload_metrics.restore_metrics.vertex_buffer_capacity_bytes,
         reload_metrics.restore_metrics.frame_target_bytes,
         error_value,
+    );
+    let image_redraw_upload = application
+        .image_redraw_uploaded_bytes
+        .map_or_else(|| "null".to_owned(), |bytes| bytes.to_string());
+    let image_trim_gpu_capacity = application
+        .image_trim_gpu_capacity
+        .map_or_else(|| "null".to_owned(), |bytes| bytes.to_string());
+    let image_restore_uploaded_bytes = application
+        .image_restore_uploaded_bytes
+        .map_or_else(|| "null".to_owned(), |bytes| bytes.to_string());
+    let image_restore_metrics = application.image_restore_metrics.unwrap_or_default();
+    let status = status.replace(
+        "  \"reload_count\":",
+        &format!(
+            "  \"image_redraw_uploaded_bytes\": {image_redraw_upload},\n  \"image_redraw_scene_rebuilt\": {},\n  \"image_redraw_texture_count\": {},\n  \"image_redraw_texture_bytes\": {},\n  \"image_redraw_texture_upload_bytes\": {},\n  \"image_redraw_image_draw_call_count\": {},\n  \"image_redraw_draw_call_count\": {},\n  \"image_trim_gpu_capacity\": {image_trim_gpu_capacity},\n  \"image_trim_idempotent\": {},\n  \"image_restore_uploaded_bytes\": {image_restore_uploaded_bytes},\n  \"image_restore_scene_rebuilt\": {},\n  \"image_restore_texture_count\": {},\n  \"image_restore_texture_bytes\": {},\n  \"image_restore_texture_upload_bytes\": {},\n  \"reload_count\":",
+            image_metrics.scene_rebuilt,
+            image_metrics.image_texture_count,
+            image_metrics.image_texture_bytes,
+            image_metrics.image_texture_upload_bytes,
+            image_metrics.image_draw_call_count,
+            image_metrics.draw_call_count,
+            application.image_trim_idempotent,
+            image_restore_metrics.scene_rebuilt,
+            image_restore_metrics.image_texture_count,
+            image_restore_metrics.image_texture_bytes,
+            image_restore_metrics.image_texture_upload_bytes,
+        ),
     );
     let status = status.replace(
         "  \"reload_glyph_cache_capacity_entries\":",

@@ -4,8 +4,9 @@
 use acro_dom::Document;
 use acro_geometry::Size;
 use acro_html::ParseError;
-use acro_layout::{LayoutError, LayoutOutput, TextMeasurer, layout_document};
-use acro_paint::{DisplayList, build_display_list};
+use acro_image::ImageResources;
+use acro_layout::{LayoutError, LayoutOutput, TextMeasurer, layout_document_with_images};
+use acro_paint::{DisplayList, build_display_list_with_images};
 use acro_style::{StyleTree, compute_styles};
 use std::time::Instant;
 
@@ -33,6 +34,8 @@ pub struct PipelineMetrics {
     pub text_resource_count: usize,
     pub text_source_bytes: usize,
     pub text_source_capacity_bytes: usize,
+    pub image_resource_count: usize,
+    pub image_decoded_bytes: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,6 +61,15 @@ pub fn render_html(
     viewport: Size,
     measurer: &dyn TextMeasurer,
 ) -> Result<RenderOutput, RenderError> {
+    render_html_with_images(source, viewport, measurer, &ImageResources::default())
+}
+
+pub fn render_html_with_images(
+    source: &str,
+    viewport: Size,
+    measurer: &dyn TextMeasurer,
+    images: &ImageResources,
+) -> Result<RenderOutput, RenderError> {
     let started = Instant::now();
     let document = acro_html::parse(source)?;
     let parse_ns = elapsed_ns(started);
@@ -65,11 +77,11 @@ pub fn render_html(
     let styles = compute_styles(&document);
     let style_ns = elapsed_ns(started);
     let started = Instant::now();
-    let layout = layout_document(&document, &styles, viewport, measurer)?;
+    let layout = layout_document_with_images(&document, &styles, viewport, measurer, images)?;
     let layout_ns = elapsed_ns(started);
     let text_stats = layout.text_sources.stats();
     let started = Instant::now();
-    let display_list = build_display_list(&layout);
+    let display_list = build_display_list_with_images(&layout, images);
     let paint_ns = elapsed_ns(started);
     let metrics = PipelineMetrics {
         parse_ns,
@@ -85,6 +97,8 @@ pub fn render_html(
         text_resource_count: text_stats.resource_count,
         text_source_bytes: text_stats.source_bytes,
         text_source_capacity_bytes: text_stats.source_capacity_bytes,
+        image_resource_count: images.stats().resource_count,
+        image_decoded_bytes: images.stats().decoded_bytes,
     };
     Ok(RenderOutput {
         document,
@@ -102,11 +116,12 @@ fn elapsed_ns(started: Instant) -> u64 {
 #[cfg(test)]
 mod tests {
     use acro_geometry::Size;
+    use acro_image::ImageResourcesBuilder;
     use acro_layout::TextMeasurer;
     use acro_paint::DisplayCommand;
     use acro_scene::Scene;
 
-    use super::render_html;
+    use super::{render_html, render_html_with_images};
 
     struct FixedMeasurer;
 
@@ -205,6 +220,7 @@ mod tests {
                 })
             }
             DisplayCommand::FillRect { .. } => true,
+            DisplayCommand::DrawImage { resource, .. } => scene.image_resource(*resource).is_some(),
             DisplayCommand::ClearCanvas { .. } => true,
         }));
 
@@ -229,8 +245,43 @@ mod tests {
                 })
             }
             DisplayCommand::FillRect { .. } => true,
+            DisplayCommand::DrawImage { resource, .. } => scene.image_resource(*resource).is_some(),
             DisplayCommand::ClearCanvas { .. } => true,
         }));
+    }
+
+    #[test]
+    fn retained_scene_keeps_decoded_images_after_document_and_owner_drop() {
+        let mut builder = ImageResourcesBuilder::default();
+        let image_id = builder
+            .push_encoded(
+                "memory:explicit.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let output = render_html_with_images(
+            "<img src='memory:explicit.png' width='80' height='36'>",
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+        drop(images);
+
+        let mut scene = Scene::default();
+        scene.replace(&output.display_list);
+        drop(output);
+
+        let image = scene.image_resource(image_id).unwrap();
+        assert_eq!((image.width(), image.height()), (32, 16));
+        assert_eq!(image.rgba8().len(), 32 * 16 * 4);
+        assert_eq!(scene.resource_stats().image_resource_count, 1);
+        assert_eq!(scene.resource_stats().image_decoded_bytes, 32 * 16 * 4);
+        assert!(scene.commands().iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawImage { resource, .. } if *resource == image_id
+        )));
     }
 
     #[test]

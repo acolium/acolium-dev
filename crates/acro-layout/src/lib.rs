@@ -6,6 +6,7 @@ use std::sync::Arc;
 use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect, Size};
+use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{Color, Display, StyleTree};
 use acro_text::{
     ShapedText, ShapedTextId, TextDirection, TextResourceId, TextResources, TextResourcesBuilder,
@@ -58,6 +59,7 @@ pub struct TextFragment {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImageFragment {
     pub node: NodeId,
+    pub resource: Option<ImageResourceId>,
     pub rect: Rect,
 }
 
@@ -98,6 +100,22 @@ pub fn layout_document(
     styles: &StyleTree,
     viewport: Size,
     measurer: &dyn TextMeasurer,
+) -> Result<LayoutOutput, LayoutError> {
+    layout_document_with_images(
+        document,
+        styles,
+        viewport,
+        measurer,
+        &ImageResources::default(),
+    )
+}
+
+pub fn layout_document_with_images(
+    document: &Document,
+    styles: &StyleTree,
+    viewport: Size,
+    measurer: &dyn TextMeasurer,
+    images: &ImageResources,
 ) -> Result<LayoutOutput, LayoutError> {
     let mut output = LayoutOutput::default();
     let mut text_sources = TextResourcesBuilder::default();
@@ -174,38 +192,55 @@ pub fn layout_document(
                         if element.tag_name.as_ref() == "img"
                             && style.display == Display::Block =>
                     {
-                        let width = style
-                            .width
-                            .unwrap_or_else(|| image_dimension(element, "width", 300.0));
-                        let height = style
-                            .height
-                            .unwrap_or_else(|| image_dimension(element, "height", 150.0));
+                        let image_info = image_info(element, images);
+                        let (width, height) = image_size(element, style, image_info);
                         flow.break_line();
                         flow.y += style.margin_top + style.padding_top;
+                        let rect = Rect::new(
+                            flow.line_start_x + style.margin_left + style.padding_left,
+                            flow.y,
+                            width,
+                            height,
+                        );
                         output.images.push(ImageFragment {
                             node: node_id,
-                            rect: Rect::new(
-                                flow.line_start_x + style.margin_left + style.padding_left,
-                                flow.y,
-                                width,
-                                height,
-                            ),
+                            resource: image_info.map(|info| info.id),
+                            rect,
                         });
+                        if image_info.is_none() {
+                            append_image_alt_text(
+                                node_id,
+                                element,
+                                style,
+                                rect,
+                                measurer,
+                                &mut text_sources,
+                                &mut output.text,
+                            )?;
+                        }
                         flow.y += height + style.padding_bottom + style.margin_bottom;
                         flow.x = flow.line_start_x;
                     }
                     NodeKind::Element(element) if element.tag_name.as_ref() == "img" => {
-                        let width = style
-                            .width
-                            .unwrap_or_else(|| image_dimension(element, "width", 300.0));
-                        let height = style
-                            .height
-                            .unwrap_or_else(|| image_dimension(element, "height", 150.0));
+                        let image_info = image_info(element, images);
+                        let (width, height) = image_size(element, style, image_info);
                         let rect = place_inline_image(width, height, style, measurer, &mut flow);
                         output.images.push(ImageFragment {
                             node: node_id,
+                            resource: image_info.map(|info| info.id),
                             rect,
                         });
+                        if image_info.is_none() {
+                            append_image_alt_text(
+                                node_id,
+                                element,
+                                style,
+                                rect,
+                                measurer,
+                                &mut text_sources,
+                                &mut output.text,
+                            )?;
+                        }
                     }
                     NodeKind::Element(element) if style.display == Display::Block => {
                         let previous_line_start_x = flow.line_start_x;
@@ -389,19 +424,100 @@ fn link_target_for(
     inherited.cloned()
 }
 
-fn image_dimension(element: &acro_dom::ElementData, name: &str, fallback: f32) -> f32 {
+fn image_attribute<'a>(element: &'a acro_dom::ElementData, name: &str) -> Option<&'a str> {
     element
         .attributes
         .iter()
-        .find(|attribute| &*attribute.name == name)
-        .and_then(|attribute| {
-            attribute
-                .value
+        .find(|attribute| attribute.name.eq_ignore_ascii_case(name))
+        .map(|attribute| attribute.value.as_ref())
+}
+
+fn image_info(element: &acro_dom::ElementData, images: &ImageResources) -> Option<ImageInfo> {
+    images.resolve(image_attribute(element, "src")?)
+}
+
+fn image_dimension(element: &acro_dom::ElementData, name: &str) -> Option<f32> {
+    image_attribute(element, name)
+        .and_then(|value| {
+            value
                 .trim_matches(|character: char| character.is_ascii_whitespace())
                 .parse::<u32>()
                 .ok()
         })
-        .map_or(fallback, |dimension| dimension as f32)
+        .map(|dimension| dimension as f32)
+}
+
+fn image_size(
+    element: &acro_dom::ElementData,
+    style: acro_style::ComputedStyle,
+    image_info: Option<ImageInfo>,
+) -> (f32, f32) {
+    let width = style.width.or_else(|| image_dimension(element, "width"));
+    let height = style.height.or_else(|| image_dimension(element, "height"));
+    let intrinsic = image_info.map(|info| (info.width as f32, info.height as f32));
+    match (width, height, intrinsic) {
+        (Some(width), Some(height), _) => (width, height),
+        (Some(width), None, Some((intrinsic_width, intrinsic_height))) => {
+            (width, width * intrinsic_height / intrinsic_width)
+        }
+        (None, Some(height), Some((intrinsic_width, intrinsic_height))) => {
+            (height * intrinsic_width / intrinsic_height, height)
+        }
+        (Some(width), None, None) => (width, 150.0),
+        (None, Some(height), None) => (300.0, height),
+        (None, None, Some(intrinsic)) => intrinsic,
+        (None, None, None) => (300.0, 150.0),
+    }
+}
+
+fn append_image_alt_text(
+    node: NodeId,
+    element: &acro_dom::ElementData,
+    style: acro_style::ComputedStyle,
+    rect: Rect,
+    measurer: &dyn TextMeasurer,
+    text_resources: &mut TextResourcesBuilder,
+    fragments: &mut Vec<TextFragment>,
+) -> Result<(), LayoutError> {
+    let Some(alt) = image_attribute(element, "alt").filter(|alt| !alt.is_empty()) else {
+        return Ok(());
+    };
+    let source = text_resources
+        .push(alt)
+        .map_err(|_| LayoutError::TooManyTextResources)?;
+    let range_len = u32::try_from(alt.len()).map_err(|_| LayoutError::TextNodeTooLarge)?;
+    let shaped = measurer.shape_styled(
+        alt,
+        style.font_size,
+        style.font_weight,
+        style.italic,
+        TextDirection::LeftToRight,
+    );
+    let size = shaped.as_ref().map_or_else(
+        || measurer.measure_styled(alt, style.font_size, style.font_weight, style.italic),
+        |shaped| Size::new(shaped.advance, shaped.line_height),
+    );
+    let shaped_text = shaped
+        .map(|shaped| text_resources.push_shaped(shaped))
+        .transpose()
+        .map_err(|_| LayoutError::TooManyTextResources)?;
+    fragments.push(TextFragment {
+        node,
+        source,
+        range: TextRange {
+            start: 0,
+            len: range_len,
+        },
+        shaped_text,
+        rect: Rect::new(rect.origin.x, rect.origin.y, size.width, size.height),
+        color: style.color,
+        font_size: style.font_size,
+        font_weight: style.font_weight,
+        italic: style.italic,
+        underline: false,
+        link_target: None,
+    });
+    Ok(())
 }
 
 fn place_inline_image(
@@ -673,7 +789,8 @@ mod tests {
     use acro_style::compute_styles;
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
 
-    use super::{TextMeasurer, layout_document};
+    use super::{TextMeasurer, layout_document, layout_document_with_images};
+    use acro_image::ImageResourcesBuilder;
 
     struct FixedMeasurer;
 
@@ -1066,6 +1183,67 @@ mod tests {
             .unwrap();
         assert!(after.rect.origin.y > layout.images[0].rect.origin.y);
         assert!(after.rect.origin.y > before.rect.origin.y);
+    }
+
+    #[test]
+    fn images_use_intrinsic_dimensions_and_preserve_aspect_ratio() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:intrinsic.jpg",
+                include_bytes!("../../../tests/fixtures/intrinsic.jpg"),
+            )
+            .unwrap();
+        builder
+            .push_encoded(
+                "memory:explicit.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<img src='memory:intrinsic.jpg'><img src='memory:intrinsic.jpg' width='64'><img src='memory:explicit.png' width='80' height='36'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(400.0, 200.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+
+        assert_eq!(layout.images.len(), 3);
+        assert_eq!(layout.images[0].rect.size, Size::new(32.0, 16.0));
+        assert_eq!(layout.images[1].rect.size, Size::new(64.0, 32.0));
+        assert_eq!(layout.images[2].rect.size, Size::new(80.0, 36.0));
+        assert!(layout.images.iter().all(|image| image.resource.is_some()));
+    }
+
+    #[test]
+    fn failed_image_keeps_placeholder_geometry_and_emits_alt_text() {
+        let document = parse("<img src='memory:missing' alt='unavailable image'>").unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(400.0, 200.0),
+            &FixedMeasurer,
+            &ImageResourcesBuilder::default().finish(),
+        )
+        .unwrap();
+
+        assert_eq!(layout.images.len(), 1);
+        assert_eq!(layout.images[0].rect.size, Size::new(300.0, 150.0));
+        assert_eq!(layout.images[0].resource, None);
+        assert!(layout.text.iter().any(|fragment| {
+            let source = layout.text_sources.source(fragment.source).unwrap();
+            let start = fragment.range.start as usize;
+            let end = start + fragment.range.len as usize;
+            &source[start..end] == "unavailable image"
+        }));
     }
 
     #[test]

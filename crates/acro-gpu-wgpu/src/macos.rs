@@ -1,9 +1,11 @@
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, mpsc};
 use std::time::Instant;
 
 use ab_glyph::{Font, GlyphId, PxScale, ScaleFont};
 use acro_geometry::{Point, Rect, Size};
 use acro_gpu::{CaptureError, FrameCapture, FrameDescriptor, FrameStats, GpuRenderer, PixelFormat};
+use acro_image::{DecodedImage, ImageResourceId};
 use acro_paint::DisplayCommand;
 use acro_platform::{PhysicalSize, SurfaceMetrics};
 use acro_scene::Scene;
@@ -19,6 +21,7 @@ use crate::font::{FontError, SystemFont};
 
 const FRAME_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const MAX_RENDER_VERTICES: usize = 1_000_000;
+const MAX_IMAGE_TEXTURE_BYTES: u64 = 32 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WgpuFrameMetrics {
@@ -41,6 +44,10 @@ pub struct WgpuFrameMetrics {
     pub glyph_atlas_capacity_bytes: usize,
     pub glyph_atlas_upload_bytes: u64,
     pub scene_command_count: usize,
+    pub image_texture_count: usize,
+    pub image_texture_bytes: u64,
+    pub image_texture_upload_bytes: u64,
+    pub image_draw_call_count: u32,
     pub text_resource_count: usize,
     pub text_source_bytes: usize,
     pub text_source_capacity_bytes: usize,
@@ -65,7 +72,26 @@ struct Vertex {
     position: [f32; 2],
     uv: [f32; 2],
     color: [f32; 4],
-    textured: f32,
+    texture_kind: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BatchTexture {
+    GlyphAtlas,
+    Image(ImageResourceId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct DrawBatch {
+    texture: BatchTexture,
+    start_vertex: u32,
+    vertex_count: u32,
+}
+
+struct ImageTexture {
+    _texture: wgpu::Texture,
+    bind_group: wgpu::BindGroup,
+    bytes: u64,
 }
 
 const MAX_RENDER_VERTEX_BYTES: u64 = (MAX_RENDER_VERTICES * std::mem::size_of::<Vertex>()) as u64;
@@ -105,6 +131,7 @@ pub enum WgpuRendererError {
     AtlasFull,
     MissingTextResource,
     MissingShapedText,
+    MissingImageResource,
     MissingFontFace,
     InvalidTextRange,
     SceneTooLarge,
@@ -123,6 +150,7 @@ impl std::fmt::Display for WgpuRendererError {
             Self::AtlasFull => f.write_str("glyph atlas is full"),
             Self::MissingTextResource => f.write_str("scene text resource is missing"),
             Self::MissingShapedText => f.write_str("scene shaped text resource is missing"),
+            Self::MissingImageResource => f.write_str("scene image resource is missing"),
             Self::MissingFontFace => f.write_str("scene font face is missing"),
             Self::InvalidTextRange => f.write_str("scene text range is invalid"),
             Self::SceneTooLarge => f.write_str("scene exceeds the bounded vertex capacity"),
@@ -174,6 +202,9 @@ pub struct WgpuRenderer {
     blit_pipeline: wgpu::RenderPipeline,
     blit_buffer: wgpu::Buffer,
     vertices: Vec<Vertex>,
+    draw_batches: Vec<DrawBatch>,
+    image_textures: HashMap<ImageResourceId, ImageTexture>,
+    image_texture_bytes: u64,
     vertex_buffer: Option<wgpu::Buffer>,
     vertex_count: u32,
     cached_scene_generation: Option<u64>,
@@ -373,6 +404,9 @@ impl WgpuRenderer {
             blit_pipeline,
             blit_buffer,
             vertices: Vec::new(),
+            draw_batches: Vec::new(),
+            image_textures: HashMap::new(),
+            image_texture_bytes: 0,
             vertex_buffer: None,
             vertex_count: 0,
             cached_scene_generation: None,
@@ -446,6 +480,8 @@ impl WgpuRenderer {
         .unwrap_or(u64::MAX);
         self.last_frame_metrics.blit_buffer_bytes = self.blit_buffer.size();
         self.last_frame_metrics.gpu_capacity_bytes = self.gpu_capacity_bytes;
+        self.last_frame_metrics.image_texture_count = self.image_textures.len();
+        self.last_frame_metrics.image_texture_bytes = self.image_texture_bytes;
         self.last_frame_metrics.shaping_cache_hit_count = shaping.hit_count;
         self.last_frame_metrics.shaping_cache_miss_count = shaping.miss_count;
         self.last_frame_metrics.shaping_cache_run_count = shaping.cached_run_count;
@@ -459,7 +495,85 @@ impl WgpuRenderer {
             + self.frame_target_bytes
             + std::mem::size_of::<SceneTransform>() as u64
             + self.blit_buffer.size()
+            + self.image_texture_bytes
             + self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size);
+    }
+
+    fn retain_scene_image_textures(&mut self, scene: &Scene) {
+        let mut active = HashSet::new();
+        for command in scene.commands() {
+            if let DisplayCommand::DrawImage { resource, .. } = command {
+                active.insert(*resource);
+            }
+        }
+        self.image_textures
+            .retain(|resource, _| active.contains(resource));
+        self.image_texture_bytes = self.image_textures.values().map(|image| image.bytes).sum();
+        self.update_gpu_capacity_bytes();
+    }
+
+    fn ensure_image_texture(
+        &mut self,
+        resource: ImageResourceId,
+        image: &DecodedImage,
+    ) -> Result<(), WgpuRendererError> {
+        if self.image_textures.contains_key(&resource) {
+            return Ok(());
+        }
+        let bytes =
+            u64::try_from(image.decoded_bytes()).map_err(|_| WgpuRendererError::SceneTooLarge)?;
+        if self.image_texture_bytes.saturating_add(bytes) > MAX_IMAGE_TEXTURE_BYTES {
+            return Err(WgpuRendererError::SceneTooLarge);
+        }
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Acrolium retained image texture"),
+            size: wgpu::Extent3d {
+                width: image.width(),
+                height: image.height(),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            image.rgba8(),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(image.width() * 4),
+                rows_per_image: Some(image.height()),
+            },
+            wgpu::Extent3d {
+                width: image.width(),
+                height: image.height(),
+                depth_or_array_layers: 1,
+            },
+        );
+        let view = texture.create_view(&Default::default());
+        let bind_group =
+            texture_bind_group(&self.device, &self.texture_layout, &view, &self.sampler);
+        self.image_textures.insert(
+            resource,
+            ImageTexture {
+                _texture: texture,
+                bind_group,
+                bytes,
+            },
+        );
+        self.image_texture_bytes += bytes;
+        self.last_frame_metrics.image_texture_upload_bytes += bytes;
+        self.last_upload_bytes += bytes;
+        self.update_gpu_capacity_bytes();
+        Ok(())
     }
 
     fn ensure_vertex_buffer_capacity(&mut self, used_bytes: u64) -> Result<(), WgpuRendererError> {
@@ -488,8 +602,10 @@ impl WgpuRenderer {
         scene: &Scene,
         frame: FrameDescriptor,
     ) -> Result<TextProcessingMetrics, WgpuRendererError> {
+        self.retain_scene_image_textures(scene);
         for attempt in 0..2 {
             self.vertices.clear();
+            self.draw_batches.clear();
             self.atlas.begin_rebuild();
             let text_metrics = match self.build_scene_vertices(scene, frame) {
                 Ok(metrics) => metrics,
@@ -564,10 +680,31 @@ impl WgpuRenderer {
         let mut text_metrics = TextProcessingMetrics::default();
 
         for command in scene.commands() {
+            let vertex_start = self.vertices.len();
+            let texture = match command {
+                DisplayCommand::DrawImage { resource, .. } => BatchTexture::Image(*resource),
+                _ => BatchTexture::GlyphAtlas,
+            };
             match command {
                 DisplayCommand::ClearCanvas { .. } => {}
                 DisplayCommand::FillRect { rect, color } => {
-                    if !append_quad(&mut self.vertices, *rect, [0.0; 4], *color, false, viewport) {
+                    if !append_quad(&mut self.vertices, *rect, [0.0; 4], *color, 0.0, viewport) {
+                        return Err(WgpuRendererError::SceneTooLarge);
+                    }
+                }
+                DisplayCommand::DrawImage { resource, rect } => {
+                    let image = scene
+                        .image_resource(*resource)
+                        .ok_or(WgpuRendererError::MissingImageResource)?;
+                    self.ensure_image_texture(*resource, image)?;
+                    if !append_quad(
+                        &mut self.vertices,
+                        *rect,
+                        [0.0, 0.0, 1.0, 1.0],
+                        Color::WHITE,
+                        2.0,
+                        viewport,
+                    ) {
                         return Err(WgpuRendererError::SceneTooLarge);
                     }
                 }
@@ -622,8 +759,42 @@ impl WgpuRenderer {
                         text_metrics.duration_ns.saturating_add(elapsed_ns(started));
                 }
             }
+            self.append_draw_batch(texture, vertex_start)?;
         }
         Ok(text_metrics)
+    }
+
+    fn append_draw_batch(
+        &mut self,
+        texture: BatchTexture,
+        start_vertex: usize,
+    ) -> Result<(), WgpuRendererError> {
+        let Some(vertex_count) = self.vertices.len().checked_sub(start_vertex) else {
+            return Err(WgpuRendererError::SceneTooLarge);
+        };
+        if vertex_count == 0 {
+            return Ok(());
+        }
+        let start_vertex =
+            u32::try_from(start_vertex).map_err(|_| WgpuRendererError::SceneTooLarge)?;
+        let vertex_count =
+            u32::try_from(vertex_count).map_err(|_| WgpuRendererError::SceneTooLarge)?;
+        if let Some(previous) = self.draw_batches.last_mut()
+            && previous.texture == texture
+            && previous.start_vertex + previous.vertex_count == start_vertex
+        {
+            previous.vertex_count = previous
+                .vertex_count
+                .checked_add(vertex_count)
+                .ok_or(WgpuRendererError::SceneTooLarge)?;
+        } else {
+            self.draw_batches.push(DrawBatch {
+                texture,
+                start_vertex,
+                vertex_count,
+            });
+        }
+        Ok(())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -672,7 +843,7 @@ impl WgpuRenderer {
                     (glyph.x + glyph.width) as f32 / ATLAS_SIZE as f32,
                     (glyph.y + glyph.height) as f32 / ATLAS_SIZE as f32,
                 ];
-                if !append_quad(&mut self.vertices, rect, uv, color, true, viewport) {
+                if !append_quad(&mut self.vertices, rect, uv, color, 1.0, viewport) {
                     return Err(WgpuRendererError::SceneTooLarge);
                 }
             }
@@ -742,7 +913,7 @@ impl WgpuRenderer {
                         (glyph.x + glyph.width) as f32 / ATLAS_SIZE as f32,
                         (glyph.y + glyph.height) as f32 / ATLAS_SIZE as f32,
                     ];
-                    if !append_quad(&mut self.vertices, rect, uv, color, true, viewport) {
+                    if !append_quad(&mut self.vertices, rect, uv, color, 1.0, viewport) {
                         return Err(WgpuRendererError::SceneTooLarge);
                     }
                 }
@@ -1040,7 +1211,23 @@ impl GpuRenderer for WgpuRenderer {
             pass.set_vertex_buffer(0, vertex_buffer.slice(..));
             if scene_drawn {
                 pass.set_scissor_rect(frame.scissor.x, frame.scissor.y, width, height);
-                pass.draw(0..self.vertex_count, 0..1);
+                for batch in &self.draw_batches {
+                    let bind_group = match batch.texture {
+                        BatchTexture::GlyphAtlas => &self.atlas_bind_group,
+                        BatchTexture::Image(resource) => {
+                            &self
+                                .image_textures
+                                .get(&resource)
+                                .expect("scene rebuild uploads referenced image textures")
+                                .bind_group
+                        }
+                    };
+                    pass.set_bind_group(0, bind_group, &[]);
+                    pass.draw(
+                        batch.start_vertex..batch.start_vertex + batch.vertex_count,
+                        0..1,
+                    );
+                }
             }
         }
         if capture_frame {
@@ -1073,7 +1260,24 @@ impl GpuRenderer for WgpuRenderer {
         };
         let _submission = self.queue.submit(Some(encoder.finish()));
         surface_texture.present();
-        self.last_frame_metrics.draw_call_count = u32::from(scene_drawn) + u32::from(capture_frame);
+        let scene_draw_call_count = if scene_drawn {
+            u32::try_from(self.draw_batches.len()).unwrap_or(u32::MAX)
+        } else {
+            0
+        };
+        self.last_frame_metrics.image_draw_call_count = if scene_drawn {
+            u32::try_from(
+                self.draw_batches
+                    .iter()
+                    .filter(|batch| matches!(batch.texture, BatchTexture::Image(_)))
+                    .count(),
+            )
+            .unwrap_or(u32::MAX)
+        } else {
+            0
+        };
+        self.last_frame_metrics.draw_call_count =
+            scene_draw_call_count.saturating_add(u32::from(capture_frame));
         self.refresh_storage_metrics();
 
         if let Some(readback) = readback {
@@ -1091,6 +1295,9 @@ impl GpuRenderer for WgpuRenderer {
         self.atlas.release();
         self.font.trim_memory();
         self.vertices = Vec::new();
+        self.draw_batches = Vec::new();
+        self.image_textures.clear();
+        self.image_texture_bytes = 0;
         self.vertex_count = 0;
         self.vertex_buffer = None;
         self.frame_target = None;
@@ -1232,7 +1439,7 @@ fn append_quad(
     rect: Rect,
     uv: [f32; 4],
     color: Color,
-    textured: bool,
+    texture_kind: f32,
     viewport: Size,
 ) -> bool {
     if !rect.origin.x.is_finite()
@@ -1266,30 +1473,29 @@ fn append_quad(
         color.b as f32 / 255.0,
         color.a as f32 / 255.0,
     ];
-    let textured = if textured { 1.0 } else { 0.0 };
     let tl = Vertex {
         position: position(x0, y0),
         uv: [u0, v0],
         color,
-        textured,
+        texture_kind,
     };
     let bl = Vertex {
         position: position(x0, y1),
         uv: [u0, v1],
         color,
-        textured,
+        texture_kind,
     };
     let tr = Vertex {
         position: position(x1, y0),
         uv: [u1, v0],
         color,
-        textured,
+        texture_kind,
     };
     let br = Vertex {
         position: position(x1, y1),
         uv: [u1, v1],
         color,
-        textured,
+        texture_kind,
     };
     vertices.extend_from_slice(&[tl, bl, tr, tr, bl, br]);
     true

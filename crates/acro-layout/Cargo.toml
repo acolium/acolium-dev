@@ -8,6 +8,7 @@ repository.workspace = true
 [dependencies]
 acro-dom = { path = "../acro-dom" }
 acro-foundation = { path = "../acro-foundation" }
+acro-image = { path = "../acro-image" }
 acro-geometry = { path = "../acro-geometry" }
 acro-style = { path = "../acro-style" }
 acro-text = { path = "../acro-text" }
