@@ -6,6 +6,8 @@ Acrolium grows one permanent rendering pipeline instead of replacing prototypes:
 
 Browser application state (tabs, history, bookmarks, navigation) sits above the document engine. Platform window/event integration and GPU backends sit below it. Text shaping, images, networking, JavaScript/Web APIs, accessibility, storage, and devtools attach through narrow contracts rather than cross-layer knowledge.
 
+`acro-profile` provides a deterministic memory-accounting ledger for page lifecycle states. It consumes caller-measured per-tab resource snapshots and keeps shared font CPU bytes and renderer-accounted GPU bytes at profile scope. It does not own browser tabs or perform suspension/eviction; the application layer remains responsible for dropping the resources represented by a lifecycle transition.
+
 ## Architectural rules
 
 1. Engine crates must be platform-independent and deterministic.
