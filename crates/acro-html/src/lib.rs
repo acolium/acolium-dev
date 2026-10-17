@@ -146,10 +146,25 @@ impl<'a> Parser<'a> {
 
     fn consume_comment(&mut self) {
         self.position += 4;
-        while self.position + 2 < self.bytes.len() && !self.starts_with(b"-->") {
+        if self.starts_with(b">") {
+            self.position += 1;
+            return;
+        }
+        if self.starts_with(b"->") {
+            self.position += 2;
+            return;
+        }
+        while self.position < self.bytes.len() {
+            if self.starts_with(b"-->") {
+                self.position += 3;
+                return;
+            }
+            if self.starts_with(b"--!>") {
+                self.position += 4;
+                return;
+            }
             self.position += 1;
         }
-        self.position = (self.position + 3).min(self.bytes.len());
     }
 
     fn consume_declaration(&mut self) {
@@ -1425,6 +1440,23 @@ mod tests {
         let html = child_element(&document, document.root(), "html").unwrap();
         assert!(child_element(&document, html, "head").is_some());
         assert!(child_element(&document, html, "body").is_some());
+    }
+
+    #[test]
+    fn comment_abrupt_closures_resume_parsing_after_the_comment() {
+        let document = parse(include_str!(
+            "../../../tests/fixtures/comment-termination.html"
+        ))
+        .unwrap();
+        let paragraphs = child_elements(&document, body(&document), "p");
+
+        assert_eq!(paragraphs.len(), 3);
+        for (paragraph, expected) in paragraphs.into_iter().zip(["first", "second", "third"]) {
+            assert!(matches!(
+                document.children(paragraph).next().and_then(|id| document.node(id)),
+                Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == expected)
+            ));
+        }
     }
 
     #[test]
