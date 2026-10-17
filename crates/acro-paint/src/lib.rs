@@ -385,6 +385,54 @@ mod tests {
     }
 
     #[test]
+    fn inline_box_fragments_paint_each_wrapped_line_and_its_open_edges() {
+        let document = parse(
+            "<span style='margin-left:3px;padding:2px 4px;border-style:solid;border-width:1px 2px 1px 1px;border-color:#123456;background-color:#fedcba'>ab cd</span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(40.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let background = Color::rgb(254, 220, 186);
+        let border = Color::rgb(18, 52, 86);
+        let backgrounds = display
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::FillRect { rect, color } if *color == background => Some(*rect),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let inline_backgrounds = layout
+            .boxes
+            .iter()
+            .filter(|fragment| fragment.background == background)
+            .map(|fragment| fragment.rect)
+            .collect::<Vec<_>>();
+        let borders = display
+            .commands
+            .iter()
+            .filter(|command| matches!(command, DisplayCommand::FillRect { color, .. } if *color == border))
+            .count();
+        let last_background = display
+            .commands
+            .iter()
+            .rposition(|command| matches!(command, DisplayCommand::FillRect { color, .. } if *color == background))
+            .unwrap();
+        let first_border = display
+            .commands
+            .iter()
+            .position(|command| matches!(command, DisplayCommand::FillRect { color, .. } if *color == border))
+            .unwrap();
+
+        assert_eq!(backgrounds.len(), 2);
+        assert_eq!(backgrounds, inline_backgrounds);
+        assert_eq!(borders, 6);
+        assert!(last_background < first_border);
+    }
+
+    #[test]
     fn decoded_image_fragments_carry_resource_ids_into_the_display_list() {
         let mut builder = ImageResourcesBuilder::default();
         let resource = builder

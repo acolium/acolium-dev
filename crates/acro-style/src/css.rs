@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use acro_dom::{Document, ElementData, NodeKind};
 use acro_foundation::NodeId;
 
-use crate::{BorderStyle, Color, Display, LineHeight, Position, TextAlign};
+use crate::{BorderStyle, Color, Display, LineHeight, Position, TextAlign, VerticalAlign};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Property {
@@ -14,6 +14,7 @@ pub(super) enum Property {
     BorderWidths([f32; 4]),
     Display(Display),
     TextAlign(TextAlign),
+    VerticalAlign(VerticalAlign),
     Position(Position),
     Left(Option<f32>),
     Right(Option<f32>),
@@ -571,6 +572,14 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             }
             .into_iter()
             .collect(),
+            "vertical-align" => match value.to_ascii_lowercase().as_str() {
+                "baseline" => Some(Property::VerticalAlign(VerticalAlign::Baseline)),
+                "top" => Some(Property::VerticalAlign(VerticalAlign::Top)),
+                "bottom" => Some(Property::VerticalAlign(VerticalAlign::Bottom)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
             "position" => match value.to_ascii_lowercase().as_str() {
                 "static" => Some(Property::Position(Position::Static)),
                 "relative" => Some(Property::Position(Position::Relative)),
@@ -846,7 +855,7 @@ mod tests {
         Combinator, Property, RuleIndex, parse_declarations, parse_length, parse_selector,
         parse_stylesheet,
     };
-    use crate::{BorderStyle, LineHeight, Position, TextAlign};
+    use crate::{BorderStyle, LineHeight, Position, TextAlign, VerticalAlign};
 
     #[test]
     fn parses_zero_without_a_unit_and_nonzero_ascii_case_insensitive_pixels() {
@@ -872,6 +881,17 @@ mod tests {
                 Property::BorderWidths([1.0, 2.0, 3.0, 4.0]),
                 Property::BorderStyle(BorderStyle::Solid),
                 Property::BorderColor(None),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_bounded_vertical_align_keywords() {
+        assert_eq!(
+            parse_declarations("vertical-align:TOP; vertical-align:bottom; vertical-align:middle;"),
+            [
+                Property::VerticalAlign(VerticalAlign::Top),
+                Property::VerticalAlign(VerticalAlign::Bottom),
             ]
         );
     }

@@ -118,6 +118,14 @@ pub enum TextAlign {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VerticalAlign {
+    #[default]
+    Baseline,
+    Top,
+    Bottom,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Position {
     #[default]
     Static,
@@ -136,6 +144,7 @@ pub enum LineHeight {
 pub struct ComputedStyle {
     pub display: Display,
     pub text_align: TextAlign,
+    pub vertical_align: VerticalAlign,
     pub position: Position,
     pub relative_offset_x: f32,
     pub relative_offset_y: f32,
@@ -168,6 +177,7 @@ impl Default for ComputedStyle {
         Self {
             display: Display::Inline,
             text_align: TextAlign::Left,
+            vertical_align: VerticalAlign::Baseline,
             position: Position::Static,
             relative_offset_x: 0.0,
             relative_offset_y: 0.0,
@@ -571,6 +581,7 @@ fn apply_property(
         Property::BorderWidths(value) => style.border.widths = value,
         Property::Display(value) => style.display = value,
         Property::TextAlign(value) => style.text_align = value,
+        Property::VerticalAlign(value) => style.vertical_align = value,
         Property::Position(value) => style.position = value,
         Property::Left(value) => position_offsets.left = value,
         Property::Right(value) => position_offsets.right = value,
@@ -681,7 +692,7 @@ mod tests {
     use super::css;
     use super::{
         BorderStyle, CanvasBackground, Color, Display, LineHeight, Position, TextAlign,
-        author_styles, compute_styles, should_build_author_rule_index,
+        VerticalAlign, author_styles, compute_styles, should_build_author_rule_index,
     };
 
     #[test]
@@ -916,6 +927,29 @@ mod tests {
         let explicit = style_for("explicit");
         assert_eq!(explicit.color, Color::rgb(255, 0, 0));
         assert_eq!(explicit.border.color, Color::rgb(0, 0, 255));
+    }
+
+    #[test]
+    fn vertical_align_defaults_and_does_not_inherit() {
+        let document = parse(
+            "<img id='top' style='vertical-align:top'><span id='child'>text</span><img id='invalid' style='vertical-align:middle'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        assert_eq!(style_for("top").vertical_align, VerticalAlign::Top);
+        assert_eq!(style_for("child").vertical_align, VerticalAlign::Baseline);
+        assert_eq!(style_for("invalid").vertical_align, VerticalAlign::Baseline);
     }
 
     #[test]

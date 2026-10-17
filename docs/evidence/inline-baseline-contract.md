@@ -24,9 +24,15 @@ line-height uses aggregate shaped-face extents; explicit line-height uses primar
 Natural ascent/descent remain separate from preferred line-height, with the difference distributed
 as half-leading. The active line accumulates maxima and finalizes baseline positions in one pass
 when it closes, avoiding repeated shifts when later inline items increase the ascent. Replaced
-inline images align their bottom edge to the line baseline. Image margins and `vertical-align` are
-not modeled. These rules follow the baseline, line-height and atomic-inline metric model in
+inline images align their outer border-box bottom edge to the line baseline by default.
+Horizontal margins, padding and supported solid borders contribute to image placement; `vertical-align`
+supports `baseline`, `top` and `bottom` for images. Top/bottom margins, other alignment values, and
+top/bottom alignment on non-replaced inline wrappers remain unsupported. These rules build on the
+baseline, line-height and atomic-inline metric model in
 [CSS Inline Layout Level 3](https://drafts.csswg.org/css-inline-3/).
+
+The later inline fragment and replaced-image alignment subset is detailed in
+[inline formatting evidence](inline-formatting.md).
 
 `TextFragment` carries an absolute baseline. Paint copies it into `DrawText`, and the macOS WGPU
 renderer uses it for both shaped fallback runs and unshaped text. Missing-image alternate text keeps
@@ -35,8 +41,9 @@ its own content baseline inside the placeholder rather than inheriting the image
 Numerical layout tests cover 12px, 16px and 24px text; bold and italic runs; bidi runs; a combining
 cluster; aggregate fallback metrics for `normal`; primary-face metrics for explicit line-height;
 positive and negative half-leading; mixed-size text beside a 36px inline image; one shared baseline
-for text/image/text; and invalid shaping metrics falling back to finite geometry. Paint tests verify
-baseline propagation into display commands. These tests establish numerical placement before
+for text/image/text; invalid shaping metrics falling back to finite geometry; and image
+baseline/top/bottom placement with box edges. Paint tests verify baseline propagation and wrapped inline
+background/border fragments in display commands. These tests establish numerical placement before
 native pixels are considered.
 
 ## Native pixel comparison
