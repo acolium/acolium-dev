@@ -8,7 +8,7 @@ Date: 2026-10-18
 - Base at review: merged PR #10 on `main`, `16c05d9b142a6b3c59241e9958f99d7eb3822da3`.
 - Branch: `codex/next-agent-plan-2026-10-17-after-pr10`.
 - Original review head: `4d6c7b0fd6394d802c93fa2a64cd68914403d073`.
-- Reviewer commits: `023208a` (do not split fitting terminal text); `ad2066f` (layout regression); `ee98dc6` (assert collapsed interword text correctly); `77b2739` (inspect deferred siblings and skip whitespace-only scans); `e12777c` (documentation drift). This handover is a further commit on the same PR.
+- Reviewer commits: `023208a` (do not split fitting terminal text); `ad2066f` (layout regression); `ee98dc6` (assert collapsed interword text correctly); `77b2739` (inspect deferred siblings and skip whitespace-only scans); `e12777c` (documentation drift); `fec6a0d` (normalize reviewer test formatting). This handover is refreshed on the same PR after those changes.
 - Human performs final local check and merge. Do not merge or create a different PR without explicit authorization. Hosted CI remains prohibited; keep `.github/workflows/` absent.
 - Stages describe one continuous autonomous work program, **not** approval checkpoints. Ask the human only for an actual external/security/product-policy blocker, credentials or unavailable runtime essential to all remaining work, destructive change, PR authorization or merge.
 
