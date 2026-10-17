@@ -7,12 +7,12 @@ use std::num::NonZeroU64;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-const MAX_INPUT_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_ENCODED_IMAGE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_SOURCE_BYTES: usize = 4096;
 const MAX_IMAGE_DIMENSION: u32 = 4096;
 const MAX_IMAGE_BYTES: usize = 16 * 1024 * 1024;
-const MAX_RESOURCE_COUNT: usize = 64;
-const MAX_TOTAL_DECODED_BYTES: usize = 32 * 1024 * 1024;
+pub const MAX_IMAGES_PER_COLLECTION: usize = 64;
+pub const MAX_TOTAL_DECODED_IMAGE_BYTES: usize = 32 * 1024 * 1024;
 const RESOURCE_INDEX_BITS: u32 = 6;
 const RESOURCE_INDEX_MASK: u64 = (1 << RESOURCE_INDEX_BITS) - 1;
 const MAX_COLLECTION_ID: u64 = u64::MAX >> RESOURCE_INDEX_BITS;
@@ -42,7 +42,10 @@ impl ImageResourceId {
     }
 
     fn from_index(collection_id: u64, index: usize) -> Option<Self> {
-        if collection_id == 0 || collection_id > MAX_COLLECTION_ID || index >= MAX_RESOURCE_COUNT {
+        if collection_id == 0
+            || collection_id > MAX_COLLECTION_ID
+            || index >= MAX_IMAGES_PER_COLLECTION
+        {
             return None;
         }
         let encoded = (collection_id << RESOURCE_INDEX_BITS) | u64::try_from(index).ok()?;
@@ -214,7 +217,7 @@ impl ImageResourcesBuilder {
         if source.len() > MAX_SOURCE_BYTES {
             return Err(ImageError::SourceTooLarge);
         }
-        if bytes.len() > MAX_INPUT_BYTES {
+        if bytes.len() > MAX_ENCODED_IMAGE_BYTES {
             return Err(ImageError::InputTooLarge);
         }
         let actual_format = encoded_format(bytes).ok_or(ImageError::UnsupportedFormat)?;
@@ -238,14 +241,15 @@ impl ImageResourcesBuilder {
         if source.len() > MAX_SOURCE_BYTES {
             return Err(ImageError::SourceTooLarge);
         }
-        if bytes.len() > MAX_INPUT_BYTES {
+        if bytes.len() > MAX_ENCODED_IMAGE_BYTES {
             return Err(ImageError::InputTooLarge);
         }
-        if self.images.len() >= MAX_RESOURCE_COUNT {
+        if self.images.len() >= MAX_IMAGES_PER_COLLECTION {
             return Err(ImageError::ResourceLimit);
         }
         let image = decode(bytes)?;
-        if self.decoded_bytes.saturating_add(image.decoded_bytes()) > MAX_TOTAL_DECODED_BYTES {
+        if self.decoded_bytes.saturating_add(image.decoded_bytes()) > MAX_TOTAL_DECODED_IMAGE_BYTES
+        {
             return Err(ImageError::ResourceLimit);
         }
         let id = ImageResourceId::from_index(self.collection_id, self.images.len())
@@ -254,6 +258,44 @@ impl ImageResourcesBuilder {
         self.images.push(image);
         self.sources.insert(source.into(), id);
         Ok(id)
+    }
+
+    /// Adds an image decoded by a caller-owned bounded worker.
+    pub fn push_decoded(
+        &mut self,
+        source: &str,
+        image: DecodedImage,
+    ) -> Result<ImageResourceId, ImageError> {
+        if source.len() > MAX_SOURCE_BYTES {
+            return Err(ImageError::SourceTooLarge);
+        }
+        if let Some(id) = self.sources.get(source) {
+            return Ok(*id);
+        }
+        if self.images.len() >= MAX_IMAGES_PER_COLLECTION {
+            return Err(ImageError::ResourceLimit);
+        }
+        if self.decoded_bytes.saturating_add(image.decoded_bytes()) > MAX_TOTAL_DECODED_IMAGE_BYTES
+        {
+            return Err(ImageError::ResourceLimit);
+        }
+        let id = ImageResourceId::from_index(self.collection_id, self.images.len())
+            .ok_or(ImageError::ResourceLimit)?;
+        self.decoded_bytes += image.decoded_bytes();
+        self.images.push(image);
+        self.sources.insert(source.into(), id);
+        Ok(id)
+    }
+
+    /// Creates an immutable point-in-time view while leaving the builder available for later results.
+    #[must_use]
+    pub fn snapshot(&self) -> ImageResources {
+        ImageResources {
+            collection_id: self.collection_id,
+            images: self.images.clone().into(),
+            sources: Arc::new(self.sources.clone()),
+            decoded_bytes: self.decoded_bytes,
+        }
     }
 
     #[must_use]
@@ -265,6 +307,29 @@ impl ImageResourcesBuilder {
             decoded_bytes: self.decoded_bytes,
         }
     }
+}
+
+/// Decodes one PNG or JPEG input while enforcing the image crate's byte and dimension limits.
+pub fn decode_image(bytes: &[u8]) -> Result<DecodedImage, ImageError> {
+    if bytes.len() > MAX_ENCODED_IMAGE_BYTES {
+        return Err(ImageError::InputTooLarge);
+    }
+    decode(bytes)
+}
+
+/// Decodes one input after checking its declared format against its encoded signature.
+pub fn decode_image_with_format(
+    bytes: &[u8],
+    declared_format: ImageFormat,
+) -> Result<DecodedImage, ImageError> {
+    if bytes.len() > MAX_ENCODED_IMAGE_BYTES {
+        return Err(ImageError::InputTooLarge);
+    }
+    let actual_format = encoded_format(bytes).ok_or(ImageError::UnsupportedFormat)?;
+    if actual_format != declared_format {
+        return Err(ImageError::FormatMismatch);
+    }
+    decode(bytes)
 }
 
 fn decode(bytes: &[u8]) -> Result<DecodedImage, ImageError> {
@@ -399,7 +464,9 @@ fn decode_jpeg(bytes: &[u8]) -> Result<DecodedImage, ImageError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ImageError, ImageFormat, ImageResourcesBuilder, MAX_SOURCE_BYTES};
+    use super::{
+        ImageError, ImageFormat, ImageResourcesBuilder, MAX_SOURCE_BYTES, decode_image_with_format,
+    };
 
     fn tiny_png() -> Vec<u8> {
         let mut bytes = Vec::new();
@@ -489,6 +556,32 @@ mod tests {
             Err(ImageError::FormatMismatch)
         );
         assert_eq!(builder.finish().stats().resource_count, 1);
+    }
+
+    #[test]
+    fn decoded_images_publish_immutable_snapshots_with_stable_collection_ids() {
+        let bytes = tiny_png();
+        let decoded = decode_image_with_format(&bytes, ImageFormat::Png).unwrap();
+        let mut builder = ImageResourcesBuilder::default();
+        let first_id = builder.push_decoded("memory:first", decoded).unwrap();
+        let first_snapshot = builder.snapshot();
+
+        let decoded = decode_image_with_format(&bytes, ImageFormat::Png).unwrap();
+        let second_id = builder.push_decoded("memory:second", decoded).unwrap();
+        let second_snapshot = builder.snapshot();
+
+        assert_eq!(first_id.get(), 1);
+        assert_eq!(second_id.get(), 2);
+        assert_eq!(first_snapshot.resolve("memory:first").unwrap().id, first_id);
+        assert!(first_snapshot.resolve("memory:second").is_none());
+        assert_eq!(
+            second_snapshot.resolve("memory:first").unwrap().id,
+            first_id
+        );
+        assert_eq!(
+            second_snapshot.resolve("memory:second").unwrap().id,
+            second_id
+        );
     }
 
     #[test]
