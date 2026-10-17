@@ -1,0 +1,212 @@
+use std::hint::black_box;
+use std::mem::size_of;
+use std::time::Instant;
+
+use acro_text::{
+    PlannedTextLine, ShapedClusterMetric, TextLinePlanScratch, TextRange, line_break_opportunities,
+    plan_text_lines, plan_text_lines_with_scratch,
+};
+
+const SOURCE_SIZES: [usize; 2] = [4 * 1024, 64 * 1024];
+const SAMPLE_COUNT: usize = 7;
+const MAX_WIDTH: f32 = 48.0;
+
+struct Fixture {
+    name: &'static str,
+    source: String,
+    clusters: Vec<ShapedClusterMetric>,
+}
+
+fn main() {
+    println!(
+        "mode,case,source_bytes,clusters,opportunities,lines,iterations,median_us,workspace_capacity_lower_bound_bytes,retained_capacity_bytes"
+    );
+    for source_size in SOURCE_SIZES {
+        for fixture in [
+            scalar_fixture(
+                "latin-prose",
+                "The browser paints a page while preserving source order, line boundaries, and deterministic glyph positions. ",
+                source_size,
+                latin_advance,
+            ),
+            scalar_fixture(
+                "cjk",
+                "日本語の文章を狭い幅で折り返しても文字列の順序を保ちます。",
+                source_size,
+                |_| 1.0,
+            ),
+            scalar_fixture(
+                "mixed-bidi",
+                "Acrolium 文本 שלום العربية 123, ",
+                source_size,
+                latin_advance,
+            ),
+            grapheme_fixture(source_size),
+            scalar_fixture(
+                "long-url-token",
+                "https://example.com/path/to/a-very-long-resource-name-without-spaces?query=browser&locale=ja#section",
+                source_size,
+                latin_advance,
+            ),
+        ] {
+            print_measurement(fixture);
+        }
+    }
+}
+
+fn latin_advance(character: char) -> f32 {
+    match character {
+        ' ' => 0.35,
+        ',' | '.' | ';' | ':' => 0.3,
+        _ => 0.55,
+    }
+}
+
+fn scalar_fixture(
+    name: &'static str,
+    pattern: &str,
+    target_bytes: usize,
+    advance: fn(char) -> f32,
+) -> Fixture {
+    let pattern = pattern.chars().collect::<Vec<_>>();
+    let mut source = String::with_capacity(target_bytes);
+    let mut clusters = Vec::with_capacity(target_bytes);
+    let mut index = 0;
+    while source.len() < target_bytes {
+        let character = pattern[index % pattern.len()];
+        let start = source.len();
+        source.push(character);
+        clusters.push(ShapedClusterMetric {
+            range: TextRange {
+                start: start as u32,
+                len: character.len_utf8() as u32,
+            },
+            advance: advance(character),
+        });
+        index += 1;
+    }
+    Fixture {
+        name,
+        source,
+        clusters,
+    }
+}
+
+fn grapheme_fixture(target_bytes: usize) -> Fixture {
+    let graphemes = ["e\u{301}", "👩\u{200d}💻", "👍🏽", "界", " "];
+    let mut source = String::with_capacity(target_bytes);
+    let mut clusters = Vec::with_capacity(target_bytes / 2);
+    let mut index = 0;
+    while source.len() < target_bytes {
+        let grapheme = graphemes[index % graphemes.len()];
+        let start = source.len();
+        source.push_str(grapheme);
+        clusters.push(ShapedClusterMetric {
+            range: TextRange {
+                start: start as u32,
+                len: (source.len() - start) as u32,
+            },
+            advance: if grapheme == " " { 0.35 } else { 1.0 },
+        });
+        index += 1;
+    }
+    Fixture {
+        name: "combining-emoji",
+        source,
+        clusters,
+    }
+}
+
+fn print_measurement(fixture: Fixture) {
+    let opportunities = line_break_opportunities(&fixture.source).count();
+    let output = plan_text_lines(&fixture.source, &fixture.clusters, MAX_WIDTH)
+        .expect("synthetic clusters cover the source");
+    let iterations = if fixture.source.len() < SOURCE_SIZES[1] {
+        24
+    } else {
+        2
+    };
+    let workspace_capacity_lower_bound_bytes = fixture.clusters.len()
+        * (size_of::<ShapedClusterMetric>() + size_of::<(u32, f32)>() + size_of::<u32>());
+    let mut scratch = TextLinePlanScratch::default();
+    plan_text_lines_with_scratch(&fixture.source, &fixture.clusters, MAX_WIDTH, &mut scratch)
+        .expect("synthetic clusters cover the source");
+    let mut convenience_samples = Vec::with_capacity(SAMPLE_COUNT);
+    let mut scratch_samples = Vec::with_capacity(SAMPLE_COUNT);
+    for _ in 0..SAMPLE_COUNT {
+        let start = Instant::now();
+        for _ in 0..iterations {
+            black_box(
+                plan_text_lines(
+                    black_box(&fixture.source),
+                    black_box(&fixture.clusters),
+                    black_box(MAX_WIDTH),
+                )
+                .expect("synthetic clusters cover the source"),
+            );
+        }
+        convenience_samples.push(start.elapsed().as_nanos() as f64 / iterations as f64);
+
+        let start = Instant::now();
+        for _ in 0..iterations {
+            black_box(
+                plan_text_lines_with_scratch(
+                    black_box(&fixture.source),
+                    black_box(&fixture.clusters),
+                    black_box(MAX_WIDTH),
+                    black_box(&mut scratch),
+                )
+                .expect("synthetic clusters cover the source"),
+            );
+        }
+        scratch_samples.push(start.elapsed().as_nanos() as f64 / iterations as f64);
+    }
+    convenience_samples.sort_by(f64::total_cmp);
+    scratch_samples.sort_by(f64::total_cmp);
+
+    print_row(
+        "convenience",
+        &fixture,
+        opportunities,
+        output.len(),
+        iterations,
+        convenience_samples[SAMPLE_COUNT / 2] / 1_000.0,
+        (
+            workspace_capacity_lower_bound_bytes,
+            output.capacity() * size_of::<PlannedTextLine>(),
+        ),
+    );
+    print_row(
+        "reused-scratch",
+        &fixture,
+        opportunities,
+        output.len(),
+        iterations,
+        scratch_samples[SAMPLE_COUNT / 2] / 1_000.0,
+        (
+            workspace_capacity_lower_bound_bytes,
+            scratch.retained_capacity_bytes(),
+        ),
+    );
+}
+
+fn print_row(
+    mode: &str,
+    fixture: &Fixture,
+    opportunities: usize,
+    lines: usize,
+    iterations: usize,
+    median_us: f64,
+    capacities: (usize, usize),
+) {
+    let (workspace_capacity_lower_bound_bytes, retained_capacity_bytes) = capacities;
+    println!(
+        "{mode},{},{},{},{},{},{},{median_us:.3},{workspace_capacity_lower_bound_bytes},{retained_capacity_bytes}",
+        fixture.name,
+        fixture.source.len(),
+        fixture.clusters.len(),
+        opportunities,
+        lines,
+        iterations,
+    );
+}
