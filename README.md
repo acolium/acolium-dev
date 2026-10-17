@@ -13,15 +13,15 @@ CSS, JavaScript/Web APIs, networking, storage, accessibility, browser chrome, ta
 The repository now contains a macOS-verified native rendering vertical slice, not only the original CPU bootstrap. Current implemented subsets include:
 
 - compact document-owned DOM identities and iterative tree/layout traversal;
-- a growing HTML tokenizer/tree builder with named/numeric references, RCDATA/raw-text/script-data handling and bounded table recovery/foster parenting;
-- basic user-agent and embedded author CSS with selector specificity, inline style, inheritance, logical-pixel box properties and adjacent sibling margin collapse;
+- a growing HTML tokenizer/tree builder with named/numeric references, RCDATA/raw-text/script-data handling, exact HTML ASCII-whitespace classification and bounded table recovery/foster insertion;
+- basic user-agent and embedded author CSS with selector specificity, inline style, inheritance, logical-pixel box properties, adjacent sibling margin collapse and measured temporary selector indexing for selective large stylesheets;
 - backend-neutral layout/paint resources, link hit regions and decoded-image fragments;
-- HarfRust text shaping, system-font fallback, Unicode bidi run segmentation and bounded shaping/glyph caches;
+- HarfRust text shaping, system-font fallback, Unicode bidi run segmentation, retained ascent/descent metrics, exposed Unicode line-break opportunities and bounded shaping/glyph caches;
 - bounded PNG/JPEG decoding with intrinsic sizing, aspect-ratio preservation and failed-image alternate text;
 - retained scenes and a WGPU Metal renderer with reusable vertex storage, retained glyph/image resources, dirty glyph-atlas uploads, transform-only scrolling and explicit resource accounting;
 - deterministic CPU trace tests plus macOS native capture of nine checked-in exact-pixel baselines.
 
-This remains intentionally **far from a standards-complete browser**. HTML tree construction, CSS/layout, text line breaking/editing, networking/navigation, JavaScript/Web APIs, browser chrome/process isolation, accessibility and non-macOS backends are all incomplete or not yet implemented. Windows/Linux runtime behavior must not be claimed until verified on those platforms.
+This remains intentionally **far from a standards-complete browser**. HTML tree construction, CSS/layout, consuming Unicode line-break opportunities, shared mixed-font baselines/editing, networking/navigation, JavaScript/Web APIs, browser chrome/process isolation, accessibility and non-macOS backends are all incomplete or not yet implemented. Windows/Linux runtime behavior must not be claimed until verified on those platforms.
 
 ## Local verification
 
@@ -38,7 +38,7 @@ On a macOS development machine with the native renderer available, also run:
 CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh
 ```
 
-The native smoke writes generated captures under `target/native-captures/`, compares decoded RGB pixels with the checked-in baselines, and exercises renderer upload/resource invariants. Checked-in evidence under `docs/evidence/native-render/` is refreshed only for intentional reviewed visual changes. A LaunchServices `.app` launch failure does not imply the direct example binary was unverified; keep those two execution paths distinguished in evidence.
+The native smoke writes generated captures under `target/native-captures/`, compares decoded RGB pixels with the checked-in baselines, and exercises renderer upload/resource invariants. Checked-in evidence under `docs/evidence/native-render/` is refreshed only for intentional reviewed visual changes. A LaunchServices `.app` launch failure does not imply the direct example binary was verified for the same head; keep launcher and direct-binary evidence explicitly distinguished.
 
 ## Agent workflow
 
