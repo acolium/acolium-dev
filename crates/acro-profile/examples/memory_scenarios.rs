@@ -41,17 +41,19 @@ fn main() {
 
     for count in [1u64, 10, 50] {
         let mut ledger = ProfileMemoryLedger::default();
-        // Illustrative shared-resource inputs; the fixture does not instantiate a native renderer.
-        ledger.set_shared_resources(64 * 1024, 8 * 1024 * 1024);
+        // Illustrative shared-resource inputs; this fixture does not instantiate a native renderer,
+        // so renderer-owned CPU capacity is intentionally left unmeasured at zero.
+        ledger.set_shared_resources(64 * 1024, 0, 8 * 1024 * 1024);
         for id in 0..count {
             ledger.set_tab(TabId::new(id), TabLifecycleState::Active, usage);
         }
         let report = ledger.report();
         println!(
-            "tabs={} active_cpu_bytes={} shared_font_cpu_bytes={} renderer_gpu_accounted_bytes={}",
+            "tabs={} active_cpu_bytes={} shared_font_cpu_bytes={} renderer_cpu_accounted_bytes={} renderer_gpu_accounted_bytes={}",
             count,
             report.active_tab_cpu_bytes,
             report.shared_font_cpu_bytes,
+            report.renderer_cpu_accounted_bytes,
             report.renderer_gpu_accounted_bytes
         );
     }
