@@ -10,7 +10,7 @@ This implementation follows the structural distinction between table rows, colum
 
 ## Deliberate limits
 
-The implementation supports bounded `colspan` placement but does not support `rowspan`, `col`/`colgroup` sizing, intrinsic auto table sizing, borders or border spacing/collapse, CSS `display: table*` mappings, CSS table wrapper/caption placement, row-group styles/backgrounds, or table-specific direction and background rules. Columns divide equally; cell minimum-content and percentage sizing do not participate. Captions follow their DOM position through ordinary block flow. Table layout changes do not change parser recovery behavior.
+The implementation supports bounded `colspan` placement but does not support `rowspan`, `col`/`colgroup` sizing, intrinsic auto table sizing, border spacing/collapse, CSS `display: table*` mappings, CSS table wrapper/caption placement, row-group styles/backgrounds, or table-specific direction and background rules. Columns divide equally; cell minimum-content and percentage sizing do not participate. Captions follow their DOM position through ordinary block flow. Table layout changes do not change parser recovery behavior.
 
 ## Deterministic coverage
 
