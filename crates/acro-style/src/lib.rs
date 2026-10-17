@@ -125,6 +125,26 @@ pub enum VerticalAlign {
     Bottom,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum LengthPercentage {
+    Length(f32),
+    Percentage(f32),
+}
+
+impl LengthPercentage {
+    #[must_use]
+    pub fn resolve(self, basis: f32) -> Option<f32> {
+        match self {
+            Self::Length(value) => value.is_finite().then_some(value),
+            Self::Percentage(value) if value.is_finite() && basis.is_finite() => {
+                let resolved = f64::from(value) * f64::from(basis.max(0.0)) / 100.0;
+                (resolved.is_finite() && resolved <= f64::from(f32::MAX)).then_some(resolved as f32)
+            }
+            Self::Percentage(_) => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Position {
     #[default]
@@ -156,10 +176,12 @@ pub struct ComputedStyle {
     pub font_weight: u16,
     pub italic: bool,
     pub underline: bool,
-    pub width: Option<f32>,
+    pub width: Option<LengthPercentage>,
+    pub width_auto: bool,
     pub height: Option<f32>,
-    pub min_width: f32,
-    pub max_width: Option<f32>,
+    pub height_auto: bool,
+    pub min_width: LengthPercentage,
+    pub max_width: Option<LengthPercentage>,
     pub min_height: f32,
     pub max_height: Option<f32>,
     pub margin_top: f32,
@@ -190,8 +212,10 @@ impl Default for ComputedStyle {
             italic: false,
             underline: false,
             width: None,
+            width_auto: false,
             height: None,
-            min_width: 0.0,
+            height_auto: false,
+            min_width: LengthPercentage::Length(0.0),
             max_width: None,
             min_height: 0.0,
             max_height: None,
@@ -591,8 +615,14 @@ fn apply_property(
         Property::LineHeight(value) => style.line_height = value,
         Property::FontWeight(value) => style.font_weight = value,
         Property::Italic(value) => style.italic = value,
-        Property::Width(value) => style.width = Some(value),
-        Property::Height(value) => style.height = Some(value),
+        Property::Width(value) => {
+            style.width = value;
+            style.width_auto = value.is_none();
+        }
+        Property::Height(value) => {
+            style.height = value;
+            style.height_auto = value.is_none();
+        }
         Property::MinWidth(value) => style.min_width = value,
         Property::MaxWidth(value) => style.max_width = value,
         Property::MinHeight(value) => style.min_height = value,
@@ -691,8 +721,8 @@ mod tests {
 
     use super::css;
     use super::{
-        BorderStyle, CanvasBackground, Color, Display, LineHeight, Position, TextAlign,
-        VerticalAlign, author_styles, compute_styles, should_build_author_rule_index,
+        BorderStyle, CanvasBackground, Color, Display, LengthPercentage, LineHeight, Position,
+        TextAlign, VerticalAlign, author_styles, compute_styles, should_build_author_rule_index,
     };
 
     #[test]
@@ -892,7 +922,8 @@ mod tests {
         let style = styles.get(target);
 
         assert_eq!(style.color, super::Color::rgb(18, 52, 86));
-        assert_eq!(style.width, Some(40.0));
+        assert_eq!(style.width, Some(LengthPercentage::Length(40.0)));
+        assert!(!style.width_auto);
         assert_eq!(style.background, super::Color::rgb(171, 205, 239));
         assert_eq!(style.padding_top, 2.0);
     }
@@ -995,13 +1026,57 @@ mod tests {
             .unwrap();
         let style = styles.get(div);
 
-        assert_eq!(style.width, Some(40.0));
+        assert_eq!(style.width, Some(LengthPercentage::Length(40.0)));
         assert_eq!(style.height, Some(20.0));
         assert_eq!(style.margin_left, 2.0);
         assert_eq!(style.padding_top, 1.0);
         assert_eq!(style.padding_right, 1.0);
         assert_eq!(style.padding_bottom, 1.0);
         assert_eq!(style.padding_left, 1.0);
+    }
+
+    #[test]
+    fn width_percentages_and_auto_cascade_without_inheriting() {
+        let document = parse(
+            "<style>#target { width:40px; min-width:10%; max-width:90%; height:20px; }</style><div id='target' style='width:50%; min-width:25%; max-width:75%; height:auto'><span id='child'></span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+        let target = style_for("target");
+        assert_eq!(target.width, Some(LengthPercentage::Percentage(50.0)));
+        assert!(!target.width_auto);
+        assert_eq!(target.min_width, LengthPercentage::Percentage(25.0));
+        assert_eq!(target.max_width, Some(LengthPercentage::Percentage(75.0)));
+        assert!(target.height_auto);
+        assert_eq!(target.height, None);
+
+        let child = style_for("child");
+        assert_eq!(child.width, None);
+        assert_eq!(child.min_width, LengthPercentage::Length(0.0));
+        assert_eq!(child.max_width, None);
+        assert!(!child.width_auto);
+    }
+
+    #[test]
+    fn percentage_resolution_rejects_non_finite_used_sizes() {
+        assert_eq!(
+            LengthPercentage::Percentage(25.0).resolve(400.0),
+            Some(100.0)
+        );
+        assert_eq!(
+            LengthPercentage::Percentage(f32::MAX).resolve(f32::MAX),
+            None
+        );
     }
 
     #[test]
@@ -1028,11 +1103,11 @@ mod tests {
             .unwrap();
         let child_style = styles.get(child);
 
-        assert_eq!(style.min_width, 30.0);
+        assert_eq!(style.min_width, LengthPercentage::Length(30.0));
         assert_eq!(style.max_width, None);
         assert_eq!(style.min_height, 4.0);
         assert_eq!(style.max_height, Some(10.0));
-        assert_eq!(child_style.min_width, 0.0);
+        assert_eq!(child_style.min_width, LengthPercentage::Length(0.0));
         assert_eq!(child_style.max_width, None);
         assert_eq!(child_style.min_height, 0.0);
         assert_eq!(child_style.max_height, None);
@@ -1312,7 +1387,7 @@ mod tests {
 
         assert_eq!(styles.get(hidden.unwrap()).display, Display::None);
         let style = styles.get(visible.unwrap());
-        assert_eq!(style.width, Some(60.0));
+        assert_eq!(style.width, Some(LengthPercentage::Length(60.0)));
         assert_eq!(style.height, Some(40.0));
         assert_eq!(style.margin_top, 4.0);
         assert_eq!(style.margin_right, 5.0);

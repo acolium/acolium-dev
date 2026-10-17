@@ -8,8 +8,8 @@ use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
-    Border, CanvasBackground, Color, ComputedStyle, Display, LineHeight, Position, StyleTree,
-    TextAlign, VerticalAlign,
+    Border, CanvasBackground, Color, ComputedStyle, Display, LengthPercentage, LineHeight,
+    Position, StyleTree, TextAlign, VerticalAlign,
 };
 use acro_text::{
     LineBreakPlanError, ShapedClusterMetric, ShapedText, ShapedTextId, TextDirection,
@@ -407,7 +407,8 @@ pub fn layout_document_with_images(
                     {
                         let border_widths = style.border.used_widths();
                         let image_info = image_info(element, images);
-                        let (width, height) = image_size(element, style, image_info);
+                        let (width, height) =
+                            image_size(element, style, image_info, containing_block_width(&flow));
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
@@ -509,7 +510,8 @@ pub fn layout_document_with_images(
                     NodeKind::Element(element) if element.tag_name.as_ref() == "img" => {
                         flow.flush_pending_margin();
                         let image_info = image_info(element, images);
-                        let (width, height) = image_size(element, style, image_info);
+                        let (width, height) =
+                            image_size(element, style, image_info, containing_block_width(&flow));
                         let image_index = output.images.len();
                         let rect = place_inline_image(
                             node_id,
@@ -565,7 +567,8 @@ pub fn layout_document_with_images(
                             &mut output.boxes,
                         );
                         let box_x = flow.line_start_x + style.margin_left;
-                        let tentative_width = style.width.unwrap_or_else(|| {
+                        let width_basis = containing_block_width(&flow);
+                        let auto_width = || {
                             (flow.width
                                 - box_x
                                 - style.margin_right
@@ -574,9 +577,23 @@ pub fn layout_document_with_images(
                                 - border_widths[1]
                                 - border_widths[3])
                                 .max(0.0)
-                        });
+                        };
+                        let tentative_width = if style.width_auto {
+                            auto_width()
+                        } else {
+                            style
+                                .width
+                                .and_then(|width| resolve_width_value(width, width_basis))
+                                .unwrap_or_else(auto_width)
+                        };
+                        let min_width = resolve_width_value(style.min_width, width_basis)
+                            .unwrap_or(0.0)
+                            .max(0.0);
+                        let max_width = style
+                            .max_width
+                            .and_then(|width| resolve_width_value(width, width_basis));
                         let content_width =
-                            constrain_dimension(tentative_width, style.min_width, style.max_width);
+                            constrain_dimension(tentative_width, min_width, max_width);
                         let box_width = content_width
                             + style.padding_left
                             + style.padding_right
@@ -870,13 +887,42 @@ fn image_dimension(element: &acro_dom::ElementData, name: &str) -> Option<f32> {
         .map(|dimension| dimension as f32)
 }
 
+fn containing_block_width(flow: &Flow) -> Option<f32> {
+    let width = flow.width - flow.line_start_x;
+    width.is_finite().then_some(width.max(0.0))
+}
+
+fn resolve_width_value(value: LengthPercentage, basis: Option<f32>) -> Option<f32> {
+    match value {
+        LengthPercentage::Length(value) => value.is_finite().then_some(value),
+        LengthPercentage::Percentage(_) => basis.and_then(|basis| value.resolve(basis)),
+    }
+}
+
 fn image_size(
     element: &acro_dom::ElementData,
     style: acro_style::ComputedStyle,
     image_info: Option<ImageInfo>,
+    containing_width: Option<f32>,
 ) -> (f32, f32) {
-    let width = style.width.or_else(|| image_dimension(element, "width"));
-    let height = style.height.or_else(|| image_dimension(element, "height"));
+    let width = if style.width_auto {
+        None
+    } else if let Some(width) = style.width {
+        resolve_width_value(width, containing_width)
+    } else {
+        image_dimension(element, "width")
+    };
+    let height = if style.height_auto {
+        None
+    } else {
+        style.height.or_else(|| image_dimension(element, "height"))
+    };
+    let min_width = resolve_width_value(style.min_width, containing_width)
+        .unwrap_or(0.0)
+        .max(0.0);
+    let max_width = style
+        .max_width
+        .and_then(|width| resolve_width_value(width, containing_width));
     let intrinsic = image_info.map(|info| (info.width as f32, info.height as f32));
     let size = match (width, height, intrinsic) {
         (Some(width), Some(height), _) => (width, height),
@@ -895,7 +941,7 @@ fn image_size(
         intrinsic.filter(|(width, height)| *width > 0.0 && *height > 0.0)
     else {
         return (
-            constrain_dimension(size.0, style.min_width, style.max_width),
+            constrain_dimension(size.0, min_width, max_width),
             constrain_dimension(size.1, style.min_height, style.max_height),
         );
     };
@@ -903,13 +949,13 @@ fn image_size(
     match (width.is_some(), height.is_some()) {
         (false, false) => constrain_replaced_intrinsic_size(
             size,
-            style.min_width,
-            style.max_width,
+            min_width,
+            max_width,
             style.min_height,
             style.max_height,
         ),
         (true, false) => {
-            let width = constrain_dimension(size.0, style.min_width, style.max_width);
+            let width = constrain_dimension(size.0, min_width, max_width);
             let height = constrain_dimension(
                 width * intrinsic_height / intrinsic_width,
                 style.min_height,
@@ -921,13 +967,13 @@ fn image_size(
             let height = constrain_dimension(size.1, style.min_height, style.max_height);
             let width = constrain_dimension(
                 height * intrinsic_width / intrinsic_height,
-                style.min_width,
-                style.max_width,
+                min_width,
+                max_width,
             );
             (width, height)
         }
         (true, true) => (
-            constrain_dimension(size.0, style.min_width, style.max_width),
+            constrain_dimension(size.0, min_width, max_width),
             constrain_dimension(size.1, style.min_height, style.max_height),
         ),
     }
@@ -4584,6 +4630,82 @@ mod tests {
         assert_eq!(after_fixed.rect.origin.y, fixed_height.rect.origin.y + 8.0);
         assert_eq!(layout.content_size.height, fixed_child.rect.origin.y + 20.0);
         assert_eq!(layout.content_size.width, 120.0);
+    }
+
+    #[test]
+    fn block_percentage_width_min_max_and_explicit_auto_use_containing_content_width() {
+        let document = parse(
+            "<div id='parent' style='width:200px;padding:10px;border-style:solid;border-width:2px'><div id='bounded' style='width:50%;min-width:60%;max-width:70%;height:10px;padding:5px;border-style:solid;border-width:1px'></div><div id='auto' style='width:120px;width:auto;height:4px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(400.0, 120.0), &FixedMeasurer).unwrap();
+        let box_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+        let parent = box_for("parent");
+        let bounded = box_for("bounded");
+        let auto = box_for("auto");
+
+        assert_eq!(parent.rect.size.width, 224.0);
+        assert_eq!(bounded.rect.origin.x, 12.0);
+        assert_eq!(bounded.rect.size.width, 132.0);
+        assert_eq!(auto.rect.origin.x, 12.0);
+        assert_eq!(auto.rect.size.width, 200.0);
+    }
+
+    #[test]
+    fn replaced_percentage_constraints_and_explicit_auto_respect_intrinsic_sizing() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:percent-width.jpg",
+                include_bytes!("../../../tests/fixtures/intrinsic.jpg"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<div style='width:200px'><img id='percent' src='memory:percent-width.jpg' width='8' height='8' style='width:25%;min-width:30%;max-width:40%;height:auto'><img id='auto' src='memory:percent-width.jpg' width='8' height='8' style='width:auto;height:auto'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(400.0, 120.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+        let image_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            layout
+                .images
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+
+        assert_eq!(image_for("percent").rect.size, Size::new(60.0, 30.0));
+        assert_eq!(image_for("auto").rect.size, Size::new(32.0, 16.0));
     }
 
     #[test]
