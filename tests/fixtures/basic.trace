@@ -55,7 +55,7 @@ dom:
     style=ComputedStyle { display: Block, color: Color { r: 0, g: 0, b: 0, a: 255 }, background: Color { r: 0, g: 0, b: 0, a: 0 }, font_size: 16.0, line_height: Normal, font_weight: 400, italic: false, underline: false, width: None, height: None, margin_top: 0.0, margin_right: 0.0, margin_bottom: 0.0, margin_left: 0.0, padding_top: 0.0, padding_right: 0.0, padding_bottom: 0.0, padding_left: 0.0 }
 layout boxes:
   box[0]=BoxFragment { node: NodeId(1), rect: Rect { origin: Point { x: 0.0, y: 0.0 }, size: Size { width: 800.0, height: 104.8 } }, background: Color { r: 0, g: 0, b: 0, a: 0 } }
-  box[1]=BoxFragment { node: NodeId(3), rect: Rect { origin: Point { x: 0.0, y: 0.0 }, size: Size { width: 800.0, height: 104.8 } }, background: Color { r: 0, g: 0, b: 0, a: 0 } }
+  box[1]=BoxFragment { node: NodeId(3), rect: Rect { origin: Point { x: 0.0, y: 12.0 }, size: Size { width: 800.0, height: 92.8 } }, background: Color { r: 0, g: 0, b: 0, a: 0 } }
   box[2]=BoxFragment { node: NodeId(10), rect: Rect { origin: Point { x: 0.0, y: 12.0 }, size: Size { width: 800.0, height: 38.4 } }, background: Color { r: 0, g: 0, b: 0, a: 0 } }
   box[3]=BoxFragment { node: NodeId(13), rect: Rect { origin: Point { x: 0.0, y: 58.4 }, size: Size { width: 800.0, height: 19.200005 } }, background: Color { r: 0, g: 0, b: 0, a: 0 } }
   box[4]=BoxFragment { node: NodeId(16), rect: Rect { origin: Point { x: 0.0, y: 85.600006 }, size: Size { width: 800.0, height: 19.199997 } }, background: Color { r: 0, g: 0, b: 0, a: 0 } }

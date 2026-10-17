@@ -206,15 +206,7 @@ enum Event {
         link_target: Option<Arc<str>>,
         ordered_list_ordinal: Option<u32>,
     },
-    ExitBlock {
-        box_index: usize,
-        content_start_y: f32,
-        specified_height: Option<f32>,
-        padding_bottom: f32,
-        margin_bottom: f32,
-        previous_line_start_x: f32,
-        previous_width: f32,
-    },
+    ExitBlock,
 }
 
 pub fn layout_document(
@@ -303,6 +295,7 @@ pub fn layout_document_with_images(
                     }
                     NodeKind::Element(element) if element.tag_name.as_ref() == "br" => {
                         flow.flush_pending_margin();
+                        flow.mark_inline_content();
                         let measured_height = measurer
                             .measure_styled(" ", style.font_size, style.font_weight, style.italic)
                             .height;
@@ -319,8 +312,14 @@ pub fn layout_document_with_images(
                     {
                         let image_info = image_info(element, images);
                         let (width, height) = image_size(element, style, image_info);
+                        let previous_line_start_x = flow.line_start_x;
+                        let previous_width = flow.width;
                         flow.break_line(&mut output.text, &mut output.images);
-                        flow.apply_block_margin_top(style.margin_top);
+                        let (top_strut, top_collapsed_with_parent, start_y) = flow.begin_block(
+                            style.margin_top,
+                            element.tag_name.as_ref() != "html",
+                            &mut output.boxes,
+                        );
                         flow.y += style.padding_top;
                         let rect = Rect::new(
                             flow.line_start_x + style.margin_left + style.padding_left,
@@ -344,8 +343,25 @@ pub fn layout_document_with_images(
                                 &mut output.text,
                             )?;
                         }
-                        flow.y += height + style.padding_bottom;
-                        flow.set_block_margin_bottom(style.margin_bottom);
+                        flow.y += height;
+                        flow.blocks.push(BlockContext {
+                            box_index: None,
+                            start_y,
+                            content_start_y: rect.origin.y,
+                            specified_height: None,
+                            padding_top: style.padding_top,
+                            padding_bottom: style.padding_bottom,
+                            margin_bottom: MarginStrut::from_margin(style.margin_bottom),
+                            top_strut,
+                            top_collapsed_with_parent,
+                            allows_margin_collapse: element.tag_name.as_ref() != "html",
+                            previous_line_start_x,
+                            previous_width,
+                            has_in_flow_content: true,
+                            last_child_is_block: false,
+                        });
+                        flow.block_depth += 1;
+                        events.push(Event::ExitBlock);
                         flow.x = flow.line_start_x;
                     }
                     NodeKind::Element(element) if element.tag_name.as_ref() == "img" => {
@@ -361,6 +377,7 @@ pub fn layout_document_with_images(
                             &mut output.text,
                             &mut output.images,
                         );
+                        flow.mark_inline_content();
                         output.images.push(ImageFragment {
                             node: node_id,
                             resource: image_info.map(|info| info.id),
@@ -382,7 +399,11 @@ pub fn layout_document_with_images(
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
                         flow.break_line(&mut output.text, &mut output.images);
-                        flow.apply_block_margin_top(style.margin_top);
+                        let (top_strut, top_collapsed_with_parent, start_y) = flow.begin_block(
+                            style.margin_top,
+                            element.tag_name.as_ref() != "html",
+                            &mut output.boxes,
+                        );
                         let box_x = flow.line_start_x + style.margin_left;
                         let content_width = style.width.unwrap_or_else(|| {
                             (flow.width
@@ -396,20 +417,28 @@ pub fn layout_document_with_images(
                         let box_index = output.boxes.len();
                         output.boxes.push(BoxFragment {
                             node: node_id,
-                            rect: Rect::new(box_x, flow.y, box_width, 0.0),
+                            rect: Rect::new(box_x, start_y, box_width, 0.0),
                             background: style.background,
                         });
                         let content_start_y = flow.y + style.padding_top;
-                        events.push(Event::ExitBlock {
-                            box_index,
-                            content_start_y,
+                        flow.blocks.push(BlockContext {
+                            box_index: Some(box_index),
+                            start_y,
                             specified_height: style.height,
+                            padding_top: style.padding_top,
                             padding_bottom: style.padding_bottom,
-                            margin_bottom: style.margin_bottom,
+                            margin_bottom: MarginStrut::from_margin(style.margin_bottom),
+                            top_strut,
+                            top_collapsed_with_parent,
+                            allows_margin_collapse: element.tag_name.as_ref() != "html",
                             previous_line_start_x,
                             previous_width,
+                            content_start_y,
+                            has_in_flow_content: false,
+                            last_child_is_block: false,
                         });
                         flow.block_depth += 1;
+                        events.push(Event::ExitBlock);
                         flow.y = content_start_y;
                         flow.line_start_x = box_x + style.padding_left;
                         flow.x = flow.line_start_x;
@@ -454,6 +483,7 @@ pub fn layout_document_with_images(
                                         output.text.len(),
                                         output.images.len(),
                                     );
+                                    flow.mark_inline_content();
                                     let shaped_text = shaped
                                         .map(|shaped| text_sources.push_shaped(shaped))
                                         .transpose()
@@ -496,7 +526,6 @@ pub fn layout_document_with_images(
                         }
                     }
                     NodeKind::Element(element) => {
-                        flow.flush_pending_margin();
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit {
                                 node_id: child,
@@ -507,11 +536,12 @@ pub fn layout_document_with_images(
                         }
                     }
                     NodeKind::Text(text) => {
-                        if text
+                        let has_in_flow_content = text
                             .chars()
-                            .any(|character| !is_collapsible_whitespace(character))
-                        {
+                            .any(|character| !is_collapsible_whitespace(character));
+                        if has_in_flow_content {
                             flow.flush_pending_margin();
+                            flow.mark_inline_content();
                         }
                         let source = text_sources
                             .push(text)
@@ -537,28 +567,8 @@ pub fn layout_document_with_images(
                     }
                 }
             }
-            Event::ExitBlock {
-                box_index,
-                content_start_y,
-                specified_height,
-                padding_bottom,
-                margin_bottom,
-                previous_line_start_x,
-                previous_width,
-            } => {
-                flow.break_line(&mut output.text, &mut output.images);
-                flow.flush_pending_margin();
-                if let Some(height) = specified_height {
-                    flow.y = flow.y.max(content_start_y + height);
-                }
-                flow.y += padding_bottom;
-                let start_y = output.boxes[box_index].rect.origin.y;
-                output.boxes[box_index].rect.size.height = (flow.y - start_y).max(0.0);
-                flow.width = previous_width;
-                flow.line_start_x = previous_line_start_x;
-                flow.x = previous_line_start_x;
-                flow.block_depth = flow.block_depth.saturating_sub(1);
-                flow.set_block_margin_bottom(margin_bottom);
+            Event::ExitBlock => {
+                flow.finish_block(&mut output.boxes, &mut output.text, &mut output.images);
             }
         }
     }
@@ -1513,6 +1523,50 @@ fn used_line_height(value: LineHeight, font_size: f32, measured_height: f32) -> 
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct MarginStrut {
+    positive: f32,
+    negative: f32,
+}
+
+impl MarginStrut {
+    fn from_margin(margin: f32) -> Self {
+        Self {
+            positive: margin.max(0.0),
+            negative: margin.min(0.0),
+        }
+    }
+
+    fn merge(self, other: Self) -> Self {
+        Self {
+            positive: self.positive.max(other.positive),
+            negative: self.negative.min(other.negative),
+        }
+    }
+
+    fn resolve(self) -> f32 {
+        self.positive + self.negative
+    }
+}
+
+#[derive(Clone, Copy)]
+struct BlockContext {
+    box_index: Option<usize>,
+    start_y: f32,
+    content_start_y: f32,
+    specified_height: Option<f32>,
+    padding_top: f32,
+    padding_bottom: f32,
+    margin_bottom: MarginStrut,
+    top_strut: MarginStrut,
+    top_collapsed_with_parent: bool,
+    allows_margin_collapse: bool,
+    previous_line_start_x: f32,
+    previous_width: f32,
+    has_in_flow_content: bool,
+    last_child_is_block: bool,
+}
+
 struct Flow {
     width: f32,
     x: f32,
@@ -1524,7 +1578,8 @@ struct Flow {
     line_image_start: Option<usize>,
     pending_space: bool,
     block_depth: usize,
-    pending_block_margin: Option<(usize, f32)>,
+    pending_block_margin: Option<(usize, MarginStrut)>,
+    blocks: Vec<BlockContext>,
 }
 
 impl Flow {
@@ -1541,6 +1596,7 @@ impl Flow {
             pending_space: false,
             block_depth: 0,
             pending_block_margin: None,
+            blocks: Vec::new(),
         }
     }
 
@@ -1610,35 +1666,167 @@ impl Flow {
         self.x = self.line_start_x;
     }
 
-    fn apply_block_margin_top(&mut self, margin_top: f32) {
-        if let Some((depth, margin_bottom)) = self.pending_block_margin.take() {
+    fn begin_block(
+        &mut self,
+        margin_top: f32,
+        can_collapse_top: bool,
+        boxes: &mut [BoxFragment],
+    ) -> (MarginStrut, bool, f32) {
+        let mut top_strut = MarginStrut::from_margin(margin_top);
+        if let Some((depth, pending)) = self.pending_block_margin.take() {
             if depth == self.block_depth {
-                self.y += collapse_margins(margin_bottom, margin_top);
-                return;
+                top_strut = top_strut.merge(pending);
+            } else {
+                self.y += pending.resolve();
             }
-            self.y += margin_bottom;
         }
-        self.y += margin_top;
+
+        let parent_can_collapse = self.blocks.last().is_some_and(|parent| {
+            parent.allows_margin_collapse
+                && !parent.has_in_flow_content
+                && parent.padding_top == 0.0
+                && can_collapse_top
+        });
+        if parent_can_collapse {
+            self.merge_open_top_chain(top_strut, boxes);
+            let inherited = self.blocks.last().unwrap().top_strut;
+            return (inherited, true, self.y);
+        }
+
+        self.y += top_strut.resolve();
+        (top_strut, false, self.y)
     }
 
-    fn set_block_margin_bottom(&mut self, margin_bottom: f32) {
+    fn merge_open_top_chain(&mut self, contribution: MarginStrut, boxes: &mut [BoxFragment]) {
+        let Some(mut index) = self.blocks.len().checked_sub(1) else {
+            return;
+        };
+        let first_index = index;
+        let mut first_delta = 0.0;
+        loop {
+            let context = &mut self.blocks[index];
+            let previous = context.top_strut;
+            context.top_strut = context.top_strut.merge(contribution);
+            let delta = context.top_strut.resolve() - previous.resolve();
+            if index == first_index {
+                first_delta = delta;
+            }
+            context.start_y += delta;
+            context.content_start_y += delta;
+            if let Some(box_index) = context.box_index {
+                boxes[box_index].rect.origin.y += delta;
+            }
+            if !context.top_collapsed_with_parent || index == 0 {
+                break;
+            }
+            index -= 1;
+        }
+        self.y += first_delta;
+    }
+
+    fn set_block_margin_bottom(&mut self, margin_bottom: MarginStrut) {
         self.pending_block_margin = Some((self.block_depth, margin_bottom));
+    }
+
+    fn mark_inline_content(&mut self) {
+        if let Some(block) = self.blocks.last_mut() {
+            block.has_in_flow_content = true;
+            block.last_child_is_block = false;
+        }
+    }
+
+    fn finish_block(
+        &mut self,
+        boxes: &mut [BoxFragment],
+        text: &mut [TextFragment],
+        images: &mut [ImageFragment],
+    ) {
+        self.break_line(text, images);
+        let context = *self
+            .blocks
+            .last()
+            .expect("block exit must match block entry");
+        let child_bottom = match self.pending_block_margin.take() {
+            Some((depth, margin)) if depth == self.block_depth => Some(margin),
+            Some((_, margin)) => {
+                self.y += margin.resolve();
+                None
+            }
+            None => None,
+        };
+
+        let empty_collapses_through = context.allows_margin_collapse
+            && !context.has_in_flow_content
+            && context.padding_top == 0.0
+            && context.padding_bottom == 0.0
+            && context.specified_height.is_none_or(|height| height == 0.0);
+
+        if empty_collapses_through {
+            let mut contribution = context.margin_bottom;
+            if let Some(child_bottom) = child_bottom {
+                contribution = contribution.merge(child_bottom);
+            }
+            if context.top_collapsed_with_parent {
+                self.merge_open_top_chain(contribution, boxes);
+            } else {
+                self.y -= context.top_strut.resolve();
+                let collapsed = context.top_strut.merge(contribution);
+                if let Some(box_index) = context.box_index {
+                    boxes[box_index].rect.size.height = 0.0;
+                }
+                self.pop_block(context, true);
+                self.set_block_margin_bottom(collapsed);
+                return;
+            }
+            if let Some(box_index) = context.box_index {
+                boxes[box_index].rect.size.height = 0.0;
+            }
+            self.pop_block(context, true);
+            return;
+        }
+
+        let bottom_strut = if context.allows_margin_collapse
+            && context.specified_height.is_none()
+            && context.padding_bottom == 0.0
+            && context.last_child_is_block
+        {
+            child_bottom.map_or(context.margin_bottom, |child| {
+                child.merge(context.margin_bottom)
+            })
+        } else {
+            if let Some(child_bottom) = child_bottom {
+                self.y += child_bottom.resolve();
+            }
+            context.margin_bottom
+        };
+
+        if let Some(height) = context.specified_height {
+            self.y = self.y.max(context.content_start_y + height);
+        }
+        self.y += context.padding_bottom;
+        if let Some(box_index) = context.box_index {
+            boxes[box_index].rect.size.height = (self.y - context.start_y).max(0.0);
+        }
+        self.pop_block(context, false);
+        self.set_block_margin_bottom(bottom_strut);
+    }
+
+    fn pop_block(&mut self, context: BlockContext, collapsed_empty: bool) {
+        self.blocks.pop();
+        self.block_depth = self.block_depth.saturating_sub(1);
+        self.width = context.previous_width;
+        self.line_start_x = context.previous_line_start_x;
+        self.x = context.previous_line_start_x;
+        if let Some(parent) = self.blocks.last_mut() {
+            parent.has_in_flow_content |= !collapsed_empty;
+            parent.last_child_is_block = true;
+        }
     }
 
     fn flush_pending_margin(&mut self) {
         if let Some((_, margin)) = self.pending_block_margin.take() {
-            self.y += margin;
+            self.y += margin.resolve();
         }
-    }
-}
-
-fn collapse_margins(first: f32, second: f32) -> f32 {
-    if first >= 0.0 && second >= 0.0 {
-        first.max(second)
-    } else if first <= 0.0 && second <= 0.0 {
-        first.min(second)
-    } else {
-        first.max(second).max(0.0) + first.min(second).min(0.0)
     }
 }
 
@@ -1647,6 +1835,7 @@ mod tests {
     use std::cell::{Cell, RefCell};
     use std::sync::Arc;
 
+    use super::MarginStrut;
     use acro_dom::NodeKind;
     use acro_geometry::Size;
     use acro_html::parse;
@@ -2822,6 +3011,224 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(div_boxes.len(), 2);
         assert_eq!(div_boxes[1].rect.origin.y, 40.0);
+
+        let document = parse(
+            "<div style='height:10px;margin-bottom:20px'></div><span></span><div style='height:10px;margin-top:30px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &measurer).unwrap();
+        let div_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(div_boxes.len(), 2);
+        assert_eq!(div_boxes[1].rect.origin.y, 40.0);
+    }
+
+    #[test]
+    fn parent_child_top_margins_collapse_only_when_adjoining() {
+        let measurer = FixedMeasurer;
+
+        let document = parse(
+            "<div style='margin-top:20px'><div style='height:10px;margin-top:30px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &measurer).unwrap();
+        let div_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(div_boxes.len(), 2);
+        assert_eq!(div_boxes[0].rect.origin.y, 30.0);
+        assert_eq!(div_boxes[1].rect.origin.y, 30.0);
+        assert_eq!(div_boxes[0].rect.size.height, 10.0);
+
+        let document = parse(
+            "<div style='margin-top:20px;padding-top:4px'><div style='height:10px;margin-top:30px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &measurer).unwrap();
+        let div_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(div_boxes.len(), 2);
+        assert_eq!(div_boxes[0].rect.origin.y, 20.0);
+        assert_eq!(div_boxes[1].rect.origin.y, 54.0);
+
+        let document = parse(
+            "<div style='margin-top:20px'><span>before</span><div style='height:10px;margin-top:30px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &measurer).unwrap();
+        let parent = layout
+            .boxes
+            .iter()
+            .find(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+                    && fragment.rect.origin.y == 20.0
+            })
+            .unwrap();
+        let child = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .max_by(|first, second| first.rect.origin.y.total_cmp(&second.rect.origin.y))
+            .unwrap();
+        assert_eq!(child.rect.origin.y, parent.rect.origin.y + 46.0);
+    }
+
+    #[test]
+    fn parent_bottom_margin_collapses_with_its_last_block_child() {
+        let measurer = FixedMeasurer;
+        let document = parse(
+            "<div style='margin-bottom:20px'><div style='height:10px;margin-bottom:30px'></div></div><div style='height:10px;margin-top:5px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &measurer).unwrap();
+        let div_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(div_boxes.len(), 3);
+        assert_eq!(div_boxes[0].rect.size.height, 10.0);
+        assert_eq!(div_boxes[2].rect.origin.y, 40.0);
+
+        let document = parse(
+            "<div style='margin-bottom:20px;padding-bottom:4px'><div style='height:10px;margin-bottom:30px'></div></div><div style='height:10px;margin-top:5px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &measurer).unwrap();
+        let div_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(div_boxes.len(), 3);
+        assert_eq!(div_boxes[0].rect.size.height, 44.0);
+        assert_eq!(div_boxes[2].rect.origin.y, 64.0);
+    }
+
+    #[test]
+    fn empty_block_margins_collapse_through_nested_margin_chains() {
+        let measurer = FixedMeasurer;
+        let document = parse(
+            "<div style='height:10px;margin-bottom:20px'></div><div style='margin-top:-10px;margin-bottom:-15px'></div><div style='height:10px;margin-top:5px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &measurer).unwrap();
+        let div_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(div_boxes.len(), 3);
+        assert_eq!(div_boxes[1].rect.origin.y, 20.0);
+        assert_eq!(div_boxes[2].rect.origin.y, 15.0);
+
+        let document = parse(
+            "<div style='margin-top:20px;margin-bottom:5px'><div style='margin-top:-10px;margin-bottom:-15px'></div></div><div style='height:10px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &measurer).unwrap();
+        let div_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(div_boxes.len(), 3);
+        assert_eq!(div_boxes[0].rect.origin.y, 5.0);
+        assert_eq!(div_boxes[1].rect.origin.y, 5.0);
+        assert_eq!(div_boxes[2].rect.origin.y, 5.0);
+    }
+
+    #[test]
+    fn margin_struts_preserve_extrema_across_a_chain() {
+        let margins = [20.0, -10.0, -15.0, 5.0];
+        let collapsed = margins
+            .into_iter()
+            .fold(MarginStrut::default(), |strut, margin| {
+                strut.merge(MarginStrut::from_margin(margin))
+            });
+
+        assert_eq!(
+            collapsed,
+            MarginStrut {
+                positive: 20.0,
+                negative: -15.0
+            }
+        );
+        assert_eq!(collapsed.resolve(), 5.0);
+    }
+
+    #[test]
+    fn root_element_margins_do_not_collapse_with_children() {
+        let document = parse(
+            "<html style='margin-top:20px'><body style='margin-top:30px'><div style='height:10px'></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let box_for = |tag_name: &str| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| {
+                    matches!(document.node(fragment.node).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if &*element.tag_name == tag_name)
+                })
+                .unwrap()
+        };
+
+        assert_eq!(box_for("html").rect.origin.y, 20.0);
+        assert_eq!(box_for("body").rect.origin.y, 50.0);
+        assert_eq!(box_for("div").rect.origin.y, 50.0);
     }
 
     #[test]
@@ -2849,6 +3256,31 @@ mod tests {
             .unwrap();
         assert!(after.rect.origin.y > layout.images[0].rect.origin.y);
         assert!(after.rect.origin.y > before.rect.origin.y);
+    }
+
+    #[test]
+    fn block_images_share_parent_and_sibling_margin_collapse() {
+        let document = parse(
+            "<style>img { display:block; width:10px; height:10px; margin-top:30px; margin-bottom:20px; }</style><div style='margin-top:20px'><img></div><div style='height:10px;margin-top:5px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let div_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(div_boxes.len(), 2);
+        assert_eq!(div_boxes[0].rect.origin.y, 30.0);
+        assert_eq!(div_boxes[0].rect.size.height, 10.0);
+        assert_eq!(layout.images[0].rect.origin.y, 30.0);
+        assert_eq!(div_boxes[1].rect.origin.y, 60.0);
     }
 
     #[test]
