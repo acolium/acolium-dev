@@ -7,8 +7,9 @@ Date: 2026-10-17
 - Repository: `acolium/acolium-dev`.
 - PR #10 — [Extend static rendering, parser recovery, and bounded resources](https://github.com/acolium/acolium-dev/pull/10) — **MERGED** at `16c05d9b142a6b3c59241e9958f99d7eb3822da3`.
 - The current branch `codex/next-agent-plan-2026-10-17-after-pr10` was created from the fetched `origin/main` at that exact commit.
-- Local commits: `6ddfd99` — `style: format profile accounting assertion`; `035d58f` — `layout: reserve closing inline edges during line fitting`.
-- The PR #10 review history recorded closing inline edges as a follow-up limitation. PR #10 is merged, and the live open-PR query returned no open PRs; this change therefore needs a new follow-up PR rather than another commit on PR #10.
+- Local commits: `6ddfd99` — `style: format profile accounting assertion`; `035d58f` — `layout: reserve closing inline edges during line fitting`; `b3f0d52` — `docs: record inline closing-edge handover`.
+- The PR #10 review history recorded closing inline edges as a follow-up limitation. PR #10 is merged, and the live open-PR query returned no open PRs; this change therefore uses a follow-up PR rather than another commit on PR #10.
+- Follow-up PR: [#11 — Fix inline closing-edge line fitting](https://github.com/acolium/acolium-dev/pull/11). It was created against `main` from branch `codex/next-agent-plan-2026-10-17-after-pr10`. Initial post-create verification observed head `b3f0d52abb156c62226bb4d206200f1fc3e59110`, state OPEN, mergeability CLEAN/MERGEABLE, no review decision, and no hosted checks. This handover records that initial publication; its documentation-only update advances the PR head once, which must be re-verified.
 - The user has authorized PR submission and requires work to stop after submission until reviewer review and merge. Do not proceed to Stage 2 until the follow-up PR is merged; then fetch latest `main`, create a new branch, and reread this plan.
 - Hosted CI remains prohibited. Keep `.github/workflows/` absent unless the human explicitly authorizes it.
 - Do not merge any PR. The human performs the final review and merge.
@@ -122,4 +123,4 @@ After the structural fixes above, continue actual page rendering: broader CSS in
 
 ## Stop condition
 
-Stage 1 is complete and its local commits and evidence are ready for a follow-up PR. After creating the PR, record its URL and verified head in this handover, push that handover update, and wait for the human's reviewer check and merge. Do not continue to Stage 2 while the follow-up PR is open or unmerged. After it merges, start a fresh branch from latest `main` and reread this plan.
+Stage 1 is complete, and PR #11 is open for review. Push this handover update, verify the resulting remote head and PR state, then wait for the human's reviewer check and merge. Do not continue to Stage 2 while PR #11 is open or unmerged. After it merges, start a fresh branch from latest `main` and reread this plan.
