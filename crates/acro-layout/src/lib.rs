@@ -1043,7 +1043,7 @@ mod tests {
         fn shape_styled(
             &self,
             text: &str,
-            _font_size: f32,
+            font_size: f32,
             _font_weight: u16,
             _italic: bool,
             direction: TextDirection,
@@ -1089,7 +1089,9 @@ mod tests {
                     glyphs,
                 }],
                 advance,
-                line_height: 16.0,
+                line_height: font_size,
+                ascent: font_size * 0.75,
+                descent: font_size * 0.25,
             }))
         }
     }
@@ -1534,6 +1536,41 @@ mod tests {
         assert!(layout.text[0].rect.size.width > layout.text[1].rect.size.width);
         assert!(measurer.styles.borrow().contains(&(700, false)));
         assert!(measurer.styles.borrow().contains(&(400, true)));
+    }
+
+    #[test]
+    fn same_line_font_metrics_survive_mixed_sizes_and_styles() {
+        let document = parse(
+            "<span style='font-size: 24px'>large</span> <strong>bold</strong> <em>slant</em>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(800.0, 600.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+
+        assert_eq!(layout.text.len(), 3);
+        assert_eq!(
+            layout
+                .text
+                .iter()
+                .map(|fragment| (fragment.font_weight, fragment.italic))
+                .collect::<Vec<_>>(),
+            [(400, false), (700, false), (400, true)]
+        );
+        for fragment in &layout.text {
+            let shaped = layout
+                .text_sources
+                .shaped_text(fragment.shaped_text.unwrap())
+                .unwrap();
+            assert_eq!(shaped.ascent, fragment.font_size * 0.75);
+            assert_eq!(shaped.descent, fragment.font_size * 0.25);
+            assert_eq!(shaped.line_height, fragment.font_size);
+        }
     }
 
     #[test]

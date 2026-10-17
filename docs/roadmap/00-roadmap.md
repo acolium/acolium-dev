@@ -1,24 +1,24 @@
 # Acrolium implementation roadmap
 
-Phases are capability gates, not deadlines or approval gates. Work may overlap when contracts are stable, but correctness/performance debt must not be hidden by adding features. Status labels below describe the repository as of the current PR #5 review; they are not completion claims.
+Phases are capability gates, not deadlines or approval gates. Work may overlap when contracts are stable, but correctness/performance debt must not be hidden by adding features. Status labels below describe the repository as of the current PR #6 review; they are not completion claims.
 
 ## Phase 0 — repository/core bootstrap — foundation established
 Compact IDs, geometry, DOM ownership, local verification policy, architecture contracts and autonomous-agent/Git discipline are established. These foundations continue to evolve rather than being replaced.
 
 ## Phase 1 — minimal document renderer — active
-The repository has a deterministic HTML→DOM→style→layout→paint CPU slice with structural recovery, author-style subsets, links, images, lists and adjacent sibling margin collapse. Continue toward representative basic-page correctness without turning current subsets into special-case dead ends.
+The repository has a deterministic HTML→DOM→style→layout→paint CPU slice with structural recovery, author-style subsets, links, images, lists and adjacent sibling margin collapse. HTML byte classification is explicit and repeated foster insertion has a checked parser-local O(1) fast path after the first predecessor lookup. Continue toward representative basic-page correctness without turning current subsets into special-case dead ends.
 
 ## Phase 2 — native macOS graphics substrate — active baseline established
 A macOS Winit + WGPU/Metal retained renderer, resize/device-scale handling, exact-pixel capture, transform-only scrolling, renderer resource accounting, memory trim/restore and bounded glyph/image resources exist. Broader window/input lifecycle verification, device/display transitions and production shell integration remain open.
 
 ## Phase 3 — text and images — active subset
-HarfRust shaping, installed-font fallback, Unicode bidi run segmentation, bounded shaping/glyph caches, PNG/JPEG decoding, intrinsic sizing and retained image textures exist. Unicode line breaking, grapheme/editing semantics, mixed-font baselines, color glyphs, broader formats and asynchronous resource loading remain open.
+HarfRust shaping, installed-font fallback, Unicode bidi run segmentation, backend-neutral ascent/descent metrics, Unicode line-break opportunity discovery, bounded shaping/glyph caches, PNG/JPEG decoding, intrinsic sizing and retained image textures exist. Layout does not yet consume Unicode break positions or align mixed-font fragments to a shared baseline. Grapheme/editing semantics, color glyphs, broader image formats and asynchronous resource loading remain open.
 
 ## Phase 4 — CSS syntax/cascade — active subset
-Embedded author CSS supports type/class/id compounds, specificity/source order, inline style, inheritance and a bounded property/value set. Full tokenizer/parser coverage, combinators/pseudos, cascade origins/layers, variables and invalidation metadata remain open.
+Embedded author CSS supports type/class/id compounds, specificity/source order, inline style, inheritance and a bounded property/value set. Large selective sheets can use a temporary measured id/class/tag rule index for one style pass, while small or dense sheets keep the direct scan path and every candidate still uses the original matcher/cascade. Full tokenizer/parser coverage, combinators/pseudos, cascade origins/layers, variables and invalidation metadata remain open.
 
 ## Phase 5 — modern layout — started
-Iterative normal flow, line wrapping, replaced images, lists and adjacent sibling margin collapse exist. Full inline formatting/baselines, parent/child margin collapse, floats, positioning, overflow/scroll, flexbox, grid, tables as layout, fragmentation and broader sizing remain open.
+Iterative normal flow, whitespace line wrapping, replaced images, lists and adjacent sibling margin collapse exist. Full inline formatting/shared baselines, Unicode/cluster-safe line fitting, parent/child margin collapse, floats, positioning, overflow/scroll, flexbox, grid, tables as layout, fragmentation and broader sizing remain open.
 
 ## Phase 6 — networking/navigation — planned
 URL, HTTP semantics, TLS strategy, streaming bodies, redirects, cookies, cache, navigation lifecycle, download boundaries and resource scheduling. Bound memory/backpressure explicitly.
@@ -39,7 +39,7 @@ Origin/site isolation policy, sandbox/process model, IPC schema, permissions, mi
 Accessibility tree/platform bridge, keyboard/focus semantics, inspector, console, network panel, performance/memory tools and protocol design.
 
 ## Phase 12 — compatibility/performance hardening — continuous, final gate later
-Compatibility, fuzzing and measurement begin before this phase, but production hardening requires broad web-platform corpora, long-session memory tests, multi-tab scale tests, representative site suites, startup/scroll/input latency budgets and release packaging.
+Compatibility, fuzzing and measurement begin before this phase. The repository already has focused renderer accounting and an author-rule matching microbenchmark, but production hardening still requires broad web-platform corpora, long-session memory tests, allocator/RSS measurements, multi-tab scale tests, representative site suites, startup/scroll/input latency budgets and release packaging.
 
 ## Permanent rule
 

@@ -5,5 +5,8 @@ edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 
+[dependencies]
+unicode-linebreak = "0.1.5"
+
 [lints]
 workspace = true

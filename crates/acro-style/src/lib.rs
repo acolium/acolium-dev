@@ -6,6 +6,9 @@ mod css;
 use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
 
+// Measurements show roughly millisecond scans above this product; small stylesheets stay linear.
+const MIN_AUTHOR_SELECTOR_CHECKS_FOR_INDEX: usize = 65_536;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Color {
     pub r: u8,
@@ -167,17 +170,35 @@ impl StyleTree {
 
 #[must_use]
 pub fn compute_styles(document: &Document) -> StyleTree {
-    let mut styles = vec![ComputedStyle::default(); document.len()];
     let author_rules = author_styles(document);
+    if author_rules.len().saturating_mul(document.len()) >= MIN_AUTHOR_SELECTOR_CHECKS_FOR_INDEX {
+        let index = css::RuleIndex::new(&author_rules);
+        if index.is_selective() {
+            let resolver = IndexedAuthorStyleResolver {
+                rules: &author_rules,
+                index,
+                candidate_rule_ids: Vec::new(),
+            };
+            return compute_styles_with_resolver(document, resolver);
+        }
+    }
+    compute_styles_with_resolver(document, ScanningAuthorStyleResolver(&author_rules))
+}
+
+fn compute_styles_with_resolver(
+    resolver_document: &Document,
+    mut resolver: impl AuthorStyleResolver,
+) -> StyleTree {
+    let mut styles = vec![ComputedStyle::default(); resolver_document.len()];
     let mut candidates = Vec::new();
     let root_style = ComputedStyle {
         display: Display::Block,
         ..ComputedStyle::default()
     };
-    let mut stack = vec![(document.root(), root_style)];
+    let mut stack = vec![(resolver_document.root(), root_style)];
 
     while let Some((node_id, inherited)) = stack.pop() {
-        let Some(node) = document.node(node_id) else {
+        let Some(node) = resolver_document.node(node_id) else {
             continue;
         };
         let computed = match node.kind() {
@@ -193,7 +214,7 @@ pub fn compute_styles(document: &Document) -> StyleTree {
                             .iter()
                             .any(|attribute| &*attribute.name == "href"),
                 );
-                apply_author_styles(&author_rules, element, &mut computed, &mut candidates);
+                resolver.apply(element, &mut computed, &mut candidates);
                 if let Some(inline_style) = element
                     .attributes
                     .iter()
@@ -249,32 +270,90 @@ struct CascadeCandidate {
     property: css::Property,
 }
 
-fn apply_author_styles(
-    rules: &[css::Rule],
-    element: &acro_dom::ElementData,
-    style: &mut ComputedStyle,
-    candidates: &mut Vec<CascadeCandidate>,
-) {
-    candidates.clear();
-    for rule in rules {
-        let specificity = rule
-            .selectors
-            .iter()
-            .filter(|selector| selector.matches(element))
-            .map(css::Selector::specificity)
-            .max();
-        let Some(specificity) = specificity else {
-            continue;
-        };
-        candidates.extend(rule.declarations.iter().copied().enumerate().map(
-            |(declaration_order, property)| CascadeCandidate {
-                specificity,
-                rule_order: rule.source_order,
-                declaration_order,
-                property,
-            },
-        ));
+trait AuthorStyleResolver {
+    fn apply(
+        &mut self,
+        element: &acro_dom::ElementData,
+        style: &mut ComputedStyle,
+        candidates: &mut Vec<CascadeCandidate>,
+    );
+}
+
+struct ScanningAuthorStyleResolver<'a>(&'a [css::Rule]);
+
+impl AuthorStyleResolver for ScanningAuthorStyleResolver<'_> {
+    fn apply(
+        &mut self,
+        element: &acro_dom::ElementData,
+        style: &mut ComputedStyle,
+        candidates: &mut Vec<CascadeCandidate>,
+    ) {
+        candidates.clear();
+        for rule in self.0 {
+            let specificity = rule
+                .selectors
+                .iter()
+                .filter(|selector| selector.matches(element))
+                .map(css::Selector::specificity)
+                .max();
+            let Some(specificity) = specificity else {
+                continue;
+            };
+            candidates.extend(rule.declarations.iter().copied().enumerate().map(
+                |(declaration_order, property)| CascadeCandidate {
+                    specificity,
+                    rule_order: rule.source_order,
+                    declaration_order,
+                    property,
+                },
+            ));
+        }
+        candidates.sort_by_key(|candidate| {
+            (
+                candidate.specificity,
+                candidate.rule_order,
+                candidate.declaration_order,
+            )
+        });
+        for candidate in candidates {
+            apply_property(style, candidate.property);
+        }
     }
+}
+
+struct IndexedAuthorStyleResolver<'a> {
+    rules: &'a [css::Rule],
+    index: css::RuleIndex,
+    candidate_rule_ids: Vec<usize>,
+}
+
+impl AuthorStyleResolver for IndexedAuthorStyleResolver<'_> {
+    fn apply(
+        &mut self,
+        element: &acro_dom::ElementData,
+        style: &mut ComputedStyle,
+        candidates: &mut Vec<CascadeCandidate>,
+    ) {
+        candidates.clear();
+        if self
+            .index
+            .candidate_rules(element, &mut self.candidate_rule_ids)
+        {
+            for rule_id in self.candidate_rule_ids.iter().copied() {
+                if let Some(rule) = self.rules.get(rule_id) {
+                    append_matching_rule_candidates(rule, element, candidates);
+                }
+            }
+        } else {
+            for rule in self.rules {
+                append_matching_rule_candidates(rule, element, candidates);
+            }
+        }
+        apply_sorted_candidates(style, candidates);
+    }
+}
+
+fn apply_sorted_candidates(style: &mut ComputedStyle, candidates: &mut [CascadeCandidate]) {
     candidates.sort_by_key(|candidate| {
         (
             candidate.specificity,
@@ -285,6 +364,30 @@ fn apply_author_styles(
     for candidate in candidates {
         apply_property(style, candidate.property);
     }
+}
+
+fn append_matching_rule_candidates(
+    rule: &css::Rule,
+    element: &acro_dom::ElementData,
+    candidates: &mut Vec<CascadeCandidate>,
+) {
+    let specificity = rule
+        .selectors
+        .iter()
+        .filter(|selector| selector.matches(element))
+        .map(css::Selector::specificity)
+        .max();
+    let Some(specificity) = specificity else {
+        return;
+    };
+    candidates.extend(rule.declarations.iter().copied().enumerate().map(
+        |(declaration_order, property)| CascadeCandidate {
+            specificity,
+            rule_order: rule.source_order,
+            declaration_order,
+            property,
+        },
+    ));
 }
 
 fn apply_property(style: &mut ComputedStyle, property: css::Property) {
@@ -619,15 +722,15 @@ mod tests {
 
     #[test]
     fn large_author_rule_corpus_preserves_selector_and_cascade_results() {
-        const RULE_COUNT: usize = 64;
-        const ELEMENT_COUNT: usize = 512;
+        const RULE_COUNT: usize = 128;
+        const ELEMENT_COUNT: usize = 1_024;
 
         let mut source = String::from("<style>");
         for bucket in 0..RULE_COUNT {
             source.push_str(&format!(".bucket{bucket} {{ color: #{bucket:06x}; }}"));
         }
         source.push_str(
-            ".bucket37 { color: #010203; } #winner { color: #aabbcc; } div { font-size: 15px; }",
+            ".bucket37 { color: #010203; } #winner { color: #aabbcc; } div { font-size: 15px; } * { background-color: #012345; }",
         );
         source.push_str("</style>");
         for index in 0..ELEMENT_COUNT {
@@ -642,6 +745,8 @@ mod tests {
         }
 
         let document = parse(&source).unwrap();
+        let author_rules = super::author_styles(&document);
+        assert!(author_rules.len() * document.len() >= super::MIN_AUTHOR_SELECTOR_CHECKS_FOR_INDEX);
         let styles = compute_styles(&document);
         let mut seen = 0;
         for id in document.node_ids() {
@@ -679,6 +784,7 @@ mod tests {
             };
             let style = styles.get(id);
             assert_eq!(style.color, expected_color);
+            assert_eq!(style.background, super::Color::rgb(1, 35, 69));
             assert_eq!(style.font_size, 15.0);
             seen += 1;
         }

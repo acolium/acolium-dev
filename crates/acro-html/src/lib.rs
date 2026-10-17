@@ -9,6 +9,13 @@ use acro_dom::{Attribute, Document, DomError, NodeKind};
 use acro_foundation::NodeId;
 use std::collections::HashSet;
 
+#[cfg(test)]
+std::thread_local! {
+    static FOSTER_PREDECESSOR_SCAN: std::cell::Cell<(usize, usize)> = const {
+        std::cell::Cell::new((0, 0))
+    };
+}
+
 include!("named_character_references.rs");
 
 #[derive(Clone, Copy)]
@@ -74,6 +81,7 @@ struct Parser<'a> {
     head: NodeId,
     body: NodeId,
     in_head: bool,
+    foster_predecessor: Option<(NodeId, NodeId, NodeId)>,
 }
 
 impl<'a> Parser<'a> {
@@ -108,6 +116,7 @@ impl<'a> Parser<'a> {
             head,
             body,
             in_head: true,
+            foster_predecessor: None,
         })
     }
 
@@ -150,7 +159,7 @@ impl<'a> Parser<'a> {
 
     fn consume_end_tag(&mut self) -> Result<(), ParseError> {
         self.position += 2;
-        self.skip_ascii_whitespace();
+        self.skip_html_ascii_whitespace();
         let (name_start, name_end) = self.consume_name_span();
         self.consume_until_gt();
         let name = &self.source[name_start..name_end];
@@ -185,7 +194,7 @@ impl<'a> Parser<'a> {
     fn consume_start_tag(&mut self) -> Result<(), ParseError> {
         let start = self.position;
         self.position += 1;
-        self.skip_ascii_whitespace();
+        self.skip_html_ascii_whitespace();
         let (name_start, name_end) = self.consume_name_span();
         let name = self.source[name_start..name_end].to_ascii_lowercase();
         if name.is_empty() {
@@ -206,7 +215,7 @@ impl<'a> Parser<'a> {
         let mut attributes = Vec::new();
         let mut attribute_names = HashSet::new();
         loop {
-            self.skip_ascii_whitespace();
+            self.skip_html_ascii_whitespace();
             match self.bytes.get(self.position).copied() {
                 None => break,
                 Some(b'>') => {
@@ -335,9 +344,43 @@ impl<'a> Parser<'a> {
                     .map(|index| self.open_elements[index])
             })
             .unwrap_or(self.current_parent());
-        self.document
-            .insert_before(parent, table, node)
-            .map_err(|error| (byte_offset, error).into())
+        let cached_predecessor =
+            self.foster_predecessor
+                .and_then(|(cached_parent, cached_table, predecessor)| {
+                    (cached_parent == parent
+                        && cached_table == table
+                        && self.document.node(predecessor).is_some_and(|node| {
+                            node.parent() == Some(parent) && node.next_sibling() == Some(table)
+                        }))
+                    .then_some(predecessor)
+                });
+        let predecessor = cached_predecessor.map(Some).or_else(|| {
+            self.document
+                .node(parent)
+                .is_some_and(|node| node.first_child() == Some(table))
+                .then_some(None)
+        });
+        let insertion = if let Some(predecessor) = predecessor {
+            match self
+                .document
+                .insert_before_with_predecessor(parent, table, predecessor, node)
+            {
+                Ok(()) => Ok(()),
+                Err(DomError::InvalidParent) => {
+                    #[cfg(test)]
+                    record_foster_predecessor_scan(&self.document, parent, table);
+                    self.document.insert_before(parent, table, node)
+                }
+                Err(error) => Err(error),
+            }
+        } else {
+            #[cfg(test)]
+            record_foster_predecessor_scan(&self.document, parent, table);
+            self.document.insert_before(parent, table, node)
+        };
+        insertion.map_err(|error| ParseError::from((byte_offset, error)))?;
+        self.foster_predecessor = Some((parent, table, node));
+        Ok(())
     }
 
     fn prepare_table_start_tag(&mut self, name: &str, start: usize) -> Result<(), ParseError> {
@@ -761,7 +804,7 @@ impl<'a> Parser<'a> {
     fn consume_attribute(&mut self) -> Option<Attribute> {
         let name_start = self.position;
         while let Some(byte) = self.bytes.get(self.position).copied() {
-            if byte.is_ascii_whitespace() || matches!(byte, b'=' | b'/' | b'>') {
+            if is_html_ascii_whitespace(byte) || matches!(byte, b'=' | b'/' | b'>') {
                 break;
             }
             self.position += 1;
@@ -770,12 +813,12 @@ impl<'a> Parser<'a> {
             return None;
         }
         let name = self.source[name_start..self.position].to_ascii_lowercase();
-        self.skip_ascii_whitespace();
+        self.skip_html_ascii_whitespace();
         if self.bytes.get(self.position) != Some(&b'=') {
             return Some(Attribute::new(name, ""));
         }
         self.position += 1;
-        self.skip_ascii_whitespace();
+        self.skip_html_ascii_whitespace();
 
         let value = match self.bytes.get(self.position).copied() {
             Some(quote @ (b'\'' | b'"')) => {
@@ -795,7 +838,7 @@ impl<'a> Parser<'a> {
             _ => {
                 let start = self.position;
                 while let Some(byte) = self.bytes.get(self.position).copied() {
-                    if byte.is_ascii_whitespace() || byte == b'>' {
+                    if is_html_ascii_whitespace(byte) || byte == b'>' {
                         break;
                     }
                     self.position += 1;
@@ -900,7 +943,7 @@ impl<'a> Parser<'a> {
     fn consume_name_span(&mut self) -> (usize, usize) {
         let start = self.position;
         while let Some(byte) = self.bytes.get(self.position).copied() {
-            if byte.is_ascii_whitespace() || matches!(byte, b'/' | b'>' | b'=') {
+            if is_html_ascii_whitespace(byte) || matches!(byte, b'/' | b'>' | b'=') {
                 break;
             }
             self.position += 1;
@@ -917,11 +960,11 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn skip_ascii_whitespace(&mut self) {
+    fn skip_html_ascii_whitespace(&mut self) {
         while self
             .bytes
             .get(self.position)
-            .is_some_and(u8::is_ascii_whitespace)
+            .is_some_and(|&byte| is_html_ascii_whitespace(byte))
         {
             self.position += 1;
         }
@@ -939,8 +982,12 @@ fn is_head_element(name: &str) -> bool {
     )
 }
 
+fn is_html_ascii_whitespace(byte: u8) -> bool {
+    matches!(byte, b'\t' | b'\n' | b'\x0C' | b'\r' | b' ')
+}
+
 fn is_html_whitespace(character: char) -> bool {
-    matches!(character, '\t' | '\n' | '\u{000C}' | '\r' | ' ')
+    character.is_ascii() && is_html_ascii_whitespace(character as u8)
 }
 
 fn is_table_context_start_tag(name: &str, attributes: &[Attribute]) -> bool {
@@ -965,7 +1012,19 @@ fn is_table_context_start_tag(name: &str, attributes: &[Attribute]) -> bool {
 }
 
 fn is_appropriate_end_tag_delimiter(byte: u8) -> bool {
-    byte.is_ascii_whitespace() || matches!(byte, b'/' | b'>')
+    is_html_ascii_whitespace(byte) || matches!(byte, b'/' | b'>')
+}
+
+#[cfg(test)]
+fn record_foster_predecessor_scan(document: &Document, parent: NodeId, reference: NodeId) {
+    let traversed = document
+        .children(parent)
+        .take_while(|&id| id != reference)
+        .count();
+    FOSTER_PREDECESSOR_SCAN.with(|stats| {
+        let (scans, steps) = stats.get();
+        stats.set((scans + 1, steps + traversed));
+    });
 }
 
 fn closes_paragraph(name: &str) -> bool {
@@ -1164,7 +1223,18 @@ mod tests {
     use acro_dom::NodeKind;
     use acro_foundation::NodeId;
 
-    use super::{NAMED_CHARACTER_REFERENCES, decode_entities, parse};
+    use super::{
+        FOSTER_PREDECESSOR_SCAN, NAMED_CHARACTER_REFERENCES, decode_entities,
+        is_html_ascii_whitespace, parse,
+    };
+
+    #[test]
+    fn html_ascii_whitespace_is_exactly_the_five_html_bytes() {
+        for byte in 0..=u8::MAX {
+            let expected = matches!(byte, b'\t' | b'\n' | b'\x0C' | b'\r' | b' ');
+            assert_eq!(is_html_ascii_whitespace(byte), expected, "byte {byte:#04x}");
+        }
+    }
 
     fn child_element(document: &Document, parent: NodeId, name: &str) -> Option<NodeId> {
         document.children(parent).find(|&id| {
@@ -1464,6 +1534,102 @@ mod tests {
             document.children(paragraph).next().and_then(|id| document.node(id)),
             Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "after")
         ));
+    }
+
+    #[test]
+    fn rcdata_and_script_end_tags_reject_vertical_tab_delimiters() {
+        let title_document =
+            parse("<title>before</title\u{000B}>after</title><p>body</p>").unwrap();
+        let title_html = child_element(&title_document, title_document.root(), "html").unwrap();
+        let title_head = child_element(&title_document, title_html, "head").unwrap();
+        let title = child_element(&title_document, title_head, "title").unwrap();
+        assert!(matches!(
+            title_document
+                .children(title)
+                .next()
+                .and_then(|id| title_document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text)
+                if &**text == "before</title\u{000B}>after")
+        ));
+        assert!(child_element(&title_document, body(&title_document), "p").is_some());
+
+        let textarea_document =
+            parse("<textarea>before</textarea\u{000B}>after</textarea><p>body</p>").unwrap();
+        let textarea =
+            child_element(&textarea_document, body(&textarea_document), "textarea").unwrap();
+        assert!(matches!(
+            textarea_document
+                .children(textarea)
+                .next()
+                .and_then(|id| textarea_document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text)
+                if &**text == "before</textarea\u{000B}>after")
+        ));
+        assert!(child_element(&textarea_document, body(&textarea_document), "p").is_some());
+
+        let script_document =
+            parse("<script>before</script\u{000B}>after</script><p>body</p>").unwrap();
+        let script_html = child_element(&script_document, script_document.root(), "html").unwrap();
+        let script_head = child_element(&script_document, script_html, "head").unwrap();
+        let script = child_element(&script_document, script_head, "script").unwrap();
+        assert!(matches!(
+            script_document
+                .children(script)
+                .next()
+                .and_then(|id| script_document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text)
+                if &**text == "before</script\u{000B}>after")
+        ));
+        assert!(child_element(&script_document, body(&script_document), "p").is_some());
+    }
+
+    #[test]
+    fn rcdata_and_script_end_tags_accept_all_html_whitespace_delimiters() {
+        for delimiter in ["\t", "\n", "\u{000C}", "\r", " "] {
+            let title_document =
+                parse(&format!("<title>text</title{delimiter}><p>body</p>")).unwrap();
+            let title_html = child_element(&title_document, title_document.root(), "html").unwrap();
+            let title_head = child_element(&title_document, title_html, "head").unwrap();
+            let title = child_element(&title_document, title_head, "title").unwrap();
+            assert!(matches!(
+                title_document
+                    .children(title)
+                    .next()
+                    .and_then(|id| title_document.node(id)),
+                Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "text")
+            ));
+            assert!(child_element(&title_document, body(&title_document), "p").is_some());
+
+            let script_document =
+                parse(&format!("<script>text</script{delimiter}><p>body</p>")).unwrap();
+            let script_html =
+                child_element(&script_document, script_document.root(), "html").unwrap();
+            let script_head = child_element(&script_document, script_html, "head").unwrap();
+            let script = child_element(&script_document, script_head, "script").unwrap();
+            assert!(matches!(
+                script_document
+                    .children(script)
+                    .next()
+                    .and_then(|id| script_document.node(id)),
+                Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "text")
+            ));
+            assert!(child_element(&script_document, body(&script_document), "p").is_some());
+        }
+    }
+
+    #[test]
+    fn vertical_tab_stays_inside_attribute_names_and_unquoted_values() {
+        let document = parse("<div a\u{000B}b=first c=second\u{000B}three></div>").unwrap();
+        let div = child_element(&document, body(&document), "div").unwrap();
+        let NodeKind::Element(element) = document.node(div).unwrap().kind() else {
+            panic!("expected the div element");
+        };
+
+        assert_eq!(element.attributes.len(), 2);
+        assert_eq!(element.attributes[0].name.as_ref(), "a\u{000B}b");
+        assert_eq!(element.attributes[0].value.as_ref(), "first");
+        assert_eq!(element.attributes[1].name.as_ref(), "c");
+        assert_eq!(element.attributes[1].value.as_ref(), "second\u{000B}three");
     }
 
     #[test]
@@ -1774,6 +1940,74 @@ mod tests {
             matches!(document.children(foster_bold).next().and_then(|id| document.node(id)),
             Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "bold "))
         );
+    }
+
+    #[test]
+    fn large_foster_parent_work_uses_one_initial_sibling_scan() {
+        const FOSTERED_RUNS: usize = 256;
+        FOSTER_PREDECESSOR_SCAN.with(|stats| stats.set((0, 0)));
+
+        let mut source = String::from("<div>existing</div><table>");
+        for _ in 0..FOSTERED_RUNS {
+            source.push_str("x<!--split-->");
+        }
+        source.push_str("</table>");
+        let document = parse(&source).unwrap();
+
+        let (scans, steps) = FOSTER_PREDECESSOR_SCAN.with(std::cell::Cell::get);
+        assert_eq!(scans, 1);
+        assert_eq!(steps, 1);
+
+        let children = document.children(body(&document)).collect::<Vec<_>>();
+        assert_eq!(children.len(), FOSTERED_RUNS + 2);
+        assert!(matches!(
+            document.node(children[0]).unwrap().kind(),
+            NodeKind::Element(element) if &*element.tag_name == "div"
+        ));
+        for &child in &children[1..=FOSTERED_RUNS] {
+            assert!(matches!(
+                document.node(child).unwrap().kind(),
+                NodeKind::Text(text) if &**text == "x"
+            ));
+        }
+        assert!(matches!(
+            document.node(children[FOSTERED_RUNS + 1]).unwrap().kind(),
+            NodeKind::Element(element) if &*element.tag_name == "table"
+        ));
+    }
+
+    #[test]
+    fn foster_predecessor_cache_tracks_sibling_tables() {
+        FOSTER_PREDECESSOR_SCAN.with(|stats| stats.set((0, 0)));
+        let document =
+            parse("<table id=first>x<!--split--></table><table id=second>y<!--split-->z</table>")
+                .unwrap();
+        assert_eq!(FOSTER_PREDECESSOR_SCAN.with(std::cell::Cell::get), (1, 2));
+
+        let children = document.children(body(&document)).collect::<Vec<_>>();
+        assert_eq!(children.len(), 5);
+        assert!(matches!(
+            document.node(children[0]).unwrap().kind(),
+            NodeKind::Text(text) if &**text == "x"
+        ));
+        assert!(matches!(
+            document.node(children[1]).unwrap().kind(),
+            NodeKind::Element(element)
+                if &*element.tag_name == "table"
+                    && element.attributes[0].value.as_ref() == "first"
+        ));
+        for (child, expected) in [(children[2], "y"), (children[3], "z")] {
+            assert!(matches!(
+                document.node(child).unwrap().kind(),
+                NodeKind::Text(text) if &**text == expected
+            ));
+        }
+        assert!(matches!(
+            document.node(children[4]).unwrap().kind(),
+            NodeKind::Element(element)
+                if &*element.tag_name == "table"
+                    && element.attributes[0].value.as_ref() == "second"
+        ));
     }
 
     #[test]
