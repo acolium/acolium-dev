@@ -347,6 +347,9 @@ impl SystemFont {
         primary: ShapedText,
     ) -> Option<ShapedText> {
         let primary_face = Arc::clone(self.primary_font_for(font_weight, italic));
+        let primary_metrics = primary_face.raster.as_scaled(PxScale::from(font_size));
+        let primary_ascent = primary_metrics.ascent();
+        let primary_descent = primary_metrics.descent().abs();
         let glyphs = &primary.runs.first()?.glyphs;
         let mut starts = glyphs
             .iter()
@@ -413,6 +416,8 @@ impl SystemFont {
             line_height,
             ascent,
             descent,
+            primary_ascent,
+            primary_descent,
         })
     }
 
@@ -629,6 +634,8 @@ fn shape_with_face(
         line_height,
         ascent,
         descent,
+        primary_ascent: ascent,
+        primary_descent: descent,
     })
 }
 
@@ -739,7 +746,7 @@ impl TextMeasurer for SystemFont {
 mod tests {
     use std::sync::Arc;
 
-    use ab_glyph::Font;
+    use ab_glyph::{Font, PxScale, ScaleFont};
     use acro_layout::TextMeasurer;
     use acro_text::{FontFaceId, ShapedText, TextDirection};
 
@@ -763,6 +770,8 @@ mod tests {
                 line_height: 0.0,
                 ascent: 0.0,
                 descent: 0.0,
+                primary_ascent: 0.0,
+                primary_descent: 0.0,
             }),
         );
         cache.insert(
@@ -774,6 +783,8 @@ mod tests {
                 line_height: 0.0,
                 ascent: 0.0,
                 descent: 0.0,
+                primary_ascent: 0.0,
+                primary_descent: 0.0,
             }),
         );
         assert_eq!(cache.stats.cached_run_count, 1);
@@ -901,6 +912,28 @@ mod tests {
         }));
         assert!(selected.ascent.is_finite() && selected.ascent > 0.0);
         assert!(selected.descent.is_finite() && selected.descent > 0.0);
+        let (expected_ascent, expected_descent) = selected
+            .runs
+            .iter()
+            .map(|run| {
+                let face = font.font_by_id(run.font_face).unwrap();
+                let scaled = face.raster.as_scaled(PxScale::from(18.0));
+                (scaled.ascent(), scaled.descent().abs())
+            })
+            .fold(
+                (0.0_f32, 0.0_f32),
+                |(ascent, descent), (next_ascent, next_descent)| {
+                    (ascent.max(next_ascent), descent.max(next_descent))
+                },
+            );
+        assert_eq!(selected.ascent, expected_ascent);
+        assert_eq!(selected.descent, expected_descent);
+        let primary_metrics = font
+            .primary_font_for(400, false)
+            .raster
+            .as_scaled(PxScale::from(18.0));
+        assert_eq!(selected.primary_ascent, primary_metrics.ascent());
+        assert_eq!(selected.primary_descent, primary_metrics.descent().abs());
         let cache = font
             .fallback_faces
             .lock()
