@@ -2247,8 +2247,10 @@ fn closing_inline_edge_width(
                             break;
                         };
                         if styles.get(sibling_id).display != Display::None
-                            && !matches!(next.kind(),
-                                NodeKind::Text(text) if text.chars().all(is_collapsible_whitespace))
+                            && !matches!(
+                                next.kind(),
+                                NodeKind::Text(text) if text.chars().all(is_collapsible_whitespace)
+                            )
                         {
                             has_later_content = true;
                             break;
@@ -4727,9 +4729,7 @@ mod tests {
         let decorated_boxes = layout
             .boxes
             .iter()
-            .filter(|fragment| {
-                fragment.background == acro_style::Color::rgb(254, 220, 186)
-            })
+            .filter(|fragment| fragment.background == acro_style::Color::rgb(254, 220, 186))
             .collect::<Vec<_>>();
         assert_eq!(decorated_boxes.len(), 1);
         assert!(decorated_boxes[0].rect.origin.x + decorated_boxes[0].rect.size.width <= 80.0);
