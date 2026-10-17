@@ -12,17 +12,25 @@ The layout traversal remains iterative. Text fragments retain source ranges, sha
 
 This is not full CSS inline formatting. `vertical-align: top|bottom` applies to replaced inline images, not non-replaced inline wrappers. `middle`, `sub`, `super`, lengths and percentages are unsupported. Inline top/bottom margins, inline relative positioning, inline width/height, floats, inline-block layout, direction-dependent edge selection, empty decorated inline boxes and complete block-in-inline splitting remain unsupported. The CSS parser does not add border shorthands or per-side border declarations.
 
-The line-fitting model also remains incomplete at non-replaced inline closing edges. A wrapper's final right margin/padding/border is appended by `finish_inline` after its child content has already been selected for the line. The preceding text planner therefore does not reserve that closing edge; the final edge can overflow a line that would otherwise have broken before the last word. Correct closing-edge participation in line fitting is the next inline-layout correctness target and must preserve shaped-cluster and bidi source boundaries.
+Text line planning reserves active non-replaced inline wrappers' combined right margin/padding/border on the terminal text line before choosing its final legal break. When an inline image is the last content before those wrappers close, image placement includes the same closing-edge budget. The planner keeps the first-line remaining width separate from the final-line width, including the case where one line is both first and final. Nested closing edges are summed once, trailing collapsible whitespace does not hide the close, and shaped-cluster/bidi source ranges remain the planner's break boundaries. An unbreakable final token still overflows intact when no legal opportunity can satisfy the edge budget.
 
 The earlier PR #10 review found a separate arithmetic bug in decorated inline-image wrapping: the fit predicate counted left padding/border in both `left_advance` and `outer_width` even though placement advances those edges only once. Commit `37ef45cd3f2608a80ab985ce4d7c2500ae20950e` fixes the predicate to use the exact placement advance (`left_advance + width + right_advance`) and adds `decorated_inline_image_fit_counts_each_left_edge_once`. The 24px regression keeps 8px of preceding text plus a 2px left border, 4px left padding and 8px image content on one 22px line. That former merge blocker is resolved; it must not be reintroduced while fixing the broader closing-edge model.
 
 The minimum-width first-word case deliberately allows an unbreakable word to overflow after moving the inline start edge to a fresh line. It does not split shaped clusters or invent an additional break opportunity.
 
+## PR #11 reviewer correctness follow-up
+
+The original terminal-line planner searched optional break opportunities without checking whether the entire final text segment already fitted the closing-edge budget. Thus an ordinary `aa bb` token sequence could be split even when the content plus closing padding fitted on one line. Commit `023208a` first checks that full final segment, while retaining mandatory earlier breaks; `ad2066f` adds a full layout regression and `ee98dc6` corrects its assertion to reflect collapsed interword spaces in text fragments.
+
+The event-stack lookahead also encountered deferred direct text siblings: when a whitespace-only node was scheduled, its later sibling had not yet been added to the event stack. Treating that whitespace as terminal could reserve a wrapper edge too early and needlessly split preceding text. Commit `77b2739` checks future direct siblings before assuming closure, skips expensive closing-edge lookahead for whitespace-only text nodes, and covers comment-separated whitespace followed by visible text. These changes retain iterative traversal and add no persistent per-node state.
+
+The checks above are source-reviewed reviewer changes, **not yet compiled or benchmarked on their final commit**. Whitespace-only nested inline element subtrees and fully general block-in-inline recovery remain outside this lookahead subset; future tests must not treat this direct-sibling fix as full CSS inline conformance.
+
 ## Deterministic coverage
 
-Existing tests cover bounded `vertical-align` parsing/non-inheritance, decorated inline-image geometry and baseline/top/bottom placement, exact decorated-image fit accounting, centered alignment, wrapped inline box fragments/start/end edges, first-word reflow after a left start edge, and paint command generation. The synthetic workload is `crates/acro-layout/benches/inline_formatting.rs`.
+Tests cover bounded `vertical-align` parsing/non-inheritance, decorated inline-image geometry and baseline/top/bottom placement, exact decorated-image fit accounting, centered alignment, wrapped inline box fragments/start/end edges, first-word reflow after a left start edge, text-only and nested closing-edge reflow, trailing whitespace before close, mixed bidi/shaped text with a combining cluster, image placement near a close, zero-width unbreakable progress, and paint command generation. The synthetic workload is `crates/acro-layout/benches/inline_formatting.rs`.
 
-`tests/fixtures/basic.trace` changed for the new computed-style fields but its historical geometry must not be used to imply the remaining closing-edge case is covered.
+`tests/fixtures/basic.trace` changed for the new computed-style fields; its historical geometry is not evidence for the focused closing-edge cases above.
 
 ## Mixed inline workload measurement
 
@@ -41,6 +49,8 @@ The run added 268 box fragments, reported 512 bytes across the two measured scra
 
 After the decorated-image fit correction, the author reran the same benchmark on commit `37ef45cd3f2608a80ab985ce4d7c2500ae20950e`; it still reported 768 text fragments, 271 box fragments, 96 image fragments, 352/160 bytes in the selected inline scratch capacities, and 648.737 microseconds per layout. That is a separate single-run observation, not evidence that the arithmetic fix causes a speedup. Later reviewer paint/profile commits do not change layout code but have not been executed in this reviewer environment.
 
+For the closing-edge follow-up, the same inline benchmark was run at merged-main baseline `16c05d9` and after the change on the same machine and shared Cargo target. All runs reported 768 text fragments, 271 box fragments, 96 image fragments, and 352/160 bytes of selected inline scratch capacity. The baseline median was 654.078 microseconds per layout; two post-change runs measured 653.824 and 657.717 microseconds. That sub-percent spread is within single-workload run variability and supports no speed claim. The benchmark primarily provides a guard against an obvious workload regression; the correctness claims come from the focused deterministic tests.
+
 Reproduce the benchmark with:
 
 ```sh
@@ -49,4 +59,4 @@ CARGO_NET_OFFLINE=true cargo bench -p acro-layout --bench inline_formatting
 
 ## Native evidence boundary
 
-No native screenshot or pixel comparison is claimed for the PR #10 inline-formatting implementation. The development host's native launch/capture path failed before a full capture completed. Platform-neutral layout/paint tests are the evidence for the covered slice. The resolved image-fit defect and remaining closing-edge gap are CPU-layout concerns independent of a device/emulator.
+No native screenshot or pixel comparison is claimed for this follow-up. `scripts/native-render-smoke.sh` was attempted, but LaunchServices returned `kLSServerCommunicationErr` (-10822) before capture; checked-in baselines were not updated. Platform-neutral layout/paint tests are the evidence for the covered slice.

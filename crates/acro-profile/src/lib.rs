@@ -300,7 +300,10 @@ mod tests {
             assert_eq!(report.shared_font_cpu_bytes, 11_000);
             assert_eq!(report.renderer_cpu_accounted_bytes, 22_000);
             assert_eq!(report.renderer_gpu_accounted_bytes, 33_000);
-            assert_eq!(report.owned_cpu_bytes(), active_bytes * tab_count as usize + 33_000);
+            assert_eq!(
+                report.owned_cpu_bytes(),
+                active_bytes * tab_count as usize + 33_000
+            );
         }
     }
 
