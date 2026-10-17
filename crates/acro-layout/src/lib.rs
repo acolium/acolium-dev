@@ -4696,7 +4696,10 @@ mod tests {
         let layout =
             layout_document(&document, &styles, Size::new(80.0, 100.0), &FixedMeasurer).unwrap();
 
-        assert_eq!(logical_lines(&layout), ["aa bb"]);
+        assert_eq!(logical_lines(&layout), ["aabb"]);
+        assert_eq!(layout.text.len(), 2);
+        assert_eq!(layout.text[0].rect.origin.y, layout.text[1].rect.origin.y);
+        assert!(layout.text[1].rect.origin.x > layout.text[0].rect.origin.x);
         let decorated_boxes = layout
             .boxes
             .iter()
