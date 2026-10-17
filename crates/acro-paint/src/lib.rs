@@ -119,9 +119,7 @@ pub fn build_display_list_with_images(
                 color: fragment.background,
             });
         }
-    }
 
-    for fragment in &layout.boxes {
         let [top, right, bottom, left] = fragment.border.used_widths();
         let rect = fragment.rect;
         let width = rect.size.width.max(0.0);
@@ -413,6 +411,32 @@ mod tests {
     }
 
     #[test]
+    fn parent_border_paints_before_descendant_background() {
+        let document = parse(
+            "<div style='width:40px;height:20px;border-style:solid;border-width:4px;border-color:#123456'><div style='position:relative;left:-4px;top:-4px;width:8px;height:8px;background-color:#fedcba'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let parent_border = Color::rgb(18, 52, 86);
+        let child_background = Color::rgb(254, 220, 186);
+        let last_parent_border = display
+            .commands
+            .iter()
+            .rposition(|command| matches!(command, DisplayCommand::FillRect { color, .. } if *color == parent_border))
+            .unwrap();
+        let child_background = display
+            .commands
+            .iter()
+            .position(|command| matches!(command, DisplayCommand::FillRect { color, .. } if *color == child_background))
+            .unwrap();
+
+        assert!(last_parent_border < child_background);
+    }
+
+    #[test]
     fn inline_box_fragments_paint_each_wrapped_line_and_its_open_edges() {
         let document = parse(
             "<span style='margin-left:3px;padding:2px 4px;border-style:solid;border-width:1px 2px 1px 1px;border-color:#123456;background-color:#fedcba'>ab cd</span>",
@@ -438,26 +462,31 @@ mod tests {
             .filter(|fragment| fragment.background == background)
             .map(|fragment| fragment.rect)
             .collect::<Vec<_>>();
-        let borders = display
+        let background_positions = display
             .commands
             .iter()
-            .filter(|command| matches!(command, DisplayCommand::FillRect { color, .. } if *color == border))
-            .count();
-        let last_background = display
+            .enumerate()
+            .filter_map(|(index, command)| {
+                matches!(command, DisplayCommand::FillRect { color, .. } if *color == background)
+                    .then_some(index)
+            })
+            .collect::<Vec<_>>();
+        let border_positions = display
             .commands
             .iter()
-            .rposition(|command| matches!(command, DisplayCommand::FillRect { color, .. } if *color == background))
-            .unwrap();
-        let first_border = display
-            .commands
-            .iter()
-            .position(|command| matches!(command, DisplayCommand::FillRect { color, .. } if *color == border))
-            .unwrap();
+            .enumerate()
+            .filter_map(|(index, command)| {
+                matches!(command, DisplayCommand::FillRect { color, .. } if *color == border)
+                    .then_some(index)
+            })
+            .collect::<Vec<_>>();
 
         assert_eq!(backgrounds.len(), 2);
         assert_eq!(backgrounds, inline_backgrounds);
-        assert_eq!(borders, 6);
-        assert!(last_background < first_border);
+        assert_eq!(border_positions.len(), 6);
+        assert!(background_positions[0] < border_positions[0]);
+        assert!(border_positions[2] < background_positions[1]);
+        assert!(background_positions[1] < border_positions[3]);
     }
 
     #[test]
