@@ -124,12 +124,8 @@ impl<'a> Parser<'a> {
         while self.position < self.bytes.len() {
             if self.starts_with(b"<!--") {
                 self.consume_comment();
-            } else if self.starts_with(b"</") {
-                self.consume_end_tag()?;
-            } else if self.starts_with(b"<!") || self.starts_with(b"<?") {
-                self.consume_declaration();
             } else if self.bytes[self.position] == b'<' {
-                self.consume_start_tag()?;
+                self.consume_tag_open()?;
             } else {
                 self.consume_text()?;
             }
@@ -167,6 +163,27 @@ impl<'a> Parser<'a> {
         }
     }
 
+    fn consume_tag_open(&mut self) -> Result<(), ParseError> {
+        let start = self.position;
+        match self.bytes.get(start + 1).copied() {
+            Some(b'!') => {
+                self.consume_declaration();
+                Ok(())
+            }
+            Some(b'/') => self.consume_end_tag(),
+            Some(b'?') => {
+                self.position += 2;
+                self.consume_until_gt();
+                Ok(())
+            }
+            Some(byte) if byte.is_ascii_alphabetic() => self.consume_start_tag(),
+            _ => {
+                self.position += 1;
+                self.insert_text(Box::from("<"), start)
+            }
+        }
+    }
+
     fn consume_declaration(&mut self) {
         self.position += 2;
         self.consume_until_gt();
@@ -175,11 +192,18 @@ impl<'a> Parser<'a> {
     fn consume_end_tag(&mut self) -> Result<(), ParseError> {
         let start = self.position;
         self.position += 2;
-        if self.position == self.bytes.len() {
-            self.insert_text(Box::from("</"), start)?;
-            return Ok(());
+        match self.bytes.get(self.position).copied() {
+            Some(byte) if byte.is_ascii_alphabetic() => {}
+            Some(b'>') => {
+                self.position += 1;
+                return Ok(());
+            }
+            None => return self.insert_text(Box::from("</"), start),
+            Some(_) => {
+                self.consume_until_gt();
+                return Ok(());
+            }
         }
-        self.skip_html_ascii_whitespace();
         let (name_start, name_end) = self.consume_name_span();
         self.consume_until_gt();
         let name = &self.source[name_start..name_end];
@@ -1305,6 +1329,16 @@ mod tests {
         child_element(document, html, "body").unwrap()
     }
 
+    fn direct_text(document: &Document, parent: NodeId) -> String {
+        document
+            .children(parent)
+            .filter_map(|id| match document.node(id).map(|node| node.kind()) {
+                Some(NodeKind::Text(text)) => Some(text.as_ref()),
+                _ => None,
+            })
+            .collect()
+    }
+
     #[test]
     fn builds_nested_elements_attributes_and_text() {
         let document = parse("<div id='app'><p>Hello &amp; <b>Acrolium</b></p><br></div>").unwrap();
@@ -1484,6 +1518,72 @@ mod tests {
             .collect::<String>();
 
         assert_eq!(text, "before</");
+    }
+
+    #[test]
+    fn end_tag_open_ascii_whitespace_enters_bogus_comment_handling() {
+        let document = parse("<p>one</ p>two</p>").unwrap();
+        let paragraphs = child_elements(&document, body(&document), "p");
+
+        assert_eq!(paragraphs.len(), 1);
+        assert_eq!(direct_text(&document, paragraphs[0]), "onetwo");
+    }
+
+    #[test]
+    fn end_tag_open_non_alpha_cases_do_not_close_the_open_element() {
+        for source in [
+            "<p>one</!p>two</p>",
+            "<p>one</>two</p>",
+            "<p>one</\u{00a0}p>two</p>",
+        ] {
+            let document = parse(source).unwrap();
+            let paragraph = child_element(&document, body(&document), "p").unwrap();
+
+            assert_eq!(direct_text(&document, paragraph), "onetwo", "{source:?}");
+        }
+    }
+
+    #[test]
+    fn bogus_end_tag_input_in_table_context_preserves_foster_order() {
+        let document = parse(
+            "<div id=before></div><table id=target><p>one</ p>two</p><tr><td>cell</td></tr></table>tail",
+        )
+        .unwrap();
+        let body = body(&document);
+        let children = document.children(body).collect::<Vec<_>>();
+
+        assert_eq!(children.len(), 4);
+        assert!(matches!(document.node(children[0]).unwrap().kind(),
+            NodeKind::Element(element) if &*element.tag_name == "div"));
+        assert!(matches!(document.node(children[1]).unwrap().kind(),
+            NodeKind::Element(element) if &*element.tag_name == "p"));
+        assert!(matches!(document.node(children[2]).unwrap().kind(),
+            NodeKind::Element(element) if &*element.tag_name == "table"));
+        assert!(matches!(document.node(children[3]).unwrap().kind(),
+            NodeKind::Text(text) if &**text == "tail"));
+
+        let paragraph = children[1];
+        assert_eq!(direct_text(&document, paragraph), "onetwo");
+        let table = children[2];
+        assert!(child_elements(&document, table, "p").is_empty());
+        let section = child_element(&document, table, "tbody").unwrap();
+        let row = child_element(&document, section, "tr").unwrap();
+        let cell = child_element(&document, row, "td").unwrap();
+        assert_eq!(direct_text(&document, cell), "cell");
+    }
+
+    #[test]
+    fn tag_open_non_alpha_characters_are_reconsumed_as_data() {
+        let source = "< p>one<1tag>two<";
+        let document = parse(source).unwrap();
+        let body = body(&document);
+
+        assert!(
+            document
+                .children(body)
+                .all(|id| matches!(document.node(id).unwrap().kind(), NodeKind::Text(_)))
+        );
+        assert_eq!(direct_text(&document, body), source);
     }
 
     #[test]
