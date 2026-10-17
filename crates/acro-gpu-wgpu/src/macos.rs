@@ -741,6 +741,7 @@ impl WgpuRenderer {
                     range,
                     shaped_text,
                     origin,
+                    baseline_y,
                     color,
                     font_size,
                     font_weight,
@@ -755,6 +756,7 @@ impl WgpuRenderer {
                         self.append_shaped_text(
                             shaped,
                             *origin,
+                            *baseline_y,
                             *color,
                             *font_size,
                             scale_factor,
@@ -775,6 +777,7 @@ impl WgpuRenderer {
                         self.append_text(
                             text,
                             *origin,
+                            *baseline_y,
                             *color,
                             *font_size,
                             *font_weight,
@@ -830,6 +833,7 @@ impl WgpuRenderer {
         &mut self,
         text: &str,
         origin: acro_geometry::Point,
+        baseline_y: f32,
         color: Color,
         font_size: f32,
         font_weight: u16,
@@ -850,7 +854,6 @@ impl WgpuRenderer {
         let linear_color = color_to_linear_array(color);
         let font = self.font.font_for(font_weight, italic);
         let logical_scale = font.raster.as_scaled(PxScale::from(font_size));
-        let baseline = origin.y + logical_scale.ascent();
         let mut cursor_x = origin.x;
         let mut previous = None;
 
@@ -862,7 +865,7 @@ impl WgpuRenderer {
             if let Some(glyph) = self.atlas.glyph(&font.raster, id, pixel_size, font.id)? {
                 let rect = Rect::new(
                     cursor_x + glyph.bearing_x / scale_factor,
-                    baseline + glyph.bearing_y / scale_factor,
+                    baseline_y + glyph.bearing_y / scale_factor,
                     glyph.width as f32 / scale_factor,
                     glyph.height as f32 / scale_factor,
                 );
@@ -889,10 +892,12 @@ impl WgpuRenderer {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn append_shaped_text(
         &mut self,
         shaped: &ShapedText,
         origin: Point,
+        baseline_y: f32,
         color: Color,
         font_size: f32,
         scale_factor: f32,
@@ -916,7 +921,6 @@ impl WgpuRenderer {
                 .font
                 .font_by_id(run.font_face)
                 .ok_or(WgpuRendererError::MissingFontFace)?;
-            let logical_scale = face.raster.as_scaled(PxScale::from(font_size));
             let run_advance = run
                 .glyphs
                 .iter()
@@ -928,8 +932,6 @@ impl WgpuRenderer {
             } else {
                 run_origin_x
             };
-            let baseline = origin.y + logical_scale.ascent();
-
             for shaped_glyph in &run.glyphs {
                 let glyph_id = u16::try_from(shaped_glyph.glyph_id)
                     .map_err(|_| WgpuRendererError::InvalidTextRange)?;
@@ -940,7 +942,7 @@ impl WgpuRenderer {
                 {
                     let rect = Rect::new(
                         cursor_x + shaped_glyph.x_offset + glyph.bearing_x / scale_factor,
-                        baseline - shaped_glyph.y_offset + glyph.bearing_y / scale_factor,
+                        baseline_y - shaped_glyph.y_offset + glyph.bearing_y / scale_factor,
                         glyph.width as f32 / scale_factor,
                         glyph.height as f32 / scale_factor,
                     );

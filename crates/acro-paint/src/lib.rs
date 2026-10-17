@@ -27,6 +27,7 @@ pub enum DisplayCommand {
         range: TextRange,
         shaped_text: Option<ShapedTextId>,
         origin: Point,
+        baseline_y: f32,
         color: Color,
         font_size: f32,
         font_weight: u16,
@@ -173,6 +174,7 @@ pub fn build_display_list_with_images(
             range: fragment.range,
             shaped_text: fragment.shaped_text,
             origin: fragment.rect.origin,
+            baseline_y: fragment.baseline_y,
             color: fragment.color,
             font_size: fragment.font_size,
             font_weight: fragment.font_weight,
@@ -217,6 +219,22 @@ mod tests {
         assert_eq!(display.link_hit_regions.len(), 1);
         assert_eq!(&*display.link_hit_regions[0].target, "/target");
         assert_eq!(display.link_hit_regions[0].rect.size.width, 72.0);
+        let emitted_baselines = display
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::DrawText { baseline_y, .. } => Some(*baseline_y),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            emitted_baselines,
+            layout
+                .text
+                .iter()
+                .map(|fragment| fragment.baseline_y)
+                .collect::<Vec<_>>()
+        );
         assert_eq!(
             display
                 .commands

@@ -30,7 +30,7 @@
   "reload_scene_text_source_bytes": 213,
   "reload_scene_text_source_capacity_bytes": 213,
   "reload_shaping_cache_hit_count": 1018,
-  "reload_total_cpu_ns": 232999375,
+  "reload_total_cpu_ns": 12345416,
   "reload_vertex_buffer_capacity_bytes": 65536,
   "reload_vertex_buffer_used_bytes": 35856,
   "reload_vertex_scratch_capacity_bytes": 55296,

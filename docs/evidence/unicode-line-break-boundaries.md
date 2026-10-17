@@ -33,10 +33,11 @@ and emoji ZWJ clusters, a long URL, an unbreakable Latin token, mixed-direction 
 mandatory newlines, repeated narrow breaks, line-edge whitespace, overlapping clusters from
 multiple runs, overflow reporting and exact once-only byte-range coverage.
 
-Layout does not consume the planner yet. Wrapping remains whitespace-only, so the helper does not
-change selected layout lines, fragment geometry, shaping boundaries or rendered pixels. In
-particular, source ranges are tested here before integration with per-line bidi visual ordering and
-the shared-baseline line-flow contract.
+Layout does not consume the planner yet. Wrapping remains whitespace-only, so the planner does not
+change selected layout lines or source fragments. Layout now consumes the separate shared-baseline
+line-flow contract; its measured native pixel change is recorded in
+[inline baseline evidence](inline-baseline-contract.md). Planner source ranges are still tested
+before integration with per-line bidi visual ordering.
 
 ## Planner benchmark
 
@@ -97,6 +98,6 @@ CARGO_NET_OFFLINE=true cargo test -p acro-text -p acro-layout -p acro-gpu-wgpu
 After the streaming-only change, the existing 14 planner tests passed. After adding reusable
 scratch and a pending mandatory-break regression, all 16 planner tests pass, including
 scratch-output equivalence/capacity reuse and streaming after line backtracking. `render-smoke.sh`
-remains unchanged; planner changes remain unconsumed by layout and do not alter rendered geometry.
-Native capture again failed before image output with LaunchServices `NSOSStatusErrorDomain -10822`,
-so no renderer geometry comparison is claimed.
+remains unchanged because the planner is still unconsumed by layout. Native capture passed before
+and after the separate shared-baseline integration; that geometry comparison is documented in
+[inline baseline evidence](inline-baseline-contract.md).

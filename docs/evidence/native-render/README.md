@@ -8,15 +8,15 @@ Reproduce the current baselines with `./scripts/native-render-smoke.sh`. The scr
 
 | Frame | Logical viewport | Physical capture | Scene generation | Recorded uploaded bytes | Recorded GPU capacity |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `basic-800x600` | 800×600 | 1600×1200 | 2 | 46,676 | 11,907,184 B |
-| `basic-320x480` | 320×480 | 640×960 | 3 | 19,440 | 6,684,784 B |
-| `basic-1000x600` | 1000×600 | 2000×1200 | 4 | 19,440 | 13,827,184 B |
-| `tall-top-320x480` | 320×480 | 640×960 | 5 | 317,734 | 6,914,160 B |
+| `basic-800x600` | 800×600 | 1600×1200 | 2 | 46,460 | 11,907,184 B |
+| `basic-320x480` | 320×480 | 640×960 | 3 | 19,224 | 6,684,784 B |
+| `basic-1000x600` | 1000×600 | 2000×1200 | 4 | 19,224 | 13,827,184 B |
+| `tall-top-320x480` | 320×480 | 640×960 | 5 | 289,090 | 6,914,160 B |
 | `tall-scrolled-320x480` | 320×480 | 640×960 | 5 | 16 | 6,914,160 B |
-| `lists-400x500` | 400×500 | 800×1000 | 6 | 79,944 | 7,656,560 B |
-| `links-420x520` | 420×520 | 840×1040 | 7 | 76,634 | 7,950,960 B |
-| `images-440x540` | 440×540 | 880×1080 | 8 | 80,906 | 8,258,160 B |
-| `author-css-500x520` | 500×520 | 1000×1040 | 9 | 126,968 | 8,616,560 B |
+| `lists-400x500` | 400×500 | 800×1000 | 6 | 22,064 | 7,656,560 B |
+| `links-420x520` | 420×520 | 840×1040 | 7 | 13,112 | 7,950,960 B |
+| `images-440x540` | 440×540 | 880×1080 | 8 | 30,760 | 8,262,256 B |
+| `author-css-500x520` | 500×520 | 1000×1040 | 9 | 60,056 | 8,419,952 B |
 
 These numbers belong to the recorded run that generated the evidence. They are observations, not stable benchmark thresholds. Later source changes require a new run before claiming the same values still hold.
 
@@ -26,13 +26,13 @@ The tall fixture has 872.615 logical pixels of content in the current post-margi
 
 Layout retains HarfRust-shaped glyph IDs, byte clusters, advances, offsets, font-face identity and direction through `acro-text`. `unicode-bidi` visual runs split mixed-direction content inside non-whitespace tokens rather than assigning an entire whitespace-delimited word one direction. Deterministic tests cover Latin kerning/ligature opportunity, combining marks, supplementary code points, Arabic shaping, installed-font fallback, mixed LTR/RTL tokens, European numbers/punctuation/emoji adjacency, source-range preservation and wrapping that keeps the directional pieces of one current word together.
 
-Shaped resources now retain both aggregate fallback-face ascent/descent and primary-face metrics. `acro-text` also contains a pure Unicode 15.0 cluster-safe logical line planner, and `acro-layout` contains a pure shared-baseline/half-leading metric helper. Neither helper is consumed by the captured rendering path: current layout remains whitespace-wrapped with per-fragment vertical centering, and the renderer still derives a baseline per font run. Therefore PR #8 does not establish a visual baseline change for these contracts.
+Shaped resources retain aggregate fallback-face ascent/descent and primary-face metrics. `acro-layout` consumes the shared-baseline/half-leading contract, paint carries the absolute baseline, and the macOS renderer uses it across shaped fallback runs and unshaped text. Inline images align by their bottom edge; margins and `vertical-align` remain unsupported. `acro-text` contains a pure Unicode 15.0 cluster-safe logical line planner, but layout still wraps whitespace-delimited words.
 
 Each loaded font face uses one raster-font backing that the shaping path reads through a shared view; the shaping layer no longer intentionally retains a second raw font-byte allocation for the same face. The shaping cache remains bounded to 4,096 runs / 4 MiB of counted source+glyph payload. Optional fallback faces are bounded to eight loaded faces / 32 MiB and `trim_memory()` releases their loaded bytes while preserving stable IDs for lazy restoration.
 
 The shaped-text baseline update changed line wrapping and therefore several historical screenshots. `shaped-text-change.json` records the hash-bound comparison with the older committed images; exploratory overlays/heatmaps remain generated artifacts under `target/`. The preserved pre-emphasis files continue to document the earlier transition to bold `<strong>` rendering.
 
-Current limitations include whitespace-only line selection despite the pure line planner, no consumption of the shared-line baseline helper, no grapheme/caret model, no bidi mirroring, no color-glyph path, no complete inline formatting context and no guarantee that system-font raster output is identical across OS versions/machines.
+Current limitations include whitespace-only line selection despite the pure line planner, no grapheme/caret model, no bidi mirroring, no color-glyph path, incomplete inline formatting and no guarantee that system-font raster output is identical across OS versions/machines. The shared-baseline pixel change and nine-frame visual-diff summary are recorded in [inline baseline evidence](../inline-baseline-contract.md).
 
 ## Lists, links, images and CSS evidence
 
@@ -77,6 +77,6 @@ Generated exploratory diff products should normally stay under `target/`; check 
 
 The checked-in native run establishes the listed nine macOS frames at scale factor 2, exact decoded RGB baselines, unchanged-redraw/transform-only-scroll behavior, bounded renderer accounting, current shaping/fallback behavior and the exercised PNG/JPEG paths at the commit that produced the evidence. Separate deterministic tests cover parser/layout/resource invariants that do not require a native surface.
 
-It does **not** establish full HTML/CSS/text compatibility, network image loading, selection/editing, consumption of Unicode line planning, shared baseline placement, color glyphs, pointer-driven navigation, real device-wheel direction, display-to-display scale changes, repeated window open/close memory behavior, process RSS, GPU time, idle CPU, accessibility/IME completeness or any Windows/Linux runtime behavior.
+It does **not** establish full HTML/CSS/text compatibility, network image loading, selection/editing, consumption of Unicode line planning, full inline formatting/vertical-align, color glyphs, pointer-driven navigation, real device-wheel direction, display-to-display scale changes, repeated window open/close memory behavior, process RSS, GPU time, idle CPU, accessibility/IME completeness or any Windows/Linux runtime behavior.
 
 If the generated `.app` fails through LaunchServices (`NSOSStatusErrorDomain -10822`) but the direct example executable succeeds, record those as distinct outcomes. Never report the app-bundle launcher as successful merely because the direct binary rendered successfully.

@@ -48,6 +48,8 @@ pub struct TextFragment {
     pub range: TextRange,
     pub shaped_text: Option<ShapedTextId>,
     pub rect: Rect,
+    pub baseline_y: f32,
+    pub baseline_follows_line: bool,
     pub color: Color,
     pub font_size: f32,
     pub font_weight: u16,
@@ -304,7 +306,7 @@ pub fn layout_document_with_images(
                             style.font_size,
                             measured_height,
                         ));
-                        flow.break_line();
+                        flow.break_line(&mut output.text, &mut output.images);
                     }
                     NodeKind::Element(element)
                         if element.tag_name.as_ref() == "img"
@@ -312,7 +314,7 @@ pub fn layout_document_with_images(
                     {
                         let image_info = image_info(element, images);
                         let (width, height) = image_size(element, style, image_info);
-                        flow.break_line();
+                        flow.break_line(&mut output.text, &mut output.images);
                         flow.apply_block_margin_top(style.margin_top);
                         flow.y += style.padding_top;
                         let rect = Rect::new(
@@ -345,7 +347,15 @@ pub fn layout_document_with_images(
                         flow.flush_pending_margin();
                         let image_info = image_info(element, images);
                         let (width, height) = image_size(element, style, image_info);
-                        let rect = place_inline_image(width, height, style, measurer, &mut flow);
+                        let rect = place_inline_image(
+                            width,
+                            height,
+                            style,
+                            measurer,
+                            &mut flow,
+                            &mut output.text,
+                            &mut output.images,
+                        );
                         output.images.push(ImageFragment {
                             node: node_id,
                             resource: image_info.map(|info| info.id),
@@ -366,7 +376,7 @@ pub fn layout_document_with_images(
                     NodeKind::Element(element) if style.display == Display::Block => {
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
-                        flow.break_line();
+                        flow.break_line(&mut output.text, &mut output.images);
                         flow.apply_block_margin_top(style.margin_top);
                         let box_x = flow.line_start_x + style.margin_left;
                         let content_width = style.width.unwrap_or_else(|| {
@@ -428,6 +438,17 @@ pub fn layout_document_with_images(
                                         },
                                         |shaped| Size::new(shaped.advance, shaped.line_height),
                                     );
+                                    let metrics = text_inline_metrics(
+                                        shaped.as_ref().map(Arc::as_ref),
+                                        style.line_height,
+                                        style.font_size,
+                                        size.height,
+                                    );
+                                    flow.include_inline(
+                                        metrics,
+                                        output.text.len(),
+                                        output.images.len(),
+                                    );
                                     let shaped_text = shaped
                                         .map(|shaped| text_sources.push_shaped(shaped))
                                         .transpose()
@@ -442,16 +463,12 @@ pub fn layout_document_with_images(
                                         shaped_text,
                                         rect: Rect::new(
                                             flow.line_start_x,
-                                            flow.y
-                                                + (used_line_height(
-                                                    style.line_height,
-                                                    style.font_size,
-                                                    size.height,
-                                                ) - size.height)
-                                                    * 0.5,
+                                            flow.baseline_y() - metrics.ascent,
                                             size.width,
                                             size.height,
                                         ),
+                                        baseline_y: flow.baseline_y(),
+                                        baseline_follows_line: true,
                                         color: style.color,
                                         font_size: style.font_size,
                                         font_weight: style.font_weight,
@@ -459,11 +476,6 @@ pub fn layout_document_with_images(
                                         underline: style.underline,
                                         link_target: link_target.clone(),
                                     });
-                                    flow.line_height = flow.line_height.max(used_line_height(
-                                        style.line_height,
-                                        style.font_size,
-                                        size.height,
-                                    ));
                                     flow.indent(24.0);
                                 }
                             }
@@ -511,6 +523,7 @@ pub fn layout_document_with_images(
                             &mut text_sources,
                             &mut flow,
                             &mut output.text,
+                            &mut output.images,
                         )?;
                     }
                 }
@@ -524,7 +537,7 @@ pub fn layout_document_with_images(
                 previous_line_start_x,
                 previous_width,
             } => {
-                flow.break_line();
+                flow.break_line(&mut output.text, &mut output.images);
                 flow.flush_pending_margin();
                 if let Some(height) = specified_height {
                     flow.y = flow.y.max(content_start_y + height);
@@ -542,7 +555,7 @@ pub fn layout_document_with_images(
     }
 
     flow.flush_pending_margin();
-    flow.break_line();
+    flow.break_line(&mut output.text, &mut output.images);
     output.content_size = Size::new(viewport.width.max(0.0), flow.y);
     output.text_sources = text_sources.finish();
     Ok(output)
@@ -637,6 +650,13 @@ fn append_image_alt_text(
         || measurer.measure_styled(alt, style.font_size, style.font_weight, style.italic),
         |shaped| Size::new(shaped.advance, shaped.line_height),
     );
+    let metrics = text_inline_metrics(
+        shaped.as_deref(),
+        style.line_height,
+        style.font_size,
+        size.height,
+    );
+    let baseline_y = rect.origin.y + metrics.ascent;
     let shaped_text = shaped
         .map(|shaped| text_resources.push_shaped(shaped))
         .transpose()
@@ -650,6 +670,8 @@ fn append_image_alt_text(
         },
         shaped_text,
         rect: Rect::new(rect.origin.x, rect.origin.y, size.width, size.height),
+        baseline_y,
+        baseline_follows_line: false,
         color: style.color,
         font_size: style.font_size,
         font_weight: style.font_weight,
@@ -666,6 +688,8 @@ fn place_inline_image(
     style: acro_style::ComputedStyle,
     measurer: &dyn TextMeasurer,
     flow: &mut Flow,
+    text_fragments: &mut [TextFragment],
+    image_fragments: &mut [ImageFragment],
 ) -> Rect {
     let space_width = if flow.pending_space && flow.x > flow.line_start_x {
         measurer
@@ -676,15 +700,19 @@ fn place_inline_image(
     };
 
     if flow.x > flow.line_start_x && flow.x + space_width + width > flow.width {
-        flow.break_line();
+        flow.break_line(text_fragments, image_fragments);
     }
     if flow.pending_space && flow.x > flow.line_start_x {
         flow.x += space_width;
     }
 
-    let rect = Rect::new(flow.x, flow.y, width, height);
+    flow.include_inline(
+        InlineMetrics::replaced_inline(height),
+        text_fragments.len(),
+        image_fragments.len(),
+    );
+    let rect = Rect::new(flow.x, flow.baseline_y() - height, width, height);
     flow.x += width;
-    flow.line_height = flow.line_height.max(height);
     flow.pending_space = false;
     rect
 }
@@ -718,6 +746,43 @@ struct PendingTextSegment {
     end: usize,
     shaped: Option<Arc<ShapedText>>,
     size: Size,
+    metrics: InlineMetrics,
+}
+
+fn text_inline_metrics(
+    shaped: Option<&ShapedText>,
+    line_height: LineHeight,
+    font_size: f32,
+    measured_height: f32,
+) -> InlineMetrics {
+    let natural_height = if measured_height.is_finite() {
+        measured_height.max(0.0)
+    } else {
+        0.0
+    };
+    let preferred_line_height = used_line_height(line_height, font_size, natural_height);
+    let shaped_metrics = shaped.map(|shaped| match line_height {
+        LineHeight::Normal => InlineMetrics::normal_text(shaped),
+        LineHeight::Number(_) | LineHeight::Length(_) => {
+            InlineMetrics::specified_text(shaped, preferred_line_height)
+        }
+    });
+    if let Some(metrics) = shaped_metrics.filter(|metrics| {
+        metrics.ascent.is_finite()
+            && metrics.descent.is_finite()
+            && metrics.line_height.is_finite()
+            && metrics.ascent >= 0.0
+            && metrics.descent >= 0.0
+            && metrics.line_height >= 0.0
+    }) {
+        return metrics;
+    }
+
+    InlineMetrics {
+        ascent: natural_height * 0.75,
+        descent: natural_height * 0.25,
+        line_height: preferred_line_height,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -736,6 +801,7 @@ fn layout_text(
     text_resources: &mut TextResourcesBuilder,
     flow: &mut Flow,
     fragments: &mut Vec<TextFragment>,
+    images: &mut [ImageFragment],
 ) -> Result<(), LayoutError> {
     let bidi = BidiInfo::new(text, None);
     let mut words = Vec::new();
@@ -909,6 +975,7 @@ fn layout_text(
             text_resources,
             flow,
             fragments,
+            images,
             &mut pending_segments,
         )?;
     }
@@ -936,6 +1003,7 @@ fn emit_directional_word(
     text_resources: &mut TextResourcesBuilder,
     flow: &mut Flow,
     fragments: &mut Vec<TextFragment>,
+    images: &mut [ImageFragment],
     pending_segments: &mut Vec<PendingTextSegment>,
 ) -> Result<(), LayoutError> {
     if space_before {
@@ -943,7 +1011,7 @@ fn emit_directional_word(
     }
 
     pending_segments.clear();
-    let mut word_size = Size::default();
+    let mut word_width = 0.0;
     for segment in segments {
         let shaped = measurer.shape_styled(
             &text[segment.start..segment.end],
@@ -963,16 +1031,16 @@ fn emit_directional_word(
             },
             |shaped| Size::new(shaped.advance, shaped.line_height),
         );
-        word_size.width += size.width;
-        word_size.height = word_size.height.max(size.height);
+        word_width += size.width;
+        let metrics = text_inline_metrics(shaped.as_deref(), line_height, font_size, size.height);
         pending_segments.push(PendingTextSegment {
             start: segment.start,
             end: segment.end,
             shaped,
             size,
+            metrics,
         });
     }
-    let used_line_height = used_line_height(line_height, font_size, word_size.height);
     let space_width = if flow.pending_space && flow.x > flow.line_start_x {
         measurer
             .measure_styled(" ", font_size, font_weight, italic)
@@ -981,11 +1049,15 @@ fn emit_directional_word(
         0.0
     };
 
-    if flow.x > flow.line_start_x && flow.x + space_width + word_size.width > flow.width {
-        flow.break_line();
+    if flow.x > flow.line_start_x && flow.x + space_width + word_width > flow.width {
+        flow.break_line(fragments, images);
     }
     if flow.pending_space && flow.x > flow.line_start_x {
         flow.x += space_width;
+    }
+
+    for pending in pending_segments.iter() {
+        flow.include_inline(pending.metrics, fragments.len(), images.len());
     }
 
     for pending in pending_segments {
@@ -1000,10 +1072,7 @@ fn emit_directional_word(
             .transpose()
             .map_err(|_| LayoutError::TooManyTextResources)?;
         let rect = Rect {
-            origin: Point::new(
-                flow.x,
-                flow.y + (used_line_height - pending.size.height) * 0.5,
-            ),
+            origin: Point::new(flow.x, flow.baseline_y() - pending.metrics.ascent),
             size: pending.size,
         };
         fragments.push(TextFragment {
@@ -1015,6 +1084,8 @@ fn emit_directional_word(
             },
             shaped_text,
             rect,
+            baseline_y: flow.baseline_y(),
+            baseline_follows_line: true,
             color,
             font_size,
             font_weight,
@@ -1024,7 +1095,6 @@ fn emit_directional_word(
         });
         flow.x += pending.size.width;
     }
-    flow.line_height = flow.line_height.max(used_line_height);
     flow.pending_space = false;
     Ok(())
 }
@@ -1048,6 +1118,9 @@ struct Flow {
     line_start_x: f32,
     y: f32,
     line_height: f32,
+    line_box: Option<LineBoxMetrics>,
+    line_text_start: Option<usize>,
+    line_image_start: Option<usize>,
     pending_space: bool,
     block_depth: usize,
     pending_block_margin: Option<(usize, f32)>,
@@ -1061,19 +1134,74 @@ impl Flow {
             line_start_x: 0.0,
             y: 0.0,
             line_height: 0.0,
+            line_box: None,
+            line_text_start: None,
+            line_image_start: None,
             pending_space: false,
             block_depth: 0,
             pending_block_margin: None,
         }
     }
 
-    fn break_line(&mut self) {
+    fn break_line(
+        &mut self,
+        text_fragments: &mut [TextFragment],
+        image_fragments: &mut [ImageFragment],
+    ) {
+        if let Some(line_box) = self.line_box {
+            let baseline_y = self.y + line_box.ascent;
+            if let Some(start) = self.line_text_start {
+                for fragment in text_fragments.iter_mut().skip(start) {
+                    if fragment.baseline_follows_line {
+                        fragment.rect.origin.y += baseline_y - fragment.baseline_y;
+                        fragment.baseline_y = baseline_y;
+                    }
+                }
+            }
+            if let Some(start) = self.line_image_start {
+                for fragment in image_fragments.iter_mut().skip(start) {
+                    fragment.rect.origin.y = baseline_y - fragment.rect.size.height;
+                }
+            }
+        }
         if self.x > self.line_start_x || self.line_height > 0.0 {
             self.y += self.line_height;
         }
         self.x = self.line_start_x;
         self.line_height = 0.0;
+        self.line_box = None;
+        self.line_text_start = None;
+        self.line_image_start = None;
         self.pending_space = false;
+    }
+
+    fn baseline_y(&self) -> f32 {
+        self.y + self.line_box.map_or(0.0, |line_box| line_box.ascent)
+    }
+
+    fn include_inline(
+        &mut self,
+        metrics: InlineMetrics,
+        text_fragment_count: usize,
+        image_fragment_count: usize,
+    ) {
+        let Some(ascent) = metrics.layout_ascent() else {
+            return;
+        };
+        let Some(descent) = metrics.layout_descent() else {
+            return;
+        };
+
+        let mut line_box = self.line_box.unwrap_or(LineBoxMetrics { ascent, descent });
+        if self.line_box.is_some() {
+            line_box.ascent = line_box.ascent.max(ascent);
+            line_box.descent = line_box.descent.max(descent);
+        }
+        self.line_box = Some(line_box);
+        self.line_height = self.line_height.max(line_box.height().max(0.0));
+
+        self.line_text_start.get_or_insert(text_fragment_count);
+        self.line_image_start.get_or_insert(image_fragment_count);
     }
 
     fn indent(&mut self, amount: f32) {
@@ -1165,6 +1293,8 @@ mod tests {
             _italic: bool,
             direction: TextDirection,
         ) -> Option<Arc<ShapedText>> {
+            let has_fallback_metrics = text.contains("fallback");
+            let has_invalid_metrics = text.contains("invalid");
             self.directions
                 .borrow_mut()
                 .push((text.to_owned(), direction));
@@ -1197,7 +1327,7 @@ mod tests {
             let advance = glyphs.iter().map(|glyph| glyph.x_advance).sum();
             Some(Arc::new(ShapedText {
                 runs: vec![ShapedRun {
-                    font_face: FontFaceId::new(1).unwrap(),
+                    font_face: FontFaceId::new(if has_fallback_metrics { 2 } else { 1 }).unwrap(),
                     direction,
                     source_range: TextRange {
                         start: 0,
@@ -1207,8 +1337,12 @@ mod tests {
                 }],
                 advance,
                 line_height: font_size,
-                ascent: font_size * 0.75,
-                descent: font_size * 0.25,
+                ascent: if has_invalid_metrics {
+                    f32::NAN
+                } else {
+                    font_size * if has_fallback_metrics { 1.25 } else { 0.75 }
+                },
+                descent: font_size * if has_fallback_metrics { 0.375 } else { 0.25 },
                 primary_ascent: font_size * 0.75,
                 primary_descent: font_size * 0.25,
             }))
@@ -1709,6 +1843,20 @@ mod tests {
         let line = line_box_metrics(&metrics).unwrap();
         assert_eq!(line.ascent, 18.0);
         assert_eq!(line.descent, 6.0);
+        let baseline_y = layout.text[0].baseline_y;
+        assert!(
+            layout
+                .text
+                .iter()
+                .all(|fragment| fragment.baseline_y == baseline_y)
+        );
+        for fragment in &layout.text {
+            let shaped = layout
+                .text_sources
+                .shaped_text(fragment.shaped_text.unwrap())
+                .unwrap();
+            assert_eq!(fragment.rect.origin.y + shaped.ascent, baseline_y);
+        }
         assert!(metrics.iter().all(|item| {
             line.fragment_top(*item).unwrap() + item.layout_ascent().unwrap() == line.ascent
         }));
@@ -1753,6 +1901,102 @@ mod tests {
     }
 
     #[test]
+    fn layout_uses_aggregate_fallback_extents_and_primary_metrics_for_explicit_line_height() {
+        let document = parse(
+            "<span style='line-height: 24px'>fallback</span> <span style='font-size: 24px; line-height: 8px'>large</span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(800.0, 100.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+
+        assert_eq!(layout.text.len(), 2);
+        let fallback = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                &source[start..start + fragment.range.len as usize] == "fallback"
+            })
+            .unwrap();
+        let fallback_shape = layout
+            .text_sources
+            .shaped_text(fallback.shaped_text.unwrap())
+            .unwrap();
+        assert_eq!(fallback_shape.ascent, 20.0);
+        assert_eq!(fallback_shape.primary_ascent, 12.0);
+        assert_eq!(
+            fallback.baseline_y,
+            fallback.rect.origin.y + fallback_shape.primary_ascent
+        );
+        assert!(
+            layout
+                .text
+                .iter()
+                .all(|fragment| fragment.baseline_y == fallback.baseline_y)
+        );
+
+        let normal_document =
+            parse("<span>fallback</span> <span style='font-size: 24px'>large</span>").unwrap();
+        let normal_styles = compute_styles(&normal_document);
+        let normal_layout = layout_document(
+            &normal_document,
+            &normal_styles,
+            Size::new(800.0, 100.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+        let normal_fallback = normal_layout
+            .text
+            .iter()
+            .find(|fragment| {
+                let source = normal_layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                &source[start..start + fragment.range.len as usize] == "fallback"
+            })
+            .unwrap();
+        let normal_shape = normal_layout
+            .text_sources
+            .shaped_text(normal_fallback.shaped_text.unwrap())
+            .unwrap();
+        assert_eq!(normal_shape.ascent, 20.0);
+        assert_eq!(
+            normal_fallback.baseline_y,
+            normal_fallback.rect.origin.y + normal_shape.ascent
+        );
+        assert!(
+            normal_layout
+                .text
+                .iter()
+                .all(|fragment| fragment.baseline_y == normal_fallback.baseline_y)
+        );
+    }
+
+    #[test]
+    fn invalid_shaping_metrics_use_finite_layout_fallbacks() {
+        let document = parse("<span>invalid</span>").unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+
+        let fragment = &layout.text[0];
+        assert!(fragment.baseline_y.is_finite());
+        assert!(fragment.rect.origin.y.is_finite());
+        assert_eq!(fragment.baseline_y - fragment.rect.origin.y, 12.0);
+    }
+
+    #[test]
     fn inline_images_use_dimensions_or_default_object_size() {
         let document =
             parse("<p><img width=' 80 ' height='36'> <img width='invalid' height='-1'></p>")
@@ -1790,6 +2034,40 @@ mod tests {
             })
             .unwrap();
         assert_eq!(after.rect.origin.y, 52.0);
+    }
+
+    #[test]
+    fn inline_image_and_mixed_size_text_use_one_baseline() {
+        let document = parse(
+            "<span><span style='font-size: 12px'>small</span><img width='20' height='36'><span style='font-size: 24px'>large</span></span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(800.0, 100.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+
+        assert_eq!(layout.text.len(), 2);
+        assert_eq!(layout.images.len(), 1);
+        let baseline_y = layout.images[0].rect.origin.y + layout.images[0].rect.size.height;
+        assert!(
+            layout
+                .text
+                .iter()
+                .all(|fragment| fragment.baseline_y == baseline_y)
+        );
+        for fragment in &layout.text {
+            let shaped = layout
+                .text_sources
+                .shaped_text(fragment.shaped_text.unwrap())
+                .unwrap();
+            assert_eq!(fragment.rect.origin.y + shaped.ascent, baseline_y);
+        }
+        assert!(layout.content_size.height >= 42.0);
     }
 
     #[test]
@@ -1979,12 +2257,19 @@ mod tests {
         assert_eq!(layout.images.len(), 1);
         assert_eq!(layout.images[0].rect.size, Size::new(300.0, 150.0));
         assert_eq!(layout.images[0].resource, None);
-        assert!(layout.text.iter().any(|fragment| {
-            let source = layout.text_sources.source(fragment.source).unwrap();
-            let start = fragment.range.start as usize;
-            let end = start + fragment.range.len as usize;
-            &source[start..end] == "unavailable image"
-        }));
+        let alt_text = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                &source[start..end] == "unavailable image"
+            })
+            .unwrap();
+        assert!(!alt_text.baseline_follows_line);
+        assert_eq!(alt_text.rect.origin.y, layout.images[0].rect.origin.y);
+        assert_eq!(alt_text.baseline_y, alt_text.rect.origin.y + 12.0);
     }
 
     #[test]
