@@ -18,6 +18,14 @@ The earlier PR #10 review found a separate arithmetic bug in decorated inline-im
 
 The minimum-width first-word case deliberately allows an unbreakable word to overflow after moving the inline start edge to a fresh line. It does not split shaped clusters or invent an additional break opportunity.
 
+## PR #11 reviewer correctness follow-up
+
+The original terminal-line planner searched optional break opportunities without checking whether the entire final text segment already fitted the closing-edge budget. Thus an ordinary `aa bb` token sequence could be split even when the content plus closing padding fitted on one line. Commit `023208a` first checks that full final segment, while retaining mandatory earlier breaks; `ad2066f` adds a full layout regression and `ee98dc6` corrects its assertion to reflect collapsed interword spaces in text fragments.
+
+The event-stack lookahead also encountered deferred direct text siblings: when a whitespace-only node was scheduled, its later sibling had not yet been added to the event stack. Treating that whitespace as terminal could reserve a wrapper edge too early and needlessly split preceding text. Commit `77b2739` checks future direct siblings before assuming closure, skips expensive closing-edge lookahead for whitespace-only text nodes, and covers comment-separated whitespace followed by visible text. These changes retain iterative traversal and add no persistent per-node state.
+
+The checks above are source-reviewed reviewer changes, **not yet compiled or benchmarked on their final commit**. Whitespace-only nested inline element subtrees and fully general block-in-inline recovery remain outside this lookahead subset; future tests must not treat this direct-sibling fix as full CSS inline conformance.
+
 ## Deterministic coverage
 
 Tests cover bounded `vertical-align` parsing/non-inheritance, decorated inline-image geometry and baseline/top/bottom placement, exact decorated-image fit accounting, centered alignment, wrapped inline box fragments/start/end edges, first-word reflow after a left start edge, text-only and nested closing-edge reflow, trailing whitespace before close, mixed bidi/shaped text with a combining cluster, image placement near a close, zero-width unbreakable progress, and paint command generation. The synthetic workload is `crates/acro-layout/benches/inline_formatting.rs`.
