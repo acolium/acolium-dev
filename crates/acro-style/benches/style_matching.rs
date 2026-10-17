@@ -1,12 +1,12 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
+use acro_dom::{Attribute, Document, NodeKind};
 use acro_html::parse;
 use acro_style::compute_styles;
 
 const RULE_COUNTS: [usize; 4] = [16, 64, 256, 512];
 const ELEMENT_COUNTS: [usize; 4] = [128, 512, 2_048, 4_096];
-const FIXTURE_ELEMENT_OVERHEAD: usize = 4;
 const SAMPLE_COUNT: usize = 9;
 const TARGET_RULE_CHECKS_PER_SAMPLE: usize = 1_000_000;
 
@@ -18,7 +18,9 @@ enum SelectorPattern {
 }
 
 fn main() {
-    println!("pattern,rules,elements,selector_checks_per_pass,iterations,median_us_per_pass");
+    println!(
+        "pattern,rules,elements,text_nodes,selector_checks_per_pass,legacy_document_work_estimate,iterations,median_us_per_pass"
+    );
     for rule_count in RULE_COUNTS {
         for element_count in ELEMENT_COUNTS {
             print_case(SelectorPattern::Class, rule_count, element_count);
@@ -26,6 +28,8 @@ fn main() {
     }
     print_case(SelectorPattern::Universal, 512, 4_096);
     print_case(SelectorPattern::Tag, 512, 4_096);
+    print_text_heavy_case();
+    print_duplicate_candidate_case();
 }
 
 fn measure(document: &acro_dom::Document, iterations: usize) -> Duration {
@@ -38,28 +42,69 @@ fn measure(document: &acro_dom::Document, iterations: usize) -> Duration {
 
 fn print_case(pattern: SelectorPattern, rule_count: usize, element_count: usize) {
     let document = fixture(pattern, rule_count, element_count);
-    let selector_checks_per_pass = rule_count * (element_count + FIXTURE_ELEMENT_OVERHEAD);
+    print_measurement(pattern_name(pattern), rule_count, &document);
+}
+
+fn print_text_heavy_case() {
+    const RULE_COUNT: usize = 512;
+    const BODY_TEXT_NODE_COUNT: usize = 256;
+    let document = text_heavy_fixture(RULE_COUNT, BODY_TEXT_NODE_COUNT);
+    print_measurement("text-heavy", RULE_COUNT, &document);
+}
+
+fn print_duplicate_candidate_case() {
+    const RULE_COUNT: usize = 512;
+    const ELEMENT_COUNT: usize = 130;
+    const DUPLICATE_RULE_COUNT: usize = 100;
+    let document = duplicate_candidate_fixture(RULE_COUNT, ELEMENT_COUNT, DUPLICATE_RULE_COUNT);
+    print_measurement("duplicate-candidates", RULE_COUNT, &document);
+}
+
+fn print_measurement(pattern: &str, rule_count: usize, document: &acro_dom::Document) {
+    let element_count = document
+        .node_ids()
+        .filter(|id| {
+            matches!(
+                document.node(*id).map(|node| node.kind()),
+                Some(NodeKind::Element(_))
+            )
+        })
+        .count();
+    let text_node_count = document
+        .node_ids()
+        .filter(|id| {
+            matches!(
+                document.node(*id).map(|node| node.kind()),
+                Some(NodeKind::Text(_))
+            )
+        })
+        .count();
+    let selector_checks_per_pass = rule_count.saturating_mul(element_count);
+    let legacy_document_work_estimate = rule_count.saturating_mul(document.len());
     let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / selector_checks_per_pass).clamp(
         1,
         TARGET_RULE_CHECKS_PER_SAMPLE / RULE_COUNTS[0] / ELEMENT_COUNTS[0],
     );
 
-    black_box(compute_styles(&document));
+    black_box(compute_styles(document));
     let mut samples = Vec::with_capacity(SAMPLE_COUNT);
     for _ in 0..SAMPLE_COUNT {
-        let elapsed = measure(&document, iterations);
+        let elapsed = measure(document, iterations);
         samples.push(elapsed.as_nanos() as f64 / iterations as f64);
     }
     samples.sort_by(f64::total_cmp);
     let median_us = samples[SAMPLE_COUNT / 2] / 1_000.0;
-    let pattern_name = match pattern {
+    println!(
+        "{pattern},{rule_count},{element_count},{text_node_count},{selector_checks_per_pass},{legacy_document_work_estimate},{iterations},{median_us:.3}"
+    );
+}
+
+fn pattern_name(pattern: SelectorPattern) -> &'static str {
+    match pattern {
         SelectorPattern::Class => "class",
         SelectorPattern::Universal => "universal",
         SelectorPattern::Tag => "tag",
-    };
-    println!(
-        "{pattern_name},{rule_count},{element_count},{selector_checks_per_pass},{iterations},{median_us:.3}"
-    );
+    }
 }
 
 fn fixture(
@@ -90,4 +135,61 @@ fn fixture(
         ));
     }
     parse(&html).expect("generated style-matching fixture parses")
+}
+
+fn text_heavy_fixture(rule_count: usize, body_text_node_count: usize) -> Document {
+    let mut document = Document::new();
+    let html = document.create_element("html", Vec::new()).unwrap();
+    document.append_child(document.root(), html).unwrap();
+    let head = document.create_element("head", Vec::new()).unwrap();
+    document.append_child(html, head).unwrap();
+    let style = document.create_element("style", Vec::new()).unwrap();
+    document.append_child(head, style).unwrap();
+    let mut stylesheet = String::with_capacity(rule_count.saturating_mul(36));
+    for rule in 0..rule_count {
+        stylesheet.push_str(&format!(
+            ".bucket{rule} {{ color: #{:06x}; }}",
+            rule & 0x00ff_ffff
+        ));
+    }
+    let stylesheet_text = document.create_text(stylesheet.into_boxed_str()).unwrap();
+    document.append_child(style, stylesheet_text).unwrap();
+    let body = document.create_element("body", Vec::new()).unwrap();
+    document.append_child(html, body).unwrap();
+    let target = document
+        .create_element("div", vec![Attribute::new("class", "bucket0")])
+        .unwrap();
+    document.append_child(body, target).unwrap();
+    for _ in 0..body_text_node_count {
+        let text = document.create_text("x").unwrap();
+        document.append_child(body, text).unwrap();
+    }
+    document
+}
+
+fn duplicate_candidate_fixture(
+    rule_count: usize,
+    element_count: usize,
+    duplicate_rule_count: usize,
+) -> Document {
+    let mut html = String::new();
+    html.push_str("<style>");
+    for rule in 0..duplicate_rule_count {
+        html.push_str(&format!(
+            "#winner, .a{rule}, .b{rule}, div {{ color: #{:06x}; }}",
+            rule & 0x00ff_ffff
+        ));
+    }
+    for rule in duplicate_rule_count..rule_count {
+        html.push_str(&format!(".unused{rule} {{ color: red; }}"));
+    }
+    html.push_str("</style>");
+    let mut classes = String::new();
+    for rule in 0..duplicate_rule_count {
+        classes.push_str(&format!(" a{rule} b{rule}"));
+    }
+    for _ in 0..element_count {
+        html.push_str(&format!("<div id='winner' class='{classes}'></div>"));
+    }
+    parse(&html).expect("generated duplicate-candidate fixture parses")
 }

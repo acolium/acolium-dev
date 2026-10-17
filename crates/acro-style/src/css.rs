@@ -92,16 +92,16 @@ enum SelectorIndexKey<'a> {
 
 /// Per-computation buckets. Each selector is indexed once; the index is discarded with the
 /// style pass and never retained as document or global state.
-pub(super) struct RuleIndex {
-    by_id: HashMap<Box<str>, Vec<usize>>,
-    by_class: HashMap<Box<str>, Vec<usize>>,
-    by_tag: HashMap<Box<str>, Vec<usize>>,
+pub(super) struct RuleIndex<'rules> {
+    by_id: HashMap<&'rules str, Vec<usize>>,
+    by_class: HashMap<&'rules str, Vec<usize>>,
+    by_tag: HashMap<&'rules str, Vec<usize>>,
     universal: Vec<usize>,
     rule_count: usize,
 }
 
-impl RuleIndex {
-    pub(super) fn new(rules: &[Rule]) -> Self {
+impl<'rules> RuleIndex<'rules> {
+    pub(super) fn new(rules: &'rules [Rule]) -> Self {
         let mut index = Self {
             by_id: HashMap::new(),
             by_class: HashMap::new(),
@@ -198,18 +198,28 @@ impl RuleIndex {
     fn append_candidates(&self, bucket: &[usize], output: &mut Vec<usize>) -> bool {
         let candidate_count = output.len().saturating_add(bucket.len());
         if candidate_count.saturating_mul(2) >= self.rule_count {
-            return false;
+            output.extend(bucket.iter().copied());
+            output.sort_unstable();
+            output.dedup();
+            if self.is_dense(output) {
+                return false;
+            }
+        } else {
+            output.extend(bucket.iter().copied());
         }
-        output.extend(bucket.iter().copied());
         true
     }
 }
 
-fn push_index(index: &mut HashMap<Box<str>, Vec<usize>>, key: &str, rule_index: usize) {
+fn push_index<'rules>(
+    index: &mut HashMap<&'rules str, Vec<usize>>,
+    key: &'rules str,
+    rule_index: usize,
+) {
     if let Some(rule_indices) = index.get_mut(key) {
         rule_indices.push(rule_index);
     } else {
-        index.insert(key.into(), vec![rule_index]);
+        index.insert(key, vec![rule_index]);
     }
 }
 
@@ -689,6 +699,43 @@ mod tests {
             indexed_selector_count,
             rules.iter().map(|rule| rule.selectors.len()).sum::<usize>()
         );
+    }
+
+    #[test]
+    fn rule_index_deduplicates_overlapping_selector_list_candidates_before_fallback() {
+        let mut source = String::new();
+        for rule in 0..200 {
+            source.push_str(&format!(
+                "#winner, .a{rule}, .b{rule}, div {{ color: red; }}"
+            ));
+        }
+        for rule in 0..312 {
+            source.push_str(&format!(".unused{rule} {{ color: blue; }}"));
+        }
+        let rules = parse_stylesheet(&source, 0);
+        let classes = (0..200)
+            .flat_map(|rule| [format!("a{rule}"), format!("b{rule}")])
+            .collect::<Vec<_>>()
+            .join(" ");
+        let element = acro_dom::ElementData {
+            tag_name: "div".into(),
+            attributes: vec![
+                acro_dom::Attribute::new("id", "winner"),
+                acro_dom::Attribute::new("class", classes),
+            ],
+        };
+        let index = RuleIndex::new(&rules);
+        let mut candidates = Vec::new();
+
+        assert!(index.is_selective());
+        assert!(index.candidate_rules(&element, &mut candidates));
+        assert_eq!(candidates, (0..200).collect::<Vec<_>>());
+        assert!(candidates.iter().all(|&rule_index| {
+            rules[rule_index]
+                .selectors
+                .iter()
+                .any(|selector| selector.matches(&element))
+        }));
     }
 
     #[test]
