@@ -105,6 +105,11 @@ pub struct ProfileMemoryReport {
     pub suspended_tab_cpu_bytes: usize,
     pub discarded_tab_cpu_bytes: usize,
     pub shared_font_cpu_bytes: usize,
+    /// Caller-accounted renderer-owned CPU capacity excluding `shared_font_cpu_bytes`.
+    ///
+    /// This is an explicit accounting input, not allocator/RSS memory. Callers should include only
+    /// renderer CPU storage they can measure without double-counting page or font ownership.
+    pub renderer_cpu_accounted_bytes: usize,
     /// Renderer-accounted capacity only; not driver or operating-system GPU memory.
     pub renderer_gpu_accounted_bytes: usize,
 }
@@ -122,6 +127,7 @@ impl ProfileMemoryReport {
     pub fn owned_cpu_bytes(self) -> usize {
         self.tab_cpu_bytes()
             .saturating_add(self.shared_font_cpu_bytes)
+            .saturating_add(self.renderer_cpu_accounted_bytes)
     }
 }
 
@@ -135,6 +141,7 @@ struct TabMemoryEntry {
 pub struct ProfileMemoryLedger {
     tabs: HashMap<TabId, TabMemoryEntry>,
     shared_font_cpu_bytes: usize,
+    renderer_cpu_accounted_bytes: usize,
     renderer_gpu_accounted_bytes: usize,
 }
 
@@ -164,12 +171,15 @@ impl ProfileMemoryLedger {
     }
 
     /// Shared font and renderer capacity is stored once per profile, never once per tab.
+    /// `renderer_cpu_accounted_bytes` must exclude the separately supplied font bytes.
     pub fn set_shared_resources(
         &mut self,
         font_cpu_bytes: usize,
+        renderer_cpu_accounted_bytes: usize,
         renderer_gpu_accounted_bytes: usize,
     ) {
         self.shared_font_cpu_bytes = font_cpu_bytes;
+        self.renderer_cpu_accounted_bytes = renderer_cpu_accounted_bytes;
         self.renderer_gpu_accounted_bytes = renderer_gpu_accounted_bytes;
     }
 
@@ -177,6 +187,7 @@ impl ProfileMemoryLedger {
     pub fn report(&self) -> ProfileMemoryReport {
         let mut report = ProfileMemoryReport {
             shared_font_cpu_bytes: self.shared_font_cpu_bytes,
+            renderer_cpu_accounted_bytes: self.renderer_cpu_accounted_bytes,
             renderer_gpu_accounted_bytes: self.renderer_gpu_accounted_bytes,
             ..ProfileMemoryReport::default()
         };
@@ -276,7 +287,7 @@ mod tests {
         let active_bytes = usage.retained_bytes(TabLifecycleState::Active);
         for tab_count in [1u64, 10, 50] {
             let mut ledger = ProfileMemoryLedger::default();
-            ledger.set_shared_resources(11_000, 22_000);
+            ledger.set_shared_resources(11_000, 22_000, 33_000);
             for id in 0..tab_count {
                 ledger.set_tab(TabId::new(id), TabLifecycleState::Active, usage);
             }
@@ -287,7 +298,9 @@ mod tests {
                 active_bytes * tab_count as usize
             );
             assert_eq!(report.shared_font_cpu_bytes, 11_000);
-            assert_eq!(report.renderer_gpu_accounted_bytes, 22_000);
+            assert_eq!(report.renderer_cpu_accounted_bytes, 22_000);
+            assert_eq!(report.renderer_gpu_accounted_bytes, 33_000);
+            assert_eq!(report.owned_cpu_bytes(), active_bytes * tab_count as usize + 33_000);
         }
     }
 
