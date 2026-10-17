@@ -143,7 +143,7 @@ pub fn plan_text_lines(
     max_width: f32,
 ) -> Result<Vec<PlannedTextLine>, LineBreakPlanError> {
     let mut scratch = TextLinePlanScratch::default();
-    plan_text_lines_in_scratch(text, clusters, max_width, None, &mut scratch)?;
+    plan_text_lines_in_scratch(text, clusters, max_width, None, None, None, &mut scratch)?;
     Ok(std::mem::take(&mut scratch.lines))
 }
 
@@ -157,7 +157,7 @@ pub fn plan_text_lines_with_scratch<'a>(
     max_width: f32,
     scratch: &'a mut TextLinePlanScratch,
 ) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
-    plan_text_lines_in_scratch(text, clusters, max_width, None, scratch)?;
+    plan_text_lines_in_scratch(text, clusters, max_width, None, None, None, scratch)?;
     Ok(&scratch.lines)
 }
 
@@ -172,7 +172,44 @@ pub fn plan_text_lines_with_first_line_width<'a>(
     max_width: f32,
     scratch: &'a mut TextLinePlanScratch,
 ) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
-    plan_text_lines_in_scratch(text, clusters, max_width, Some(first_line_width), scratch)?;
+    plan_text_lines_in_scratch(
+        text,
+        clusters,
+        max_width,
+        Some(first_line_width),
+        None,
+        None,
+        scratch,
+    )?;
+    Ok(&scratch.lines)
+}
+
+/// Plan line ranges with optional first-line and final-line width constraints.
+///
+/// The final line is selected so its trailing range fits `last_line_width` when a legal
+/// opportunity allows it. If the final token cannot fit on an empty line, it remains intact and
+/// is marked as overflowing to preserve progress. When the whole input occupies one line, both
+/// edge widths apply and the narrower width wins. `first_and_last_line_width` can specify the
+/// effective content width when earlier inline content already occupies part of that one line.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_text_lines_with_edge_widths<'a>(
+    text: &str,
+    clusters: &[ShapedClusterMetric],
+    first_line_width: Option<f32>,
+    last_line_width: Option<f32>,
+    first_and_last_line_width: Option<f32>,
+    max_width: f32,
+    scratch: &'a mut TextLinePlanScratch,
+) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
+    plan_text_lines_in_scratch(
+        text,
+        clusters,
+        max_width,
+        first_line_width,
+        last_line_width,
+        first_and_last_line_width,
+        scratch,
+    )?;
     Ok(&scratch.lines)
 }
 
@@ -181,6 +218,8 @@ fn plan_text_lines_in_scratch(
     clusters: &[ShapedClusterMetric],
     max_width: f32,
     first_line_width: Option<f32>,
+    last_line_width: Option<f32>,
+    first_and_last_line_width: Option<f32>,
     scratch: &mut TextLinePlanScratch,
 ) -> Result<(), LineBreakPlanError> {
     scratch.ordered_clusters.clear();
@@ -190,6 +229,8 @@ fn plan_text_lines_in_scratch(
     if !max_width.is_finite()
         || max_width < 0.0
         || first_line_width.is_some_and(|width| !width.is_finite() || width < 0.0)
+        || last_line_width.is_some_and(|width| !width.is_finite() || width < 0.0)
+        || first_and_last_line_width.is_some_and(|width| !width.is_finite() || width < 0.0)
     {
         return Err(LineBreakPlanError::InvalidWidth);
     }
@@ -293,12 +334,49 @@ fn plan_text_lines_in_scratch(
             (width_through(end) - width_through(start), true)
         }
     };
+    let terminal_start = last_line_width.map(|last_width| {
+        let first_width = first_line_width.unwrap_or(max_width);
+        let final_first_width =
+            first_and_last_line_width.unwrap_or_else(|| last_width.min(first_width));
+        let final_line_floor = line_break_opportunities(text)
+            .filter(|opportunity| {
+                opportunity.kind == LineBreakKind::Mandatory && opportunity.byte_offset < text.len()
+            })
+            .map(|opportunity| opportunity.byte_offset)
+            .last()
+            .unwrap_or(0);
+        let mut latest_candidate = final_line_floor;
+        let mut fitting_candidate = None;
+        for opportunity in line_break_opportunities(text) {
+            let candidate = opportunity.byte_offset;
+            if candidate < final_line_floor
+                || candidate >= text.len()
+                || opportunity.kind != LineBreakKind::Allowed
+                || !is_cluster_boundary(candidate)
+            {
+                continue;
+            }
+            latest_candidate = candidate;
+            let (width, has_content) = line_fit_width(candidate, text.len());
+            let candidate_width = if candidate == 0 {
+                final_first_width
+            } else {
+                last_width
+            };
+            if has_content && width <= candidate_width {
+                fitting_candidate = Some(candidate);
+                break;
+            }
+        }
+        fitting_candidate.unwrap_or(latest_candidate)
+    });
     let mut opportunities = line_break_opportunities(text);
     let mut next_opportunity = opportunities.next();
     let lines = &mut scratch.lines;
     let mut line_start = 0usize;
 
-    while line_start < text.len() {
+    let prefix_end = terminal_start.unwrap_or(text.len());
+    while line_start < prefix_end {
         let line_max_width = if lines.is_empty() {
             first_line_width.unwrap_or(max_width)
         } else {
@@ -312,6 +390,10 @@ fn plan_text_lines_in_scratch(
         let mut chosen = None;
         while let Some(opportunity) = next_opportunity {
             let offset = opportunity.byte_offset;
+            if offset > prefix_end {
+                chosen = last_fitting_allowed.or(Some((prefix_end, true)));
+                break;
+            }
             if offset <= line_start || offset > text.len() || !text.is_char_boundary(offset) {
                 next_opportunity = opportunities.next();
                 continue;
@@ -378,6 +460,26 @@ fn plan_text_lines_in_scratch(
             overflows,
         });
         line_start = line_end;
+    }
+
+    if let (Some(final_start), Some(last_width)) = (terminal_start, last_line_width) {
+        if final_start < text.len() {
+            let (width, has_content) = line_fit_width(final_start, text.len());
+            let final_width = if final_start == 0 {
+                first_and_last_line_width
+                    .unwrap_or_else(|| last_width.min(first_line_width.unwrap_or(max_width)))
+            } else {
+                last_width
+            };
+            let start = u32::try_from(final_start).map_err(|_| LineBreakPlanError::TextTooLarge)?;
+            lines.push(PlannedTextLine {
+                range: TextRange {
+                    start,
+                    len: source_len - start,
+                },
+                overflows: has_content && width > final_width,
+            });
+        }
     }
 
     Ok(())
@@ -643,7 +745,8 @@ mod tests {
         FontFaceId, LineBreakKind, LineBreakPlanError, PlannedTextLine, ShapedClusterMetric,
         ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextLinePlanScratch, TextRange,
         TextResourcesBuilder, line_break_opportunities, plan_text_lines,
-        plan_text_lines_with_first_line_width, plan_text_lines_with_scratch,
+        plan_text_lines_with_edge_widths, plan_text_lines_with_first_line_width,
+        plan_text_lines_with_scratch,
     };
 
     fn one_cluster_per_character(text: &str) -> Vec<ShapedClusterMetric> {
@@ -1008,6 +1111,81 @@ mod tests {
     }
 
     #[test]
+    fn line_planner_applies_a_narrower_width_only_to_the_final_line() {
+        let text = "aa bb";
+        let clusters = one_cluster_per_character(text);
+        let mut scratch = TextLinePlanScratch::default();
+        let lines = plan_text_lines_with_edge_widths(
+            text,
+            &clusters,
+            None,
+            Some(2.0),
+            None,
+            4.0,
+            &mut scratch,
+        )
+        .unwrap();
+
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 3 },
+                TextRange { start: 3, len: 2 },
+            ]
+        );
+        assert!(lines.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(text, lines);
+    }
+
+    #[test]
+    fn line_planner_combines_first_and_final_widths_and_respects_mandatory_breaks() {
+        let text = "aa\nbb";
+        let clusters = one_cluster_per_character(text);
+        let mut scratch = TextLinePlanScratch::default();
+        let lines = plan_text_lines_with_edge_widths(
+            text,
+            &clusters,
+            Some(2.0),
+            Some(2.0),
+            Some(2.0),
+            4.0,
+            &mut scratch,
+        )
+        .unwrap();
+
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 3 },
+                TextRange { start: 3, len: 2 },
+            ]
+        );
+        assert!(lines.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(text, lines);
+    }
+
+    #[test]
+    fn line_planner_combines_first_and_final_widths_for_a_single_line() {
+        let text = "bb";
+        let clusters = one_cluster_per_character(text);
+        let mut scratch = TextLinePlanScratch::default();
+        let lines = plan_text_lines_with_edge_widths(
+            text,
+            &clusters,
+            Some(1.0),
+            Some(2.0),
+            Some(0.5),
+            4.0,
+            &mut scratch,
+        )
+        .unwrap();
+
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].overflows);
+        assert_lines_cover_source(text, lines);
+    }
+
+    #[test]
     fn line_planner_rejects_a_break_crossed_by_any_shaped_run_cluster() {
         let text = "日本語";
         let clusters = [
@@ -1049,6 +1227,18 @@ mod tests {
         );
         assert_eq!(
             plan_text_lines_with_first_line_width(text, &clusters, -1.0, 10.0, &mut scratch),
+            Err(LineBreakPlanError::InvalidWidth)
+        );
+        assert_eq!(
+            plan_text_lines_with_edge_widths(
+                text,
+                &clusters,
+                None,
+                Some(f32::NAN),
+                None,
+                10.0,
+                &mut scratch,
+            ),
             Err(LineBreakPlanError::InvalidWidth)
         );
         assert_eq!(

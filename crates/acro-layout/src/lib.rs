@@ -14,7 +14,7 @@ use acro_style::{
 use acro_text::{
     LineBreakPlanError, ShapedClusterMetric, ShapedText, ShapedTextId, TextDirection,
     TextLinePlanScratch, TextResourceId, TextResources, TextResourcesBuilder,
-    plan_text_lines_with_first_line_width, plan_text_lines_with_scratch,
+    plan_text_lines_with_edge_widths,
 };
 use unicode_bidi::BidiInfo;
 use unicode_segmentation::UnicodeSegmentation;
@@ -559,6 +559,8 @@ pub fn layout_document_with_images(
                         let image_info = image_info(element, images);
                         let (width, height) =
                             image_size(element, style, image_info, containing_block_width(&flow));
+                        let closing_edge_width =
+                            closing_inline_edge_width(&events, &flow, document, styles);
                         let image_index = output.images.len();
                         let rect = place_inline_image(
                             node_id,
@@ -571,6 +573,7 @@ pub fn layout_document_with_images(
                             &mut output.text,
                             &mut output.images,
                             &mut output.boxes,
+                            closing_edge_width,
                         );
                         flow.mark_inline_content();
                         output.images.push(ImageFragment {
@@ -819,6 +822,8 @@ pub fn layout_document_with_images(
                         let source = text_sources
                             .push(text)
                             .map_err(|_| LayoutError::TooManyTextResources)?;
+                        let closing_edge_width =
+                            closing_inline_edge_width(&events, &flow, document, styles);
                         layout_text(
                             node_id,
                             source,
@@ -837,6 +842,7 @@ pub fn layout_document_with_images(
                             &mut output.boxes,
                             &mut output.images,
                             &mut text_scratch,
+                            closing_edge_width,
                         )?;
                     }
                 }
@@ -1142,6 +1148,7 @@ fn place_inline_image(
     text_fragments: &mut [TextFragment],
     image_fragments: &mut [ImageFragment],
     boxes: &mut Vec<BoxFragment>,
+    closing_edge_width: f32,
 ) -> Rect {
     let space_width = if flow.pending_space && flow.x > flow.line_start_x {
         measurer
@@ -1158,7 +1165,8 @@ fn place_inline_image(
         height + style.padding_top + style.padding_bottom + border_top + border_bottom;
     let right_advance = border_right + style.padding_right + style.margin_right;
     if flow.x > flow.line_start_x
-        && flow.x + space_width + left_advance + width + right_advance > flow.width
+        && flow.x + space_width + left_advance + width + right_advance + closing_edge_width
+            > flow.width
     {
         flow.break_line(text_fragments, image_fragments, boxes);
     }
@@ -1329,6 +1337,7 @@ fn layout_text(
     boxes: &mut Vec<BoxFragment>,
     images: &mut [ImageFragment],
     scratch: &mut LayoutTextScratch,
+    closing_edge_width: f32,
 ) -> Result<(), LayoutError> {
     let bidi = BidiInfo::new(text, None);
     collect_logical_visual_runs(&bidi, &mut scratch.logical_runs);
@@ -1362,28 +1371,29 @@ fn layout_text(
 
     let available_width = (flow.width - flow.line_start_x).max(0.0);
     let starts_midline = flow.x > flow.line_start_x;
-    let mut planned_lines = if starts_midline {
+    let first_line_width = if starts_midline {
         let pending_space_width = if flow.pending_space {
             scratch.space_width.unwrap_or(0.0)
         } else {
             0.0
         };
-        let first_line_width = (flow.width - flow.x - pending_space_width).max(0.0);
-        plan_text_lines_with_first_line_width(
-            &scratch.planner_text,
-            &scratch.cluster_metrics,
-            first_line_width,
-            available_width,
-            &mut scratch.line_plan,
-        )
+        Some((flow.width - flow.x - pending_space_width).max(0.0))
     } else {
-        plan_text_lines_with_scratch(
-            &scratch.planner_text,
-            &scratch.cluster_metrics,
-            available_width,
-            &mut scratch.line_plan,
-        )
-    }
+        None
+    };
+    let last_line_width = (closing_edge_width.is_finite() && closing_edge_width != 0.0)
+        .then(|| (available_width - closing_edge_width).max(0.0));
+    let first_and_last_line_width = first_line_width
+        .and_then(|width| last_line_width.map(|_| (width - closing_edge_width).max(0.0)));
+    let mut planned_lines = plan_text_lines_with_edge_widths(
+        &scratch.planner_text,
+        &scratch.cluster_metrics,
+        first_line_width,
+        last_line_width,
+        first_and_last_line_width,
+        available_width,
+        &mut scratch.line_plan,
+    )
     .map_err(|error| match error {
         LineBreakPlanError::TextTooLarge => LayoutError::TextNodeTooLarge,
         LineBreakPlanError::InvalidWidth | LineBreakPlanError::InvalidCluster => {
@@ -1393,10 +1403,12 @@ fn layout_text(
     if starts_midline && planned_lines.first().is_some_and(|line| line.overflows) {
         flow.break_line(fragments, images, boxes);
         let first_line_width = (flow.width - flow.x).max(0.0);
-        planned_lines = plan_text_lines_with_first_line_width(
+        planned_lines = plan_text_lines_with_edge_widths(
             &scratch.planner_text,
             &scratch.cluster_metrics,
-            first_line_width,
+            Some(first_line_width),
+            last_line_width,
+            last_line_width.map(|_| (first_line_width - closing_edge_width).max(0.0)),
             available_width,
             &mut scratch.line_plan,
         )
@@ -2147,6 +2159,13 @@ struct InlineBoxContext {
     box_index: Option<usize>,
 }
 
+impl InlineBoxContext {
+    fn right_edge_advance(self) -> f32 {
+        let [_, border_right, _, _] = self.border.used_widths();
+        self.margin_right + self.padding_right + border_right
+    }
+}
+
 #[derive(Clone, Copy)]
 struct InlineImageAlignment {
     image_index: usize,
@@ -2195,6 +2214,39 @@ fn inline_style_affects_layout(style: ComputedStyle) -> bool {
         || style.padding_right != 0.0
         || style.padding_bottom != 0.0
         || style.padding_left != 0.0
+}
+
+fn closing_inline_edge_width(
+    events: &[Event],
+    flow: &Flow,
+    document: &Document,
+    styles: &StyleTree,
+) -> f32 {
+    let mut closing_count = 0;
+    for event in events.iter().rev() {
+        match event {
+            Event::ExitInline => closing_count += 1,
+            Event::Visit { node_id, .. } => {
+                if styles.get(*node_id).display == Display::None {
+                    continue;
+                }
+                if matches!(document.node(*node_id).map(|node| node.kind()),
+                    Some(NodeKind::Text(text)) if text.chars().all(is_collapsible_whitespace))
+                {
+                    continue;
+                }
+                break;
+            }
+            Event::ExitBlock | Event::ExitTableRow => break,
+        }
+    }
+
+    flow.inline_boxes
+        .iter()
+        .rev()
+        .take(closing_count)
+        .map(|context| context.right_edge_advance())
+        .sum()
 }
 
 impl Flow {
@@ -2668,8 +2720,7 @@ impl Flow {
         if context.has_content {
             self.append_inline_fragment(context, true, 0.0, boxes);
         }
-        let [_, border_right, _, _] = context.border.used_widths();
-        self.x += context.margin_right + context.padding_right + border_right;
+        self.x += context.right_edge_advance();
     }
 
     fn reserve_inline_fragment(
@@ -4633,6 +4684,169 @@ mod tests {
         assert_eq!(layout.text[0].rect.origin.x, 8.0);
         assert_eq!(layout.text[1].rect.origin.x, 0.0);
         assert!(layout.peak_inline_box_context_capacity_bytes > 0);
+    }
+
+    #[test]
+    fn inline_closing_edge_replans_the_last_text_line() {
+        let document = parse(
+            "<span id='padded' style='padding-right:12px;background-color:#fedcba'>aa bb</span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let span_node = document
+            .node_ids()
+            .find(|&id| matches!(document.node(id).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "padded")))
+            .unwrap();
+        let layout =
+            layout_document(&document, &styles, Size::new(40.0, 100.0), &FixedMeasurer).unwrap();
+        let span_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| fragment.node == span_node)
+            .collect::<Vec<_>>();
+
+        assert_eq!(logical_lines(&layout), ["aa", "bb"]);
+        assert_eq!(span_boxes.len(), 2);
+        assert_eq!(span_boxes[0].rect.size.width, 16.0);
+        assert_eq!(span_boxes[1].rect.size.width, 28.0);
+        assert!(span_boxes[1].rect.origin.x + span_boxes[1].rect.size.width <= 40.0);
+    }
+
+    #[test]
+    fn nested_inline_closing_edges_are_reserved_once_on_the_final_fragment() {
+        let document = parse(
+            "<span id='outer' style='padding-right:8px;background-color:#fedcba'><em id='inner' style='padding-right:8px;background-color:#abcdef'>aa bb</em></span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let node_for = |target: &str| {
+            document
+                .node_ids()
+                .find(|&id| matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target)))
+                .unwrap()
+        };
+        let layout =
+            layout_document(&document, &styles, Size::new(40.0, 100.0), &FixedMeasurer).unwrap();
+        let fragments_for = |node| {
+            layout
+                .boxes
+                .iter()
+                .filter(|fragment| fragment.node == node)
+                .collect::<Vec<_>>()
+        };
+        let outer = fragments_for(node_for("outer"));
+        let inner = fragments_for(node_for("inner"));
+
+        assert_eq!(logical_lines(&layout), ["aa", "bb"]);
+        assert_eq!(outer.len(), 2);
+        assert_eq!(inner.len(), 2);
+        assert_eq!(inner[1].rect.size.width, 24.0);
+        assert_eq!(outer[1].rect.size.width, 32.0);
+        assert!(outer[1].rect.origin.x + outer[1].rect.size.width <= 40.0);
+    }
+
+    #[test]
+    fn inline_closing_edge_preserves_bidi_shaped_text_ranges() {
+        let source = "אבג Cafe\u{301}";
+        let document = parse(&format!(
+            "<span style='padding-right:16px;background-color:#fedcba'>{source}</span>"
+        ))
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(64.0, 100.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+        let fragments = layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                let shaped = layout
+                    .text_sources
+                    .shaped_text(fragment.shaped_text.unwrap())
+                    .unwrap();
+                (
+                    source[start..end].to_owned(),
+                    fragment.range,
+                    shaped.runs[0].direction,
+                    shaped,
+                )
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(logical_lines(&layout), ["אבג", "Cafe\u{301}"]);
+        assert_source_ranges_cover_non_whitespace(
+            source,
+            &fragments
+                .iter()
+                .map(|(_, range, _, _)| *range)
+                .collect::<Vec<_>>(),
+        );
+        assert!(fragments.iter().any(|(text, _, direction, _)| {
+            text == "אבג" && *direction == TextDirection::RightToLeft
+        }));
+        let shaped_word = fragments
+            .iter()
+            .find(|(text, _, _direction, _)| text == "Cafe\u{301}")
+            .unwrap();
+        assert_eq!(shaped_word.2, TextDirection::LeftToRight);
+        assert_eq!(
+            shaped_word.3.runs[0].glyphs.last().unwrap().cluster,
+            TextRange { start: 3, len: 3 }
+        );
+        assert!(fragments.iter().any(|(text, _, direction, _)| {
+            text == "Cafe\u{301}" && *direction == TextDirection::LeftToRight
+        }));
+    }
+
+    #[test]
+    fn inline_closing_edge_lookahead_skips_trailing_collapsible_whitespace() {
+        let document = parse(
+            "<span style='padding-right:12px;background-color:#fedcba'>aa <em>bb</em> </span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(40.0, 100.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(logical_lines(&layout), ["aa", "bb"]);
+        assert!(layout.content_size.width <= 40.0);
+    }
+
+    #[test]
+    fn inline_image_near_a_closing_edge_moves_to_the_next_line() {
+        let document = parse(
+            "<span style='padding-right:10px;background-color:#fedcba'>x<img width='8' height='8'> </span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(24.0, 100.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(layout.images.len(), 1);
+        assert!(layout.images[0].rect.origin.y > layout.text[0].rect.origin.y);
+        assert!(layout.images[0].rect.origin.x + layout.images[0].rect.size.width + 10.0 <= 24.0);
+        assert!(layout.content_size.width <= 24.0);
+    }
+
+    #[test]
+    fn inline_closing_edge_keeps_zero_width_unbreakable_progress() {
+        let document = parse("<span style='padding-right:8px'>longtoken</span>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(0.0, 100.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(logical_lines(&layout), ["longtoken"]);
+        assert!(layout.content_size.width.is_finite());
+        assert!(layout.content_size.height.is_finite());
     }
 
     #[test]
