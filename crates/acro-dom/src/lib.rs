@@ -188,6 +188,50 @@ impl Document {
         reference: NodeId,
         child: NodeId,
     ) -> Result<(), DomError> {
+        self.validate_insert_before(parent, reference, child)?;
+
+        let mut previous = None;
+        let mut current = self.nodes[parent.index()].first_child;
+        while current != Some(reference) {
+            previous = current;
+            current = current.and_then(|id| self.nodes[id.index()].next_sibling);
+        }
+
+        self.link_before(parent, reference, previous, child);
+        Ok(())
+    }
+
+    /// Inserts before `reference` when the caller already knows its adjacent predecessor.
+    /// Returns `InvalidParent` without mutation if `previous` is not adjacent to `reference`.
+    pub fn insert_before_with_predecessor(
+        &mut self,
+        parent: NodeId,
+        reference: NodeId,
+        previous: Option<NodeId>,
+        child: NodeId,
+    ) -> Result<(), DomError> {
+        self.validate_insert_before(parent, reference, child)?;
+
+        let is_adjacent = match previous {
+            Some(previous) => self.nodes.get(previous.index()).is_some_and(|node| {
+                node.parent == Some(parent) && node.next_sibling == Some(reference)
+            }),
+            None => self.nodes[parent.index()].first_child == Some(reference),
+        };
+        if !is_adjacent {
+            return Err(DomError::InvalidParent);
+        }
+
+        self.link_before(parent, reference, previous, child);
+        Ok(())
+    }
+
+    fn validate_insert_before(
+        &self,
+        parent: NodeId,
+        reference: NodeId,
+        child: NodeId,
+    ) -> Result<(), DomError> {
         if parent.index() >= self.nodes.len()
             || reference.index() >= self.nodes.len()
             || child.index() >= self.nodes.len()
@@ -206,14 +250,16 @@ impl Document {
         if self.would_create_cycle(parent, child) {
             return Err(DomError::InvalidParent);
         }
+        Ok(())
+    }
 
-        let mut previous = None;
-        let mut current = self.nodes[parent.index()].first_child;
-        while current != Some(reference) {
-            previous = current;
-            current = current.and_then(|id| self.nodes[id.index()].next_sibling);
-        }
-
+    fn link_before(
+        &mut self,
+        parent: NodeId,
+        reference: NodeId,
+        previous: Option<NodeId>,
+        child: NodeId,
+    ) {
         self.nodes[child.index()].parent = Some(parent);
         self.nodes[child.index()].next_sibling = Some(reference);
         if let Some(previous) = previous {
@@ -221,7 +267,6 @@ impl Document {
         } else {
             self.nodes[parent.index()].first_child = Some(child);
         }
-        Ok(())
     }
 
     fn would_create_cycle(&self, parent: NodeId, child: NodeId) -> bool {
@@ -329,6 +374,41 @@ mod tests {
         assert_eq!(
             document.insert_before(other_parent, last, first),
             Err(DomError::InvalidParent)
+        );
+    }
+
+    #[test]
+    fn insert_before_with_predecessor_checks_and_preserves_the_cursor() {
+        let mut document = Document::new();
+        let parent = document.create_element("parent", vec![]).unwrap();
+        let first = document.create_element("first", vec![]).unwrap();
+        let reference = document.create_element("reference", vec![]).unwrap();
+        let inserted = document.create_element("inserted", vec![]).unwrap();
+        let stale = document.create_element("stale", vec![]).unwrap();
+        document.append_child(document.root(), parent).unwrap();
+        document.append_child(parent, first).unwrap();
+        document.append_child(parent, reference).unwrap();
+
+        assert_eq!(
+            document.insert_before_with_predecessor(parent, reference, None, stale),
+            Err(DomError::InvalidParent)
+        );
+        assert_eq!(document.node(stale).unwrap().parent(), None);
+        document
+            .insert_before_with_predecessor(parent, reference, Some(first), inserted)
+            .unwrap();
+        assert_eq!(
+            document.children(parent).collect::<Vec<_>>(),
+            vec![first, inserted, reference]
+        );
+
+        let after_first = document.create_element("after-first", vec![]).unwrap();
+        document
+            .insert_before_with_predecessor(parent, first, None, after_first)
+            .unwrap();
+        assert_eq!(
+            document.children(parent).collect::<Vec<_>>(),
+            vec![after_first, first, inserted, reference]
         );
     }
 
