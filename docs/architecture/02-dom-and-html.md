@@ -8,7 +8,7 @@ The tree builder creates one implied `html`, `head`, and `body` element for ever
 
 `<style>` uses raw-text handling. `<script>` recognizes the script-data escaped and double-escaped transitions needed to keep inner `</script>`-looking text from closing early. `<title>`/`<textarea>` use RCDATA handling: markup-looking text is retained, character references decode, and only a case-insensitive appropriate end tag exits the mode. Textarea discards one initial LF, CR, or CRLF. Script contents are not executed.
 
-Comments are omitted from the compact DOM, but their terminators still control where tokenization resumes. The tokenizer recognizes abrupt empty-comment closures (`<!-->` and `<!--->`) and the incorrectly closed `--!>` form so following markup is not swallowed.
+Comments are omitted from the compact DOM, but their terminators still control where tokenization resumes. The tokenizer recognizes abrupt empty-comment closures (`<!-->` and `<!--->`) and the incorrectly closed `--!>` form so following markup is not swallowed. An end-tag opener `</` at end-of-input is emitted as literal text, as required by the tokenizer's end-tag-open state.
 
 Numeric character references replace null, surrogate, and out-of-range values and apply the HTML C1 replacement table. Named references use the longest match from a sorted static table generated from Python's `html.entities.html5` using `python3 scripts/generate-html-entities.py`; text and attribute contexts follow the semicolonless ambiguity rule. The source table is documented by Python as the [WHATWG HTML named character-reference set](https://html.spec.whatwg.org/entities.json).
 
