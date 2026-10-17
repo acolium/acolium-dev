@@ -35,6 +35,7 @@ The comment scanner now recognizes `<!-->`, `<!--->`, and `--!>` termination, so
 - `bed8df9d3fb059db4f2b49c9eef9d56c807c2c5e` — `docs: record comment termination evidence`.
 - `c33690b654e42b8d18d27a1edf7bc34406431a1a` — `html: preserve end-tag opener at EOF`.
 - `2a0268235e9854a906d2c6aabe8517fc064ed54e` — `docs: record HTML EOF token recovery`.
+- `b279f64c4d923eafdf2aa44ea3adf35c324b854e` — initial `docs: hand over inline planning and parser recovery`; superseded by this PR-state handover update.
 
 ## Verification and before/after evidence
 
@@ -69,4 +70,4 @@ After merge, start from a new branch at the latest main. First recheck whether n
 
 ## PR state
 
-PR submission is authorized and is the next action after this handover commit. Update this section with the PR URL, final head SHA and reviewer/merge status before waiting. No further feature work is authorized until the PR is merged.
+PR #8: https://github.com/acolium/acolium-dev/pull/8. It was opened against `main` from head `b279f64c4d923eafdf2aa44ea3adf35c324b854e`; this PR-state handover update is included in its latest head. At creation the PR was open, merge state was `CLEAN`, no review decision had been recorded, and the checks list was empty because hosted CI is prohibited. No feature work is authorized until this PR is merged. After pushing this update, refresh the PR state once and wait for review/merge.
