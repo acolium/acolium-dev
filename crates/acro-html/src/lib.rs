@@ -2011,6 +2011,87 @@ mod tests {
     }
 
     #[test]
+    fn foster_predecessor_is_revalidated_after_parent_and_table_change() {
+        FOSTER_PREDECESSOR_SCAN.with(|stats| stats.set((0, 0)));
+        let document = parse(
+            "<div id=before></div><table id=outer><tr><td>cell<table id=inner>misplaced<tbody><tr><td>nested</td></tr></tbody></table></td></tr>outer misplaced</table>",
+        )
+        .unwrap();
+        assert_eq!(FOSTER_PREDECESSOR_SCAN.with(std::cell::Cell::get), (2, 2));
+
+        let body = body(&document);
+        let body_children = document.children(body).collect::<Vec<_>>();
+        assert_eq!(body_children.len(), 3);
+        assert!(matches!(
+            document.node(body_children[0]).unwrap().kind(),
+            NodeKind::Element(element) if &*element.tag_name == "div"
+        ));
+        assert!(matches!(
+            document.node(body_children[1]).unwrap().kind(),
+            NodeKind::Text(text) if &**text == "outer misplaced"
+        ));
+        let outer = child_element_with_id(&document, body, "outer").unwrap();
+        let outer_section = child_element(&document, outer, "tbody").unwrap();
+        let outer_row = child_element(&document, outer_section, "tr").unwrap();
+        let outer_cell = child_element(&document, outer_row, "td").unwrap();
+        let cell_children = document.children(outer_cell).collect::<Vec<_>>();
+        assert_eq!(cell_children.len(), 3);
+        assert!(matches!(
+            document.node(cell_children[0]).unwrap().kind(),
+            NodeKind::Text(text) if &**text == "cell"
+        ));
+        assert!(matches!(
+            document.node(cell_children[1]).unwrap().kind(),
+            NodeKind::Text(text) if &**text == "misplaced"
+        ));
+        assert!(matches!(
+            document.node(cell_children[2]).unwrap().kind(),
+            NodeKind::Element(element)
+                if &*element.tag_name == "table"
+                    && element.attributes.iter().any(|attribute|
+                        &*attribute.name == "id" && &*attribute.value == "inner")
+        ));
+    }
+
+    #[test]
+    fn long_table_whitespace_stays_in_table_while_fostered_text_keeps_order() {
+        const WHITESPACE_RUNS: usize = 2_048;
+        const FOSTERED_RUNS: usize = 128;
+        FOSTER_PREDECESSOR_SCAN.with(|stats| stats.set((0, 0)));
+
+        let whitespace = " \n".repeat(WHITESPACE_RUNS);
+        let mut source = String::from("<div id=before></div><table id=target>");
+        source.push_str(&whitespace);
+        source.push_str("<!--split whitespace from fostered text-->");
+        for _ in 0..FOSTERED_RUNS {
+            source.push_str("x<!--split fostered text runs-->");
+        }
+        source.push_str("</table>");
+
+        let document = parse(&source).unwrap();
+        assert_eq!(FOSTER_PREDECESSOR_SCAN.with(std::cell::Cell::get), (1, 1));
+
+        let body = body(&document);
+        let children = document.children(body).collect::<Vec<_>>();
+        assert_eq!(children.len(), FOSTERED_RUNS + 2);
+        assert!(matches!(
+            document.node(children[0]).unwrap().kind(),
+            NodeKind::Element(element) if &*element.tag_name == "div"
+        ));
+        for &child in &children[1..=FOSTERED_RUNS] {
+            assert!(matches!(
+                document.node(child).unwrap().kind(),
+                NodeKind::Text(text) if &**text == "x"
+            ));
+        }
+        let table = child_element_with_id(&document, body, "target").unwrap();
+        assert!(matches!(
+            document.children(table).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if text.as_ref() == whitespace.as_str())
+        ));
+    }
+
+    #[test]
     fn table_columns_imply_a_column_group_and_new_tables_close_table_scope() {
         let document = parse(
             "<table id=first><caption>caption</caption><col><tr><td>one</td></tr><table id=second><tr><td>two</td></tr></table>",

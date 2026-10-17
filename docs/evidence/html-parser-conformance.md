@@ -35,4 +35,10 @@ The PR #5 handover incorrectly said Rust's `u8::is_ascii_whitespace` includes ve
 
 General `Document::insert_before` still scans linearly for an unknown predecessor. Parser-driven foster insertion now caches its checked predecessor for the current `(parent, table)` pair; the measured workload records one initial scan and then constant-time insertions, with no permanent per-node storage expansion. The parser remains a bounded subset and this case does not prove the complete WHATWG foster-parenting algorithm or all malformed-table workloads.
 
+## PR #6 follow-up — foster-cursor boundaries
+
+The follow-up adds two deterministic cases. `foster_predecessor_is_revalidated_after_parent_and_table_change` begins with a fostered insertion before a nested table in a cell, then returns to the outer table with a different `(parent, table)` pair. The cached cursor is not reused; the checked predecessor search records two scans and two traversed sibling links total, and assertions pin text order in the cell and body. `long_table_whitespace_stays_in_table_while_fostered_text_keeps_order` keeps a 4,096-character whitespace run inside the table while 128 comment-separated non-whitespace text runs remain before it in source order; its body-level insertion records one initial scan and one traversed sibling link.
+
+`CARGO_NET_OFFLINE=true cargo test -p acro-html` passed all 39 unit tests and 0 doc tests on this follow-up branch. No fuzz/property-test harness or fuzz target was found in `Cargo.toml`, `crates`, `tests`, or `scripts`, so fuzzing was not run or claimed. These fixtures extend only the listed parser-local cursor contracts and do not establish full HTML table-insertion conformance.
+
 The image decoder still accepts caller-provided encoded bytes synchronously. The repository has no URL resolver, network loader, response MIME parser, bounded asynchronous decode scheduler, browser event loop, or page-resource lifecycle to connect to this format-validation boundary. No asynchronous or browser-level loading claim is made.
