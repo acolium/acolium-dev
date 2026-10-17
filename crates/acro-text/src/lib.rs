@@ -31,6 +31,35 @@ pub struct TextRange {
     pub len: u32,
 }
 
+/// Whether a Unicode line-break position is permitted or required.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineBreakKind {
+    Allowed,
+    Mandatory,
+}
+
+/// A line-break opportunity at a UTF-8 byte boundary in the source string.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LineBreakOpportunity {
+    pub byte_offset: usize,
+    pub kind: LineBreakKind,
+}
+
+/// Return Unicode line-break opportunities without splitting or reshaping text.
+///
+/// Offsets refer to the original UTF-8 source and remain independent from shaped-run
+/// boundaries. The caller is responsible for choosing a fitting opportunity and ensuring
+/// it does not split a shaped cluster.
+pub fn line_break_opportunities(text: &str) -> impl Iterator<Item = LineBreakOpportunity> + '_ {
+    unicode_linebreak::linebreaks(text).map(|(byte_offset, kind)| LineBreakOpportunity {
+        byte_offset,
+        kind: match kind {
+            unicode_linebreak::BreakOpportunity::Allowed => LineBreakKind::Allowed,
+            unicode_linebreak::BreakOpportunity::Mandatory => LineBreakKind::Mandatory,
+        },
+    })
+}
+
 /// A font-face slot selected by the text shaper for one shaped run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FontFaceId(NonZeroU32);
@@ -187,8 +216,8 @@ impl TextResourcesBuilder {
 #[cfg(test)]
 mod tests {
     use super::{
-        FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange,
-        TextResourcesBuilder,
+        FontFaceId, LineBreakKind, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange,
+        TextResourcesBuilder, line_break_opportunities,
     };
 
     #[test]
@@ -246,5 +275,54 @@ mod tests {
         );
         assert_eq!(resources.stats().shaped_text_count, 1);
         assert_eq!(resources.stats().shaped_glyph_count, 1);
+    }
+
+    #[test]
+    fn unicode_line_breaks_include_cjk_opportunities() {
+        let breaks = line_break_opportunities("日本語")
+            .map(|opportunity| (opportunity.byte_offset, opportunity.kind))
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            breaks,
+            [
+                (3, LineBreakKind::Allowed),
+                (6, LineBreakKind::Allowed),
+                (9, LineBreakKind::Mandatory),
+            ]
+        );
+    }
+
+    #[test]
+    fn unicode_line_breaks_preserve_punctuation_combining_and_emoji_sequences() {
+        let punctuation = "「日本、語。」";
+        let punctuation_breaks = line_break_opportunities(punctuation)
+            .map(|opportunity| opportunity.byte_offset)
+            .collect::<Vec<_>>();
+        assert!(!punctuation_breaks.contains(&3)); // After opening punctuation.
+        assert!(!punctuation_breaks.contains(&9)); // Before closing punctuation.
+
+        let combining = "中\u{301}文";
+        let combining_breaks = line_break_opportunities(combining)
+            .map(|opportunity| opportunity.byte_offset)
+            .collect::<Vec<_>>();
+        assert!(!combining_breaks.contains(&3));
+
+        let emoji = "👩\u{200d}💻";
+        let emoji_breaks = line_break_opportunities(emoji)
+            .map(|opportunity| opportunity.byte_offset)
+            .collect::<Vec<_>>();
+        assert!(!emoji_breaks.contains(&4));
+        assert!(!emoji_breaks.contains(&7));
+    }
+
+    #[test]
+    fn unicode_line_break_offsets_are_source_byte_boundaries_in_mixed_direction_text() {
+        let text = "abc אבג، def";
+
+        for opportunity in line_break_opportunities(text) {
+            assert!(text.is_char_boundary(opportunity.byte_offset));
+            assert!(opportunity.byte_offset <= text.len());
+        }
     }
 }

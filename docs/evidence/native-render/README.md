@@ -30,7 +30,7 @@ Each loaded font face uses one raster-font backing that the shaping path reads t
 
 The shaped-text baseline update changed line wrapping and therefore several historical screenshots. `shaped-text-change.json` records the hash-bound comparison with the older committed images; exploratory overlays/heatmaps remain generated artifacts under `target/`. The preserved pre-emphasis files continue to document the earlier transition to bold `<strong>` rendering.
 
-Current limitations include whitespace-only line-break opportunities, no grapheme/caret model, no bidi mirroring, no color-glyph path, no complete inline formatting context and no guarantee that system-font raster output is identical across OS versions/machines.
+Current limitations include whitespace-only line selection (although `acro-text` now exposes Unicode 15.0 break opportunities), no grapheme/caret model, no shared-line baseline alignment (ascent/descent are retained but not consumed by layout), no bidi mirroring, no color-glyph path, no complete inline formatting context and no guarantee that system-font raster output is identical across OS versions/machines.
 
 ## Lists, links, images and CSS evidence
 
