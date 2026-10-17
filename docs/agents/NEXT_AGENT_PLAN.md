@@ -1,41 +1,25 @@
-# Next Agent Plan — Final PR #10 Review Handover
+# Next Agent Plan — Inline Closing-Edge Follow-up
 
 Date: 2026-10-17
 
 ## Repository / PR state
 
 - Repository: `acolium/acolium-dev`.
-- Existing authorized pull request: **PR #10 — Extend static rendering, parser recovery, and bounded resources**.
-- Base: `main` at `d88bf97cb762a25e61393c8535906b871d230efa`.
-- Branch: `codex/next-agent-plan-2026-10-17-after-pr9`.
-- Review-start implementation head: `6b989175fc496d0c5557d386b10ed76936708f96`.
-- Earlier review handover head: `dfb82ee7b7b5233d7b03724f1f3f9ea397436118`.
-- Author blocker-fix commit: `37ef45cd3f2608a80ab985ce4d7c2500ae20950e` — `layout: count inline image edges once when fitting`.
-- Author evidence refresh: `e5d5c5fdb53b6ec43dc1a9a5ab812da498925a67` — `docs: record PR 10 review fix evidence`.
-- Second-pass reviewer paint fix: `e5e5c8bcbb5fc7b31f6fbe5fb2d1cc2114bdaaa5` — `paint: preserve box background border tree order`.
-- Reviewer profile accounting commits:
-  - `5a43c97e3de61028c5b2097f25005bed0a4d98c0` — `profile: account shared renderer cpu capacity`;
-  - `0d7035ad8faba1d3ccc4bf05a541bb64fc4f1342` — `profile: update shared resource scenario inputs`.
-- Reviewer documentation commits after the second pass:
-  - `a040985c5964eeba024984fae86c7d05fbf6e58b` — `docs: align PR 10 review evidence`;
-  - `53e56bf6ab8d5925c287e121425d2a7aa89f509f` — `docs: refresh architecture and roadmap accounting`.
-- This handover commit becomes the new PR head.
-- Immediately before this handover, `main...branch` was `ahead 26, behind 0` with the expected 39-file aggregate diff. GitHub's simple `mergeable` field had just flipped to false after pushes; treat that as needing a live recheck, not proof of a conflict, because the compare merge base was still exactly `d88bf97`.
+- PR #10 — [Extend static rendering, parser recovery, and bounded resources](https://github.com/acolium/acolium-dev/pull/10) — **MERGED** at `16c05d9b142a6b3c59241e9958f99d7eb3822da3`.
+- The current branch `codex/next-agent-plan-2026-10-17-after-pr10` was created from the fetched `origin/main` at that exact commit.
+- Local commits: `6ddfd99` — `style: format profile accounting assertion`; `035d58f` — `layout: reserve closing inline edges during line fitting`.
+- The PR #10 review history recorded closing inline edges as a follow-up limitation. PR #10 is merged, and the live open-PR query returned no open PRs; this change therefore needs a new follow-up PR rather than another commit on PR #10.
+- The user has authorized PR submission and requires work to stop after submission until reviewer review and merge. Do not proceed to Stage 2 until the follow-up PR is merged; then fetch latest `main`, create a new branch, and reread this plan.
 - Hosted CI remains prohibited. Keep `.github/workflows/` absent unless the human explicitly authorizes it.
-- Do **not** merge PR #10. The human performs the final check and merge. Do not create another PR without explicit authorization.
+- Do not merge any PR. The human performs the final review and merge.
 
-## Review conclusion
+## Stage 1 outcome
 
-The PR #10 architecture is acceptable for its explicitly bounded subsets. The review covered correctness, malformed/adversarial behavior, layout/paint semantics, parser cost, resource ownership, retained/transient memory, profile accounting, performance evidence and documentation drift.
+The inline closing-edge follow-up is implemented. The line planner can constrain the final logical line independently from the first-line remaining width. Layout looks ahead through trailing collapsible whitespace and consecutive inline-close events, sums each active wrapper's right margin/padding/border once, and supplies that budget before selecting text line breaks. Final inline-image placement uses the same close-edge budget. The existing close operation consumes the same right-edge advance helper. No selected glyphs are clipped or shifted after planning.
 
-Two concrete device-independent regressions were found during review and are now fixed in the branch:
+Deterministic coverage includes text-only, nested wrappers, trailing collapsible whitespace, mixed bidi/shaped text with a combining cluster, inline image near wrapper close, and zero-width unbreakable progress. Before the fix, three of the four initial `inline_closing` regressions failed on merged `main`; the fourth already passed. A later trailing-whitespace case exposed the first-line-plus-final-line interaction and was fixed before final verification.
 
-1. Decorated inline-image line fitting double-counted the left border/padding. `37ef45c` now uses the exact placement advance and pins the 22px-in-24px regression.
-2. The new border paint path emitted all box backgrounds globally before all box borders, allowing an ancestor border to paint after a descendant background. `e5e5c8b` emits each box background and border together in layout/tree order and pins an overlapping relatively-positioned descendant case.
-
-The review also fixed a profile-level CPU accounting omission. `ProfileMemoryReport::owned_cpu_bytes()` previously had no way to include renderer-owned CPU capacity other than font storage. `5a43c97` adds separate caller-accounted non-font renderer CPU bytes; the deterministic example passes zero because it does not instantiate/measure the native renderer rather than inventing a value.
-
-No further small review fix was found that is both clearly correct and low-collateral without broader design/measurement. The remaining items below are real follow-up work, not reasons to hide or rewrite this PR's bounded capability claims.
+Known limits remain: full CSS inline formatting, empty decorated inline boxes, and complete block-in-inline splitting are not implemented. Native pixels are unverified for this change because LaunchServices failed before capture.
 
 ## What is already sound and must be preserved
 
@@ -51,87 +35,22 @@ No further small review fix was found that is both clearly correct and low-colla
 - `acro-profile` distinguishes per-tab page CPU, shared font CPU, caller-accounted non-font renderer CPU, and renderer-accounted GPU capacity. Ledger state changes are accounting only until application code actually drops/trims resources.
 - Native evidence remains commit-scoped and macOS-only.
 
-## Verification boundary — do not blur this
+## Verification and evidence
 
-The author ran the full platform-neutral gate against the source later committed as `37ef45cd3f2608a80ab985ce4d7c2500ae20950e`. Recorded results include:
+- Baseline was merged `main` at `16c05d9`. Its `acro-layout` suite passed 66 tests. Before implementation, three of the initial four closing-edge regressions failed (text-only, nested, bidi/shaped); the zero-width unbreakable case passed. The inline-image regression was added and passed after the fix, but was not run against baseline.
+- After implementation, `CARGO_NET_OFFLINE=true cargo test -p acro-text` passed 21 tests and `CARGO_NET_OFFLINE=true cargo test -p acro-layout` passed 72 tests.
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed on the final code and style commits. It runs formatting, workspace check/test, Clippy with warnings denied, and the no-hosted-CI assertion.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed; the basic trace matched and no canonical visual baseline was changed.
+- The inline benchmark used the same machine and shared Cargo target at baseline and after the fix. Baseline `16c05d9`: 654.078 µs/layout. Post-change: 653.824 and 657.717 µs/layout. Every run reported 768 text fragments, 271 box fragments, 96 images and 352/160 bytes in the two selected inline scratch buffers. The sub-percent spread supports no speed claim.
+- `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` was attempted. LaunchServices returned `kLSServerCommunicationErr` (-10822) before capture; tracked pixel evidence was not updated.
+- Merged `main` also had one existing `acro-profile` assertion that failed `cargo fmt --check`. Commit `6ddfd99` isolates its formatting correction; the full local gate passed after that commit.
+- No hosted CI was added. No profile example or table benchmark was needed for this layout-only stage.
 
-- the decorated-image regression failed before the fix and passed after it;
-- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed;
-- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed;
-- explicit tests passed for `acro-dom`, `acro-html`, `acro-style`, `acro-text`, `acro-layout`, `acro-paint`, `acro-image`, `acro-engine`, `acro-scene`, and `acro-profile`;
-- `acro-layout` reported 66 passing tests at that head;
-- inline/table benchmarks completed; the mixed inline workload recorded 768 text fragments, 271 box fragments, 96 images, selected scratch 352/160 bytes, and 648.737 microseconds/layout;
-- the profile example retained 11,549 / 115,490 / 577,450 page CPU bytes for 1 / 10 / 50 identical active tabs;
-- fmt, diff-check and no-hosted-CI checks passed.
+The evidence is platform-neutral except for the failed native launch attempt. Do not claim current-head native pixel verification.
 
-The later reviewer commits `e5e5c8b`, `5a43c97`, `0d7035a`, `a040985`, `53e56bf`, and this handover were **source-reviewed but not executed in the reviewer environment**. Do not claim final-head tests until they are actually rerun.
+## Next work after the follow-up PR merges
 
-No fresh native capture succeeded for the later PR #10 border/inline/percentage/resource/profile work. Earlier checked-in macOS images remain evidence for their historical heads only.
-
-## Required final local gate before the human merges
-
-Run this on the exact final PR #10 head. If a check fails, diagnose and fix the semantic cause on this same branch; do not ask routine reviewer questions and do not weaken tests.
-
-```sh
-CARGO_NET_OFFLINE=true ./scripts/check-local.sh
-CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh
-
-CARGO_NET_OFFLINE=true cargo test -p acro-dom
-CARGO_NET_OFFLINE=true cargo test -p acro-html
-CARGO_NET_OFFLINE=true cargo test -p acro-style
-CARGO_NET_OFFLINE=true cargo test -p acro-text
-CARGO_NET_OFFLINE=true cargo test -p acro-layout
-CARGO_NET_OFFLINE=true cargo test -p acro-paint
-CARGO_NET_OFFLINE=true cargo test -p acro-image
-CARGO_NET_OFFLINE=true cargo test -p acro-engine
-CARGO_NET_OFFLINE=true cargo test -p acro-scene
-CARGO_NET_OFFLINE=true cargo test -p acro-profile
-
-CARGO_NET_OFFLINE=true cargo bench -p acro-layout --bench inline_formatting
-CARGO_NET_OFFLINE=true cargo bench -p acro-layout --bench table_layout
-CARGO_NET_OFFLINE=true cargo run -p acro-profile --example memory_scenarios
-
-cargo fmt --all -- --check
-git diff --check
-./scripts/assert-no-ci.sh
-git status --short
-```
-
-Expected profile-example semantics after the reviewer accounting change:
-
-- page CPU totals should remain 11,549 / 115,490 / 577,450 for the unchanged basic fixture unless another measured page category legitimately changed;
-- shared font input remains illustrative 65,536 bytes;
-- `renderer_cpu_accounted_bytes` prints `0` because the example does not instantiate/measure the native renderer;
-- illustrative renderer GPU input remains 8,388,608 bytes;
-- zero renderer CPU is an unmeasured input, **not** a claim that the renderer owns no CPU memory.
-
-When the macOS launch/capture path works, also run:
-
-```sh
-CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh
-```
-
-An ordinary native smoke must not rewrite checked-in evidence. If pixels differ, identify which semantic change is exercised before considering an intentional baseline update. The reviewer paint-order fix can only affect content that actually exercises overlapping box backgrounds/borders; do not refresh unrelated fixtures. A LaunchServices/HIServices failure blocks native-pixel acceptance only and must not cause back-and-forth while deterministic CPU work remains.
-
-## Remaining reviewed limitations / next work
-
-Treat the stages below as one continuous rendering-first program after PR #10 is merged. Do not pause between stages for routine approval. Make small reversible commits, keep evidence scoped to what was executed, and update this handover again whenever work stops.
-
-### Stage 1 — make non-replaced inline closing edges participate in line fitting
-
-Current `finish_inline` appends the final right margin/padding/border after child text has already been selected for a line. A last word may therefore fit and then overflow once the wrapper closes.
-
-Fix semantics before optimizing:
-
-- reserve/replan the final closing edge before committing the last legal break;
-- preserve UTF-8, grapheme, shaped-cluster and bidi source boundaries;
-- support nested inline wrappers without double-counting opening/closing edges;
-- left edge belongs only to the first fragment, right edge only to the final fragment;
-- preserve progress for unbreakable/overlong content and zero-width cases;
-- add text-only, nested, bidi/shaped and inline-image-near-close regressions;
-- benchmark only after the CPU geometry tests pass.
-
-Do not implement this by clipping or post-hoc shifting already-selected glyphs.
+Stage 1 is complete and locally verified. The follow-up PR must receive the user's reviewer check and merge before any later stage begins. After merge, fetch latest `main`, create a new branch from it, and reread the current plan. Then proceed with the stages below as one continuous program, stopping only for the user's PR review/merge boundary or a genuine blocker.
 
 ### Stage 2 — evolve paint from phase buckets toward semantic tree paint order
 
@@ -201,8 +120,6 @@ After the structural fixes above, continue actual page rendering: broader CSS in
 - Do not merge on the user's behalf.
 - Ask the human only for a genuine external blocker, destructive history operation, irreversible product/legal decision, unavailable credential/runtime requirement that prevents all useful work, or explicit merge/PR authorization.
 
-## Stop condition for this review
+## Stop condition
 
-PR #10 review hardening is complete from source inspection: both concrete rendering regressions found by review are fixed, profile CPU accounting can represent caller-measured renderer CPU separately, and the documentation set has been aligned with current capability/evidence boundaries.
-
-The only pre-merge requirement left by this reviewer is **execution evidence on the exact final head** because the latest paint/profile/documentation commits were not run here. If those local gates pass and no new failure appears, there is no remaining source-reviewed PR #10 blocker. Leave the PR open for the human's final check and merge.
+Stage 1 is complete and its local commits and evidence are ready for a follow-up PR. After creating the PR, record its URL and verified head in this handover, push that handover update, and wait for the human's reviewer check and merge. Do not continue to Stage 2 while the follow-up PR is open or unmerged. After it merges, start a fresh branch from latest `main` and reread this plan.
