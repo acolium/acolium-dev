@@ -1,6 +1,15 @@
 #![forbid(unsafe_code)]
 //! End-to-end CPU document pipeline.
 
+pub mod resources;
+
+pub use resources::{
+    ImageDecodeCompletion, ImageDecodeJob, ImageEnqueueError, ImageRequestId,
+    MAX_CONCURRENT_IMAGE_DECODES, MAX_PAGE_ENCODED_IMAGE_BYTES, NavigationGeneration,
+    PageResourceOutcome, PageResourceOwner, PageResourceStats, PageResourceUpdate,
+    ResourceOwnerError,
+};
+
 use acro_dom::Document;
 use acro_geometry::Size;
 use acro_html::ParseError;

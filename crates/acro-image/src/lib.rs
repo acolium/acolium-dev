@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub const MAX_ENCODED_IMAGE_BYTES: usize = 16 * 1024 * 1024;
-const MAX_SOURCE_BYTES: usize = 4096;
+pub const MAX_IMAGE_SOURCE_BYTES: usize = 4096;
 const MAX_IMAGE_DIMENSION: u32 = 4096;
 const MAX_IMAGE_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_IMAGES_PER_COLLECTION: usize = 64;
@@ -214,7 +214,7 @@ impl ImageResourcesBuilder {
         declared_format: ImageFormat,
         bytes: &[u8],
     ) -> Result<ImageResourceId, ImageError> {
-        if source.len() > MAX_SOURCE_BYTES {
+        if source.len() > MAX_IMAGE_SOURCE_BYTES {
             return Err(ImageError::SourceTooLarge);
         }
         if bytes.len() > MAX_ENCODED_IMAGE_BYTES {
@@ -238,7 +238,7 @@ impl ImageResourcesBuilder {
         if let Some(id) = self.sources.get(source) {
             return Ok(*id);
         }
-        if source.len() > MAX_SOURCE_BYTES {
+        if source.len() > MAX_IMAGE_SOURCE_BYTES {
             return Err(ImageError::SourceTooLarge);
         }
         if bytes.len() > MAX_ENCODED_IMAGE_BYTES {
@@ -266,7 +266,7 @@ impl ImageResourcesBuilder {
         source: &str,
         image: DecodedImage,
     ) -> Result<ImageResourceId, ImageError> {
-        if source.len() > MAX_SOURCE_BYTES {
+        if source.len() > MAX_IMAGE_SOURCE_BYTES {
             return Err(ImageError::SourceTooLarge);
         }
         if let Some(id) = self.sources.get(source) {
@@ -465,7 +465,8 @@ fn decode_jpeg(bytes: &[u8]) -> Result<DecodedImage, ImageError> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ImageError, ImageFormat, ImageResourcesBuilder, MAX_SOURCE_BYTES, decode_image_with_format,
+        ImageError, ImageFormat, ImageResourcesBuilder, MAX_IMAGE_SOURCE_BYTES,
+        decode_image_with_format,
     };
 
     fn tiny_png() -> Vec<u8> {
@@ -591,7 +592,7 @@ mod tests {
         let id = builder.push_encoded("memory:shared", &bytes).unwrap();
         assert_eq!(builder.push_encoded("memory:shared", b"ignored"), Ok(id));
         assert_eq!(
-            builder.push_encoded(&"x".repeat(MAX_SOURCE_BYTES + 1), &bytes),
+            builder.push_encoded(&"x".repeat(MAX_IMAGE_SOURCE_BYTES + 1), &bytes),
             Err(ImageError::SourceTooLarge)
         );
         assert_eq!(builder.finish().stats().resource_count, 1);
