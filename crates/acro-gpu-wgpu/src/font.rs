@@ -390,11 +390,15 @@ impl SystemFont {
         let mut runs = Vec::with_capacity(segments.len());
         let mut advance = 0.0;
         let mut line_height: f32 = 0.0;
+        let mut ascent: f32 = 0.0;
+        let mut descent: f32 = 0.0;
         for (face, range) in segments {
             let mut shaped =
                 shape_with_face(&face, text.get(range.clone())?, font_size, direction)?;
             advance += shaped.advance;
             line_height = line_height.max(shaped.line_height);
+            ascent = ascent.max(shaped.ascent);
+            descent = descent.max(shaped.descent);
             for run in &mut shaped.runs {
                 run.source_range.start = run.source_range.start.saturating_add(range.start as u32);
                 for glyph in &mut run.glyphs {
@@ -407,6 +411,8 @@ impl SystemFont {
             runs,
             advance,
             line_height,
+            ascent,
+            descent,
         })
     }
 
@@ -606,6 +612,8 @@ fn shape_with_face(
         .collect::<Vec<_>>();
     let scaled = face.raster.as_scaled(PxScale::from(font_size));
     let line_height = (scaled.ascent() - scaled.descent() + scaled.line_gap()).max(font_size);
+    let ascent = scaled.ascent();
+    let descent = scaled.descent().abs();
 
     Some(ShapedText {
         runs: vec![ShapedRun {
@@ -619,6 +627,8 @@ fn shape_with_face(
         }],
         advance: advance.abs(),
         line_height,
+        ascent,
+        descent,
     })
 }
 
@@ -751,6 +761,8 @@ mod tests {
                 runs: Vec::new(),
                 advance: 0.0,
                 line_height: 0.0,
+                ascent: 0.0,
+                descent: 0.0,
             }),
         );
         cache.insert(
@@ -760,6 +772,8 @@ mod tests {
                 runs: Vec::new(),
                 advance: 0.0,
                 line_height: 0.0,
+                ascent: 0.0,
+                descent: 0.0,
             }),
         );
         assert_eq!(cache.stats.cached_run_count, 1);
@@ -789,6 +803,8 @@ mod tests {
             .expect("Latin text shapes");
         assert!(office.runs[0].glyphs.len() <= "office".chars().count());
         assert!(office.advance > 0.0);
+        assert!(office.ascent.is_finite() && office.ascent > 0.0);
+        assert!(office.descent.is_finite() && office.descent > 0.0);
 
         let pair = font
             .shape_styled("To", 16.0, 400, false, TextDirection::LeftToRight)
@@ -866,12 +882,13 @@ mod tests {
             if primary_raster.glyph_id(character).0 != 0 {
                 continue;
             }
-            let mut encoded = [0; 4];
-            let text = character.encode_utf8(&mut encoded);
+            let text = format!("A{character}");
             let shaped = font
-                .shape_styled(text, 18.0, 400, false, TextDirection::LeftToRight)
+                .shape_styled(&text, 18.0, 400, false, TextDirection::LeftToRight)
                 .expect("fallback candidate shapes");
-            if shaped.runs.iter().any(|run| run.font_face != primary) {
+            if shaped.runs.iter().any(|run| run.font_face == primary)
+                && shaped.runs.iter().any(|run| run.font_face != primary)
+            {
                 selected = Some(shaped);
                 break;
             }
@@ -882,6 +899,8 @@ mod tests {
             font.font_by_id(run.font_face).is_some()
                 && run.glyphs.iter().all(|glyph| glyph.glyph_id != 0)
         }));
+        assert!(selected.ascent.is_finite() && selected.ascent > 0.0);
+        assert!(selected.descent.is_finite() && selected.descent > 0.0);
         let cache = font
             .fallback_faces
             .lock()

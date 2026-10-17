@@ -83,6 +83,10 @@ pub struct ShapedText {
     pub runs: Vec<ShapedRun>,
     pub advance: f32,
     pub line_height: f32,
+    /// CSS-pixel distance from the baseline to the natural line-box top.
+    pub ascent: f32,
+    /// CSS-pixel distance from the baseline to the natural line-box bottom.
+    pub descent: f32,
 }
 
 /// A shaped-run slot scoped to one immutable `TextResources` collection.
@@ -225,6 +229,8 @@ mod tests {
                 }],
                 advance: 30.0,
                 line_height: 16.0,
+                ascent: 11.0,
+                descent: 3.0,
             }))
             .unwrap();
         let resources = builder.finish();
@@ -232,6 +238,8 @@ mod tests {
         assert_eq!(resources.source(source), Some("office"));
         let shaped = resources.shaped_text(shaped_id).unwrap();
         assert_eq!(shaped.advance, 30.0);
+        assert_eq!(shaped.ascent, 11.0);
+        assert_eq!(shaped.descent, 3.0);
         assert_eq!(
             shaped.runs[0].glyphs[0].cluster,
             TextRange { start: 1, len: 3 }
