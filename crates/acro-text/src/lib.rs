@@ -345,30 +345,42 @@ fn plan_text_lines_in_scratch(
             .map(|opportunity| opportunity.byte_offset)
             .last()
             .unwrap_or(0);
-        let mut latest_candidate = final_line_floor;
-        let mut fitting_candidate = None;
-        for opportunity in line_break_opportunities(text) {
-            let candidate = opportunity.byte_offset;
-            if candidate < final_line_floor
-                || candidate >= text.len()
-                || opportunity.kind != LineBreakKind::Allowed
-                || !is_cluster_boundary(candidate)
-            {
-                continue;
+        // Do not force an optional break when the entire final segment already fits.
+        // Mandatory breaks before the segment remain owned by the normal planner.
+        let (tail_width, has_tail_content) = line_fit_width(final_line_floor, text.len());
+        let unsplit_width = if final_line_floor == 0 {
+            final_first_width
+        } else {
+            last_width
+        };
+        if !has_tail_content || tail_width <= unsplit_width {
+            final_line_floor
+        } else {
+            let mut latest_candidate = final_line_floor;
+            let mut fitting_candidate = None;
+            for opportunity in line_break_opportunities(text) {
+                let candidate = opportunity.byte_offset;
+                if candidate < final_line_floor
+                    || candidate >= text.len()
+                    || opportunity.kind != LineBreakKind::Allowed
+                    || !is_cluster_boundary(candidate)
+                {
+                    continue;
+                }
+                latest_candidate = candidate;
+                let (width, has_content) = line_fit_width(candidate, text.len());
+                let candidate_width = if candidate == 0 {
+                    final_first_width
+                } else {
+                    last_width
+                };
+                if has_content && width <= candidate_width {
+                    fitting_candidate = Some(candidate);
+                    break;
+                }
             }
-            latest_candidate = candidate;
-            let (width, has_content) = line_fit_width(candidate, text.len());
-            let candidate_width = if candidate == 0 {
-                final_first_width
-            } else {
-                last_width
-            };
-            if has_content && width <= candidate_width {
-                fitting_candidate = Some(candidate);
-                break;
-            }
+            fitting_candidate.unwrap_or(latest_candidate)
         }
-        fitting_candidate.unwrap_or(latest_candidate)
     });
     let mut opportunities = line_break_opportunities(text);
     let mut next_opportunity = opportunities.next();
@@ -1162,6 +1174,44 @@ mod tests {
         );
         assert!(lines.iter().all(|line| !line.overflows));
         assert_lines_cover_source(text, lines);
+    }
+
+    #[test]
+    fn line_planner_does_not_split_a_terminal_segment_that_already_fits() {
+        let mut scratch = TextLinePlanScratch::default();
+        let ordinary = "aa bb";
+        let lines = plan_text_lines_with_edge_widths(
+            ordinary,
+            &one_cluster_per_character(ordinary),
+            None,
+            Some(6.0),
+            None,
+            10.0,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].range, TextRange { start: 0, len: 5 });
+        assert!(!lines[0].overflows);
+        assert_lines_cover_source(ordinary, lines);
+
+        let mandatory = "aa\nbb cc";
+        let lines = plan_text_lines_with_edge_widths(
+            mandatory,
+            &one_cluster_per_character(mandatory),
+            None,
+            Some(6.0),
+            None,
+            10.0,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [TextRange { start: 0, len: 3 }, TextRange { start: 3, len: 5 }]
+        );
+        assert!(lines.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(mandatory, lines);
     }
 
     #[test]
