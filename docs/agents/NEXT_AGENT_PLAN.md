@@ -1,126 +1,98 @@
-# Next Agent Plan — Inline Closing-Edge Follow-up
+# Next Agent Plan — Interaction-First Browser Foundation
 
-Date: 2026-10-17
+Date: 2026-10-18
 
-## Repository / PR state
+## PR state and authority
 
-- Repository: `acolium/acolium-dev`.
-- PR #10 — [Extend static rendering, parser recovery, and bounded resources](https://github.com/acolium/acolium-dev/pull/10) — **MERGED** at `16c05d9b142a6b3c59241e9958f99d7eb3822da3`.
-- The current branch `codex/next-agent-plan-2026-10-17-after-pr10` was created from the fetched `origin/main` at that exact commit.
-- Local commits: `6ddfd99` — `style: format profile accounting assertion`; `035d58f` — `layout: reserve closing inline edges during line fitting`; `b3f0d52` — `docs: record inline closing-edge handover`.
-- The PR #10 review history recorded closing inline edges as a follow-up limitation. PR #10 is merged, and the live open-PR query returned no open PRs; this change therefore uses a follow-up PR rather than another commit on PR #10.
-- Follow-up PR: [#11 — Fix inline closing-edge line fitting](https://github.com/acolium/acolium-dev/pull/11). It was created against `main` from branch `codex/next-agent-plan-2026-10-17-after-pr10`. Initial post-create verification observed head `b3f0d52abb156c62226bb4d206200f1fc3e59110`, state OPEN, mergeability CLEAN/MERGEABLE, no review decision, and no hosted checks. This handover records that initial publication; its documentation-only update advances the PR head once, which must be re-verified.
-- The user has authorized PR submission and requires work to stop after submission until reviewer review and merge. Do not proceed to Stage 2 until the follow-up PR is merged; then fetch latest `main`, create a new branch, and reread this plan.
-- Hosted CI remains prohibited. Keep `.github/workflows/` absent unless the human explicitly authorizes it.
-- Do not merge any PR. The human performs the final review and merge.
+- Repository: `acolium/acolium-dev`; existing authorized PR: [#11 — Fix inline closing-edge line fitting](https://github.com/acolium/acolium-dev/pull/11).
+- Base at review: merged PR #10 on `main`, `16c05d9b142a6b3c59241e9958f99d7eb3822da3`.
+- Branch: `codex/next-agent-plan-2026-10-17-after-pr10`.
+- Original review head: `4d6c7b0fd6394d802c93fa2a64cd68914403d073`.
+- Reviewer commits: `023208a` (do not split fitting terminal text); `ad2066f` (layout regression); `ee98dc6` (assert collapsed interword text correctly); `77b2739` (inspect deferred siblings and skip whitespace-only scans); `e12777c` (documentation drift). This handover is a further commit on the same PR.
+- Human performs final local check and merge. Do not merge or create a different PR without explicit authorization. Hosted CI remains prohibited; keep `.github/workflows/` absent.
+- Stages describe one continuous autonomous work program, **not** approval checkpoints. Ask the human only for an actual external/security/product-policy blocker, credentials or unavailable runtime essential to all remaining work, destructive change, PR authorization or merge.
 
-## Stage 1 outcome
+## Review summary
 
-The inline closing-edge follow-up is implemented. The line planner can constrain the final logical line independently from the first-line remaining width. Layout looks ahead through trailing collapsible whitespace and consecutive inline-close events, sums each active wrapper's right margin/padding/border once, and supplies that budget before selecting text line breaks. Final inline-image placement uses the same close-edge budget. The existing close operation consumes the same right-edge advance helper. No selected glyphs are clipped or shifted after planning.
+PR #11 extends the Unicode cluster-safe line planner with terminal inline closing-edge widths and passes those widths to text and final inline-image placement. The author reported passing offline workspace checks, 21 `acro-text` and 72 `acro-layout` tests at the earlier implementation head, matching trace smoke, and paired inline timings of 654.078 µs baseline versus 653.824/657.717 µs after. These are one synthetic workload's historical measurements, not a performance claim. Native smoke failed before capture with LaunchServices `-10822`; canonical pixels were not changed.
 
-Deterministic coverage includes text-only, nested wrappers, trailing collapsible whitespace, mixed bidi/shaped text with a combining cluster, inline image near wrapper close, and zero-width unbreakable progress. Before the fix, three of the four initial `inline_closing` regressions failed on merged `main`; the fourth already passed. A later trailing-whitespace case exposed the first-line-plus-final-line interaction and was fixed before final verification.
+Two additional source-reviewed issues were corrected on the PR:
 
-Known limits remain: full CSS inline formatting, empty decorated inline boxes, and complete block-in-inline splitting are not implemented. Native pixels are unverified for this change because LaunchServices failed before capture.
+1. Optional final breakpoints were searched without first checking whether the whole terminal segment fit. This needlessly split fitting text. `023208a` checks the intact final segment first, retaining earlier mandatory breaks. Text-planner cases cover both ordinary and hard-break input, and the layout test asserts fitting text occupies one line.
+2. Inline-close lookahead could treat a scheduled whitespace text node as the end of a wrapper before its following sibling had entered the explicit event stack. `77b2739` checks deferred direct siblings, and does not repeatedly scan the event suffix for whitespace-only text. A comment-separated whitespace/visible-text case preserves the correct two-line result.
 
-## What is already sound and must be preserved
+All reviewer source commits above were made through remote file edits and **have not been compiled, timed or run on macOS by the reviewer**. Do not promote earlier author checks to final-head evidence. General whitespace-only nested inline element subtrees, negative-margin edge interactions and full block-in-inline/CSS Text behavior need further semantic tests; this narrow correction is not a full inline formatting implementation.
 
-- DOM/style/layout/paint remain platform-neutral and the GPU boundary owns no DOM/CSS objects.
-- Layout stays iterative for untrusted depth.
-- Sparse table `colspan` placement stores one interval per visible cell and caps parsed spans at 1,000 instead of allocating per covered column.
-- Definite width percentages resolve against finite containing-block content width without percentage-sized allocations.
-- Active-formatting recovery is explicitly a limited reconstruction/marker subset, not an adoption-agency or HTML5-conformance claim.
-- `PageResourceOwner` caps accepted requests, queued+active encoded payload, and decode leases; generations prevent stale/cross-owner publication.
-- Immutable image snapshots preserve collection-scoped IDs and share decoded pixel `Arc`s.
-- Shaping/glyph/image renderer caches remain bounded; transform-only scrolling and unchanged-frame reuse remain architectural invariants.
-- `RenderOutput::peak_layout_scratch_bytes` is explicitly selected scratch only, not total transient layout memory.
-- `acro-profile` distinguishes per-tab page CPU, shared font CPU, caller-accounted non-font renderer CPU, and renderer-accounted GPU capacity. Ledger state changes are accounting only until application code actually drops/trims resources.
-- Native evidence remains commit-scoped and macOS-only.
+## Immediate pre-merge evidence gate (on exact PR head)
 
-## Verification and evidence
+Run in the normal local Rust environment:
 
-- Baseline was merged `main` at `16c05d9`. Its `acro-layout` suite passed 66 tests. Before implementation, three of the initial four closing-edge regressions failed (text-only, nested, bidi/shaped); the zero-width unbreakable case passed. The inline-image regression was added and passed after the fix, but was not run against baseline.
-- After implementation, `CARGO_NET_OFFLINE=true cargo test -p acro-text` passed 21 tests and `CARGO_NET_OFFLINE=true cargo test -p acro-layout` passed 72 tests.
-- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed on the final code and style commits. It runs formatting, workspace check/test, Clippy with warnings denied, and the no-hosted-CI assertion.
-- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed; the basic trace matched and no canonical visual baseline was changed.
-- The inline benchmark used the same machine and shared Cargo target at baseline and after the fix. Baseline `16c05d9`: 654.078 µs/layout. Post-change: 653.824 and 657.717 µs/layout. Every run reported 768 text fragments, 271 box fragments, 96 images and 352/160 bytes in the two selected inline scratch buffers. The sub-percent spread supports no speed claim.
-- `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` was attempted. LaunchServices returned `kLSServerCommunicationErr` (-10822) before capture; tracked pixel evidence was not updated.
-- Merged `main` also had one existing `acro-profile` assertion that failed `cargo fmt --check`. Commit `6ddfd99` isolates its formatting correction; the full local gate passed after that commit.
-- No hosted CI was added. No profile example or table benchmark was needed for this layout-only stage.
+```sh
+CARGO_NET_OFFLINE=true ./scripts/check-local.sh
+CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh
+CARGO_NET_OFFLINE=true cargo test -p acro-text
+CARGO_NET_OFFLINE=true cargo test -p acro-layout
+CARGO_NET_OFFLINE=true cargo test -p acro-html -p acro-paint -p acro-scene
+CARGO_NET_OFFLINE=true cargo bench -p acro-layout --bench inline_formatting
+cargo fmt --all -- --check
+git diff --check
+./scripts/assert-no-ci.sh
+git status --short
+```
 
-The evidence is platform-neutral except for the failed native launch attempt. Do not claim current-head native pixel verification.
+Particularly verify `line_planner_does_not_split_a_terminal_segment_that_already_fits`, `inline_closing_edge_does_not_wrap_content_that_already_fits`, and `inline_closing_edge_lookahead_checks_siblings_not_yet_on_the_event_stack`. Explain any changed fragment counts/timings; do not rewrite fixtures to hide geometry changes. On a working **macOS** host also run `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh`; a launcher failure does not block CPU-safe work but means no current-head native-pixel acceptance. No Windows/Linux runtime claims.
 
-## Next work after the follow-up PR merges
+## Next implementation priority: real user interaction
 
-Stage 1 is complete and locally verified. The follow-up PR must receive the user's reviewer check and merge before any later stage begins. After merge, fetch latest `main`, create a new branch from it, and reread the current plan. Then proceed with the stages below as one continuous program, stopping only for the user's PR review/merge boundary or a genuine blocker.
+The user explicitly prioritizes interactive browser capabilities over another long sequence of CSS-only features. Start with a narrow pointer/selection/event substrate that is backend-neutral and testable with deterministic CPU fixtures, then connect it to the existing macOS window. Deliver visible user behavior in coherent reversible commits; do not merely design abstractions without exercising them.
 
-### Stage 2 — evolve paint from phase buckets toward semantic tree paint order
+### Stage 1 — pointer hit testing and hyperlink activation
 
-`e5e5c8b` fixes the PR #10 border/background inversion, but the display list is still simplified: box fragments are emitted before later image/text phases and there are no stacking contexts/z-index. Overlap between later siblings/descendants can still expose CSS paint-order gaps.
+- Establish a single coordinate contract: OS physical pixels → window logical points → CSS page coordinates, with device scale, content inset, scroll offset, resizing and transforms applied exactly once. Test nonzero scroll, 2× scale, clipping/overlap, negative offsets, and scene replacement.
+- Reuse `acro-scene::Scene::hit_test_link(point, scroll_offset)` and existing link hit regions as the first real interaction seam. Add a platform-neutral `PointerState`/activation controller above the scene; no DOM or URL policy inside the GPU backend.
+- Primary-button press/release activates only a still-valid target under the same logical gesture; movement beyond a small platform-appropriate drag threshold cancels a click. Distinguish hover, drag, secondary-button context intent, and cancelled/hidden-tab gestures. Coalesce pointer motion where safe; pointer moves must not rebuild layout.
+- Route activation through a typed browser/navigation callback. Normalize/resolve relative `href` only when a trustworthy page URL/base context is supplied, and enforce a conservative scheme policy (initially HTTP/HTTPS) at the navigation boundary. No silent external OS launch, `javascript:` execution, invented navigation or URL trust based on a scene string. A local fixture may route to an in-memory second page or an explicit recorded navigation request before networking exists.
+- Add hover cursor feedback, mouse click, and keyboard focus/Enter activation for links. A link wrapping an image should resolve to the same hyperlink target; selection drags must not trigger navigation.
+- Acceptance: deterministic scene-to-controller event fixtures plus actual click-visible behavior on macOS when the runtime is available. Record exact native coverage separately from CPU tests.
 
-Build the next step around durable ordering metadata rather than O(N²) searches or DOM access from GPU code:
+### Stage 2 — text hit testing, drag selection and copy
 
-- define enough layout/paint ordering information to interleave a box's background/border, replaced content and text in tree order;
-- keep the retained scene backend-neutral;
-- then add stacking-context/z-index architecture incrementally;
-- add relative-overlap regressions before claiming Appendix E behavior;
-- preserve command-buffer locality and avoid per-command heap nodes.
+- Extend layout/paint hit data to associate logical DOM `NodeId`, source UTF-8 ranges, glyph clusters, line boxes, shared baselines and bidi visual runs. Keep the scene independent of DOM ownership, using compact handles and versioned scene/document identity; selection lives at page/controller scope.
+- Implement caret-to-source offset mapping by grapheme/shaped-cluster boundaries (never split UTF-8, grapheme clusters or ligature-shaped clusters). Test RTL/LTR interleaving, Hebrew with Latin/numbers, combining marks, emoji ZWJ, CJK, fallback fonts, punctuation, wrapped text, leading/collapsed spaces and scroll transforms.
+- Represent a selection as `(anchor, focus)` with node IDs and UTF-8 offsets plus document/scene generation; normalize only for painting/copy, not pointer direction. Preserve logical DOM order when copying text even when glyphs paint in visual bidi order.
+- Support click caret placement, primary-button drag selection, Shift+click extension, escape/cancel and clearly visible selected-text highlight. Selection geometry should be a cheap overlay/damage update, not a full parse/style/layout rebuild on each pointer move.
+- Provide plain-text Copy through a narrow macOS clipboard adapter after explicit user gesture. No clipboard writes on hover, no repeated substring copies while dragging, no unbounded per-move allocation. Test selection across multiple text nodes, inline wrappers, line breaks and hyperlink text.
 
-### Stage 3 — table fidelity without dense occupancy explosions
+### Stage 3 — image selection and image/link interaction
 
-Add `rowspan` only with a bounded sparse occupancy representation. Then address intrinsic/auto table sizing, column constraints, captions, spacing/collapse and percentage interactions in coherent slices. Keep the existing `colspan <= 1000` and no-dense-per-column invariant unless measured standards behavior requires a different bounded design.
+- Hit-test replaced-image rectangles as atomic selectable page content, with a DOM node/resource identity independent of retained GPU texture keys. Image selection should show a stable outline/overlay, survive scroll and demand-driven redraw, and clear or rebind safely on navigation/scene replacement.
+- Define precedence explicitly: short primary click on linked image activates its link; dragging into selection mode or explicit selection gesture selects the image instead. Test broken images/alt text, nested links, image beside text, overlapping boxes and unavailable decoded resources.
+- Copy selected image through a bounded clipboard representation only when the platform adapter supports it, with explicit format/size/memory caps. Otherwise expose accurate selected-image metadata or alt-text copy behavior without claiming that bitmap copy succeeded. Reuse decoded backing where possible and release clipboard staging when no longer needed.
 
-### Stage 4 — reduce immutable image snapshot metadata duplication
+### Stage 4 — keyboard, focus, accessibility and event robustness
 
-The current snapshots share decoded pixels but clone the source-index map and `Box<str>` keys. First add a deterministic retained-history measurement for 1, 8, 32 and 64 publications, separating:
+- Add per-tab focus and selection state, Tab/Shift+Tab traversal, Enter activation, Escape cancellation, arrow/Home/End/Shift navigation and platform shortcut mapping, starting from supported links and text. Keep keyboard and pointer activation semantics consistent.
+- Carry semantic hit/selection/focus information toward a future accessibility tree; expose testable labels/roles/focus state before claiming VoiceOver integration. Hook OS accessibility only when macOS verification is available.
+- Cancel gestures and invalidate selections on DOM mutation, new navigation, discarded tab, focus loss or scene-generation mismatch. Never retain dangling node IDs or return stale targets from old scenes. Model event ordering and same-origin/navigation security at the application boundary rather than the scene.
+- Keep hit metadata, selection highlights and event queues bounded; avoid per-character heap objects, per-pointer-motion reshaping, and tab-multiplied caches. Instrument worst-case pointer latency and selection retained bytes separately from allocator/RSS where available.
 
-- decoded pixel backing;
-- image-record tables;
-- hash-table/container storage;
-- source-key payload.
+### Stage 5 — support accurate interaction with semantic paint ordering
 
-A likely low-risk improvement is `HashMap<Arc<str>, ImageResourceId>` in both the builder and snapshots: `&str` lookup remains supported while map clones share source-key payload. Add pointer-sharing tests and update memory accounting so logical key bytes are not mistaken for unique retained heap across snapshot history. Do not introduce an unbounded persistent structure merely to avoid small bounded maps.
+- The current display list still paints box phases before image and text phases; relative overlaps may make hit and visible topmost content disagree. Introduce stable tree/paint ordering metadata, then interleave box, text and image painting without DOM dependency in GPU code. Add painted-order versus hit-order regressions before using z-index/stacking contexts. Do not use an O(N²) per-event scan when a reusable compact index is demonstrably needed.
+- Support clipping and scroll containers incrementally because selection/click hit regions must respect visible bounds; every new geometry primitive gets screenshot/CPU test evidence.
 
-### Stage 5 — harden active-formatting adversarial cost before broad adoption-agency work
+### Stage 6 — broader page and application fidelity
 
-The three-equivalent-entry cap does not bound total distinct active-formatting entries. `add_active_formatting_element` scans the current marker scope and attribute equivalence can add nested work.
+Continue sparse table `rowspan` and intrinsic sizing, nontrivial inline whitespace/empty subtree cases, active-formatting adversarial parser costs, Arc-shared image source-name keys after retained-snapshot history measurement, bounded URL/image fetch above `PageResourceOwner`, and actual tab lifecycle cancellation/drop/renderer trim. Prioritize changes directly needed for reliable visible pages and interactions. Do not equate ledger arithmetic to process memory reclamation or old native pixels to new behavior.
 
-Add deterministic increasing-size workloads for distinct formatting entries and attributes, record time/capacity, and optimize only if demonstrated. Preserve parser semantics and avoid permanent per-DOM-node indexing. Then extend adoption-agency/insertion-mode behavior with correctness corpora.
+## Execution defaults and handover discipline
 
-### Stage 6 — wire bounded resource loading, not a hidden unbounded loader
+- Work all feasible stages continuously without milestone confirmation questions. The repository policies and smallest standards-compatible extensible design decide routine API/algorithm choices.
+- Use platform-neutral deterministic fixtures before native macOS interaction tests. An unavailable native host does not stop parser/layout/scene/interaction logic and benchmarks; record the exact missing runtime gate.
+- Preserve safe Rust engine boundaries, compact IDs/arenas, bounded resources, demand-driven frames and low predictable memory. No GPUI/egui runtime dependencies or code copying.
+- Each concern gets a small reviewable commit; document before/after evidence with hardware/OS or explicitly mark source review only. Run format/Clippy/local no-CI checks. Never add hosted CI without explicit human authorization.
+- Do not create another PR or merge without authorization. For a future authorized PR, keep `docs/agents/NEXT_AGENT_PLAN.md` updated and committed before stopping; state the reason for stopping and the exact first next action.
 
-Build URL/fetch scheduling above `PageResourceOwner` while preserving its generation, byte and concurrency backpressure. Define redirect/retry/cancellation/cache ownership explicitly. A failed decode retry policy belongs in the loader; do not silently reinterpret the current request table.
+## Stop and next action
 
-### Stage 7 — make lifecycle accounting cause real release
-
-Add browser/page ownership that actually performs Active → Background → Suspended → Discarded transitions:
-
-- cancel pending work;
-- drop style/layout/display/scene/image resources according to policy;
-- invoke renderer/font trim as appropriate;
-- restore/reload deterministically;
-- refresh profile measurements after release.
-
-Add an aggregate renderer-CPU diagnostic covering measurable non-font owners (atlas backing, vertex scratch and other retained CPU structures) without double-counting `shared_font_cpu_bytes`. Then measure allocator/RSS separately on macOS; do not infer process release from Rust capacity arithmetic.
-
-### Stage 8 — continue visible web fidelity
-
-After the structural fixes above, continue actual page rendering: broader CSS inline/whitespace/overflow, positioning, flex, grid, tables, HTML insertion modes/raw recovery, images/loading, and incremental invalidation. Prefer representative page fixtures and deterministic captures over isolated syntax breadth.
-
-## Decision defaults to minimize agent/reviewer back-and-forth
-
-- Answer ordinary architecture/implementation questions from repository contracts and proceed with the smallest durable design.
-- Deterministic correctness and bounded ownership beat feature count.
-- Measure before accepting complexity whose purpose is speed or memory reduction.
-- If two designs are equivalent, prefer fewer allocations/copies, smaller retained state and better locality.
-- Keep engine/parser/style/layout/paint safe Rust; isolate unsafe to necessary native/FFI/backend boundaries.
-- Never weaken a regression because output changed. Identify the semantic cause first.
-- Native failure is not a reason to stop CPU/parser/resource work.
-- Do not update canonical pixels unless the semantic change is understood and intentionally accepted.
-- Do not add hosted CI.
-- Do not create a new PR without explicit authorization.
-- Do not merge on the user's behalf.
-- Ask the human only for a genuine external blocker, destructive history operation, irreversible product/legal decision, unavailable credential/runtime requirement that prevents all useful work, or explicit merge/PR authorization.
-
-## Stop condition
-
-Stage 1 is complete, and PR #11 is open for review. Push this handover update, verify the resulting remote head and PR state, then wait for the human's reviewer check and merge. Do not continue to Stage 2 while PR #11 is open or unmerged. After it merges, start a fresh branch from latest `main` and reread this plan.
+This review stopped after platform-neutral source correction and repository documentation audit because the reviewer runtime has no Cargo/Rust compiler or macOS native renderer. The exact first action is the final-head offline gate above, performed before the human merges PR #11. Once merge is confirmed and a new work assignment is authorized, begin Stage 1 with a real clickable-link fixture and compact input-controller API, then continue directly through text and image selection without routine reviewer back-and-forth.
