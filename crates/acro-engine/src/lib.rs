@@ -29,6 +29,55 @@ pub struct RenderOutput {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RenderOutputMemoryStats {
+    pub dom_bytes: usize,
+    pub style_bytes: usize,
+    pub layout_fragment_bytes: usize,
+    pub text_resource_bytes: usize,
+    pub display_list_buffer_bytes: usize,
+    pub image_resource_bytes: usize,
+    /// Peak pass-scoped layout scratch capacity; it is not retained by `RenderOutput`.
+    pub peak_layout_scratch_bytes: usize,
+}
+
+impl RenderOutputMemoryStats {
+    #[must_use]
+    pub fn retained_bytes(self) -> usize {
+        self.dom_bytes
+            .saturating_add(self.style_bytes)
+            .saturating_add(self.layout_fragment_bytes)
+            .saturating_add(self.text_resource_bytes)
+            .saturating_add(self.display_list_buffer_bytes)
+            .saturating_add(self.image_resource_bytes)
+    }
+}
+
+impl RenderOutput {
+    /// Reports explicitly owned CPU capacities and payload bytes for this rendered page.
+    ///
+    /// Shared text/image allocations are counted once at their resource owner. This cold-path
+    /// diagnostic excludes allocator metadata, `Arc`/`Box` headers, link-target payloads, and GPU
+    /// or process memory.
+    #[must_use]
+    pub fn memory_stats(&self) -> RenderOutputMemoryStats {
+        let layout = self.layout.memory_stats();
+        RenderOutputMemoryStats {
+            dom_bytes: self.document.memory_stats().accounted_bytes(),
+            style_bytes: self.styles.memory_stats().record_buffer_capacity_bytes,
+            layout_fragment_bytes: layout.retained_bytes(),
+            text_resource_bytes: self.layout.text_sources.memory_stats().accounted_bytes(),
+            display_list_buffer_bytes: self.display_list.memory_stats().accounted_bytes(),
+            image_resource_bytes: self
+                .display_list
+                .image_resources
+                .memory_stats()
+                .accounted_bytes(),
+            peak_layout_scratch_bytes: layout.peak_pass_scratch_capacity_bytes,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PipelineMetrics {
     pub parse_ns: u64,
     pub style_ns: u64,
@@ -175,6 +224,21 @@ mod tests {
                 color: acro_style::Color::WHITE
             })
         ));
+        let memory = result.memory_stats();
+        assert!(memory.dom_bytes > 0);
+        assert!(memory.style_bytes > 0);
+        assert!(memory.layout_fragment_bytes > 0);
+        assert!(memory.text_resource_bytes > 0);
+        assert!(memory.display_list_buffer_bytes > 0);
+        assert_eq!(
+            memory.retained_bytes(),
+            memory.dom_bytes
+                + memory.style_bytes
+                + memory.layout_fragment_bytes
+                + memory.text_resource_bytes
+                + memory.display_list_buffer_bytes
+                + memory.image_resource_bytes
+        );
     }
 
     #[test]

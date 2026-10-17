@@ -251,6 +251,12 @@ pub struct StyleTree {
     styles: Vec<ComputedStyle>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StyleMemoryStats {
+    pub record_count: usize,
+    pub record_buffer_capacity_bytes: usize,
+}
+
 impl StyleTree {
     #[must_use]
     pub fn len(&self) -> usize {
@@ -260,6 +266,17 @@ impl StyleTree {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.styles.is_empty()
+    }
+
+    #[must_use]
+    pub fn memory_stats(&self) -> StyleMemoryStats {
+        StyleMemoryStats {
+            record_count: self.styles.len(),
+            record_buffer_capacity_bytes: self
+                .styles
+                .capacity()
+                .saturating_mul(std::mem::size_of::<ComputedStyle>()),
+        }
     }
 
     #[must_use]
@@ -732,6 +749,11 @@ mod tests {
         let html = document.children(document.root()).next().unwrap();
         let head = document.children(html).next().unwrap();
         assert_eq!(styles.get(head).display, Display::None);
+        assert_eq!(styles.memory_stats().record_count, document.len());
+        assert!(
+            styles.memory_stats().record_buffer_capacity_bytes
+                >= styles.memory_stats().record_count * std::mem::size_of::<super::ComputedStyle>()
+        );
     }
 
     #[test]

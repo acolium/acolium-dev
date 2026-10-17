@@ -146,6 +146,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "acro-profile"
+version = "0.0.1"
+dependencies = [
+ "acro-engine",
+ "acro-geometry",
+ "acro-layout",
+ "acro-scene",
+]
+
+[[package]]
 name = "acro-scene"
 version = "0.0.1"
 dependencies = [

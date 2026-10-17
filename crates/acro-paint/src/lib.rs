@@ -59,6 +59,34 @@ impl DisplayList {
     pub fn is_empty(&self) -> bool {
         self.commands.is_empty()
     }
+
+    #[must_use]
+    pub fn memory_stats(&self) -> DisplayListMemoryStats {
+        DisplayListMemoryStats {
+            command_capacity_bytes: self
+                .commands
+                .capacity()
+                .saturating_mul(std::mem::size_of::<DisplayCommand>()),
+            link_region_capacity_bytes: self
+                .link_hit_regions
+                .capacity()
+                .saturating_mul(std::mem::size_of::<LinkHitRegion>()),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DisplayListMemoryStats {
+    pub command_capacity_bytes: usize,
+    pub link_region_capacity_bytes: usize,
+}
+
+impl DisplayListMemoryStats {
+    #[must_use]
+    pub fn accounted_bytes(self) -> usize {
+        self.command_capacity_bytes
+            .saturating_add(self.link_region_capacity_bytes)
+    }
 }
 
 #[must_use]

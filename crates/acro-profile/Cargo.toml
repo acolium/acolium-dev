@@ -1,0 +1,15 @@
+[package]
+name = "acro-profile"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+acro-geometry = { path = "../acro-geometry" }
+acro-layout = { path = "../acro-layout" }
+acro-engine = { path = "../acro-engine" }
+acro-scene = { path = "../acro-scene" }
+
+[lints]
+workspace = true

@@ -2,6 +2,7 @@
 //! Backend-neutral, retained text resources.
 
 use core::num::NonZeroU32;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 /// A source string slot scoped to one immutable `TextResources` collection.
@@ -502,8 +503,16 @@ impl TextResources {
     pub fn stats(&self) -> TextResourceStats {
         TextResourceStats {
             resource_count: self.sources.len(),
-            source_bytes: self.sources.iter().map(String::len).sum(),
-            source_capacity_bytes: self.sources.iter().map(String::capacity).sum(),
+            source_bytes: self
+                .sources
+                .iter()
+                .map(String::len)
+                .fold(0usize, usize::saturating_add),
+            source_capacity_bytes: self
+                .sources
+                .iter()
+                .map(String::capacity)
+                .fold(0usize, usize::saturating_add),
             shaped_text_count: self.shaped_text.len(),
             shaped_glyph_count: self
                 .shaped_text
@@ -512,6 +521,54 @@ impl TextResources {
                 .map(|run| run.glyphs.len())
                 .sum(),
         }
+    }
+
+    /// Reports retained source and shaping allocation capacities.
+    ///
+    /// This diagnostic may allocate a temporary pointer set to avoid counting a shared shaped
+    /// allocation more than once. It is intended for explicit accounting, not a render hot path.
+    #[must_use]
+    pub fn memory_stats(&self) -> TextResourceMemoryStats {
+        let mut stats = TextResourceMemoryStats {
+            source_table_capacity_bytes: self
+                .sources
+                .len()
+                .saturating_mul(std::mem::size_of::<String>()),
+            source_string_capacity_bytes: self
+                .sources
+                .iter()
+                .map(String::capacity)
+                .fold(0usize, usize::saturating_add),
+            shaped_text_table_capacity_bytes: self
+                .shaped_text
+                .len()
+                .saturating_mul(std::mem::size_of::<Arc<ShapedText>>()),
+            ..TextResourceMemoryStats::default()
+        };
+        let mut counted = HashSet::with_capacity(self.shaped_text.len());
+        for text in self.shaped_text.iter() {
+            let pointer = Arc::as_ptr(text);
+            if !counted.insert(pointer) {
+                continue;
+            }
+            stats.shaped_text_allocation_bytes = stats
+                .shaped_text_allocation_bytes
+                .saturating_add(std::mem::size_of::<ShapedText>());
+            stats.shaped_run_capacity_bytes = stats.shaped_run_capacity_bytes.saturating_add(
+                text.runs
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<ShapedRun>()),
+            );
+            for run in &text.runs {
+                stats.shaped_glyph_capacity_bytes =
+                    stats.shaped_glyph_capacity_bytes.saturating_add(
+                        run.glyphs
+                            .capacity()
+                            .saturating_mul(std::mem::size_of::<ShapedGlyph>()),
+                    );
+            }
+        }
+        stats
     }
 }
 
@@ -522,6 +579,28 @@ pub struct TextResourceStats {
     pub source_capacity_bytes: usize,
     pub shaped_text_count: usize,
     pub shaped_glyph_count: usize,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TextResourceMemoryStats {
+    pub source_table_capacity_bytes: usize,
+    pub source_string_capacity_bytes: usize,
+    pub shaped_text_table_capacity_bytes: usize,
+    pub shaped_text_allocation_bytes: usize,
+    pub shaped_run_capacity_bytes: usize,
+    pub shaped_glyph_capacity_bytes: usize,
+}
+
+impl TextResourceMemoryStats {
+    #[must_use]
+    pub fn accounted_bytes(self) -> usize {
+        self.source_table_capacity_bytes
+            .saturating_add(self.source_string_capacity_bytes)
+            .saturating_add(self.shaped_text_table_capacity_bytes)
+            .saturating_add(self.shaped_text_allocation_bytes)
+            .saturating_add(self.shaped_run_capacity_bytes)
+            .saturating_add(self.shaped_glyph_capacity_bytes)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -613,35 +692,42 @@ mod tests {
         assert!(stats.source_capacity_bytes >= stats.source_bytes);
         assert_eq!(stats.shaped_text_count, 0);
         assert_eq!(stats.shaped_glyph_count, 0);
+        let memory = resources.memory_stats();
+        assert_eq!(
+            memory.source_table_capacity_bytes,
+            2 * std::mem::size_of::<String>()
+        );
+        assert!(memory.source_string_capacity_bytes >= stats.source_bytes);
+        assert_eq!(memory.shaped_text_table_capacity_bytes, 0);
     }
 
     #[test]
     fn shaped_runs_remain_resolvable_after_the_builder_is_dropped() {
         let mut builder = TextResourcesBuilder::default();
         let source = builder.push("office").unwrap();
-        let shaped_id = builder
-            .push_shaped(std::sync::Arc::new(ShapedText {
-                runs: vec![ShapedRun {
-                    font_face: FontFaceId::new(1).unwrap(),
-                    direction: TextDirection::LeftToRight,
-                    source_range: TextRange { start: 0, len: 6 },
-                    glyphs: vec![ShapedGlyph {
-                        glyph_id: 42,
-                        cluster: TextRange { start: 1, len: 3 },
-                        x_advance: 12.0,
-                        y_advance: 0.0,
-                        x_offset: 0.0,
-                        y_offset: 0.0,
-                    }],
+        let shaped = std::sync::Arc::new(ShapedText {
+            runs: vec![ShapedRun {
+                font_face: FontFaceId::new(1).unwrap(),
+                direction: TextDirection::LeftToRight,
+                source_range: TextRange { start: 0, len: 6 },
+                glyphs: vec![ShapedGlyph {
+                    glyph_id: 42,
+                    cluster: TextRange { start: 1, len: 3 },
+                    x_advance: 12.0,
+                    y_advance: 0.0,
+                    x_offset: 0.0,
+                    y_offset: 0.0,
                 }],
-                advance: 30.0,
-                line_height: 16.0,
-                ascent: 11.0,
-                descent: 3.0,
-                primary_ascent: 11.0,
-                primary_descent: 3.0,
-            }))
-            .unwrap();
+            }],
+            advance: 30.0,
+            line_height: 16.0,
+            ascent: 11.0,
+            descent: 3.0,
+            primary_ascent: 11.0,
+            primary_descent: 3.0,
+        });
+        let shaped_id = builder.push_shaped(shaped.clone()).unwrap();
+        builder.push_shaped(shaped).unwrap();
         let resources = builder.finish();
 
         assert_eq!(resources.source(source), Some("office"));
@@ -655,8 +741,25 @@ mod tests {
             shaped.runs[0].glyphs[0].cluster,
             TextRange { start: 1, len: 3 }
         );
-        assert_eq!(resources.stats().shaped_text_count, 1);
-        assert_eq!(resources.stats().shaped_glyph_count, 1);
+        assert_eq!(resources.stats().shaped_text_count, 2);
+        assert_eq!(resources.stats().shaped_glyph_count, 2);
+        let memory = resources.memory_stats();
+        assert_eq!(
+            memory.shaped_text_table_capacity_bytes,
+            2 * std::mem::size_of::<std::sync::Arc<ShapedText>>()
+        );
+        assert_eq!(
+            memory.shaped_text_allocation_bytes,
+            std::mem::size_of::<ShapedText>()
+        );
+        assert_eq!(
+            memory.shaped_run_capacity_bytes,
+            std::mem::size_of::<ShapedRun>()
+        );
+        assert_eq!(
+            memory.shaped_glyph_capacity_bytes,
+            std::mem::size_of::<ShapedGlyph>()
+        );
     }
 
     #[test]

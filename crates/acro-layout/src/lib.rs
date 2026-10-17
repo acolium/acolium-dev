@@ -203,6 +203,53 @@ pub struct LayoutOutput {
     pub peak_inline_image_alignment_capacity_bytes: usize,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LayoutMemoryStats {
+    pub box_fragment_count: usize,
+    pub box_fragment_capacity_bytes: usize,
+    pub text_fragment_count: usize,
+    pub text_fragment_capacity_bytes: usize,
+    pub image_fragment_count: usize,
+    pub image_fragment_capacity_bytes: usize,
+    pub peak_pass_scratch_capacity_bytes: usize,
+}
+
+impl LayoutMemoryStats {
+    #[must_use]
+    pub fn retained_bytes(self) -> usize {
+        self.box_fragment_capacity_bytes
+            .saturating_add(self.text_fragment_capacity_bytes)
+            .saturating_add(self.image_fragment_capacity_bytes)
+    }
+}
+
+impl LayoutOutput {
+    #[must_use]
+    pub fn memory_stats(&self) -> LayoutMemoryStats {
+        LayoutMemoryStats {
+            box_fragment_count: self.boxes.len(),
+            box_fragment_capacity_bytes: self
+                .boxes
+                .capacity()
+                .saturating_mul(std::mem::size_of::<BoxFragment>()),
+            text_fragment_count: self.text.len(),
+            text_fragment_capacity_bytes: self
+                .text
+                .capacity()
+                .saturating_mul(std::mem::size_of::<TextFragment>()),
+            image_fragment_count: self.images.len(),
+            image_fragment_capacity_bytes: self
+                .images
+                .capacity()
+                .saturating_mul(std::mem::size_of::<ImageFragment>()),
+            peak_pass_scratch_capacity_bytes: self
+                .peak_table_grid_capacity_bytes
+                .saturating_add(self.peak_inline_box_context_capacity_bytes)
+                .saturating_add(self.peak_inline_image_alignment_capacity_bytes),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LayoutError {
     TextNodeTooLarge,

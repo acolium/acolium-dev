@@ -2,6 +2,7 @@
 //! Bounded, immutable decoded image resources shared by paint and render.
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::io::Cursor;
 use std::num::NonZeroU64;
 use std::sync::Arc;
@@ -150,12 +151,63 @@ impl ImageResources {
             decoded_bytes: self.decoded_bytes,
         }
     }
+
+    /// Reports retained image payload and table storage, excluding allocator/hash-bucket metadata.
+    /// The snapshot may allocate a temporary pointer set to count shared pixel buffers once.
+    #[must_use]
+    pub fn memory_stats(&self) -> ImageResourceMemoryStats {
+        let source_entry_capacity_bytes = self
+            .sources
+            .capacity()
+            .saturating_mul(std::mem::size_of::<(Box<str>, ImageResourceId)>());
+        let source_key_payload_bytes = self
+            .sources
+            .keys()
+            .map(|source| source.len())
+            .fold(0usize, usize::saturating_add);
+        let mut counted = HashSet::with_capacity(self.images.len());
+        let decoded_pixel_bytes = self.images.iter().fold(0usize, |total, image| {
+            if counted.insert(Arc::as_ptr(&image.rgba8)) {
+                total.saturating_add(image.decoded_bytes())
+            } else {
+                total
+            }
+        });
+        ImageResourceMemoryStats {
+            image_record_table_bytes: self
+                .images
+                .len()
+                .saturating_mul(std::mem::size_of::<DecodedImage>()),
+            source_entry_capacity_bytes,
+            source_key_payload_bytes,
+            decoded_pixel_bytes,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ImageResourceStats {
     pub resource_count: usize,
     pub decoded_bytes: usize,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ImageResourceMemoryStats {
+    pub image_record_table_bytes: usize,
+    /// A lower-bound estimate for entries; hash bucket/control storage is excluded.
+    pub source_entry_capacity_bytes: usize,
+    pub source_key_payload_bytes: usize,
+    pub decoded_pixel_bytes: usize,
+}
+
+impl ImageResourceMemoryStats {
+    #[must_use]
+    pub fn accounted_bytes(self) -> usize {
+        self.image_record_table_bytes
+            .saturating_add(self.source_entry_capacity_bytes)
+            .saturating_add(self.source_key_payload_bytes)
+            .saturating_add(self.decoded_pixel_bytes)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -465,8 +517,8 @@ fn decode_jpeg(bytes: &[u8]) -> Result<DecodedImage, ImageError> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ImageError, ImageFormat, ImageResourcesBuilder, MAX_IMAGE_SOURCE_BYTES,
-        decode_image_with_format,
+        DecodedImage, ImageError, ImageFormat, ImageResourceId, ImageResourcesBuilder,
+        MAX_IMAGE_SOURCE_BYTES, decode_image_with_format,
     };
 
     fn tiny_png() -> Vec<u8> {
@@ -495,6 +547,20 @@ mod tests {
         assert_eq!(image.rgba8(), &[255, 0, 0, 255, 0, 255, 0, 128]);
         assert_eq!(resources.resolve("memory:red-green.png").unwrap().id, id);
         assert_eq!(resources.stats().decoded_bytes, 8);
+        let memory = resources.memory_stats();
+        assert_eq!(memory.decoded_pixel_bytes, 8);
+        assert_eq!(
+            memory.image_record_table_bytes,
+            std::mem::size_of::<DecodedImage>()
+        );
+        assert!(
+            memory.source_entry_capacity_bytes
+                >= std::mem::size_of::<(Box<str>, ImageResourceId)>()
+        );
+        assert_eq!(
+            memory.source_key_payload_bytes,
+            "memory:red-green.png".len()
+        );
     }
 
     #[test]
@@ -583,6 +649,18 @@ mod tests {
             second_snapshot.resolve("memory:second").unwrap().id,
             second_id
         );
+    }
+
+    #[test]
+    fn memory_stats_count_shared_pixel_backing_once() {
+        let decoded = decode_image_with_format(&tiny_png(), ImageFormat::Png).unwrap();
+        let mut builder = ImageResourcesBuilder::default();
+        builder.push_decoded("memory:one", decoded.clone()).unwrap();
+        builder.push_decoded("memory:two", decoded).unwrap();
+        let resources = builder.finish();
+
+        assert_eq!(resources.stats().decoded_bytes, 16);
+        assert_eq!(resources.memory_stats().decoded_pixel_bytes, 8);
     }
 
     #[test]
