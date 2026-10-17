@@ -1,148 +1,135 @@
-# Next Agent Plan — PR #7 Review Handover
+# Next Agent Plan — PR #8 Review Handover
 
 ## Current repository and pull-request state
 
 - Repository: `acolium/acolium-dev`.
-- Existing pull request: **PR #7 — Harden style indexing and foster cursor coverage**.
-- Base branch/head when this review began: `main` at `8cbeb3cce551c17d5b4640c2a45393db3cbf464d` (PR #6 merge).
-- PR branch: `codex/next-agent-plan-2026-10-17-after-pr6`.
-- PR #7 review-start head: `54244667c7849251d5f1b9a5ae91514f8d97f722`.
-- Original implementation commits:
-  - `c438d2d0fc488d71bca6cc5b201712fa3b9ffbf9` — `style: align index work with elements`.
-  - `43cc0213cad687443fd3fbf9ae4e179e7bcf467a` — `html: cover foster cursor boundaries`.
-  - `54244667c7849251d5f1b9a5ae91514f8d97f722` — `docs: hand over style and parser follow-up`.
-- Review documentation commit: `143a5ba132741df4e7f05f903c2cf49d62bd6dcc` — `docs: align project status with PR 7`.
-- During the review, an empty root file named `__do_not_create__` was accidentally committed as `b427ee4b11046b18e13cc626e2875155ab117b07`. It was immediately removed without force-pushing in `56b17c995ba29c78d66466570d5e345bf8f13efa` (`chore: remove accidental empty file`). There is no net file diff from those two commits. Do not copy or preserve that artifact in future branches.
-- This file is the final review handover commit for the same PR branch.
-- Hosted CI remains prohibited. Keep `.github/workflows/` absent unless a human explicitly authorizes hosted CI.
-- Do not create another PR without explicit human instruction. After PR #7 merges, fetch `origin/main` and create new work from the fresh merge head.
+- Existing pull request: **PR #8 — Advance text layout contracts and tokenizer recovery**.
+- Base at review start: `main` at `fe707254b0109ce4a784d3d2a37fce1424b1b567` (PR #7 merge).
+- PR branch: `codex/next-agent-plan-2026-10-17-after-pr7`.
+- Review-start head: `8a516a0d91fc92a1aecd31144cadb47ecc803a14`.
+- Review documentation-drift commit: `43bd8bd392cd45582a6bfb9eb8ed601ded9c148e` — `docs: align project status with PR 8`.
+- This file is the final PR #8 review handover commit on the same branch.
+- Hosted CI remains prohibited. Keep `.github/workflows/` absent unless the human explicitly authorizes it.
+- Do not merge PR #8; the human will run the final check and merge. Do not open another PR without explicit human instruction.
 
-This plan supersedes the stale pre-review handover that described PR submission as a future action and instructed agents to wait while the now-existing PR was open. The user explicitly authorized this review and additional commits to PR #7.
+This handover supersedes the pre-review instruction that no work was authorized while PR #8 was open. The human explicitly requested this review and authorized additional commits to the existing PR.
 
 ---
 
-## Review target and invariants
+## Review scope and outcome
 
-The review covered correctness, malformed/adversarial robustness, runtime cost, temporary/retained memory behavior, benchmark provenance, and documentation drift for the PR #7 style-index and parser-test changes.
+The review covered correctness, malformed/adversarial robustness, runtime complexity, temporary/retained memory behavior, standards boundaries, verification provenance, and documentation drift for the PR #8 text/layout/tokenizer work.
 
-Preserve these invariants:
+No blocking defect was established in the **new PR #8 baseline-metric or line-planning contracts**. They remain intentionally unconsumed by layout/GPU, so they do not change current rendered geometry.
 
-1. Style indexing is a candidate-discovery optimization only. `Selector::matches`, highest matching specificity per rule, source order, declaration order, and full-scan fallback remain authoritative.
-2. The style index remains scoped to one `compute_styles` pass. Do not create persistent document/global selector caches without explicit invalidation ownership and measured memory evidence.
-3. Parser foster insertion keeps the compact DOM representation. Every cached predecessor must be revalidated against the current parent/table/reference before O(1) insertion.
-4. Do not add a previous-sibling field to every DOM node merely to optimize parser foster insertion unless whole-DOM measurements demonstrate a net benefit.
-5. Text APIs remain backend-neutral and preserve UTF-8 source byte ranges, shaped clusters, font-face identity, and bidi direction.
-6. Layout may consume Unicode break opportunities only when the chosen byte offset is also a complete shaped-cluster boundary.
-7. Exact-pixel/native evidence is commit- and platform-specific. Never regenerate baselines merely to make changed geometry pass.
-8. Performance and memory claims require the corresponding measurement. Structural allocation removal may be described structurally; it is not a measured allocator/RSS result.
-9. No hosted CI and no new PR without explicit human authorization.
+One adjacent pre-existing tokenizer gap is important and now documented: the generic data-state `consume_end_tag` shortcut does not yet implement the complete WHATWG end-tag-open transition. After `</`, only an ASCII letter should begin an end tag; `>` is the missing-name case; EOF emits the literal opener; other characters enter bogus-comment handling. The current parser still skips whitespace and attempts to parse a tag name, so malformed input such as `</ p>` or `</!p>` can affect the open-element stack incorrectly. PR #8 fixes the exact bare-`</` EOF case but must not be described as completing the entire tokenizer state.
+
+This reviewer did **not** push a broad parser rewrite for that pre-existing gap because the reviewer environment has no Rust toolchain, and replacing the large parser source without compilation would violate the repository's proof discipline. It is the first platform-neutral continuation item below.
 
 ---
 
-## PR #7 implementation review outcome
+## PR #8 implementation reviewed
 
-No blocking executable correctness defect was established during this review. The implementation should continue from the current architecture rather than being redesigned.
+### Backend-neutral inline metrics
 
-### Style index activation
+`ShapedText` now carries:
 
-`author_styles` now counts element nodes during the document pass it already performs to locate/parse author styles. The index gate uses `rule_count * element_count` rather than `rule_count * Document::len()`, so text nodes do not spuriously justify index construction. This does not add another full DOM traversal.
+- aggregate `ascent` / `descent` across shaped/fallback faces; and
+- `primary_ascent` / `primary_descent` for the selected primary face.
 
-The text-heavy regression is internally consistent: 512 rules, 5 elements and 257 text nodes produce 2,560 rule/element pairs while the old node-count estimate was 134,656. The old path crossed the index threshold; the new path remains a scan workload.
+`acro-layout` adds `InlineMetrics`, `LineBoxMetrics`, half-leading distribution, shared baseline extents, and the current replaced-inline bottom-edge baseline rule. The contract is consistent with the currently supported CSS Inline Layout subset:
 
-The 65,536 threshold was retained after the same-host sparse/dense matrix was rerun. The evidence does not claim a universal threshold or cross-machine timing guarantee.
+- `line-height: normal` can reflect fallback glyph extents;
+- a specified line height uses the first available/primary face metrics;
+- line-height difference is divided as half-leading and may be negative;
+- the current atomic/replaced inline image rule synthesizes its baseline at the bottom edge.
 
-### Borrowed selector bucket keys
+The helper is **not consumed by current line placement**. `layout_text` still vertically centers each fragment inside the used line height, and the GPU renderer still derives a baseline per font run. Do not claim mixed-font baseline alignment is rendered yet.
 
-`RuleIndex<'rules>` stores `&str` keys borrowed from the parsed rules instead of allocating cloned `Box<str>` keys. The index and `rules` borrow the same externally owned `Vec<Rule>` for one style pass; this is not self-referential ownership and the rules are not mutated while the index exists.
+Memory boundary:
 
-This structurally removes the distinct bucket-key string clones, but hash-table/vector allocation remains. Allocator bytes, peak owned memory, process RSS, and allocator fragmentation were not measured. Do not turn the structural observation into a numerical memory claim.
+- `ShapedText` is documented as 48 bytes on the measured 64-bit target;
+- PR #8 adds two `f32` primary metrics, +8 bytes per shaped record versus PR #7;
+- that is 32 KiB across the 4,096-entry shaping-cache limit, excluding allocator/vector/hash overhead;
+- the existing shaping-cache byte counter still intentionally counts source/glyph payload rather than complete owned memory.
 
-### Duplicate candidate handling
+### Cluster-safe Unicode line planner
 
-Each selector is indexed under one sufficient key: first ID, otherwise first class, otherwise tag, otherwise universal. A matching selector therefore remains discoverable through at least one bucket. Candidate rule IDs are eventually ordered and deduplicated, and every returned candidate still passes the original matcher before cascade candidates are emitted.
+`acro_text::plan_text_lines` is a pure source-range planner. It:
 
-When raw accumulated IDs reach the density boundary, PR #7 now merges and deduplicates them before deciding whether the **unique** candidate set is genuinely dense. This avoids an unnecessary full scan when the same rules arrive from many overlapping id/class/tag buckets.
+- validates finite non-negative width and cluster advances;
+- requires cluster ranges to be non-empty UTF-8 boundaries and collectively cover the source;
+- allows overlapping ranges from distinct shaped runs;
+- rejects an allowed break crossed by any supplied cluster;
+- rejects a mandatory break crossed by a cluster;
+- chooses the last fitting allowed opportunity;
+- honors mandatory opportunities;
+- guarantees progress for overlong content and marks overflow;
+- preserves logical source ranges and leaves per-line bidi visual ordering to the caller;
+- retains all source bytes exactly once in the returned line ranges.
 
-For an index accepted by `is_selective`, each individual bucket is below half the rule count. Before an intermediate dedup/fallback, the candidate vector's logical length therefore remains below one rule count; `Vec` capacity and allocator overhead are not bounded by that logical-length statement and remain unmeasured.
+The planner is **not on the layout hot path** yet. Each call currently allocates/copies scratch for ordered clusters, prefix widths, cluster-boundary maxima, line-break opportunities, and output lines. This is acceptable for the current isolated correctness contract, but it is not an acceptable unmeasured assumption for the eventual layout hot path. Before integration, benchmark representative long Latin/CJK/bidi text and remove/reuse avoidable scratch where practical. In particular, line-break opportunities are consumed monotonically and should be evaluated for streaming rather than unconditional collection.
 
-The duplicate-candidate benchmark improved from a recorded 55,493.042 µs median to 20,653.318 µs on the same Apple M1 Pro run, but it remains a costly high-class-token workload. Do not generalize this to selector lists or claim the workload is now cheap.
+Whitespace trimming in the planner intentionally follows the current collapsed-whitespace subset, not a completed CSS Text whitespace model. Do not freeze `char::is_whitespace` as the permanent CSS whitespace definition when integration broadens.
 
-### Estimator caveat for future DOM mutation work
+### HTML tokenizer recovery
 
-The current element count comes from all `NodeKind::Element` entries in the document arena. Parser-produced documents currently attach their normal element nodes, so this matches the benchmark/production-shaped workloads reviewed here. `Document` can nevertheless create an element that a caller never attaches; such a detached arena node can make the estimate an upper bound on actual resolver applications.
+PR #8 fixes three comment-termination cases and the exact end-tag-open EOF case:
 
-This affects only the scan/index performance choice, not selector/cascade output. Do not add a second traversal merely for this edge today. Revisit connectedness-aware author-style participation when DOM removal/reparenting and incremental style invalidation become real contracts, because detached `<style>` semantics will need a principled solution at that point.
+- `<!-->`;
+- `<!--->`;
+- `--!>`;
+- bare `</` at EOF is inserted literally through the shared text path.
 
-### Foster-cursor tests
+The shared text insertion path preserves current body/head/table foster behavior and source error offsets.
 
-PR #7 changes no parser production behavior. It extends deterministic coverage around the predecessor cursor introduced previously:
-
-- nested table content changes both the foster parent and table, proving a stale `(parent, table, predecessor)` tuple is not reused;
-- long table whitespace remains inside table structure while 128 comment-separated non-whitespace runs are fostered before the table in source order;
-- test-only instrumentation records the expected fallback scans/traversed sibling links.
-
-The existing fast path still validates adjacency before linking and falls back to general checked insertion when the cached predecessor cannot be used.
-
-These tests do not prove full WHATWG table insertion. The parser still lacks complete insertion modes, active formatting reconstruction, template/foreign-content behavior and broad fuzz/corpus coverage.
-
----
-
-## Performance and memory evidence reviewed
-
-The PR author recorded optimized measurements on Apple M1 Pro, arm64, macOS 14.7.1 using nine-sample medians with HTML document construction outside the timer and public `compute_styles` inside it.
-
-Important recorded observations:
-
-- text-heavy 512-rule / 5-element / 257-text-node case: 267.364 µs before → 216.631 µs after;
-- duplicate-candidate 512-rule / 134-element case: 55,493.042 µs before → 20,653.318 µs after;
-- sparse matrix: no material evidence supporting a threshold change;
-- universal/tag dense cases: no supported speedup claim;
-- key clones are removed structurally, but allocator bytes/peak owned memory are unmeasured;
-- `xctrace` was unavailable and `/usr/bin/time -l` was denied in the author's environment, so no allocator/RSS substitute is claimed.
-
-`docs/evidence/style-matching-baseline.md` is the detailed evidence source. Treat its timings as observations for the listed host/profile/workloads, not regression thresholds.
+The parser remains a bounded state-machine subset. Besides the known malformed `</…` transition gap above, start-tag/tag-open shortcuts and broader malformed-input state coverage remain future standards work. Do not equate the 41 current HTML unit tests with full WHATWG conformance.
 
 ---
 
-## Documentation drift fixed during review
+## Documentation drift corrected during review
 
-Review commit `143a5ba132741df4e7f05f903c2cf49d62bd6dcc` updates:
+Review commit `43bd8bd392cd45582a6bfb9eb8ed601ded9c148e` updates:
 
-- `docs/architecture/02-dom-and-html.md` — describes the full checked foster tuple/revalidation and replaces the stale future task to "bound" an already-bounded repeated-insertion path with broader malformed-table corpus/fuzz work;
-- `docs/evidence/html-parser-conformance.md` — scopes the record through PR #7, labels the new cursor cases correctly, and keeps their 39-test result commit-scoped;
-- `docs/performance/00-performance-charter.md` — distinguishes genuinely dense **unique** candidates and records element-based activation/borrowed keys/dedup semantics;
-- `docs/roadmap/00-roadmap.md` — changes current status from PR #6 to PR #7 and reflects the new parser/style hardening without claiming allocator results;
-- `docs/testing/00-testing-strategy.md` — records text-heavy/overlap benchmarks, expanded foster regressions, and the remaining absence of fuzz/allocator measurements.
+- `README.md` — records aggregate/primary text metrics, the pure cluster-safe planner, and the unconsumed shared-baseline metric contract without claiming rendered behavior;
+- `docs/architecture/00-system-overview.md` — distinguishes available text contracts from current whitespace-only/vertically-centered layout;
+- `docs/architecture/02-dom-and-html.md` — records the known incomplete non-alpha end-tag-open transitions and makes them the first tokenizer-state follow-up;
+- `docs/architecture/04-platform-scene-gpu.md` — removes stale wording that said cluster-safe line selection itself was absent; the planner exists but layout/GPU consumption remains absent;
+- `docs/evidence/html-parser-conformance.md` — scopes evidence through PR #8 and explicitly records the remaining malformed `</…` gap;
+- `docs/evidence/native-render/README.md` — distinguishes pure planner/baseline helpers from the historically captured native rendering path and removes a stale PR #5 final-merge instruction;
+- `docs/performance/00-performance-charter.md` — records the planner's current scratch-allocation boundary before hot-path integration;
+- `docs/testing/00-testing-strategy.md` — records PR #8 comment/EOF regressions, planner coverage, baseline tests, and remaining tokenizer/fuzz gaps.
 
-`README.md`, the system overview, the current render-pipeline architecture, native evidence, line-break evidence and inline-baseline evidence were also re-read. They remain compatible with PR #7: no rendered-geometry capability changed, Unicode line breaks are still exposed but not consumed, and shared mixed-font baselines are still unimplemented.
+`docs/architecture/03-render-pipeline.md`, `docs/evidence/inline-baseline-contract.md`, `docs/evidence/unicode-line-break-boundaries.md`, and `docs/roadmap/00-roadmap.md` were also re-read. Their PR #8 wording already correctly says the planner/metric helpers are unconsumed and that current rendered geometry has not changed.
 
 ---
 
 ## Verification provenance
 
-### Verification recorded by the PR author before review-only follow-up
+### Author-recorded implementation evidence before this review
 
-The PR description/handover records these successful checks for the executable implementation (Rust source is unchanged after the implementation commits):
+For executable source through review-start head `8a516a0d91fc92a1aecd31144cadb47ecc803a14`, PR #8 records:
 
-- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` — workspace tests, Clippy and no-hosted-CI assertion passed;
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` — passed workspace tests, Clippy and no-hosted-CI assertion;
 - `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` — deterministic trace matched;
-- `CARGO_NET_OFFLINE=true cargo test -p acro-style` — 22 unit tests and 0 doc tests passed;
-- `CARGO_NET_OFFLINE=true cargo test -p acro-html` — 39 unit tests and 0 doc tests passed;
-- `CARGO_NET_OFFLINE=true cargo bench -p acro-style --bench style_matching` — completed; matrix/special cases recorded in evidence;
+- `CARGO_NET_OFFLINE=true cargo test -p acro-text -p acro-layout -p acro-gpu-wgpu` — 63 tests passed;
+- `CARGO_NET_OFFLINE=true cargo test -p acro-html` — 41 tests passed;
 - `cargo fmt --all -- --check`, `git diff --check`, and `./scripts/assert-no-ci.sh` — passed;
-- native capture was not run for PR #7; no native baseline changed.
+- native smoke did not produce images because LaunchServices failed before capture with `NSOSStatusErrorDomain -10822` / `kLSServerCommunicationErr`;
+- no native baseline changed;
+- no line-planner performance/allocation benchmark is claimed.
 
-### Verification performed by this reviewer
+### Reviewer verification boundary
 
-This reviewer environment has no `cargo` or `rustc` installation and no usable macOS/Metal runtime. I performed source/diff/ownership/algorithm/documentation review and checked GitHub branch/PR state. Review changes after the implementation head are documentation-only except the accidental empty-file create/delete pair, which has no net tree effect.
+This reviewer environment has no `cargo` or `rustc` installation and no macOS/Metal runtime. The reviewer therefore performed source/diff/ownership/algorithm/standards/documentation inspection and pushed documentation-only review commits. Do not represent the author's earlier Cargo results as a fresh execution of the final review head.
 
-Do **not** represent the author's earlier Cargo/benchmark results as a fresh execution of the final review head. The final checker should run the commands below.
+The final checker should run the commands below before merge.
 
 ---
 
 ## Required final pre-merge verification
 
-Run from the final PR #7 head:
+Run from the final PR #8 head:
 
 ```sh
 CARGO_NET_OFFLINE=true ./scripts/check-local.sh
@@ -150,11 +137,9 @@ CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh
 
 CARGO_NET_OFFLINE=true cargo test -p acro-dom
 CARGO_NET_OFFLINE=true cargo test -p acro-html
-CARGO_NET_OFFLINE=true cargo test -p acro-style
 CARGO_NET_OFFLINE=true cargo test -p acro-text
 CARGO_NET_OFFLINE=true cargo test -p acro-layout
-
-CARGO_NET_OFFLINE=true cargo bench -p acro-style --bench style_matching
+CARGO_NET_OFFLINE=true cargo test -p acro-gpu-wgpu
 
 cargo fmt --all -- --check
 git diff --check
@@ -165,171 +150,196 @@ git status --short
 Expected properties:
 
 - no hosted workflow exists;
-- style output/cascade tests remain unchanged while text-heavy index activation and overlapping-candidate tests pass;
-- HTML cursor-boundary tests pass with source order intact;
-- render smoke leaves its checked-in trace unchanged because PR #7 does not intentionally change rendered geometry;
-- the style benchmark remains observational; investigate a major unexplained regression rather than editing recorded numbers blindly;
-- the working tree is clean after ordinary verification.
+- all PR #8 text/line-metric/planner tests pass;
+- comment termination and bare-`</` EOF recovery tests pass;
+- render smoke stays unchanged because PR #8 intentionally does not wire the new helpers into current geometry;
+- ordinary verification leaves the working tree clean.
 
-When the macOS native renderer is available, also run:
+When native rendering is available, also run:
 
 ```sh
 CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh
 ```
 
-PR #7 has no intended pixel change. Ordinary native smoke should leave tracked native evidence unchanged. If LaunchServices still fails, record that exact result and do not claim an unobserved direct-binary run as verification.
+PR #8 has no intended pixel change. Ordinary native smoke should leave tracked native evidence unchanged. If LaunchServices still fails, record that failure exactly and do not treat an unobserved direct-binary attempt as native verification.
 
 ---
 
 # Continuous next-agent execution plan
 
-After PR #7 is merged and `main` is freshly fetched, execute all safe reachable work continuously. Do not ask the user/reviewer to choose routine internal APIs, data structures, test cases, benchmark shapes, naming, or commit boundaries. Use the standards/contracts/tests to decide those details, keep one coherent concern per commit, and update evidence/documentation with behavior.
+After PR #8 is merged, fetch the newest `origin/main`, branch from that exact merge, reread `AGENTS.md`, `docs/agents/MASTER_AGENT_PLAN.md`, this handover, and the relevant architecture/testing/performance evidence. Execute every safe reachable stage continuously. Do not ask the user/reviewer to choose routine APIs, names, data structures, fixtures, benchmark shapes, refactors, or commit boundaries.
 
-A native-capture failure blocks only changes whose acceptance genuinely depends on native pixels. It is **not** a reason to stop all platform-neutral rendering work.
+A macOS/native-capture failure blocks only acceptance of behavior whose correctness genuinely requires pixel evidence. It is **not** permission to stop platform-neutral work.
 
-## Stage 1 — finish the shared inline baseline contract
-
-### Goal
-
-Use the ascent/descent retained in `ShapedText` to give all inline text fragments on one line a coherent shared baseline across font sizes, bold/italic faces and fallback fonts.
-
-### Required work
-
-1. Read CSS Inline Layout line-box/baseline rules for the currently supported subset before choosing the line metric formula. Do not invent an incompatible permanent rule merely because the current renderer is simple.
-2. Separate natural font ascent/descent from used `line-height` leading. Keep leading distribution explicit in the line-level data/algorithm.
-3. Compute line-level extents once from participating inline fragments instead of vertically centering each shaped fragment independently.
-4. Make the GPU renderer consume the layout-provided baseline/position contract rather than silently deriving a conflicting per-face baseline.
-5. Preserve shaped glyph IDs, clusters, source ranges, run direction, font identity and link/image ordering.
-6. Include replaced inline images in line extents with an explicit current-subset baseline rule rather than special-case pixel nudges.
-
-### Deterministic tests
-
-At minimum cover:
-
-- 12px + 16px + 24px text on one line;
-- regular/bold/italic mixtures;
-- a primary + fallback font run;
-- explicit `line-height` greater than natural metrics;
-- combining-mark text;
-- inline image adjacent to text;
-- bidi runs that share a logical line.
-
-Bind baseline equality/relative positions numerically in layout tests rather than relying only on screenshots.
-
-### Evidence gate
-
-Run targeted text/layout/GPU tests and render trace comparisons. If native capture works, inspect all changed canonical captures before any baseline update. If native capture does not work, complete any line-metric helpers/data contracts/tests that do not change accepted rendered geometry, then continue to Stage 2/3 safe work instead of asking the user whether to proceed.
-
-## Stage 2 — integrate Unicode line breaking without splitting shaped clusters
+## Stage 1 — complete data-state tag-open/end-tag-open recovery
 
 ### Goal
 
-Move from whitespace-only wrapping toward the existing Unicode 15.0 line-break opportunities while preserving shaping and bidi source mapping.
+Close the known parser gap adjacent to PR #8 before claiming broader tokenizer-state fidelity.
 
-### Algorithm contract
+### Required behavior
 
-- Break candidates originate from `acro_text::line_break_opportunities` source byte offsets.
-- A break is usable only at a UTF-8 boundary and at a boundary between complete shaped clusters for all runs covering that source position.
-- Allowed breaks choose the last fitting usable opportunity; mandatory opportunities terminate the line regardless of remaining width.
-- Never split a combining cluster, emoji ZWJ sequence, shaped ligature/cluster or source byte sequence.
-- Preserve bidi visual run ordering after source ranges are split; do not reinterpret visual offsets as source offsets.
-- Overlong unbreakable content must make forward progress deterministically. Define overflow/forced-progress behavior explicitly and test it; never loop on the same source range.
-- Keep caret/grapheme editing semantics separate from line breaking.
+For the data-state end-tag-open transition:
+
+- ASCII alpha begins an end-tag name;
+- `>` is the missing-end-tag-name parse-error path and does not close an element;
+- EOF emits literal `<` and `/`;
+- any other character enters bogus-comment handling and must not be interpreted as an end tag.
+
+Bind at least:
+
+- `<p>one</ p>two</p>`;
+- `<p>one</!p>two</p>`;
+- `<p>one</>two</p>`;
+- non-ASCII/whitespace immediately after `</`;
+- table-context cases proving bogus-comment input does not mutate the open-element stack/foster order.
+
+Also inspect the matching data-state **tag-open** shortcut (`<` followed by whitespace/punctuation/EOF) so the pair grows toward explicit states instead of accumulating isolated exceptions.
+
+Keep comment nodes omitted if that remains the current DOM subset; only tokenizer/tree side effects must match the supported standard behavior.
+
+### Exit evidence
+
+- deterministic `acro-html` regressions;
+- `cargo test -p acro-html`;
+- render trace unchanged unless a fixture intentionally exercises malformed source;
+- parser evidence updated with exact covered states and remaining limits.
+
+## Stage 2 — harden planner scratch before making it hot
+
+### Goal
+
+Preserve PR #8's source/cluster correctness while avoiding needless temporary allocation in normal layout.
+
+### Work
+
+1. Build a small benchmark for representative source sizes: long Latin prose, CJK, mixed bidi, combining/emoji clusters, and a long URL/token.
+2. Measure planner time plus owned scratch/capacity where practical; distinguish this from RSS.
+3. Evaluate streaming `line_break_opportunities` instead of collecting every opportunity when one monotonic pass is sufficient.
+4. Reuse caller-owned/per-layout scratch for sorted clusters/prefix/boundary data if it measurably helps and does not complicate ownership.
+5. Keep all buffers bounded by source/cluster count with explicit failure behavior for oversized text.
+6. Do not micro-optimize away validation unless equivalent safety is preserved.
+
+### Exit evidence
+
+- same source-range/overflow/cluster tests as PR #8;
+- before/after benchmark on the same host/profile;
+- explicit counted temporary capacities or statement of what remains unmeasured.
+
+## Stage 3 — integrate shared inline baselines when native evidence is available
+
+### Goal
+
+Use the PR #8 metric contract to align mixed text and replaced inline content to one line baseline.
+
+### Work
+
+1. Replace per-fragment vertical centering with line-level collection of `InlineMetrics`.
+2. Compute one `LineBoxMetrics` baseline/extents per actual line.
+3. Position each text/image fragment from that baseline, preserving source ranges and horizontal geometry.
+4. Pass the layout-provided baseline/position contract through paint/scene so the GPU renderer does not derive a conflicting per-face baseline.
+5. Cover primary/fallback fonts, bold/italic, 12/16/24px text, negative/positive half-leading, combining marks, bidi runs, and inline images.
+6. Keep image margins/vertical-align semantics explicitly limited rather than hiding missing behavior in pixel nudges.
+
+### Acceptance
+
+Numerical layout tests must bind baseline equality before screenshots. If native capture works, inspect every changed canonical frame and explain the visual delta before updating any baseline.
+
+If native capture is unavailable, complete only helper/data/diagnostic work that does not change accepted rendered geometry and continue to Stage 4/5 rather than asking whether to proceed.
+
+## Stage 4 — consume cluster-safe Unicode line planning
+
+### Goal
+
+Replace whitespace-only wrapping with the planner while preserving shaping, source mapping and bidi ordering.
+
+### Work
+
+- derive `ShapedClusterMetric` from actual shaped resources without losing fallback-run/source identity;
+- plan logical source line ranges;
+- apply bidi visual ordering **within each selected logical line**;
+- shape/reuse fragments without duplicating or dropping source bytes;
+- keep allowed breaks only at complete cluster boundaries;
+- mandatory breaks terminate lines;
+- overlong tokens/clusters always make deterministic progress;
+- make current whitespace collapsing explicit and begin separating it from CSS Text white-space semantics rather than relying permanently on `char::is_whitespace`;
+- preserve hit regions/link target ranges across new fragment boundaries.
 
 ### Tests
 
-Add deterministic cases for:
+At minimum:
 
-- CJK without spaces;
+- CJK with no spaces at narrow/wide widths;
 - opening/closing punctuation;
 - combining sequences;
-- emoji/ZWJ;
-- a long Latin token/URL;
-- mixed LTR/RTL text;
-- mandatory newline behavior where represented by the current text pipeline;
-- narrow viewports forcing multiple consecutive breaks;
-- preservation of every source byte exactly once across produced fragments.
+- emoji ZWJ;
+- long URL and unbreakable identifier;
+- LTR/RTL mixed lines;
+- fallback-font text;
+- links spanning a line break;
+- exact once-only source-byte coverage;
+- resize rewrap/unwrap;
+- no infinite loop at zero/tiny available width.
 
-Prefer a pure break-planning helper with exhaustive/source-range tests before wiring geometry. This lets substantial platform-neutral correctness work continue even when native capture is unavailable.
+Native/trace visual changes require inspected evidence, not blind baseline regeneration.
 
-### Evidence gate
+## Stage 5 — broaden actual HTML/CSS page rendering
 
-Before accepting visual baseline changes, run trace/native comparison and explain every geometry delta. Do not regenerate baselines just because Unicode wrapping intentionally changes lines.
+After baseline and Unicode-line foundations are coherent, prioritize static-page features that materially improve real HTML rendering instead of returning to isolated micro-optimizations:
 
-## Stage 3 — broaden representative HTML/CSS page rendering
+1. fuller inline formatting/line boxes needed for links, images and text decoration;
+2. parent/child and empty-block margin collapse;
+3. min/max width and height plus overflow foundations;
+4. selector descendant/child combinators using DOM context without polluting `ElementData`;
+5. additional CSS values/properties only when style→layout/paint consumption is clear;
+6. positioning after normal-flow invariants are explicit;
+7. table layout as a distinct formatting algorithm from HTML table tree recovery.
 
-After baseline/line-break foundations are coherent, increase ordinary-page coverage without jumping to browser chrome or JavaScript prematurely.
+For each slice, add a minimal deterministic fixture and a representative multi-feature page. Keep DOM/style/layout/paint diagnostics sufficient to localize a failure before pixel inspection.
 
-Prioritize standards-driven, independently testable pieces that unlock real static pages:
+## Stage 6 — parser corpus/fuzz hardening
 
-1. parent/child and empty-block margin collapse;
-2. fuller inline box/line box construction required by text/images/links;
-3. min/max width/height and overflow foundations;
-4. basic positioning only after normal-flow invariants are explicit;
-5. selector syntax growth (descendant/child combinators first) behind a matcher API that has the DOM context it needs rather than smuggling ancestry into `ElementData`;
-6. more CSS values/properties only when layout/paint consumption is clear;
-7. table layout as a separate formatting algorithm rather than conflating HTML table tree recovery with layout.
+Continue parser standards work independently of native rendering:
 
-For every new rendering behavior, add a minimal deterministic fixture plus a representative multi-feature page fixture. Keep DOM/style/layout/paint dumps or traces capable of localizing regressions before screenshot inspection.
+- broaden tokenizer-state and malformed-table corpus cases;
+- implement active-formatting reconstruction prerequisites behind explicit insertion modes;
+- add template/foreign-content scaffolding only at standards-defined boundaries;
+- introduce a local fuzz/property target when tooling is available, seeded by RCDATA/script/comment/table/entity/end-tag-open fixtures;
+- preserve iterative/untrusted-depth behavior and the compact DOM representation;
+- retain the measured foster predecessor strategy unless whole-document measurements justify replacement.
 
-## Stage 4 — parser compatibility/corpus hardening
+## Stage 7 — bounded asynchronous page-resource ownership
 
-Continue the parser independently of native rendering:
+Create resource lifecycle ownership **above** `acro-image`:
 
-- add remaining table insertion-location edge fixtures, active formatting reconstruction prerequisites, tokenizer state edges and foreign/template scaffolding only behind standards-defined state boundaries;
-- introduce a local fuzz/property target when tooling exists, seeded from current RCDATA/script/table/entity fixtures;
-- retain the compact DOM and iterative/untrusted-depth safety model;
-- preserve the measured parser-local foster predecessor strategy unless a different design has whole-document evidence.
-
-Do not interpret the current foster tests as full WHATWG conformance.
-
-## Stage 5 — asynchronous page resource ownership above `acro-image`
-
-### Goal
-
-Create a bounded document/page resource lifecycle that can later support real URL loading without putting browser/network policy into the image decoder.
-
-Required contracts:
-
-- request/resource identity tied to a document/navigation generation;
-- streamed encoded-byte cap and backpressure;
-- response MIME/signature validation boundary;
-- bounded decode queue and concurrency;
-- cancellation on navigation/discard;
-- immutable completed-resource publication to layout/paint;
-- explicit invalidation event when dimensions/pixels become available;
-- aggregate decoded CPU budget;
-- GPU-copy ownership/eviction coordination;
+- document/navigation-generation request identity;
+- streamed encoded-byte limits/backpressure;
+- MIME/signature validation boundary;
+- bounded queue/concurrency;
+- navigation/discard cancellation;
+- immutable completed-resource publication;
+- explicit style/layout/paint invalidation after dimensions/pixels become available;
+- decoded CPU and GPU budgets/eviction coordination;
 - deterministic local/in-memory provider for tests.
 
-Do not add networking directly to `acro-image`. Keep completion asynchronous at the owner boundary even if the first provider is local/test-only.
+Do not add networking policy directly to `acro-image`.
 
-## Stage 6 — selector/index evolution only when semantics demand it
+## Stage 8 — browser/profile memory budgets
 
-PR #7 completes the current measured optimization slice. Do not keep optimizing the index recreationally.
+Before browser-level memory-efficiency claims, add deterministic accounting/lifecycle rules for active/background/suspended/discarded documents and representative 1/10/50-tab scenarios. State which DOM/style/layout/scene/font/image/GPU resources survive each state and which are released under pressure. Keep owned capacities, allocator RSS and driver/GPU memory distinct.
 
-Revisit it when combinators/pseudos/invalidation metadata change candidate semantics or when representative profiling identifies style matching as limiting. At that time:
+## Stage 9 — portability
 
-- keep candidate discovery separate from exact matching;
-- account temporary/persistent bytes explicitly;
-- handle detached/connected style ownership as DOM mutation semantics mature;
-- benchmark realistic class/token distributions, not only synthetic sparse buckets;
-- avoid persistent caches until invalidation correctness exists.
-
-## Stage 7 — browser/profile memory budgets and tab lifecycle
-
-Before making browser-level memory-efficiency claims, add deterministic ownership/accounting for active/background/suspended/discarded documents and 1/10/50-tab scenarios. State which DOM/style/layout/scene/font/image/GPU resources survive each state and which are released under pressure. Keep owned capacities distinct from allocator RSS and driver/GPU memory.
-
-## Stage 8 — portability
-
-Keep engine/platform contracts backend-neutral and isolate unsafe/native work. macOS remains the only runtime-verified platform. Study public framework architecture as allowed by repository policy, but do not claim Windows/Linux support until those systems are actually built and exercised.
+Keep engine contracts backend-neutral and unsafe/native code isolated. macOS remains the only runtime-verified platform. Do not claim Windows/Linux support until those backends are built and exercised in real environments.
 
 ---
 
-## Stop / escalation rule
+## Autonomous execution / escalation rule
 
-Treat all stages as one continuous task, not approval gates. When one bounded stage is complete, continue to the next safe reachable work without asking for permission.
+Treat all stages as one continuous task, not approval gates. When one bounded concern is complete, commit it and continue to the next safe reachable concern.
 
-Ask the user only for a genuine blocker defined by `AGENTS.md`: inaccessible credentials/private resources, an irreversible legal/product/security choice, destructive user/published-history action, repository write failure, contradictory authoritative requirements, or native evidence that is truly required for the only remaining behavior-changing work after all safe platform-neutral work is exhausted.
+Do **not** ask the user/reviewer for ordinary naming, helper ownership, vector/arena choice, test cases, refactoring, benchmark parameters, fixture selection, or staging decisions. Resolve those from standards, existing architecture, measurements and tests.
 
-Before every stop, update and commit this handover with exact commits, checks actually run, checks not run, before/after evidence, known risks, why work stopped and the exact next continuation point.
+Stop or ask only for a genuine blocker defined by repository policy: inaccessible credentials/private resources, repository write failure, destructive/published-history action, irreversible legal/product/security choice, contradictory authoritative requirements, or native evidence that is truly required for the only remaining behavior-changing work after all safe platform-neutral work is exhausted.
+
+Before every stop, update this handover with exact commits, checks actually run, unverified claims, measurements, documentation changes, reason for stopping, and the exact continuation point.

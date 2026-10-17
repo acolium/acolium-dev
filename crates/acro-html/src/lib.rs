@@ -146,10 +146,25 @@ impl<'a> Parser<'a> {
 
     fn consume_comment(&mut self) {
         self.position += 4;
-        while self.position + 2 < self.bytes.len() && !self.starts_with(b"-->") {
+        if self.starts_with(b">") {
+            self.position += 1;
+            return;
+        }
+        if self.starts_with(b"->") {
+            self.position += 2;
+            return;
+        }
+        while self.position < self.bytes.len() {
+            if self.starts_with(b"-->") {
+                self.position += 3;
+                return;
+            }
+            if self.starts_with(b"--!>") {
+                self.position += 4;
+                return;
+            }
             self.position += 1;
         }
-        self.position = (self.position + 3).min(self.bytes.len());
     }
 
     fn consume_declaration(&mut self) {
@@ -158,7 +173,12 @@ impl<'a> Parser<'a> {
     }
 
     fn consume_end_tag(&mut self) -> Result<(), ParseError> {
+        let start = self.position;
         self.position += 2;
+        if self.position == self.bytes.len() {
+            self.insert_text(Box::from("</"), start)?;
+            return Ok(());
+        }
         self.skip_html_ascii_whitespace();
         let (name_start, name_end) = self.consume_name_span();
         self.consume_until_gt();
@@ -861,23 +881,30 @@ impl<'a> Parser<'a> {
         if decoded.is_empty() {
             return Ok(());
         }
+        self.insert_text(decoded, start)
+    }
+
+    fn insert_text(&mut self, text: Box<str>, byte_offset: usize) -> Result<(), ParseError> {
+        if text.is_empty() {
+            return Ok(());
+        }
         if self.in_head
             && self.current_parent() == self.head
-            && !decoded.chars().all(char::is_whitespace)
+            && !text.chars().all(char::is_whitespace)
         {
             self.enter_body();
         }
-        let table_whitespace = decoded.chars().all(is_html_whitespace);
+        let table_whitespace = text.chars().all(is_html_whitespace);
         let text = self
             .document
-            .create_text(decoded)
-            .map_err(|error| (start, error))?;
+            .create_text(text)
+            .map_err(|error| (byte_offset, error))?;
         if self.should_foster_table_content() && !table_whitespace {
-            self.insert_before_table(text, start)?;
+            self.insert_before_table(text, byte_offset)?;
         } else {
             self.document
                 .append_child(self.current_parent(), text)
-                .map_err(|error| (start, error))?;
+                .map_err(|error| (byte_offset, error))?;
         }
         Ok(())
     }
@@ -1425,6 +1452,38 @@ mod tests {
         let html = child_element(&document, document.root(), "html").unwrap();
         assert!(child_element(&document, html, "head").is_some());
         assert!(child_element(&document, html, "body").is_some());
+    }
+
+    #[test]
+    fn comment_abrupt_closures_resume_parsing_after_the_comment() {
+        let document = parse(include_str!(
+            "../../../tests/fixtures/comment-termination.html"
+        ))
+        .unwrap();
+        let paragraphs = child_elements(&document, body(&document), "p");
+
+        assert_eq!(paragraphs.len(), 3);
+        for (paragraph, expected) in paragraphs.into_iter().zip(["first", "second", "third"]) {
+            assert!(matches!(
+                document.children(paragraph).next().and_then(|id| document.node(id)),
+                Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == expected)
+            ));
+        }
+    }
+
+    #[test]
+    fn end_tag_open_at_eof_is_retained_as_text() {
+        let document = parse("<p>before</").unwrap();
+        let paragraph = child_element(&document, body(&document), "p").unwrap();
+        let text = document
+            .children(paragraph)
+            .filter_map(|id| match document.node(id).map(|node| node.kind()) {
+                Some(NodeKind::Text(text)) => Some(text.as_ref()),
+                _ => None,
+            })
+            .collect::<String>();
+
+        assert_eq!(text, "before</");
     }
 
     #[test]

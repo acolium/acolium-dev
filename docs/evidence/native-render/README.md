@@ -24,13 +24,15 @@ The tall fixture has 872.615 logical pixels of content in the current post-margi
 
 ## Text and bidi evidence
 
-Layout retains HarfRust-shaped glyph IDs, byte clusters, advances, offsets, font-face identity and direction through `acro-text`. `unicode-bidi` visual runs now split mixed-direction content inside non-whitespace tokens rather than assigning an entire whitespace-delimited word one direction. Deterministic tests cover Latin kerning/ligature opportunity, combining marks, supplementary code points, Arabic shaping, installed-font fallback, mixed LTR/RTL tokens, European numbers/punctuation/emoji adjacency, source-range preservation and wrapping that keeps the directional pieces of one current word together.
+Layout retains HarfRust-shaped glyph IDs, byte clusters, advances, offsets, font-face identity and direction through `acro-text`. `unicode-bidi` visual runs split mixed-direction content inside non-whitespace tokens rather than assigning an entire whitespace-delimited word one direction. Deterministic tests cover Latin kerning/ligature opportunity, combining marks, supplementary code points, Arabic shaping, installed-font fallback, mixed LTR/RTL tokens, European numbers/punctuation/emoji adjacency, source-range preservation and wrapping that keeps the directional pieces of one current word together.
 
-Each loaded font face uses one raster-font backing that the shaping path reads through a shared view; the shaping layer no longer intentionally retains a second raw font-byte allocation for the same face. The shaping cache remains bounded to 4,096 runs / 4 MiB of counted source+glyph payload. Optional fallback faces are bounded to eight loaded faces / 32 MiB and `trim_memory()` now releases their loaded bytes while preserving stable IDs for lazy restoration.
+Shaped resources now retain both aggregate fallback-face ascent/descent and primary-face metrics. `acro-text` also contains a pure Unicode 15.0 cluster-safe logical line planner, and `acro-layout` contains a pure shared-baseline/half-leading metric helper. Neither helper is consumed by the captured rendering path: current layout remains whitespace-wrapped with per-fragment vertical centering, and the renderer still derives a baseline per font run. Therefore PR #8 does not establish a visual baseline change for these contracts.
+
+Each loaded font face uses one raster-font backing that the shaping path reads through a shared view; the shaping layer no longer intentionally retains a second raw font-byte allocation for the same face. The shaping cache remains bounded to 4,096 runs / 4 MiB of counted source+glyph payload. Optional fallback faces are bounded to eight loaded faces / 32 MiB and `trim_memory()` releases their loaded bytes while preserving stable IDs for lazy restoration.
 
 The shaped-text baseline update changed line wrapping and therefore several historical screenshots. `shaped-text-change.json` records the hash-bound comparison with the older committed images; exploratory overlays/heatmaps remain generated artifacts under `target/`. The preserved pre-emphasis files continue to document the earlier transition to bold `<strong>` rendering.
 
-Current limitations include whitespace-only line selection (although `acro-text` now exposes Unicode 15.0 break opportunities), no grapheme/caret model, no shared-line baseline alignment (ascent/descent are retained but not consumed by layout), no bidi mirroring, no color-glyph path, no complete inline formatting context and no guarantee that system-font raster output is identical across OS versions/machines.
+Current limitations include whitespace-only line selection despite the pure line planner, no consumption of the shared-line baseline helper, no grapheme/caret model, no bidi mirroring, no color-glyph path, no complete inline formatting context and no guarantee that system-font raster output is identical across OS versions/machines.
 
 ## Lists, links, images and CSS evidence
 
@@ -43,7 +45,7 @@ The image evidence has two historical layers:
 
 Do not describe current images as placeholders-only. A neutral 300×150 placeholder remains only for unresolved/failed resources (with non-empty `alt` text rendered when present). URL resolution, network fetch, response MIME handling, asynchronous decode scheduling, animation, responsive sources and page-resource lifecycle remain absent.
 
-The author-CSS baseline documents the bounded embedded stylesheet/inline-style subset, inheritance, specificity/source order, display changes, box dimensions/padding/margins and canvas-background propagation. The margin-collapse evidence under `../layout-margin-collapse.md` documents the later intentional vertical shifts. PR #5 review subsequently fixed the mixed-sign collapse calculation to be order-independent; because that reviewer environment could not run Cargo/native rendering, final-head smoke must confirm no unexpected pixel change before merge.
+The author-CSS baseline documents the bounded embedded stylesheet/inline-style subset, inheritance, specificity/source order, display changes, box dimensions/padding/margins and canvas-background propagation. The margin-collapse evidence under `../layout-margin-collapse.md` documents the later intentional vertical shifts. The PR #5 review fixed mixed-sign sibling-margin collapse to be order-independent, but that review itself did not produce fresh native pixels; as with every later change, do not extend the checked-in capture evidence to an unexecuted head without a new successful native run.
 
 ## Runtime/resource accounting
 
@@ -75,6 +77,6 @@ Generated exploratory diff products should normally stay under `target/`; check 
 
 The checked-in native run establishes the listed nine macOS frames at scale factor 2, exact decoded RGB baselines, unchanged-redraw/transform-only-scroll behavior, bounded renderer accounting, current shaping/fallback behavior and the exercised PNG/JPEG paths at the commit that produced the evidence. Separate deterministic tests cover parser/layout/resource invariants that do not require a native surface.
 
-It does **not** establish full HTML/CSS/text compatibility, network image loading, selection/editing, Unicode line breaking, color glyphs, pointer-driven navigation, real device-wheel direction, display-to-display scale changes, repeated window open/close memory behavior, process RSS, GPU time, idle CPU, accessibility/IME completeness or any Windows/Linux runtime behavior.
+It does **not** establish full HTML/CSS/text compatibility, network image loading, selection/editing, consumption of Unicode line planning, shared baseline placement, color glyphs, pointer-driven navigation, real device-wheel direction, display-to-display scale changes, repeated window open/close memory behavior, process RSS, GPU time, idle CPU, accessibility/IME completeness or any Windows/Linux runtime behavior.
 
 If the generated `.app` fails through LaunchServices (`NSOSStatusErrorDomain -10822`) but the direct example executable succeeds, record those as distinct outcomes. Never report the app-bundle launcher as successful merely because the direct binary rendered successfully.

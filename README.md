@@ -16,12 +16,12 @@ The repository now contains a macOS-verified native rendering vertical slice, no
 - a growing HTML tokenizer/tree builder with named/numeric references, RCDATA/raw-text/script-data handling, exact HTML ASCII-whitespace classification and bounded table recovery/foster insertion;
 - basic user-agent and embedded author CSS with selector specificity, inline style, inheritance, logical-pixel box properties, adjacent sibling margin collapse and measured temporary selector indexing for selective large stylesheets;
 - backend-neutral layout/paint resources, link hit regions and decoded-image fragments;
-- HarfRust text shaping, system-font fallback, Unicode bidi run segmentation, retained ascent/descent metrics, exposed Unicode line-break opportunities and bounded shaping/glyph caches;
+- HarfRust text shaping, system-font fallback, Unicode bidi run segmentation, aggregate and primary-face font metrics, Unicode 15.0 line-break opportunities, a pure cluster-safe logical line planner, an unconsumed shared-line baseline/half-leading metric contract, and bounded shaping/glyph caches;
 - bounded PNG/JPEG decoding with intrinsic sizing, aspect-ratio preservation and failed-image alternate text;
 - retained scenes and a WGPU Metal renderer with reusable vertex storage, retained glyph/image resources, dirty glyph-atlas uploads, transform-only scrolling and explicit resource accounting;
 - deterministic CPU trace tests plus macOS native capture of nine checked-in exact-pixel baselines.
 
-This remains intentionally **far from a standards-complete browser**. HTML tree construction, CSS/layout, consuming Unicode line-break opportunities, shared mixed-font baselines/editing, networking/navigation, JavaScript/Web APIs, browser chrome/process isolation, accessibility and non-macOS backends are all incomplete or not yet implemented. Windows/Linux runtime behavior must not be claimed until verified on those platforms.
+This remains intentionally **far from a standards-complete browser**. HTML tree construction, CSS/layout, consuming the Unicode line planner, applying shared mixed-font baselines, editing, networking/navigation, JavaScript/Web APIs, browser chrome/process isolation, accessibility and non-macOS backends are all incomplete or not yet implemented. Windows/Linux runtime behavior must not be claimed until verified on those platforms.
 
 ## Local verification
 

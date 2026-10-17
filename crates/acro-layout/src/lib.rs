@@ -63,6 +63,121 @@ pub struct ImageFragment {
     pub rect: Rect,
 }
 
+/// Baseline-relative font metrics and the preferred contribution from `line-height`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InlineMetrics {
+    pub ascent: f32,
+    pub descent: f32,
+    pub line_height: f32,
+}
+
+impl InlineMetrics {
+    /// Use all shaped faces for `normal` line-height, including font fallback.
+    #[must_use]
+    pub fn normal_text(shaped: &ShapedText) -> Self {
+        Self {
+            ascent: shaped.ascent,
+            descent: shaped.descent,
+            line_height: shaped.line_height.max(shaped.ascent + shaped.descent),
+        }
+    }
+
+    /// Use the first available face's metrics with a resolved, non-`normal` line height.
+    #[must_use]
+    pub const fn specified_text(shaped: &ShapedText, line_height: f32) -> Self {
+        Self {
+            ascent: shaped.primary_ascent,
+            descent: shaped.primary_descent,
+            line_height,
+        }
+    }
+
+    /// The current atomic-inline rule aligns a replaced image's bottom edge to the baseline.
+    #[must_use]
+    pub const fn replaced_inline(height: f32) -> Self {
+        Self {
+            ascent: height,
+            descent: 0.0,
+            line_height: height,
+        }
+    }
+
+    fn leading(self) -> Option<f32> {
+        if !(self.ascent.is_finite()
+            && self.descent.is_finite()
+            && self.line_height.is_finite()
+            && self.ascent >= 0.0
+            && self.descent >= 0.0
+            && self.line_height >= 0.0)
+        {
+            return None;
+        }
+        let leading = (self.line_height - self.ascent - self.descent) * 0.5;
+        leading.is_finite().then_some(leading)
+    }
+
+    /// The line-box contribution above the aligned baseline after half-leading is applied.
+    #[must_use]
+    pub fn layout_ascent(self) -> Option<f32> {
+        let ascent = self.ascent + self.leading()?;
+        ascent.is_finite().then_some(ascent)
+    }
+
+    /// The line-box contribution below the aligned baseline after half-leading is applied.
+    #[must_use]
+    pub fn layout_descent(self) -> Option<f32> {
+        let descent = self.descent + self.leading()?;
+        descent.is_finite().then_some(descent)
+    }
+}
+
+/// The shared baseline position and extents for one logical line.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LineBoxMetrics {
+    pub ascent: f32,
+    pub descent: f32,
+}
+
+impl LineBoxMetrics {
+    #[must_use]
+    pub fn height(self) -> f32 {
+        self.ascent + self.descent
+    }
+
+    /// Return a fragment's line-box top offset from the shared line-box top.
+    #[must_use]
+    pub fn fragment_top(self, metrics: InlineMetrics) -> Option<f32> {
+        if !self.ascent.is_finite() || !self.descent.is_finite() {
+            return None;
+        }
+        let top = self.ascent - metrics.layout_ascent()?;
+        top.is_finite().then_some(top)
+    }
+}
+
+/// Compute a line's shared baseline extents from font and replaced-inline contributions.
+///
+/// Natural ascent/descent remain separate from leading: the difference between each preferred
+/// line height and its natural metrics is divided equally above and below the baseline.
+#[must_use]
+pub fn line_box_metrics(items: &[InlineMetrics]) -> Option<LineBoxMetrics> {
+    let mut result: Option<LineBoxMetrics> = None;
+    for item in items {
+        let ascent = item.layout_ascent()?;
+        let descent = item.layout_descent()?;
+        result = Some(match result {
+            Some(mut result) => {
+                result.ascent = result.ascent.max(ascent);
+                result.descent = result.descent.max(descent);
+                result
+            }
+            None => LineBoxMetrics { ascent, descent },
+        });
+    }
+    let result = result.unwrap_or_default();
+    result.height().is_finite().then_some(result)
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LayoutOutput {
     pub boxes: Vec<BoxFragment>,
@@ -1009,7 +1124,9 @@ mod tests {
     use acro_style::compute_styles;
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
 
-    use super::{TextMeasurer, layout_document, layout_document_with_images};
+    use super::{
+        InlineMetrics, TextMeasurer, layout_document, layout_document_with_images, line_box_metrics,
+    };
     use acro_image::ImageResourcesBuilder;
 
     struct FixedMeasurer;
@@ -1092,6 +1209,8 @@ mod tests {
                 line_height: font_size,
                 ascent: font_size * 0.75,
                 descent: font_size * 0.25,
+                primary_ascent: font_size * 0.75,
+                primary_descent: font_size * 0.25,
             }))
         }
     }
@@ -1541,7 +1660,7 @@ mod tests {
     #[test]
     fn same_line_font_metrics_survive_mixed_sizes_and_styles() {
         let document = parse(
-            "<span style='font-size: 24px'>large</span> <strong>bold</strong> <em>slant</em>",
+            "<span style='font-size: 12px'>sma\u{301}ll</span> <strong>bold</strong> <em>slant</em> <span>אבג</span> <span style='font-size: 24px'>large</span>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -1553,14 +1672,74 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(layout.text.len(), 3);
+        assert_eq!(layout.text.len(), 5);
         assert_eq!(
             layout
                 .text
                 .iter()
                 .map(|fragment| (fragment.font_weight, fragment.italic))
                 .collect::<Vec<_>>(),
-            [(400, false), (700, false), (400, true)]
+            [
+                (400, false),
+                (700, false),
+                (400, true),
+                (400, false),
+                (400, false),
+            ]
+        );
+        assert_eq!(
+            layout
+                .text
+                .iter()
+                .map(|fragment| fragment.font_size)
+                .collect::<Vec<_>>(),
+            [12.0, 16.0, 16.0, 16.0, 24.0]
+        );
+        let metrics = layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let shaped = layout
+                    .text_sources
+                    .shaped_text(fragment.shaped_text.unwrap())
+                    .unwrap();
+                InlineMetrics::normal_text(shaped)
+            })
+            .collect::<Vec<_>>();
+        let line = line_box_metrics(&metrics).unwrap();
+        assert_eq!(line.ascent, 18.0);
+        assert_eq!(line.descent, 6.0);
+        assert!(metrics.iter().all(|item| {
+            line.fragment_top(*item).unwrap() + item.layout_ascent().unwrap() == line.ascent
+        }));
+        assert!(layout.text.iter().any(|fragment| {
+            layout
+                .text_sources
+                .shaped_text(fragment.shaped_text.unwrap())
+                .unwrap()
+                .runs
+                .iter()
+                .any(|run| run.direction == TextDirection::RightToLeft)
+        }));
+        let combining = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                &source[start..end] == "sma\u{301}ll"
+            })
+            .unwrap();
+        let combining_shape = layout
+            .text_sources
+            .shaped_text(combining.shaped_text.unwrap())
+            .unwrap();
+        assert!(
+            combining_shape.runs[0]
+                .glyphs
+                .iter()
+                .any(|glyph| glyph.cluster.len == 3)
         );
         for fragment in &layout.text {
             let shaped = layout
@@ -1965,5 +2144,109 @@ mod tests {
         assert_eq!(styles.len(), document.len());
         assert_eq!(layout.text.len(), 1);
         assert_eq!(layout.text[0].range.len, 4);
+    }
+
+    #[test]
+    fn line_metrics_align_mixed_font_sizes_on_one_alphabetic_baseline() {
+        let items = [
+            InlineMetrics {
+                ascent: 9.0,
+                descent: 3.0,
+                line_height: 12.0,
+            },
+            InlineMetrics {
+                ascent: 12.0,
+                descent: 4.0,
+                line_height: 16.0,
+            },
+            InlineMetrics {
+                ascent: 18.0,
+                descent: 6.0,
+                line_height: 24.0,
+            },
+        ];
+        let line = line_box_metrics(&items).unwrap();
+
+        assert_eq!(line.ascent, 18.0);
+        assert_eq!(line.descent, 6.0);
+        assert_eq!(line.height(), 24.0);
+        let fragment_tops = items.map(|item| line.fragment_top(item).unwrap());
+        assert_eq!(fragment_tops, [9.0, 6.0, 0.0]);
+        for (item, top) in items.into_iter().zip(fragment_tops) {
+            assert_eq!(top + item.layout_ascent().unwrap(), line.ascent);
+        }
+    }
+
+    #[test]
+    fn line_metrics_distribute_explicit_line_height_as_half_leading() {
+        let items = [
+            InlineMetrics {
+                ascent: 9.0,
+                descent: 3.0,
+                line_height: 18.0,
+            },
+            InlineMetrics {
+                ascent: 18.0,
+                descent: 6.0,
+                line_height: 32.0,
+            },
+        ];
+        let line = line_box_metrics(&items).unwrap();
+
+        assert_eq!(line.ascent, 22.0);
+        assert_eq!(line.descent, 10.0);
+        assert_eq!(line.height(), 32.0);
+        assert_eq!(line.fragment_top(items[0]), Some(10.0));
+        assert_eq!(line.fragment_top(items[1]), Some(0.0));
+    }
+
+    #[test]
+    fn replaced_inline_image_uses_its_bottom_edge_as_its_baseline() {
+        let text = InlineMetrics {
+            ascent: 12.0,
+            descent: 4.0,
+            line_height: 16.0,
+        };
+        let image = InlineMetrics::replaced_inline(32.0);
+        let line = line_box_metrics(&[text, image]).unwrap();
+
+        assert_eq!(line.ascent, 32.0);
+        assert_eq!(line.descent, 4.0);
+        assert_eq!(line.height(), 36.0);
+        assert_eq!(line.fragment_top(image), Some(0.0));
+        assert_eq!(line.fragment_top(text), Some(20.0));
+        assert_eq!(line.ascent - image.ascent, 0.0);
+    }
+
+    #[test]
+    fn line_metrics_preserve_aggregated_fallback_font_extents_and_reject_invalid_values() {
+        let shaped = ShapedText {
+            runs: Vec::new(),
+            advance: 0.0,
+            line_height: 18.0,
+            ascent: 14.0,
+            descent: 5.0,
+            primary_ascent: 11.0,
+            primary_descent: 3.0,
+        };
+        let normal = InlineMetrics::normal_text(&shaped);
+        let specified = InlineMetrics::specified_text(&shaped, 30.0);
+        let normal_line = line_box_metrics(&[normal]).unwrap();
+        let specified_line = line_box_metrics(&[specified]).unwrap();
+
+        assert_eq!(normal_line.ascent, 14.0);
+        assert_eq!(normal_line.descent, 5.0);
+        assert_eq!(normal_line.height(), 19.0);
+        assert_eq!(specified_line.ascent, 19.0);
+        assert_eq!(specified_line.descent, 11.0);
+        assert_eq!(specified_line.height(), 30.0);
+        assert!(
+            line_box_metrics(&[InlineMetrics {
+                ascent: f32::NAN,
+                descent: 2.0,
+                line_height: 16.0,
+            }])
+            .is_none()
+        );
     }
 }

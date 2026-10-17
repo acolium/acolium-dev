@@ -45,6 +45,228 @@ pub struct LineBreakOpportunity {
     pub kind: LineBreakKind,
 }
 
+/// The source range and advance of one complete shaped cluster.
+///
+/// A source position is a usable cluster boundary only when no cluster supplied to the
+/// line planner crosses it. When shaping produced overlapping runs, provide each run's
+/// clusters so a break is rejected if any run would be split.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShapedClusterMetric {
+    pub range: TextRange,
+    pub advance: f32,
+}
+
+/// A source-ordered line range selected from Unicode opportunities.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlannedTextLine {
+    pub range: TextRange,
+    /// True when this line exceeds the requested width because no fitting legal break exists.
+    pub overflows: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineBreakPlanError {
+    TextTooLarge,
+    InvalidWidth,
+    InvalidCluster,
+}
+
+/// Select line ranges at Unicode break opportunities without splitting shaped clusters.
+///
+/// Cluster metrics must collectively cover the source bytes, though ranges from distinct shaped
+/// runs may overlap. Their advances are summed for line width. An allowed candidate crossed by
+/// any cluster is rejected; a mandatory break crossed by a cluster makes the input invalid.
+/// Lines are returned in logical source order; callers apply bidi visual ordering to each line
+/// after choosing these ranges.
+///
+/// When a fitting allowed break exists, the last such opportunity is chosen. A mandatory
+/// opportunity ends the line even when it overflows. If no allowed break fits an empty line,
+/// the first allowed opportunity is used even when over width; an unbreakable token with no
+/// internal allowed opportunities remains intact and overflows to its next opportunity. Leading
+/// and trailing Unicode whitespace at a selected line edge is retained in the source range but
+/// excluded from fit width, matching the current collapsed-whitespace layout subset.
+pub fn plan_text_lines(
+    text: &str,
+    clusters: &[ShapedClusterMetric],
+    max_width: f32,
+) -> Result<Vec<PlannedTextLine>, LineBreakPlanError> {
+    if !max_width.is_finite() || max_width < 0.0 {
+        return Err(LineBreakPlanError::InvalidWidth);
+    }
+    let source_len = u32::try_from(text.len()).map_err(|_| LineBreakPlanError::TextTooLarge)?;
+    if text.is_empty() {
+        return if clusters.is_empty() {
+            Ok(Vec::new())
+        } else {
+            Err(LineBreakPlanError::InvalidCluster)
+        };
+    }
+
+    let mut ordered_clusters = clusters.to_vec();
+    ordered_clusters.sort_unstable_by_key(|cluster| (cluster.range.start, cluster.range.len));
+    let mut covered_until = 0usize;
+    for cluster in &ordered_clusters {
+        let start = cluster.range.start as usize;
+        let end = start
+            .checked_add(cluster.range.len as usize)
+            .ok_or(LineBreakPlanError::InvalidCluster)?;
+        if start >= end
+            || end > text.len()
+            || !text.is_char_boundary(start)
+            || !text.is_char_boundary(end)
+            || !cluster.advance.is_finite()
+            || cluster.advance < 0.0
+        {
+            return Err(LineBreakPlanError::InvalidCluster);
+        }
+        if start > covered_until {
+            return Err(LineBreakPlanError::InvalidCluster);
+        }
+        covered_until = covered_until.max(end);
+    }
+    if covered_until != text.len() {
+        return Err(LineBreakPlanError::InvalidCluster);
+    }
+
+    let mut prefix = ordered_clusters
+        .iter()
+        .map(|cluster| {
+            (
+                cluster.range.start as usize + cluster.range.len as usize,
+                cluster.advance,
+            )
+        })
+        .collect::<Vec<_>>();
+    prefix.sort_unstable_by_key(|(end, _)| *end);
+    let mut total_advance = 0.0_f32;
+    for (_, advance) in &mut prefix {
+        total_advance += *advance;
+        if !total_advance.is_finite() {
+            return Err(LineBreakPlanError::InvalidCluster);
+        }
+        *advance = total_advance;
+    }
+    let mut max_ends = Vec::with_capacity(ordered_clusters.len());
+    let mut max_end = 0usize;
+    for cluster in &ordered_clusters {
+        max_end = max_end.max(cluster.range.start as usize + cluster.range.len as usize);
+        max_ends.push(max_end);
+    }
+
+    let width_through = |offset: usize| {
+        let index = prefix.partition_point(|(end, _)| *end <= offset);
+        if index == 0 { 0.0 } else { prefix[index - 1].1 }
+    };
+    let is_cluster_boundary = |offset: usize| {
+        let preceding_clusters =
+            ordered_clusters.partition_point(|cluster| (cluster.range.start as usize) < offset);
+        preceding_clusters == 0 || max_ends[preceding_clusters - 1] <= offset
+    };
+    let line_fit_width = |start: usize, end: usize| {
+        let line_text = &text[start..end];
+        let visible_start =
+            start + (line_text.len() - line_text.trim_start_matches(char::is_whitespace).len());
+        let visible_end = start + line_text.trim_end_matches(char::is_whitespace).len();
+        if visible_start >= visible_end {
+            return (0.0, false);
+        }
+        if is_cluster_boundary(visible_start) && is_cluster_boundary(visible_end) {
+            (
+                width_through(visible_end) - width_through(visible_start),
+                true,
+            )
+        } else {
+            (width_through(end) - width_through(start), true)
+        }
+    };
+    let opportunities = line_break_opportunities(text).collect::<Vec<_>>();
+    let mut lines = Vec::new();
+    let mut line_start = 0usize;
+    let mut opportunity_index = 0usize;
+
+    while line_start < text.len() {
+        while opportunities
+            .get(opportunity_index)
+            .is_some_and(|opportunity| opportunity.byte_offset <= line_start)
+        {
+            opportunity_index += 1;
+        }
+
+        let mut last_fitting_allowed = None;
+        let mut chosen = None;
+        while let Some(opportunity) = opportunities.get(opportunity_index).copied() {
+            let offset = opportunity.byte_offset;
+            if offset <= line_start || offset > text.len() || !text.is_char_boundary(offset) {
+                opportunity_index += 1;
+                continue;
+            }
+            if !is_cluster_boundary(offset) {
+                if opportunity.kind == LineBreakKind::Mandatory {
+                    return Err(LineBreakPlanError::InvalidCluster);
+                }
+                opportunity_index += 1;
+                continue;
+            }
+
+            let (width, has_content) = line_fit_width(line_start, offset);
+            if !has_content && opportunity.kind == LineBreakKind::Allowed {
+                opportunity_index += 1;
+                continue;
+            }
+            match opportunity.kind {
+                LineBreakKind::Allowed if width <= max_width => {
+                    last_fitting_allowed = Some((offset, false));
+                    opportunity_index += 1;
+                }
+                LineBreakKind::Allowed => {
+                    if let Some(last_fitting_allowed) = last_fitting_allowed {
+                        chosen = Some(last_fitting_allowed);
+                    } else {
+                        chosen = Some((offset, true));
+                        opportunity_index += 1;
+                    }
+                    break;
+                }
+                LineBreakKind::Mandatory if width <= max_width => {
+                    chosen = Some((offset, false));
+                    opportunity_index += 1;
+                    break;
+                }
+                LineBreakKind::Mandatory => {
+                    if let Some(last_fitting_allowed) = last_fitting_allowed {
+                        chosen = Some(last_fitting_allowed);
+                    } else {
+                        chosen = Some((offset, true));
+                        opportunity_index += 1;
+                    }
+                    break;
+                }
+            }
+        }
+
+        let (line_end, overflows) = chosen.unwrap_or((text.len(), true));
+        if line_end <= line_start {
+            return Err(LineBreakPlanError::InvalidCluster);
+        }
+        let start = u32::try_from(line_start).map_err(|_| LineBreakPlanError::TextTooLarge)?;
+        let end = if line_end == text.len() {
+            source_len
+        } else {
+            u32::try_from(line_end).map_err(|_| LineBreakPlanError::TextTooLarge)?
+        };
+        lines.push(PlannedTextLine {
+            range: TextRange {
+                start,
+                len: end - start,
+            },
+            overflows,
+        });
+        line_start = line_end;
+    }
+
+    Ok(lines)
+}
+
 /// Return Unicode line-break opportunities without splitting or reshaping text.
 ///
 /// Offsets refer to the original UTF-8 source and remain independent from shaped-run
@@ -112,10 +334,14 @@ pub struct ShapedText {
     pub runs: Vec<ShapedRun>,
     pub advance: f32,
     pub line_height: f32,
-    /// CSS-pixel distance from the baseline to the natural line-box top.
+    /// Greatest CSS-pixel ascent among the shaped font faces.
     pub ascent: f32,
-    /// CSS-pixel distance from the baseline to the natural line-box bottom.
+    /// Greatest CSS-pixel descent among the shaped font faces.
     pub descent: f32,
+    /// CSS-pixel ascent of the first available face selected for this styled text.
+    pub primary_ascent: f32,
+    /// CSS-pixel descent of the first available face selected for this styled text.
+    pub primary_descent: f32,
 }
 
 /// A shaped-run slot scoped to one immutable `TextResources` collection.
@@ -216,9 +442,41 @@ impl TextResourcesBuilder {
 #[cfg(test)]
 mod tests {
     use super::{
-        FontFaceId, LineBreakKind, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange,
-        TextResourcesBuilder, line_break_opportunities,
+        FontFaceId, LineBreakKind, LineBreakPlanError, PlannedTextLine, ShapedClusterMetric,
+        ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange, TextResourcesBuilder,
+        line_break_opportunities, plan_text_lines,
     };
+
+    fn one_cluster_per_character(text: &str) -> Vec<ShapedClusterMetric> {
+        text.char_indices()
+            .map(|(start, character)| ShapedClusterMetric {
+                range: TextRange {
+                    start: start as u32,
+                    len: character.len_utf8() as u32,
+                },
+                advance: 1.0,
+            })
+            .collect()
+    }
+
+    fn assert_lines_cover_source(text: &str, lines: &[PlannedTextLine]) {
+        let mut next = 0usize;
+        let mut covered = vec![false; text.len()];
+        for line in lines {
+            let start = line.range.start as usize;
+            let end = start + line.range.len as usize;
+            assert_eq!(start, next);
+            assert!(text.is_char_boundary(start));
+            assert!(text.is_char_boundary(end));
+            for byte in &mut covered[start..end] {
+                assert!(!*byte);
+                *byte = true;
+            }
+            next = end;
+        }
+        assert_eq!(next, text.len());
+        assert!(covered.into_iter().all(|byte| byte));
+    }
 
     #[test]
     fn source_ids_resolve_and_resource_storage_is_observable() {
@@ -260,6 +518,8 @@ mod tests {
                 line_height: 16.0,
                 ascent: 11.0,
                 descent: 3.0,
+                primary_ascent: 11.0,
+                primary_descent: 3.0,
             }))
             .unwrap();
         let resources = builder.finish();
@@ -269,6 +529,8 @@ mod tests {
         assert_eq!(shaped.advance, 30.0);
         assert_eq!(shaped.ascent, 11.0);
         assert_eq!(shaped.descent, 3.0);
+        assert_eq!(shaped.primary_ascent, 11.0);
+        assert_eq!(shaped.primary_descent, 3.0);
         assert_eq!(
             shaped.runs[0].glyphs[0].cluster,
             TextRange { start: 1, len: 3 }
@@ -324,5 +586,207 @@ mod tests {
             assert!(text.is_char_boundary(opportunity.byte_offset));
             assert!(opportunity.byte_offset <= text.len());
         }
+    }
+
+    #[test]
+    fn line_planner_wraps_cjk_at_fitting_unicode_opportunities() {
+        let text = "日本語日本語";
+        let lines = plan_text_lines(text, &one_cluster_per_character(text), 1.0).unwrap();
+
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 3 },
+                TextRange { start: 3, len: 3 },
+                TextRange { start: 6, len: 3 },
+                TextRange { start: 9, len: 3 },
+                TextRange { start: 12, len: 3 },
+                TextRange { start: 15, len: 3 },
+            ]
+        );
+        assert!(lines.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn line_planner_excludes_line_edge_whitespace_from_fit_without_losing_source_bytes() {
+        let text = "  one two";
+        let lines = plan_text_lines(text, &one_cluster_per_character(text), 3.0).unwrap();
+
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 6 },
+                TextRange { start: 6, len: 3 },
+            ]
+        );
+        assert!(lines.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn line_planner_keeps_combining_and_emoji_clusters_whole() {
+        let text = "e\u{301}界👩\u{200d}💻x";
+        let clusters = [
+            ShapedClusterMetric {
+                range: TextRange { start: 0, len: 3 },
+                advance: 1.0,
+            },
+            ShapedClusterMetric {
+                range: TextRange { start: 3, len: 3 },
+                advance: 1.0,
+            },
+            ShapedClusterMetric {
+                range: TextRange { start: 6, len: 11 },
+                advance: 1.0,
+            },
+            ShapedClusterMetric {
+                range: TextRange { start: 17, len: 1 },
+                advance: 1.0,
+            },
+        ];
+        let lines = plan_text_lines(text, &clusters, 1.0).unwrap();
+
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 3 },
+                TextRange { start: 3, len: 3 },
+                TextRange { start: 6, len: 11 },
+                TextRange { start: 17, len: 1 },
+            ]
+        );
+        assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn line_planner_respects_opening_and_closing_punctuation_rules() {
+        let text = "「日本、語。」";
+        let lines = plan_text_lines(text, &one_cluster_per_character(text), 1.0).unwrap();
+        let ends = lines
+            .iter()
+            .map(|line| (line.range.start + line.range.len) as usize)
+            .collect::<Vec<_>>();
+
+        assert!(!ends.contains(&3));
+        assert!(!ends.contains(&9));
+        assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn line_planner_keeps_an_unbreakable_latin_token_intact_and_reports_overflow() {
+        let text = "longlatinidentifierwithoutbreaks";
+        let lines = plan_text_lines(text, &one_cluster_per_character(text), 4.0).unwrap();
+
+        assert_eq!(lines.len(), 1);
+        assert_eq!(
+            lines[0].range,
+            TextRange {
+                start: 0,
+                len: text.len() as u32
+            }
+        );
+        assert!(lines[0].overflows);
+        assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn line_planner_uses_url_opportunities_without_losing_overflow_progress() {
+        let text = "https://example.com/a-very-long-token";
+        let lines = plan_text_lines(text, &one_cluster_per_character(text), 8.0).unwrap();
+        let allowed = line_break_opportunities(text)
+            .map(|opportunity| opportunity.byte_offset)
+            .collect::<Vec<_>>();
+
+        assert!(lines.iter().any(|line| line.overflows));
+        assert!(
+            lines
+                .iter()
+                .all(|line| { allowed.contains(&((line.range.start + line.range.len) as usize)) })
+        );
+        assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn line_planner_keeps_ranges_logical_and_mandatory_breaks_end_the_line() {
+        let text = "אבג abc\ndef";
+        let lines = plan_text_lines(text, &one_cluster_per_character(text), 100.0).unwrap();
+
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 11 },
+                TextRange { start: 11, len: 3 },
+            ]
+        );
+        assert!(lines.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn line_planner_rejects_a_break_crossed_by_any_shaped_run_cluster() {
+        let text = "日本語";
+        let clusters = [
+            ShapedClusterMetric {
+                range: TextRange { start: 0, len: 6 },
+                advance: 2.0,
+            },
+            ShapedClusterMetric {
+                range: TextRange { start: 0, len: 3 },
+                advance: 1.0,
+            },
+            ShapedClusterMetric {
+                range: TextRange { start: 3, len: 3 },
+                advance: 1.0,
+            },
+            ShapedClusterMetric {
+                range: TextRange { start: 6, len: 3 },
+                advance: 1.0,
+            },
+        ];
+        let lines = plan_text_lines(text, &clusters, 1.0).unwrap();
+
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].range, TextRange { start: 0, len: 6 });
+        assert_eq!(lines[1].range, TextRange { start: 6, len: 3 });
+        assert!(lines[0].overflows);
+        assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn line_planner_validates_width_and_complete_cluster_coverage() {
+        let text = "abc";
+        let clusters = one_cluster_per_character(text);
+
+        assert_eq!(
+            plan_text_lines(text, &clusters, f32::INFINITY),
+            Err(LineBreakPlanError::InvalidWidth)
+        );
+        assert_eq!(
+            plan_text_lines(text, &clusters[..2], 10.0),
+            Err(LineBreakPlanError::InvalidCluster)
+        );
+        assert_eq!(
+            plan_text_lines(
+                "",
+                &[ShapedClusterMetric {
+                    range: TextRange { start: 0, len: 1 },
+                    advance: 1.0,
+                }],
+                10.0,
+            ),
+            Err(LineBreakPlanError::InvalidCluster)
+        );
+        assert_eq!(
+            plan_text_lines(
+                "a\nb",
+                &[ShapedClusterMetric {
+                    range: TextRange { start: 0, len: 3 },
+                    advance: 2.0,
+                }],
+                10.0,
+            ),
+            Err(LineBreakPlanError::InvalidCluster)
+        );
     }
 }

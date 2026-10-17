@@ -1,6 +1,6 @@
 # Acrolium implementation roadmap
 
-Phases are capability gates, not deadlines or approval gates. Work may overlap when contracts are stable, but correctness/performance debt must not be hidden by adding features. Status labels below describe the repository as of the current PR #7 review; they are not completion claims.
+Phases are capability gates, not deadlines or approval gates. Work may overlap when contracts are stable, but correctness/performance debt must not be hidden by adding features. Status labels describe implemented capability, not completion claims.
 
 ## Phase 0 — repository/core bootstrap — foundation established
 Compact IDs, geometry, DOM ownership, local verification policy, architecture contracts and autonomous-agent/Git discipline are established. These foundations continue to evolve rather than being replaced.
@@ -12,13 +12,13 @@ The repository has a deterministic HTML→DOM→style→layout→paint CPU slice
 A macOS Winit + WGPU/Metal retained renderer, resize/device-scale handling, exact-pixel capture, transform-only scrolling, renderer resource accounting, memory trim/restore and bounded glyph/image resources exist. Broader window/input lifecycle verification, device/display transitions and production shell integration remain open.
 
 ## Phase 3 — text and images — active subset
-HarfRust shaping, installed-font fallback, Unicode bidi run segmentation, backend-neutral ascent/descent metrics, Unicode line-break opportunity discovery, bounded shaping/glyph caches, PNG/JPEG decoding, intrinsic sizing and retained image textures exist. Layout does not yet consume Unicode break positions or align mixed-font fragments to a shared baseline. Grapheme/editing semantics, color glyphs, broader image formats and asynchronous resource loading remain open.
+HarfRust shaping, installed-font fallback, Unicode bidi run segmentation, backend-neutral ascent/descent metrics, Unicode line-break opportunity discovery, a pure cluster-safe break planner, bounded shaping/glyph caches, PNG/JPEG decoding, intrinsic sizing and retained image textures exist. Layout does not yet consume the planner or align mixed-font fragments to a shared baseline. Grapheme/editing semantics, color glyphs, broader image formats and asynchronous resource loading remain open.
 
 ## Phase 4 — CSS syntax/cascade — active subset
 Embedded author CSS supports type/class/id compounds, specificity/source order, inline style, inheritance and a bounded property/value set. Large selective sheets can use a temporary measured id/class/tag rule index for one style pass. Activation now counts element nodes during the existing stylesheet scan rather than total DOM nodes, selector bucket keys borrow from parsed rules, and overlapping candidate IDs are deduplicated before the density fallback. Small or genuinely dense sheets keep the direct scan path and every candidate still uses the original matcher/cascade. Full tokenizer/parser coverage, combinators/pseudos, cascade origins/layers, variables and invalidation metadata remain open. Allocator/peak-memory effects of the temporary index are still unmeasured.
 
 ## Phase 5 — modern layout — started
-Iterative normal flow, whitespace line wrapping, replaced images, lists and adjacent sibling margin collapse exist. Full inline formatting/shared baselines, Unicode/cluster-safe line fitting, parent/child margin collapse, floats, positioning, overflow/scroll, flexbox, grid, tables as layout, fragmentation and broader sizing remain open.
+Iterative normal flow, whitespace line wrapping, replaced images, lists and adjacent sibling margin collapse exist. A pure line-metric helper defines shared baseline extents and half-leading but the layout flow does not consume it yet. Full inline formatting/shared-baseline placement, Unicode/cluster-safe line fitting, parent/child margin collapse, floats, positioning, overflow/scroll, flexbox, grid, tables as layout, fragmentation and broader sizing remain open.
 
 ## Phase 6 — networking/navigation — planned
 URL, HTTP semantics, TLS strategy, streaming bodies, redirects, cookies, cache, navigation lifecycle, download boundaries and resource scheduling. Bound memory/backpressure explicitly.

@@ -1,12 +1,14 @@
 # HTML parser conformance evidence
 
-This record covers the original bounded tokenizer/tree work delivered on `codex/renderer-cache-memory`, the typed image-format validation slice, and later parser hardening through PR #7. Parser behavior is grounded in the [WHATWG HTML parsing algorithm](https://html.spec.whatwg.org/multipage/parsing.html); this does not claim full parser or image-loading lifecycle conformance.
+This record covers the original bounded tokenizer/tree work delivered on `codex/renderer-cache-memory`, the typed image-format validation slice, and later parser hardening through PR #8. Parser behavior is grounded in the [WHATWG HTML parsing algorithm](https://html.spec.whatwg.org/multipage/parsing.html); this does not claim full parser or image-loading lifecycle conformance.
 
 ## Implemented behavior and deterministic evidence
 
 | Area | Behavior exercised | Evidence |
 | --- | --- | --- |
 | HTML ASCII whitespace | Only TAB, LF, FF, CR and SPACE delimit tokenizer names/values; U+000B remains part of attribute names and unquoted values and cannot terminate RCDATA/script end-tag candidates. A byte-domain test checks all 256 possible byte values. | `html_ascii_whitespace_is_exactly_the_five_html_bytes`, `rcdata_and_script_end_tags_reject_vertical_tab_delimiters`, and `vertical_tab_stays_inside_attribute_names_and_unquoted_values` in `crates/acro-html/src/lib.rs`. |
+| Comment termination | Abrupt empty comments (`<!-->`, `<!--->`) and incorrectly closed `--!>` comments end at the standard-defined terminator, so following elements are tokenized. | `tests/fixtures/comment-termination.html` and `comment_abrupt_closures_resume_parsing_after_the_comment` in `crates/acro-html/src/lib.rs`. |
+| EOF tag recovery | A bare `</` at end-of-input emits its two literal characters into the current text flow instead of dropping them. | `end_tag_open_at_eof_is_retained_as_text` in `crates/acro-html/src/lib.rs`. |
 | Foster insertion work | A 256-run malformed-table case preserves source order while parser-local predecessor reuse reduces sibling-list scans from 256 scans / 32,896 traversed links to one scan / one link when an existing sibling precedes the table. | `large_foster_parent_work_uses_one_initial_sibling_scan` in `crates/acro-html/src/lib.rs`; compact sibling links and validated insertion cursor in `crates/acro-dom/src/lib.rs`. |
 | RCDATA | `<title>` and `<textarea>` keep markup-looking source as text, decode character references, close only on the appropriate case-insensitive end-tag candidate, consume the remaining source when unclosed, and textarea drops one initial LF/CR/CRLF. | `tests/fixtures/rcdata.html`; `title_*`, `textarea_*`, and `unclosed_title_*` tests in `crates/acro-html/src/lib.rs`; commit `5979df7`. |
 | Script data | Escaped and double-escaped transitions; a matching `</script>` inside double-escaped content remains text; end-tag matching is ASCII case-insensitive; `</scriptx>` and `</script=...>` do not close the element; `-->` returns to the correct state. | `tests/fixtures/script-data.html`; `script_*` tests in `crates/acro-html/src/lib.rs`; commit `679b476`. |
@@ -17,7 +19,9 @@ This record covers the original bounded tokenizer/tree work delivered on `codex/
 | Named references | Longest matching prefixes, multi-codepoint replacements, semicolonless text references, and ASCII alphanumeric/equals ambiguity in attributes are covered. | `named_*` and `semicolonless_*` tests in `crates/acro-html/src/lib.rs`. |
 | Image format boundary | A declared PNG/JPEG format must match the encoded signature, including when a source key already exists; mismatch does not add a resource. Existing encoded/decoded bounds and immutable resource behavior remain in force. | `declared_image_format_must_match_the_encoded_signature` in `crates/acro-image/src/lib.rs`; current API `ImageResourcesBuilder::push_encoded_with_format`. |
 
-## Commands and results recorded before the PR #5 review commits
+## Historical commands and results
+
+Before the PR #5 review commits:
 
 - `CARGO_NET_OFFLINE=true cargo test -p acro-html` — passed, 31 unit tests and 0 doc tests.
 - `CARGO_NET_OFFLINE=true cargo test -p acro-dom -p acro-html` — passed after the table/DOM changes, 5 DOM tests and 29 HTML tests at that intermediate head.
@@ -25,20 +29,24 @@ This record covers the original bounded tokenizer/tree work delivered on `codex/
 - `python3 scripts/generate-html-entities.py && git diff --exit-code -- crates/acro-html/src/named_character_references.rs` — passed; regeneration did not change the generated table.
 - `cargo fmt --all` and `git diff --check` were run at the author head.
 
-These results are historical evidence for the PR implementation head that produced them. Later reviewer commits must be rechecked at the final head; do not silently extend these results to unexecuted changes.
+PR #7 added foster-cursor boundary cases; `CARGO_NET_OFFLINE=true cargo test -p acro-html` passed all 39 unit tests and 0 doc tests at that implementation head. PR #8 added the comment/EOF cases; the author recorded `CARGO_NET_OFFLINE=true cargo test -p acro-html` passing all 41 tests at the PR #8 implementation head before later review-only documentation changes.
+
+These are commit-scoped results. Later reviewer commits must be rechecked at the final head; do not silently extend historical execution evidence to unexecuted changes.
 
 ## Limits and review findings
 
 The parser still uses a deliberately bounded tokenizer/tree-builder subset. It does not implement every HTML insertion mode, active formatting element reconstruction, the complete foster-parenting insertion-location algorithm, comments in the DOM, foreign content, template behavior, parser scripting hooks or script execution. The tests establish only the listed contracts and do not substitute for html5lib/browser conformance suites or fuzzing.
 
-The PR #5 handover incorrectly said Rust's `u8::is_ascii_whitespace` includes vertical tab. Rust's documented byte predicate already uses the WHATWG five-character set and excludes U+000B; the new regressions passed before the refactor. This change names that set in one parser-owned byte predicate and pins RCDATA, script, attribute-name and unquoted-value boundaries without claiming a behavior change.
+The PR #5 handover incorrectly said Rust's `u8::is_ascii_whitespace` includes vertical tab. Rust's documented byte predicate already uses the WHATWG five-character set and excludes U+000B; the new regressions passed before the refactor. The parser-owned predicate names that set explicitly and pins RCDATA, script, attribute-name and unquoted-value boundaries without claiming a behavior change.
 
-General `Document::insert_before` still scans linearly for an unknown predecessor. Parser-driven foster insertion now caches its checked predecessor for the current `(parent, table)` pair; the measured workload records one initial scan and then constant-time insertions, with no permanent per-node storage expansion. The parser remains a bounded subset and this case does not prove the complete WHATWG foster-parenting algorithm or all malformed-table workloads.
+General `Document::insert_before` still scans linearly for an unknown predecessor. Parser-driven foster insertion caches its checked predecessor for the current `(parent, table)` pair; the measured workload records one initial scan and then constant-time insertions, with no permanent per-node storage expansion. PR #7 adds nested parent/table turnover and long-whitespace regressions. These cases do not prove the complete WHATWG foster-parenting algorithm or all malformed-table workloads.
 
-## PR #7 follow-up — foster-cursor boundaries
+## PR #8 comment and EOF recovery
 
-PR #7 adds two deterministic cases. `foster_predecessor_is_revalidated_after_parent_and_table_change` begins with a fostered insertion before a nested table in a cell, then returns to the outer table with a different `(parent, table)` pair. The cached cursor is not reused; the checked predecessor search records two scans and two traversed sibling links total, and assertions pin text order in the cell and body. `long_table_whitespace_stays_in_table_while_fostered_text_keeps_order` keeps a 4,096-character whitespace run inside the table while 128 comment-separated non-whitespace text runs remain before it in source order; its body-level insertion records one initial scan and one traversed sibling link.
+The prior comment scanner stopped only at `-->`, so `<!-->`, `<!--->`, and `--!>` could consume later markup through end-of-file. PR #8 resumes after each of those standard-defined terminations while still omitting comment nodes from the DOM. The fixture verifies that three following paragraphs remain in source order.
 
-`CARGO_NET_OFFLINE=true cargo test -p acro-html` passed all 39 unit tests and 0 doc tests at the PR #7 implementation head before later review-only documentation commits. No fuzz/property-test harness or fuzz target was found in `Cargo.toml`, `crates`, `tests`, or `scripts`, so fuzzing was not run or claimed. These fixtures extend only the listed parser-local cursor contracts and do not establish full HTML table-insertion conformance.
+PR #8 also retains `</` as text when end-of-input arrives in the end-tag-open state and routes the recovered bytes through the shared text insertion path, including table foster handling.
 
-The image decoder still accepts caller-provided encoded bytes synchronously. The repository has no URL resolver, network loader, response MIME parser, bounded asynchronous decode scheduler, browser event loop, or page-resource lifecycle to connect to this format-validation boundary. No asynchronous or browser-level loading claim is made.
+This is **not** complete end-tag-open conformance. In the WHATWG state machine, only an ASCII letter after `</` begins an end tag, `>` is the missing-name case, EOF emits the literal opener, and any other character enters bogus-comment handling. The current generic data-state shortcut still skips whitespace and attempts to parse a name after `</`, so cases such as `</ p>` or `</!p>` remain a known standards gap and can incorrectly affect the open-element stack. That device-independent correction should precede any claim that the state is implemented completely.
+
+No fuzz/property-test harness or fuzz target is currently claimed. The image decoder still accepts caller-provided encoded bytes synchronously. The repository has no URL resolver, network loader, response MIME parser, bounded asynchronous decode scheduler, browser event loop, or page-resource lifecycle to connect to this format-validation boundary. No asynchronous or browser-level loading claim is made.
