@@ -2,7 +2,7 @@
 
 The checked-in native evidence was captured locally on macOS 14.7.1, arm64, Apple M1 Pro using WGPU's Metal backend. One renderer produced nine canonical captures at backing scale factor 2; metadata reports CSS viewport sizes in logical pixels.
 
-Reproduce the current baselines with `./scripts/native-render-smoke.sh`. The script writes PPM frames, JSON metadata and PNG previews under `target/native-captures/`, validates decoded pixels/counters, and compares the generated RGB pixels with the checked-in PNG baselines. PNG compression bytes are not themselves the visual contract. Ordinary smoke runs must leave tracked evidence unchanged; intentional visual baseline regeneration uses the explicit update mode and requires review of every changed frame.
+Reproduce the current baselines with `./scripts/native-render-smoke.sh`. The script writes PPM frames, JSON metadata and PNG previews under `target/native-captures/`, validates decoded pixels/counters, and compares generated RGB pixels with the checked-in PNG baselines. PNG compression bytes are not the visual contract. Ordinary smoke runs must leave tracked evidence unchanged; intentional regeneration uses the explicit update mode and requires semantic review of every changed frame.
 
 ## Captures
 
@@ -18,70 +18,48 @@ Reproduce the current baselines with `./scripts/native-render-smoke.sh`. The scr
 | `images-440x540` | 440×540 | 880×1080 | 8 | 30,540 | 8,262,256 B |
 | `author-css-500x520` | 500×520 | 1000×1040 | 9 | 60,056 | 8,419,952 B |
 
-These numbers belong to the recorded run that generated the evidence. They are observations, not stable benchmark thresholds. Later source changes require a new run before claiming the same values still hold.
+These numbers belong to the recorded run that generated the evidence. They are observations, not benchmark thresholds. Later source changes require a new successful run before the same values or pixels can be claimed for that later head.
 
-The native smoke shares renderer resources across its captures. The new CJK link fixture loads one
-23,278,008-byte fallback face, within the existing 32 MiB limit; later-frame JSON metadata therefore
-includes that retained face and cumulative shaping-cache activity even when the later screenshot
-is pixel-identical to its earlier baseline.
+The native smoke shares renderer resources across captures. The CJK link fixture loads one 23,278,008-byte fallback face within the 32 MiB fallback-face limit, so later-frame metadata can include that retained face and cumulative shaping-cache activity even when a later screenshot is otherwise unchanged.
 
-The tall fixture has 872.615 logical pixels of content in the current Unicode-line-planning baseline; its 320-pixel line wrapping remains pixel-identical to the pre-integration capture. Its scrolled capture uses a 120-pixel logical offset, keeps the same scene generation and uploads only the 16-byte transform. The smoke also exercises an unchanged redraw with zero upload work.
+The recorded tall fixture has 872.615 logical pixels of content in the captured Unicode-line-planning baseline. Its scrolled capture uses a 120-pixel logical offset, keeps the same scene generation and uploads only the 16-byte transform. The recorded smoke also exercises an unchanged redraw with zero upload work.
 
-## Text and bidi evidence
+## Text, bidi and inline evidence
 
-Layout retains HarfRust-shaped glyph IDs, byte clusters, advances, offsets, font-face identity and direction through `acro-text`. `unicode-bidi` visual runs split mixed-direction content inside non-whitespace tokens rather than assigning an entire whitespace-delimited word one direction. Deterministic tests cover Latin kerning/ligature opportunity, combining marks, supplementary code points, Arabic shaping, installed-font fallback, mixed LTR/RTL tokens, European numbers/punctuation/emoji adjacency, source-range preservation and wrapping that keeps the directional pieces of one current word together.
+The captured baseline includes the shared line-baseline/half-leading and Unicode 15.0 cluster-safe line-planning transition documented in [inline baseline evidence](../inline-baseline-contract.md) and [Unicode line-break evidence](../unicode-line-break-boundaries.md). Layout retains shaped glyph IDs, byte clusters, advances/offsets, face identity and bidi direction through `acro-text`; paint carries an absolute baseline to the renderer. The shaping/fallback caches remain explicitly bounded.
 
-Shaped resources retain aggregate fallback-face ascent/descent and primary-face metrics. `acro-layout` consumes the shared-baseline/half-leading contract, paint carries the absolute baseline, and the macOS renderer uses it across shaped fallback runs and unshaped text. Inline images align by their bottom edge; margins and `vertical-align` remain unsupported. `acro-layout` now consumes the Unicode 15.0 cluster-safe logical line planner, then orders bidi runs within each selected line. A text node that starts midline plans its first range against the remaining width; when no legal break fits there, it begins on a fresh line and replans with full width. The current collapse subset is limited to the five ASCII CSS whitespace bytes. The new links fixture covers CJK, a combining mark and a long URL; deterministic layout tests also cover emoji ZWJ and mixed bidi.
+PR #10 later extends the platform-neutral inline model beyond those captured pixels: decorated inline images can include horizontal margins, padding and solid borders and support `vertical-align: baseline|top|bottom`; supported non-replaced inline wrappers can emit wrapped background/border fragments. Those later behaviors are covered by CPU layout/paint evidence in [inline formatting evidence](../inline-formatting.md), **not** by the checked-in native PNGs. Broader vertical alignment, inline relative positioning, full CSS Text white-space, selection/caret geometry, bidi mirroring and color glyphs remain unsupported.
 
-Each loaded font face uses one raster-font backing that the shaping path reads through a shared view; the shaping layer no longer intentionally retains a second raw font-byte allocation for the same face. The shaping cache remains bounded to 4,096 runs / 4 MiB of counted source+glyph payload. Optional fallback faces are bounded to eight loaded faces / 32 MiB and `trim_memory()` releases their loaded bytes while preserving stable IDs for lazy restoration.
+## Images and page-resource ownership
 
-The shaped-text baseline update changed line wrapping and therefore several historical screenshots. `shaped-text-change.json` records the hash-bound comparison with the older committed images; exploratory overlays/heatmaps remain generated artifacts under `target/`. The preserved pre-emphasis files continue to document the earlier transition to bold `<strong>` rendering.
+The checked-in image baseline exercises retained decoded PNG/JPEG resources, intrinsic sizing/aspect ratio and failed-image alternate text. The decoder remains a synchronous local/in-memory API under bounded encoded/dimension/decoded limits.
 
-Current limitations include incomplete CSS Text whitespace behavior, no grapheme/caret model, no bidi mirroring, no color-glyph path, incomplete inline formatting and no guarantee that system-font raster output is identical across OS versions/machines. The Unicode-planner change and its one changed native capture are recorded in [Unicode line-break evidence](../unicode-line-break-boundaries.md). The shared-baseline pixel change is recorded in [inline baseline evidence](../inline-baseline-contract.md).
+PR #10 adds `acro-engine::PageResourceOwner` above that decoder. It accepts bytes already obtained by a caller, applies per-navigation request/encoded-byte/decode-lease bounds, exposes jobs to an external executor, rejects stale completions and publishes immutable CPU image snapshots. It does **not** implement URL resolution, network fetch, response MIME policy, a worker pool/event loop, animation or responsive sources. Therefore older wording that “page-resource lifecycle is absent” no longer describes the current engine, while no browser-level asynchronous-loading claim is made.
 
-## Lists, links, images and CSS evidence
+Decoded pixel backing can be shared across immutable snapshots; old snapshots retained by scenes may additionally retain source-index/key metadata and decoded resources outside the page owner's current snapshot budget. Renderer-owned GPU image copies remain a separate bounded owner.
 
-The list baseline documents the transition to explicit unordered/ordered/nested markers and indentation. The link baseline documents blue underlined anchors plus retained logical hit regions; actual pointer-driven navigation is still not implemented.
+## CSS/layout evidence boundary
 
-The image evidence has two historical layers:
-
-1. an older baseline before image fragments participated in inline flow, used to document the original sizing change; and
-2. the **current** implementation, which decodes bounded local/in-memory PNG/JPEG resources, exposes intrinsic dimensions/aspect ratio to layout, retains decoded resources through paint/scene, uploads current-scene textures to the renderer, and emits alternate text for missing/failed resources.
-
-Do not describe current images as placeholders-only. A neutral 300×150 placeholder remains only for unresolved/failed resources (with non-empty `alt` text rendered when present). URL resolution, network fetch, response MIME handling, asynchronous decode scheduling, animation, responsive sources and page-resource lifecycle remain absent.
-
-The author-CSS baseline documents the bounded embedded stylesheet/inline-style subset, inheritance, specificity/source order, display changes, box dimensions/padding/margins and canvas-background propagation. The margin-collapse evidence under `../layout-margin-collapse.md` documents the later intentional vertical shifts. The PR #5 review fixed mixed-sign sibling-margin collapse to be order-independent, but that review itself did not produce fresh native pixels; as with every later change, do not extend the checked-in capture evidence to an unexecuted head without a new successful native run.
+The captured author-CSS frame documents the earlier embedded stylesheet/inline-style subset, inheritance, specificity/source order, display, dimensions/padding/margins and canvas-background propagation. Later CPU-only PR #10 additions include solid borders, definite width percentages, sparse table `colspan`, wrapped inline fragments and active-formatting parser recovery. The native images must not be used as proof of those later additions without a fresh run.
 
 ## Runtime/resource accounting
 
-Per-frame metadata records parse/style/layout/paint CPU durations and output counts. Renderer metadata records scene rebuild time; renderer-side shaped-glyph lookup/raster/quad time; glyph rasterization; glyph-atlas used/dirty/upload bytes and upload-region count; shaping-cache hits/misses; fallback-face retained bytes; scene/text resource sizes; vertex scratch/buffer use; capture-target capacity when present; image texture bytes; draw calls; queue submissions; and total renderer-accounted GPU capacity.
+Per-frame metadata records parse/style/layout/paint CPU durations and output counts. Renderer metadata records scene rebuild time; renderer-side shaped-glyph lookup/raster/quad time; glyph rasterization; glyph-atlas used/dirty/upload bytes and upload regions; shaping-cache hits/misses; fallback-face retained bytes; scene/text resource sizes; vertex scratch/buffer use; capture-target capacity; image texture bytes; draw calls; queue submissions; and renderer-accounted GPU capacity.
 
-Newly rasterized atlas content is uploaded as bounded dirty row regions with a one-texel sampling gutter rather than retransferring the full used atlas rectangle. Warm identical rebuilds should report zero dirty/uploaded atlas bytes. These transfer metrics measure queue-write payload, not GPU execution time.
+New glyph atlas content is uploaded as bounded dirty row regions rather than retransferring the full used rectangle. Warm identical rebuilds should report zero dirty/uploaded atlas bytes. These are queue-write payload metrics, not GPU execution time.
 
-Normal non-capture frames render directly to the surface and release any full-size offscreen capture target. Capture frames allocate the offscreen target needed for deterministic readback/presentation. Renderer-accounted GPU capacity may therefore include a current capture target while a capture is active; it is not a permanent normal-frame tax.
-
-`trim_memory()` releases CPU atlas backing/glyph entries, vertex scratch/oversized document vertex storage as implemented, shaping runs, loaded optional fallback faces and cached image textures. The fixed 2048×2048 R8 GPU glyph-atlas texture remains intentionally reserved, so a trimmed renderer is bounded but not GPU-zero. The native smoke checks idempotent trim and that subsequent rendering restores the same pixels/resources.
-
-The recorded same-size reload loop showed stable bounded capacities and shaping-cache reuse. Those samples are not process RSS, allocator totals or driver memory. WGPU/Metal metadata, driver-retained surfaces, GPU execution time, allocator fragmentation, live-window open/close retention and idle CPU remain outside current accounting.
+Normal non-capture frames render directly to the surface and release any full-size capture target. Capture frames allocate the offscreen target needed for deterministic readback/presentation. `trim_memory()` releases the documented CPU atlas/glyph/shaping/fallback/image caches while retaining the fixed GPU glyph-atlas texture. The recorded same-size reload loop showed bounded stable selected capacities; it is not process RSS, allocator, driver-memory or live-window lifecycle evidence.
 
 ## Historical visual comparisons
 
-Historical comparison reports remain useful evidence for intentional visual changes and should not be interpreted as current implementation descriptions:
+Historical reports under this directory explain intentional transitions such as shaped text, emphasis, scrolling, list markers, link styling, image sizing and initial author CSS. They should not be interpreted as descriptions of every capability at the current source head. Generated exploratory diff products normally belong under `target/`; check in only canonical baselines and compact decision evidence.
 
-- `shaped-text-change.json` — shaped-text baseline transition;
-- `style-emphasis-diff/` and `basic-800x600-vs-cpu-after-emphasis/` — bold emphasis transition;
-- `tall-top-vs-scrolled.json` and `tall-scroll-diff/` — transform-only scrolling;
-- `list-marker-diff/` — list-marker/indent transition;
-- `link-style-diff/` — link color/underline transition;
-- `image-sizing-diff/` — initial image-box sizing transition before decoded-image support matured;
-- `author-css-diff/` — initial author-CSS visual transition.
+## Current verification boundary
 
-Generated exploratory diff products should normally stay under `target/`; check in only canonical baselines and compact evidence needed to explain an architectural/behavioral decision.
+The checked-in run establishes the nine listed macOS frames, decoded-RGB baselines and renderer invariants **at the commit(s) that produced that evidence**. Separate deterministic tests establish later parser/style/layout/resource/accounting contracts.
 
-## Verification boundary
+PR #10 did not obtain fresh current-head native evidence. `/usr/bin/open` returned LaunchServices `NSOSStatusErrorDomain -10822`; a direct example execution then failed to complete the capture loop after a HIServices connection problem and was interrupted. No PR #10 border/inline/percentage/resource/profile pixel result is claimed.
 
-The checked-in native run establishes the listed nine macOS frames at scale factor 2, exact decoded RGB baselines, unchanged-redraw/transform-only-scroll behavior, bounded renderer accounting, current shaping/fallback behavior and the exercised PNG/JPEG paths at the commit that produced the evidence. Separate deterministic tests cover parser/layout/resource invariants that do not require a native surface.
+The native evidence does not establish full HTML/CSS/text compatibility, browser/network image loading, selection/editing, complete inline formatting, pointer-driven navigation, real device-wheel direction, display-scale transitions, repeated window open/close memory behavior, process RSS, GPU time, idle CPU, accessibility/IME completeness or Windows/Linux runtime behavior.
 
-It does **not** establish full HTML/CSS/text compatibility, network image loading, selection/editing, full inline formatting/vertical-align, color glyphs, pointer-driven navigation, real device-wheel direction, display-to-display scale changes, repeated window open/close memory behavior, process RSS, GPU time, idle CPU, accessibility/IME completeness or any Windows/Linux runtime behavior.
-
-If the generated `.app` fails through LaunchServices (`NSOSStatusErrorDomain -10822`) but the direct example executable succeeds, record those as distinct outcomes. Never report the app-bundle launcher as successful merely because the direct binary rendered successfully.
+If the generated `.app` fails through LaunchServices but a direct example executable succeeds, record those outcomes separately. Never report the app-bundle launcher as successful merely because a direct binary rendered successfully, and never regenerate canonical frames merely to hide an unexplained current-head difference.

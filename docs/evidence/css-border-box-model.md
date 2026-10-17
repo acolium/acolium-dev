@@ -2,9 +2,11 @@
 
 ## Supported behavior
 
-The embedded CSS subset accepts one `border-style` value (`none` or `solid`), one uniform `border-color` (a color accepted by the existing parser or `currentColor`), and one to four `border-width` values (non-negative pixel lengths or unitless zero). Invalid declaration values are ignored atomically. The `border` shorthand, per-side style/color properties, other border styles, border radii, and inline box borders are not implemented. The initial style is `none`; when a solid border has no explicit width, the implementation uses 3 CSS pixels for the CSS `medium` default.
+The embedded CSS subset accepts one `border-style` value (`none` or `solid`), one uniform `border-color` (a color accepted by the existing parser or `currentColor`), and one to four `border-width` values (non-negative pixel lengths or unitless zero). Invalid declaration values are ignored atomically. The `border` shorthand, per-side style/color properties, other border styles and border radii are not implemented. The initial style is `none`; when a solid border has no explicit width, the implementation uses 3 CSS pixels for the CSS `medium` default.
 
-The box-model and collapse behavior is a bounded implementation of the [CSS 2.2 box model and border properties](https://www.w3.org/TR/CSS22/box.html), with `currentColor` resolved from the final cascaded text color as defined by [CSS Backgrounds and Borders](https://www.w3.org/TR/css-backgrounds-3/). Non-replaced block content width accounts for horizontal padding and used borders, and the border box includes those widths. Block images and structural table cells carry the same border data to paint. Nonzero top/bottom borders stop the corresponding supported parent/child or bottom-edge margin collapse; any nonzero border prevents an empty block from collapsing through. This does not claim full CSS box sizing, border-style, or table-border conformance.
+The original border slice added block boxes, block images and structural table cells. PR #10 later reuses the same `Border` representation and paint path for the supported wrapped inline-box and decorated inline-image subset; see [inline formatting evidence](inline-formatting.md). This is still not full CSS inline/table border behavior: direction-dependent inline edges, empty decorated inline boxes, per-side styles/colors, border collapse/spacing and complete block-in-inline splitting remain unsupported.
+
+The box-model and collapse behavior is a bounded implementation of the [CSS 2.2 box model and border properties](https://www.w3.org/TR/CSS22/box.html), with `currentColor` resolved from the final cascaded text color as defined by [CSS Backgrounds and Borders](https://www.w3.org/TR/css-backgrounds-3/). Non-replaced block content width accounts for horizontal padding and used borders, and the border box includes those widths. Block images and structural table cells carry the same border data to paint. Nonzero top/bottom borders stop the corresponding supported parent/child or bottom-edge margin collapse; any nonzero border prevents an empty block from collapsing through. This does not claim full CSS box sizing, border-style, inline formatting, or table-border conformance.
 
 Paint emits each border as up to four non-overlapping `FillRect` strips. The existing rectangle path carries those commands through the scene and GPU layers. No renderer-specific border primitive or per-side allocation is introduced. A box without a visible solid border emits no border commands.
 
@@ -16,13 +18,14 @@ Paint emits each border as up to four non-overlapping `FillRect` strips. The exi
 - `table_cell_borders_reduce_content_area_and_increase_row_height` checks table-cell content origin and used row height.
 - `parent_child_top_margins_collapse_only_when_adjoining`, `parent_bottom_margin_collapses_with_its_last_block_child`, and `empty_block_margins_collapse_through_nested_margin_chains` check border collapse boundaries.
 - `solid_box_borders_emit_non_overlapping_fill_rectangles` checks all four generated paint strips and their coordinates.
-- `ComputedStyle` measured 132 bytes in the current arm64 build, compared with 108 bytes in the pre-border evidence. The added `Border` storage accounts for 24 bytes per style. This is a target observation, not a cross-platform layout guarantee.
+- Later inline-formatting tests pin wrapped inline fragments and decorated inline-image border geometry using the same representation.
+- `ComputedStyle` measured 132 bytes in the arm64 build at the border commit, compared with 108 bytes in the pre-border evidence. Later percentage-width state raised the recorded arm64 measurement to 140 bytes. These are target observations, not cross-platform Rust layout guarantees.
 
-The device-independent trace smoke still checks style/layout/paint integration. The `basic.html` trace changes only because its `BoxFragment` and `ComputedStyle` debug snapshots now include border fields; its 18 paint-command count and recorded geometry remain unchanged. No native pixel evidence is claimed for this border implementation: the earlier native launcher attempt failed at LaunchServices with `NSOSStatusErrorDomain -10822`, before a capture was produced.
+The device-independent trace smoke checks style/layout/paint integration. The border implementation initially changed the checked trace only by adding border fields; later PR #10 features add their own recorded trace fields as documented elsewhere. No fresh native pixel evidence is claimed for the PR #10 border/inline head: the development host's native launcher failed before a current-head capture completed.
 
-## Verification
+## Verification history
 
-The focused checks passed during implementation:
+Focused implementation checks included:
 
 ```sh
 CARGO_NET_OFFLINE=true cargo test -p acro-style
@@ -30,4 +33,4 @@ CARGO_NET_OFFLINE=true cargo test -p acro-layout
 CARGO_NET_OFFLINE=true cargo test -p acro-paint solid_box_borders_emit_non_overlapping_fill_rectangles
 ```
 
-A temporary style unit-test probe printed the 132-byte `ComputedStyle` measurement and was removed immediately afterward. The complete workspace gate and render trace smoke are recorded in the current agent handover after final verification.
+A temporary style unit-test probe printed the 132-byte `ComputedStyle` measurement and was removed afterward. Historical implementation-head results are not a substitute for rerunning the final review head; the current agent handover records the required final verification boundary.
