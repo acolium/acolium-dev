@@ -14,7 +14,7 @@ The repository now contains a macOS-verified native rendering vertical slice, no
 
 - compact document-owned DOM identities and iterative tree/layout traversal;
 - a growing HTML tokenizer/tree builder with named/numeric references, RCDATA/raw-text/script-data handling, exact HTML ASCII-whitespace classification and bounded table recovery/foster insertion;
-- basic user-agent and embedded author CSS with selector specificity, inline style, inheritance, logical-pixel box properties, min/max content sizing, visible overflow extents, sibling/parent-child/empty-block margin collapse and measured temporary selector indexing for selective large stylesheets;
+- basic user-agent and embedded author CSS with descendant/child selectors, selector specificity, inline style, inheritance, logical-pixel box properties, min/max content sizing, visible overflow extents, sibling/parent-child/empty-block margin collapse and measured temporary selector indexing for selective large stylesheets;
 - backend-neutral layout/paint resources, link hit regions and decoded-image fragments;
 - HarfRust text shaping, system-font fallback, Unicode bidi run segmentation, aggregate and primary-face font metrics, shared line baselines consumed through GPU text commands, Unicode 15.0 line-break opportunities with a pure cluster-safe planner, and bounded shaping/glyph caches;
 - bounded PNG/JPEG decoding with intrinsic sizing, aspect-ratio preservation and failed-image alternate text;

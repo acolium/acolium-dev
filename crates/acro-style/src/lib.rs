@@ -203,6 +203,7 @@ fn compute_styles_with_resolver(
 ) -> StyleTree {
     let mut styles = vec![ComputedStyle::default(); resolver_document.len()];
     let mut candidates = Vec::new();
+    let mut selector_scratch = css::SelectorMatchScratch::default();
     let root_style = ComputedStyle {
         display: Display::Block,
         ..ComputedStyle::default()
@@ -226,7 +227,14 @@ fn compute_styles_with_resolver(
                             .iter()
                             .any(|attribute| &*attribute.name == "href"),
                 );
-                resolver.apply(element, &mut computed, &mut candidates);
+                resolver.apply(
+                    resolver_document,
+                    node_id,
+                    element,
+                    &mut computed,
+                    &mut candidates,
+                    &mut selector_scratch,
+                );
                 if let Some(inline_style) = element
                     .attributes
                     .iter()
@@ -290,9 +298,12 @@ struct CascadeCandidate {
 trait AuthorStyleResolver {
     fn apply(
         &mut self,
-        element: &acro_dom::ElementData,
+        document: &Document,
+        node_id: NodeId,
+        _element: &acro_dom::ElementData,
         style: &mut ComputedStyle,
         candidates: &mut Vec<CascadeCandidate>,
+        selector_scratch: &mut css::SelectorMatchScratch,
     );
 }
 
@@ -301,16 +312,19 @@ struct ScanningAuthorStyleResolver<'a>(&'a [css::Rule]);
 impl AuthorStyleResolver for ScanningAuthorStyleResolver<'_> {
     fn apply(
         &mut self,
-        element: &acro_dom::ElementData,
+        document: &Document,
+        node_id: NodeId,
+        _element: &acro_dom::ElementData,
         style: &mut ComputedStyle,
         candidates: &mut Vec<CascadeCandidate>,
+        selector_scratch: &mut css::SelectorMatchScratch,
     ) {
         candidates.clear();
         for rule in self.0 {
             let specificity = rule
                 .selectors
                 .iter()
-                .filter(|selector| selector.matches(element))
+                .filter(|selector| selector.matches(document, node_id, selector_scratch))
                 .map(css::Selector::specificity)
                 .max();
             let Some(specificity) = specificity else {
@@ -347,9 +361,12 @@ struct IndexedAuthorStyleResolver<'a> {
 impl AuthorStyleResolver for IndexedAuthorStyleResolver<'_> {
     fn apply(
         &mut self,
+        document: &Document,
+        node_id: NodeId,
         element: &acro_dom::ElementData,
         style: &mut ComputedStyle,
         candidates: &mut Vec<CascadeCandidate>,
+        selector_scratch: &mut css::SelectorMatchScratch,
     ) {
         candidates.clear();
         if self
@@ -358,12 +375,24 @@ impl AuthorStyleResolver for IndexedAuthorStyleResolver<'_> {
         {
             for rule_id in self.candidate_rule_ids.iter().copied() {
                 if let Some(rule) = self.rules.get(rule_id) {
-                    append_matching_rule_candidates(rule, element, candidates);
+                    append_matching_rule_candidates(
+                        rule,
+                        document,
+                        node_id,
+                        candidates,
+                        selector_scratch,
+                    );
                 }
             }
         } else {
             for rule in self.rules {
-                append_matching_rule_candidates(rule, element, candidates);
+                append_matching_rule_candidates(
+                    rule,
+                    document,
+                    node_id,
+                    candidates,
+                    selector_scratch,
+                );
             }
         }
         apply_sorted_candidates(style, candidates);
@@ -385,13 +414,15 @@ fn apply_sorted_candidates(style: &mut ComputedStyle, candidates: &mut [CascadeC
 
 fn append_matching_rule_candidates(
     rule: &css::Rule,
-    element: &acro_dom::ElementData,
+    document: &Document,
+    node_id: NodeId,
     candidates: &mut Vec<CascadeCandidate>,
+    selector_scratch: &mut css::SelectorMatchScratch,
 ) {
     let specificity = rule
         .selectors
         .iter()
-        .filter(|selector| selector.matches(element))
+        .filter(|selector| selector.matches(document, node_id, selector_scratch))
         .map(css::Selector::specificity)
         .max();
     let Some(specificity) = specificity else {
@@ -485,7 +516,11 @@ mod tests {
     use acro_dom::{Attribute, Document, NodeKind};
     use acro_html::parse;
 
-    use super::{CanvasBackground, Display, LineHeight, compute_styles};
+    use super::css;
+    use super::{
+        CanvasBackground, Display, LineHeight, author_styles, compute_styles,
+        should_build_author_rule_index,
+    };
 
     #[test]
     fn hidden_head_does_not_enter_layout() {
@@ -773,6 +808,71 @@ mod tests {
         assert_eq!(child_style.max_width, None);
         assert_eq!(child_style.min_height, 0.0);
         assert_eq!(child_style.max_height, None);
+    }
+
+    #[test]
+    fn descendant_and_child_selectors_match_dom_ancestry_with_specificity() {
+        let document = parse(
+            "<style>#root .target { color: red; } #root section .target { color: blue; } #root > .direct-only { font-weight: 700; } #root > section > #deep { background-color: #00ff00; } #root > section > .target { font-style: italic; } #root > .box .nested-target { background-color: #ffff00; }</style><div id='root'><span id='direct' class='target direct-only'></span><section><span id='deep' class='target direct-only'></span></section><div class='box'><div class='box'><span id='nested' class='nested-target'></span></div></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        let direct = style_for("direct");
+        let deep = style_for("deep");
+        let nested = style_for("nested");
+        assert_eq!(direct.color, super::Color::rgb(255, 0, 0));
+        assert_eq!(direct.font_weight, 700);
+        assert_eq!(deep.color, super::Color::rgb(0, 0, 255));
+        assert_eq!(deep.font_weight, 400);
+        assert_eq!(deep.background, super::Color::rgb(0, 255, 0));
+        assert!(deep.italic);
+        assert_eq!(nested.background, super::Color::rgb(255, 255, 0));
+    }
+
+    #[test]
+    fn indexed_selector_candidates_still_match_ancestor_combinators() {
+        let mut source = String::from(
+            "<style>#root .target { color: red; } #root > .target { font-weight: 700; }",
+        );
+        for index in 0..256 {
+            source.push_str(&format!(".unused{index} {{ color: #000000; }}"));
+        }
+        source.push_str("</style><div id='root'><section><span id='deep' class='target'></span></section><span id='direct' class='target'></span>");
+        for _ in 0..256 {
+            source.push_str("<i></i>");
+        }
+        source.push_str("</div>");
+
+        let document = parse(&source).unwrap();
+        let (rules, element_count) = author_styles(&document);
+        assert!(should_build_author_rule_index(rules.len(), element_count));
+        assert!(css::RuleIndex::new(&rules).is_selective());
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        assert_eq!(style_for("deep").color, super::Color::rgb(255, 0, 0));
+        assert_eq!(style_for("deep").font_weight, 400);
+        assert_eq!(style_for("direct").font_weight, 700);
     }
 
     #[test]
