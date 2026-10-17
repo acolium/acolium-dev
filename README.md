@@ -21,7 +21,7 @@ The repository now contains a macOS-verified native rendering vertical slice, no
 - retained scenes and a WGPU Metal renderer with reusable vertex storage, retained glyph/image resources, dirty glyph-atlas uploads, transform-only scrolling and explicit resource accounting;
 - deterministic CPU trace tests plus macOS native capture of nine checked-in exact-pixel baselines.
 
-This remains intentionally **far from a standards-complete browser**. HTML tree construction, CSS/layout, consuming Unicode line planning, editing, networking/navigation, JavaScript/Web APIs, browser chrome/process isolation, accessibility and non-macOS backends are all incomplete or not yet implemented. Windows/Linux runtime behavior must not be claimed until verified on those platforms.
+This remains intentionally **far from a standards-complete browser**. HTML tree construction, CSS/layout, broader CSS Text white-space behavior, editing, networking/navigation, JavaScript/Web APIs, browser chrome/process isolation, accessibility and non-macOS backends are all incomplete or not yet implemented. Windows/Linux runtime behavior must not be claimed until verified on those platforms.
 
 ## Local verification
 

@@ -13,9 +13,14 @@ acro-geometry = { path = "../acro-geometry" }
 acro-style = { path = "../acro-style" }
 acro-text = { path = "../acro-text" }
 unicode-bidi = "0.3.18"
+unicode-segmentation = "1.13.3"
 
 [dev-dependencies]
 acro-html = { path = "../acro-html" }
+
+[[bench]]
+name = "unicode_layout"
+harness = false
 
 [lints]
 workspace = true

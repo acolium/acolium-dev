@@ -13,7 +13,7 @@ and output vectors. Break opportunities are consumed as a monotonic iterator rat
 collected into a fifth vector. `plan_text_lines_with_scratch` accepts caller-owned reusable
 storage; `TextLinePlanScratch::retained_capacity_bytes` reports its Rust vector-buffer capacity,
 and `trim_to_fit` drops unused capacity. Scratch retains capacity for the largest input until
-trimmed or dropped. Neither API is consumed by layout yet.
+trimmed or dropped.
 
 The implementation uses `unicode-linebreak` 0.1.5, whose generated property data targets Unicode
 15.0. It implements the default Unicode Line Breaking Algorithm described by [Unicode Standard
@@ -33,11 +33,76 @@ and emoji ZWJ clusters, a long URL, an unbreakable Latin token, mixed-direction 
 mandatory newlines, repeated narrow breaks, line-edge whitespace, overlapping clusters from
 multiple runs, overflow reporting and exact once-only byte-range coverage.
 
-Layout does not consume the planner yet. Wrapping remains whitespace-only, so the planner does not
-change selected layout lines or source fragments. Layout now consumes the separate shared-baseline
-line-flow contract; its measured native pixel change is recorded in
-[inline baseline evidence](inline-baseline-contract.md). Planner source ranges are still tested
-before integration with per-line bidi visual ordering.
+`acro-layout` now consumes the planner. It shapes logical bidi segments to derive cluster advances,
+adds zero-width grapheme guards when shaped glyph clusters do not cover a full grapheme, and plans
+source ranges before applying `unicode-bidi` visual ordering inside each selected line. Exact
+prepared shaped segments are reused; line-partial segments are shaped at their selected ranges.
+Unshaped test/development measurers use approximate grapheme-weighted widths. Links retain the
+original source ranges across fragments. When a text node begins partway across an existing line,
+the first planner line uses the remaining width and later lines use the full content width. If no
+legal first-line break fits, layout closes the current line and replans at full width. Layout
+currently collapses only the five ASCII CSS whitespace bytes (`\t`, `\n`, `\f`, `\r`, and space),
+normalizing each to one planner space without changing byte offsets. Non-breaking space is preserved
+as content. Full CSS Text white-space modes, language tailoring and dictionary breaking remain
+unsupported.
+
+## Integrated layout benchmark
+
+`crates/acro-layout/benches/unicode_layout.rs` times complete `layout_document` calls with a
+deterministic, unshaped `TextMeasurer`. It prebuilds DOM/style, includes 2 warmups, 7 samples and 24
+iterations for 4 KiB inputs or 8 for 64 KiB inputs, and reports the median. The before run used
+commit `67f891b` (the same harness and optimized Cargo bench profile, with a temporary benchmark
+target); the after run used the integrated implementation on this branch. Timing includes cluster
+planning and layout fragment construction, but excludes parsing, style computation and real font
+shaping. This is a single-host microbenchmark, not an application latency target.
+
+Host: MacBookPro18,3, macOS 14.7.1 (Darwin 23.6.0), arm64, Rust 1.95.0.
+
+| Workload | Bytes | Fragments before | Fragments after | Before median µs/layout | After median µs/layout |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Latin prose | 4,096 | 563 | 563 | 0.152 | 0.467 |
+| Latin prose | 65,536 | 8,978 | 8,978 | 2.506 | 10.279 |
+| CJK | 4,095 | 1 | 35 | 0.051 | 0.255 |
+| CJK | 65,535 | 1 | 547 | 0.803 | 5.449 |
+| Mixed bidi | 4,096 | 618 | 618 | 0.246 | 0.545 |
+| Mixed bidi | 65,534 | 9,892 | 9,892 | 4.022 | 10.911 |
+| Combining/emoji | 4,096 | 443 | 443 | 0.114 | 0.372 |
+| Combining/emoji | 65,533 | 7,085 | 7,085 | 1.884 | 7.921 |
+| Long URL/token | 4,096 | 76 | 189 | 0.155 | 0.446 |
+| Long URL/token | 65,536 | 1,214 | 3,034 | 2.449 | 9.718 |
+
+The measured layout path costs more in this synthetic harness, from about 2.2× to 6.8× by case;
+absolute medians range from 0.255 to 10.911 µs. CJK and URL fragment counts increase because the
+new path selects Unicode opportunities instead of keeping the entire no-space token together. The
+benchmark does not measure allocation counts, retained scratch capacity, allocator bytes, RSS,
+variance or the cost of real font shaping. `LayoutTextScratch` and planner scratch are scoped to
+one layout pass and reused within it, then dropped; no process-global planner cache was introduced.
+
+## Native visual comparison
+
+The Stage 3 native images from commit `67f891b` were compared with the refreshed Stage 4 evidence
+at the original 840×1040 / 640×960 dimensions using `visual-diff-skill` 0.2.0, strict size matching
+and default thresholds. Eight of nine frames are pixel-identical. The single change was inspected
+directly before the explicit evidence update:
+
+| Frame | Changed pixels | SSIM | Edge F1 | Review |
+| --- | ---: | ---: | ---: | --- |
+| `links-420x520` | 0.903388% | 0.973160 | 0.680478 | Added CJK text, a combining-mark word and a wrapping URL; link fragments and hit regions are visible. One installed fallback face retains 23,278,008 bytes, within the existing 32 MiB cap. |
+
+The other eight frames (`author-css`, all three `basic` sizes, `images`, `lists` and both tall-page
+captures) remain exact pixel matches. The tall capture's 872.615px content height and line wrapping
+are unchanged. The added link fixture's Unicode breaks are selected from shaped cluster advances
+and legal Unicode opportunities; source, cluster, inline-boundary and zero-width tests pin legal
+boundaries and progress. Native images were explicitly refreshed, then ordinary native smoke passed
+with the updated baselines and no further tracked pixel changes. Native timings/cache counters are
+not stable benchmark evidence. The added CJK fixture loads a large but bounded fallback face; this
+cost is reported rather than treated as a free compatibility improvement.
+
+Benchmark command:
+
+```sh
+CARGO_NET_OFFLINE=true cargo bench -p acro-layout --bench unicode_layout
+```
 
 ## Planner benchmark
 
@@ -83,21 +148,27 @@ Benchmark command run at the pre-change and after-change heads:
 CARGO_NET_OFFLINE=true cargo bench -p acro-text --bench line_planner
 ```
 
-Current correctness commands:
-
-```sh
-CARGO_NET_OFFLINE=true cargo test -p acro-text
-```
-
 ## Correctness verification
 
+The final Stage 4 source passed:
+
 ```sh
-CARGO_NET_OFFLINE=true cargo test -p acro-text -p acro-layout -p acro-gpu-wgpu
+CARGO_NET_OFFLINE=true ./scripts/check-local.sh
+CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh
+CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh
+CARGO_NET_OFFLINE=true cargo bench -p acro-layout --bench unicode_layout
 ```
 
-After the streaming-only change, the existing 14 planner tests passed. After adding reusable
-scratch and a pending mandatory-break regression, all 16 planner tests pass, including
-scratch-output equivalence/capacity reuse and streaming after line backtracking. `render-smoke.sh`
-remains unchanged because the planner is still unconsumed by layout. Native capture passed before
-and after the separate shared-baseline integration; that geometry comparison is documented in
-[inline baseline evidence](inline-baseline-contract.md).
+`check-local.sh` completed workspace `cargo check`, tests, Clippy with `-D warnings`, formatting
+and the no-hosted-CI assertion. It ran 182 unit tests across the workspace with no failures. The
+targeted layout/text run contained 42 layout tests and 18 text tests, including the new first-line
+width API and both adjacent-inline-node regressions. The first regression initially failed with
+`["a", "日本語"]` instead of `["a日本", "語"]`; using the remaining width corrected it. A second
+case ensures that when no legal first-line break fits, the text moves to a fresh line and is
+replanned with the full content width.
+
+The render trace remains unchanged. Native capture succeeded in explicit update mode, then normal
+native smoke passed against all nine refreshed baselines and renderer invariants without further
+tracked evidence changes. `git diff --check` and `./scripts/assert-no-ci.sh` passed. The final
+benchmark was run with the command above; it is synthetic and does not establish real-font shaping,
+allocation or RSS performance.

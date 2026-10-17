@@ -1,0 +1,101 @@
+use std::hint::black_box;
+use std::time::{Duration, Instant};
+
+use acro_geometry::Size;
+use acro_html::parse;
+use acro_layout::{TextMeasurer, layout_document};
+use acro_style::compute_styles;
+
+struct FixedMeasurer;
+
+impl TextMeasurer for FixedMeasurer {
+    fn measure(&self, text: &str, font_size: f32) -> Size {
+        Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+    }
+}
+
+fn source_bytes(pattern: &str, target_bytes: usize) -> String {
+    let mut text = String::with_capacity(target_bytes);
+    while text.len() + pattern.len() <= target_bytes {
+        text.push_str(pattern);
+    }
+    for character in pattern.chars() {
+        if text.len() + character.len_utf8() > target_bytes {
+            break;
+        }
+        text.push(character);
+    }
+    text
+}
+
+fn median(mut values: Vec<Duration>) -> Duration {
+    values.sort_unstable();
+    values[values.len() / 2]
+}
+
+fn run_case(name: &str, pattern: &str, target_bytes: usize) {
+    let text = source_bytes(pattern, target_bytes);
+    let source = format!("<div>{text}</div>");
+    let document = parse(&source).unwrap();
+    let styles = compute_styles(&document);
+    let measurer = FixedMeasurer;
+    let iterations = if target_bytes <= 4_096 { 24 } else { 8 };
+
+    for _ in 0..2 {
+        black_box(
+            layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap(),
+        );
+    }
+
+    let mut samples = Vec::with_capacity(7);
+    let mut fragment_count = 0;
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            let layout =
+                layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap();
+            fragment_count = layout.text.len();
+            let checksum = layout.text.iter().fold(0_u64, |checksum, fragment| {
+                checksum
+                    .wrapping_add(u64::from(fragment.range.start))
+                    .wrapping_add(u64::from(fragment.range.len))
+                    .wrapping_add(u64::from(fragment.rect.origin.y.to_bits()))
+                    .wrapping_add(u64::from(fragment.baseline_y.to_bits()))
+            });
+            black_box((layout.content_size, fragment_count, checksum));
+        }
+        samples.push(started.elapsed() / iterations);
+    }
+    println!(
+        "{name},{},{fragment_count},{:.3}",
+        text.len(),
+        median(samples).as_secs_f64() * 1_000.0,
+    );
+}
+
+fn main() {
+    println!("workload,source_bytes,text_fragments,median_microseconds_per_layout");
+    for (name, pattern) in [
+        (
+            "latin",
+            "A long paragraph contains ordinary Latin words, punctuation, and spaces. ",
+        ),
+        ("cjk", "日本語の文章です。複数の文字を含みます。"),
+        (
+            "mixed-bidi",
+            "Browser אבג mixed text 日本語 and RTL content. ",
+        ),
+        (
+            "combining-emoji",
+            "Cafe\u{301}👩\u{200d}💻 and text clusters. ",
+        ),
+        (
+            "url",
+            "https://example.com/a-very-long-token?item=42#section ",
+        ),
+    ] {
+        for target_bytes in [4_096, 65_536] {
+            run_case(name, pattern, target_bytes);
+        }
+    }
+}

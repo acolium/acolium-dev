@@ -133,15 +133,16 @@ pub enum LineBreakPlanError {
 /// opportunity ends the line even when it overflows. If no allowed break fits an empty line,
 /// the first allowed opportunity is used even when over width; an unbreakable token with no
 /// internal allowed opportunities remains intact and overflows to its next opportunity. Leading
-/// and trailing Unicode whitespace at a selected line edge is retained in the source range but
-/// excluded from fit width, matching the current collapsed-whitespace layout subset.
+/// and trailing collapsible ASCII whitespace at a selected line edge is retained in the source
+/// range but excluded from fit width. This is the current layout subset, not a complete CSS Text
+/// white-space model.
 pub fn plan_text_lines(
     text: &str,
     clusters: &[ShapedClusterMetric],
     max_width: f32,
 ) -> Result<Vec<PlannedTextLine>, LineBreakPlanError> {
     let mut scratch = TextLinePlanScratch::default();
-    plan_text_lines_in_scratch(text, clusters, max_width, &mut scratch)?;
+    plan_text_lines_in_scratch(text, clusters, max_width, None, &mut scratch)?;
     Ok(std::mem::take(&mut scratch.lines))
 }
 
@@ -155,7 +156,22 @@ pub fn plan_text_lines_with_scratch<'a>(
     max_width: f32,
     scratch: &'a mut TextLinePlanScratch,
 ) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
-    plan_text_lines_in_scratch(text, clusters, max_width, scratch)?;
+    plan_text_lines_in_scratch(text, clusters, max_width, None, scratch)?;
+    Ok(&scratch.lines)
+}
+
+/// Plan lines with a narrower first line followed by the full line width.
+///
+/// This is useful when inline content begins after other content on the current line. The first
+/// selected range uses `first_line_width`; subsequent ranges use `max_width`.
+pub fn plan_text_lines_with_first_line_width<'a>(
+    text: &str,
+    clusters: &[ShapedClusterMetric],
+    first_line_width: f32,
+    max_width: f32,
+    scratch: &'a mut TextLinePlanScratch,
+) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
+    plan_text_lines_in_scratch(text, clusters, max_width, Some(first_line_width), scratch)?;
     Ok(&scratch.lines)
 }
 
@@ -163,13 +179,17 @@ fn plan_text_lines_in_scratch(
     text: &str,
     clusters: &[ShapedClusterMetric],
     max_width: f32,
+    first_line_width: Option<f32>,
     scratch: &mut TextLinePlanScratch,
 ) -> Result<(), LineBreakPlanError> {
     scratch.ordered_clusters.clear();
     scratch.prefix.clear();
     scratch.max_ends.clear();
     scratch.lines.clear();
-    if !max_width.is_finite() || max_width < 0.0 {
+    if !max_width.is_finite()
+        || max_width < 0.0
+        || first_line_width.is_some_and(|width| !width.is_finite() || width < 0.0)
+    {
         return Err(LineBreakPlanError::InvalidWidth);
     }
     let source_len = u32::try_from(text.len()).map_err(|_| LineBreakPlanError::TextTooLarge)?;
@@ -183,7 +203,11 @@ fn plan_text_lines_in_scratch(
 
     let ordered_clusters = &mut scratch.ordered_clusters;
     ordered_clusters.extend_from_slice(clusters);
-    ordered_clusters.sort_unstable_by_key(|cluster| (cluster.range.start, cluster.range.len));
+    if ordered_clusters.windows(2).any(|pair| {
+        (pair[0].range.start, pair[0].range.len) > (pair[1].range.start, pair[1].range.len)
+    }) {
+        ordered_clusters.sort_unstable_by_key(|cluster| (cluster.range.start, cluster.range.len));
+    }
     let mut covered_until = 0usize;
     for cluster in ordered_clusters.iter() {
         let start = cluster.range.start as usize;
@@ -214,7 +238,9 @@ fn plan_text_lines_in_scratch(
             .iter()
             .map(|cluster| (cluster.range.start + cluster.range.len, cluster.advance)),
     );
-    prefix.sort_unstable_by_key(|(end, _)| *end);
+    if prefix.windows(2).any(|pair| pair[0].0 > pair[1].0) {
+        prefix.sort_unstable_by_key(|(end, _)| *end);
+    }
     let mut total_advance = 0.0_f32;
     for (_, advance) in prefix.iter_mut() {
         total_advance += *advance;
@@ -245,9 +271,15 @@ fn plan_text_lines_in_scratch(
     };
     let line_fit_width = |start: usize, end: usize| {
         let line_text = &text[start..end];
-        let visible_start =
-            start + (line_text.len() - line_text.trim_start_matches(char::is_whitespace).len());
-        let visible_end = start + line_text.trim_end_matches(char::is_whitespace).len();
+        let visible_start = start
+            + (line_text.len()
+                - line_text
+                    .trim_start_matches(is_collapsible_line_edge_whitespace)
+                    .len());
+        let visible_end = start
+            + line_text
+                .trim_end_matches(is_collapsible_line_edge_whitespace)
+                .len();
         if visible_start >= visible_end {
             return (0.0, false);
         }
@@ -266,6 +298,11 @@ fn plan_text_lines_in_scratch(
     let mut line_start = 0usize;
 
     while line_start < text.len() {
+        let line_max_width = if lines.is_empty() {
+            first_line_width.unwrap_or(max_width)
+        } else {
+            max_width
+        };
         while next_opportunity.is_some_and(|opportunity| opportunity.byte_offset <= line_start) {
             next_opportunity = opportunities.next();
         }
@@ -292,7 +329,7 @@ fn plan_text_lines_in_scratch(
                 continue;
             }
             match opportunity.kind {
-                LineBreakKind::Allowed if width <= max_width => {
+                LineBreakKind::Allowed if width <= line_max_width => {
                     last_fitting_allowed = Some((offset, false));
                     next_opportunity = opportunities.next();
                 }
@@ -305,7 +342,7 @@ fn plan_text_lines_in_scratch(
                     }
                     break;
                 }
-                LineBreakKind::Mandatory if width <= max_width => {
+                LineBreakKind::Mandatory if width <= line_max_width => {
                     chosen = Some((offset, false));
                     next_opportunity = opportunities.next();
                     break;
@@ -358,6 +395,10 @@ pub fn line_break_opportunities(text: &str) -> impl Iterator<Item = LineBreakOpp
             unicode_linebreak::BreakOpportunity::Mandatory => LineBreakKind::Mandatory,
         },
     })
+}
+
+fn is_collapsible_line_edge_whitespace(character: char) -> bool {
+    matches!(character, '\t' | '\n' | '\u{000c}' | '\r' | ' ')
 }
 
 /// A font-face slot selected by the text shaper for one shaped run.
@@ -523,7 +564,7 @@ mod tests {
         FontFaceId, LineBreakKind, LineBreakPlanError, PlannedTextLine, ShapedClusterMetric,
         ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextLinePlanScratch, TextRange,
         TextResourcesBuilder, line_break_opportunities, plan_text_lines,
-        plan_text_lines_with_scratch,
+        plan_text_lines_with_first_line_width, plan_text_lines_with_scratch,
     };
 
     fn one_cluster_per_character(text: &str) -> Vec<ShapedClusterMetric> {
@@ -688,6 +729,29 @@ mod tests {
     }
 
     #[test]
+    fn line_planner_uses_first_width_once_then_full_width() {
+        let text = "日本語";
+        let clusters = one_cluster_per_character(text);
+        let mut scratch = TextLinePlanScratch::default();
+
+        let lines =
+            plan_text_lines_with_first_line_width(text, &clusters, 1.0, 2.0, &mut scratch).unwrap();
+
+        assert_eq!(
+            lines
+                .iter()
+                .map(|line| {
+                    let start = line.range.start as usize;
+                    let end = start + line.range.len as usize;
+                    &text[start..end]
+                })
+                .collect::<Vec<_>>(),
+            ["日", "本語"]
+        );
+        assert_lines_cover_source(text, lines);
+    }
+
+    #[test]
     fn line_planner_excludes_line_edge_whitespace_from_fit_without_losing_source_bytes() {
         let text = "  one two";
         let lines = plan_text_lines(text, &one_cluster_per_character(text), 3.0).unwrap();
@@ -700,6 +764,27 @@ mod tests {
             ]
         );
         assert!(lines.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn line_planner_does_not_trim_non_breaking_space_as_collapsible_whitespace() {
+        let text = "\u{a0}a";
+        let clusters = [
+            ShapedClusterMetric {
+                range: TextRange { start: 0, len: 2 },
+                advance: 2.0,
+            },
+            ShapedClusterMetric {
+                range: TextRange { start: 2, len: 1 },
+                advance: 1.0,
+            },
+        ];
+
+        let lines = plan_text_lines(text, &clusters, 1.0).unwrap();
+
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].overflows);
         assert_lines_cover_source(text, &lines);
     }
 
@@ -853,9 +938,14 @@ mod tests {
     fn line_planner_validates_width_and_complete_cluster_coverage() {
         let text = "abc";
         let clusters = one_cluster_per_character(text);
+        let mut scratch = TextLinePlanScratch::default();
 
         assert_eq!(
             plan_text_lines(text, &clusters, f32::INFINITY),
+            Err(LineBreakPlanError::InvalidWidth)
+        );
+        assert_eq!(
+            plan_text_lines_with_first_line_width(text, &clusters, -1.0, 10.0, &mut scratch),
             Err(LineBreakPlanError::InvalidWidth)
         );
         assert_eq!(

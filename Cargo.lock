@@ -108,6 +108,7 @@ dependencies = [
  "acro-style",
  "acro-text",
  "unicode-bidi",
+ "unicode-segmentation",
 ]
 
 [[package]]
