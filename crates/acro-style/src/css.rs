@@ -3,13 +3,14 @@ use std::collections::HashMap;
 use acro_dom::{Document, ElementData, NodeKind};
 use acro_foundation::NodeId;
 
-use crate::{Color, Display, LineHeight};
+use crate::{Color, Display, LineHeight, TextAlign};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Property {
     Color(Color),
     BackgroundColor(Color),
     Display(Display),
+    TextAlign(TextAlign),
     FontSize(f32),
     LineHeight(LineHeight),
     FontWeight(u16),
@@ -539,6 +540,14 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             }
             .into_iter()
             .collect(),
+            "text-align" => match value.to_ascii_lowercase().as_str() {
+                "left" => Some(Property::TextAlign(TextAlign::Left)),
+                "center" => Some(Property::TextAlign(TextAlign::Center)),
+                "right" => Some(Property::TextAlign(TextAlign::Right)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
             "font-size" => parse_length(value, false)
                 .map(Property::FontSize)
                 .into_iter()
@@ -760,7 +769,7 @@ mod tests {
         Combinator, Property, RuleIndex, parse_declarations, parse_length, parse_selector,
         parse_stylesheet,
     };
-    use crate::LineHeight;
+    use crate::{LineHeight, TextAlign};
 
     #[test]
     fn parses_zero_without_a_unit_and_nonzero_ascii_case_insensitive_pixels() {
@@ -815,6 +824,19 @@ mod tests {
                 Property::LineHeight(LineHeight::Normal),
                 Property::LineHeight(LineHeight::Number(1.5)),
                 Property::LineHeight(LineHeight::Length(24.0)),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_bounded_text_alignment_values_and_ignores_unsupported_values() {
+        assert_eq!(
+            parse_declarations(
+                "text-align: center; text-align: right; text-align: justify; text-align: start;"
+            ),
+            [
+                Property::TextAlign(TextAlign::Center),
+                Property::TextAlign(TextAlign::Right),
             ]
         );
     }

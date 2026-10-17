@@ -41,6 +41,14 @@ pub enum Display {
     Block,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextAlign {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum LineHeight {
     #[default]
@@ -52,6 +60,7 @@ pub enum LineHeight {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ComputedStyle {
     pub display: Display,
+    pub text_align: TextAlign,
     pub color: Color,
     pub background: Color,
     pub font_size: f32,
@@ -79,6 +88,7 @@ impl Default for ComputedStyle {
     fn default() -> Self {
         Self {
             display: Display::Inline,
+            text_align: TextAlign::Left,
             color: Color::BLACK,
             background: Color::TRANSPARENT,
             font_size: 16.0,
@@ -444,6 +454,7 @@ fn apply_property(style: &mut ComputedStyle, property: css::Property) {
         Property::Color(value) => style.color = value,
         Property::BackgroundColor(value) => style.background = value,
         Property::Display(value) => style.display = value,
+        Property::TextAlign(value) => style.text_align = value,
         Property::FontSize(value) => style.font_size = value,
         Property::LineHeight(value) => style.line_height = value,
         Property::FontWeight(value) => style.font_weight = value,
@@ -468,6 +479,7 @@ fn apply_property(style: &mut ComputedStyle, property: css::Property) {
 fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) -> ComputedStyle {
     let mut style = ComputedStyle {
         color: inherited.color,
+        text_align: inherited.text_align,
         font_size: inherited.font_size,
         line_height: inherited.line_height,
         font_weight: inherited.font_weight,
@@ -518,7 +530,7 @@ mod tests {
 
     use super::css;
     use super::{
-        CanvasBackground, Display, LineHeight, author_styles, compute_styles,
+        CanvasBackground, Display, LineHeight, TextAlign, author_styles, compute_styles,
         should_build_author_rule_index,
     };
 
@@ -811,10 +823,34 @@ mod tests {
     }
 
     #[test]
-    fn descendant_and_child_selectors_match_dom_ancestry_with_specificity() {
+    fn text_alignment_inherits_and_inline_declarations_override_rules() {
         let document = parse(
-            "<style>#root .target { color: red; } #root section .target { color: blue; } #root > .direct-only { font-weight: 700; } #root > section > #deep { background-color: #00ff00; } #root > section > .target { font-style: italic; } #root > .box .nested-target { background-color: #ffff00; }</style><div id='root'><span id='direct' class='target direct-only'></span><section><span id='deep' class='target direct-only'></span></section><div class='box'><div class='box'><span id='nested' class='nested-target'></span></div></div></div>",
+            "<style>#parent { text-align: center; } #right { text-align: right; } #invalid { text-align: justify; }</style><div id='parent'><div id='child'></div><div id='right' style='text-align:left'></div><span id='invalid'></span></div>",
         )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        assert_eq!(style_for("parent").text_align, TextAlign::Center);
+        assert_eq!(style_for("child").text_align, TextAlign::Center);
+        assert_eq!(style_for("right").text_align, TextAlign::Left);
+        assert_eq!(style_for("invalid").text_align, TextAlign::Center);
+    }
+
+    #[test]
+    fn descendant_and_child_selectors_match_dom_ancestry_with_specificity() {
+        let document = parse(include_str!(
+            "../../../tests/fixtures/selector-combinators.html"
+        ))
         .unwrap();
         let styles = compute_styles(&document);
         let style_for = |target: &str| {

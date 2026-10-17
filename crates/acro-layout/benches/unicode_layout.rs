@@ -73,6 +73,49 @@ fn run_case(name: &str, pattern: &str, target_bytes: usize) {
     );
 }
 
+fn run_alignment_case(alignment: &str, target_bytes: usize) {
+    let text = source_bytes(
+        "A line-alignment benchmark measures existing words across each available line. ",
+        target_bytes,
+    );
+    let source =
+        format!("<style>div {{ text-align: {alignment}; width: 320px; }}</style><div>{text}</div>");
+    let document = parse(&source).unwrap();
+    let styles = compute_styles(&document);
+    let measurer = FixedMeasurer;
+    let iterations = if target_bytes <= 4_096 { 24 } else { 8 };
+
+    for _ in 0..2 {
+        black_box(
+            layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap(),
+        );
+    }
+
+    let mut samples = Vec::with_capacity(7);
+    let mut fragment_count = 0;
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            let layout =
+                layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap();
+            fragment_count = layout.text.len();
+            let checksum = layout.text.iter().fold(0_u64, |checksum, fragment| {
+                checksum
+                    .wrapping_add(u64::from(fragment.range.len))
+                    .wrapping_add(u64::from(fragment.rect.origin.x.to_bits()))
+                    .wrapping_add(u64::from(fragment.rect.origin.y.to_bits()))
+            });
+            black_box((layout.content_size, fragment_count, checksum));
+        }
+        samples.push(started.elapsed() / iterations);
+    }
+    println!(
+        "text-align-{alignment}-{target_bytes},{},{fragment_count},{:.3}",
+        text.len(),
+        median(samples).as_secs_f64() * 1_000.0,
+    );
+}
+
 fn main() {
     println!("workload,source_bytes,text_fragments,median_microseconds_per_layout");
     for (name, pattern) in [
@@ -96,6 +139,11 @@ fn main() {
     ] {
         for target_bytes in [4_096, 65_536] {
             run_case(name, pattern, target_bytes);
+        }
+    }
+    for alignment in ["left", "center", "right"] {
+        for target_bytes in [4_096, 65_536] {
+            run_alignment_case(alignment, target_bytes);
         }
     }
 }

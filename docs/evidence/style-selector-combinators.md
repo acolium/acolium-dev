@@ -69,6 +69,8 @@ cheap, and no allocator or peak-memory conclusion follows from these timings.
 - `cargo fmt --all -- --check` — passed after the final implementation and benchmark edits.
 - `CARGO_NET_OFFLINE=true cargo test -p acro-style -- --nocapture` — 27 tests passed.
 - `CARGO_NET_OFFLINE=true cargo bench -p acro-style --bench style_matching` — completed; depth measurements above.
-- Full workspace gate, deterministic render smoke and final diff checks are required after all session edits.
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` — passed after selector and text-alignment edits, including workspace tests, doc tests, Clippy and no-hosted-CI assertion.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` — passed after the trace baseline gained only the new default `text_align: Left` style field; non-style trace lines were unchanged.
+- `git diff --check` — passed at selector commit review; the mandatory handover records the combined branch state.
 - Native pixels are not needed to establish style matching; the previously attempted native smoke in this work session failed before capture because LaunchServices returned `NSOSStatusErrorDomain -10822`.
 - Hosted CI remains prohibited by the repository contract.

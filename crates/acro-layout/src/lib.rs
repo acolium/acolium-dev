@@ -7,7 +7,7 @@ use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
-use acro_style::{CanvasBackground, Color, Display, LineHeight, StyleTree};
+use acro_style::{CanvasBackground, Color, Display, LineHeight, StyleTree, TextAlign};
 use acro_text::{
     LineBreakPlanError, ShapedClusterMetric, ShapedText, ShapedTextId, TextDirection,
     TextLinePlanScratch, TextResourceId, TextResources, TextResourcesBuilder,
@@ -314,6 +314,7 @@ pub fn layout_document_with_images(
                         let (width, height) = image_size(element, style, image_info);
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
+                        let previous_text_align = flow.text_align;
                         flow.break_line(&mut output.text, &mut output.images);
                         let (top_strut, top_collapsed_with_parent, start_y) = flow.begin_block(
                             style.margin_top,
@@ -359,6 +360,7 @@ pub fn layout_document_with_images(
                             allows_margin_collapse: element.tag_name.as_ref() != "html",
                             previous_line_start_x,
                             previous_width,
+                            previous_text_align,
                             has_in_flow_content: true,
                             last_child_is_block: false,
                         });
@@ -400,6 +402,7 @@ pub fn layout_document_with_images(
                     NodeKind::Element(element) if style.display == Display::Block => {
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
+                        let previous_text_align = flow.text_align;
                         flow.break_line(&mut output.text, &mut output.images);
                         let (top_strut, top_collapsed_with_parent, start_y) = flow.begin_block(
                             style.margin_top,
@@ -439,6 +442,7 @@ pub fn layout_document_with_images(
                             allows_margin_collapse: element.tag_name.as_ref() != "html",
                             previous_line_start_x,
                             previous_width,
+                            previous_text_align,
                             content_start_y,
                             has_in_flow_content: false,
                             last_child_is_block: false,
@@ -449,6 +453,7 @@ pub fn layout_document_with_images(
                         flow.line_start_x = box_x + style.padding_left;
                         flow.x = flow.line_start_x;
                         flow.width = flow.line_start_x + content_width;
+                        flow.text_align = style.text_align;
                         match element.tag_name.as_ref() {
                             "ul" | "ol" => flow.indent(24.0),
                             "li" => {
@@ -1683,6 +1688,7 @@ struct BlockContext {
     allows_margin_collapse: bool,
     previous_line_start_x: f32,
     previous_width: f32,
+    previous_text_align: TextAlign,
     has_in_flow_content: bool,
     last_child_is_block: bool,
 }
@@ -1691,6 +1697,7 @@ struct Flow {
     width: f32,
     x: f32,
     line_start_x: f32,
+    text_align: TextAlign,
     y: f32,
     line_height: f32,
     line_box: Option<LineBoxMetrics>,
@@ -1709,6 +1716,7 @@ impl Flow {
             width,
             x: 0.0,
             line_start_x: 0.0,
+            text_align: TextAlign::Left,
             y: 0.0,
             line_height: 0.0,
             line_box: None,
@@ -1727,6 +1735,31 @@ impl Flow {
         text_fragments: &mut [TextFragment],
         image_fragments: &mut [ImageFragment],
     ) {
+        let available_width = self.width - self.line_start_x;
+        let line_width = self.x - self.line_start_x;
+        if available_width.is_finite()
+            && line_width.is_finite()
+            && line_width > 0.0
+            && line_width <= available_width
+        {
+            let offset = match self.text_align {
+                TextAlign::Left => 0.0,
+                TextAlign::Center => (available_width - line_width) * 0.5,
+                TextAlign::Right => available_width - line_width,
+            };
+            if offset > 0.0 {
+                if let Some(start) = self.line_text_start {
+                    for fragment in text_fragments.iter_mut().skip(start) {
+                        fragment.rect.origin.x += offset;
+                    }
+                }
+                if let Some(start) = self.line_image_start {
+                    for fragment in image_fragments.iter_mut().skip(start) {
+                        fragment.rect.origin.x += offset;
+                    }
+                }
+            }
+        }
         if let Some(line_box) = self.line_box {
             let baseline_y = self.y + line_box.ascent;
             if let Some(start) = self.line_text_start {
@@ -1949,6 +1982,7 @@ impl Flow {
         self.block_depth = self.block_depth.saturating_sub(1);
         self.width = context.previous_width;
         self.line_start_x = context.previous_line_start_x;
+        self.text_align = context.previous_text_align;
         self.x = context.previous_line_start_x;
         if let Some(parent) = self.blocks.last_mut() {
             parent.has_in_flow_content |= !collapsed_empty;
@@ -2010,6 +2044,48 @@ mod tests {
                 "constraints {min_width}..{max_width:?} × {min_height}..{max_height:?}"
             );
         }
+    }
+
+    #[test]
+    fn text_alignment_positions_wrapped_flow_content_and_inline_images() {
+        let document = parse(include_str!("../../../tests/fixtures/text-alignment.html")).unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let text_x = |source: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Text(text)) if &**text == source)
+                })
+                .unwrap();
+            output
+                .text
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+                .rect
+                .origin
+                .x
+        };
+        let image_node = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.tag_name.as_ref() == "img")
+            })
+            .unwrap();
+        let image = output
+            .images
+            .iter()
+            .find(|fragment| fragment.node == image_node)
+            .unwrap();
+
+        assert_eq!(text_x("ab"), 4.0);
+        assert_eq!(image.rect.origin.x, 20.0);
+        assert_eq!(text_x("cd"), 12.0);
+        assert_eq!(text_x("xy"), 24.0);
     }
 
     impl TextMeasurer for FixedMeasurer {
