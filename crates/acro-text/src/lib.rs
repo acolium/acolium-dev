@@ -1208,7 +1208,10 @@ mod tests {
         .unwrap();
         assert_eq!(
             lines.iter().map(|line| line.range).collect::<Vec<_>>(),
-            [TextRange { start: 0, len: 3 }, TextRange { start: 3, len: 5 }]
+            [
+                TextRange { start: 0, len: 3 },
+                TextRange { start: 3, len: 5 }
+            ]
         );
         assert!(lines.iter().all(|line| !line.overflows));
         assert_lines_cover_source(mandatory, lines);

@@ -4714,10 +4714,8 @@ mod tests {
 
     #[test]
     fn inline_closing_edge_does_not_wrap_content_that_already_fits() {
-        let document = parse(
-            "<span style='padding-right:8px;background-color:#fedcba'>aa bb</span>",
-        )
-        .unwrap();
+        let document =
+            parse("<span style='padding-right:8px;background-color:#fedcba'>aa bb</span>").unwrap();
         let styles = compute_styles(&document);
         let layout =
             layout_document(&document, &styles, Size::new(80.0, 100.0), &FixedMeasurer).unwrap();
