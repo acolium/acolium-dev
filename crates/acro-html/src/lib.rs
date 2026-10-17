@@ -2285,6 +2285,141 @@ mod tests {
     }
 
     #[test]
+    fn malformed_table_seed_corpus_preserves_tree_links_and_table_ancestry() {
+        const SEEDS: &[&str] = &[
+            "<tr><td>a<td>b</tr><tr><th>c<th>d",
+            "<tbody><td>a</tbody><tfoot><tr><td>b",
+            "<thead><tfoot><tr><th>x<td>y",
+            "<tr><td><b>one<td>two</tr><tr><td>three",
+            "<tr><td>one</tbody>",
+            "<caption>summary<tr><td>x</caption><col><colgroup><col>",
+            "<tr><td>outer<table><tr><td>inner</table>tail",
+            "</tr></tbody></td></table><tr><td>after",
+            "<tr><td>a</tr></tr><tbody><tr><td>b",
+            "<td>orphan</td><th>orphan too",
+            "<tr><td>x</table><table><tr><td>y",
+            "<col><col><tbody><tr><td>z",
+        ];
+        const TOKENS: &[&str] = &[
+            "<tr>",
+            "</tr>",
+            "<td>",
+            "</td>",
+            "<th>",
+            "</th>",
+            "<tbody>",
+            "</tbody>",
+            "<thead>",
+            "</thead>",
+            "<tfoot>",
+            "</tfoot>",
+            "<caption>",
+            "</caption>",
+            "<col>",
+            "<colgroup>",
+            "</colgroup>",
+            "<table>",
+            "</table>",
+            "<b>",
+            "</b>",
+            "x",
+            "<!--c-->",
+        ];
+
+        let assert_invariants = |source: &str, label: &str| {
+            let document = parse(source).unwrap();
+            let all_nodes = document.node_ids().collect::<Vec<_>>();
+            let mut pending = vec![document.root()];
+            let mut visited = Vec::with_capacity(all_nodes.len());
+            while let Some(parent) = pending.pop() {
+                assert!(
+                    !visited.contains(&parent),
+                    "duplicate/cyclic DOM node for {label}"
+                );
+                visited.push(parent);
+                let mut child = document.node(parent).unwrap().first_child();
+                let mut sibling_steps = 0;
+                while let Some(child_id) = child {
+                    sibling_steps += 1;
+                    assert!(
+                        sibling_steps <= all_nodes.len(),
+                        "cyclic sibling list for {label}"
+                    );
+                    let child_node = document.node(child_id).unwrap();
+                    assert_eq!(
+                        child_node.parent(),
+                        Some(parent),
+                        "parent link mismatch for {label}"
+                    );
+                    pending.push(child_id);
+                    child = child_node.next_sibling();
+                }
+            }
+            assert_eq!(
+                visited.len(),
+                all_nodes.len(),
+                "unreachable node for {label}"
+            );
+
+            let tag = |node_id: NodeId| match document.node(node_id).map(|node| node.kind()) {
+                Some(NodeKind::Element(element)) => Some(element.tag_name.as_ref()),
+                _ => None,
+            };
+            for node_id in all_nodes {
+                let Some(name) = tag(node_id) else {
+                    continue;
+                };
+                let mut ancestor = document.node(node_id).and_then(|node| node.parent());
+                let mut has_table_ancestor = false;
+                while let Some(ancestor_id) = ancestor {
+                    if tag(ancestor_id) == Some("table") {
+                        has_table_ancestor = true;
+                        break;
+                    }
+                    ancestor = document.node(ancestor_id).and_then(|node| node.parent());
+                }
+                if !has_table_ancestor {
+                    continue;
+                }
+
+                let parent_tag = document
+                    .node(node_id)
+                    .and_then(|node| node.parent())
+                    .and_then(tag);
+                let has_expected_parent = match name {
+                    "tbody" | "thead" | "tfoot" | "caption" | "colgroup" => {
+                        parent_tag == Some("table")
+                    }
+                    "tr" => matches!(parent_tag, Some("tbody" | "thead" | "tfoot")),
+                    "td" | "th" => parent_tag == Some("tr"),
+                    "col" => parent_tag == Some("colgroup"),
+                    _ => continue,
+                };
+                assert!(
+                    has_expected_parent,
+                    "invalid table ancestry for <{name}> with parent {parent_tag:?} in {label}"
+                );
+            }
+        };
+
+        for (index, seed) in SEEDS.iter().enumerate() {
+            let source = format!("<table id=outer>{seed}</table>");
+            assert_invariants(&source, &format!("fixed seed {index}: {seed}"));
+        }
+
+        for test_seed in 0..64_u32 {
+            let mut state = test_seed.wrapping_mul(0x9E37_79B9).wrapping_add(1);
+            let mut source = String::from("<table id=outer>");
+            for _ in 0..32 {
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                source.push_str(TOKENS[state as usize % TOKENS.len()]);
+            }
+            source.push_str("</table>");
+            assert_invariants(&source, &format!("generated seed {test_seed}: {source}"));
+        }
+    }
+
+    #[test]
     fn unquoted_attribute_values_keep_slashes() {
         let document = parse(include_str!(
             "../../../tests/fixtures/unquoted-attribute-slashes.html"

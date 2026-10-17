@@ -23,7 +23,7 @@ Anchor `href` values remain decoded DOM attributes. The current style/layout/sce
 1. Continue replacing tokenizer shortcuts with explicit WHATWG states and exact character transitions, including tag-name, processing-instruction, declaration, and broader bogus-comment behavior, while retaining regression coverage for the implemented tag-open/end-tag-open transitions.
 2. Align remaining parse-error/numeric-reference edge behavior with the WHATWG tokenizer.
 3. Add the remaining insertion modes, active formatting reconstruction, foster-parenting edge cases, template modes, foreign content, and parser scripting hooks.
-4. Broaden malformed-table corpus/property/fuzz coverage and remaining foster-insertion-location cases while preserving the measured no-quadratic repeated-insertion invariant of the current parser-local predecessor fast path.
+4. Broaden malformed-table corpus/property/fuzz coverage and remaining foster-insertion-location cases while preserving the measured no-quadratic repeated-insertion invariant of the current parser-local predecessor fast path. A bounded local corpus now checks DOM-link and table-parent invariants; it is not a standards oracle or coverage-guided fuzzer.
 5. Add namespaces and interned tag/attribute atoms once measurements justify a shared string table.
 6. Introduce mutation/version counters required by incremental style/layout invalidation.
 
