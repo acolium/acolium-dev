@@ -14,7 +14,9 @@ Numeric character references replace null, surrogate, and out-of-range values an
 
 Tokenizer byte-level whitespace decisions share one HTML ASCII whitespace predicate for TAB, LF, FF, CR and SPACE. U+000B VERTICAL TAB is not a delimiter: it remains in attribute names and unquoted values, and does not close RCDATA or script elements. Deterministic regressions cover these token boundaries.
 
-This remains a bounded tokenizer/tree-builder subset rather than the complete WHATWG parsing algorithm. Full insertion modes, active formatting reconstruction, template modes, foreign content, parser scripting hooks and many foster-parenting edge cases are also unimplemented.
+The body subset keeps a document-owned active-formatting list for the HTML formatting elements. It reconstructs stale entries before character runs except whitespace that remains directly in table structure, and before covered phrasing starts. It preserves token attributes, applies the three-equivalent-entry Noah's Ark limit (attribute order is ignored), and uses markers for table cells/captions plus `applet`, `marquee`, `object`, and `template` scopes. Marker entries are pruned when their open-stack scope closes. A simple misnested formatting end tag removes the matching list entry and closes its open stack entry when present, allowing later formatting entries to reconstruct.
+
+This remains a bounded tokenizer/tree-builder subset rather than the complete WHATWG parsing algorithm. Full insertion modes, the adoption agency algorithm, all active-formatting reconstruction points and scope interactions, template modes, foreign content, parser scripting hooks and many foster-parenting edge cases are still unimplemented. The active-formatting list is parser-local and finite for finite input, but adding an entry currently scans the current marker scope and compares attributes; adversarial long runs of distinct formatting elements have not been benchmarked for parser-time scaling and should be treated as a performance-hardening target rather than assumed cheap.
 
 Anchor `href` values remain decoded DOM attributes. The current style/layout/scene path provides the default blue underline and text hit regions for anchors with `href`; URL resolution, activation and navigation are not part of this parser/rendering slice.
 
@@ -22,8 +24,8 @@ Anchor `href` values remain decoded DOM attributes. The current style/layout/sce
 
 1. Continue replacing tokenizer shortcuts with explicit WHATWG states and exact character transitions, including tag-name, processing-instruction, declaration, and broader bogus-comment behavior, while retaining regression coverage for the implemented tag-open/end-tag-open transitions.
 2. Align remaining parse-error/numeric-reference edge behavior with the WHATWG tokenizer.
-3. Add the remaining insertion modes, active formatting reconstruction, foster-parenting edge cases, template modes, foreign content, and parser scripting hooks.
-4. Broaden malformed-table corpus/property/fuzz coverage and remaining foster-insertion-location cases while preserving the measured no-quadratic repeated-insertion invariant of the current parser-local predecessor fast path. A bounded local corpus now checks DOM-link and table-parent invariants; it is not a standards oracle or coverage-guided fuzzer.
+3. Add the remaining insertion modes, the adoption agency algorithm and remaining active-formatting reconstruction points, foster-parenting edge cases, template modes, foreign content, and parser scripting hooks. Add an adversarial active-formatting cost benchmark/corpus before expanding the list substantially; preserve correctness while avoiding accidental quadratic parser work where a bounded equivalent representation is possible.
+4. Broaden malformed-table corpus/property/fuzz coverage and remaining foster-insertion-location cases while preserving the measured no-quadratic repeated-insertion invariant of the current parser-local predecessor fast path. A bounded local corpus checks DOM-link and table-parent invariants; it is not a standards oracle or coverage-guided fuzzer.
 5. Add namespaces and interned tag/attribute atoms once measurements justify a shared string table.
 6. Introduce mutation/version counters required by incremental style/layout invalidation.
 

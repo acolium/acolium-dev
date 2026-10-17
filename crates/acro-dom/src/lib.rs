@@ -77,6 +77,24 @@ pub struct Document {
     root: NodeId,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DomMemoryStats {
+    pub node_count: usize,
+    pub node_buffer_capacity_bytes: usize,
+    pub attribute_count: usize,
+    pub attribute_buffer_capacity_bytes: usize,
+    pub string_payload_bytes: usize,
+}
+
+impl DomMemoryStats {
+    #[must_use]
+    pub fn accounted_bytes(self) -> usize {
+        self.node_buffer_capacity_bytes
+            .saturating_add(self.attribute_buffer_capacity_bytes)
+            .saturating_add(self.string_payload_bytes)
+    }
+}
+
 impl Default for Document {
     fn default() -> Self {
         Self::new()
@@ -107,6 +125,43 @@ impl Document {
     #[must_use]
     pub fn len(&self) -> usize {
         self.nodes.len()
+    }
+
+    #[must_use]
+    pub fn memory_stats(&self) -> DomMemoryStats {
+        let mut stats = DomMemoryStats {
+            node_count: self.nodes.len(),
+            node_buffer_capacity_bytes: self.nodes.capacity() * std::mem::size_of::<Node>(),
+            ..DomMemoryStats::default()
+        };
+        for node in &self.nodes {
+            match node.kind() {
+                NodeKind::Element(element) => {
+                    stats.string_payload_bytes = stats
+                        .string_payload_bytes
+                        .saturating_add(element.tag_name.len());
+                    stats.attribute_count = stats
+                        .attribute_count
+                        .saturating_add(element.attributes.len());
+                    stats.attribute_buffer_capacity_bytes =
+                        stats.attribute_buffer_capacity_bytes.saturating_add(
+                            element.attributes.capacity() * std::mem::size_of::<Attribute>(),
+                        );
+                    for attribute in &element.attributes {
+                        stats.string_payload_bytes = stats
+                            .string_payload_bytes
+                            .saturating_add(attribute.name.len())
+                            .saturating_add(attribute.value.len());
+                    }
+                }
+                NodeKind::Text(text) => {
+                    stats.string_payload_bytes =
+                        stats.string_payload_bytes.saturating_add(text.len());
+                }
+                NodeKind::Document => {}
+            }
+        }
+        stats
     }
 
     #[must_use]
@@ -320,7 +375,7 @@ impl Iterator for Children<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Document, DomError, NodeKind};
+    use super::{Attribute, Document, DomError, NodeKind};
 
     #[test]
     fn append_preserves_child_order_without_child_vectors() {
@@ -335,6 +390,39 @@ mod tests {
             vec![a, b]
         );
         assert!(matches!(document.node(b).unwrap().kind(), NodeKind::Text(text) if &**text == "b"));
+    }
+
+    #[test]
+    fn memory_stats_account_for_node_and_attribute_buffers_and_payloads() {
+        let mut document = Document::new();
+        let element = document
+            .create_element("article", vec![Attribute::new("class", "story")])
+            .unwrap();
+        let text = document.create_text("hello").unwrap();
+        document.append_child(document.root(), element).unwrap();
+        document.append_child(element, text).unwrap();
+
+        let stats = document.memory_stats();
+        assert_eq!(stats.node_count, 3);
+        assert_eq!(stats.attribute_count, 1);
+        assert_eq!(
+            stats.node_buffer_capacity_bytes,
+            document.nodes.capacity() * std::mem::size_of::<super::Node>()
+        );
+        assert_eq!(
+            stats.attribute_buffer_capacity_bytes,
+            std::mem::size_of::<Attribute>()
+        );
+        assert_eq!(
+            stats.string_payload_bytes,
+            "article".len() + "class".len() + 5 + 5
+        );
+        assert_eq!(
+            stats.accounted_bytes(),
+            stats.node_buffer_capacity_bytes
+                + stats.attribute_buffer_capacity_bytes
+                + stats.string_payload_bytes
+        );
     }
 
     #[test]

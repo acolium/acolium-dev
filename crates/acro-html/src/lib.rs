@@ -25,6 +25,12 @@ enum TextMode {
 }
 
 #[derive(Clone, Copy)]
+enum ActiveFormattingEntry {
+    Element { node: NodeId, stack_index: usize },
+    Marker { node: NodeId, stack_index: usize },
+}
+
+#[derive(Clone, Copy)]
 enum ScriptDataState {
     Data,
     LessThanSign,
@@ -82,6 +88,7 @@ struct Parser<'a> {
     body: NodeId,
     in_head: bool,
     foster_predecessor: Option<(NodeId, NodeId, NodeId)>,
+    active_formatting: Vec<ActiveFormattingEntry>,
 }
 
 impl<'a> Parser<'a> {
@@ -117,6 +124,7 @@ impl<'a> Parser<'a> {
             body,
             in_head: true,
             foster_predecessor: None,
+            active_formatting: Vec::new(),
         })
     }
 
@@ -222,15 +230,37 @@ impl<'a> Parser<'a> {
 
         if name.eq_ignore_ascii_case("p") {
             if let Some(stack_index) = self.open_element_index("p") {
-                self.open_elements.truncate(stack_index);
+                self.truncate_open_elements(stack_index);
             } else {
                 self.insert_empty_paragraph(name_start)?;
             }
             return Ok(());
         }
 
+        if ["applet", "marquee", "object", "template"]
+            .iter()
+            .any(|tag| name.eq_ignore_ascii_case(tag))
+        {
+            if let Some(stack_index) = self.open_element_index(name) {
+                let node = self.open_elements[stack_index];
+                self.clear_active_formatting_for_scope(node);
+                self.truncate_open_elements(stack_index);
+            }
+            return Ok(());
+        }
+
+        if is_active_formatting_tag(name) {
+            if let Some(formatting_index) = self.active_formatting_element_index(name) {
+                if let Some(stack_index) = self.open_element_index(name) {
+                    self.truncate_open_elements(stack_index);
+                }
+                self.active_formatting.remove(formatting_index);
+            }
+            return Ok(());
+        }
+
         if let Some(stack_index) = self.open_element_index(name) {
-            self.open_elements.truncate(stack_index);
+            self.truncate_open_elements(stack_index);
         }
         Ok(())
     }
@@ -293,7 +323,7 @@ impl<'a> Parser<'a> {
                 .set_element_attributes(self.head, attributes)
                 .map_err(|error| (start, error))?;
             if self.in_head {
-                self.open_elements.truncate(3);
+                self.truncate_open_elements(3);
             }
             return Ok(());
         }
@@ -312,6 +342,13 @@ impl<'a> Parser<'a> {
         if self.in_head {
             self.enter_body();
         }
+        if is_active_formatting_tag(&name)
+            || (name != "p"
+                && !closes_paragraph(&name)
+                && !is_table_context_start_tag(&name, &attributes))
+        {
+            self.reconstruct_active_formatting_elements(start)?;
+        }
         if name == "p" || closes_paragraph(&name) {
             self.close_open_paragraph();
         }
@@ -326,7 +363,34 @@ impl<'a> Parser<'a> {
             self.should_foster_table_content() && !is_table_context_start_tag(&name, &attributes);
         self.prepare_table_start_tag(&name, start)?;
         let is_void = is_void_element(&name);
-        self.append_element(name, attributes, start, is_void, foster_parent)
+        self.append_element(
+            name.clone(),
+            attributes.clone(),
+            start,
+            is_void,
+            foster_parent,
+        )?;
+        if is_active_formatting_tag(&name) {
+            if let Some(&node) = self.open_elements.last() {
+                self.add_active_formatting_element(
+                    node,
+                    self.open_elements.len() - 1,
+                    &name,
+                    &attributes,
+                );
+            }
+        } else if matches!(
+            name.as_str(),
+            "applet" | "caption" | "marquee" | "object" | "td" | "template" | "th"
+        ) {
+            if let Some(&node) = self.open_elements.last() {
+                self.active_formatting.push(ActiveFormattingEntry::Marker {
+                    node,
+                    stack_index: self.open_elements.len() - 1,
+                });
+            }
+        }
+        Ok(())
     }
 
     fn handle_table_end_tag(&mut self, name: &str) -> bool {
@@ -335,11 +399,22 @@ impl<'a> Parser<'a> {
         };
         let normalized = name.to_ascii_lowercase();
         match normalized.as_str() {
-            "table" => self.open_elements.truncate(table_index),
+            "table" => {
+                self.clear_table_formatting_markers(table_index);
+                self.truncate_open_elements(table_index);
+            }
             "tbody" | "tfoot" | "thead" | "tr" | "td" | "th" | "caption" | "colgroup" => {
+                if matches!(normalized.as_str(), "tbody" | "tfoot" | "thead" | "tr") {
+                    self.close_table_cell(table_index);
+                    self.close_table_caption(table_index);
+                }
                 if let Some(stack_index) = self.table_descendant_index(table_index, &[&normalized])
                 {
-                    self.open_elements.truncate(stack_index);
+                    if matches!(normalized.as_str(), "td" | "th" | "caption") {
+                        let node = self.open_elements[stack_index];
+                        self.clear_active_formatting_for_scope(node);
+                    }
+                    self.truncate_open_elements(stack_index);
                 }
             }
             "body" | "head" | "html" | "col" => {}
@@ -354,7 +429,8 @@ impl<'a> Parser<'a> {
                 .table_descendant_index(table_index, &["td", "th"])
                 .is_none()
         {
-            self.open_elements.truncate(table_index);
+            self.clear_table_formatting_markers(table_index);
+            self.truncate_open_elements(table_index);
         }
     }
 
@@ -441,35 +517,40 @@ impl<'a> Parser<'a> {
         match name {
             "caption" | "colgroup" => {
                 self.close_table_cell(table_index);
+                self.close_table_caption(table_index);
                 self.close_table_row(table_index);
-                self.open_elements.truncate(table_index + 1);
+                self.truncate_open_elements(table_index + 1);
             }
             "col" => {
                 self.close_table_cell(table_index);
+                self.close_table_caption(table_index);
                 self.close_table_row(table_index);
                 if let Some(colgroup_index) =
                     self.table_descendant_index(table_index, &["colgroup"])
                 {
-                    self.open_elements.truncate(colgroup_index + 1);
+                    self.truncate_open_elements(colgroup_index + 1);
                 } else {
-                    self.open_elements.truncate(table_index + 1);
+                    self.truncate_open_elements(table_index + 1);
                     self.append_element("colgroup".to_owned(), Vec::new(), start, false, false)?;
                 }
             }
             "tbody" | "thead" | "tfoot" => {
                 self.close_table_cell(table_index);
+                self.close_table_caption(table_index);
                 self.close_table_row(table_index);
-                self.open_elements.truncate(table_index + 1);
+                self.truncate_open_elements(table_index + 1);
             }
             "tr" => {
                 self.close_table_cell(table_index);
+                self.close_table_caption(table_index);
                 self.close_table_row(table_index);
                 self.ensure_table_section(table_index, start)?;
             }
             "td" | "th" => {
                 self.close_table_cell(table_index);
+                self.close_table_caption(table_index);
                 if let Some(row_index) = self.table_descendant_index(table_index, &["tr"]) {
-                    self.open_elements.truncate(row_index + 1);
+                    self.truncate_open_elements(row_index + 1);
                 } else {
                     self.ensure_table_section(table_index, start)?;
                     self.append_element("tr".to_owned(), Vec::new(), start, false, false)?;
@@ -484,9 +565,9 @@ impl<'a> Parser<'a> {
         if let Some(section_index) =
             self.table_descendant_index(table_index, &["tbody", "thead", "tfoot"])
         {
-            self.open_elements.truncate(section_index + 1);
+            self.truncate_open_elements(section_index + 1);
         } else {
-            self.open_elements.truncate(table_index + 1);
+            self.truncate_open_elements(table_index + 1);
             self.append_element("tbody".to_owned(), Vec::new(), start, false, false)?;
         }
         Ok(())
@@ -494,13 +575,169 @@ impl<'a> Parser<'a> {
 
     fn close_table_cell(&mut self, table_index: usize) {
         if let Some(cell_index) = self.table_descendant_index(table_index, &["td", "th"]) {
-            self.open_elements.truncate(cell_index);
+            let node = self.open_elements[cell_index];
+            self.clear_active_formatting_for_scope(node);
+            self.truncate_open_elements(cell_index);
         }
+    }
+
+    fn close_table_caption(&mut self, table_index: usize) {
+        if let Some(caption_index) = self.table_descendant_index(table_index, &["caption"]) {
+            let node = self.open_elements[caption_index];
+            self.clear_active_formatting_for_scope(node);
+            self.truncate_open_elements(caption_index);
+        }
+    }
+
+    fn clear_table_formatting_markers(&mut self, table_index: usize) {
+        if let Some(marker_index) = self.active_formatting.iter().position(|entry| {
+            matches!(entry, ActiveFormattingEntry::Marker { stack_index, .. } if *stack_index > table_index)
+        }) {
+            self.active_formatting.truncate(marker_index);
+        }
+    }
+
+    fn clear_active_formatting_for_scope(&mut self, node: NodeId) {
+        if let Some(marker_index) = self.active_formatting.iter().position(|entry| {
+            matches!(entry, ActiveFormattingEntry::Marker { node: marker_node, .. } if *marker_node == node)
+        }) {
+            self.active_formatting.truncate(marker_index);
+        }
+    }
+
+    fn truncate_open_elements(&mut self, new_len: usize) {
+        if new_len >= self.open_elements.len() {
+            return;
+        }
+        let removed = &self.open_elements[new_len..];
+        if let Some(marker_index) = self.active_formatting.iter().position(|entry| {
+            matches!(entry, ActiveFormattingEntry::Marker { node, .. } if removed.contains(node))
+        }) {
+            self.active_formatting.truncate(marker_index);
+        }
+        self.open_elements.truncate(new_len);
+    }
+
+    fn active_formatting_element_index(&self, name: &str) -> Option<usize> {
+        self.active_formatting
+            .iter()
+            .enumerate()
+            .rev()
+            .take_while(|(_, entry)| !matches!(entry, ActiveFormattingEntry::Marker { .. }))
+            .find_map(|(index, entry)| match entry {
+                ActiveFormattingEntry::Element { node, .. } => matches!(
+                    self.document.node(*node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case(name)
+                )
+                .then_some(index),
+                ActiveFormattingEntry::Marker { .. } => None,
+            })
+    }
+
+    fn add_active_formatting_element(
+        &mut self,
+        node: NodeId,
+        stack_index: usize,
+        name: &str,
+        attributes: &[Attribute],
+    ) {
+        let start = self
+            .active_formatting
+            .iter()
+            .rposition(|entry| matches!(entry, ActiveFormattingEntry::Marker { .. }))
+            .map_or(0, |index| index + 1);
+        let mut earliest_match = None;
+        let mut match_count = 0;
+        for index in start..self.active_formatting.len() {
+            let ActiveFormattingEntry::Element { node: existing, .. } =
+                self.active_formatting[index]
+            else {
+                continue;
+            };
+            if self.document.node(existing).is_some_and(|node| {
+                matches!(
+                    node.kind(),
+                    NodeKind::Element(element)
+                        if element.tag_name.eq_ignore_ascii_case(name)
+                            && same_attributes(&element.attributes, attributes)
+                )
+            }) {
+                earliest_match.get_or_insert(index);
+                match_count += 1;
+            }
+        }
+        if match_count >= 3 {
+            self.active_formatting
+                .remove(earliest_match.expect("three matches exist"));
+        }
+        self.active_formatting
+            .push(ActiveFormattingEntry::Element { node, stack_index });
+    }
+
+    fn reconstruct_active_formatting_elements(
+        &mut self,
+        byte_offset: usize,
+    ) -> Result<(), ParseError> {
+        let Some(mut first_stale) = self.active_formatting.len().checked_sub(1) else {
+            return Ok(());
+        };
+        match self.active_formatting[first_stale] {
+            ActiveFormattingEntry::Marker { .. } => return Ok(()),
+            ActiveFormattingEntry::Element { node, stack_index }
+                if self.open_elements.get(stack_index) == Some(&node) =>
+            {
+                return Ok(());
+            }
+            ActiveFormattingEntry::Element { .. } => {}
+        }
+
+        while first_stale > 0 {
+            match self.active_formatting[first_stale - 1] {
+                ActiveFormattingEntry::Marker { .. } => break,
+                ActiveFormattingEntry::Element { node, stack_index }
+                    if self.open_elements.get(stack_index) == Some(&node) =>
+                {
+                    break;
+                }
+                ActiveFormattingEntry::Element { .. } => first_stale -= 1,
+            }
+        }
+
+        for index in first_stale..self.active_formatting.len() {
+            let ActiveFormattingEntry::Element { node: old_node, .. } =
+                self.active_formatting[index]
+            else {
+                continue;
+            };
+            let (name, attributes) = match self.document.node(old_node).map(|node| node.kind()) {
+                Some(NodeKind::Element(element)) => {
+                    (element.tag_name.to_string(), element.attributes.clone())
+                }
+                _ => continue,
+            };
+            let clone = self
+                .document
+                .create_element(name, attributes)
+                .map_err(|error| (byte_offset, error))?;
+            if self.should_foster_table_content() {
+                self.insert_before_table(clone, byte_offset)?;
+            } else {
+                self.document
+                    .append_child(self.current_parent(), clone)
+                    .map_err(|error| (byte_offset, error))?;
+            }
+            self.open_elements.push(clone);
+            self.active_formatting[index] = ActiveFormattingEntry::Element {
+                node: clone,
+                stack_index: self.open_elements.len() - 1,
+            };
+        }
+        Ok(())
     }
 
     fn close_table_row(&mut self, table_index: usize) {
         if let Some(row_index) = self.table_descendant_index(table_index, &["tr"]) {
-            self.open_elements.truncate(row_index);
+            self.truncate_open_elements(row_index);
         }
     }
 
@@ -919,6 +1156,10 @@ impl<'a> Parser<'a> {
             self.enter_body();
         }
         let table_whitespace = text.chars().all(is_html_whitespace);
+        let preserve_table_whitespace = table_whitespace && self.should_foster_table_content();
+        if !preserve_table_whitespace {
+            self.reconstruct_active_formatting_elements(byte_offset)?;
+        }
         let text = self
             .document
             .create_text(text)
@@ -935,6 +1176,7 @@ impl<'a> Parser<'a> {
 
     fn enter_body(&mut self) {
         self.in_head = false;
+        self.active_formatting.clear();
         self.open_elements.clear();
         self.open_elements
             .extend([self.document.root(), self.html, self.body]);
@@ -942,7 +1184,7 @@ impl<'a> Parser<'a> {
 
     fn close_open_paragraph(&mut self) {
         if let Some(stack_index) = self.open_element_index("p") {
-            self.open_elements.truncate(stack_index);
+            self.truncate_open_elements(stack_index);
         }
     }
 
@@ -963,7 +1205,7 @@ impl<'a> Parser<'a> {
                         NodeKind::Element(element) if &*element.tag_name == "li")
             })
         }) {
-            self.open_elements.truncate(stack_index);
+            self.truncate_open_elements(stack_index);
         }
     }
 
@@ -1031,6 +1273,35 @@ fn is_head_element(name: &str) -> bool {
         name,
         "base" | "link" | "meta" | "script" | "style" | "title"
     )
+}
+
+fn is_active_formatting_tag(name: &str) -> bool {
+    matches!(
+        name,
+        "a" | "b"
+            | "big"
+            | "code"
+            | "em"
+            | "font"
+            | "i"
+            | "nobr"
+            | "s"
+            | "small"
+            | "strike"
+            | "strong"
+            | "tt"
+            | "u"
+    )
+}
+
+fn same_attributes(left: &[Attribute], right: &[Attribute]) -> bool {
+    left.len() == right.len()
+        && left.iter().all(|left_attribute| {
+            right.iter().any(|right_attribute| {
+                left_attribute.name == right_attribute.name
+                    && left_attribute.value == right_attribute.value
+            })
+        })
 }
 
 fn is_html_ascii_whitespace(byte: u8) -> bool {
@@ -1270,6 +1541,7 @@ fn windows_1252_reference(code_point: u32) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use acro_dom::Attribute;
     use acro_dom::Document;
     use acro_dom::NodeKind;
     use acro_foundation::NodeId;
@@ -2285,6 +2557,145 @@ mod tests {
     }
 
     #[test]
+    fn active_formatting_reconstructs_after_an_implied_paragraph_close() {
+        let document = parse("<p><b class=marked>one<p>two").unwrap();
+        let paragraphs = child_elements(&document, body(&document), "p");
+        assert_eq!(paragraphs.len(), 2);
+
+        let first_bold = child_element(&document, paragraphs[0], "b").unwrap();
+        assert!(matches!(
+            document.children(first_bold).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "one")
+        ));
+        let reconstructed_bold = child_element(&document, paragraphs[1], "b").unwrap();
+        assert!(matches!(
+            document.children(reconstructed_bold).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "two")
+        ));
+        assert!(matches!(
+            document.node(reconstructed_bold).map(|node| node.kind()),
+            Some(NodeKind::Element(element)) if element.attributes == [Attribute::new("class", "marked")]
+        ));
+    }
+
+    #[test]
+    fn active_formatting_reconstructs_before_whitespace_character_runs() {
+        let document = parse("<p><b>one<p> two").unwrap();
+        let paragraphs = child_elements(&document, body(&document), "p");
+        let reconstructed_bold = child_element(&document, paragraphs[1], "b").unwrap();
+        assert!(matches!(
+            document.children(reconstructed_bold).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == " two")
+        ));
+    }
+
+    #[test]
+    fn active_formatting_reconstructs_nested_elements_after_a_simple_misnested_end_tag() {
+        let document = parse("<p><b><i>one</b>two</i>three").unwrap();
+        let paragraph = child_element(&document, body(&document), "p").unwrap();
+        let children = document.children(paragraph).collect::<Vec<_>>();
+        assert_eq!(children.len(), 3);
+
+        let bold = children[0];
+        let italic_inside_bold = child_element(&document, bold, "i").unwrap();
+        assert!(matches!(
+            document.children(italic_inside_bold).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "one")
+        ));
+        assert!(matches!(
+            document.node(children[1]).map(|node| node.kind()),
+            Some(NodeKind::Element(element)) if &*element.tag_name == "i"
+        ));
+        assert!(matches!(
+            document.children(children[1]).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "two")
+        ));
+        assert!(matches!(
+            document.node(children[2]).map(|node| node.kind()),
+            Some(NodeKind::Text(text)) if &**text == "three"
+        ));
+    }
+
+    #[test]
+    fn active_formatting_applies_the_three_entry_duplicate_limit_and_cell_markers() {
+        let duplicate_document = parse("<p><b><b><b><b>one<p>two").unwrap();
+        let paragraphs = child_elements(&duplicate_document, body(&duplicate_document), "p");
+        let mut reconstructed = child_element(&duplicate_document, paragraphs[1], "b");
+        let mut depth = 0;
+        while let Some(element) = reconstructed {
+            depth += 1;
+            reconstructed = child_element(&duplicate_document, element, "b");
+        }
+        assert_eq!(depth, 3);
+
+        let reordered_attributes_document =
+            parse("<p><b class=x id=y><b id=y class=x><b class=x id=y><b id=y class=x>one<p>two")
+                .unwrap();
+        let paragraphs = child_elements(
+            &reordered_attributes_document,
+            body(&reordered_attributes_document),
+            "p",
+        );
+        let mut reconstructed = child_element(&reordered_attributes_document, paragraphs[1], "b");
+        let mut depth = 0;
+        while let Some(element) = reconstructed {
+            depth += 1;
+            reconstructed = child_element(&reordered_attributes_document, element, "b");
+        }
+        assert_eq!(depth, 3);
+
+        let cell_document = parse("<table><tr><td><b>one<td>two</tr></table><p>three").unwrap();
+        let table = child_element(&cell_document, body(&cell_document), "table").unwrap();
+        let section = child_element(&cell_document, table, "tbody").unwrap();
+        let row = child_element(&cell_document, section, "tr").unwrap();
+        let cells = child_elements(&cell_document, row, "td");
+        assert_eq!(cells.len(), 2);
+        assert!(child_element(&cell_document, cells[0], "b").is_some());
+        assert!(child_element(&cell_document, cells[1], "b").is_none());
+        assert!(child_element(&cell_document, cells[1], "i").is_none());
+        let paragraph = child_element(&cell_document, body(&cell_document), "p").unwrap();
+        assert!(child_element(&cell_document, paragraph, "b").is_none());
+
+        let explicit_close_document =
+            parse("<table><tr><td><b>one</td></tr></table><p>two").unwrap();
+        let paragraph = child_element(
+            &explicit_close_document,
+            body(&explicit_close_document),
+            "p",
+        )
+        .unwrap();
+        assert!(child_element(&explicit_close_document, paragraph, "b").is_none());
+
+        let closed_table_document = parse("<table><tr><td><b>one</table><p>two").unwrap();
+        let paragraph =
+            child_element(&closed_table_document, body(&closed_table_document), "p").unwrap();
+        assert!(child_element(&closed_table_document, paragraph, "b").is_none());
+
+        let closed_caption_document = parse("<table><caption><i>one</table><p>two").unwrap();
+        let paragraph = child_element(
+            &closed_caption_document,
+            body(&closed_caption_document),
+            "p",
+        )
+        .unwrap();
+        assert!(child_element(&closed_caption_document, paragraph, "i").is_none());
+    }
+
+    #[test]
+    fn formatting_markers_prevent_scope_elements_from_leaking() {
+        for scope in ["applet", "marquee", "object", "template"] {
+            let source = format!("<p><{scope}><b>inside</{scope}><p>outside");
+            let document = parse(&source).unwrap();
+            let paragraphs = child_elements(&document, body(&document), "p");
+            assert_eq!(paragraphs.len(), 2, "scope element: {scope}");
+            assert!(
+                child_element(&document, paragraphs[1], "b").is_none(),
+                "formatting leaked past {scope} marker"
+            );
+        }
+    }
+
+    #[test]
     fn malformed_table_seed_corpus_preserves_tree_links_and_table_ancestry() {
         const SEEDS: &[&str] = &[
             "<tr><td>a<td>b</tr><tr><th>c<th>d",
@@ -2299,6 +2710,9 @@ mod tests {
             "<td>orphan</td><th>orphan too",
             "<tr><td>x</table><table><tr><td>y",
             "<col><col><tbody><tr><td>z",
+            "<p><b>one<p>two",
+            "<table><tr><td><b>one<td>two</tr></table><p>three",
+            "<p><b><i>one</b>two</i>three",
         ];
         const TOKENS: &[&str] = &[
             "<tr>",

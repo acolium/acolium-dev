@@ -23,6 +23,10 @@ name = "unicode_layout"
 harness = false
 
 [[bench]]
+name = "inline_formatting"
+harness = false
+
+[[bench]]
 name = "table_layout"
 harness = false
 

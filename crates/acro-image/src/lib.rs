@@ -2,17 +2,18 @@
 //! Bounded, immutable decoded image resources shared by paint and render.
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::io::Cursor;
 use std::num::NonZeroU64;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-const MAX_INPUT_BYTES: usize = 16 * 1024 * 1024;
-const MAX_SOURCE_BYTES: usize = 4096;
+pub const MAX_ENCODED_IMAGE_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_IMAGE_SOURCE_BYTES: usize = 4096;
 const MAX_IMAGE_DIMENSION: u32 = 4096;
 const MAX_IMAGE_BYTES: usize = 16 * 1024 * 1024;
-const MAX_RESOURCE_COUNT: usize = 64;
-const MAX_TOTAL_DECODED_BYTES: usize = 32 * 1024 * 1024;
+pub const MAX_IMAGES_PER_COLLECTION: usize = 64;
+pub const MAX_TOTAL_DECODED_IMAGE_BYTES: usize = 32 * 1024 * 1024;
 const RESOURCE_INDEX_BITS: u32 = 6;
 const RESOURCE_INDEX_MASK: u64 = (1 << RESOURCE_INDEX_BITS) - 1;
 const MAX_COLLECTION_ID: u64 = u64::MAX >> RESOURCE_INDEX_BITS;
@@ -42,7 +43,10 @@ impl ImageResourceId {
     }
 
     fn from_index(collection_id: u64, index: usize) -> Option<Self> {
-        if collection_id == 0 || collection_id > MAX_COLLECTION_ID || index >= MAX_RESOURCE_COUNT {
+        if collection_id == 0
+            || collection_id > MAX_COLLECTION_ID
+            || index >= MAX_IMAGES_PER_COLLECTION
+        {
             return None;
         }
         let encoded = (collection_id << RESOURCE_INDEX_BITS) | u64::try_from(index).ok()?;
@@ -147,12 +151,63 @@ impl ImageResources {
             decoded_bytes: self.decoded_bytes,
         }
     }
+
+    /// Reports retained image payload and table storage, excluding allocator/hash-bucket metadata.
+    /// The snapshot may allocate a temporary pointer set to count shared pixel buffers once.
+    #[must_use]
+    pub fn memory_stats(&self) -> ImageResourceMemoryStats {
+        let source_entry_capacity_bytes = self
+            .sources
+            .capacity()
+            .saturating_mul(std::mem::size_of::<(Box<str>, ImageResourceId)>());
+        let source_key_payload_bytes = self
+            .sources
+            .keys()
+            .map(|source| source.len())
+            .fold(0usize, usize::saturating_add);
+        let mut counted = HashSet::with_capacity(self.images.len());
+        let decoded_pixel_bytes = self.images.iter().fold(0usize, |total, image| {
+            if counted.insert(Arc::as_ptr(&image.rgba8)) {
+                total.saturating_add(image.decoded_bytes())
+            } else {
+                total
+            }
+        });
+        ImageResourceMemoryStats {
+            image_record_table_bytes: self
+                .images
+                .len()
+                .saturating_mul(std::mem::size_of::<DecodedImage>()),
+            source_entry_capacity_bytes,
+            source_key_payload_bytes,
+            decoded_pixel_bytes,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ImageResourceStats {
     pub resource_count: usize,
     pub decoded_bytes: usize,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ImageResourceMemoryStats {
+    pub image_record_table_bytes: usize,
+    /// A lower-bound estimate for entries; hash bucket/control storage is excluded.
+    pub source_entry_capacity_bytes: usize,
+    pub source_key_payload_bytes: usize,
+    pub decoded_pixel_bytes: usize,
+}
+
+impl ImageResourceMemoryStats {
+    #[must_use]
+    pub fn accounted_bytes(self) -> usize {
+        self.image_record_table_bytes
+            .saturating_add(self.source_entry_capacity_bytes)
+            .saturating_add(self.source_key_payload_bytes)
+            .saturating_add(self.decoded_pixel_bytes)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -211,10 +266,10 @@ impl ImageResourcesBuilder {
         declared_format: ImageFormat,
         bytes: &[u8],
     ) -> Result<ImageResourceId, ImageError> {
-        if source.len() > MAX_SOURCE_BYTES {
+        if source.len() > MAX_IMAGE_SOURCE_BYTES {
             return Err(ImageError::SourceTooLarge);
         }
-        if bytes.len() > MAX_INPUT_BYTES {
+        if bytes.len() > MAX_ENCODED_IMAGE_BYTES {
             return Err(ImageError::InputTooLarge);
         }
         let actual_format = encoded_format(bytes).ok_or(ImageError::UnsupportedFormat)?;
@@ -235,17 +290,18 @@ impl ImageResourcesBuilder {
         if let Some(id) = self.sources.get(source) {
             return Ok(*id);
         }
-        if source.len() > MAX_SOURCE_BYTES {
+        if source.len() > MAX_IMAGE_SOURCE_BYTES {
             return Err(ImageError::SourceTooLarge);
         }
-        if bytes.len() > MAX_INPUT_BYTES {
+        if bytes.len() > MAX_ENCODED_IMAGE_BYTES {
             return Err(ImageError::InputTooLarge);
         }
-        if self.images.len() >= MAX_RESOURCE_COUNT {
+        if self.images.len() >= MAX_IMAGES_PER_COLLECTION {
             return Err(ImageError::ResourceLimit);
         }
         let image = decode(bytes)?;
-        if self.decoded_bytes.saturating_add(image.decoded_bytes()) > MAX_TOTAL_DECODED_BYTES {
+        if self.decoded_bytes.saturating_add(image.decoded_bytes()) > MAX_TOTAL_DECODED_IMAGE_BYTES
+        {
             return Err(ImageError::ResourceLimit);
         }
         let id = ImageResourceId::from_index(self.collection_id, self.images.len())
@@ -254,6 +310,44 @@ impl ImageResourcesBuilder {
         self.images.push(image);
         self.sources.insert(source.into(), id);
         Ok(id)
+    }
+
+    /// Adds an image decoded by a caller-owned bounded worker.
+    pub fn push_decoded(
+        &mut self,
+        source: &str,
+        image: DecodedImage,
+    ) -> Result<ImageResourceId, ImageError> {
+        if source.len() > MAX_IMAGE_SOURCE_BYTES {
+            return Err(ImageError::SourceTooLarge);
+        }
+        if let Some(id) = self.sources.get(source) {
+            return Ok(*id);
+        }
+        if self.images.len() >= MAX_IMAGES_PER_COLLECTION {
+            return Err(ImageError::ResourceLimit);
+        }
+        if self.decoded_bytes.saturating_add(image.decoded_bytes()) > MAX_TOTAL_DECODED_IMAGE_BYTES
+        {
+            return Err(ImageError::ResourceLimit);
+        }
+        let id = ImageResourceId::from_index(self.collection_id, self.images.len())
+            .ok_or(ImageError::ResourceLimit)?;
+        self.decoded_bytes += image.decoded_bytes();
+        self.images.push(image);
+        self.sources.insert(source.into(), id);
+        Ok(id)
+    }
+
+    /// Creates an immutable point-in-time view while leaving the builder available for later results.
+    #[must_use]
+    pub fn snapshot(&self) -> ImageResources {
+        ImageResources {
+            collection_id: self.collection_id,
+            images: self.images.clone().into(),
+            sources: Arc::new(self.sources.clone()),
+            decoded_bytes: self.decoded_bytes,
+        }
     }
 
     #[must_use]
@@ -265,6 +359,29 @@ impl ImageResourcesBuilder {
             decoded_bytes: self.decoded_bytes,
         }
     }
+}
+
+/// Decodes one PNG or JPEG input while enforcing the image crate's byte and dimension limits.
+pub fn decode_image(bytes: &[u8]) -> Result<DecodedImage, ImageError> {
+    if bytes.len() > MAX_ENCODED_IMAGE_BYTES {
+        return Err(ImageError::InputTooLarge);
+    }
+    decode(bytes)
+}
+
+/// Decodes one input after checking its declared format against its encoded signature.
+pub fn decode_image_with_format(
+    bytes: &[u8],
+    declared_format: ImageFormat,
+) -> Result<DecodedImage, ImageError> {
+    if bytes.len() > MAX_ENCODED_IMAGE_BYTES {
+        return Err(ImageError::InputTooLarge);
+    }
+    let actual_format = encoded_format(bytes).ok_or(ImageError::UnsupportedFormat)?;
+    if actual_format != declared_format {
+        return Err(ImageError::FormatMismatch);
+    }
+    decode(bytes)
 }
 
 fn decode(bytes: &[u8]) -> Result<DecodedImage, ImageError> {
@@ -399,7 +516,10 @@ fn decode_jpeg(bytes: &[u8]) -> Result<DecodedImage, ImageError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ImageError, ImageFormat, ImageResourcesBuilder, MAX_SOURCE_BYTES};
+    use super::{
+        DecodedImage, ImageError, ImageFormat, ImageResourceId, ImageResourcesBuilder,
+        MAX_IMAGE_SOURCE_BYTES, decode_image_with_format,
+    };
 
     fn tiny_png() -> Vec<u8> {
         let mut bytes = Vec::new();
@@ -427,6 +547,20 @@ mod tests {
         assert_eq!(image.rgba8(), &[255, 0, 0, 255, 0, 255, 0, 128]);
         assert_eq!(resources.resolve("memory:red-green.png").unwrap().id, id);
         assert_eq!(resources.stats().decoded_bytes, 8);
+        let memory = resources.memory_stats();
+        assert_eq!(memory.decoded_pixel_bytes, 8);
+        assert_eq!(
+            memory.image_record_table_bytes,
+            std::mem::size_of::<DecodedImage>()
+        );
+        assert!(
+            memory.source_entry_capacity_bytes
+                >= std::mem::size_of::<(Box<str>, ImageResourceId)>()
+        );
+        assert_eq!(
+            memory.source_key_payload_bytes,
+            "memory:red-green.png".len()
+        );
     }
 
     #[test]
@@ -492,13 +626,51 @@ mod tests {
     }
 
     #[test]
+    fn decoded_images_publish_immutable_snapshots_with_stable_collection_ids() {
+        let bytes = tiny_png();
+        let decoded = decode_image_with_format(&bytes, ImageFormat::Png).unwrap();
+        let mut builder = ImageResourcesBuilder::default();
+        let first_id = builder.push_decoded("memory:first", decoded).unwrap();
+        let first_snapshot = builder.snapshot();
+
+        let decoded = decode_image_with_format(&bytes, ImageFormat::Png).unwrap();
+        let second_id = builder.push_decoded("memory:second", decoded).unwrap();
+        let second_snapshot = builder.snapshot();
+
+        assert_eq!(first_id.get(), 1);
+        assert_eq!(second_id.get(), 2);
+        assert_eq!(first_snapshot.resolve("memory:first").unwrap().id, first_id);
+        assert!(first_snapshot.resolve("memory:second").is_none());
+        assert_eq!(
+            second_snapshot.resolve("memory:first").unwrap().id,
+            first_id
+        );
+        assert_eq!(
+            second_snapshot.resolve("memory:second").unwrap().id,
+            second_id
+        );
+    }
+
+    #[test]
+    fn memory_stats_count_shared_pixel_backing_once() {
+        let decoded = decode_image_with_format(&tiny_png(), ImageFormat::Png).unwrap();
+        let mut builder = ImageResourcesBuilder::default();
+        builder.push_decoded("memory:one", decoded.clone()).unwrap();
+        builder.push_decoded("memory:two", decoded).unwrap();
+        let resources = builder.finish();
+
+        assert_eq!(resources.stats().decoded_bytes, 16);
+        assert_eq!(resources.memory_stats().decoded_pixel_bytes, 8);
+    }
+
+    #[test]
     fn duplicate_sources_share_resources_and_source_names_are_bounded() {
         let mut builder = ImageResourcesBuilder::default();
         let bytes = tiny_png();
         let id = builder.push_encoded("memory:shared", &bytes).unwrap();
         assert_eq!(builder.push_encoded("memory:shared", b"ignored"), Ok(id));
         assert_eq!(
-            builder.push_encoded(&"x".repeat(MAX_SOURCE_BYTES + 1), &bytes),
+            builder.push_encoded(&"x".repeat(MAX_IMAGE_SOURCE_BYTES + 1), &bytes),
             Err(ImageError::SourceTooLarge)
         );
         assert_eq!(builder.finish().stats().resource_count, 1);

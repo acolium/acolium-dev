@@ -7,7 +7,10 @@ use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
-use acro_style::{CanvasBackground, Color, Display, LineHeight, Position, StyleTree, TextAlign};
+use acro_style::{
+    Border, CanvasBackground, Color, ComputedStyle, Display, LengthPercentage, LineHeight,
+    Position, StyleTree, TextAlign, VerticalAlign,
+};
 use acro_text::{
     LineBreakPlanError, ShapedClusterMetric, ShapedText, ShapedTextId, TextDirection,
     TextLinePlanScratch, TextResourceId, TextResources, TextResourcesBuilder,
@@ -42,6 +45,7 @@ pub struct BoxFragment {
     pub node: NodeId,
     pub rect: Rect,
     pub background: Color,
+    pub border: Border,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -191,6 +195,59 @@ pub struct LayoutOutput {
     pub text_sources: TextResources,
     pub canvas_background: CanvasBackground,
     pub content_size: Size,
+    /// Peak capacity of active table-grid row and cell buffers, excluding allocator overhead.
+    pub peak_table_grid_capacity_bytes: usize,
+    /// Peak capacity of active inline-box contexts, excluding allocator overhead.
+    pub peak_inline_box_context_capacity_bytes: usize,
+    /// Peak capacity of inline-image alignment records, excluding allocator overhead.
+    pub peak_inline_image_alignment_capacity_bytes: usize,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LayoutMemoryStats {
+    pub box_fragment_count: usize,
+    pub box_fragment_capacity_bytes: usize,
+    pub text_fragment_count: usize,
+    pub text_fragment_capacity_bytes: usize,
+    pub image_fragment_count: usize,
+    pub image_fragment_capacity_bytes: usize,
+    pub peak_pass_scratch_capacity_bytes: usize,
+}
+
+impl LayoutMemoryStats {
+    #[must_use]
+    pub fn retained_bytes(self) -> usize {
+        self.box_fragment_capacity_bytes
+            .saturating_add(self.text_fragment_capacity_bytes)
+            .saturating_add(self.image_fragment_capacity_bytes)
+    }
+}
+
+impl LayoutOutput {
+    #[must_use]
+    pub fn memory_stats(&self) -> LayoutMemoryStats {
+        LayoutMemoryStats {
+            box_fragment_count: self.boxes.len(),
+            box_fragment_capacity_bytes: self
+                .boxes
+                .capacity()
+                .saturating_mul(std::mem::size_of::<BoxFragment>()),
+            text_fragment_count: self.text.len(),
+            text_fragment_capacity_bytes: self
+                .text
+                .capacity()
+                .saturating_mul(std::mem::size_of::<TextFragment>()),
+            image_fragment_count: self.images.len(),
+            image_fragment_capacity_bytes: self
+                .images
+                .capacity()
+                .saturating_mul(std::mem::size_of::<ImageFragment>()),
+            peak_pass_scratch_capacity_bytes: self
+                .peak_table_grid_capacity_bytes
+                .saturating_add(self.peak_inline_box_context_capacity_bytes)
+                .saturating_add(self.peak_inline_image_alignment_capacity_bytes),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -207,6 +264,7 @@ enum Event {
         ordered_list_ordinal: Option<u32>,
     },
     ExitBlock,
+    ExitInline,
     ExitTableRow,
 }
 
@@ -300,7 +358,7 @@ pub fn layout_document_with_images(
                             && nearest_table(document, node_id)
                                 == flow.tables.last().map(|table| table.node) =>
                     {
-                        flow.break_line(&mut output.text, &mut output.images);
+                        flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
                         flow.flush_pending_margin();
                         flow.begin_table_row(node_id);
                         events.push(Event::ExitTableRow);
@@ -316,9 +374,10 @@ pub fn layout_document_with_images(
                         if matches!(element.tag_name.as_ref(), "td" | "th")
                             && flow.current_table_row_node() == node.parent() =>
                     {
-                        flow.break_line(&mut output.text, &mut output.images);
+                        let border_widths = style.border.used_widths();
+                        flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
                         flow.flush_pending_margin();
-                        let (row_index, cell_x, row_y, cell_width) = flow.next_table_cell();
+                        let (row_index, cell_x, row_y, cell_width) = flow.next_table_cell(node_id);
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
@@ -334,8 +393,9 @@ pub fn layout_document_with_images(
                             node: node_id,
                             rect,
                             background: style.background,
+                            border: style.border,
                         });
-                        let content_start_y = row_y + style.padding_top;
+                        let content_start_y = row_y + border_widths[0] + style.padding_top;
                         flow.blocks.push(BlockContext {
                             box_index: Some(box_index),
                             start_y: row_y,
@@ -345,6 +405,8 @@ pub fn layout_document_with_images(
                             max_height: style.max_height,
                             padding_top: style.padding_top,
                             padding_bottom: style.padding_bottom,
+                            border_top: border_widths[0],
+                            border_bottom: border_widths[2],
                             margin_bottom: MarginStrut::default(),
                             top_strut: MarginStrut::default(),
                             top_collapsed_with_parent: false,
@@ -361,10 +423,9 @@ pub fn layout_document_with_images(
                         flow.block_depth += 1;
                         events.push(Event::ExitBlock);
                         flow.y = content_start_y;
-                        flow.line_start_x = cell_x + style.padding_left;
+                        flow.line_start_x = cell_x + border_widths[3] + style.padding_left;
                         flow.x = flow.line_start_x;
-                        flow.width = flow.line_start_x
-                            + (cell_width - style.padding_left - style.padding_right).max(0.0);
+                        flow.width = cell_x + cell_width - border_widths[1] - style.padding_right;
                         flow.text_align = style.text_align;
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit {
@@ -385,21 +446,25 @@ pub fn layout_document_with_images(
                             style.font_size,
                             measured_height,
                         ));
-                        flow.break_line(&mut output.text, &mut output.images);
+                        flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
                     }
                     NodeKind::Element(element)
                         if element.tag_name.as_ref() == "img"
                             && style.display == Display::Block =>
                     {
+                        let border_widths = style.border.used_widths();
                         let image_info = image_info(element, images);
-                        let (width, height) = image_size(element, style, image_info);
+                        let (width, height) =
+                            image_size(element, style, image_info, containing_block_width(&flow));
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
-                        flow.break_line(&mut output.text, &mut output.images);
+                        flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
                         let (top_strut, top_collapsed_with_parent, start_y) = flow.begin_block(
                             style.margin_top,
-                            element.tag_name.as_ref() != "html",
+                            element.tag_name.as_ref() != "html"
+                                && style.padding_top == 0.0
+                                && border_widths[0] == 0.0,
                             &mut output.boxes,
                         );
                         let previous_output_offset = flow.enter_position(
@@ -407,14 +472,35 @@ pub fn layout_document_with_images(
                             style.relative_offset_x,
                             style.relative_offset_y,
                         );
-                        flow.y += style.padding_top;
+                        flow.y += border_widths[0] + style.padding_top;
                         let content_start_y = flow.y;
                         let normal_rect = Rect::new(
-                            flow.line_start_x + style.margin_left + style.padding_left,
+                            flow.line_start_x
+                                + style.margin_left
+                                + border_widths[3]
+                                + style.padding_left,
                             flow.y,
                             width,
                             height,
                         );
+                        let mut box_rect = Rect::new(
+                            flow.line_start_x + style.margin_left,
+                            start_y,
+                            width
+                                + style.padding_left
+                                + style.padding_right
+                                + border_widths[3]
+                                + border_widths[1],
+                            0.0,
+                        );
+                        offset_rect(&mut box_rect, flow.output_offset_x, flow.output_offset_y);
+                        let box_index = output.boxes.len();
+                        output.boxes.push(BoxFragment {
+                            node: node_id,
+                            rect: box_rect,
+                            background: style.background,
+                            border: style.border,
+                        });
                         let mut rect = normal_rect;
                         offset_rect(&mut rect, flow.output_offset_x, flow.output_offset_y);
                         output.images.push(ImageFragment {
@@ -441,7 +527,7 @@ pub fn layout_document_with_images(
                         );
                         flow.y += height;
                         flow.blocks.push(BlockContext {
-                            box_index: None,
+                            box_index: Some(box_index),
                             start_y,
                             content_start_y,
                             specified_height: None,
@@ -449,6 +535,8 @@ pub fn layout_document_with_images(
                             max_height: None,
                             padding_top: style.padding_top,
                             padding_bottom: style.padding_bottom,
+                            border_top: border_widths[0],
+                            border_bottom: border_widths[2],
                             margin_bottom: MarginStrut::from_margin(style.margin_bottom),
                             top_strut,
                             top_collapsed_with_parent,
@@ -469,15 +557,20 @@ pub fn layout_document_with_images(
                     NodeKind::Element(element) if element.tag_name.as_ref() == "img" => {
                         flow.flush_pending_margin();
                         let image_info = image_info(element, images);
-                        let (width, height) = image_size(element, style, image_info);
+                        let (width, height) =
+                            image_size(element, style, image_info, containing_block_width(&flow));
+                        let image_index = output.images.len();
                         let rect = place_inline_image(
+                            node_id,
                             width,
                             height,
                             style,
+                            image_index,
                             measurer,
                             &mut flow,
                             &mut output.text,
                             &mut output.images,
+                            &mut output.boxes,
                         );
                         flow.mark_inline_content();
                         output.images.push(ImageFragment {
@@ -508,27 +601,51 @@ pub fn layout_document_with_images(
                             || element.tag_name.as_ref() == "table"
                             || (element.tag_name.as_ref() == "caption" && flow.in_table()) =>
                     {
+                        let border_widths = style.border.used_widths();
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
-                        flow.break_line(&mut output.text, &mut output.images);
+                        flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
                         let (top_strut, top_collapsed_with_parent, start_y) = flow.begin_block(
                             style.margin_top,
-                            element.tag_name.as_ref() != "html",
+                            element.tag_name.as_ref() != "html"
+                                && style.padding_top == 0.0
+                                && border_widths[0] == 0.0,
                             &mut output.boxes,
                         );
                         let box_x = flow.line_start_x + style.margin_left;
-                        let tentative_width = style.width.unwrap_or_else(|| {
+                        let width_basis = containing_block_width(&flow);
+                        let auto_width = || {
                             (flow.width
                                 - box_x
                                 - style.margin_right
                                 - style.padding_left
-                                - style.padding_right)
+                                - style.padding_right
+                                - border_widths[1]
+                                - border_widths[3])
                                 .max(0.0)
-                        });
+                        };
+                        let tentative_width = if style.width_auto {
+                            auto_width()
+                        } else {
+                            style
+                                .width
+                                .and_then(|width| resolve_width_value(width, width_basis))
+                                .unwrap_or_else(auto_width)
+                        };
+                        let min_width = resolve_width_value(style.min_width, width_basis)
+                            .unwrap_or(0.0)
+                            .max(0.0);
+                        let max_width = style
+                            .max_width
+                            .and_then(|width| resolve_width_value(width, width_basis));
                         let content_width =
-                            constrain_dimension(tentative_width, style.min_width, style.max_width);
-                        let box_width = content_width + style.padding_left + style.padding_right;
+                            constrain_dimension(tentative_width, min_width, max_width);
+                        let box_width = content_width
+                            + style.padding_left
+                            + style.padding_right
+                            + border_widths[1]
+                            + border_widths[3];
                         let previous_output_offset = flow.enter_position(
                             style.position,
                             style.relative_offset_x,
@@ -541,8 +658,9 @@ pub fn layout_document_with_images(
                             node: node_id,
                             rect: box_rect,
                             background: style.background,
+                            border: style.border,
                         });
-                        let content_start_y = flow.y + style.padding_top;
+                        let content_start_y = flow.y + border_widths[0] + style.padding_top;
                         flow.blocks.push(BlockContext {
                             box_index: Some(box_index),
                             start_y,
@@ -551,6 +669,8 @@ pub fn layout_document_with_images(
                             max_height: style.max_height,
                             padding_top: style.padding_top,
                             padding_bottom: style.padding_bottom,
+                            border_top: border_widths[0],
+                            border_bottom: border_widths[2],
                             margin_bottom: MarginStrut::from_margin(style.margin_bottom),
                             top_strut,
                             top_collapsed_with_parent,
@@ -572,14 +692,14 @@ pub fn layout_document_with_images(
                         flow.block_depth += 1;
                         events.push(Event::ExitBlock);
                         flow.y = content_start_y;
-                        flow.line_start_x = box_x + style.padding_left;
+                        flow.line_start_x = box_x + border_widths[3] + style.padding_left;
                         flow.x = flow.line_start_x;
                         flow.width = flow.line_start_x + content_width;
                         flow.text_align = style.text_align;
                         if element.tag_name.as_ref() == "table" {
                             flow.begin_table(
                                 node_id,
-                                table_column_count(document, styles, node_id),
+                                build_table_grid(document, styles, node_id),
                                 flow.line_start_x,
                                 content_width,
                             );
@@ -667,6 +787,18 @@ pub fn layout_document_with_images(
                         }
                     }
                     NodeKind::Element(element) => {
+                        let tracks_inline_box = inline_style_affects_layout(style);
+                        if tracks_inline_box {
+                            flow.begin_inline(
+                                node_id,
+                                style,
+                                measurer,
+                                &mut output.text,
+                                &mut output.images,
+                                &mut output.boxes,
+                            );
+                            events.push(Event::ExitInline);
+                        }
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit {
                                 node_id: child,
@@ -682,7 +814,7 @@ pub fn layout_document_with_images(
                             .any(|character| !is_collapsible_whitespace(character));
                         if has_in_flow_content {
                             flow.flush_pending_margin();
-                            flow.mark_inline_content();
+                            flow.mark_block_content();
                         }
                         let source = text_sources
                             .push(text)
@@ -702,6 +834,7 @@ pub fn layout_document_with_images(
                             &mut text_sources,
                             &mut flow,
                             &mut output.text,
+                            &mut output.boxes,
                             &mut output.images,
                             &mut text_scratch,
                         )?;
@@ -711,8 +844,11 @@ pub fn layout_document_with_images(
             Event::ExitBlock => {
                 flow.finish_block(&mut output.boxes, &mut output.text, &mut output.images);
             }
+            Event::ExitInline => {
+                flow.finish_inline(&mut output.boxes);
+            }
             Event::ExitTableRow => {
-                flow.break_line(&mut output.text, &mut output.images);
+                flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
                 flow.flush_pending_margin();
                 flow.finish_table_row(&mut output.boxes);
             }
@@ -720,7 +856,7 @@ pub fn layout_document_with_images(
     }
 
     flow.flush_pending_margin();
-    flow.break_line(&mut output.text, &mut output.images);
+    flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
     let (visible_right, visible_bottom) = output
         .boxes
         .iter()
@@ -751,6 +887,10 @@ pub fn layout_document_with_images(
             },
         );
     output.content_size = Size::new(visible_right, visible_bottom);
+    output.peak_table_grid_capacity_bytes = flow.peak_table_grid_capacity_bytes;
+    output.peak_inline_box_context_capacity_bytes = flow.peak_inline_box_context_capacity_bytes;
+    output.peak_inline_image_alignment_capacity_bytes =
+        flow.peak_inline_image_alignment_capacity_bytes;
     output.text_sources = text_sources.finish();
     Ok(output)
 }
@@ -794,13 +934,42 @@ fn image_dimension(element: &acro_dom::ElementData, name: &str) -> Option<f32> {
         .map(|dimension| dimension as f32)
 }
 
+fn containing_block_width(flow: &Flow) -> Option<f32> {
+    let width = flow.width - flow.line_start_x;
+    width.is_finite().then_some(width.max(0.0))
+}
+
+fn resolve_width_value(value: LengthPercentage, basis: Option<f32>) -> Option<f32> {
+    match value {
+        LengthPercentage::Length(value) => value.is_finite().then_some(value),
+        LengthPercentage::Percentage(_) => basis.and_then(|basis| value.resolve(basis)),
+    }
+}
+
 fn image_size(
     element: &acro_dom::ElementData,
     style: acro_style::ComputedStyle,
     image_info: Option<ImageInfo>,
+    containing_width: Option<f32>,
 ) -> (f32, f32) {
-    let width = style.width.or_else(|| image_dimension(element, "width"));
-    let height = style.height.or_else(|| image_dimension(element, "height"));
+    let width = if style.width_auto {
+        None
+    } else if let Some(width) = style.width {
+        resolve_width_value(width, containing_width)
+    } else {
+        image_dimension(element, "width")
+    };
+    let height = if style.height_auto {
+        None
+    } else {
+        style.height.or_else(|| image_dimension(element, "height"))
+    };
+    let min_width = resolve_width_value(style.min_width, containing_width)
+        .unwrap_or(0.0)
+        .max(0.0);
+    let max_width = style
+        .max_width
+        .and_then(|width| resolve_width_value(width, containing_width));
     let intrinsic = image_info.map(|info| (info.width as f32, info.height as f32));
     let size = match (width, height, intrinsic) {
         (Some(width), Some(height), _) => (width, height),
@@ -819,7 +988,7 @@ fn image_size(
         intrinsic.filter(|(width, height)| *width > 0.0 && *height > 0.0)
     else {
         return (
-            constrain_dimension(size.0, style.min_width, style.max_width),
+            constrain_dimension(size.0, min_width, max_width),
             constrain_dimension(size.1, style.min_height, style.max_height),
         );
     };
@@ -827,13 +996,13 @@ fn image_size(
     match (width.is_some(), height.is_some()) {
         (false, false) => constrain_replaced_intrinsic_size(
             size,
-            style.min_width,
-            style.max_width,
+            min_width,
+            max_width,
             style.min_height,
             style.max_height,
         ),
         (true, false) => {
-            let width = constrain_dimension(size.0, style.min_width, style.max_width);
+            let width = constrain_dimension(size.0, min_width, max_width);
             let height = constrain_dimension(
                 width * intrinsic_height / intrinsic_width,
                 style.min_height,
@@ -845,13 +1014,13 @@ fn image_size(
             let height = constrain_dimension(size.1, style.min_height, style.max_height);
             let width = constrain_dimension(
                 height * intrinsic_width / intrinsic_height,
-                style.min_width,
-                style.max_width,
+                min_width,
+                max_width,
             );
             (width, height)
         }
         (true, true) => (
-            constrain_dimension(size.0, style.min_width, style.max_width),
+            constrain_dimension(size.0, min_width, max_width),
             constrain_dimension(size.1, style.min_height, style.max_height),
         ),
     }
@@ -961,14 +1130,18 @@ fn append_image_alt_text(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn place_inline_image(
+    node: NodeId,
     width: f32,
     height: f32,
-    style: acro_style::ComputedStyle,
+    style: ComputedStyle,
+    image_index: usize,
     measurer: &dyn TextMeasurer,
     flow: &mut Flow,
     text_fragments: &mut [TextFragment],
     image_fragments: &mut [ImageFragment],
+    boxes: &mut Vec<BoxFragment>,
 ) -> Rect {
     let space_width = if flow.pending_space && flow.x > flow.line_start_x {
         measurer
@@ -978,20 +1151,68 @@ fn place_inline_image(
         0.0
     };
 
-    if flow.x > flow.line_start_x && flow.x + space_width + width > flow.width {
-        flow.break_line(text_fragments, image_fragments);
+    let [border_top, border_right, border_bottom, border_left] = style.border.used_widths();
+    let left_advance = style.margin_left + border_left + style.padding_left;
+    let outer_width = width + style.padding_left + style.padding_right + border_left + border_right;
+    let outer_height =
+        height + style.padding_top + style.padding_bottom + border_top + border_bottom;
+    let right_advance = border_right + style.padding_right + style.margin_right;
+    if flow.x > flow.line_start_x
+        && flow.x + space_width + left_advance + width + right_advance > flow.width
+    {
+        flow.break_line(text_fragments, image_fragments, boxes);
     }
     if flow.pending_space && flow.x > flow.line_start_x {
         flow.x += space_width;
     }
 
+    let outer_origin_x = flow.x + style.margin_left;
+    let content_origin_x = outer_origin_x + border_left + style.padding_left;
     flow.include_inline(
-        InlineMetrics::replaced_inline(height),
+        InlineMetrics::replaced_inline(outer_height),
         text_fragments.len(),
         image_fragments.len(),
     );
-    let rect = Rect::new(flow.x, flow.baseline_y() - height, width, height);
-    flow.x += width;
+    let baseline_y = flow.baseline_y();
+    let outer_origin_y = baseline_y - outer_height;
+    let rect = Rect::new(
+        content_origin_x,
+        outer_origin_y + border_top + style.padding_top,
+        width,
+        height,
+    );
+    let has_border = [border_top, border_right, border_bottom, border_left]
+        .into_iter()
+        .any(|border| border > 0.0);
+    let box_index = if style.background.a != 0 || has_border {
+        let mut box_rect = Rect::new(outer_origin_x, outer_origin_y, outer_width, outer_height);
+        offset_rect(&mut box_rect, flow.output_offset_x, flow.output_offset_y);
+        let box_index = boxes.len();
+        flow.line_box_start.get_or_insert(box_index);
+        boxes.push(BoxFragment {
+            node,
+            rect: box_rect,
+            background: style.background,
+            border: style.border,
+        });
+        Some(box_index)
+    } else {
+        None
+    };
+    flow.inline_image_alignments.push(InlineImageAlignment {
+        image_index,
+        box_index,
+        vertical_align: style.vertical_align,
+        outer_height,
+        content_top_inset: border_top + style.padding_top,
+    });
+    flow.peak_inline_image_alignment_capacity_bytes =
+        flow.peak_inline_image_alignment_capacity_bytes.max(
+            flow.inline_image_alignments
+                .capacity()
+                .saturating_mul(std::mem::size_of::<InlineImageAlignment>()),
+        );
+    flow.x += left_advance + width + right_advance;
     flow.pending_space = false;
     rect
 }
@@ -1105,6 +1326,7 @@ fn layout_text(
     text_resources: &mut TextResourcesBuilder,
     flow: &mut Flow,
     fragments: &mut Vec<TextFragment>,
+    boxes: &mut Vec<BoxFragment>,
     images: &mut [ImageFragment],
     scratch: &mut LayoutTextScratch,
 ) -> Result<(), LayoutError> {
@@ -1169,10 +1391,12 @@ fn layout_text(
         }
     })?;
     if starts_midline && planned_lines.first().is_some_and(|line| line.overflows) {
-        flow.break_line(fragments, images);
-        planned_lines = plan_text_lines_with_scratch(
+        flow.break_line(fragments, images, boxes);
+        let first_line_width = (flow.width - flow.x).max(0.0);
+        planned_lines = plan_text_lines_with_first_line_width(
             &scratch.planner_text,
             &scratch.cluster_metrics,
+            first_line_width,
             available_width,
             &mut scratch.line_plan,
         )
@@ -1228,6 +1452,7 @@ fn layout_text(
                 text_resources,
                 flow,
                 fragments,
+                boxes,
                 images,
                 &scratch.prepared_segments,
                 scratch.space_width.unwrap_or(0.0),
@@ -1243,7 +1468,7 @@ fn layout_text(
                     .height;
                 flow.line_height = used_line_height(line_height, font_size, measured_height);
             }
-            flow.break_line(fragments, images);
+            flow.break_line(fragments, images, boxes);
         }
     }
     if text.chars().last().is_some_and(is_collapsible_whitespace) {
@@ -1656,6 +1881,7 @@ fn emit_directional_word(
     text_resources: &mut TextResourcesBuilder,
     flow: &mut Flow,
     fragments: &mut Vec<TextFragment>,
+    boxes: &mut Vec<BoxFragment>,
     images: &mut [ImageFragment],
     prepared_segments: &[PreparedTextSegment],
     collapsed_space_width: f32,
@@ -1705,12 +1931,13 @@ fn emit_directional_word(
         0.0
     };
 
-    if flow.x > flow.line_start_x && flow.x + space_width + word_width > flow.width {
-        flow.break_line(fragments, images);
+    if flow.line_box.is_some() && flow.x + space_width + word_width > flow.width {
+        flow.break_line(fragments, images, boxes);
     }
     if flow.pending_space && flow.x > flow.line_start_x {
         flow.x += space_width;
     }
+    flow.mark_inline_box_content();
 
     for pending in pending_segments.iter() {
         flow.include_inline(pending.metrics, fragments.len(), images.len());
@@ -1824,6 +2051,8 @@ struct BlockContext {
     max_height: Option<f32>,
     padding_top: f32,
     padding_bottom: f32,
+    border_top: f32,
+    border_bottom: f32,
     margin_bottom: MarginStrut,
     top_strut: MarginStrut,
     top_collapsed_with_parent: bool,
@@ -1849,6 +2078,43 @@ struct TableContext {
     node: NodeId,
     content_start_x: f32,
     column_width: f32,
+    grid: TableGrid,
+    next_row_index: usize,
+    retained_capacity_bytes: usize,
+}
+
+#[derive(Default)]
+struct TableGrid {
+    column_count: usize,
+    rows: Vec<TableGridRow>,
+    cells: Vec<TableGridCell>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct TableGridRow {
+    cell_start: usize,
+    cell_end: usize,
+}
+
+#[derive(Clone, Copy)]
+struct TableGridCell {
+    node: NodeId,
+    // A span remains one interval so wide attributes do not allocate per-column slots.
+    column_start: usize,
+    column_span: usize,
+}
+
+impl TableGrid {
+    fn retained_capacity_bytes(&self) -> usize {
+        self.rows
+            .capacity()
+            .saturating_mul(std::mem::size_of::<TableGridRow>())
+            .saturating_add(
+                self.cells
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<TableGridCell>()),
+            )
+    }
 }
 
 struct TableRowContext {
@@ -1856,8 +2122,38 @@ struct TableRowContext {
     table_index: usize,
     start_y: f32,
     next_column: usize,
+    next_cell_index: usize,
+    cell_end: usize,
     max_height: f32,
     cell_box_start: usize,
+}
+
+#[derive(Clone, Copy)]
+struct InlineBoxContext {
+    node: NodeId,
+    background: Color,
+    border: Border,
+    padding_top: f32,
+    padding_right: f32,
+    padding_bottom: f32,
+    padding_left: f32,
+    margin_left: f32,
+    margin_right: f32,
+    fragment_origin_x: f32,
+    content_start_x: f32,
+    first_fragment: bool,
+    has_content: bool,
+    continues_after_break: bool,
+    box_index: Option<usize>,
+}
+
+#[derive(Clone, Copy)]
+struct InlineImageAlignment {
+    image_index: usize,
+    box_index: Option<usize>,
+    vertical_align: VerticalAlign,
+    outer_height: f32,
+    content_top_inset: f32,
 }
 
 struct Flow {
@@ -1870,6 +2166,7 @@ struct Flow {
     line_box: Option<LineBoxMetrics>,
     line_text_start: Option<usize>,
     line_image_start: Option<usize>,
+    line_box_start: Option<usize>,
     pending_space: bool,
     block_depth: usize,
     pending_block_margin: Option<(usize, MarginStrut)>,
@@ -1880,6 +2177,24 @@ struct Flow {
     tables: Vec<TableContext>,
     table_rows: Vec<TableRowContext>,
     table_cell_box_indices: Vec<usize>,
+    active_table_grid_capacity_bytes: usize,
+    peak_table_grid_capacity_bytes: usize,
+    inline_boxes: Vec<InlineBoxContext>,
+    peak_inline_box_context_capacity_bytes: usize,
+    inline_image_alignments: Vec<InlineImageAlignment>,
+    peak_inline_image_alignment_capacity_bytes: usize,
+}
+
+fn inline_style_affects_layout(style: ComputedStyle) -> bool {
+    let border_widths = style.border.used_widths();
+    style.background.a != 0
+        || border_widths.into_iter().any(|width| width > 0.0)
+        || style.margin_left != 0.0
+        || style.margin_right != 0.0
+        || style.padding_top != 0.0
+        || style.padding_right != 0.0
+        || style.padding_bottom != 0.0
+        || style.padding_left != 0.0
 }
 
 impl Flow {
@@ -1894,6 +2209,7 @@ impl Flow {
             line_box: None,
             line_text_start: None,
             line_image_start: None,
+            line_box_start: None,
             pending_space: false,
             block_depth: 0,
             pending_block_margin: None,
@@ -1904,6 +2220,12 @@ impl Flow {
             tables: Vec::new(),
             table_rows: Vec::new(),
             table_cell_box_indices: Vec::new(),
+            active_table_grid_capacity_bytes: 0,
+            peak_table_grid_capacity_bytes: 0,
+            inline_boxes: Vec::new(),
+            peak_inline_box_context_capacity_bytes: 0,
+            inline_image_alignments: Vec::new(),
+            peak_inline_image_alignment_capacity_bytes: 0,
         }
     }
 
@@ -1918,16 +2240,26 @@ impl Flow {
     fn begin_table(
         &mut self,
         node: NodeId,
-        column_count: usize,
+        grid: TableGrid,
         content_start_x: f32,
         content_width: f32,
     ) {
-        let column_count = column_count.max(1);
+        let retained_capacity_bytes = grid.retained_capacity_bytes();
+        self.active_table_grid_capacity_bytes = self
+            .active_table_grid_capacity_bytes
+            .saturating_add(retained_capacity_bytes);
+        self.peak_table_grid_capacity_bytes = self
+            .peak_table_grid_capacity_bytes
+            .max(self.active_table_grid_capacity_bytes);
+        let column_count = grid.column_count.max(1);
         let column_width = content_width / column_count as f32;
         self.tables.push(TableContext {
             node,
             content_start_x,
             column_width,
+            grid,
+            next_row_index: 0,
+            retained_capacity_bytes,
         });
     }
 
@@ -1937,31 +2269,55 @@ impl Flow {
             .len()
             .checked_sub(1)
             .expect("table rows must be inside a table");
+        let row_grid = self.tables[table_index]
+            .grid
+            .rows
+            .get(self.tables[table_index].next_row_index)
+            .copied()
+            .unwrap_or_default();
+        self.tables[table_index].next_row_index += 1;
         self.table_rows.push(TableRowContext {
             node,
             table_index,
             start_y: self.y,
             next_column: 0,
+            next_cell_index: row_grid.cell_start,
+            cell_end: row_grid.cell_end,
             max_height: 0.0,
             cell_box_start: self.table_cell_box_indices.len(),
         });
     }
 
-    fn next_table_cell(&mut self) -> (usize, f32, f32, f32) {
+    fn next_table_cell(&mut self, node: NodeId) -> (usize, f32, f32, f32) {
         let row_index = self
             .table_rows
             .len()
             .checked_sub(1)
             .expect("table cells must be inside a row");
-        let (table_index, column, row_y) = {
+        let (table_index, cell_index, cell_end, fallback_column, row_y) = {
             let row = &mut self.table_rows[row_index];
-            let column = row.next_column;
-            row.next_column = row.next_column.saturating_add(1);
-            (row.table_index, column, row.start_y)
+            let cell_index = row.next_cell_index;
+            row.next_cell_index = row.next_cell_index.saturating_add(1);
+            (
+                row.table_index,
+                cell_index,
+                row.cell_end,
+                row.next_column,
+                row.start_y,
+            )
         };
         let table = &self.tables[table_index];
+        let placement = (cell_index < cell_end)
+            .then(|| table.grid.cells.get(cell_index))
+            .flatten()
+            .filter(|placement| placement.node == node);
+        let (column, column_span) = placement.map_or((fallback_column, 1), |placement| {
+            (placement.column_start, placement.column_span)
+        });
+        self.table_rows[row_index].next_column = column.saturating_add(column_span);
         let x = table.content_start_x + table.column_width * column as f32;
-        (row_index, x, row_y, table.column_width)
+        let width = table.column_width * column_span as f32;
+        (row_index, x, row_y, width)
     }
 
     fn finish_table_row(&mut self, boxes: &mut [BoxFragment]) {
@@ -1981,30 +2337,50 @@ impl Flow {
         &mut self,
         text_fragments: &mut [TextFragment],
         image_fragments: &mut [ImageFragment],
+        boxes: &mut Vec<BoxFragment>,
     ) {
         let available_width = self.width - self.line_start_x;
         let line_width = self.x - self.line_start_x;
+        let mut alignment_offset = 0.0;
         if available_width.is_finite()
             && line_width.is_finite()
             && line_width > 0.0
             && line_width <= available_width
         {
-            let offset = match self.text_align {
+            alignment_offset = match self.text_align {
                 TextAlign::Left => 0.0,
                 TextAlign::Center => (available_width - line_width) * 0.5,
                 TextAlign::Right => available_width - line_width,
             };
-            if offset > 0.0 {
+            if alignment_offset > 0.0 {
                 if let Some(start) = self.line_text_start {
                     for fragment in text_fragments.iter_mut().skip(start) {
-                        fragment.rect.origin.x += offset;
+                        fragment.rect.origin.x += alignment_offset;
                     }
                 }
                 if let Some(start) = self.line_image_start {
                     for fragment in image_fragments.iter_mut().skip(start) {
-                        fragment.rect.origin.x += offset;
+                        fragment.rect.origin.x += alignment_offset;
                     }
                 }
+                if let Some(start) = self.line_box_start {
+                    for fragment in boxes.iter_mut().skip(start) {
+                        fragment.rect.origin.x += alignment_offset;
+                    }
+                }
+            }
+        }
+        for index in 0..self.inline_boxes.len() {
+            let context = self.inline_boxes[index];
+            if context.has_content {
+                self.append_inline_fragment(context, false, alignment_offset, boxes);
+                let context = &mut self.inline_boxes[index];
+                context.fragment_origin_x = self.line_start_x;
+                context.content_start_x = self.line_start_x;
+                context.first_fragment = false;
+                context.has_content = false;
+                context.continues_after_break = true;
+                context.box_index = None;
             }
         }
         if let Some(line_box) = self.line_box {
@@ -2017,12 +2393,29 @@ impl Flow {
                     }
                 }
             }
-            if let Some(start) = self.line_image_start {
-                for fragment in image_fragments.iter_mut().skip(start) {
-                    fragment.rect.origin.y = baseline_y - fragment.rect.size.height;
+        }
+        let line_height = self
+            .line_box
+            .map_or(self.line_height, |line_box| line_box.height().max(0.0));
+        for alignment in &self.inline_image_alignments {
+            let outer_y = match alignment.vertical_align {
+                VerticalAlign::Baseline => {
+                    self.y + self.line_box.map_or(0.0, |line_box| line_box.ascent)
+                        - alignment.outer_height
+                }
+                VerticalAlign::Top => self.y,
+                VerticalAlign::Bottom => self.y + line_height - alignment.outer_height,
+            };
+            if let Some(image) = image_fragments.get_mut(alignment.image_index) {
+                image.rect.origin.y = outer_y + alignment.content_top_inset;
+            }
+            if let Some(box_index) = alignment.box_index {
+                if let Some(box_fragment) = boxes.get_mut(box_index) {
+                    box_fragment.rect.origin.y = outer_y + self.output_offset_y;
                 }
             }
         }
+        self.inline_image_alignments.clear();
         if self.output_offset_x != 0.0 || self.output_offset_y != 0.0 {
             if let Some(start) = self.line_text_start {
                 offset_text_fragments(
@@ -2049,7 +2442,40 @@ impl Flow {
         self.line_box = None;
         self.line_text_start = None;
         self.line_image_start = None;
+        self.line_box_start = None;
         self.pending_space = false;
+        for index in 0..self.inline_boxes.len() {
+            let mut context = self.inline_boxes[index];
+            if context.continues_after_break {
+                context.continues_after_break = false;
+                context.box_index = self.reserve_inline_fragment(context, boxes);
+                self.inline_boxes[index] = context;
+            } else if !context.has_content {
+                let [_, _, _, border_left] = context.border.used_widths();
+                let left_advance = if context.first_fragment {
+                    context.margin_left + border_left + context.padding_left
+                } else {
+                    0.0
+                };
+                let left_margin = if context.first_fragment {
+                    context.margin_left
+                } else {
+                    0.0
+                };
+                context.fragment_origin_x = self.x + left_margin;
+                self.x += left_advance;
+                context.content_start_x = self.x;
+                if let Some(box_index) = context.box_index {
+                    if let Some(fragment) = boxes.get_mut(box_index) {
+                        fragment.rect.origin = Point::new(
+                            context.fragment_origin_x + self.output_offset_x,
+                            self.output_offset_y,
+                        );
+                    }
+                }
+                self.inline_boxes[index] = context;
+            }
+        }
     }
 
     fn baseline_y(&self) -> f32 {
@@ -2119,6 +2545,7 @@ impl Flow {
             parent.allows_margin_collapse
                 && !parent.has_in_flow_content
                 && parent.padding_top == 0.0
+                && parent.border_top == 0.0
                 && can_collapse_top
         });
         if parent_can_collapse {
@@ -2163,19 +2590,188 @@ impl Flow {
     }
 
     fn mark_inline_content(&mut self) {
+        self.mark_block_content();
+        self.mark_inline_box_content();
+    }
+
+    fn mark_block_content(&mut self) {
         if let Some(block) = self.blocks.last_mut() {
             block.has_in_flow_content = true;
             block.last_child_is_block = false;
         }
     }
 
+    fn mark_inline_box_content(&mut self) {
+        for inline_box in &mut self.inline_boxes {
+            inline_box.has_content = true;
+        }
+    }
+
+    fn begin_inline(
+        &mut self,
+        node: NodeId,
+        style: ComputedStyle,
+        measurer: &dyn TextMeasurer,
+        text: &mut [TextFragment],
+        images: &mut [ImageFragment],
+        boxes: &mut Vec<BoxFragment>,
+    ) {
+        if self.pending_space {
+            if self.x > self.line_start_x {
+                self.x += measurer
+                    .measure_styled(" ", style.font_size, style.font_weight, style.italic)
+                    .width;
+            }
+            self.pending_space = false;
+        }
+
+        let [_, _, _, border_left] = style.border.used_widths();
+        let left_advance = style.margin_left + border_left + style.padding_left;
+        if self.x > self.line_start_x && self.x + left_advance > self.width {
+            self.break_line(text, images, boxes);
+        }
+
+        let fragment_origin_x = self.x + style.margin_left;
+        self.x += left_advance;
+        self.inline_boxes.push(InlineBoxContext {
+            node,
+            background: style.background,
+            border: style.border,
+            padding_top: style.padding_top,
+            padding_right: style.padding_right,
+            padding_bottom: style.padding_bottom,
+            padding_left: style.padding_left,
+            margin_left: style.margin_left,
+            margin_right: style.margin_right,
+            fragment_origin_x,
+            content_start_x: self.x,
+            first_fragment: true,
+            has_content: false,
+            continues_after_break: false,
+            box_index: None,
+        });
+        let index = self.inline_boxes.len() - 1;
+        self.inline_boxes[index].box_index =
+            self.reserve_inline_fragment(self.inline_boxes[index], boxes);
+        self.peak_inline_box_context_capacity_bytes =
+            self.peak_inline_box_context_capacity_bytes.max(
+                self.inline_boxes
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<InlineBoxContext>()),
+            );
+    }
+
+    fn finish_inline(&mut self, boxes: &mut [BoxFragment]) {
+        let Some(context) = self.inline_boxes.pop() else {
+            return;
+        };
+        if context.has_content {
+            self.append_inline_fragment(context, true, 0.0, boxes);
+        }
+        let [_, border_right, _, _] = context.border.used_widths();
+        self.x += context.margin_right + context.padding_right + border_right;
+    }
+
+    fn reserve_inline_fragment(
+        &mut self,
+        context: InlineBoxContext,
+        boxes: &mut Vec<BoxFragment>,
+    ) -> Option<usize> {
+        let [border_top, border_right, border_bottom, border_left] = context.border.used_widths();
+        let border_left = if context.first_fragment {
+            border_left
+        } else {
+            0.0
+        };
+        if context.background.a == 0
+            && border_top == 0.0
+            && border_right == 0.0
+            && border_bottom == 0.0
+            && border_left == 0.0
+        {
+            return None;
+        }
+
+        let mut border = context.border;
+        border.widths = [border_top, 0.0, border_bottom, border_left];
+        let rect = Rect::new(
+            context.fragment_origin_x + self.output_offset_x,
+            self.output_offset_y,
+            0.0,
+            0.0,
+        );
+        let box_index = boxes.len();
+        self.line_box_start.get_or_insert(box_index);
+        boxes.push(BoxFragment {
+            node: context.node,
+            rect,
+            background: context.background,
+            border,
+        });
+        Some(box_index)
+    }
+
+    fn append_inline_fragment(
+        &mut self,
+        context: InlineBoxContext,
+        include_right_edge: bool,
+        align_offset_x: f32,
+        boxes: &mut [BoxFragment],
+    ) {
+        let [border_top, border_right, border_bottom, border_left] = context.border.used_widths();
+        let left_border = if context.first_fragment {
+            border_left
+        } else {
+            0.0
+        };
+        let left_padding = if context.first_fragment {
+            context.padding_left
+        } else {
+            0.0
+        };
+        let right_border = if include_right_edge {
+            border_right
+        } else {
+            0.0
+        };
+        let right_padding = if include_right_edge {
+            context.padding_right
+        } else {
+            0.0
+        };
+        let content_width = (self.x - context.content_start_x).max(0.0);
+        let line_height = self.line_height.max(
+            self.line_box
+                .map_or(0.0, |line_box| line_box.height().max(0.0)),
+        );
+        let rect = Rect::new(
+            context.fragment_origin_x + align_offset_x,
+            self.y - border_top - context.padding_top,
+            left_border + left_padding + content_width + right_padding + right_border,
+            line_height + border_top + context.padding_top + border_bottom + context.padding_bottom,
+        );
+        let Some(box_index) = context.box_index else {
+            return;
+        };
+
+        let mut border = context.border;
+        border.widths = [border_top, right_border, border_bottom, left_border];
+        let mut rect = rect;
+        offset_rect(&mut rect, self.output_offset_x, self.output_offset_y);
+        if let Some(fragment) = boxes.get_mut(box_index) {
+            fragment.rect = rect;
+            fragment.background = context.background;
+            fragment.border = border;
+        }
+    }
+
     fn finish_block(
         &mut self,
-        boxes: &mut [BoxFragment],
+        boxes: &mut Vec<BoxFragment>,
         text: &mut [TextFragment],
         images: &mut [ImageFragment],
     ) {
-        self.break_line(text, images);
+        self.break_line(text, images, boxes);
         let context = *self
             .blocks
             .last()
@@ -2193,6 +2789,8 @@ impl Flow {
             && !context.has_in_flow_content
             && context.padding_top == 0.0
             && context.padding_bottom == 0.0
+            && context.border_top == 0.0
+            && context.border_bottom == 0.0
             && context.min_height == 0.0
             && context.specified_height.is_none_or(|height| height == 0.0);
 
@@ -2224,6 +2822,7 @@ impl Flow {
             && context.specified_height.is_none()
             && context.min_height == 0.0
             && context.padding_bottom == 0.0
+            && context.border_bottom == 0.0
             && context.last_child_is_block
         {
             child_bottom.map_or(context.margin_bottom, |child| {
@@ -2249,6 +2848,7 @@ impl Flow {
         }
         self.y = content_bottom;
         self.y += context.padding_bottom;
+        self.y += context.border_bottom;
         if let Some(box_index) = context.box_index {
             boxes[box_index].rect.size.height = (self.y - context.start_y).max(0.0);
         }
@@ -2260,7 +2860,11 @@ impl Flow {
         match context.role {
             BlockRole::Normal => {}
             BlockRole::Table => {
-                self.tables.pop();
+                if let Some(table) = self.tables.pop() {
+                    self.active_table_grid_capacity_bytes = self
+                        .active_table_grid_capacity_bytes
+                        .saturating_sub(table.retained_capacity_bytes);
+                }
             }
             BlockRole::TableCell(row_index) => {
                 let cell_height = (self.y - context.start_y).max(0.0);
@@ -2328,11 +2932,44 @@ fn nearest_table(document: &Document, node: NodeId) -> Option<NodeId> {
     None
 }
 
-fn table_column_count(document: &Document, styles: &StyleTree, table: NodeId) -> usize {
-    let Some(table_node) = document.node(table) else {
-        return 0;
+const MAX_TABLE_CELL_COLUMN_SPAN: usize = 1000;
+
+fn table_cell_column_span(element: &acro_dom::ElementData) -> usize {
+    let Some(value) = image_attribute(element, "colspan") else {
+        return 1;
     };
-    let mut columns = 0;
+    let bytes = value.as_bytes();
+    let mut position = 0;
+    while bytes.get(position).is_some_and(u8::is_ascii_whitespace) {
+        position += 1;
+    }
+    if bytes.get(position) == Some(&b'-') {
+        return 1;
+    }
+    if bytes.get(position) == Some(&b'+') {
+        position += 1;
+    }
+
+    let digit_start = position;
+    let mut span = 0_usize;
+    while let Some(digit @ b'0'..=b'9') = bytes.get(position).copied() {
+        span = span
+            .saturating_mul(10)
+            .saturating_add(usize::from(digit - b'0'))
+            .min(MAX_TABLE_CELL_COLUMN_SPAN);
+        position += 1;
+    }
+    if position == digit_start {
+        return 1;
+    }
+    span.max(1)
+}
+
+fn build_table_grid(document: &Document, styles: &StyleTree, table: NodeId) -> TableGrid {
+    let mut grid = TableGrid::default();
+    let Some(table_node) = document.node(table) else {
+        return grid;
+    };
     let mut current = table_node.first_child();
     while let Some(node_id) = current {
         let Some(node) = document.node(node_id) else {
@@ -2344,22 +2981,40 @@ fn table_column_count(document: &Document, styles: &StyleTree, table: NodeId) ->
                 current = next_after_subtree(document, node_id, table);
             }
             NodeKind::Element(element) if element.tag_name.as_ref() == "tr" => {
-                let cell_count = document
-                    .children(node_id)
-                    .filter(|&child| {
-                        styles.get(child).display != Display::None
-                            && matches!(document.node(child).map(|node| node.kind()),
-                                Some(NodeKind::Element(cell)) if matches!(cell.tag_name.as_ref(), "td" | "th"))
-                    })
-                    .count();
-                columns = columns.max(cell_count);
+                let cell_start = grid.cells.len();
+                let mut column_start = 0_usize;
+                for child in document.children(node_id) {
+                    if styles.get(child).display == Display::None {
+                        continue;
+                    }
+                    let Some(NodeKind::Element(cell)) =
+                        document.node(child).map(|node| node.kind())
+                    else {
+                        continue;
+                    };
+                    if !matches!(cell.tag_name.as_ref(), "td" | "th") {
+                        continue;
+                    }
+                    let column_span = table_cell_column_span(cell);
+                    grid.cells.push(TableGridCell {
+                        node: child,
+                        column_start,
+                        column_span,
+                    });
+                    column_start = column_start.saturating_add(column_span);
+                }
+                grid.column_count = grid.column_count.max(column_start);
+                grid.rows.push(TableGridRow {
+                    cell_start,
+                    cell_end: grid.cells.len(),
+                });
                 current = next_after_subtree(document, node_id, table);
             }
             _ if node.first_child().is_some() => current = node.first_child(),
             _ => current = next_after_subtree(document, node_id, table),
         }
     }
-    columns
+    grid
 }
 
 fn next_after_subtree(document: &Document, descendant: NodeId, root: NodeId) -> Option<NodeId> {
@@ -2628,6 +3283,94 @@ mod tests {
             })
             .unwrap();
         assert!(centered_header_text.rect.origin.x > 2.0);
+    }
+
+    #[test]
+    fn html_table_colspans_use_bounded_sparse_grid_placements() {
+        let huge_span = "9".repeat(4096);
+        let source = format!(
+            "{}<style>#huge-table {{ width: 1000px; }}</style><table id='huge-table'><tr><td id='huge' colspan='{huge_span}'>huge</td></tr><tr><td id='huge-next-one'>one</td><td id='huge-next-two'>two</td></tr></table>",
+            include_str!("../../../tests/fixtures/table-spans.html")
+        );
+        let document = parse(&source).unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(120.0, 200.0), &FixedMeasurer).unwrap();
+        let node_for = |target: &str| {
+            document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+        let box_for = |target: &str| {
+            let node = node_for(target);
+            output
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+
+        assert_eq!(box_for("wide").rect.origin.x, 0.0);
+        assert_eq!(box_for("wide").rect.size.width, 60.0);
+        assert_eq!(box_for("third").rect.origin.x, 60.0);
+        assert_eq!(box_for("third").rect.size.width, 30.0);
+        assert_eq!(box_for("nested-span-left").rect.origin.x, 60.0);
+        assert_eq!(box_for("nested-span-right").rect.origin.x, 120.0);
+        assert_eq!(box_for("few").rect.size.width, 30.0);
+        assert_eq!(box_for("leading").rect.size.width, 60.0);
+        assert_eq!(box_for("middle").rect.origin.x, 60.0);
+        assert_eq!(box_for("last").rect.origin.x, 90.0);
+        assert_eq!(box_for("wrapped").rect.size.width, 60.0);
+        assert!(box_for("wrapped").rect.size.height > 20.0);
+        assert!(
+            !output
+                .boxes
+                .iter()
+                .any(|fragment| fragment.node == node_for("hidden"))
+        );
+        assert_eq!(box_for("visible").rect.size.width, 30.0);
+        assert_eq!(box_for("zero").rect.size.width, 30.0);
+        assert_eq!(box_for("negative").rect.origin.x, 30.0);
+        assert_eq!(box_for("malformed").rect.origin.x, 60.0);
+        assert_eq!(box_for("plus").rect.size.width, 60.0);
+
+        assert_eq!(box_for("huge").rect.size.width, 1000.0);
+        assert_eq!(box_for("huge-next-one").rect.size.width, 1.0);
+        assert_eq!(box_for("huge-next-two").rect.origin.x, 1.0);
+        assert!(output.peak_table_grid_capacity_bytes < 2048);
+        assert_eq!(
+            box_for("after-spans").rect.origin.y,
+            box_for("plus").rect.origin.y + box_for("plus").rect.size.height
+        );
+    }
+
+    #[test]
+    fn table_cell_borders_reduce_content_area_and_increase_row_height() {
+        let document = parse(
+            "<table style='width:120px'><tr><td style='border-style:solid;border-width:1px 2px 3px 4px'>cell</td><td>other</td></tr></table>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let cell_node = document
+            .node_ids()
+            .find(|id| matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Element(element)) if &*element.tag_name == "td"))
+            .unwrap();
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let cell = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == cell_node)
+            .unwrap();
+
+        assert_eq!(cell.rect.size.width, 60.0);
+        assert_eq!(cell.rect.size.height, 20.0);
+        assert_eq!(layout.text[0].rect.origin.x, cell.rect.origin.x + 4.0);
+        assert_eq!(layout.text[0].rect.origin.y, cell.rect.origin.y + 1.0);
     }
 
     impl TextMeasurer for FixedMeasurer {
@@ -3687,6 +4430,114 @@ mod tests {
     }
 
     #[test]
+    fn inline_images_apply_box_edges_and_baseline_top_bottom_alignment() {
+        let document = parse(
+            "x<img id='boxed' width='8' height='8' style='vertical-align:baseline;margin:1px;padding:2px;border-style:solid;border-width:1px;color:red'><img id='top' width='8' height='8' style='vertical-align:top'><img id='bottom' width='8' height='8' style='vertical-align:bottom'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let image_box = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.border.used_widths() == [1.0, 1.0, 1.0, 1.0])
+            .unwrap();
+
+        assert_eq!(layout.images.len(), 3);
+        assert_eq!(image_box.rect.size, Size::new(14.0, 14.0));
+        assert_eq!(image_box.rect.origin.x, 9.0);
+        assert_eq!(layout.images[0].rect.size, Size::new(8.0, 8.0));
+        assert_eq!(layout.images[0].rect.origin.x, 12.0);
+        assert_eq!(layout.images[0].rect.origin.y, 3.0);
+        assert_eq!(layout.images[1].rect.origin.y, 0.0);
+        assert_eq!(layout.images[2].rect.origin.y, 10.0);
+        assert!(layout.peak_inline_image_alignment_capacity_bytes > 0);
+    }
+
+    #[test]
+    fn decorated_inline_image_fit_counts_each_left_edge_once() {
+        let document = parse(
+            "x<img width='8' height='8' style='padding-left:4px;border-style:solid;border-width:0 0 0 2px'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(24.0, 100.0), &FixedMeasurer).unwrap();
+
+        let text = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                &source[start..end] == "x"
+            })
+            .unwrap();
+        let image = &layout.images[0];
+        let image_box = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.border.used_widths() == [0.0, 0.0, 0.0, 2.0])
+            .unwrap();
+
+        assert_eq!(text.rect.origin.x, 0.0);
+        assert_eq!(image_box.rect.origin.x, 8.0);
+        assert_eq!(image_box.rect.size.width, 14.0);
+        assert_eq!(image.rect.origin.x, 14.0);
+        assert_eq!(image.rect.origin.x + image.rect.size.width, 22.0);
+        assert_eq!(
+            image.rect.origin.y + image.rect.size.height,
+            text.baseline_y
+        );
+    }
+
+    #[test]
+    fn inline_image_box_tracks_centered_line_alignment() {
+        let document_for = |alignment: &str| {
+            parse(&format!(
+                "<style>div {{ text-align:{alignment}; }}</style><div>a <img width='8' height='8' style='padding:2px;border-style:solid;border-width:1px;background-color:#fedcba'> b</div>"
+            ))
+            .unwrap()
+        };
+        let left_document = document_for("left");
+        let centered_document = document_for("center");
+        let left_styles = compute_styles(&left_document);
+        let centered_styles = compute_styles(&centered_document);
+        let left = layout_document(
+            &left_document,
+            &left_styles,
+            Size::new(100.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let centered = layout_document(
+            &centered_document,
+            &centered_styles,
+            Size::new(100.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let left_box = left
+            .boxes
+            .iter()
+            .find(|fragment| fragment.background == acro_style::Color::rgb(254, 220, 186))
+            .unwrap();
+        let centered_box = centered
+            .boxes
+            .iter()
+            .find(|fragment| fragment.background == acro_style::Color::rgb(254, 220, 186))
+            .unwrap();
+
+        assert!(centered_box.rect.origin.x > left_box.rect.origin.x);
+        assert_eq!(
+            centered_box.rect.origin.x - left_box.rect.origin.x,
+            centered.images[0].rect.origin.x - left.images[0].rect.origin.x
+        );
+    }
+
+    #[test]
     fn author_css_applies_block_width_height_margin_padding_and_background() {
         let document = parse(
             "<style>.box { width: 60px; height: 40px; margin: 4px 5px 6px 7px; padding: 6px 8px; background-color: #e8f0ff; }</style><div class='box'>one two three</div>",
@@ -3722,6 +4573,106 @@ mod tests {
         assert_eq!(text[0].1, acro_geometry::Point::new(15.0, 10.0));
         assert_eq!(text[2].0, "three");
         assert_eq!(text[2].1, acro_geometry::Point::new(15.0, 26.0));
+    }
+
+    #[test]
+    fn solid_borders_contribute_to_block_box_and_content_geometry() {
+        let document = parse(
+            "<div style='width:60px;height:40px;margin:4px 5px 6px 7px;padding:6px 8px;border-style:solid;border-width:1px 2px 3px 4px;border-color:#123456'>content</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let div_node = document
+            .node_ids()
+            .find(|id| matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Element(element)) if &*element.tag_name == "div"))
+            .unwrap();
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 150.0), &FixedMeasurer).unwrap();
+        let block = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == div_node)
+            .unwrap();
+
+        assert_eq!(block.rect.origin, acro_geometry::Point::new(7.0, 4.0));
+        assert_eq!(block.rect.size, Size::new(82.0, 56.0));
+        assert_eq!(block.border.used_widths(), [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(block.border.color, acro_style::Color::rgb(18, 52, 86));
+        assert_eq!(
+            layout.text[0].rect.origin,
+            acro_geometry::Point::new(19.0, 11.0)
+        );
+    }
+
+    #[test]
+    fn inline_boxes_fragment_across_lines_with_start_and_end_edges() {
+        let document = parse(
+            "<span id='decorated' style='margin-left:3px;padding:2px 4px;border-style:solid;border-width:1px 2px 1px 1px;background-color:#fedcba'>ab cd</span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let span_node = document
+            .node_ids()
+            .find(|id| matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "decorated")))
+            .unwrap();
+        let layout =
+            layout_document(&document, &styles, Size::new(40.0, 100.0), &FixedMeasurer).unwrap();
+        let span_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| fragment.node == span_node)
+            .collect::<Vec<_>>();
+
+        assert_eq!(span_boxes.len(), 2);
+        assert_eq!(span_boxes[0].rect.origin.x, 3.0);
+        assert_eq!(span_boxes[0].rect.size.width, 21.0);
+        assert_eq!(span_boxes[0].border.used_widths(), [1.0, 0.0, 1.0, 1.0]);
+        assert_eq!(span_boxes[1].rect.origin.x, 0.0);
+        assert_eq!(span_boxes[1].rect.size.width, 22.0);
+        assert_eq!(span_boxes[1].border.used_widths(), [1.0, 2.0, 1.0, 0.0]);
+        assert_eq!(layout.text[0].rect.origin.x, 8.0);
+        assert_eq!(layout.text[1].rect.origin.x, 0.0);
+        assert!(layout.peak_inline_box_context_capacity_bytes > 0);
+    }
+
+    #[test]
+    fn inline_box_start_edge_moves_before_an_unfittable_first_word() {
+        let document = parse(
+            "x<span id='padded' style='padding-left:30px;background-color:#fedcba'>ab cd</span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let span_node = document
+            .node_ids()
+            .find(|id| matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "padded")))
+            .unwrap();
+        let layout =
+            layout_document(&document, &styles, Size::new(40.0, 100.0), &FixedMeasurer).unwrap();
+        let span_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| fragment.node == span_node)
+            .collect::<Vec<_>>();
+
+        assert_eq!(span_boxes.len(), 2);
+        assert_eq!(
+            layout.text[0].rect.origin,
+            acro_geometry::Point::new(0.0, 0.0)
+        );
+        assert_eq!(
+            layout.text[1].rect.origin,
+            acro_geometry::Point::new(30.0, 16.0)
+        );
+        assert_eq!(
+            span_boxes[0].rect.origin,
+            acro_geometry::Point::new(0.0, 16.0)
+        );
+        assert_eq!(span_boxes[0].rect.size.width, 46.0);
+        assert_eq!(
+            span_boxes[1].rect.origin,
+            acro_geometry::Point::new(0.0, 32.0)
+        );
+        assert_eq!(span_boxes[1].rect.size.width, 16.0);
     }
 
     #[test]
@@ -3764,6 +4715,82 @@ mod tests {
         assert_eq!(after_fixed.rect.origin.y, fixed_height.rect.origin.y + 8.0);
         assert_eq!(layout.content_size.height, fixed_child.rect.origin.y + 20.0);
         assert_eq!(layout.content_size.width, 120.0);
+    }
+
+    #[test]
+    fn block_percentage_width_min_max_and_explicit_auto_use_containing_content_width() {
+        let document = parse(
+            "<div id='parent' style='width:200px;padding:10px;border-style:solid;border-width:2px'><div id='bounded' style='width:50%;min-width:60%;max-width:70%;height:10px;padding:5px;border-style:solid;border-width:1px'></div><div id='auto' style='width:120px;width:auto;height:4px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(400.0, 120.0), &FixedMeasurer).unwrap();
+        let box_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+        let parent = box_for("parent");
+        let bounded = box_for("bounded");
+        let auto = box_for("auto");
+
+        assert_eq!(parent.rect.size.width, 224.0);
+        assert_eq!(bounded.rect.origin.x, 12.0);
+        assert_eq!(bounded.rect.size.width, 132.0);
+        assert_eq!(auto.rect.origin.x, 12.0);
+        assert_eq!(auto.rect.size.width, 200.0);
+    }
+
+    #[test]
+    fn replaced_percentage_constraints_and_explicit_auto_respect_intrinsic_sizing() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:percent-width.jpg",
+                include_bytes!("../../../tests/fixtures/intrinsic.jpg"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<div style='width:200px'><img id='percent' src='memory:percent-width.jpg' width='8' height='8' style='width:25%;min-width:30%;max-width:40%;height:auto'><img id='auto' src='memory:percent-width.jpg' width='8' height='8' style='width:auto;height:auto'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(400.0, 120.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+        let image_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            layout
+                .images
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+
+        assert_eq!(image_for("percent").rect.size, Size::new(60.0, 30.0));
+        assert_eq!(image_for("auto").rect.size, Size::new(32.0, 16.0));
     }
 
     #[test]
@@ -3965,6 +4992,24 @@ mod tests {
             .max_by(|first, second| first.rect.origin.y.total_cmp(&second.rect.origin.y))
             .unwrap();
         assert_eq!(child.rect.origin.y, parent.rect.origin.y + 46.0);
+
+        let document = parse(
+            "<div style='margin-top:20px;border-style:solid;border-width:2px 0 0'><div style='height:10px;margin-top:30px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &measurer).unwrap();
+        let div_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(div_boxes[0].rect.origin.y, 20.0);
+        assert_eq!(div_boxes[1].rect.origin.y, 52.0);
     }
 
     #[test]
@@ -4007,6 +5052,24 @@ mod tests {
         assert_eq!(div_boxes.len(), 3);
         assert_eq!(div_boxes[0].rect.size.height, 44.0);
         assert_eq!(div_boxes[2].rect.origin.y, 64.0);
+
+        let document = parse(
+            "<div style='height:10px;margin-bottom:20px;border-style:solid;border-width:0 0 3px'></div><div style='height:10px;margin-top:5px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let div_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(div_boxes[0].rect.size.height, 13.0);
+        assert_eq!(div_boxes[1].rect.origin.y, 33.0);
     }
 
     #[test]
@@ -4050,6 +5113,25 @@ mod tests {
         assert_eq!(div_boxes[0].rect.origin.y, 5.0);
         assert_eq!(div_boxes[1].rect.origin.y, 5.0);
         assert_eq!(div_boxes[2].rect.origin.y, 5.0);
+
+        let document = parse(
+            "<div style='margin-top:20px;margin-bottom:30px;border-style:solid;border-width:2px 0 4px'></div><div style='height:10px;margin-top:5px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &measurer).unwrap();
+        let div_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(div_boxes[0].rect.origin.y, 20.0);
+        assert_eq!(div_boxes[0].rect.size.height, 6.0);
+        assert_eq!(div_boxes[1].rect.origin.y, 56.0);
     }
 
     #[test]

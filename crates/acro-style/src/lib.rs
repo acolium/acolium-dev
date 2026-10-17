@@ -3,6 +3,8 @@
 
 mod css;
 
+use std::fmt;
+
 use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
 
@@ -33,6 +35,72 @@ impl Color {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum BorderStyle {
+    #[default]
+    None,
+    Solid,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub struct Border {
+    /// Top, right, bottom, and left widths in CSS pixels.
+    pub widths: [f32; 4],
+    /// The same computed color is used on all four sides.
+    pub color: Color,
+    pub style: BorderStyle,
+    color_is_current: bool,
+}
+
+impl fmt::Debug for Border {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Border")
+            .field("widths", &self.widths)
+            .field("color", &self.color)
+            .field("style", &self.style)
+            .finish()
+    }
+}
+
+impl Default for Border {
+    fn default() -> Self {
+        Self {
+            widths: [3.0; 4],
+            color: Color::BLACK,
+            style: BorderStyle::None,
+            color_is_current: true,
+        }
+    }
+}
+
+impl Border {
+    #[must_use]
+    pub const fn used_widths(self) -> [f32; 4] {
+        if matches!(self.style, BorderStyle::Solid) {
+            self.widths
+        } else {
+            [0.0; 4]
+        }
+    }
+
+    fn set_color(&mut self, color: Option<Color>) {
+        if let Some(color) = color {
+            self.color = color;
+            self.color_is_current = false;
+        } else {
+            self.color_is_current = true;
+        }
+    }
+
+    fn resolve_current_color(&mut self, current_color: Color) {
+        if self.color_is_current {
+            self.color = current_color;
+            self.color_is_current = false;
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Display {
     None,
@@ -47,6 +115,34 @@ pub enum TextAlign {
     Left,
     Center,
     Right,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VerticalAlign {
+    #[default]
+    Baseline,
+    Top,
+    Bottom,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum LengthPercentage {
+    Length(f32),
+    Percentage(f32),
+}
+
+impl LengthPercentage {
+    #[must_use]
+    pub fn resolve(self, basis: f32) -> Option<f32> {
+        match self {
+            Self::Length(value) => value.is_finite().then_some(value),
+            Self::Percentage(value) if value.is_finite() && basis.is_finite() => {
+                let resolved = f64::from(value) * f64::from(basis.max(0.0)) / 100.0;
+                (resolved.is_finite() && resolved <= f64::from(f32::MAX)).then_some(resolved as f32)
+            }
+            Self::Percentage(_) => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -68,20 +164,24 @@ pub enum LineHeight {
 pub struct ComputedStyle {
     pub display: Display,
     pub text_align: TextAlign,
+    pub vertical_align: VerticalAlign,
     pub position: Position,
     pub relative_offset_x: f32,
     pub relative_offset_y: f32,
     pub color: Color,
     pub background: Color,
+    pub border: Border,
     pub font_size: f32,
     pub line_height: LineHeight,
     pub font_weight: u16,
     pub italic: bool,
     pub underline: bool,
-    pub width: Option<f32>,
+    pub width: Option<LengthPercentage>,
+    pub width_auto: bool,
     pub height: Option<f32>,
-    pub min_width: f32,
-    pub max_width: Option<f32>,
+    pub height_auto: bool,
+    pub min_width: LengthPercentage,
+    pub max_width: Option<LengthPercentage>,
     pub min_height: f32,
     pub max_height: Option<f32>,
     pub margin_top: f32,
@@ -99,19 +199,23 @@ impl Default for ComputedStyle {
         Self {
             display: Display::Inline,
             text_align: TextAlign::Left,
+            vertical_align: VerticalAlign::Baseline,
             position: Position::Static,
             relative_offset_x: 0.0,
             relative_offset_y: 0.0,
             color: Color::BLACK,
             background: Color::TRANSPARENT,
+            border: Border::default(),
             font_size: 16.0,
             line_height: LineHeight::Normal,
             font_weight: 400,
             italic: false,
             underline: false,
             width: None,
+            width_auto: false,
             height: None,
-            min_width: 0.0,
+            height_auto: false,
+            min_width: LengthPercentage::Length(0.0),
             max_width: None,
             min_height: 0.0,
             max_height: None,
@@ -147,6 +251,12 @@ pub struct StyleTree {
     styles: Vec<ComputedStyle>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StyleMemoryStats {
+    pub record_count: usize,
+    pub record_buffer_capacity_bytes: usize,
+}
+
 impl StyleTree {
     #[must_use]
     pub fn len(&self) -> usize {
@@ -156,6 +266,17 @@ impl StyleTree {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.styles.is_empty()
+    }
+
+    #[must_use]
+    pub fn memory_stats(&self) -> StyleMemoryStats {
+        StyleMemoryStats {
+            record_count: self.styles.len(),
+            record_buffer_capacity_bytes: self
+                .styles
+                .capacity()
+                .saturating_mul(std::mem::size_of::<ComputedStyle>()),
+        }
     }
 
     #[must_use]
@@ -274,6 +395,7 @@ fn compute_styles_with_resolver(
                         apply_property(&mut computed, property, &mut position_offsets);
                     }
                 }
+                computed.border.resolve_current_color(computed.color);
                 computed.resolve_position_offsets(position_offsets);
                 computed
             }
@@ -495,8 +617,12 @@ fn apply_property(
     match property {
         Property::Color(value) => style.color = value,
         Property::BackgroundColor(value) => style.background = value,
+        Property::BorderColor(value) => style.border.set_color(value),
+        Property::BorderStyle(value) => style.border.style = value,
+        Property::BorderWidths(value) => style.border.widths = value,
         Property::Display(value) => style.display = value,
         Property::TextAlign(value) => style.text_align = value,
+        Property::VerticalAlign(value) => style.vertical_align = value,
         Property::Position(value) => style.position = value,
         Property::Left(value) => position_offsets.left = value,
         Property::Right(value) => position_offsets.right = value,
@@ -506,8 +632,14 @@ fn apply_property(
         Property::LineHeight(value) => style.line_height = value,
         Property::FontWeight(value) => style.font_weight = value,
         Property::Italic(value) => style.italic = value,
-        Property::Width(value) => style.width = Some(value),
-        Property::Height(value) => style.height = Some(value),
+        Property::Width(value) => {
+            style.width = value;
+            style.width_auto = value.is_none();
+        }
+        Property::Height(value) => {
+            style.height = value;
+            style.height_auto = value.is_none();
+        }
         Property::MinWidth(value) => style.min_width = value,
         Property::MaxWidth(value) => style.max_width = value,
         Property::MinHeight(value) => style.min_height = value,
@@ -606,8 +738,8 @@ mod tests {
 
     use super::css;
     use super::{
-        CanvasBackground, Display, LineHeight, Position, TextAlign, author_styles, compute_styles,
-        should_build_author_rule_index,
+        BorderStyle, CanvasBackground, Color, Display, LengthPercentage, LineHeight, Position,
+        TextAlign, VerticalAlign, author_styles, compute_styles, should_build_author_rule_index,
     };
 
     #[test]
@@ -617,6 +749,11 @@ mod tests {
         let html = document.children(document.root()).next().unwrap();
         let head = document.children(html).next().unwrap();
         assert_eq!(styles.get(head).display, Display::None);
+        assert_eq!(styles.memory_stats().record_count, document.len());
+        assert!(
+            styles.memory_stats().record_buffer_capacity_bytes
+                >= styles.memory_stats().record_count * std::mem::size_of::<super::ComputedStyle>()
+        );
     }
 
     #[test]
@@ -807,9 +944,65 @@ mod tests {
         let style = styles.get(target);
 
         assert_eq!(style.color, super::Color::rgb(18, 52, 86));
-        assert_eq!(style.width, Some(40.0));
+        assert_eq!(style.width, Some(LengthPercentage::Length(40.0)));
+        assert!(!style.width_auto);
         assert_eq!(style.background, super::Color::rgb(171, 205, 239));
         assert_eq!(style.padding_top, 2.0);
+    }
+
+    #[test]
+    fn borders_are_non_inherited_and_current_color_resolves_after_cascade() {
+        let document = parse(
+            "<div id='current' style='border-style:solid; border-width:1px 2px 3px 4px; color:#123456'><span id='child'>text</span></div><div id='explicit' style='border-color:blue; color:red; border-style:solid'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        let current = style_for("current");
+        assert_eq!(current.border.style, BorderStyle::Solid);
+        assert_eq!(current.border.widths, [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(current.border.color, Color::rgb(18, 52, 86));
+
+        let child = style_for("child");
+        assert_eq!(child.border.style, BorderStyle::None);
+        assert_eq!(child.border.used_widths(), [0.0; 4]);
+
+        let explicit = style_for("explicit");
+        assert_eq!(explicit.color, Color::rgb(255, 0, 0));
+        assert_eq!(explicit.border.color, Color::rgb(0, 0, 255));
+    }
+
+    #[test]
+    fn vertical_align_defaults_and_does_not_inherit() {
+        let document = parse(
+            "<img id='top' style='vertical-align:top'><span id='child'>text</span><img id='invalid' style='vertical-align:middle'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        assert_eq!(style_for("top").vertical_align, VerticalAlign::Top);
+        assert_eq!(style_for("child").vertical_align, VerticalAlign::Baseline);
+        assert_eq!(style_for("invalid").vertical_align, VerticalAlign::Baseline);
     }
 
     #[test]
@@ -855,13 +1048,57 @@ mod tests {
             .unwrap();
         let style = styles.get(div);
 
-        assert_eq!(style.width, Some(40.0));
+        assert_eq!(style.width, Some(LengthPercentage::Length(40.0)));
         assert_eq!(style.height, Some(20.0));
         assert_eq!(style.margin_left, 2.0);
         assert_eq!(style.padding_top, 1.0);
         assert_eq!(style.padding_right, 1.0);
         assert_eq!(style.padding_bottom, 1.0);
         assert_eq!(style.padding_left, 1.0);
+    }
+
+    #[test]
+    fn width_percentages_and_auto_cascade_without_inheriting() {
+        let document = parse(
+            "<style>#target { width:40px; min-width:10%; max-width:90%; height:20px; }</style><div id='target' style='width:50%; min-width:25%; max-width:75%; height:auto'><span id='child'></span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+        let target = style_for("target");
+        assert_eq!(target.width, Some(LengthPercentage::Percentage(50.0)));
+        assert!(!target.width_auto);
+        assert_eq!(target.min_width, LengthPercentage::Percentage(25.0));
+        assert_eq!(target.max_width, Some(LengthPercentage::Percentage(75.0)));
+        assert!(target.height_auto);
+        assert_eq!(target.height, None);
+
+        let child = style_for("child");
+        assert_eq!(child.width, None);
+        assert_eq!(child.min_width, LengthPercentage::Length(0.0));
+        assert_eq!(child.max_width, None);
+        assert!(!child.width_auto);
+    }
+
+    #[test]
+    fn percentage_resolution_rejects_non_finite_used_sizes() {
+        assert_eq!(
+            LengthPercentage::Percentage(25.0).resolve(400.0),
+            Some(100.0)
+        );
+        assert_eq!(
+            LengthPercentage::Percentage(f32::MAX).resolve(f32::MAX),
+            None
+        );
     }
 
     #[test]
@@ -888,11 +1125,11 @@ mod tests {
             .unwrap();
         let child_style = styles.get(child);
 
-        assert_eq!(style.min_width, 30.0);
+        assert_eq!(style.min_width, LengthPercentage::Length(30.0));
         assert_eq!(style.max_width, None);
         assert_eq!(style.min_height, 4.0);
         assert_eq!(style.max_height, Some(10.0));
-        assert_eq!(child_style.min_width, 0.0);
+        assert_eq!(child_style.min_width, LengthPercentage::Length(0.0));
         assert_eq!(child_style.max_width, None);
         assert_eq!(child_style.min_height, 0.0);
         assert_eq!(child_style.max_height, None);
@@ -1172,7 +1409,7 @@ mod tests {
 
         assert_eq!(styles.get(hidden.unwrap()).display, Display::None);
         let style = styles.get(visible.unwrap());
-        assert_eq!(style.width, Some(60.0));
+        assert_eq!(style.width, Some(LengthPercentage::Length(60.0)));
         assert_eq!(style.height, Some(40.0));
         assert_eq!(style.margin_top, 4.0);
         assert_eq!(style.margin_right, 5.0);

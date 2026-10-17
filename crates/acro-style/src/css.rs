@@ -3,14 +3,20 @@ use std::collections::HashMap;
 use acro_dom::{Document, ElementData, NodeKind};
 use acro_foundation::NodeId;
 
-use crate::{Color, Display, LineHeight, Position, TextAlign};
+use crate::{
+    BorderStyle, Color, Display, LengthPercentage, LineHeight, Position, TextAlign, VerticalAlign,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Property {
     Color(Color),
     BackgroundColor(Color),
+    BorderColor(Option<Color>),
+    BorderStyle(BorderStyle),
+    BorderWidths([f32; 4]),
     Display(Display),
     TextAlign(TextAlign),
+    VerticalAlign(VerticalAlign),
     Position(Position),
     Left(Option<f32>),
     Right(Option<f32>),
@@ -20,10 +26,10 @@ pub(super) enum Property {
     LineHeight(LineHeight),
     FontWeight(u16),
     Italic(bool),
-    Width(f32),
-    Height(f32),
-    MinWidth(f32),
-    MaxWidth(Option<f32>),
+    Width(Option<LengthPercentage>),
+    Height(Option<f32>),
+    MinWidth(LengthPercentage),
+    MaxWidth(Option<LengthPercentage>),
     MinHeight(f32),
     MaxHeight(Option<f32>),
     MarginTop(f32),
@@ -537,6 +543,21 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
                 .map(Property::BackgroundColor)
                 .into_iter()
                 .collect(),
+            "border-color" => parse_border_color(value)
+                .map(Property::BorderColor)
+                .into_iter()
+                .collect(),
+            "border-style" => match value.to_ascii_lowercase().as_str() {
+                "none" => Some(Property::BorderStyle(BorderStyle::None)),
+                "solid" => Some(Property::BorderStyle(BorderStyle::Solid)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
+            "border-width" => parse_border_widths(value)
+                .map(Property::BorderWidths)
+                .into_iter()
+                .collect(),
             "display" => match value.to_ascii_lowercase().as_str() {
                 "none" => Some(Property::Display(Display::None)),
                 "inline" => Some(Property::Display(Display::Inline)),
@@ -549,6 +570,14 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
                 "left" => Some(Property::TextAlign(TextAlign::Left)),
                 "center" => Some(Property::TextAlign(TextAlign::Center)),
                 "right" => Some(Property::TextAlign(TextAlign::Right)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
+            "vertical-align" => match value.to_ascii_lowercase().as_str() {
+                "baseline" => Some(Property::VerticalAlign(VerticalAlign::Baseline)),
+                "top" => Some(Property::VerticalAlign(VerticalAlign::Top)),
+                "bottom" => Some(Property::VerticalAlign(VerticalAlign::Bottom)),
                 _ => None,
             }
             .into_iter()
@@ -592,19 +621,19 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             }
             .into_iter()
             .collect(),
-            "width" => parse_length(value, false)
+            "width" => parse_length_percentage_or_auto(value)
                 .map(Property::Width)
                 .into_iter()
                 .collect(),
-            "height" => parse_length(value, false)
+            "height" => parse_length_or_auto(value)
                 .map(Property::Height)
                 .into_iter()
                 .collect(),
-            "min-width" => parse_length(value, false)
+            "min-width" => parse_length_percentage(value, false)
                 .map(Property::MinWidth)
                 .into_iter()
                 .collect(),
-            "max-width" => parse_max_length(value)
+            "max-width" => parse_max_length_percentage(value)
                 .map(Property::MaxWidth)
                 .into_iter()
                 .collect(),
@@ -673,6 +702,40 @@ fn parse_max_length(source: &str) -> Option<Option<f32>> {
     }
 }
 
+fn parse_length_or_auto(source: &str) -> Option<Option<f32>> {
+    if source.eq_ignore_ascii_case("auto") {
+        Some(None)
+    } else {
+        parse_length(source, false).map(Some)
+    }
+}
+
+fn parse_length_percentage_or_auto(source: &str) -> Option<Option<LengthPercentage>> {
+    if source.eq_ignore_ascii_case("auto") {
+        Some(None)
+    } else {
+        parse_length_percentage(source, false).map(Some)
+    }
+}
+
+fn parse_max_length_percentage(source: &str) -> Option<Option<LengthPercentage>> {
+    if source.eq_ignore_ascii_case("none") {
+        Some(None)
+    } else {
+        parse_length_percentage(source, false).map(Some)
+    }
+}
+
+fn parse_length_percentage(source: &str, allow_negative: bool) -> Option<LengthPercentage> {
+    let source = source.trim();
+    if let Some(number) = source.strip_suffix('%') {
+        let value = number.parse::<f32>().ok()?;
+        return (value.is_finite() && (allow_negative || value >= 0.0))
+            .then_some(LengthPercentage::Percentage(value));
+    }
+    parse_length(source, allow_negative).map(LengthPercentage::Length)
+}
+
 fn parse_box_shorthand(source: &str, margin: bool) -> Vec<Property> {
     let values = source
         .split_ascii_whitespace()
@@ -704,6 +767,32 @@ fn parse_box_shorthand(source: &str, margin: bool) -> Vec<Property> {
             Property::PaddingLeft(left),
         ]
     }
+}
+
+fn parse_border_color(source: &str) -> Option<Option<Color>> {
+    if source.eq_ignore_ascii_case("currentcolor") {
+        Some(None)
+    } else {
+        parse_color(source).map(Some)
+    }
+}
+
+fn parse_border_widths(source: &str) -> Option<[f32; 4]> {
+    let mut values = [0.0; 4];
+    let mut count = 0;
+    for value in source.split_ascii_whitespace() {
+        let slot = values.get_mut(count)?;
+        *slot = parse_length(value, false)?;
+        count += 1;
+    }
+    match count {
+        1 => values = [values[0]; 4],
+        2 => values = [values[0], values[1], values[0], values[1]],
+        3 => values = [values[0], values[1], values[2], values[1]],
+        4 => {}
+        _ => return None,
+    }
+    Some(values)
 }
 
 fn parse_length(source: &str, allow_negative: bool) -> Option<f32> {
@@ -802,7 +891,7 @@ mod tests {
         Combinator, Property, RuleIndex, parse_declarations, parse_length, parse_selector,
         parse_stylesheet,
     };
-    use crate::{LineHeight, Position, TextAlign};
+    use crate::{BorderStyle, LengthPercentage, LineHeight, Position, TextAlign, VerticalAlign};
 
     #[test]
     fn parses_zero_without_a_unit_and_nonzero_ascii_case_insensitive_pixels() {
@@ -819,11 +908,52 @@ mod tests {
     }
 
     #[test]
+    fn parses_solid_border_style_explicit_widths_and_uniform_color() {
+        assert_eq!(
+            parse_declarations(
+                "border-width: 1px 2px 3px 4px; border-style: solid; border-color: currentColor; border-width: 1px -2px; border-color: red blue; border-style: dashed;"
+            ),
+            [
+                Property::BorderWidths([1.0, 2.0, 3.0, 4.0]),
+                Property::BorderStyle(BorderStyle::Solid),
+                Property::BorderColor(None),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_bounded_vertical_align_keywords() {
+        assert_eq!(
+            parse_declarations("vertical-align:TOP; vertical-align:bottom; vertical-align:middle;"),
+            [
+                Property::VerticalAlign(VerticalAlign::Top),
+                Property::VerticalAlign(VerticalAlign::Bottom),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_percentage_width_constraints_and_explicit_auto() {
+        assert_eq!(
+            parse_declarations(
+                "width: 50%; height: auto; min-width: 25%; max-width: 75%; width: auto; min-width: -1%; max-width: NaN%;"
+            ),
+            [
+                Property::Width(Some(LengthPercentage::Percentage(50.0))),
+                Property::Height(None),
+                Property::MinWidth(LengthPercentage::Percentage(25.0)),
+                Property::MaxWidth(Some(LengthPercentage::Percentage(75.0))),
+                Property::Width(None),
+            ]
+        );
+    }
+
+    #[test]
     fn invalid_length_declarations_are_ignored_atomically() {
         assert_eq!(
             parse_declarations("width: 12; padding: 1px 2px 3; height: +0; margin: -2pX;"),
             [
-                Property::Height(0.0),
+                Property::Height(Some(0.0)),
                 Property::MarginTop(-2.0),
                 Property::MarginRight(-2.0),
                 Property::MarginBottom(-2.0),
@@ -839,7 +969,7 @@ mod tests {
                 "min-width: 10px; max-width: none; min-height: 0; max-height: 20px; min-width: -1px; max-height: -2px;"
             ),
             [
-                Property::MinWidth(10.0),
+                Property::MinWidth(LengthPercentage::Length(10.0)),
                 Property::MaxWidth(None),
                 Property::MinHeight(0.0),
                 Property::MaxHeight(Some(20.0)),
@@ -914,7 +1044,7 @@ mod tests {
                 Property::PaddingBottom(4.0),
                 Property::PaddingLeft(4.0),
                 Property::Color(Color::rgb(170, 187, 204)),
-                Property::Width(120.0),
+                Property::Width(Some(LengthPercentage::Length(120.0))),
             ]
         );
     }

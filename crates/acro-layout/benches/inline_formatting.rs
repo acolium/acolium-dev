@@ -1,0 +1,93 @@
+use std::hint::black_box;
+use std::time::{Duration, Instant};
+
+use acro_geometry::Size;
+use acro_html::parse;
+use acro_layout::{TextMeasurer, layout_document};
+use acro_style::compute_styles;
+
+struct FixedMeasurer;
+
+impl TextMeasurer for FixedMeasurer {
+    fn measure(&self, text: &str, font_size: f32) -> Size {
+        Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+    }
+}
+
+fn median(mut values: Vec<Duration>) -> Duration {
+    values.sort_unstable();
+    values[values.len() / 2]
+}
+
+fn main() {
+    let item = concat!(
+        "<span style='font-size:18px;margin-left:2px;padding:1px 3px;",
+        "border-style:solid;border-width:1px;background-color:#e8f0ff'>",
+        "Mixed Latin אבג 日本語 Cafe&#x301; 👩&#x200d;💻 </span>",
+        "<img width='8' height='8' style='vertical-align:top;padding:1px;",
+        "border-style:solid;border-width:1px;color:#123456'>",
+        "<span style='vertical-align:bottom;font-size:12px'>wrapped text</span> "
+    );
+    let source = format!(
+        "<style>div {{ width:320px; }}</style><div>{}</div>",
+        item.repeat(96)
+    );
+    let document = parse(&source).unwrap();
+    let styles = compute_styles(&document);
+    let measurer = FixedMeasurer;
+    let iterations = 24;
+
+    for _ in 0..2 {
+        black_box(
+            layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap(),
+        );
+    }
+
+    let mut samples = Vec::with_capacity(7);
+    let mut text_fragments = 0;
+    let mut box_fragments = 0;
+    let mut image_fragments = 0;
+    let mut inline_box_capacity_bytes = 0;
+    let mut inline_image_alignment_capacity_bytes = 0;
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            let layout =
+                layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap();
+            text_fragments = layout.text.len();
+            box_fragments = layout.boxes.len();
+            image_fragments = layout.images.len();
+            inline_box_capacity_bytes = layout.peak_inline_box_context_capacity_bytes;
+            inline_image_alignment_capacity_bytes =
+                layout.peak_inline_image_alignment_capacity_bytes;
+            let checksum = layout.boxes.iter().fold(0_u64, |sum, fragment| {
+                sum.wrapping_add(u64::from(fragment.rect.origin.x.to_bits()))
+                    .wrapping_add(u64::from(fragment.rect.size.width.to_bits()))
+            });
+            black_box((
+                layout.content_size,
+                text_fragments,
+                box_fragments,
+                image_fragments,
+                inline_box_capacity_bytes,
+                inline_image_alignment_capacity_bytes,
+                checksum,
+            ));
+        }
+        samples.push(started.elapsed() / iterations);
+    }
+
+    println!(
+        "workload,source_bytes,text_fragments,box_fragments,image_fragments,inline_box_context_capacity_bytes,inline_image_alignment_capacity_bytes,median_microseconds_per_layout"
+    );
+    println!(
+        "mixed-inline,{},{},{},{},{},{},{:.3}",
+        source.len(),
+        text_fragments,
+        box_fragments,
+        image_fragments,
+        inline_box_capacity_bytes,
+        inline_image_alignment_capacity_bytes,
+        median(samples).as_secs_f64() * 1_000_000.0,
+    );
+}

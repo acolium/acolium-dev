@@ -120,6 +120,22 @@ impl Scene {
         }
     }
 
+    /// Reports only scene-owned command/link buffers. Text and image tables are shared with the
+    /// display list and must be counted by the owner of the underlying resource collection.
+    #[must_use]
+    pub fn memory_stats(&self) -> SceneMemoryStats {
+        SceneMemoryStats {
+            command_capacity_bytes: self
+                .commands
+                .capacity()
+                .saturating_mul(std::mem::size_of::<DisplayCommand>()),
+            link_region_capacity_bytes: self
+                .link_hit_regions
+                .capacity()
+                .saturating_mul(std::mem::size_of::<LinkHitRegion>()),
+        }
+    }
+
     #[must_use]
     pub fn len(&self) -> usize {
         self.commands.len()
@@ -150,6 +166,20 @@ impl Scene {
     pub fn shrink_to_fit(&mut self) {
         self.commands.shrink_to_fit();
         self.link_hit_regions.shrink_to_fit();
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SceneMemoryStats {
+    pub command_capacity_bytes: usize,
+    pub link_region_capacity_bytes: usize,
+}
+
+impl SceneMemoryStats {
+    #[must_use]
+    pub fn accounted_bytes(self) -> usize {
+        self.command_capacity_bytes
+            .saturating_add(self.link_region_capacity_bytes)
     }
 }
 

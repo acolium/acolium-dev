@@ -1,0 +1,16 @@
+<style>
+  table { width: 120px; }
+  #hidden { display: none; }
+</style>
+<table id="spans">
+  <tbody>
+    <tr><td id="wide" colspan="2">wide cell</td><td id="third">third<table id="nested-span"><tr><td id="nested-span-left">left</td><td id="nested-span-right">right</td></tr></table></td></tr>
+    <tr><td id="few">one cell in a shorter row</td></tr>
+    <tr><td id="leading" colspan="2">leading span</td><td id="middle">middle</td><td id="last">last</td></tr>
+    <tr><td id="wrapped" colspan="2">several words wrap within the spanned cell</td></tr>
+    <tr><td id="hidden" colspan="1000">hidden wide cell</td><td id="visible">visible</td></tr>
+    <tr><td id="zero" colspan="0">zero defaults to one</td><td id="negative" colspan="-2">negative defaults to one</td><td id="malformed" colspan="nope">malformed defaults to one</td></tr>
+    <tr><td id="plus" colspan="+2tail">leading plus parses as two</td></tr>
+  </tbody>
+</table>
+<div id="after-spans">following content</div>
