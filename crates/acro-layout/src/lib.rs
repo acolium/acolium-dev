@@ -822,8 +822,13 @@ pub fn layout_document_with_images(
                         let source = text_sources
                             .push(text)
                             .map_err(|_| LayoutError::TooManyTextResources)?;
-                        let closing_edge_width =
-                            closing_inline_edge_width(&events, &flow, document, styles);
+                        // A collapsible-only text node emits no terminal word. Looking
+                        // ahead from every such node can rescan a long whitespace suffix.
+                        let closing_edge_width = if has_in_flow_content {
+                            closing_inline_edge_width(&events, &flow, document, styles)
+                        } else {
+                            0.0
+                        };
                         layout_text(
                             node_id,
                             source,
@@ -2233,7 +2238,26 @@ fn closing_inline_edge_width(
                 if matches!(document.node(*node_id).map(|node| node.kind()),
                     Some(NodeKind::Text(text)) if text.chars().all(is_collapsible_whitespace))
                 {
-                    continue;
+                    // The next sibling is not on the event stack until this whitespace
+                    // node is visited. Do not mistake it for the end of the wrapper.
+                    let mut sibling = document.node(*node_id).and_then(|node| node.next_sibling());
+                    let mut has_later_content = false;
+                    while let Some(sibling_id) = sibling {
+                        let Some(next) = document.node(sibling_id) else {
+                            break;
+                        };
+                        if styles.get(sibling_id).display != Display::None
+                            && !matches!(next.kind(),
+                                NodeKind::Text(text) if text.chars().all(is_collapsible_whitespace))
+                        {
+                            has_later_content = true;
+                            break;
+                        }
+                        sibling = next.next_sibling();
+                    }
+                    if !has_later_content {
+                        continue;
+                    }
                 }
                 break;
             }
@@ -4830,6 +4854,22 @@ mod tests {
         assert!(fragments.iter().any(|(text, _, direction, _)| {
             text == "Cafe\u{301}" && *direction == TextDirection::LeftToRight
         }));
+    }
+
+    #[test]
+    fn inline_closing_edge_lookahead_checks_siblings_not_yet_on_the_event_stack() {
+        let document = parse(
+            "<span style='padding-right:12px;background-color:#fedcba'>aa bb<!--first--> <!--second-->c</span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(48.0, 100.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(logical_lines(&layout), ["aabb", "c"]);
+        assert_eq!(layout.text[0].rect.origin.y, layout.text[1].rect.origin.y);
+        assert!(layout.text[2].rect.origin.y > layout.text[1].rect.origin.y);
+        assert!(layout.content_size.width <= 48.0);
     }
 
     #[test]
