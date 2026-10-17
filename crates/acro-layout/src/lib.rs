@@ -207,6 +207,7 @@ enum Event {
         ordered_list_ordinal: Option<u32>,
     },
     ExitBlock,
+    ExitTableRow,
 }
 
 pub fn layout_document(
@@ -289,6 +290,86 @@ pub fn layout_document_with_images(
                             events.push(Event::Visit {
                                 node_id: child,
                                 link_target,
+                                ordered_list_ordinal: None,
+                            });
+                        }
+                    }
+                    NodeKind::Element(element)
+                        if element.tag_name.as_ref() == "tr"
+                            && flow.in_table()
+                            && nearest_table(document, node_id)
+                                == flow.tables.last().map(|table| table.node) =>
+                    {
+                        flow.break_line(&mut output.text, &mut output.images);
+                        flow.flush_pending_margin();
+                        flow.begin_table_row(node_id);
+                        events.push(Event::ExitTableRow);
+                        if let Some(child) = node.first_child() {
+                            events.push(Event::Visit {
+                                node_id: child,
+                                link_target: link_target_for(element, link_target.as_ref()),
+                                ordered_list_ordinal: None,
+                            });
+                        }
+                    }
+                    NodeKind::Element(element)
+                        if matches!(element.tag_name.as_ref(), "td" | "th")
+                            && flow.current_table_row_node() == node.parent() =>
+                    {
+                        flow.break_line(&mut output.text, &mut output.images);
+                        flow.flush_pending_margin();
+                        let (row_index, cell_x, row_y, cell_width) = flow.next_table_cell();
+                        let previous_line_start_x = flow.line_start_x;
+                        let previous_width = flow.width;
+                        let previous_text_align = flow.text_align;
+                        let previous_output_offset = flow.enter_position(
+                            style.position,
+                            style.relative_offset_x,
+                            style.relative_offset_y,
+                        );
+                        let box_index = output.boxes.len();
+                        let mut rect = Rect::new(cell_x, row_y, cell_width, 0.0);
+                        offset_rect(&mut rect, flow.output_offset_x, flow.output_offset_y);
+                        output.boxes.push(BoxFragment {
+                            node: node_id,
+                            rect,
+                            background: style.background,
+                        });
+                        let content_start_y = row_y + style.padding_top;
+                        flow.blocks.push(BlockContext {
+                            box_index: Some(box_index),
+                            start_y: row_y,
+                            content_start_y,
+                            specified_height: style.height,
+                            min_height: style.min_height,
+                            max_height: style.max_height,
+                            padding_top: style.padding_top,
+                            padding_bottom: style.padding_bottom,
+                            margin_bottom: MarginStrut::default(),
+                            top_strut: MarginStrut::default(),
+                            top_collapsed_with_parent: false,
+                            allows_margin_collapse: false,
+                            previous_line_start_x,
+                            previous_width,
+                            previous_text_align,
+                            previous_output_offset_x: previous_output_offset.0,
+                            previous_output_offset_y: previous_output_offset.1,
+                            role: BlockRole::TableCell(row_index),
+                            has_in_flow_content: false,
+                            last_child_is_block: false,
+                        });
+                        flow.block_depth += 1;
+                        events.push(Event::ExitBlock);
+                        flow.y = content_start_y;
+                        flow.line_start_x = cell_x + style.padding_left;
+                        flow.x = flow.line_start_x;
+                        flow.width = flow.line_start_x
+                            + (cell_width - style.padding_left - style.padding_right).max(0.0);
+                        flow.text_align = style.text_align;
+                        if let Some(child) = node.first_child() {
+                            events.push(Event::Visit {
+                                node_id: child,
+                                link_target: link_target_for(element, link_target.as_ref()),
                                 ordered_list_ordinal: None,
                             });
                         }
@@ -377,6 +458,7 @@ pub fn layout_document_with_images(
                             previous_text_align,
                             previous_output_offset_x: previous_output_offset.0,
                             previous_output_offset_y: previous_output_offset.1,
+                            role: BlockRole::Normal,
                             has_in_flow_content: true,
                             last_child_is_block: false,
                         });
@@ -421,7 +503,11 @@ pub fn layout_document_with_images(
                             );
                         }
                     }
-                    NodeKind::Element(element) if style.display == Display::Block => {
+                    NodeKind::Element(element)
+                        if style.display == Display::Block
+                            || element.tag_name.as_ref() == "table"
+                            || (element.tag_name.as_ref() == "caption" && flow.in_table()) =>
+                    {
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
@@ -474,6 +560,11 @@ pub fn layout_document_with_images(
                             previous_text_align,
                             previous_output_offset_x: previous_output_offset.0,
                             previous_output_offset_y: previous_output_offset.1,
+                            role: if element.tag_name.as_ref() == "table" {
+                                BlockRole::Table
+                            } else {
+                                BlockRole::Normal
+                            },
                             content_start_y,
                             has_in_flow_content: false,
                             last_child_is_block: false,
@@ -485,6 +576,14 @@ pub fn layout_document_with_images(
                         flow.x = flow.line_start_x;
                         flow.width = flow.line_start_x + content_width;
                         flow.text_align = style.text_align;
+                        if element.tag_name.as_ref() == "table" {
+                            flow.begin_table(
+                                node_id,
+                                table_column_count(document, styles, node_id),
+                                flow.line_start_x,
+                                content_width,
+                            );
+                        }
                         match element.tag_name.as_ref() {
                             "ul" | "ol" => flow.indent(24.0),
                             "li" => {
@@ -611,6 +710,11 @@ pub fn layout_document_with_images(
             }
             Event::ExitBlock => {
                 flow.finish_block(&mut output.boxes, &mut output.text, &mut output.images);
+            }
+            Event::ExitTableRow => {
+                flow.break_line(&mut output.text, &mut output.images);
+                flow.flush_pending_margin();
+                flow.finish_table_row(&mut output.boxes);
             }
         }
     }
@@ -1729,8 +1833,31 @@ struct BlockContext {
     previous_text_align: TextAlign,
     previous_output_offset_x: f32,
     previous_output_offset_y: f32,
+    role: BlockRole,
     has_in_flow_content: bool,
     last_child_is_block: bool,
+}
+
+#[derive(Clone, Copy)]
+enum BlockRole {
+    Normal,
+    Table,
+    TableCell(usize),
+}
+
+struct TableContext {
+    node: NodeId,
+    content_start_x: f32,
+    column_width: f32,
+}
+
+struct TableRowContext {
+    node: NodeId,
+    table_index: usize,
+    start_y: f32,
+    next_column: usize,
+    max_height: f32,
+    cell_box_start: usize,
 }
 
 struct Flow {
@@ -1750,6 +1877,9 @@ struct Flow {
     overflow_bottom: Option<f32>,
     output_offset_x: f32,
     output_offset_y: f32,
+    tables: Vec<TableContext>,
+    table_rows: Vec<TableRowContext>,
+    table_cell_box_indices: Vec<usize>,
 }
 
 impl Flow {
@@ -1771,7 +1901,80 @@ impl Flow {
             overflow_bottom: None,
             output_offset_x: 0.0,
             output_offset_y: 0.0,
+            tables: Vec::new(),
+            table_rows: Vec::new(),
+            table_cell_box_indices: Vec::new(),
         }
+    }
+
+    fn in_table(&self) -> bool {
+        !self.tables.is_empty()
+    }
+
+    fn current_table_row_node(&self) -> Option<NodeId> {
+        self.table_rows.last().map(|row| row.node)
+    }
+
+    fn begin_table(
+        &mut self,
+        node: NodeId,
+        column_count: usize,
+        content_start_x: f32,
+        content_width: f32,
+    ) {
+        let column_count = column_count.max(1);
+        let column_width = content_width / column_count as f32;
+        self.tables.push(TableContext {
+            node,
+            content_start_x,
+            column_width,
+        });
+    }
+
+    fn begin_table_row(&mut self, node: NodeId) {
+        let table_index = self
+            .tables
+            .len()
+            .checked_sub(1)
+            .expect("table rows must be inside a table");
+        self.table_rows.push(TableRowContext {
+            node,
+            table_index,
+            start_y: self.y,
+            next_column: 0,
+            max_height: 0.0,
+            cell_box_start: self.table_cell_box_indices.len(),
+        });
+    }
+
+    fn next_table_cell(&mut self) -> (usize, f32, f32, f32) {
+        let row_index = self
+            .table_rows
+            .len()
+            .checked_sub(1)
+            .expect("table cells must be inside a row");
+        let (table_index, column, row_y) = {
+            let row = &mut self.table_rows[row_index];
+            let column = row.next_column;
+            row.next_column = row.next_column.saturating_add(1);
+            (row.table_index, column, row.start_y)
+        };
+        let table = &self.tables[table_index];
+        let x = table.content_start_x + table.column_width * column as f32;
+        (row_index, x, row_y, table.column_width)
+    }
+
+    fn finish_table_row(&mut self, boxes: &mut [BoxFragment]) {
+        let Some(row) = self.table_rows.pop() else {
+            return;
+        };
+        for box_index in self.table_cell_box_indices.drain(row.cell_box_start..) {
+            if let Some(cell) = boxes.get_mut(box_index) {
+                cell.rect.size.height = row.max_height;
+            }
+        }
+        self.y = row.start_y + row.max_height;
+        self.x = self.line_start_x;
     }
 
     fn break_line(
@@ -2054,6 +2257,22 @@ impl Flow {
     }
 
     fn pop_block(&mut self, context: BlockContext, collapsed_empty: bool) {
+        match context.role {
+            BlockRole::Normal => {}
+            BlockRole::Table => {
+                self.tables.pop();
+            }
+            BlockRole::TableCell(row_index) => {
+                let cell_height = (self.y - context.start_y).max(0.0);
+                if let Some(row) = self.table_rows.get_mut(row_index) {
+                    row.max_height = row.max_height.max(cell_height);
+                    if let Some(box_index) = context.box_index {
+                        self.table_cell_box_indices.push(box_index);
+                    }
+                    self.y = row.start_y;
+                }
+            }
+        }
         self.blocks.pop();
         self.block_depth = self.block_depth.saturating_sub(1);
         self.width = context.previous_width;
@@ -2096,6 +2315,68 @@ fn offset_coordinate(coordinate: f32, offset: f32) -> f32 {
     }
 }
 
+fn nearest_table(document: &Document, node: NodeId) -> Option<NodeId> {
+    let mut ancestor = document.node(node).and_then(|node| node.parent());
+    while let Some(node_id) = ancestor {
+        let node = document.node(node_id)?;
+        if matches!(node.kind(), NodeKind::Element(element) if element.tag_name.as_ref() == "table")
+        {
+            return Some(node_id);
+        }
+        ancestor = node.parent();
+    }
+    None
+}
+
+fn table_column_count(document: &Document, styles: &StyleTree, table: NodeId) -> usize {
+    let Some(table_node) = document.node(table) else {
+        return 0;
+    };
+    let mut columns = 0;
+    let mut current = table_node.first_child();
+    while let Some(node_id) = current {
+        let Some(node) = document.node(node_id) else {
+            break;
+        };
+        let is_hidden = styles.get(node_id).display == Display::None;
+        match node.kind() {
+            NodeKind::Element(element) if is_hidden || element.tag_name.as_ref() == "table" => {
+                current = next_after_subtree(document, node_id, table);
+            }
+            NodeKind::Element(element) if element.tag_name.as_ref() == "tr" => {
+                let cell_count = document
+                    .children(node_id)
+                    .filter(|&child| {
+                        styles.get(child).display != Display::None
+                            && matches!(document.node(child).map(|node| node.kind()),
+                                Some(NodeKind::Element(cell)) if matches!(cell.tag_name.as_ref(), "td" | "th"))
+                    })
+                    .count();
+                columns = columns.max(cell_count);
+                current = next_after_subtree(document, node_id, table);
+            }
+            _ if node.first_child().is_some() => current = node.first_child(),
+            _ => current = next_after_subtree(document, node_id, table),
+        }
+    }
+    columns
+}
+
+fn next_after_subtree(document: &Document, descendant: NodeId, root: NodeId) -> Option<NodeId> {
+    let mut current = descendant;
+    loop {
+        let node = document.node(current)?;
+        if let Some(sibling) = node.next_sibling() {
+            return Some(sibling);
+        }
+        let parent = node.parent()?;
+        if parent == root {
+            return None;
+        }
+        current = parent;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::{Cell, RefCell};
@@ -2105,7 +2386,7 @@ mod tests {
     use acro_dom::NodeKind;
     use acro_geometry::Size;
     use acro_html::parse;
-    use acro_style::compute_styles;
+    use acro_style::{Display, TextAlign, compute_styles};
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
 
     use super::{
@@ -2271,6 +2552,82 @@ mod tests {
             .unwrap();
         assert_eq!(alt_text.rect.origin.x, picture.rect.origin.x);
         assert_eq!(alt_text.rect.origin.y, picture.rect.origin.y);
+    }
+
+    #[test]
+    fn html_table_rows_share_columns_and_use_the_tallest_cell_height() {
+        let document = parse(include_str!("../../../tests/fixtures/table-layout.html")).unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(160.0, 200.0), &FixedMeasurer).unwrap();
+        let node_for = |target: &str| {
+            document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+        let box_for = |target: &str| {
+            let node = node_for(target);
+            output
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+
+        assert_eq!(styles.get(node_for("data")).display, Display::Block);
+        assert_eq!(
+            styles.get(node_for("head-one")).text_align,
+            TextAlign::Center
+        );
+        assert_eq!(styles.get(node_for("head-one")).font_weight, 700);
+        assert_eq!(styles.get(node_for("hidden-head")).display, Display::None);
+        assert!(
+            !output
+                .boxes
+                .iter()
+                .any(|fragment| fragment.node == node_for("hidden-head"))
+        );
+        assert_eq!(box_for("data").rect.size.width, 100.0);
+        assert_eq!(box_for("head-one").rect.origin.x, 0.0);
+        assert_eq!(box_for("head-two").rect.origin.x, 50.0);
+        assert_eq!(box_for("head-one").rect.size.width, 50.0);
+        assert_eq!(box_for("head-two").rect.size.width, 50.0);
+        assert_eq!(box_for("first-one").rect.origin.y, 20.0);
+        assert_eq!(box_for("first-two").rect.origin.y, 20.0);
+        assert_eq!(box_for("first-one").rect.size.height, 20.0);
+        assert_eq!(box_for("first-two").rect.size.height, 20.0);
+        assert_eq!(box_for("long").rect.origin.y, 40.0);
+        assert!(box_for("long").rect.size.height > 20.0);
+        assert_eq!(
+            box_for("long").rect.size.height,
+            box_for("nested-cell").rect.size.height
+        );
+        assert_eq!(box_for("nested").rect.origin.x, 52.0);
+        assert_eq!(box_for("nested-inner").rect.origin.x, 52.0);
+        assert_eq!(box_for("single-cell").rect.origin.x, 0.0);
+        assert_eq!(box_for("single-cell").rect.size.width, 50.0);
+        assert_eq!(
+            box_for("after-table").rect.origin.y,
+            box_for("data").rect.origin.y + box_for("data").rect.size.height
+        );
+
+        let centered_header_text = output
+            .text
+            .iter()
+            .find(|fragment| {
+                fragment.node
+                    == document
+                        .node(node_for("head-one"))
+                        .unwrap()
+                        .first_child()
+                        .unwrap()
+            })
+            .unwrap();
+        assert!(centered_header_text.rect.origin.x > 2.0);
     }
 
     impl TextMeasurer for FixedMeasurer {

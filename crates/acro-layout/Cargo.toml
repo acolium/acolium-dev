@@ -22,5 +22,9 @@ acro-html = { path = "../acro-html" }
 name = "unicode_layout"
 harness = false
 
+[[bench]]
+name = "table_layout"
+harness = false
+
 [lints]
 workspace = true

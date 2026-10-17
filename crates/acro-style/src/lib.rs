@@ -564,7 +564,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
         "head" | "link" | "meta" | "script" | "style" | "title" => Display::None,
         "html" | "body" | "address" | "article" | "aside" | "blockquote" | "div" | "footer"
         | "header" | "main" | "nav" | "ol" | "p" | "pre" | "section" | "ul" | "h1" | "h2"
-        | "h3" | "h4" | "h5" | "h6" | "li" => Display::Block,
+        | "h3" | "h4" | "h5" | "h6" | "li" | "table" => Display::Block,
         _ => Display::Inline,
     };
 
@@ -586,6 +586,10 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
             style.margin_bottom = 6.0;
         }
         "small" => style.font_size = inherited.font_size * 0.8,
+        "th" => {
+            style.text_align = TextAlign::Center;
+            style.font_weight = 700;
+        }
         "a" if has_href => {
             style.color = Color::rgb(0, 0, 238);
             style.underline = true;
