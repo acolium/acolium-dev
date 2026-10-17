@@ -12,5 +12,9 @@ acro-foundation = { path = "../acro-foundation" }
 [dev-dependencies]
 acro-html = { path = "../acro-html" }
 
+[[bench]]
+name = "style_matching"
+harness = false
+
 [lints]
 workspace = true

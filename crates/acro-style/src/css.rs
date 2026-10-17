@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::{Color, Display, LineHeight};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -66,6 +68,148 @@ impl Selector {
                         .any(|token| token == &**class)
             })
         })
+    }
+
+    fn index_key(&self) -> SelectorIndexKey<'_> {
+        if let Some(id) = self.ids.first() {
+            SelectorIndexKey::Id(id)
+        } else if let Some(class) = self.classes.first() {
+            SelectorIndexKey::Class(class)
+        } else if let Some(tag) = self.tag_name.as_ref() {
+            SelectorIndexKey::Tag(tag)
+        } else {
+            SelectorIndexKey::Universal
+        }
+    }
+}
+
+enum SelectorIndexKey<'a> {
+    Id(&'a str),
+    Class(&'a str),
+    Tag(&'a str),
+    Universal,
+}
+
+/// Per-computation buckets. Each selector is indexed once; the index is discarded with the
+/// style pass and never retained as document or global state.
+pub(super) struct RuleIndex {
+    by_id: HashMap<Box<str>, Vec<usize>>,
+    by_class: HashMap<Box<str>, Vec<usize>>,
+    by_tag: HashMap<Box<str>, Vec<usize>>,
+    universal: Vec<usize>,
+    rule_count: usize,
+}
+
+impl RuleIndex {
+    pub(super) fn new(rules: &[Rule]) -> Self {
+        let mut index = Self {
+            by_id: HashMap::new(),
+            by_class: HashMap::new(),
+            by_tag: HashMap::new(),
+            universal: Vec::new(),
+            rule_count: rules.len(),
+        };
+        for (rule_index, rule) in rules.iter().enumerate() {
+            for selector in &rule.selectors {
+                match selector.index_key() {
+                    SelectorIndexKey::Id(id) => push_index(&mut index.by_id, id, rule_index),
+                    SelectorIndexKey::Class(class) => {
+                        push_index(&mut index.by_class, class, rule_index);
+                    }
+                    SelectorIndexKey::Tag(tag) => push_index(&mut index.by_tag, tag, rule_index),
+                    SelectorIndexKey::Universal => index.universal.push(rule_index),
+                }
+            }
+        }
+        index
+    }
+
+    pub(super) fn is_selective(&self) -> bool {
+        let largest_bucket = self
+            .universal
+            .len()
+            .max(self.by_id.values().map(Vec::len).max().unwrap_or(0))
+            .max(self.by_class.values().map(Vec::len).max().unwrap_or(0))
+            .max(self.by_tag.values().map(Vec::len).max().unwrap_or(0));
+        largest_bucket.saturating_mul(2) < self.rule_count
+    }
+
+    pub(super) fn candidate_rules(
+        &self,
+        element: &acro_dom::ElementData,
+        output: &mut Vec<usize>,
+    ) -> bool {
+        output.clear();
+        if !self.append_candidates(&self.universal, output) {
+            output.clear();
+            return false;
+        }
+        if let Some(rules) = self.by_tag.get(element.tag_name.as_ref()) {
+            if !self.append_candidates(rules, output) {
+                output.clear();
+                return false;
+            }
+        } else {
+            for (tag_name, rules) in &self.by_tag {
+                if element.tag_name.eq_ignore_ascii_case(tag_name)
+                    && !self.append_candidates(rules, output)
+                {
+                    output.clear();
+                    return false;
+                }
+            }
+        }
+        for attribute in &element.attributes {
+            match &*attribute.name {
+                "id" => {
+                    if let Some(rules) = self.by_id.get(attribute.value.as_ref()) {
+                        if !self.append_candidates(rules, output) {
+                            output.clear();
+                            return false;
+                        }
+                    }
+                }
+                "class" => {
+                    for class in attribute.value.split_ascii_whitespace() {
+                        if let Some(rules) = self.by_class.get(class) {
+                            if !self.append_candidates(rules, output) {
+                                output.clear();
+                                return false;
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        output.sort_unstable();
+        output.dedup();
+        if self.is_dense(output) {
+            output.clear();
+            return false;
+        }
+        true
+    }
+
+    fn is_dense(&self, rule_ids: &[usize]) -> bool {
+        rule_ids.len().saturating_mul(2) >= self.rule_count
+    }
+
+    fn append_candidates(&self, bucket: &[usize], output: &mut Vec<usize>) -> bool {
+        let candidate_count = output.len().saturating_add(bucket.len());
+        if candidate_count.saturating_mul(2) >= self.rule_count {
+            return false;
+        }
+        output.extend(bucket.iter().copied());
+        true
+    }
+}
+
+fn push_index(index: &mut HashMap<Box<str>, Vec<usize>>, key: &str, rule_index: usize) {
+    if let Some(rule_indices) = index.get_mut(key) {
+        rule_indices.push(rule_index);
+    } else {
+        index.insert(key.into(), vec![rule_index]);
     }
 }
 
@@ -416,7 +560,7 @@ fn hex_digit(byte: u8) -> Option<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Property, parse_declarations, parse_length, parse_stylesheet};
+    use super::{Property, RuleIndex, parse_declarations, parse_length, parse_stylesheet};
     use crate::LineHeight;
 
     #[test]
@@ -488,6 +632,114 @@ mod tests {
                 Property::Width(120.0),
             ]
         );
+    }
+
+    #[test]
+    fn rule_index_covers_matching_selector_lists_with_one_entry_per_selector() {
+        let document = acro_html::parse(
+            "<style>* { color: red; } div.a.b { color: blue; } #chosen.a { color: green; } .other, .b { color: black; } span.a { color: navy; }</style><div id='chosen' class='a b'></div>",
+        )
+        .unwrap();
+        let element = document
+            .node_ids()
+            .find_map(|id| match document.node(id).map(|node| node.kind()) {
+                Some(acro_dom::NodeKind::Element(element)) if &*element.tag_name == "div" => {
+                    Some(element)
+                }
+                _ => None,
+            })
+            .unwrap();
+        let rules = parse_stylesheet(
+            "* { color: red; } div.a.b { color: blue; } #chosen.a { color: green; } .other, .b { color: black; } span.a { color: navy; } .unused0 { color: red; } .unused1 { color: red; } .unused2 { color: red; } .unused3 { color: red; } .unused4 { color: red; } .unused5 { color: red; } .unused6 { color: red; } .unused7 { color: red; } .unused8 { color: red; } .unused9 { color: red; } .unused10 { color: red; } .unused11 { color: red; } .unused12 { color: red; } .unused13 { color: red; } .unused14 { color: red; } .unused15 { color: red; }",
+            0,
+        );
+        let index = RuleIndex::new(&rules);
+        let mut candidates = Vec::new();
+        assert!(index.candidate_rules(element, &mut candidates));
+
+        let expected = rules
+            .iter()
+            .enumerate()
+            .filter_map(|(index, rule)| {
+                rule.selectors
+                    .iter()
+                    .any(|selector| selector.matches(element))
+                    .then_some(index)
+            })
+            .collect::<Vec<_>>();
+        let matched = candidates
+            .iter()
+            .copied()
+            .filter(|index| {
+                rules[*index]
+                    .selectors
+                    .iter()
+                    .any(|selector| selector.matches(element))
+            })
+            .collect::<Vec<_>>();
+        let indexed_selector_count = index.universal.len()
+            + index.by_id.values().map(Vec::len).sum::<usize>()
+            + index.by_class.values().map(Vec::len).sum::<usize>()
+            + index.by_tag.values().map(Vec::len).sum::<usize>();
+
+        assert_eq!(matched, expected);
+        assert_eq!(&expected, &[0, 1, 2, 3]);
+        assert_eq!(&candidates[..5], &[0, 1, 2, 3, 4]);
+        assert_eq!(
+            indexed_selector_count,
+            rules.iter().map(|rule| rule.selectors.len()).sum::<usize>()
+        );
+    }
+
+    #[test]
+    fn rule_index_falls_back_to_a_scan_for_dense_universal_rules() {
+        let rules = parse_stylesheet(
+            "* { color: red; } * { color: blue; } * { color: green; } .target { color: black; }",
+            0,
+        );
+        let document = acro_html::parse("<div class='target'></div>").unwrap();
+        let element = document
+            .node_ids()
+            .find_map(|id| match document.node(id).map(|node| node.kind()) {
+                Some(acro_dom::NodeKind::Element(element)) if &*element.tag_name == "div" => {
+                    Some(element)
+                }
+                _ => None,
+            })
+            .unwrap();
+        let index = RuleIndex::new(&rules);
+        assert!(!index.is_selective());
+        let mut candidates = Vec::new();
+
+        assert!(!index.candidate_rules(element, &mut candidates));
+        assert!(candidates.is_empty());
+    }
+
+    #[test]
+    fn rule_index_keeps_case_insensitive_tag_matching_for_dom_elements() {
+        let rules = parse_stylesheet(
+            "div { color: red; } span { color: blue; } p { color: green; } section { color: black; } article { color: navy; } main { color: gray; } footer { color: silver; }",
+            0,
+        );
+        let index = RuleIndex::new(&rules);
+        let element = acro_dom::ElementData {
+            tag_name: "DIV".into(),
+            attributes: Vec::new(),
+        };
+        let mut candidates = Vec::new();
+
+        assert!(index.candidate_rules(&element, &mut candidates));
+        assert_eq!(candidates, [0]);
+    }
+
+    #[test]
+    fn rule_index_skips_a_single_dense_tag_bucket() {
+        let rules = parse_stylesheet(
+            "div { color: red; } div { color: blue; } div { color: green; } div { color: black; }",
+            0,
+        );
+
+        assert!(!RuleIndex::new(&rules).is_selective());
     }
 
     use crate::Color;
