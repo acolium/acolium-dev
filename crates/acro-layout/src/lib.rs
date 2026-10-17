@@ -349,6 +349,8 @@ pub fn layout_document_with_images(
                             start_y,
                             content_start_y: rect.origin.y,
                             specified_height: None,
+                            min_height: 0.0,
+                            max_height: None,
                             padding_top: style.padding_top,
                             padding_bottom: style.padding_bottom,
                             margin_bottom: MarginStrut::from_margin(style.margin_bottom),
@@ -405,7 +407,7 @@ pub fn layout_document_with_images(
                             &mut output.boxes,
                         );
                         let box_x = flow.line_start_x + style.margin_left;
-                        let content_width = style.width.unwrap_or_else(|| {
+                        let tentative_width = style.width.unwrap_or_else(|| {
                             (flow.width
                                 - box_x
                                 - style.margin_right
@@ -413,6 +415,8 @@ pub fn layout_document_with_images(
                                 - style.padding_right)
                                 .max(0.0)
                         });
+                        let content_width =
+                            constrain_dimension(tentative_width, style.min_width, style.max_width);
                         let box_width = content_width + style.padding_left + style.padding_right;
                         let box_index = output.boxes.len();
                         output.boxes.push(BoxFragment {
@@ -425,6 +429,8 @@ pub fn layout_document_with_images(
                             box_index: Some(box_index),
                             start_y,
                             specified_height: style.height,
+                            min_height: style.min_height,
+                            max_height: style.max_height,
                             padding_top: style.padding_top,
                             padding_bottom: style.padding_bottom,
                             margin_bottom: MarginStrut::from_margin(style.margin_bottom),
@@ -575,7 +581,29 @@ pub fn layout_document_with_images(
 
     flow.flush_pending_margin();
     flow.break_line(&mut output.text, &mut output.images);
-    output.content_size = Size::new(viewport.width.max(0.0), flow.y);
+    let visible_right = output
+        .boxes
+        .iter()
+        .map(|fragment| fragment.rect.origin.x + fragment.rect.size.width)
+        .chain(
+            output
+                .text
+                .iter()
+                .map(|fragment| fragment.rect.origin.x + fragment.rect.size.width),
+        )
+        .chain(
+            output
+                .images
+                .iter()
+                .map(|fragment| fragment.rect.origin.x + fragment.rect.size.width),
+        )
+        .filter(|right| right.is_finite())
+        .fold(viewport.width.max(0.0), f32::max);
+    output.content_size = Size::new(
+        visible_right,
+        flow.overflow_bottom
+            .map_or(flow.y, |bottom| flow.y.max(bottom)),
+    );
     output.text_sources = text_sources.finish();
     Ok(output)
 }
@@ -627,7 +655,7 @@ fn image_size(
     let width = style.width.or_else(|| image_dimension(element, "width"));
     let height = style.height.or_else(|| image_dimension(element, "height"));
     let intrinsic = image_info.map(|info| (info.width as f32, info.height as f32));
-    match (width, height, intrinsic) {
+    let size = match (width, height, intrinsic) {
         (Some(width), Some(height), _) => (width, height),
         (Some(width), None, Some((intrinsic_width, intrinsic_height))) => {
             (width, width * intrinsic_height / intrinsic_width)
@@ -639,6 +667,91 @@ fn image_size(
         (None, Some(height), None) => (300.0, height),
         (None, None, Some(intrinsic)) => intrinsic,
         (None, None, None) => (300.0, 150.0),
+    };
+    let Some((intrinsic_width, intrinsic_height)) =
+        intrinsic.filter(|(width, height)| *width > 0.0 && *height > 0.0)
+    else {
+        return (
+            constrain_dimension(size.0, style.min_width, style.max_width),
+            constrain_dimension(size.1, style.min_height, style.max_height),
+        );
+    };
+
+    match (width.is_some(), height.is_some()) {
+        (false, false) => constrain_replaced_intrinsic_size(
+            size,
+            style.min_width,
+            style.max_width,
+            style.min_height,
+            style.max_height,
+        ),
+        (true, false) => {
+            let width = constrain_dimension(size.0, style.min_width, style.max_width);
+            let height = constrain_dimension(
+                width * intrinsic_height / intrinsic_width,
+                style.min_height,
+                style.max_height,
+            );
+            (width, height)
+        }
+        (false, true) => {
+            let height = constrain_dimension(size.1, style.min_height, style.max_height);
+            let width = constrain_dimension(
+                height * intrinsic_width / intrinsic_height,
+                style.min_width,
+                style.max_width,
+            );
+            (width, height)
+        }
+        (true, true) => (
+            constrain_dimension(size.0, style.min_width, style.max_width),
+            constrain_dimension(size.1, style.min_height, style.max_height),
+        ),
+    }
+}
+
+fn constrain_replaced_intrinsic_size(
+    (width, height): (f32, f32),
+    min_width: f32,
+    max_width: Option<f32>,
+    min_height: f32,
+    max_height: Option<f32>,
+) -> (f32, f32) {
+    let max_width = max_width.unwrap_or(f32::INFINITY).max(min_width);
+    let max_height = max_height.unwrap_or(f32::INFINITY).max(min_height);
+    let width_ratio = width / height;
+    let height_ratio = height / width;
+    let width_over_max = width > max_width;
+    let width_under_min = width < min_width;
+    let height_over_max = height > max_height;
+    let height_under_min = height < min_height;
+
+    if width_over_max && height_over_max {
+        if max_width / width <= max_height / height {
+            (max_width, (max_width * height_ratio).max(min_height))
+        } else {
+            ((max_height * width_ratio).max(min_width), max_height)
+        }
+    } else if width_under_min && height_under_min {
+        if min_width / width <= min_height / height {
+            ((min_height * width_ratio).min(max_width), min_height)
+        } else {
+            (min_width, (min_width * height_ratio).min(max_height))
+        }
+    } else if width_over_max && height_under_min {
+        (max_width, min_height)
+    } else if width_under_min && height_over_max {
+        (min_width, max_height)
+    } else if width_over_max {
+        (max_width, (max_width * height_ratio).max(min_height))
+    } else if width_under_min {
+        (min_width, (min_width * height_ratio).min(max_height))
+    } else if height_over_max {
+        ((max_height * width_ratio).max(min_width), max_height)
+    } else if height_under_min {
+        ((min_height * width_ratio).min(max_width), min_height)
+    } else {
+        (width, height)
     }
 }
 
@@ -1523,6 +1636,11 @@ fn used_line_height(value: LineHeight, font_size: f32, measured_height: f32) -> 
     }
 }
 
+fn constrain_dimension(value: f32, minimum: f32, maximum: Option<f32>) -> f32 {
+    let value = value.max(minimum);
+    maximum.map_or(value, |maximum| value.min(maximum.max(minimum)))
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct MarginStrut {
     positive: f32,
@@ -1555,6 +1673,8 @@ struct BlockContext {
     start_y: f32,
     content_start_y: f32,
     specified_height: Option<f32>,
+    min_height: f32,
+    max_height: Option<f32>,
     padding_top: f32,
     padding_bottom: f32,
     margin_bottom: MarginStrut,
@@ -1580,6 +1700,7 @@ struct Flow {
     block_depth: usize,
     pending_block_margin: Option<(usize, MarginStrut)>,
     blocks: Vec<BlockContext>,
+    overflow_bottom: Option<f32>,
 }
 
 impl Flow {
@@ -1597,6 +1718,7 @@ impl Flow {
             block_depth: 0,
             pending_block_margin: None,
             blocks: Vec::new(),
+            overflow_bottom: None,
         }
     }
 
@@ -1759,6 +1881,7 @@ impl Flow {
             && !context.has_in_flow_content
             && context.padding_top == 0.0
             && context.padding_bottom == 0.0
+            && context.min_height == 0.0
             && context.specified_height.is_none_or(|height| height == 0.0);
 
         if empty_collapses_through {
@@ -1787,6 +1910,7 @@ impl Flow {
 
         let bottom_strut = if context.allows_margin_collapse
             && context.specified_height.is_none()
+            && context.min_height == 0.0
             && context.padding_bottom == 0.0
             && context.last_child_is_block
         {
@@ -1800,9 +1924,18 @@ impl Flow {
             context.margin_bottom
         };
 
-        if let Some(height) = context.specified_height {
-            self.y = self.y.max(context.content_start_y + height);
+        let content_height = (self.y - context.content_start_y).max(0.0);
+        let tentative_height = context.specified_height.unwrap_or(content_height);
+        let used_height =
+            constrain_dimension(tentative_height, context.min_height, context.max_height);
+        let content_bottom = context.content_start_y + used_height;
+        if self.y > content_bottom {
+            self.overflow_bottom = Some(
+                self.overflow_bottom
+                    .map_or(self.y, |bottom| bottom.max(self.y)),
+            );
         }
+        self.y = content_bottom;
         self.y += context.padding_bottom;
         if let Some(box_index) = context.box_index {
             boxes[box_index].rect.size.height = (self.y - context.start_y).max(0.0);
@@ -1843,12 +1976,41 @@ mod tests {
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
 
     use super::{
-        InlineMetrics, TextMeasurer, is_collapsible_whitespace, layout_document,
-        layout_document_with_images, line_box_metrics,
+        InlineMetrics, TextMeasurer, constrain_replaced_intrinsic_size, is_collapsible_whitespace,
+        layout_document, layout_document_with_images, line_box_metrics,
     };
     use acro_image::ImageResourcesBuilder;
 
     struct FixedMeasurer;
+
+    #[test]
+    fn intrinsic_replaced_size_obeys_each_min_max_constraint_case() {
+        let cases = [
+            ((0.0, None, 0.0, None), (32.0, 16.0)),
+            ((0.0, Some(16.0), 0.0, None), (16.0, 8.0)),
+            ((0.0, None, 0.0, Some(8.0)), (16.0, 8.0)),
+            ((64.0, None, 0.0, None), (64.0, 32.0)),
+            ((0.0, None, 32.0, None), (64.0, 32.0)),
+            ((0.0, Some(16.0), 0.0, Some(4.0)), (8.0, 4.0)),
+            ((64.0, None, 40.0, None), (80.0, 40.0)),
+            ((0.0, Some(16.0), 20.0, None), (16.0, 20.0)),
+            ((64.0, None, 0.0, Some(8.0)), (64.0, 8.0)),
+        ];
+
+        for ((min_width, max_width, min_height, max_height), expected) in cases {
+            assert_eq!(
+                constrain_replaced_intrinsic_size(
+                    (32.0, 16.0),
+                    min_width,
+                    max_width,
+                    min_height,
+                    max_height,
+                ),
+                expected,
+                "constraints {min_width}..{max_width:?} × {min_height}..{max_height:?}"
+            );
+        }
+    }
 
     impl TextMeasurer for FixedMeasurer {
         fn measure(&self, text: &str, font_size: f32) -> Size {
@@ -2945,6 +3107,91 @@ mod tests {
     }
 
     #[test]
+    fn block_min_max_sizes_bound_boxes_and_keep_visible_overflow_in_page_extent() {
+        let document = parse(include_str!("../../../tests/fixtures/block-minmax.html")).unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let box_for = |id: &str| {
+            let node = document
+                .node_ids()
+                .find(|&node_id| {
+                    matches!(document.node(node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == id))
+                })
+                .unwrap();
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+        let minimum = box_for("minimum");
+        let height_priority = box_for("height-priority");
+        let limited = box_for("limited");
+        let overflow_child = box_for("overflow-child");
+        let following = box_for("following");
+        let fixed_height = box_for("fixed-height");
+        let fixed_child = box_for("fixed-child");
+        let after_fixed = box_for("after-fixed");
+
+        assert_eq!(minimum.rect.size, Size::new(120.0, 30.0));
+        assert_eq!(height_priority.rect.size.height, 50.0);
+        assert_eq!(limited.rect.size, Size::new(40.0, 8.0));
+        assert_eq!(overflow_child.rect.size, Size::new(20.0, 20.0));
+        assert_eq!(overflow_child.rect.origin.y, limited.rect.origin.y);
+        assert_eq!(following.rect.origin.y, limited.rect.origin.y + 8.0);
+        assert_eq!(fixed_height.rect.size.height, 8.0);
+        assert_eq!(fixed_child.rect.size.height, 20.0);
+        assert_eq!(after_fixed.rect.origin.y, fixed_height.rect.origin.y + 8.0);
+        assert_eq!(layout.content_size.height, fixed_child.rect.origin.y + 20.0);
+        assert_eq!(layout.content_size.width, 120.0);
+    }
+
+    #[test]
+    fn nonzero_min_height_allows_top_but_separates_bottom_margin_edges() {
+        let document = parse(include_str!(
+            "../../../tests/fixtures/minheight-margin.html"
+        ))
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let box_for = |id: &str| {
+            let node = document
+                .node_ids()
+                .find(|&node_id| {
+                    matches!(document.node(node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == id))
+                })
+                .unwrap();
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+        let top_parent = box_for("top-parent");
+        let top_child = box_for("top-child");
+        let bottom_parent = box_for("bottom-parent");
+        let bottom_child = box_for("bottom-child");
+        let following = box_for("following");
+
+        assert_eq!(top_parent.rect.origin.y, 20.0);
+        assert_eq!(top_child.rect.origin.y, top_parent.rect.origin.y);
+        assert_eq!(top_parent.rect.size.height, 10.0);
+        assert_eq!(bottom_parent.rect.size.height, 25.0);
+        assert_eq!(
+            bottom_child.rect.origin.y + bottom_child.rect.size.height,
+            bottom_parent.rect.origin.y + 5.0
+        );
+        assert_eq!(
+            following.rect.origin.y,
+            bottom_parent.rect.origin.y + bottom_parent.rect.size.height
+        );
+    }
+
+    #[test]
     fn adjacent_block_margins_collapse_and_inline_content_separates_them() {
         let measurer = FixedMeasurer;
         for (bottom, top, expected_gap) in [
@@ -3318,6 +3565,33 @@ mod tests {
         assert_eq!(layout.images[1].rect.size, Size::new(64.0, 32.0));
         assert_eq!(layout.images[2].rect.size, Size::new(80.0, 36.0));
         assert!(layout.images.iter().all(|image| image.resource.is_some()));
+    }
+
+    #[test]
+    fn image_min_max_constraints_preserve_intrinsic_ratio_when_both_dimensions_are_auto() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:constrained.jpg",
+                include_bytes!("../../../tests/fixtures/intrinsic.jpg"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(include_str!("../../../tests/fixtures/image-minmax.html")).unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(400.0, 200.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+
+        assert_eq!(layout.images[0].rect.size, Size::new(16.0, 8.0));
+        assert_eq!(layout.images[1].rect.size, Size::new(64.0, 32.0));
+        assert_eq!(layout.images[2].rect.size, Size::new(16.0, 8.0));
+        assert_eq!(layout.images[3].rect.size, Size::new(64.0, 16.0));
     }
 
     #[test]

@@ -1,0 +1,16 @@
+<style>
+#minimum { min-width: 120px; max-width: 30px; min-height: 30px; }
+#height-priority { height: 10px; min-height: 50px; max-height: 30px; }
+#limited { max-width: 40px; max-height: 8px; }
+#overflow-child { width: 20px; height: 20px; }
+#following { height: 10px; }
+#fixed-height { height: 8px; }
+#fixed-child { width: 20px; height: 20px; }
+#after-fixed { height: 1px; }
+</style>
+<div id="minimum"></div>
+<div id="height-priority"></div>
+<div id="limited"><div id="overflow-child"></div></div>
+<div id="following"></div>
+<div id="fixed-height"><div id="fixed-child"></div></div>
+<div id="after-fixed"></div>

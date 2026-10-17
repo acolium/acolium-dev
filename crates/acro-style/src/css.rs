@@ -13,6 +13,10 @@ pub(super) enum Property {
     Italic(bool),
     Width(f32),
     Height(f32),
+    MinWidth(f32),
+    MaxWidth(Option<f32>),
+    MinHeight(f32),
+    MaxHeight(Option<f32>),
     MarginTop(f32),
     MarginRight(f32),
     MarginBottom(f32),
@@ -404,6 +408,22 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
                 .map(Property::Height)
                 .into_iter()
                 .collect(),
+            "min-width" => parse_length(value, false)
+                .map(Property::MinWidth)
+                .into_iter()
+                .collect(),
+            "max-width" => parse_max_length(value)
+                .map(Property::MaxWidth)
+                .into_iter()
+                .collect(),
+            "min-height" => parse_length(value, false)
+                .map(Property::MinHeight)
+                .into_iter()
+                .collect(),
+            "max-height" => parse_max_length(value)
+                .map(Property::MaxHeight)
+                .into_iter()
+                .collect(),
             "margin" => parse_box_shorthand(value, true),
             "padding" => parse_box_shorthand(value, false),
             "margin-top" => parse_length(value, true)
@@ -443,6 +463,14 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
         properties.extend(parsed);
     }
     properties
+}
+
+fn parse_max_length(source: &str) -> Option<Option<f32>> {
+    if source.eq_ignore_ascii_case("none") {
+        Some(None)
+    } else {
+        parse_length(source, false).map(Some)
+    }
 }
 
 fn parse_box_shorthand(source: &str, margin: bool) -> Vec<Property> {
@@ -597,6 +625,21 @@ mod tests {
                 Property::MarginRight(-2.0),
                 Property::MarginBottom(-2.0),
                 Property::MarginLeft(-2.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_non_negative_min_max_constraints_and_unbounded_maxima() {
+        assert_eq!(
+            parse_declarations(
+                "min-width: 10px; max-width: none; min-height: 0; max-height: 20px; min-width: -1px; max-height: -2px;"
+            ),
+            [
+                Property::MinWidth(10.0),
+                Property::MaxWidth(None),
+                Property::MinHeight(0.0),
+                Property::MaxHeight(Some(20.0)),
             ]
         );
     }

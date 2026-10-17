@@ -61,6 +61,10 @@ pub struct ComputedStyle {
     pub underline: bool,
     pub width: Option<f32>,
     pub height: Option<f32>,
+    pub min_width: f32,
+    pub max_width: Option<f32>,
+    pub min_height: f32,
+    pub max_height: Option<f32>,
     pub margin_top: f32,
     pub margin_right: f32,
     pub margin_bottom: f32,
@@ -84,6 +88,10 @@ impl Default for ComputedStyle {
             underline: false,
             width: None,
             height: None,
+            min_width: 0.0,
+            max_width: None,
+            min_height: 0.0,
+            max_height: None,
             margin_top: 0.0,
             margin_right: 0.0,
             margin_bottom: 0.0,
@@ -411,6 +419,10 @@ fn apply_property(style: &mut ComputedStyle, property: css::Property) {
         Property::Italic(value) => style.italic = value,
         Property::Width(value) => style.width = Some(value),
         Property::Height(value) => style.height = Some(value),
+        Property::MinWidth(value) => style.min_width = value,
+        Property::MaxWidth(value) => style.max_width = value,
+        Property::MinHeight(value) => style.min_height = value,
+        Property::MaxHeight(value) => style.max_height = value,
         Property::MarginTop(value) => style.margin_top = value,
         Property::MarginRight(value) => style.margin_right = value,
         Property::MarginBottom(value) => style.margin_bottom = value,
@@ -727,6 +739,40 @@ mod tests {
         assert_eq!(style.padding_right, 1.0);
         assert_eq!(style.padding_bottom, 1.0);
         assert_eq!(style.padding_left, 1.0);
+    }
+
+    #[test]
+    fn min_max_constraints_cascade_and_reject_invalid_inline_values() {
+        let document = parse(
+            "<style>#target { min-width:20px; max-width:80px; min-height:4px; max-height:40px; }</style><div id='target' style='min-width:30px; max-width:none; min-height:-1px; max-height:10px'><span id='child'></span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let target = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "target"))
+            })
+            .unwrap();
+        let style = styles.get(target);
+        let child = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "child"))
+            })
+            .unwrap();
+        let child_style = styles.get(child);
+
+        assert_eq!(style.min_width, 30.0);
+        assert_eq!(style.max_width, None);
+        assert_eq!(style.min_height, 4.0);
+        assert_eq!(style.max_height, Some(10.0));
+        assert_eq!(child_style.min_width, 0.0);
+        assert_eq!(child_style.max_width, None);
+        assert_eq!(child_style.min_height, 0.0);
+        assert_eq!(child_style.max_height, None);
     }
 
     #[test]

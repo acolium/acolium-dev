@@ -1,6 +1,6 @@
 # Adjacent block margin collapse evidence
 
-This layout subset implements vertical margin collapse between adjacent in-flow block siblings, eligible parent/child edges, and empty blocks. A `MarginStrut` retains the greatest positive and most negative component across the entire adjoining chain instead of reducing each pair to one number. The supported model assumes zero borders and excludes clearance, new block formatting contexts, fragmentation, `min-height`, and root-element margin collapse. See [CSS 2.2, section 8.3.1](https://www.w3.org/TR/CSS22/box.html#collapsing-margins).
+This layout subset implements vertical margin collapse between adjacent in-flow block siblings, eligible parent/child edges, and empty blocks. A `MarginStrut` retains the greatest positive and most negative component across the entire adjoining chain instead of reducing each pair to one number. A nonzero `min-height` prevents the supported parent/last-child bottom edge from collapsing; parent/first-child top margins may still collapse. The remaining model assumes zero borders and excludes clearance, new block formatting contexts, fragmentation, and root-element margin collapse. See [CSS 2.2, section 8.3.1](https://www.w3.org/TR/CSS22/box.html#collapsing-margins).
 
 ## Before and after
 
