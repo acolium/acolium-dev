@@ -12,6 +12,12 @@ All values are accounted CPU bytes, not allocator totals. `Box`/`Arc` headers, a
 
 `peak_layout_scratch_bytes` is **not** total transient layout memory. It is the sum of the pass-scoped scratch vectors currently instrumented by `LayoutOutput`: active table-grid row/cell capacity, active inline-box-context capacity and pending inline-image-alignment capacity. Unicode/text-planning scratch, the layout event vector, block/table traversal stacks, allocator metadata and other uninstrumented temporary storage are excluded. The value is reported separately because these selected buffers are not retained by `RenderOutput`.
 
+## Profile-level shared resources
+
+The profile report stores shared font CPU, caller-accounted non-font renderer CPU, and renderer-accounted GPU bytes once at profile scope rather than multiplying them by tab count. `renderer_cpu_accounted_bytes` is intentionally separate from `shared_font_cpu_bytes`: callers should place measurable renderer-owned CPU storage such as atlas backing or reusable geometry/cache capacity there only when they can do so without double-counting page or font ownership. `ProfileMemoryReport::owned_cpu_bytes()` includes tab CPU, shared font CPU and supplied renderer CPU; GPU bytes remain separate.
+
+The profile crate does not currently derive a complete renderer-CPU total automatically. The native renderer exposes several component capacities, but allocator metadata and some CPU owners are still outside a single aggregate metric. Therefore zero is a valid “not measured here” renderer-CPU input; it must not be read as proof that the renderer owns no CPU memory.
+
 ## Lifecycle policy
 
 | State | Retained per-tab categories | Categories excluded after pressure transition |
@@ -21,7 +27,7 @@ All values are accounted CPU bytes, not allocator totals. `Box`/`Arc` headers, a
 | Suspended | DOM and session data | Style, layout, text, display-list, scene buffers, decoded images, and pending encoded work |
 | Discarded | Session metadata | DOM and all derived/page resources |
 
-Shared font-cache CPU bytes and renderer-accounted GPU bytes are set once on the profile report, never multiplied by tab count. Renderer memory trimming currently releases CPU atlas backing, glyph entries, shaping-cache runs and loaded optional fallback-face bytes while retaining the fixed GPU atlas texture. The ledger does not invoke trim or enact transitions. Application code must actually cancel/drop page work and derived objects, release renderer resources as policy requires, and refresh global renderer/font measurements after trimming. Until that wiring exists, a lifecycle-state change proves ledger arithmetic only—not reclaimed memory.
+Renderer memory trimming currently releases CPU atlas backing, glyph entries, shaping-cache runs and loaded optional fallback-face bytes while retaining the fixed GPU atlas texture. The ledger does not invoke trim or enact transitions. Application code must actually cancel/drop page work and derived objects, release renderer resources as policy requires, and refresh global renderer/font measurements after trimming. Until that wiring exists, a lifecycle-state change proves ledger arithmetic only—not reclaimed memory.
 
 ## Reproducible scenario
 
@@ -31,7 +37,7 @@ Command:
 CARGO_NET_OFFLINE=true cargo run -p acro-profile --example memory_scenarios
 ```
 
-The example renders `tests/fixtures/basic.html` at 800×600 with a deterministic fixed measurer, creates a retained scene, and scales the measured snapshot. On macOS 14.7.1 arm64 with Rust 1.95.0 in the default development profile, the recorded output was:
+At the implementation head before the renderer-CPU follow-up, the fixed fixture recorded:
 
 ```text
 fixture_categories_bytes dom=1967 style=3360 layout=2688 text=414 display_list=2400 scene=720 decoded_images=0
@@ -43,12 +49,14 @@ tabs=50 active_cpu_bytes=577450 shared_font_cpu_bytes=65536 renderer_gpu_account
 
 The fixture happens not to exercise any of the currently instrumented table/inline scratch buffers, hence the zero selected-scratch value; it does **not** mean layout used no temporary memory. The 64 KiB shared-font and 8 MiB renderer-GPU values are illustrative scenario inputs; the example does not instantiate the native renderer. The 1/10/50-tab values verify that page CPU accounting scales linearly for identical snapshots and shared values remain constant. They are not measurements of actual multi-tab runtime, RSS, allocator overhead, GPU driver memory, memory-pressure eviction or tab restoration.
 
+Reviewer follow-up commits `5a43c97e3de61028c5b2097f25005bed0a4d98c0` and `0d7035ad8faba1d3ccc4bf05a541bb64fc4f1342` add the separate renderer-CPU field. The example now supplies `renderer_cpu_accounted_bytes=0` because it still does not instantiate or measure the native renderer; its tab/font/GPU inputs are otherwise unchanged. Those reviewer commits were source-reviewed but were not executed in the reviewer environment, so the historical output above is not relabeled as final-head execution evidence.
+
 ## Verification history
 
 - `CARGO_NET_OFFLINE=true cargo test -p acro-profile -p acro-engine -p acro-image -p acro-text -p acro-layout -p acro-paint -p acro-scene -p acro-dom -p acro-style` passed at the implementation head recorded by the author.
-- Profile tests cover Active→Suspended→Discarded retention arithmetic, state changes/removal, and 1/10/50 tab totals with global resources counted once.
+- Profile tests cover Active→Suspended→Discarded retention arithmetic, state changes/removal, and 1/10/50 tab totals with global resources counted once. The renderer-CPU follow-up extends the synthetic global-resource assertion but still needs a final-head local rerun.
 - Component tests cover DOM/style/layout/text/image/display/scene capacity snapshots and shared shaped-text de-duplication.
-- `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` did not complete for the current PR #10 work: `/usr/bin/open` returned LaunchServices error `-10822`; direct execution then logged a failed HIServices connection and did not finish the nine-capture loop. No current-head native-pixel result is claimed.
+- `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` did not complete for the PR #10 work: `/usr/bin/open` returned LaunchServices error `-10822`; direct execution then logged a failed HIServices connection and did not finish the nine-capture loop. No current-head native-pixel result is claimed.
 - No RSS, allocator, real tab-lifecycle eviction or process-level release measurement was performed.
 
-Later reviewer documentation commits must be rechecked at their final head; historical implementation-head test results are not silently promoted to final-head execution evidence.
+Historical implementation-head test results are not silently promoted to later reviewer commits. The final handover records the exact local gate required before merge.

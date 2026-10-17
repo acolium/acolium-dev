@@ -12,21 +12,21 @@ The layout traversal remains iterative. Text fragments retain source ranges, sha
 
 This is not full CSS inline formatting. `vertical-align: top|bottom` applies to replaced inline images, not non-replaced inline wrappers. `middle`, `sub`, `super`, lengths and percentages are unsupported. Inline top/bottom margins, inline relative positioning, inline width/height, floats, inline-block layout, direction-dependent edge selection, empty decorated inline boxes and complete block-in-inline splitting remain unsupported. The CSS parser does not add border shorthands or per-side border declarations.
 
-The line-fitting model also remains incomplete at inline edges. A non-replaced inline wrapper's final right margin/padding/border is appended by `finish_inline` after its child content has already been selected for the line. The preceding text planner therefore does not reserve that closing edge; the final edge can overflow a line that would otherwise have broken before the last word. Correct closing-edge participation in line fitting is a priority before further performance tuning of this path.
+The line-fitting model also remains incomplete at non-replaced inline closing edges. A wrapper's final right margin/padding/border is appended by `finish_inline` after its child content has already been selected for the line. The preceding text planner therefore does not reserve that closing edge; the final edge can overflow a line that would otherwise have broken before the last word. Correct closing-edge participation in line fitting is the next inline-layout correctness target and must preserve shaped-cluster and bidi source boundaries.
 
-Reviewer source inspection also found that the current decorated inline-image wrap predicate counts left padding/border once in `left_advance` and again inside `outer_width`, while actual placement advances those edges only once. That can force an image to a new line even when its true margin-box width fits. This is a platform-neutral layout defect and should be corrected with a focused regression before treating PR #10 inline image wrapping as merge-ready. Do not regenerate native baselines to absorb such a geometry error.
+The earlier PR #10 review found a separate arithmetic bug in decorated inline-image wrapping: the fit predicate counted left padding/border in both `left_advance` and `outer_width` even though placement advances those edges only once. Commit `37ef45cd3f2608a80ab985ce4d7c2500ae20950e` fixes the predicate to use the exact placement advance (`left_advance + width + right_advance`) and adds `decorated_inline_image_fit_counts_each_left_edge_once`. The 24px regression keeps 8px of preceding text plus a 2px left border, 4px left padding and 8px image content on one 22px line. That former merge blocker is resolved; it must not be reintroduced while fixing the broader closing-edge model.
 
 The minimum-width first-word case deliberately allows an unbreakable word to overflow after moving the inline start edge to a fresh line. It does not split shaped clusters or invent an additional break opportunity.
 
 ## Deterministic coverage
 
-Existing tests cover bounded `vertical-align` parsing/non-inheritance, decorated inline-image geometry and baseline/top/bottom placement, centered alignment, wrapped inline box fragments/start/end edges, first-word reflow after a left start edge, and paint command generation. The synthetic workload is `crates/acro-layout/benches/inline_formatting.rs`.
+Existing tests cover bounded `vertical-align` parsing/non-inheritance, decorated inline-image geometry and baseline/top/bottom placement, exact decorated-image fit accounting, centered alignment, wrapped inline box fragments/start/end edges, first-word reflow after a left start edge, and paint command generation. The synthetic workload is `crates/acro-layout/benches/inline_formatting.rs`.
 
-`tests/fixtures/basic.trace` changed for the new computed-style fields but its historical geometry must not be used to imply the edge cases above are covered.
+`tests/fixtures/basic.trace` changed for the new computed-style fields but its historical geometry must not be used to imply the remaining closing-edge case is covered.
 
 ## Mixed inline workload measurement
 
-The recorded benchmark parses/styles a 35,854-byte synthetic document before timing. Repeated content mixes multiple font sizes, Hebrew/Japanese, combining and emoji-ZWJ text, decorated spans and 96 padded/bordered 8×8 images. A fixed character-count measurer avoids system-font variability. The paired recorded observation was:
+The recorded benchmark parses/styles a 35,854-byte synthetic document before timing. Repeated content mixes multiple font sizes, Hebrew/Japanese, combining and emoji-ZWJ text, decorated spans and 96 padded/bordered 8×8 images. A fixed character-count measurer avoids system-font variability. The paired implementation observation was:
 
 | Observation | Stage 2 before | Inline formatting after |
 | --- | ---: | ---: |
@@ -39,6 +39,8 @@ The recorded benchmark parses/styles a 35,854-byte synthetic document before tim
 
 The run added 268 box fragments, reported 512 bytes across the two measured scratch buffers and was 1.79% slower in that single paired synthetic run. It does not measure real shaping, allocation counts, total transient layout memory, allocator overhead, RSS, native pixels or the untested closing-edge geometry cases.
 
+After the decorated-image fit correction, the author reran the same benchmark on commit `37ef45cd3f2608a80ab985ce4d7c2500ae20950e`; it still reported 768 text fragments, 271 box fragments, 96 image fragments, 352/160 bytes in the selected inline scratch capacities, and 648.737 microseconds per layout. That is a separate single-run observation, not evidence that the arithmetic fix causes a speedup. Later reviewer paint/profile commits do not change layout code but have not been executed in this reviewer environment.
+
 Reproduce the benchmark with:
 
 ```sh
@@ -47,4 +49,4 @@ CARGO_NET_OFFLINE=true cargo bench -p acro-layout --bench inline_formatting
 
 ## Native evidence boundary
 
-No native screenshot or pixel comparison is claimed for the PR #10 inline-formatting implementation. The current work session's native launch/capture path failed before a full capture completed. Platform-neutral layout/paint tests are the evidence for the covered slice, and the review defects above remain CPU-layout issues independent of a device/emulator.
+No native screenshot or pixel comparison is claimed for the PR #10 inline-formatting implementation. The development host's native launch/capture path failed before a full capture completed. Platform-neutral layout/paint tests are the evidence for the covered slice. The resolved image-fit defect and remaining closing-edge gap are CPU-layout concerns independent of a device/emulator.
