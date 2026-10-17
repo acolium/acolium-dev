@@ -191,6 +191,8 @@ pub struct LayoutOutput {
     pub text_sources: TextResources,
     pub canvas_background: CanvasBackground,
     pub content_size: Size,
+    /// Peak capacity of active table-grid row and cell buffers, excluding allocator overhead.
+    pub peak_table_grid_capacity_bytes: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -318,7 +320,7 @@ pub fn layout_document_with_images(
                     {
                         flow.break_line(&mut output.text, &mut output.images);
                         flow.flush_pending_margin();
-                        let (row_index, cell_x, row_y, cell_width) = flow.next_table_cell();
+                        let (row_index, cell_x, row_y, cell_width) = flow.next_table_cell(node_id);
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
@@ -579,7 +581,7 @@ pub fn layout_document_with_images(
                         if element.tag_name.as_ref() == "table" {
                             flow.begin_table(
                                 node_id,
-                                table_column_count(document, styles, node_id),
+                                build_table_grid(document, styles, node_id),
                                 flow.line_start_x,
                                 content_width,
                             );
@@ -751,6 +753,7 @@ pub fn layout_document_with_images(
             },
         );
     output.content_size = Size::new(visible_right, visible_bottom);
+    output.peak_table_grid_capacity_bytes = flow.peak_table_grid_capacity_bytes;
     output.text_sources = text_sources.finish();
     Ok(output)
 }
@@ -1849,6 +1852,43 @@ struct TableContext {
     node: NodeId,
     content_start_x: f32,
     column_width: f32,
+    grid: TableGrid,
+    next_row_index: usize,
+    retained_capacity_bytes: usize,
+}
+
+#[derive(Default)]
+struct TableGrid {
+    column_count: usize,
+    rows: Vec<TableGridRow>,
+    cells: Vec<TableGridCell>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct TableGridRow {
+    cell_start: usize,
+    cell_end: usize,
+}
+
+#[derive(Clone, Copy)]
+struct TableGridCell {
+    node: NodeId,
+    // A span remains one interval so wide attributes do not allocate per-column slots.
+    column_start: usize,
+    column_span: usize,
+}
+
+impl TableGrid {
+    fn retained_capacity_bytes(&self) -> usize {
+        self.rows
+            .capacity()
+            .saturating_mul(std::mem::size_of::<TableGridRow>())
+            .saturating_add(
+                self.cells
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<TableGridCell>()),
+            )
+    }
 }
 
 struct TableRowContext {
@@ -1856,6 +1896,8 @@ struct TableRowContext {
     table_index: usize,
     start_y: f32,
     next_column: usize,
+    next_cell_index: usize,
+    cell_end: usize,
     max_height: f32,
     cell_box_start: usize,
 }
@@ -1880,6 +1922,8 @@ struct Flow {
     tables: Vec<TableContext>,
     table_rows: Vec<TableRowContext>,
     table_cell_box_indices: Vec<usize>,
+    active_table_grid_capacity_bytes: usize,
+    peak_table_grid_capacity_bytes: usize,
 }
 
 impl Flow {
@@ -1904,6 +1948,8 @@ impl Flow {
             tables: Vec::new(),
             table_rows: Vec::new(),
             table_cell_box_indices: Vec::new(),
+            active_table_grid_capacity_bytes: 0,
+            peak_table_grid_capacity_bytes: 0,
         }
     }
 
@@ -1918,16 +1964,26 @@ impl Flow {
     fn begin_table(
         &mut self,
         node: NodeId,
-        column_count: usize,
+        grid: TableGrid,
         content_start_x: f32,
         content_width: f32,
     ) {
-        let column_count = column_count.max(1);
+        let retained_capacity_bytes = grid.retained_capacity_bytes();
+        self.active_table_grid_capacity_bytes = self
+            .active_table_grid_capacity_bytes
+            .saturating_add(retained_capacity_bytes);
+        self.peak_table_grid_capacity_bytes = self
+            .peak_table_grid_capacity_bytes
+            .max(self.active_table_grid_capacity_bytes);
+        let column_count = grid.column_count.max(1);
         let column_width = content_width / column_count as f32;
         self.tables.push(TableContext {
             node,
             content_start_x,
             column_width,
+            grid,
+            next_row_index: 0,
+            retained_capacity_bytes,
         });
     }
 
@@ -1937,31 +1993,55 @@ impl Flow {
             .len()
             .checked_sub(1)
             .expect("table rows must be inside a table");
+        let row_grid = self.tables[table_index]
+            .grid
+            .rows
+            .get(self.tables[table_index].next_row_index)
+            .copied()
+            .unwrap_or_default();
+        self.tables[table_index].next_row_index += 1;
         self.table_rows.push(TableRowContext {
             node,
             table_index,
             start_y: self.y,
             next_column: 0,
+            next_cell_index: row_grid.cell_start,
+            cell_end: row_grid.cell_end,
             max_height: 0.0,
             cell_box_start: self.table_cell_box_indices.len(),
         });
     }
 
-    fn next_table_cell(&mut self) -> (usize, f32, f32, f32) {
+    fn next_table_cell(&mut self, node: NodeId) -> (usize, f32, f32, f32) {
         let row_index = self
             .table_rows
             .len()
             .checked_sub(1)
             .expect("table cells must be inside a row");
-        let (table_index, column, row_y) = {
+        let (table_index, cell_index, cell_end, fallback_column, row_y) = {
             let row = &mut self.table_rows[row_index];
-            let column = row.next_column;
-            row.next_column = row.next_column.saturating_add(1);
-            (row.table_index, column, row.start_y)
+            let cell_index = row.next_cell_index;
+            row.next_cell_index = row.next_cell_index.saturating_add(1);
+            (
+                row.table_index,
+                cell_index,
+                row.cell_end,
+                row.next_column,
+                row.start_y,
+            )
         };
         let table = &self.tables[table_index];
+        let placement = (cell_index < cell_end)
+            .then(|| table.grid.cells.get(cell_index))
+            .flatten()
+            .filter(|placement| placement.node == node);
+        let (column, column_span) = placement.map_or((fallback_column, 1), |placement| {
+            (placement.column_start, placement.column_span)
+        });
+        self.table_rows[row_index].next_column = column.saturating_add(column_span);
         let x = table.content_start_x + table.column_width * column as f32;
-        (row_index, x, row_y, table.column_width)
+        let width = table.column_width * column_span as f32;
+        (row_index, x, row_y, width)
     }
 
     fn finish_table_row(&mut self, boxes: &mut [BoxFragment]) {
@@ -2260,7 +2340,11 @@ impl Flow {
         match context.role {
             BlockRole::Normal => {}
             BlockRole::Table => {
-                self.tables.pop();
+                if let Some(table) = self.tables.pop() {
+                    self.active_table_grid_capacity_bytes = self
+                        .active_table_grid_capacity_bytes
+                        .saturating_sub(table.retained_capacity_bytes);
+                }
             }
             BlockRole::TableCell(row_index) => {
                 let cell_height = (self.y - context.start_y).max(0.0);
@@ -2328,11 +2412,44 @@ fn nearest_table(document: &Document, node: NodeId) -> Option<NodeId> {
     None
 }
 
-fn table_column_count(document: &Document, styles: &StyleTree, table: NodeId) -> usize {
-    let Some(table_node) = document.node(table) else {
-        return 0;
+const MAX_TABLE_CELL_COLUMN_SPAN: usize = 1000;
+
+fn table_cell_column_span(element: &acro_dom::ElementData) -> usize {
+    let Some(value) = image_attribute(element, "colspan") else {
+        return 1;
     };
-    let mut columns = 0;
+    let bytes = value.as_bytes();
+    let mut position = 0;
+    while bytes.get(position).is_some_and(u8::is_ascii_whitespace) {
+        position += 1;
+    }
+    if bytes.get(position) == Some(&b'-') {
+        return 1;
+    }
+    if bytes.get(position) == Some(&b'+') {
+        position += 1;
+    }
+
+    let digit_start = position;
+    let mut span = 0_usize;
+    while let Some(digit @ b'0'..=b'9') = bytes.get(position).copied() {
+        span = span
+            .saturating_mul(10)
+            .saturating_add(usize::from(digit - b'0'))
+            .min(MAX_TABLE_CELL_COLUMN_SPAN);
+        position += 1;
+    }
+    if position == digit_start {
+        return 1;
+    }
+    span.max(1)
+}
+
+fn build_table_grid(document: &Document, styles: &StyleTree, table: NodeId) -> TableGrid {
+    let mut grid = TableGrid::default();
+    let Some(table_node) = document.node(table) else {
+        return grid;
+    };
     let mut current = table_node.first_child();
     while let Some(node_id) = current {
         let Some(node) = document.node(node_id) else {
@@ -2344,22 +2461,40 @@ fn table_column_count(document: &Document, styles: &StyleTree, table: NodeId) ->
                 current = next_after_subtree(document, node_id, table);
             }
             NodeKind::Element(element) if element.tag_name.as_ref() == "tr" => {
-                let cell_count = document
-                    .children(node_id)
-                    .filter(|&child| {
-                        styles.get(child).display != Display::None
-                            && matches!(document.node(child).map(|node| node.kind()),
-                                Some(NodeKind::Element(cell)) if matches!(cell.tag_name.as_ref(), "td" | "th"))
-                    })
-                    .count();
-                columns = columns.max(cell_count);
+                let cell_start = grid.cells.len();
+                let mut column_start = 0_usize;
+                for child in document.children(node_id) {
+                    if styles.get(child).display == Display::None {
+                        continue;
+                    }
+                    let Some(NodeKind::Element(cell)) =
+                        document.node(child).map(|node| node.kind())
+                    else {
+                        continue;
+                    };
+                    if !matches!(cell.tag_name.as_ref(), "td" | "th") {
+                        continue;
+                    }
+                    let column_span = table_cell_column_span(cell);
+                    grid.cells.push(TableGridCell {
+                        node: child,
+                        column_start,
+                        column_span,
+                    });
+                    column_start = column_start.saturating_add(column_span);
+                }
+                grid.column_count = grid.column_count.max(column_start);
+                grid.rows.push(TableGridRow {
+                    cell_start,
+                    cell_end: grid.cells.len(),
+                });
                 current = next_after_subtree(document, node_id, table);
             }
             _ if node.first_child().is_some() => current = node.first_child(),
             _ => current = next_after_subtree(document, node_id, table),
         }
     }
-    columns
+    grid
 }
 
 fn next_after_subtree(document: &Document, descendant: NodeId, root: NodeId) -> Option<NodeId> {
@@ -2628,6 +2763,69 @@ mod tests {
             })
             .unwrap();
         assert!(centered_header_text.rect.origin.x > 2.0);
+    }
+
+    #[test]
+    fn html_table_colspans_use_bounded_sparse_grid_placements() {
+        let huge_span = "9".repeat(4096);
+        let source = format!(
+            "{}<style>#huge-table {{ width: 1000px; }}</style><table id='huge-table'><tr><td id='huge' colspan='{huge_span}'>huge</td></tr><tr><td id='huge-next-one'>one</td><td id='huge-next-two'>two</td></tr></table>",
+            include_str!("../../../tests/fixtures/table-spans.html")
+        );
+        let document = parse(&source).unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(120.0, 200.0), &FixedMeasurer).unwrap();
+        let node_for = |target: &str| {
+            document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+        let box_for = |target: &str| {
+            let node = node_for(target);
+            output
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+
+        assert_eq!(box_for("wide").rect.origin.x, 0.0);
+        assert_eq!(box_for("wide").rect.size.width, 60.0);
+        assert_eq!(box_for("third").rect.origin.x, 60.0);
+        assert_eq!(box_for("third").rect.size.width, 30.0);
+        assert_eq!(box_for("nested-span-left").rect.origin.x, 60.0);
+        assert_eq!(box_for("nested-span-right").rect.origin.x, 120.0);
+        assert_eq!(box_for("few").rect.size.width, 30.0);
+        assert_eq!(box_for("leading").rect.size.width, 60.0);
+        assert_eq!(box_for("middle").rect.origin.x, 60.0);
+        assert_eq!(box_for("last").rect.origin.x, 90.0);
+        assert_eq!(box_for("wrapped").rect.size.width, 60.0);
+        assert!(box_for("wrapped").rect.size.height > 20.0);
+        assert!(
+            !output
+                .boxes
+                .iter()
+                .any(|fragment| fragment.node == node_for("hidden"))
+        );
+        assert_eq!(box_for("visible").rect.size.width, 30.0);
+        assert_eq!(box_for("zero").rect.size.width, 30.0);
+        assert_eq!(box_for("negative").rect.origin.x, 30.0);
+        assert_eq!(box_for("malformed").rect.origin.x, 60.0);
+        assert_eq!(box_for("plus").rect.size.width, 60.0);
+
+        assert_eq!(box_for("huge").rect.size.width, 1000.0);
+        assert_eq!(box_for("huge-next-one").rect.size.width, 1.0);
+        assert_eq!(box_for("huge-next-two").rect.origin.x, 1.0);
+        assert!(output.peak_table_grid_capacity_bytes < 2048);
+        assert_eq!(
+            box_for("after-spans").rect.origin.y,
+            box_for("plus").rect.origin.y + box_for("plus").rect.size.height
+        );
     }
 
     impl TextMeasurer for FixedMeasurer {
