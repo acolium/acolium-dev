@@ -7,7 +7,7 @@ use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
-use acro_style::{CanvasBackground, Color, Display, LineHeight, StyleTree, TextAlign};
+use acro_style::{CanvasBackground, Color, Display, LineHeight, Position, StyleTree, TextAlign};
 use acro_text::{
     LineBreakPlanError, ShapedClusterMetric, ShapedText, ShapedTextId, TextDirection,
     TextLinePlanScratch, TextResourceId, TextResources, TextResourcesBuilder,
@@ -321,34 +321,48 @@ pub fn layout_document_with_images(
                             element.tag_name.as_ref() != "html",
                             &mut output.boxes,
                         );
+                        let previous_output_offset = flow.enter_position(
+                            style.position,
+                            style.relative_offset_x,
+                            style.relative_offset_y,
+                        );
                         flow.y += style.padding_top;
-                        let rect = Rect::new(
+                        let content_start_y = flow.y;
+                        let normal_rect = Rect::new(
                             flow.line_start_x + style.margin_left + style.padding_left,
                             flow.y,
                             width,
                             height,
                         );
+                        let mut rect = normal_rect;
+                        offset_rect(&mut rect, flow.output_offset_x, flow.output_offset_y);
                         output.images.push(ImageFragment {
                             node: node_id,
                             resource: image_info.map(|info| info.id),
                             rect,
                         });
+                        let text_output_start = output.text.len();
                         if image_info.is_none() {
                             append_image_alt_text(
                                 node_id,
                                 element,
                                 style,
-                                rect,
+                                normal_rect,
                                 measurer,
                                 &mut text_sources,
                                 &mut output.text,
                             )?;
                         }
+                        offset_text_fragments(
+                            &mut output.text[text_output_start..],
+                            flow.output_offset_x,
+                            flow.output_offset_y,
+                        );
                         flow.y += height;
                         flow.blocks.push(BlockContext {
                             box_index: None,
                             start_y,
-                            content_start_y: rect.origin.y,
+                            content_start_y,
                             specified_height: None,
                             min_height: 0.0,
                             max_height: None,
@@ -361,6 +375,8 @@ pub fn layout_document_with_images(
                             previous_line_start_x,
                             previous_width,
                             previous_text_align,
+                            previous_output_offset_x: previous_output_offset.0,
+                            previous_output_offset_y: previous_output_offset.1,
                             has_in_flow_content: true,
                             last_child_is_block: false,
                         });
@@ -388,6 +404,7 @@ pub fn layout_document_with_images(
                             rect,
                         });
                         if image_info.is_none() {
+                            let text_output_start = output.text.len();
                             append_image_alt_text(
                                 node_id,
                                 element,
@@ -397,6 +414,11 @@ pub fn layout_document_with_images(
                                 &mut text_sources,
                                 &mut output.text,
                             )?;
+                            offset_text_fragments(
+                                &mut output.text[text_output_start..],
+                                flow.output_offset_x,
+                                flow.output_offset_y,
+                            );
                         }
                     }
                     NodeKind::Element(element) if style.display == Display::Block => {
@@ -421,10 +443,17 @@ pub fn layout_document_with_images(
                         let content_width =
                             constrain_dimension(tentative_width, style.min_width, style.max_width);
                         let box_width = content_width + style.padding_left + style.padding_right;
+                        let previous_output_offset = flow.enter_position(
+                            style.position,
+                            style.relative_offset_x,
+                            style.relative_offset_y,
+                        );
                         let box_index = output.boxes.len();
+                        let mut box_rect = Rect::new(box_x, start_y, box_width, 0.0);
+                        offset_rect(&mut box_rect, flow.output_offset_x, flow.output_offset_y);
                         output.boxes.push(BoxFragment {
                             node: node_id,
-                            rect: Rect::new(box_x, start_y, box_width, 0.0),
+                            rect: box_rect,
                             background: style.background,
                         });
                         let content_start_y = flow.y + style.padding_top;
@@ -443,6 +472,8 @@ pub fn layout_document_with_images(
                             previous_line_start_x,
                             previous_width,
                             previous_text_align,
+                            previous_output_offset_x: previous_output_offset.0,
+                            previous_output_offset_y: previous_output_offset.1,
                             content_start_y,
                             has_in_flow_content: false,
                             last_child_is_block: false,
@@ -586,29 +617,36 @@ pub fn layout_document_with_images(
 
     flow.flush_pending_margin();
     flow.break_line(&mut output.text, &mut output.images);
-    let visible_right = output
+    let (visible_right, visible_bottom) = output
         .boxes
         .iter()
-        .map(|fragment| fragment.rect.origin.x + fragment.rect.size.width)
-        .chain(
-            output
-                .text
-                .iter()
-                .map(|fragment| fragment.rect.origin.x + fragment.rect.size.width),
-        )
-        .chain(
-            output
-                .images
-                .iter()
-                .map(|fragment| fragment.rect.origin.x + fragment.rect.size.width),
-        )
-        .filter(|right| right.is_finite())
-        .fold(viewport.width.max(0.0), f32::max);
-    output.content_size = Size::new(
-        visible_right,
-        flow.overflow_bottom
-            .map_or(flow.y, |bottom| flow.y.max(bottom)),
-    );
+        .map(|fragment| &fragment.rect)
+        .chain(output.text.iter().map(|fragment| &fragment.rect))
+        .chain(output.images.iter().map(|fragment| &fragment.rect))
+        .fold(
+            (
+                viewport.width.max(0.0),
+                flow.overflow_bottom
+                    .map_or(flow.y, |bottom| flow.y.max(bottom)),
+            ),
+            |(visible_right, visible_bottom), rect| {
+                let right = rect.origin.x + rect.size.width;
+                let bottom = rect.origin.y + rect.size.height;
+                (
+                    if right.is_finite() {
+                        visible_right.max(right)
+                    } else {
+                        visible_right
+                    },
+                    if bottom.is_finite() {
+                        visible_bottom.max(bottom)
+                    } else {
+                        visible_bottom
+                    },
+                )
+            },
+        );
+    output.content_size = Size::new(visible_right, visible_bottom);
     output.text_sources = text_sources.finish();
     Ok(output)
 }
@@ -1689,6 +1727,8 @@ struct BlockContext {
     previous_line_start_x: f32,
     previous_width: f32,
     previous_text_align: TextAlign,
+    previous_output_offset_x: f32,
+    previous_output_offset_y: f32,
     has_in_flow_content: bool,
     last_child_is_block: bool,
 }
@@ -1708,6 +1748,8 @@ struct Flow {
     pending_block_margin: Option<(usize, MarginStrut)>,
     blocks: Vec<BlockContext>,
     overflow_bottom: Option<f32>,
+    output_offset_x: f32,
+    output_offset_y: f32,
 }
 
 impl Flow {
@@ -1727,6 +1769,8 @@ impl Flow {
             pending_block_margin: None,
             blocks: Vec::new(),
             overflow_bottom: None,
+            output_offset_x: 0.0,
+            output_offset_y: 0.0,
         }
     }
 
@@ -1776,6 +1820,24 @@ impl Flow {
                 }
             }
         }
+        if self.output_offset_x != 0.0 || self.output_offset_y != 0.0 {
+            if let Some(start) = self.line_text_start {
+                offset_text_fragments(
+                    &mut text_fragments[start..],
+                    self.output_offset_x,
+                    self.output_offset_y,
+                );
+            }
+            if let Some(start) = self.line_image_start {
+                for fragment in &mut image_fragments[start..] {
+                    offset_rect(
+                        &mut fragment.rect,
+                        self.output_offset_x,
+                        self.output_offset_y,
+                    );
+                }
+            }
+        }
         if self.x > self.line_start_x || self.line_height > 0.0 {
             self.y += self.line_height;
         }
@@ -1819,6 +1881,20 @@ impl Flow {
     fn indent(&mut self, amount: f32) {
         self.line_start_x = (self.line_start_x + amount).min(self.width);
         self.x = self.line_start_x;
+    }
+
+    fn enter_position(
+        &mut self,
+        position: Position,
+        relative_offset_x: f32,
+        relative_offset_y: f32,
+    ) -> (f32, f32) {
+        let previous = (self.output_offset_x, self.output_offset_y);
+        if position == Position::Relative {
+            self.output_offset_x = offset_coordinate(self.output_offset_x, relative_offset_x);
+            self.output_offset_y = offset_coordinate(self.output_offset_y, relative_offset_y);
+        }
+        previous
     }
 
     fn begin_block(
@@ -1983,6 +2059,8 @@ impl Flow {
         self.width = context.previous_width;
         self.line_start_x = context.previous_line_start_x;
         self.text_align = context.previous_text_align;
+        self.output_offset_x = context.previous_output_offset_x;
+        self.output_offset_y = context.previous_output_offset_y;
         self.x = context.previous_line_start_x;
         if let Some(parent) = self.blocks.last_mut() {
             parent.has_in_flow_content |= !collapsed_empty;
@@ -1994,6 +2072,27 @@ impl Flow {
         if let Some((_, margin)) = self.pending_block_margin.take() {
             self.y += margin.resolve();
         }
+    }
+}
+
+fn offset_rect(rect: &mut Rect, x: f32, y: f32) {
+    rect.origin.x = offset_coordinate(rect.origin.x, x);
+    rect.origin.y = offset_coordinate(rect.origin.y, y);
+}
+
+fn offset_text_fragments(fragments: &mut [TextFragment], x: f32, y: f32) {
+    for fragment in fragments {
+        offset_rect(&mut fragment.rect, x, y);
+        fragment.baseline_y = offset_coordinate(fragment.baseline_y, y);
+    }
+}
+
+fn offset_coordinate(coordinate: f32, offset: f32) -> f32 {
+    let translated = coordinate + offset;
+    if translated.is_finite() {
+        translated
+    } else {
+        coordinate
     }
 }
 
@@ -2086,6 +2185,92 @@ mod tests {
         assert_eq!(image.rect.origin.x, 20.0);
         assert_eq!(text_x("cd"), 12.0);
         assert_eq!(text_x("xy"), 24.0);
+    }
+
+    #[test]
+    fn relative_block_offsets_move_output_without_changing_normal_flow_or_page_extent() {
+        let document = parse(include_str!(
+            "../../../tests/fixtures/relative-position.html"
+        ))
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(15.0, 100.0), &FixedMeasurer).unwrap();
+        let node_for = |target: &str| {
+            document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+        let box_for = |target: &str| {
+            let node = node_for(target);
+            output
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+
+        assert_eq!(box_for("outer").rect.origin.x, 10.0);
+        assert_eq!(box_for("outer").rect.origin.y, 5.0);
+        assert_eq!(box_for("inner").rect.origin.x, 15.0);
+        assert_eq!(box_for("inner").rect.origin.y, 8.0);
+        assert_eq!(box_for("after").rect.origin.y, 20.0);
+        assert_eq!(box_for("down").rect.origin.y, 60.0);
+        assert_eq!(box_for("right-bottom").rect.origin.x, -4.0);
+        assert_eq!(box_for("right-bottom").rect.origin.y, 33.0);
+        assert_eq!(output.content_size.width, 50.0);
+        assert_eq!(output.content_size.height, 65.0);
+
+        let text_node = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Text(text)) if &**text == "ab")
+            })
+            .unwrap();
+        let text = output
+            .text
+            .iter()
+            .find(|fragment| fragment.node == text_node)
+            .unwrap();
+        assert_eq!(text.rect.origin.x, 15.0);
+        assert_eq!(text.rect.origin.y, 8.0);
+    }
+
+    #[test]
+    fn relative_block_image_and_alt_text_share_translated_coordinates() {
+        let document = parse(
+            "<style>img { display: block; position: relative; left: 7px; top: 4px; width: 10px; height: 5px; }</style><img id='picture' alt='alt'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(15.0, 100.0), &FixedMeasurer).unwrap();
+        let picture_node = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "picture"))
+            })
+            .unwrap();
+        let picture = output
+            .images
+            .iter()
+            .find(|fragment| fragment.node == picture_node)
+            .unwrap();
+        assert_eq!(picture.rect.origin.x, 7.0);
+        assert_eq!(picture.rect.origin.y, 4.0);
+        let alt_text = output
+            .text
+            .iter()
+            .find(|fragment| fragment.node == picture_node)
+            .unwrap();
+        assert_eq!(alt_text.rect.origin.x, picture.rect.origin.x);
+        assert_eq!(alt_text.rect.origin.y, picture.rect.origin.y);
     }
 
     impl TextMeasurer for FixedMeasurer {

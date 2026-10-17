@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use acro_dom::{Document, ElementData, NodeKind};
 use acro_foundation::NodeId;
 
-use crate::{Color, Display, LineHeight, TextAlign};
+use crate::{Color, Display, LineHeight, Position, TextAlign};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Property {
@@ -11,6 +11,11 @@ pub(super) enum Property {
     BackgroundColor(Color),
     Display(Display),
     TextAlign(TextAlign),
+    Position(Position),
+    Left(Option<f32>),
+    Right(Option<f32>),
+    Top(Option<f32>),
+    Bottom(Option<f32>),
     FontSize(f32),
     LineHeight(LineHeight),
     FontWeight(u16),
@@ -548,6 +553,26 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             }
             .into_iter()
             .collect(),
+            "position" => match value.to_ascii_lowercase().as_str() {
+                "static" => Some(Property::Position(Position::Static)),
+                "relative" => Some(Property::Position(Position::Relative)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
+            "left" => parse_offset(value)
+                .map(Property::Left)
+                .into_iter()
+                .collect(),
+            "right" => parse_offset(value)
+                .map(Property::Right)
+                .into_iter()
+                .collect(),
+            "top" => parse_offset(value).map(Property::Top).into_iter().collect(),
+            "bottom" => parse_offset(value)
+                .map(Property::Bottom)
+                .into_iter()
+                .collect(),
             "font-size" => parse_length(value, false)
                 .map(Property::FontSize)
                 .into_iter()
@@ -630,6 +655,14 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
         properties.extend(parsed);
     }
     properties
+}
+
+fn parse_offset(value: &str) -> Option<Option<f32>> {
+    if value.eq_ignore_ascii_case("auto") {
+        Some(None)
+    } else {
+        parse_length(value, true).map(Some)
+    }
 }
 
 fn parse_max_length(source: &str) -> Option<Option<f32>> {
@@ -769,7 +802,7 @@ mod tests {
         Combinator, Property, RuleIndex, parse_declarations, parse_length, parse_selector,
         parse_stylesheet,
     };
-    use crate::{LineHeight, TextAlign};
+    use crate::{LineHeight, Position, TextAlign};
 
     #[test]
     fn parses_zero_without_a_unit_and_nonzero_ascii_case_insensitive_pixels() {
@@ -837,6 +870,22 @@ mod tests {
             [
                 Property::TextAlign(TextAlign::Center),
                 Property::TextAlign(TextAlign::Right),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_relative_position_and_pixel_or_auto_offsets() {
+        assert_eq!(
+            parse_declarations(
+                "position: relative; left: -2px; right: auto; top: 0; bottom: 3px; position: fixed;"
+            ),
+            [
+                Property::Position(Position::Relative),
+                Property::Left(Some(-2.0)),
+                Property::Right(None),
+                Property::Top(Some(0.0)),
+                Property::Bottom(Some(3.0)),
             ]
         );
     }

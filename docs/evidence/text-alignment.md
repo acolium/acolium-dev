@@ -27,16 +27,18 @@ the samples isolate layout and line-fragment positioning. One run on arm64 macOS
 
 | Alignment | Source bytes | Text fragments | Median µs per layout |
 | --- | ---: | ---: | ---: |
-| left | 4,096 | 519 | 0.488 |
-| center | 4,096 | 519 | 0.484 |
-| right | 4,096 | 519 | 0.479 |
-| left | 65,536 | 8,295 | 9.943 |
-| center | 65,536 | 8,295 | 9.962 |
-| right | 65,536 | 8,295 | 9.931 |
+| left | 4,096 | 519 | 482.854 |
+| center | 4,096 | 519 | 486.447 |
+| right | 4,096 | 519 | 481.314 |
+| left | 65,536 | 8,295 | 9,922.864 |
+| center | 65,536 | 8,295 | 9,926.510 |
+| right | 65,536 | 8,295 | 9,955.474 |
 
-These single-run medians show no measurable alignment overhead beyond run-to-run noise for these
-synthetic workloads. They do not establish a general performance threshold or cover real font
-shaping, allocator counts, retained capacity, RSS or native GPU rendering.
+These single-run medians show similar times for the three alignments in these synthetic workloads.
+They do not establish a general performance threshold or cover real font shaping, allocator counts,
+retained capacity, RSS or native GPU rendering. The original benchmark printer converted seconds
+to milliseconds while labeling the output microseconds; values in this table are corrected to
+microseconds, and the benchmark now performs the correct conversion.
 
 Supported values are deliberately limited to `left`, `center` and `right`. `justify`, `start`, `end`,
 writing direction, text-align-last and full inline formatting remain unsupported. Invalid values

@@ -60,23 +60,28 @@ Host: MacBookPro18,3, macOS 14.7.1 (Darwin 23.6.0), arm64, Rust 1.95.0.
 
 | Workload | Bytes | Fragments before | Fragments after | Before median µs/layout | After median µs/layout |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Latin prose | 4,096 | 563 | 563 | 0.152 | 0.467 |
-| Latin prose | 65,536 | 8,978 | 8,978 | 2.506 | 10.279 |
-| CJK | 4,095 | 1 | 35 | 0.051 | 0.255 |
-| CJK | 65,535 | 1 | 547 | 0.803 | 5.449 |
-| Mixed bidi | 4,096 | 618 | 618 | 0.246 | 0.545 |
-| Mixed bidi | 65,534 | 9,892 | 9,892 | 4.022 | 10.911 |
-| Combining/emoji | 4,096 | 443 | 443 | 0.114 | 0.372 |
-| Combining/emoji | 65,533 | 7,085 | 7,085 | 1.884 | 7.921 |
-| Long URL/token | 4,096 | 76 | 189 | 0.155 | 0.446 |
-| Long URL/token | 65,536 | 1,214 | 3,034 | 2.449 | 9.718 |
+| Latin prose | 4,096 | 563 | 563 | 152 | 467 |
+| Latin prose | 65,536 | 8,978 | 8,978 | 2,506 | 10,279 |
+| CJK | 4,095 | 1 | 35 | 51 | 255 |
+| CJK | 65,535 | 1 | 547 | 803 | 5,449 |
+| Mixed bidi | 4,096 | 618 | 618 | 246 | 545 |
+| Mixed bidi | 65,534 | 9,892 | 9,892 | 4,022 | 10,911 |
+| Combining/emoji | 4,096 | 443 | 443 | 114 | 372 |
+| Combining/emoji | 65,533 | 7,085 | 7,085 | 1,884 | 7,921 |
+| Long URL/token | 4,096 | 76 | 189 | 155 | 446 |
+| Long URL/token | 65,536 | 1,214 | 3,034 | 2,449 | 9,718 |
 
 The measured layout path costs more in this synthetic harness, from about 2.2× to 6.8× by case;
-absolute medians range from 0.255 to 10.911 µs. CJK and URL fragment counts increase because the
+absolute medians range from 255 to 10,911 µs. CJK and URL fragment counts increase because the
 new path selects Unicode opportunities instead of keeping the entire no-space token together. The
 benchmark does not measure allocation counts, retained scratch capacity, allocator bytes, RSS,
 variance or the cost of real font shaping. `LayoutTextScratch` and planner scratch are scoped to
 one layout pass and reused within it, then dropped; no process-global planner cache was introduced.
+
+The original benchmark printer multiplied seconds by 1,000 while labeling its output microseconds.
+The table above corrects those recorded medians by a factor of 1,000; the underlying timed samples,
+before/after ratios, fragment counts and host are unchanged. The benchmark printer now converts
+seconds to microseconds with a factor of 1,000,000.
 
 ## Native visual comparison
 

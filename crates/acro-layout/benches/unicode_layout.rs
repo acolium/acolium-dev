@@ -48,13 +48,17 @@ fn run_case(name: &str, pattern: &str, target_bytes: usize) {
     }
 
     let mut samples = Vec::with_capacity(7);
-    let mut fragment_count = 0;
+    let mut text_fragment_count = 0;
+    let mut box_count = 0;
+    let mut image_count = 0;
     for _ in 0..7 {
         let started = Instant::now();
         for _ in 0..iterations {
             let layout =
                 layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap();
-            fragment_count = layout.text.len();
+            text_fragment_count = layout.text.len();
+            box_count = layout.boxes.len();
+            image_count = layout.images.len();
             let checksum = layout.text.iter().fold(0_u64, |checksum, fragment| {
                 checksum
                     .wrapping_add(u64::from(fragment.range.start))
@@ -62,14 +66,20 @@ fn run_case(name: &str, pattern: &str, target_bytes: usize) {
                     .wrapping_add(u64::from(fragment.rect.origin.y.to_bits()))
                     .wrapping_add(u64::from(fragment.baseline_y.to_bits()))
             });
-            black_box((layout.content_size, fragment_count, checksum));
+            black_box((
+                layout.content_size,
+                text_fragment_count,
+                box_count,
+                image_count,
+                checksum,
+            ));
         }
         samples.push(started.elapsed() / iterations);
     }
     println!(
-        "{name},{},{fragment_count},{:.3}",
+        "{name},{},{text_fragment_count},{box_count},{image_count},{:.3}",
         text.len(),
-        median(samples).as_secs_f64() * 1_000.0,
+        median(samples).as_secs_f64() * 1_000_000.0,
     );
 }
 
@@ -92,32 +102,101 @@ fn run_alignment_case(alignment: &str, target_bytes: usize) {
     }
 
     let mut samples = Vec::with_capacity(7);
-    let mut fragment_count = 0;
+    let mut text_fragment_count = 0;
+    let mut box_count = 0;
+    let mut image_count = 0;
     for _ in 0..7 {
         let started = Instant::now();
         for _ in 0..iterations {
             let layout =
                 layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap();
-            fragment_count = layout.text.len();
+            text_fragment_count = layout.text.len();
+            box_count = layout.boxes.len();
+            image_count = layout.images.len();
             let checksum = layout.text.iter().fold(0_u64, |checksum, fragment| {
                 checksum
                     .wrapping_add(u64::from(fragment.range.len))
                     .wrapping_add(u64::from(fragment.rect.origin.x.to_bits()))
                     .wrapping_add(u64::from(fragment.rect.origin.y.to_bits()))
             });
-            black_box((layout.content_size, fragment_count, checksum));
+            black_box((
+                layout.content_size,
+                text_fragment_count,
+                box_count,
+                image_count,
+                checksum,
+            ));
         }
         samples.push(started.elapsed() / iterations);
     }
     println!(
-        "text-align-{alignment}-{target_bytes},{},{fragment_count},{:.3}",
+        "text-align-{alignment}-{target_bytes},{},{text_fragment_count},{box_count},{image_count},{:.3}",
         text.len(),
-        median(samples).as_secs_f64() * 1_000.0,
+        median(samples).as_secs_f64() * 1_000_000.0,
+    );
+}
+
+fn run_relative_position_case(relative: bool, depth: usize) {
+    let position = if relative { "relative" } else { "static" };
+    let mut source = format!("<style>div {{ position: {position}; left: 1px; }}</style>");
+    for _ in 0..depth {
+        source.push_str("<div>");
+    }
+    source.push('x');
+    for _ in 0..depth {
+        source.push_str("</div>");
+    }
+    let document = parse(&source).unwrap();
+    let styles = compute_styles(&document);
+    let measurer = FixedMeasurer;
+    let iterations = match depth {
+        0..=32 => 20,
+        33..=128 => 8,
+        _ => 2,
+    };
+
+    for _ in 0..2 {
+        black_box(
+            layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap(),
+        );
+    }
+
+    let mut samples = Vec::with_capacity(7);
+    let mut text_fragment_count = 0;
+    let mut box_count = 0;
+    let mut image_count = 0;
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            let layout =
+                layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap();
+            text_fragment_count = layout.text.len();
+            box_count = layout.boxes.len();
+            image_count = layout.images.len();
+            let checksum = layout.boxes.iter().fold(0_u64, |checksum, fragment| {
+                checksum.wrapping_add(u64::from(fragment.rect.origin.x.to_bits()))
+            });
+            black_box((
+                layout.content_size,
+                text_fragment_count,
+                box_count,
+                image_count,
+                checksum,
+            ));
+        }
+        samples.push(started.elapsed() / iterations);
+    }
+    println!(
+        "relative-position-{position}-{depth},{},{text_fragment_count},{box_count},{image_count},{:.3}",
+        source.len(),
+        median(samples).as_secs_f64() * 1_000_000.0,
     );
 }
 
 fn main() {
-    println!("workload,source_bytes,text_fragments,median_microseconds_per_layout");
+    println!(
+        "workload,source_bytes,text_fragments,block_boxes,image_fragments,median_microseconds_per_layout"
+    );
     for (name, pattern) in [
         (
             "latin",
@@ -145,5 +224,9 @@ fn main() {
         for target_bytes in [4_096, 65_536] {
             run_alignment_case(alignment, target_bytes);
         }
+    }
+    for depth in [4, 16, 64, 256, 1_024] {
+        run_relative_position_case(false, depth);
+        run_relative_position_case(true, depth);
     }
 }

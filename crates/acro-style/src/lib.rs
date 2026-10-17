@@ -49,6 +49,13 @@ pub enum TextAlign {
     Right,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Position {
+    #[default]
+    Static,
+    Relative,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum LineHeight {
     #[default]
@@ -61,6 +68,9 @@ pub enum LineHeight {
 pub struct ComputedStyle {
     pub display: Display,
     pub text_align: TextAlign,
+    pub position: Position,
+    pub relative_offset_x: f32,
+    pub relative_offset_y: f32,
     pub color: Color,
     pub background: Color,
     pub font_size: f32,
@@ -89,6 +99,9 @@ impl Default for ComputedStyle {
         Self {
             display: Display::Inline,
             text_align: TextAlign::Left,
+            position: Position::Static,
+            relative_offset_x: 0.0,
+            relative_offset_y: 0.0,
             color: Color::BLACK,
             background: Color::TRANSPARENT,
             font_size: 16.0,
@@ -237,23 +250,31 @@ fn compute_styles_with_resolver(
                             .iter()
                             .any(|attribute| &*attribute.name == "href"),
                 );
-                resolver.apply(
-                    resolver_document,
-                    node_id,
-                    element,
-                    &mut computed,
-                    &mut candidates,
-                    &mut selector_scratch,
-                );
+                let mut position_offsets = PositionOffsetScratch::default();
+                {
+                    let mut scratch = AuthorStyleScratch {
+                        candidates: &mut candidates,
+                        selector_matches: &mut selector_scratch,
+                        position_offsets: &mut position_offsets,
+                    };
+                    resolver.apply(
+                        resolver_document,
+                        node_id,
+                        element,
+                        &mut computed,
+                        &mut scratch,
+                    );
+                }
                 if let Some(inline_style) = element
                     .attributes
                     .iter()
                     .find(|attribute| attribute.name.eq_ignore_ascii_case("style"))
                 {
                     for property in css::parse_declarations(&inline_style.value) {
-                        apply_property(&mut computed, property);
+                        apply_property(&mut computed, property, &mut position_offsets);
                     }
                 }
+                computed.resolve_position_offsets(position_offsets);
                 computed
             }
         };
@@ -305,6 +326,12 @@ struct CascadeCandidate {
     property: css::Property,
 }
 
+struct AuthorStyleScratch<'a> {
+    candidates: &'a mut Vec<CascadeCandidate>,
+    selector_matches: &'a mut css::SelectorMatchScratch,
+    position_offsets: &'a mut PositionOffsetScratch,
+}
+
 trait AuthorStyleResolver {
     fn apply(
         &mut self,
@@ -312,8 +339,7 @@ trait AuthorStyleResolver {
         node_id: NodeId,
         _element: &acro_dom::ElementData,
         style: &mut ComputedStyle,
-        candidates: &mut Vec<CascadeCandidate>,
-        selector_scratch: &mut css::SelectorMatchScratch,
+        scratch: &mut AuthorStyleScratch<'_>,
     );
 }
 
@@ -326,15 +352,19 @@ impl AuthorStyleResolver for ScanningAuthorStyleResolver<'_> {
         node_id: NodeId,
         _element: &acro_dom::ElementData,
         style: &mut ComputedStyle,
-        candidates: &mut Vec<CascadeCandidate>,
-        selector_scratch: &mut css::SelectorMatchScratch,
+        scratch: &mut AuthorStyleScratch<'_>,
     ) {
+        let AuthorStyleScratch {
+            candidates,
+            selector_matches,
+            position_offsets,
+        } = scratch;
         candidates.clear();
         for rule in self.0 {
             let specificity = rule
                 .selectors
                 .iter()
-                .filter(|selector| selector.matches(document, node_id, selector_scratch))
+                .filter(|selector| selector.matches(document, node_id, selector_matches))
                 .map(css::Selector::specificity)
                 .max();
             let Some(specificity) = specificity else {
@@ -356,8 +386,8 @@ impl AuthorStyleResolver for ScanningAuthorStyleResolver<'_> {
                 candidate.declaration_order,
             )
         });
-        for candidate in candidates {
-            apply_property(style, candidate.property);
+        for candidate in candidates.iter() {
+            apply_property(style, candidate.property, position_offsets);
         }
     }
 }
@@ -375,9 +405,13 @@ impl AuthorStyleResolver for IndexedAuthorStyleResolver<'_> {
         node_id: NodeId,
         element: &acro_dom::ElementData,
         style: &mut ComputedStyle,
-        candidates: &mut Vec<CascadeCandidate>,
-        selector_scratch: &mut css::SelectorMatchScratch,
+        scratch: &mut AuthorStyleScratch<'_>,
     ) {
+        let AuthorStyleScratch {
+            candidates,
+            selector_matches,
+            position_offsets,
+        } = scratch;
         candidates.clear();
         if self
             .index
@@ -390,7 +424,7 @@ impl AuthorStyleResolver for IndexedAuthorStyleResolver<'_> {
                         document,
                         node_id,
                         candidates,
-                        selector_scratch,
+                        selector_matches,
                     );
                 }
             }
@@ -401,15 +435,19 @@ impl AuthorStyleResolver for IndexedAuthorStyleResolver<'_> {
                     document,
                     node_id,
                     candidates,
-                    selector_scratch,
+                    selector_matches,
                 );
             }
         }
-        apply_sorted_candidates(style, candidates);
+        apply_sorted_candidates(style, candidates, position_offsets);
     }
 }
 
-fn apply_sorted_candidates(style: &mut ComputedStyle, candidates: &mut [CascadeCandidate]) {
+fn apply_sorted_candidates(
+    style: &mut ComputedStyle,
+    candidates: &mut [CascadeCandidate],
+    position_offsets: &mut PositionOffsetScratch,
+) {
     candidates.sort_by_key(|candidate| {
         (
             candidate.specificity,
@@ -418,7 +456,7 @@ fn apply_sorted_candidates(style: &mut ComputedStyle, candidates: &mut [CascadeC
         )
     });
     for candidate in candidates {
-        apply_property(style, candidate.property);
+        apply_property(style, candidate.property, position_offsets);
     }
 }
 
@@ -448,13 +486,22 @@ fn append_matching_rule_candidates(
     ));
 }
 
-fn apply_property(style: &mut ComputedStyle, property: css::Property) {
+fn apply_property(
+    style: &mut ComputedStyle,
+    property: css::Property,
+    position_offsets: &mut PositionOffsetScratch,
+) {
     use css::Property;
     match property {
         Property::Color(value) => style.color = value,
         Property::BackgroundColor(value) => style.background = value,
         Property::Display(value) => style.display = value,
         Property::TextAlign(value) => style.text_align = value,
+        Property::Position(value) => style.position = value,
+        Property::Left(value) => position_offsets.left = value,
+        Property::Right(value) => position_offsets.right = value,
+        Property::Top(value) => position_offsets.top = value,
+        Property::Bottom(value) => position_offsets.bottom = value,
         Property::FontSize(value) => style.font_size = value,
         Property::LineHeight(value) => style.line_height = value,
         Property::FontWeight(value) => style.font_weight = value,
@@ -473,6 +520,31 @@ fn apply_property(style: &mut ComputedStyle, property: css::Property) {
         Property::PaddingRight(value) => style.padding_right = value,
         Property::PaddingBottom(value) => style.padding_bottom = value,
         Property::PaddingLeft(value) => style.padding_left = value,
+    }
+}
+
+#[derive(Default)]
+struct PositionOffsetScratch {
+    left: Option<f32>,
+    right: Option<f32>,
+    top: Option<f32>,
+    bottom: Option<f32>,
+}
+
+impl ComputedStyle {
+    fn resolve_position_offsets(&mut self, offsets: PositionOffsetScratch) {
+        if self.position == Position::Relative {
+            // Direction is not implemented yet, so relative horizontal offsets use LTR precedence.
+            self.relative_offset_x = offsets
+                .left
+                .unwrap_or_else(|| -offsets.right.unwrap_or(0.0));
+            self.relative_offset_y = offsets
+                .top
+                .unwrap_or_else(|| -offsets.bottom.unwrap_or(0.0));
+        } else {
+            self.relative_offset_x = 0.0;
+            self.relative_offset_y = 0.0;
+        }
     }
 }
 
@@ -530,7 +602,7 @@ mod tests {
 
     use super::css;
     use super::{
-        CanvasBackground, Display, LineHeight, TextAlign, author_styles, compute_styles,
+        CanvasBackground, Display, LineHeight, Position, TextAlign, author_styles, compute_styles,
         should_build_author_rule_index,
     };
 
@@ -844,6 +916,40 @@ mod tests {
         assert_eq!(style_for("child").text_align, TextAlign::Center);
         assert_eq!(style_for("right").text_align, TextAlign::Left);
         assert_eq!(style_for("invalid").text_align, TextAlign::Center);
+    }
+
+    #[test]
+    fn relative_offsets_resolve_after_property_cascade_and_static_ignores_them() {
+        let document = parse(
+            "<style>#both { position: relative; left: 10px; right: 20px; top: 3px; bottom: 9px; } #negative { position: relative; right: 5px; bottom: 7px; } #static { position: static; left: 12px; top: 4px; } #reset { position: relative; left: 10px; position: static; }</style><div id='both' style='left:12px'></div><div id='negative'></div><div id='static'></div><div id='reset'></div><div id='unsupported' style='position:absolute; left:99px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        let both = style_for("both");
+        assert_eq!(both.position, Position::Relative);
+        assert_eq!(both.relative_offset_x, 12.0);
+        assert_eq!(both.relative_offset_y, 3.0);
+
+        let negative = style_for("negative");
+        assert_eq!(negative.relative_offset_x, -5.0);
+        assert_eq!(negative.relative_offset_y, -7.0);
+        for target in ["static", "reset", "unsupported"] {
+            let style = style_for(target);
+            assert_eq!(style.position, Position::Static);
+            assert_eq!(style.relative_offset_x, 0.0);
+            assert_eq!(style.relative_offset_y, 0.0);
+        }
     }
 
     #[test]
