@@ -13,6 +13,6 @@ Acrolium treats speed and memory usage as product features.
 ## Measurement gates
 Major data-structure, invalidation, scene, text, cache, networking, and tab-lifecycle changes should record before/after wall time, allocation/retained-memory observations, representative workload, and hardware/OS when local runtime measurement is available.
 
-Author-rule matching remains a direct scan for small or dense workloads. The measured crossover and temporary-bucket behavior are documented in [style-matching evidence](../evidence/style-matching-baseline.md).
+Author-rule matching remains a direct scan for small workloads and for workloads whose unique candidate set is genuinely dense. The temporary selective index activates from rule-by-element work rather than total DOM-node count, borrows selector-key strings from the parsed rules, and deduplicates overlapping bucket candidates before deciding whether to fall back. The measured crossover, text-heavy case, duplicate-candidate case, and unmeasured allocator limits are documented in [style-matching evidence](../evidence/style-matching-baseline.md).
 
 A change is not considered faster merely because it is algorithmically elegant; measure representative workloads before adopting complexity whose purpose is performance.

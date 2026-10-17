@@ -170,8 +170,8 @@ impl StyleTree {
 
 #[must_use]
 pub fn compute_styles(document: &Document) -> StyleTree {
-    let author_rules = author_styles(document);
-    if author_rules.len().saturating_mul(document.len()) >= MIN_AUTHOR_SELECTOR_CHECKS_FOR_INDEX {
+    let (author_rules, element_count) = author_styles(document);
+    if should_build_author_rule_index(author_rules.len(), element_count) {
         let index = css::RuleIndex::new(&author_rules);
         if index.is_selective() {
             let resolver = IndexedAuthorStyleResolver {
@@ -183,6 +183,10 @@ pub fn compute_styles(document: &Document) -> StyleTree {
         }
     }
     compute_styles_with_resolver(document, ScanningAuthorStyleResolver(&author_rules))
+}
+
+fn should_build_author_rule_index(rule_count: usize, element_count: usize) -> bool {
+    rule_count.saturating_mul(element_count) >= MIN_AUTHOR_SELECTOR_CHECKS_FOR_INDEX
 }
 
 fn compute_styles_with_resolver(
@@ -240,13 +244,18 @@ fn compute_styles_with_resolver(
     StyleTree { styles }
 }
 
-fn author_styles(document: &Document) -> Vec<css::Rule> {
+fn author_styles(document: &Document) -> (Vec<css::Rule>, usize) {
     let mut rules = Vec::new();
+    let mut element_count = 0;
     for node_id in document.node_ids() {
         let Some(node) = document.node(node_id) else {
             continue;
         };
-        if !matches!(node.kind(), NodeKind::Element(element) if &*element.tag_name == "style") {
+        let NodeKind::Element(element) = node.kind() else {
+            continue;
+        };
+        element_count += 1;
+        if &*element.tag_name != "style" {
             continue;
         }
 
@@ -259,7 +268,7 @@ fn author_styles(document: &Document) -> Vec<css::Rule> {
         let parsed = css::parse_stylesheet(&source, rules.len());
         rules.extend(parsed);
     }
-    rules
+    (rules, element_count)
 }
 
 #[derive(Clone, Copy)]
@@ -323,7 +332,7 @@ impl AuthorStyleResolver for ScanningAuthorStyleResolver<'_> {
 
 struct IndexedAuthorStyleResolver<'a> {
     rules: &'a [css::Rule],
-    index: css::RuleIndex,
+    index: css::RuleIndex<'a>,
     candidate_rule_ids: Vec<usize>,
 }
 
@@ -461,7 +470,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
 
 #[cfg(test)]
 mod tests {
-    use acro_dom::NodeKind;
+    use acro_dom::{Attribute, Document, NodeKind};
     use acro_html::parse;
 
     use super::{CanvasBackground, Display, LineHeight, compute_styles};
@@ -745,8 +754,11 @@ mod tests {
         }
 
         let document = parse(&source).unwrap();
-        let author_rules = super::author_styles(&document);
-        assert!(author_rules.len() * document.len() >= super::MIN_AUTHOR_SELECTOR_CHECKS_FOR_INDEX);
+        let (author_rules, element_count) = super::author_styles(&document);
+        assert!(super::should_build_author_rule_index(
+            author_rules.len(),
+            element_count
+        ));
         let styles = compute_styles(&document);
         let mut seen = 0;
         for id in document.node_ids() {
@@ -790,6 +802,54 @@ mod tests {
         }
 
         assert_eq!(seen, ELEMENT_COUNT);
+    }
+
+    #[test]
+    fn text_nodes_do_not_justify_a_style_index_for_a_small_element_tree() {
+        const RULE_COUNT: usize = 512;
+        const TEXT_NODE_COUNT: usize = 256;
+
+        let mut document = Document::new();
+        let html = document.create_element("html", Vec::new()).unwrap();
+        document.append_child(document.root(), html).unwrap();
+        let head = document.create_element("head", Vec::new()).unwrap();
+        document.append_child(html, head).unwrap();
+        let style = document.create_element("style", Vec::new()).unwrap();
+        document.append_child(head, style).unwrap();
+        let mut stylesheet = String::new();
+        for rule in 0..RULE_COUNT {
+            if rule == 0 {
+                stylesheet.push_str(".target { color: #123456; }");
+            } else {
+                stylesheet.push_str(&format!(".unused{rule} {{ color: red; }}"));
+            }
+        }
+        let stylesheet_text = document.create_text(stylesheet.into_boxed_str()).unwrap();
+        document.append_child(style, stylesheet_text).unwrap();
+        let body = document.create_element("body", Vec::new()).unwrap();
+        document.append_child(html, body).unwrap();
+        let target = document
+            .create_element("div", vec![Attribute::new("class", "target")])
+            .unwrap();
+        document.append_child(body, target).unwrap();
+        for _ in 0..TEXT_NODE_COUNT {
+            let text = document.create_text("x").unwrap();
+            document.append_child(body, text).unwrap();
+        }
+
+        let (rules, element_count) = super::author_styles(&document);
+        assert_eq!(element_count, 5);
+        assert!(rules.len() * document.len() >= super::MIN_AUTHOR_SELECTOR_CHECKS_FOR_INDEX);
+        assert!(!super::should_build_author_rule_index(
+            rules.len(),
+            element_count
+        ));
+
+        let styles = compute_styles(&document);
+        assert_eq!(
+            styles.get(target).color,
+            super::Color::rgb(0x12, 0x34, 0x56)
+        );
     }
 
     #[test]
