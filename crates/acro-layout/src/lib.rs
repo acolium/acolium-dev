@@ -1158,7 +1158,7 @@ fn place_inline_image(
         height + style.padding_top + style.padding_bottom + border_top + border_bottom;
     let right_advance = border_right + style.padding_right + style.margin_right;
     if flow.x > flow.line_start_x
-        && flow.x + space_width + left_advance + outer_width + style.margin_right > flow.width
+        && flow.x + space_width + left_advance + width + right_advance > flow.width
     {
         flow.break_line(text_fragments, image_fragments, boxes);
     }
@@ -4453,6 +4453,44 @@ mod tests {
         assert_eq!(layout.images[1].rect.origin.y, 0.0);
         assert_eq!(layout.images[2].rect.origin.y, 10.0);
         assert!(layout.peak_inline_image_alignment_capacity_bytes > 0);
+    }
+
+    #[test]
+    fn decorated_inline_image_fit_counts_each_left_edge_once() {
+        let document = parse(
+            "x<img width='8' height='8' style='padding-left:4px;border-style:solid;border-width:0 0 0 2px'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(24.0, 100.0), &FixedMeasurer).unwrap();
+
+        let text = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                &source[start..end] == "x"
+            })
+            .unwrap();
+        let image = &layout.images[0];
+        let image_box = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.border.used_widths() == [0.0, 0.0, 0.0, 2.0])
+            .unwrap();
+
+        assert_eq!(text.rect.origin.x, 0.0);
+        assert_eq!(image_box.rect.origin.x, 8.0);
+        assert_eq!(image_box.rect.size.width, 14.0);
+        assert_eq!(image.rect.origin.x, 14.0);
+        assert_eq!(image.rect.origin.x + image.rect.size.width, 22.0);
+        assert_eq!(
+            image.rect.origin.y + image.rect.size.height,
+            text.baseline_y
+        );
     }
 
     #[test]
