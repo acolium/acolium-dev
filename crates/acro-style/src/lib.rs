@@ -3,6 +3,8 @@
 
 mod css;
 
+use std::fmt;
+
 use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
 
@@ -30,6 +32,72 @@ impl Color {
     #[must_use]
     pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Self {
         Self { r, g, b, a }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum BorderStyle {
+    #[default]
+    None,
+    Solid,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub struct Border {
+    /// Top, right, bottom, and left widths in CSS pixels.
+    pub widths: [f32; 4],
+    /// The same computed color is used on all four sides.
+    pub color: Color,
+    pub style: BorderStyle,
+    color_is_current: bool,
+}
+
+impl fmt::Debug for Border {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Border")
+            .field("widths", &self.widths)
+            .field("color", &self.color)
+            .field("style", &self.style)
+            .finish()
+    }
+}
+
+impl Default for Border {
+    fn default() -> Self {
+        Self {
+            widths: [3.0; 4],
+            color: Color::BLACK,
+            style: BorderStyle::None,
+            color_is_current: true,
+        }
+    }
+}
+
+impl Border {
+    #[must_use]
+    pub const fn used_widths(self) -> [f32; 4] {
+        if matches!(self.style, BorderStyle::Solid) {
+            self.widths
+        } else {
+            [0.0; 4]
+        }
+    }
+
+    fn set_color(&mut self, color: Option<Color>) {
+        if let Some(color) = color {
+            self.color = color;
+            self.color_is_current = false;
+        } else {
+            self.color_is_current = true;
+        }
+    }
+
+    fn resolve_current_color(&mut self, current_color: Color) {
+        if self.color_is_current {
+            self.color = current_color;
+            self.color_is_current = false;
+        }
     }
 }
 
@@ -73,6 +141,7 @@ pub struct ComputedStyle {
     pub relative_offset_y: f32,
     pub color: Color,
     pub background: Color,
+    pub border: Border,
     pub font_size: f32,
     pub line_height: LineHeight,
     pub font_weight: u16,
@@ -104,6 +173,7 @@ impl Default for ComputedStyle {
             relative_offset_y: 0.0,
             color: Color::BLACK,
             background: Color::TRANSPARENT,
+            border: Border::default(),
             font_size: 16.0,
             line_height: LineHeight::Normal,
             font_weight: 400,
@@ -274,6 +344,7 @@ fn compute_styles_with_resolver(
                         apply_property(&mut computed, property, &mut position_offsets);
                     }
                 }
+                computed.border.resolve_current_color(computed.color);
                 computed.resolve_position_offsets(position_offsets);
                 computed
             }
@@ -495,6 +566,9 @@ fn apply_property(
     match property {
         Property::Color(value) => style.color = value,
         Property::BackgroundColor(value) => style.background = value,
+        Property::BorderColor(value) => style.border.set_color(value),
+        Property::BorderStyle(value) => style.border.style = value,
+        Property::BorderWidths(value) => style.border.widths = value,
         Property::Display(value) => style.display = value,
         Property::TextAlign(value) => style.text_align = value,
         Property::Position(value) => style.position = value,
@@ -606,8 +680,8 @@ mod tests {
 
     use super::css;
     use super::{
-        CanvasBackground, Display, LineHeight, Position, TextAlign, author_styles, compute_styles,
-        should_build_author_rule_index,
+        BorderStyle, CanvasBackground, Color, Display, LineHeight, Position, TextAlign,
+        author_styles, compute_styles, should_build_author_rule_index,
     };
 
     #[test]
@@ -810,6 +884,38 @@ mod tests {
         assert_eq!(style.width, Some(40.0));
         assert_eq!(style.background, super::Color::rgb(171, 205, 239));
         assert_eq!(style.padding_top, 2.0);
+    }
+
+    #[test]
+    fn borders_are_non_inherited_and_current_color_resolves_after_cascade() {
+        let document = parse(
+            "<div id='current' style='border-style:solid; border-width:1px 2px 3px 4px; color:#123456'><span id='child'>text</span></div><div id='explicit' style='border-color:blue; color:red; border-style:solid'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        let current = style_for("current");
+        assert_eq!(current.border.style, BorderStyle::Solid);
+        assert_eq!(current.border.widths, [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(current.border.color, Color::rgb(18, 52, 86));
+
+        let child = style_for("child");
+        assert_eq!(child.border.style, BorderStyle::None);
+        assert_eq!(child.border.used_widths(), [0.0; 4]);
+
+        let explicit = style_for("explicit");
+        assert_eq!(explicit.color, Color::rgb(255, 0, 0));
+        assert_eq!(explicit.border.color, Color::rgb(0, 0, 255));
     }
 
     #[test]

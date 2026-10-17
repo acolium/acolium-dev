@@ -3,12 +3,15 @@ use std::collections::HashMap;
 use acro_dom::{Document, ElementData, NodeKind};
 use acro_foundation::NodeId;
 
-use crate::{Color, Display, LineHeight, Position, TextAlign};
+use crate::{BorderStyle, Color, Display, LineHeight, Position, TextAlign};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Property {
     Color(Color),
     BackgroundColor(Color),
+    BorderColor(Option<Color>),
+    BorderStyle(BorderStyle),
+    BorderWidths([f32; 4]),
     Display(Display),
     TextAlign(TextAlign),
     Position(Position),
@@ -537,6 +540,21 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
                 .map(Property::BackgroundColor)
                 .into_iter()
                 .collect(),
+            "border-color" => parse_border_color(value)
+                .map(Property::BorderColor)
+                .into_iter()
+                .collect(),
+            "border-style" => match value.to_ascii_lowercase().as_str() {
+                "none" => Some(Property::BorderStyle(BorderStyle::None)),
+                "solid" => Some(Property::BorderStyle(BorderStyle::Solid)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
+            "border-width" => parse_border_widths(value)
+                .map(Property::BorderWidths)
+                .into_iter()
+                .collect(),
             "display" => match value.to_ascii_lowercase().as_str() {
                 "none" => Some(Property::Display(Display::None)),
                 "inline" => Some(Property::Display(Display::Inline)),
@@ -706,6 +724,32 @@ fn parse_box_shorthand(source: &str, margin: bool) -> Vec<Property> {
     }
 }
 
+fn parse_border_color(source: &str) -> Option<Option<Color>> {
+    if source.eq_ignore_ascii_case("currentcolor") {
+        Some(None)
+    } else {
+        parse_color(source).map(Some)
+    }
+}
+
+fn parse_border_widths(source: &str) -> Option<[f32; 4]> {
+    let mut values = [0.0; 4];
+    let mut count = 0;
+    for value in source.split_ascii_whitespace() {
+        let slot = values.get_mut(count)?;
+        *slot = parse_length(value, false)?;
+        count += 1;
+    }
+    match count {
+        1 => values = [values[0]; 4],
+        2 => values = [values[0], values[1], values[0], values[1]],
+        3 => values = [values[0], values[1], values[2], values[1]],
+        4 => {}
+        _ => return None,
+    }
+    Some(values)
+}
+
 fn parse_length(source: &str, allow_negative: bool) -> Option<f32> {
     let source = source.trim();
     let (number, has_px) = match source.len().checked_sub(2) {
@@ -802,7 +846,7 @@ mod tests {
         Combinator, Property, RuleIndex, parse_declarations, parse_length, parse_selector,
         parse_stylesheet,
     };
-    use crate::{LineHeight, Position, TextAlign};
+    use crate::{BorderStyle, LineHeight, Position, TextAlign};
 
     #[test]
     fn parses_zero_without_a_unit_and_nonzero_ascii_case_insensitive_pixels() {
@@ -816,6 +860,20 @@ mod tests {
         assert_eq!(parse_length("-1px", false), None);
         assert_eq!(parse_length("-1PX", true), Some(-1.0));
         assert_eq!(parse_length("NaNpx", true), None);
+    }
+
+    #[test]
+    fn parses_solid_border_style_explicit_widths_and_uniform_color() {
+        assert_eq!(
+            parse_declarations(
+                "border-width: 1px 2px 3px 4px; border-style: solid; border-color: currentColor; border-width: 1px -2px; border-color: red blue; border-style: dashed;"
+            ),
+            [
+                Property::BorderWidths([1.0, 2.0, 3.0, 4.0]),
+                Property::BorderStyle(BorderStyle::Solid),
+                Property::BorderColor(None),
+            ]
+        );
     }
 
     #[test]

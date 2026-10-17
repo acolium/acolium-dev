@@ -72,7 +72,7 @@ pub fn build_display_list_with_images(
     image_resources: &ImageResources,
 ) -> DisplayList {
     let command_capacity = 1usize
-        .saturating_add(layout.boxes.len())
+        .saturating_add(layout.boxes.len().saturating_mul(5))
         .saturating_add(layout.images.len())
         .saturating_add(layout.text.len().saturating_mul(2));
     let mut commands = Vec::with_capacity(command_capacity);
@@ -91,6 +91,52 @@ pub fn build_display_list_with_images(
                 color: fragment.background,
             });
         }
+    }
+
+    for fragment in &layout.boxes {
+        let [top, right, bottom, left] = fragment.border.used_widths();
+        let rect = fragment.rect;
+        let width = rect.size.width.max(0.0);
+        let height = rect.size.height.max(0.0);
+        if width == 0.0 || height == 0.0 {
+            continue;
+        }
+
+        let top = top.min(height);
+        let bottom = bottom.min(height - top);
+        let left = left.min(width);
+        let right = right.min(width - left);
+        push_border_rect(
+            &mut commands,
+            Rect::new(rect.origin.x, rect.origin.y, width, top),
+            fragment.border.color,
+        );
+        push_border_rect(
+            &mut commands,
+            Rect::new(
+                rect.origin.x,
+                rect.origin.y + height - bottom,
+                width,
+                bottom,
+            ),
+            fragment.border.color,
+        );
+        let inner_height = height - top - bottom;
+        push_border_rect(
+            &mut commands,
+            Rect::new(rect.origin.x, rect.origin.y + top, left, inner_height),
+            fragment.border.color,
+        );
+        push_border_rect(
+            &mut commands,
+            Rect::new(
+                rect.origin.x + width - right,
+                rect.origin.y + top,
+                right,
+                inner_height,
+            ),
+            fragment.border.color,
+        );
     }
 
     for fragment in &layout.images {
@@ -190,6 +236,12 @@ pub fn build_display_list_with_images(
     }
 }
 
+fn push_border_rect(commands: &mut Vec<DisplayCommand>, rect: Rect, color: Color) {
+    if rect.size.width > 0.0 && rect.size.height > 0.0 {
+        commands.push(DisplayCommand::FillRect { rect, color });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use acro_geometry::Size;
@@ -261,6 +313,75 @@ mod tests {
                 if *rect == layout.images[0].rect
                     && *color == Color::rgb(224, 224, 224)
         )));
+    }
+
+    #[test]
+    fn solid_box_borders_emit_non_overlapping_fill_rectangles() {
+        let document = parse(
+            "<div style='width:40px;height:20px;border-style:solid;border-width:1px 2px 3px 4px;border-color:#123456'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let box_rect = layout
+            .boxes
+            .iter()
+            .find(|fragment| {
+                fragment.border.color == Color::rgb(18, 52, 86)
+                    && fragment.border.used_widths() == [1.0, 2.0, 3.0, 4.0]
+            })
+            .unwrap()
+            .rect;
+        let display = build_display_list(&layout);
+        let border_rects = display
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::FillRect { rect, color } if *color == Color::rgb(18, 52, 86) => {
+                    Some(*rect)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(border_rects.len(), 4);
+        assert_eq!(
+            border_rects[0],
+            acro_geometry::Rect::new(
+                box_rect.origin.x,
+                box_rect.origin.y,
+                box_rect.size.width,
+                1.0
+            )
+        );
+        assert_eq!(
+            border_rects[1],
+            acro_geometry::Rect::new(
+                box_rect.origin.x,
+                box_rect.origin.y + box_rect.size.height - 3.0,
+                box_rect.size.width,
+                3.0
+            )
+        );
+        assert_eq!(
+            border_rects[2],
+            acro_geometry::Rect::new(
+                box_rect.origin.x,
+                box_rect.origin.y + 1.0,
+                4.0,
+                box_rect.size.height - 4.0
+            )
+        );
+        assert_eq!(
+            border_rects[3],
+            acro_geometry::Rect::new(
+                box_rect.origin.x + box_rect.size.width - 2.0,
+                box_rect.origin.y + 1.0,
+                2.0,
+                box_rect.size.height - 4.0
+            )
+        );
     }
 
     #[test]

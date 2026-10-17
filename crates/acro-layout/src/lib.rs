@@ -7,7 +7,9 @@ use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
-use acro_style::{CanvasBackground, Color, Display, LineHeight, Position, StyleTree, TextAlign};
+use acro_style::{
+    Border, CanvasBackground, Color, Display, LineHeight, Position, StyleTree, TextAlign,
+};
 use acro_text::{
     LineBreakPlanError, ShapedClusterMetric, ShapedText, ShapedTextId, TextDirection,
     TextLinePlanScratch, TextResourceId, TextResources, TextResourcesBuilder,
@@ -42,6 +44,7 @@ pub struct BoxFragment {
     pub node: NodeId,
     pub rect: Rect,
     pub background: Color,
+    pub border: Border,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -318,6 +321,7 @@ pub fn layout_document_with_images(
                         if matches!(element.tag_name.as_ref(), "td" | "th")
                             && flow.current_table_row_node() == node.parent() =>
                     {
+                        let border_widths = style.border.used_widths();
                         flow.break_line(&mut output.text, &mut output.images);
                         flow.flush_pending_margin();
                         let (row_index, cell_x, row_y, cell_width) = flow.next_table_cell(node_id);
@@ -336,8 +340,9 @@ pub fn layout_document_with_images(
                             node: node_id,
                             rect,
                             background: style.background,
+                            border: style.border,
                         });
-                        let content_start_y = row_y + style.padding_top;
+                        let content_start_y = row_y + border_widths[0] + style.padding_top;
                         flow.blocks.push(BlockContext {
                             box_index: Some(box_index),
                             start_y: row_y,
@@ -347,6 +352,8 @@ pub fn layout_document_with_images(
                             max_height: style.max_height,
                             padding_top: style.padding_top,
                             padding_bottom: style.padding_bottom,
+                            border_top: border_widths[0],
+                            border_bottom: border_widths[2],
                             margin_bottom: MarginStrut::default(),
                             top_strut: MarginStrut::default(),
                             top_collapsed_with_parent: false,
@@ -363,10 +370,9 @@ pub fn layout_document_with_images(
                         flow.block_depth += 1;
                         events.push(Event::ExitBlock);
                         flow.y = content_start_y;
-                        flow.line_start_x = cell_x + style.padding_left;
+                        flow.line_start_x = cell_x + border_widths[3] + style.padding_left;
                         flow.x = flow.line_start_x;
-                        flow.width = flow.line_start_x
-                            + (cell_width - style.padding_left - style.padding_right).max(0.0);
+                        flow.width = cell_x + cell_width - border_widths[1] - style.padding_right;
                         flow.text_align = style.text_align;
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit {
@@ -393,6 +399,7 @@ pub fn layout_document_with_images(
                         if element.tag_name.as_ref() == "img"
                             && style.display == Display::Block =>
                     {
+                        let border_widths = style.border.used_widths();
                         let image_info = image_info(element, images);
                         let (width, height) = image_size(element, style, image_info);
                         let previous_line_start_x = flow.line_start_x;
@@ -401,7 +408,9 @@ pub fn layout_document_with_images(
                         flow.break_line(&mut output.text, &mut output.images);
                         let (top_strut, top_collapsed_with_parent, start_y) = flow.begin_block(
                             style.margin_top,
-                            element.tag_name.as_ref() != "html",
+                            element.tag_name.as_ref() != "html"
+                                && style.padding_top == 0.0
+                                && border_widths[0] == 0.0,
                             &mut output.boxes,
                         );
                         let previous_output_offset = flow.enter_position(
@@ -409,14 +418,35 @@ pub fn layout_document_with_images(
                             style.relative_offset_x,
                             style.relative_offset_y,
                         );
-                        flow.y += style.padding_top;
+                        flow.y += border_widths[0] + style.padding_top;
                         let content_start_y = flow.y;
                         let normal_rect = Rect::new(
-                            flow.line_start_x + style.margin_left + style.padding_left,
+                            flow.line_start_x
+                                + style.margin_left
+                                + border_widths[3]
+                                + style.padding_left,
                             flow.y,
                             width,
                             height,
                         );
+                        let mut box_rect = Rect::new(
+                            flow.line_start_x + style.margin_left,
+                            start_y,
+                            width
+                                + style.padding_left
+                                + style.padding_right
+                                + border_widths[3]
+                                + border_widths[1],
+                            0.0,
+                        );
+                        offset_rect(&mut box_rect, flow.output_offset_x, flow.output_offset_y);
+                        let box_index = output.boxes.len();
+                        output.boxes.push(BoxFragment {
+                            node: node_id,
+                            rect: box_rect,
+                            background: style.background,
+                            border: style.border,
+                        });
                         let mut rect = normal_rect;
                         offset_rect(&mut rect, flow.output_offset_x, flow.output_offset_y);
                         output.images.push(ImageFragment {
@@ -443,7 +473,7 @@ pub fn layout_document_with_images(
                         );
                         flow.y += height;
                         flow.blocks.push(BlockContext {
-                            box_index: None,
+                            box_index: Some(box_index),
                             start_y,
                             content_start_y,
                             specified_height: None,
@@ -451,6 +481,8 @@ pub fn layout_document_with_images(
                             max_height: None,
                             padding_top: style.padding_top,
                             padding_bottom: style.padding_bottom,
+                            border_top: border_widths[0],
+                            border_bottom: border_widths[2],
                             margin_bottom: MarginStrut::from_margin(style.margin_bottom),
                             top_strut,
                             top_collapsed_with_parent,
@@ -510,13 +542,16 @@ pub fn layout_document_with_images(
                             || element.tag_name.as_ref() == "table"
                             || (element.tag_name.as_ref() == "caption" && flow.in_table()) =>
                     {
+                        let border_widths = style.border.used_widths();
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
                         flow.break_line(&mut output.text, &mut output.images);
                         let (top_strut, top_collapsed_with_parent, start_y) = flow.begin_block(
                             style.margin_top,
-                            element.tag_name.as_ref() != "html",
+                            element.tag_name.as_ref() != "html"
+                                && style.padding_top == 0.0
+                                && border_widths[0] == 0.0,
                             &mut output.boxes,
                         );
                         let box_x = flow.line_start_x + style.margin_left;
@@ -525,12 +560,18 @@ pub fn layout_document_with_images(
                                 - box_x
                                 - style.margin_right
                                 - style.padding_left
-                                - style.padding_right)
+                                - style.padding_right
+                                - border_widths[1]
+                                - border_widths[3])
                                 .max(0.0)
                         });
                         let content_width =
                             constrain_dimension(tentative_width, style.min_width, style.max_width);
-                        let box_width = content_width + style.padding_left + style.padding_right;
+                        let box_width = content_width
+                            + style.padding_left
+                            + style.padding_right
+                            + border_widths[1]
+                            + border_widths[3];
                         let previous_output_offset = flow.enter_position(
                             style.position,
                             style.relative_offset_x,
@@ -543,8 +584,9 @@ pub fn layout_document_with_images(
                             node: node_id,
                             rect: box_rect,
                             background: style.background,
+                            border: style.border,
                         });
-                        let content_start_y = flow.y + style.padding_top;
+                        let content_start_y = flow.y + border_widths[0] + style.padding_top;
                         flow.blocks.push(BlockContext {
                             box_index: Some(box_index),
                             start_y,
@@ -553,6 +595,8 @@ pub fn layout_document_with_images(
                             max_height: style.max_height,
                             padding_top: style.padding_top,
                             padding_bottom: style.padding_bottom,
+                            border_top: border_widths[0],
+                            border_bottom: border_widths[2],
                             margin_bottom: MarginStrut::from_margin(style.margin_bottom),
                             top_strut,
                             top_collapsed_with_parent,
@@ -574,7 +618,7 @@ pub fn layout_document_with_images(
                         flow.block_depth += 1;
                         events.push(Event::ExitBlock);
                         flow.y = content_start_y;
-                        flow.line_start_x = box_x + style.padding_left;
+                        flow.line_start_x = box_x + border_widths[3] + style.padding_left;
                         flow.x = flow.line_start_x;
                         flow.width = flow.line_start_x + content_width;
                         flow.text_align = style.text_align;
@@ -1827,6 +1871,8 @@ struct BlockContext {
     max_height: Option<f32>,
     padding_top: f32,
     padding_bottom: f32,
+    border_top: f32,
+    border_bottom: f32,
     margin_bottom: MarginStrut,
     top_strut: MarginStrut,
     top_collapsed_with_parent: bool,
@@ -2199,6 +2245,7 @@ impl Flow {
             parent.allows_margin_collapse
                 && !parent.has_in_flow_content
                 && parent.padding_top == 0.0
+                && parent.border_top == 0.0
                 && can_collapse_top
         });
         if parent_can_collapse {
@@ -2273,6 +2320,8 @@ impl Flow {
             && !context.has_in_flow_content
             && context.padding_top == 0.0
             && context.padding_bottom == 0.0
+            && context.border_top == 0.0
+            && context.border_bottom == 0.0
             && context.min_height == 0.0
             && context.specified_height.is_none_or(|height| height == 0.0);
 
@@ -2304,6 +2353,7 @@ impl Flow {
             && context.specified_height.is_none()
             && context.min_height == 0.0
             && context.padding_bottom == 0.0
+            && context.border_bottom == 0.0
             && context.last_child_is_block
         {
             child_bottom.map_or(context.margin_bottom, |child| {
@@ -2329,6 +2379,7 @@ impl Flow {
         }
         self.y = content_bottom;
         self.y += context.padding_bottom;
+        self.y += context.border_bottom;
         if let Some(box_index) = context.box_index {
             boxes[box_index].rect.size.height = (self.y - context.start_y).max(0.0);
         }
@@ -2826,6 +2877,31 @@ mod tests {
             box_for("after-spans").rect.origin.y,
             box_for("plus").rect.origin.y + box_for("plus").rect.size.height
         );
+    }
+
+    #[test]
+    fn table_cell_borders_reduce_content_area_and_increase_row_height() {
+        let document = parse(
+            "<table style='width:120px'><tr><td style='border-style:solid;border-width:1px 2px 3px 4px'>cell</td><td>other</td></tr></table>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let cell_node = document
+            .node_ids()
+            .find(|id| matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Element(element)) if &*element.tag_name == "td"))
+            .unwrap();
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let cell = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == cell_node)
+            .unwrap();
+
+        assert_eq!(cell.rect.size.width, 60.0);
+        assert_eq!(cell.rect.size.height, 20.0);
+        assert_eq!(layout.text[0].rect.origin.x, cell.rect.origin.x + 4.0);
+        assert_eq!(layout.text[0].rect.origin.y, cell.rect.origin.y + 1.0);
     }
 
     impl TextMeasurer for FixedMeasurer {
@@ -3923,6 +3999,35 @@ mod tests {
     }
 
     #[test]
+    fn solid_borders_contribute_to_block_box_and_content_geometry() {
+        let document = parse(
+            "<div style='width:60px;height:40px;margin:4px 5px 6px 7px;padding:6px 8px;border-style:solid;border-width:1px 2px 3px 4px;border-color:#123456'>content</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let div_node = document
+            .node_ids()
+            .find(|id| matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Element(element)) if &*element.tag_name == "div"))
+            .unwrap();
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 150.0), &FixedMeasurer).unwrap();
+        let block = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == div_node)
+            .unwrap();
+
+        assert_eq!(block.rect.origin, acro_geometry::Point::new(7.0, 4.0));
+        assert_eq!(block.rect.size, Size::new(82.0, 56.0));
+        assert_eq!(block.border.used_widths(), [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(block.border.color, acro_style::Color::rgb(18, 52, 86));
+        assert_eq!(
+            layout.text[0].rect.origin,
+            acro_geometry::Point::new(19.0, 11.0)
+        );
+    }
+
+    #[test]
     fn block_min_max_sizes_bound_boxes_and_keep_visible_overflow_in_page_extent() {
         let document = parse(include_str!("../../../tests/fixtures/block-minmax.html")).unwrap();
         let styles = compute_styles(&document);
@@ -4163,6 +4268,24 @@ mod tests {
             .max_by(|first, second| first.rect.origin.y.total_cmp(&second.rect.origin.y))
             .unwrap();
         assert_eq!(child.rect.origin.y, parent.rect.origin.y + 46.0);
+
+        let document = parse(
+            "<div style='margin-top:20px;border-style:solid;border-width:2px 0 0'><div style='height:10px;margin-top:30px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &measurer).unwrap();
+        let div_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(div_boxes[0].rect.origin.y, 20.0);
+        assert_eq!(div_boxes[1].rect.origin.y, 52.0);
     }
 
     #[test]
@@ -4205,6 +4328,24 @@ mod tests {
         assert_eq!(div_boxes.len(), 3);
         assert_eq!(div_boxes[0].rect.size.height, 44.0);
         assert_eq!(div_boxes[2].rect.origin.y, 64.0);
+
+        let document = parse(
+            "<div style='height:10px;margin-bottom:20px;border-style:solid;border-width:0 0 3px'></div><div style='height:10px;margin-top:5px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let div_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(div_boxes[0].rect.size.height, 13.0);
+        assert_eq!(div_boxes[1].rect.origin.y, 33.0);
     }
 
     #[test]
@@ -4248,6 +4389,25 @@ mod tests {
         assert_eq!(div_boxes[0].rect.origin.y, 5.0);
         assert_eq!(div_boxes[1].rect.origin.y, 5.0);
         assert_eq!(div_boxes[2].rect.origin.y, 5.0);
+
+        let document = parse(
+            "<div style='margin-top:20px;margin-bottom:30px;border-style:solid;border-width:2px 0 4px'></div><div style='height:10px;margin-top:5px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &measurer).unwrap();
+        let div_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(div_boxes[0].rect.origin.y, 20.0);
+        assert_eq!(div_boxes[0].rect.size.height, 6.0);
+        assert_eq!(div_boxes[1].rect.origin.y, 56.0);
     }
 
     #[test]
