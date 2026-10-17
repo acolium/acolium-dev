@@ -4687,6 +4687,28 @@ mod tests {
     }
 
     #[test]
+    fn inline_closing_edge_does_not_wrap_content_that_already_fits() {
+        let document = parse(
+            "<span style='padding-right:8px;background-color:#fedcba'>aa bb</span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(80.0, 100.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(logical_lines(&layout), ["aa bb"]);
+        let decorated_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                fragment.background == acro_style::Color::rgb(254, 220, 186)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(decorated_boxes.len(), 1);
+        assert!(decorated_boxes[0].rect.origin.x + decorated_boxes[0].rect.size.width <= 80.0);
+    }
+
+    #[test]
     fn inline_closing_edge_replans_the_last_text_line() {
         let document = parse(
             "<span id='padded' style='padding-right:12px;background-color:#fedcba'>aa bb</span>",
