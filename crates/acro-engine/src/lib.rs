@@ -36,7 +36,12 @@ pub struct RenderOutputMemoryStats {
     pub text_resource_bytes: usize,
     pub display_list_buffer_bytes: usize,
     pub image_resource_bytes: usize,
-    /// Peak pass-scoped layout scratch capacity; it is not retained by `RenderOutput`.
+    /// Peak capacity of the layout scratch buffers currently instrumented by `LayoutOutput`.
+    ///
+    /// This covers table-grid, inline-box-context, and inline-image-alignment vector buffers. It
+    /// does not include text-planning scratch, the event/block/table traversal stacks, allocator
+    /// metadata, or other uninstrumented pass-scoped storage, and it is not retained by
+    /// `RenderOutput`.
     pub peak_layout_scratch_bytes: usize,
 }
 
@@ -57,7 +62,8 @@ impl RenderOutput {
     ///
     /// Shared text/image allocations are counted once at their resource owner. This cold-path
     /// diagnostic excludes allocator metadata, `Arc`/`Box` headers, link-target payloads, and GPU
-    /// or process memory.
+    /// or process memory. Its transient-layout field reports only the pass-scoped buffers that
+    /// `LayoutOutput` currently instruments; it is not a total peak-layout-memory measurement.
     #[must_use]
     pub fn memory_stats(&self) -> RenderOutputMemoryStats {
         let layout = self.layout.memory_stats();
