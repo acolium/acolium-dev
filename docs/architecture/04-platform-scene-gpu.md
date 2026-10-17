@@ -5,6 +5,7 @@ Acrolium separates three concerns that are often accidentally coupled:
 1. `acro-platform` owns logical window/event contracts, sizes and device scale.
 2. `acro-scene` owns retained paint state and its lifetime/generation.
 3. `acro-gpu` consumes only a retained scene + frame descriptor and reports upload/submission accounting.
+4. `acro-interaction` sits above platform and scene, mapping logical-window input through an explicit content rectangle and scroll offset without adding browser policy to rendering.
 
 The DOM, CSS/style and layout layers must never import OS or GPU APIs. Metal/DX12/Vulkan implementations live below these traits and may use unsafe code only inside narrowly audited FFI modules.
 
@@ -26,7 +27,7 @@ HTML canvas background propagation is resolved in the style/layout boundary and 
 
 CSS colors are stored as sRGB byte channels. The macOS renderer converts RGB to linear light for vertex and clear values before writing to its sRGB render target; alpha remains linear. Decoded image textures use an sRGB format so sampled pixels follow the same output path.
 
-The current macOS renderer uses a bounded 2048×2048 alpha glyph atlas, a one-million-vertex scene limit and capture-only offscreen sRGB targets. It draws solid rectangles, HarfRust-shaped glyph IDs and retained PNG/JPEG textures from regular, bold, italic, bold-italic and lazily selected fallback system faces. Shaped runs carry byte clusters, advances, offsets and direction through `acro-text` resources. The layout subset emits list markers and anchor styling/hit regions; pointer activation/navigation remain above the scene boundary.
+The current macOS renderer uses a bounded 2048×2048 alpha glyph atlas, a one-million-vertex scene limit and capture-only offscreen sRGB targets. It draws solid rectangles, HarfRust-shaped glyph IDs and retained PNG/JPEG textures from regular, bold, italic, bold-italic and lazily selected fallback system faces. Shaped runs carry byte clusters, advances, offsets and direction through `acro-text` resources. The layout subset emits list markers and anchor styling/hit regions; `acro-interaction` handles logical pointer gestures and link focus above the scene boundary. Its requests retain raw `href` text until an application navigation boundary applies URL resolution and scheme policy.
 
 `acro-image` synchronously decodes local/in-memory PNG/JPEG inputs to immutable RGBA8 resources under existing per-image, dimension, collection and aggregate decoded-byte limits. `acro-engine::PageResourceOwner` now provides the page-level bounded handoff above that decoder: callers enqueue already-obtained encoded bytes for a navigation, the owner caps accepted requests/encoded reservations and at most two decode leases, navigation changes cancel or stale-out outstanding work, and successful completions publish immutable `ImageResources` snapshots. The owner does not resolve URLs, fetch the network, create threads or provide a production executor. Snapshot pixel storage is shared by `Arc`; each snapshot currently clones its source-name index/key metadata, so old snapshots retained by scenes can duplicate that bounded metadata even though decoded pixels are shared.
 

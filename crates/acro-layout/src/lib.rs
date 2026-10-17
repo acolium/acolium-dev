@@ -63,6 +63,7 @@ pub struct TextFragment {
     pub italic: bool,
     pub underline: bool,
     pub link_target: Option<Arc<str>>,
+    pub link_node: Option<NodeId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -70,6 +71,8 @@ pub struct ImageFragment {
     pub node: NodeId,
     pub resource: Option<ImageResourceId>,
     pub rect: Rect,
+    pub link_target: Option<Arc<str>>,
+    pub link_node: Option<NodeId>,
 }
 
 /// Baseline-relative font metrics and the preferred contribution from `line-height`.
@@ -260,12 +263,18 @@ pub enum LayoutError {
 enum Event {
     Visit {
         node_id: NodeId,
-        link_target: Option<Arc<str>>,
+        link_target: Option<ActiveLink>,
         ordered_list_ordinal: Option<u32>,
     },
     ExitBlock,
     ExitInline,
     ExitTableRow,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct ActiveLink {
+    node: NodeId,
+    target: Arc<str>,
 }
 
 pub fn layout_document(
@@ -341,6 +350,12 @@ pub fn layout_document_with_images(
                 if style.display == Display::None {
                     continue;
                 }
+                let link_target = match node.kind() {
+                    NodeKind::Element(element) => {
+                        link_target_for(node_id, element, link_target.as_ref())
+                    }
+                    _ => link_target,
+                };
 
                 match node.kind() {
                     NodeKind::Document => {
@@ -365,7 +380,7 @@ pub fn layout_document_with_images(
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit {
                                 node_id: child,
-                                link_target: link_target_for(element, link_target.as_ref()),
+                                link_target: link_target.clone(),
                                 ordered_list_ordinal: None,
                             });
                         }
@@ -430,7 +445,7 @@ pub fn layout_document_with_images(
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit {
                                 node_id: child,
-                                link_target: link_target_for(element, link_target.as_ref()),
+                                link_target: link_target.clone(),
                                 ordered_list_ordinal: None,
                             });
                         }
@@ -507,6 +522,8 @@ pub fn layout_document_with_images(
                             node: node_id,
                             resource: image_info.map(|info| info.id),
                             rect,
+                            link_target: link_target.as_ref().map(|link| Arc::clone(&link.target)),
+                            link_node: link_target.as_ref().map(|link| link.node),
                         });
                         let text_output_start = output.text.len();
                         if image_info.is_none() {
@@ -580,6 +597,8 @@ pub fn layout_document_with_images(
                             node: node_id,
                             resource: image_info.map(|info| info.id),
                             rect,
+                            link_target: link_target.as_ref().map(|link| Arc::clone(&link.target)),
+                            link_node: link_target.as_ref().map(|link| link.node),
                         });
                         if image_info.is_none() {
                             let text_output_start = output.text.len();
@@ -773,7 +792,10 @@ pub fn layout_document_with_images(
                                         font_weight: style.font_weight,
                                         italic: style.italic,
                                         underline: style.underline,
-                                        link_target: link_target.clone(),
+                                        link_target: link_target
+                                            .as_ref()
+                                            .map(|link| Arc::clone(&link.target)),
+                                        link_node: link_target.as_ref().map(|link| link.node),
                                     });
                                     flow.indent(24.0);
                                 }
@@ -783,7 +805,7 @@ pub fn layout_document_with_images(
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit {
                                 node_id: child,
-                                link_target: link_target_for(element, link_target.as_ref()),
+                                link_target: link_target.clone(),
                                 ordered_list_ordinal: (element.tag_name.as_ref() == "ol")
                                     .then_some(1),
                             });
@@ -805,7 +827,7 @@ pub fn layout_document_with_images(
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit {
                                 node_id: child,
-                                link_target: link_target_for(element, link_target.as_ref()),
+                                link_target: link_target.clone(),
                                 ordered_list_ordinal: (element.tag_name.as_ref() == "ol")
                                     .then_some(1),
                             });
@@ -839,7 +861,7 @@ pub fn layout_document_with_images(
                             style.font_weight,
                             style.italic,
                             style.underline,
-                            link_target,
+                            link_target.as_ref(),
                             measurer,
                             &mut text_sources,
                             &mut flow,
@@ -907,16 +929,20 @@ pub fn layout_document_with_images(
 }
 
 fn link_target_for(
+    node: NodeId,
     element: &acro_dom::ElementData,
-    inherited: Option<&Arc<str>>,
-) -> Option<Arc<str>> {
+    inherited: Option<&ActiveLink>,
+) -> Option<ActiveLink> {
     if element.tag_name.as_ref() == "a" {
         if let Some(href) = element
             .attributes
             .iter()
             .find(|attribute| &*attribute.name == "href")
         {
-            return Some(Arc::from(href.value.as_ref()));
+            return Some(ActiveLink {
+                node,
+                target: Arc::from(href.value.as_ref()),
+            });
         }
     }
     inherited.cloned()
@@ -1137,6 +1163,7 @@ fn append_image_alt_text(
         italic: style.italic,
         underline: false,
         link_target: None,
+        link_node: None,
     });
     Ok(())
 }
@@ -1334,7 +1361,7 @@ fn layout_text(
     font_weight: u16,
     italic: bool,
     underline: bool,
-    link_target: Option<Arc<str>>,
+    link_target: Option<&ActiveLink>,
     measurer: &dyn TextMeasurer,
     text_resources: &mut TextResourcesBuilder,
     flow: &mut Flow,
@@ -1464,7 +1491,7 @@ fn layout_text(
                 font_weight,
                 italic,
                 underline,
-                link_target.as_ref(),
+                link_target,
                 measurer,
                 text_resources,
                 flow,
@@ -1893,7 +1920,7 @@ fn emit_directional_word(
     font_weight: u16,
     italic: bool,
     underline: bool,
-    link_target: Option<&Arc<str>>,
+    link_target: Option<&ActiveLink>,
     measurer: &dyn TextMeasurer,
     text_resources: &mut TextResourcesBuilder,
     flow: &mut Flow,
@@ -1991,7 +2018,8 @@ fn emit_directional_word(
             font_weight,
             italic,
             underline,
-            link_target: link_target.cloned(),
+            link_target: link_target.map(|link| Arc::clone(&link.target)),
+            link_node: link_target.map(|link| link.node),
         });
         flow.x += pending.size.width;
     }
@@ -5736,6 +5764,29 @@ mod tests {
         ));
         assert!(!outside.underline);
         assert!(outside.link_target.is_none());
+    }
+
+    #[test]
+    fn linked_inline_and_block_images_keep_the_anchor_target() {
+        for source in [
+            "<a href='/image'><img src='/missing' width='20' height='12'></a>",
+            "<style>img { display: block }</style><a href='/image'><img src='/missing' width='20' height='12'></a>",
+        ] {
+            let document = parse(source).unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer)
+                    .unwrap();
+
+            assert_eq!(layout.images.len(), 1);
+            assert_eq!(layout.images[0].link_target.as_deref(), Some("/image"));
+            let link_node = layout.images[0].link_node.unwrap();
+            assert_ne!(link_node, layout.images[0].node);
+            assert!(matches!(
+                document.node(link_node).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if element.tag_name.as_ref() == "a"
+            ));
+        }
     }
 
     #[test]

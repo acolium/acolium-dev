@@ -1,7 +1,7 @@
 #[cfg(target_os = "macos")]
 use acro_engine::{PipelineMetrics, render_html, render_html_with_images};
 #[cfg(target_os = "macos")]
-use acro_geometry::{Point, Size};
+use acro_geometry::{Point, Rect, Size};
 #[cfg(target_os = "macos")]
 use acro_gpu::{FrameDescriptor, GpuRenderer, PixelFormat};
 #[cfg(target_os = "macos")]
@@ -9,7 +9,9 @@ use acro_gpu_wgpu::{SystemFont, TextMeasurer, WgpuFrameMetrics, WgpuRenderer};
 #[cfg(target_os = "macos")]
 use acro_image::ImageResourcesBuilder;
 #[cfg(target_os = "macos")]
-use acro_platform::{ApplicationHandler, PlatformEvent, SurfaceMetrics};
+use acro_interaction::{ContentViewport, LinkInteractionController, NavigationRequest};
+#[cfg(target_os = "macos")]
+use acro_platform::{ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, SurfaceMetrics};
 #[cfg(target_os = "macos")]
 use acro_platform_macos::{MacApplication, MacWindow, MacWindowHandler};
 #[cfg(target_os = "macos")]
@@ -26,6 +28,7 @@ const CAPTURE_DIRECTORY: &str =
 #[cfg(target_os = "macos")]
 struct RenderApplication {
     scene: Scene,
+    interaction: LinkInteractionController,
     renderer: Option<WgpuRenderer>,
     font: Option<SystemFont>,
     metrics: Option<SurfaceMetrics>,
@@ -143,8 +146,27 @@ impl RenderApplication {
             viewport.height,
         );
         self.scene.replace(&output.display_list);
+        if let Some(metrics) = self.metrics {
+            self.interaction
+                .refresh_hover(&self.scene, self.content_viewport(metrics));
+        }
         self.replace_scene_total_ns = elapsed_ns(started);
         Ok(())
+    }
+
+    fn content_viewport(&self, metrics: SurfaceMetrics) -> ContentViewport {
+        let viewport = metrics.logical_viewport();
+        ContentViewport::new(
+            Rect::new(0.0, 0.0, viewport.width, viewport.height),
+            self.scroll_offset,
+        )
+    }
+
+    fn record_navigation_request(&self, request: NavigationRequest) {
+        eprintln!(
+            "native link request: href={:?} node={:?} scene_generation={:?}; unresolved request recorded only",
+            request.href, request.source_node, request.scene_generation
+        );
     }
 }
 
@@ -654,7 +676,73 @@ impl ApplicationHandler for RenderApplication {
             }
             PlatformEvent::CloseRequested { .. } => {}
             PlatformEvent::Scroll { delta, .. } => self.apply_scroll(delta),
-            _ => {}
+            PlatformEvent::PointerMoved { position, .. } => {
+                if let Some(metrics) = self.metrics {
+                    self.interaction.pointer_moved(
+                        &self.scene,
+                        self.content_viewport(metrics),
+                        position,
+                    );
+                }
+            }
+            PlatformEvent::PointerDown {
+                button, position, ..
+            } => {
+                if let Some(metrics) = self.metrics {
+                    self.interaction.pointer_down(
+                        &self.scene,
+                        self.content_viewport(metrics),
+                        button,
+                        position,
+                    );
+                }
+            }
+            PlatformEvent::PointerUp {
+                button, position, ..
+            } => {
+                if let Some(metrics) = self.metrics {
+                    let outcome = self.interaction.pointer_up(
+                        &self.scene,
+                        self.content_viewport(metrics),
+                        button,
+                        position,
+                    );
+                    if let Some(request) = outcome.activated_link {
+                        self.record_navigation_request(request);
+                    }
+                    if let Some(intent) = outcome.context_link {
+                        eprintln!(
+                            "native context-link intent: href={:?} node={:?}",
+                            intent.href, intent.source_node
+                        );
+                    }
+                }
+            }
+            PlatformEvent::PointerLeft { .. } => {
+                self.interaction.pointer_left();
+            }
+            PlatformEvent::FocusChanged { focused, .. } => {
+                self.interaction.set_active(focused);
+            }
+            PlatformEvent::KeyDown { key, shift, .. } => match key {
+                KeyboardKey::Tab => {
+                    self.interaction.focus_next_link(&self.scene, shift);
+                }
+                KeyboardKey::Enter => {
+                    if let Some(request) = self.interaction.activate_focused_link(&self.scene) {
+                        self.record_navigation_request(request);
+                    }
+                }
+                KeyboardKey::Other => {}
+            },
+        }
+    }
+
+    fn cursor_style(&self) -> CursorStyle {
+        if self.interaction.hovered_link().is_some() {
+            CursorStyle::Link
+        } else {
+            CursorStyle::Default
         }
     }
 }
@@ -674,6 +762,8 @@ impl RenderApplication {
         );
         if next_y != self.scroll_offset.y {
             self.scroll_offset.y = next_y;
+            self.interaction
+                .refresh_hover(&self.scene, self.content_viewport(metrics));
             if let Some(renderer) = self.renderer.as_ref() {
                 renderer.request_redraw();
             }
@@ -873,6 +963,7 @@ fn json_string(value: &str) -> String {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut application = RenderApplication {
         scene: Scene::default(),
+        interaction: LinkInteractionController::default(),
         renderer: None,
         font: None,
         metrics: None,

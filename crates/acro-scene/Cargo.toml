@@ -12,5 +12,8 @@ acro-paint = { path = "../acro-paint" }
 acro-style = { path = "../acro-style" }
 acro-text = { path = "../acro-text" }
 
+[dev-dependencies]
+acro-foundation = { path = "../acro-foundation" }
+
 [lints]
 workspace = true

@@ -1,0 +1,16 @@
+[package]
+name = "acro-interaction"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+acro-foundation = { path = "../acro-foundation" }
+acro-geometry = { path = "../acro-geometry" }
+acro-paint = { path = "../acro-paint" }
+acro-platform = { path = "../acro-platform" }
+acro-scene = { path = "../acro-scene" }
+
+[lints]
+workspace = true

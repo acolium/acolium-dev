@@ -179,10 +179,12 @@ fn elapsed_ns(started: Instant) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use acro_geometry::Size;
+    use acro_geometry::{Point, Rect, Size};
     use acro_image::ImageResourcesBuilder;
+    use acro_interaction::{ContentViewport, LinkInteractionController};
     use acro_layout::TextMeasurer;
     use acro_paint::DisplayCommand;
+    use acro_platform::PointerButton;
     use acro_scene::Scene;
 
     use super::{render_html, render_html_with_images};
@@ -422,5 +424,39 @@ mod tests {
             scene.hit_test_link(point, acro_geometry::Point::default()),
             Some("/target")
         );
+    }
+
+    #[test]
+    fn rendered_text_and_image_links_produce_typed_pointer_requests() {
+        let output = render_html(
+            "<a href='/text'>Open page</a><a href='/image'><img src='/missing' width='20' height='12'></a>",
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&output.display_list);
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 200.0, 100.0), Point::default());
+        let mut controller = LinkInteractionController::default();
+
+        for expected_href in ["/text", "/image"] {
+            let region = scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| &*region.target == expected_href)
+                .unwrap();
+            let expected_node = region.target_node;
+            let point = Point::new(
+                region.rect.origin.x + region.rect.size.width / 2.0,
+                region.rect.origin.y + region.rect.size.height / 2.0,
+            );
+            controller.pointer_down(&scene, viewport, PointerButton::Primary, point);
+            let outcome = controller.pointer_up(&scene, viewport, PointerButton::Primary, point);
+
+            let request = outcome.activated_link.unwrap();
+            assert_eq!(&*request.href, expected_href);
+            assert_eq!(request.scene_generation, scene.generation());
+            assert_eq!(request.source_node, expected_node);
+        }
     }
 }

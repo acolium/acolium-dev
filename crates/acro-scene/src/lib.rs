@@ -74,12 +74,21 @@ impl Scene {
     }
 
     #[must_use]
-    pub fn hit_test_link(&self, point: Point, scroll_offset: Point) -> Option<&str> {
+    pub fn hit_test_link_region(
+        &self,
+        point: Point,
+        scroll_offset: Point,
+    ) -> Option<&LinkHitRegion> {
         let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
         self.link_hit_regions
             .iter()
             .rev()
             .find(|region| region.rect.contains(document_point))
+    }
+
+    #[must_use]
+    pub fn hit_test_link(&self, point: Point, scroll_offset: Point) -> Option<&str> {
+        self.hit_test_link_region(point, scroll_offset)
             .map(|region| region.target.as_ref())
     }
 
@@ -187,6 +196,7 @@ impl SceneMemoryStats {
 mod tests {
     use std::sync::Arc;
 
+    use acro_foundation::NodeId;
     use acro_geometry::{Point, Rect};
     use acro_paint::{DisplayList, LinkHitRegion};
 
@@ -213,6 +223,7 @@ mod tests {
                 },
             ],
             link_hit_regions: vec![LinkHitRegion {
+                target_node: NodeId::from_index(0).unwrap(),
                 rect: Rect::new(1.0, 1.0, 4.0, 4.0),
                 target: Arc::from("/same"),
             }],
@@ -237,6 +248,7 @@ mod tests {
         let mut scene = Scene::default();
         scene.replace(&DisplayList {
             link_hit_regions: vec![LinkHitRegion {
+                target_node: NodeId::from_index(0).unwrap(),
                 rect: Rect::new(10.0, 20.0, 40.0, 16.0),
                 target: Arc::from("/local"),
             }],

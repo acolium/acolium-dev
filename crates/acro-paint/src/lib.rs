@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect};
 use acro_image::{ImageResourceId, ImageResources};
 use acro_layout::{LayoutOutput, TextRange};
@@ -37,6 +38,7 @@ pub enum DisplayCommand {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LinkHitRegion {
+    pub target_node: NodeId,
     pub rect: Rect,
     pub target: Arc<str>,
 }
@@ -180,6 +182,11 @@ pub fn build_display_list_with_images(
                 color: Color::rgb(224, 224, 224),
             });
         }
+        if let (Some(target_node), Some(target)) =
+            (fragment.link_node, fragment.link_target.as_ref())
+        {
+            push_link_hit_region(&mut link_hit_regions, fragment.rect, target_node, target);
+        }
     }
 
     let mut underline_command = None;
@@ -216,28 +223,8 @@ pub fn build_display_list_with_images(
         }
         if let Some(target) = fragment.link_target.as_ref() {
             if fragment.rect.size.width > 0.0 && fragment.rect.size.height > 0.0 {
-                if let Some(previous) = link_hit_regions.last_mut() {
-                    if Arc::ptr_eq(&previous.target, target)
-                        && previous.rect.origin.y == fragment.rect.origin.y
-                        && previous.rect.origin.x + previous.rect.size.width
-                            <= fragment.rect.origin.x
-                    {
-                        previous.rect.size.width = fragment.rect.origin.x
-                            + fragment.rect.size.width
-                            - previous.rect.origin.x;
-                        previous.rect.size.height =
-                            previous.rect.size.height.max(fragment.rect.size.height);
-                    } else {
-                        link_hit_regions.push(LinkHitRegion {
-                            rect: fragment.rect,
-                            target: Arc::clone(target),
-                        });
-                    }
-                } else {
-                    link_hit_regions.push(LinkHitRegion {
-                        rect: fragment.rect,
-                        target: Arc::clone(target),
-                    });
+                if let Some(target_node) = fragment.link_node {
+                    push_link_hit_region(&mut link_hit_regions, fragment.rect, target_node, target);
                 }
             }
         }
@@ -260,6 +247,33 @@ pub fn build_display_list_with_images(
         image_resources: image_resources.clone(),
         link_hit_regions,
     }
+}
+
+fn push_link_hit_region(
+    regions: &mut Vec<LinkHitRegion>,
+    rect: Rect,
+    target_node: NodeId,
+    target: &Arc<str>,
+) {
+    if rect.size.width <= 0.0 || rect.size.height <= 0.0 {
+        return;
+    }
+    if let Some(previous) = regions.last_mut() {
+        if previous.target_node == target_node
+            && Arc::ptr_eq(&previous.target, target)
+            && previous.rect.origin.y == rect.origin.y
+            && previous.rect.origin.x + previous.rect.size.width <= rect.origin.x
+        {
+            previous.rect.size.width = rect.origin.x + rect.size.width - previous.rect.origin.x;
+            previous.rect.size.height = previous.rect.size.height.max(rect.size.height);
+            return;
+        }
+    }
+    regions.push(LinkHitRegion {
+        target_node,
+        rect,
+        target: Arc::clone(target),
+    });
 }
 
 fn push_border_rect(commands: &mut Vec<DisplayCommand>, rect: Rect, color: Color) {
@@ -323,6 +337,25 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn linked_images_emit_hit_regions_for_the_anchor_node() {
+        let document =
+            parse("<a href='/image'><img src='/missing' width='20' height='12'></a>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let image = &layout.images[0];
+        let display = build_display_list(&layout);
+
+        assert_eq!(display.link_hit_regions.len(), 1);
+        assert_eq!(
+            display.link_hit_regions[0].target_node,
+            image.link_node.unwrap()
+        );
+        assert_eq!(&*display.link_hit_regions[0].target, "/image");
+        assert_eq!(display.link_hit_regions[0].rect, image.rect);
     }
 
     #[test]

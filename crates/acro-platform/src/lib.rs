@@ -127,6 +127,21 @@ pub enum PointerButton {
     Other(u8),
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KeyboardKey {
+    Tab,
+    Enter,
+    #[default]
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CursorStyle {
+    #[default]
+    Default,
+    Link,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PlatformEvent {
     CloseRequested {
@@ -153,6 +168,18 @@ pub enum PlatformEvent {
         button: PointerButton,
         position: Point,
     },
+    PointerLeft {
+        window: WindowId,
+    },
+    FocusChanged {
+        window: WindowId,
+        focused: bool,
+    },
+    KeyDown {
+        window: WindowId,
+        key: KeyboardKey,
+        shift: bool,
+    },
     /// Scroll distance in logical pixels. Positive values reveal content farther right/down.
     Scroll {
         window: WindowId,
@@ -163,6 +190,10 @@ pub enum PlatformEvent {
 /// Application callback surface implemented above OS-specific event loops.
 pub trait ApplicationHandler {
     fn event(&mut self, event: PlatformEvent);
+
+    fn cursor_style(&self) -> CursorStyle {
+        CursorStyle::Default
+    }
 }
 
 /// Minimal event-loop capability. Native backends own lifecycle details and
