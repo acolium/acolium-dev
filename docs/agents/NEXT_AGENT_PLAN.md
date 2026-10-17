@@ -9,6 +9,8 @@ Date: 2026-10-17
 - Base: `main` at `d88bf97cb762a25e61393c8535906b871d230efa` (PR #9 merge).
 - Branch: `codex/next-agent-plan-2026-10-17-after-pr9`.
 - Review-start head: `6b989175fc496d0c5557d386b10ed76936708f96`.
+- Reviewer documentation/accounting head: `dfb82ee7b7b5233d7b03724f1f3f9ea397436118`.
+- Local review-fix commit: `37ef45cd3f2608a80ab985ce4d7c2500ae20950e` — `layout: count inline image edges once when fitting`.
 - Reviewer accounting-contract commit: `9762a10fbffc955eb36b82a6a4a4a8cf9d32d299` — `engine: scope transient layout memory accounting`.
 - Reviewer documentation-drift commit: `7f71d75c0ea4533008758388f913ebb75cdc041d` — `docs: align project status with PR 10 review`.
 - Reviewer evidence-provenance commit: `65fc3e1e52635fe3b82f60ab69fe023bbec0227b` — `docs: scope baseline verification to historical head`.
@@ -16,7 +18,7 @@ Date: 2026-10-17
 - Hosted CI remains prohibited. Keep `.github/workflows/` absent unless the human explicitly authorizes it.
 - Do not merge PR #10; the human performs the final check and merge. Do not create another PR without explicit human instruction.
 
-The pre-review handover said to stop implementation while PR #10 was open. That instruction is superseded by the human's explicit request to review and harden this existing PR. If PR #10 is still open, continue on this branch until the blocking item below is fixed and final local gates pass. Do not ask the reviewer/human routine architecture questions; use the defaults in this plan.
+The human explicitly authorized fixing the existing PR's blocker. That correction and its local gates are now complete. The human also requires waiting for reviewer review and merge before any further implementation; do not continue to another stage while PR #10 is open. After merge is confirmed, start a new branch from the latest `main` and read the then-current agent plan before selecting work.
 
 ## Review target and outcome
 
@@ -33,11 +35,11 @@ Most new boundaries are sound and deliberately bounded:
 - the profile ledger counts shared font/GPU values once and does not pretend a ledger transition itself frees memory;
 - DOM/style/layout/paint/GPU ownership boundaries remain intact.
 
-However, **PR #10 has one established platform-neutral layout correctness blocker that should be fixed before merge**. A second inline line-fitting limitation is also important but is a broader subset gap rather than the same internal inconsistency.
+At review time, **PR #10 had one established platform-neutral layout correctness blocker**; it is now fixed and covered below. A second inline line-fitting limitation is also important but is a broader subset gap rather than the same internal inconsistency.
 
 ---
 
-## Pre-merge blocker — decorated inline image fit double-counts the left edge
+## Resolved pre-merge blocker — decorated inline image fit double-counted the left edge
 
 ### Defect
 
@@ -92,11 +94,15 @@ True line use is `8 + 2 + 4 + 8 = 22px`, so the image must remain on the first l
 
 Also retain the existing decorated-image, alignment and overflow tests. No native device/emulator is required for this fix.
 
+### Fix and regression evidence
+
+Commit `37ef45cd3f2608a80ab985ce4d7c2500ae20950e` makes the fit predicate use `left_advance + width + right_advance`, matching the horizontal advance applied by placement while retaining `outer_width` for the emitted box. The deterministic regression uses the specified 24px line, 8px `x`, 2px left border, 4px left padding and 8px image. Before the fix it failed because the image box began at x=0 on the next line; after the fix it passes with the box at x=8, content at x=14, outer width 14px/right edge x=22, and image bottom aligned to the text baseline.
+
 ### Why the reviewer did not push the source patch
 
-The reviewer environment had GitHub file-level read/write access but no safe patch-style write for existing source files and no local network checkout. `crates/acro-layout/src/lib.rs` is about 210 KiB. Replacing that entire source file from chat text to change one predicate would create a much larger accidental-change risk than the bug itself and would violate the repository's proof discipline. All safe documentation/accounting corrections were pushed; the exact executable fix above is the first action for an agent with a normal local checkout/editor.
+At review time, the reviewer environment had GitHub file-level read/write access but no safe patch-style write for existing source files and no local network checkout. `crates/acro-layout/src/lib.rs` is about 210 KiB. Replacing that entire source file from chat text to change one predicate would have created a much larger accidental-change risk than the bug itself and would have violated the repository's proof discipline. The fix is now committed from a normal local checkout.
 
-**Do not merge PR #10 while this defect remains.**
+**This defect is fixed in `37ef45cd3f2608a80ab985ce4d7c2500ae20950e`; PR #10 remains subject to reviewer re-check before merge.**
 
 ---
 
@@ -104,7 +110,7 @@ The reviewer environment had GitHub file-level read/write access but no safe pat
 
 The supported non-replaced inline wrapper model accounts its left margin/border/padding when the wrapper opens, but `finish_inline` appends the final right padding/border/margin after child text has already been selected for the line. The text planner therefore does not reserve the closing edge before committing the last word. A last word can fit by itself and then overflow once the wrapper closes, where a conforming formatter would often break before that word.
 
-This is a semantic limitation of the current inline formatting subset, not the same arithmetic bug as the image predicate. After the image blocker is fixed, make closing-edge participation in line fitting the next layout-correctness target. Preserve shaped-cluster boundaries and bidi source ranges; do not solve it by post-hoc clipping or moving already-selected text without replanning.
+This is a semantic limitation of the current inline formatting subset, not the same arithmetic bug as the image predicate. After PR #10 has merged and the latest plan has been reread, make closing-edge participation in line fitting the next layout-correctness target. Preserve shaped-cluster boundaries and bidi source ranges; do not solve it by post-hoc clipping or moving already-selected text without replanning.
 
 Add tests for:
 
@@ -224,15 +230,29 @@ Ordinary native smoke must not rewrite tracked evidence. If any pixel changes af
 
 A LaunchServices/HIServices failure blocks only native-pixel acceptance. It must not stop deterministic platform-neutral correctness, parser, resource or accounting work.
 
+### Verification performed for the review fix
+
+All commands below ran locally against the source tree later committed as `37ef45cd3f2608a80ab985ce4d7c2500ae20950e`, with offline Cargo mode where applicable:
+
+- The new regression failed before the fix (`image_box.rect.origin.x`: actual `0`, expected `8`) and passed after it.
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed: formatting, workspace all-target check, workspace tests and Clippy with warnings denied; the no-hosted-CI assertion also passed.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed with `render trace matches fixture`.
+- Explicit tests passed for `acro-dom`, `acro-html`, `acro-style`, `acro-text`, `acro-layout`, `acro-paint`, `acro-image`, `acro-engine`, `acro-scene` and `acro-profile`; `acro-layout` reported 66 passing tests.
+- `CARGO_NET_OFFLINE=true cargo bench -p acro-layout --bench inline_formatting` completed: the mixed-inline workload reported 768 text fragments, 271 box fragments, 96 image fragments, 352/160 bytes in its selected inline scratch capacities, and 648.737 microseconds per layout.
+- `CARGO_NET_OFFLINE=true cargo bench -p acro-layout --bench table_layout` completed all six workloads; the 64×4 span-1 case reported 1,193.437 microseconds and the 2×2 span-1,000 case reported 19.315 microseconds. No table code changed.
+- `CARGO_NET_OFFLINE=true cargo run -p acro-profile --example memory_scenarios` completed and retained the recorded 11,549/115,490/577,450 active CPU bytes for 1/10/50 tabs.
+- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- Native rendering was not run in this session. The previous attempt on this host failed in the LaunchServices/HIServices launch path; this CPU-layout correction has a direct deterministic regression, and no current-head native-pixel claim is made.
+
 ---
 
-## Continuous target after the pre-merge blocker
+## Next rendering target after PR #10 merges
 
-After the blocker is corrected, keep work rendering-first rather than jumping directly to browser chrome. The next continuous target is:
+After reviewers re-check and PR #10 is merged, create a new branch from the latest `main`, reread the current agent plan, and keep work rendering-first rather than jumping directly to browser chrome. The next continuous target is:
 
 > Make the current static-page pipeline materially more correct for real HTML/CSS while preserving bounded temporary state, immutable retained resources, zero unnecessary hot-frame work, and clear owned-memory accounting.
 
-Proceed in this order while safe work remains; do not pause for routine reviewer approval.
+Proceed in this order while safe work remains; do not pause for routine reviewer approval. Until PR #10 is merged, perform no implementation work on this or another branch.
 
 ### Stage 1 — finish inline line-fit correctness
 
@@ -297,10 +317,6 @@ Ask the human only for an external credential/service blocker, an irreversible p
 - `.github/workflows/` remains absent without explicit human authorization.
 - Every stop updates this handover with the exact stop reason, verification boundary and next executable action.
 
-## Why this review stops
+## Why this agent stopped
 
-The review itself is complete: the PR's code paths, ownership/performance/memory boundaries and documentation were audited, and all safe reviewer-side documentation/accounting corrections were committed. One concrete layout defect remains and is specified above with an exact one-line semantic correction and deterministic regression shape.
-
-The reviewer did not apply that source edit only because the available integration lacked a patch-style write/local checkout and the affected source file is about 210 KiB; replacing the entire file through a chat-generated blob would not satisfy Acrolium's before/after proof discipline. This is a tooling boundary, not an architecture question and not a request for human design input.
-
-**Next action: fix and test the inline-image wrap predicate on this PR branch, run the final platform-neutral gates, then let the human perform final review/merge.**
+The review blocker is corrected and verified at `37ef45cd3f2608a80ab985ce4d7c2500ae20950e`. The source fix and regression are committed locally; this handover records the test, benchmark and local-gate evidence. PR #10 is the existing authorized PR, and the remaining stop condition is reviewer re-check and merge. Do not implement the later inline closing-edge work or another roadmap stage while this PR is unmerged. After merge is confirmed, create a fresh branch from the latest `main`, re-read this plan and continue from the then-current bounded target.
