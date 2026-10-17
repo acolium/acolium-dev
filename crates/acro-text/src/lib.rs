@@ -64,6 +64,56 @@ pub struct PlannedTextLine {
     pub overflows: bool,
 }
 
+/// Reusable working storage for line planning.
+///
+/// Keep this scoped to one layout pass to reuse allocations across text runs. Its retained
+/// capacity follows the largest input planned until `trim_to_fit` is called or the scratch is
+/// dropped.
+#[derive(Debug, Default)]
+pub struct TextLinePlanScratch {
+    ordered_clusters: Vec<ShapedClusterMetric>,
+    prefix: Vec<(u32, f32)>,
+    max_ends: Vec<u32>,
+    lines: Vec<PlannedTextLine>,
+}
+
+impl TextLinePlanScratch {
+    /// Return reserved vector-buffer bytes, excluding vector headers and allocator overhead.
+    #[must_use]
+    pub fn retained_capacity_bytes(&self) -> usize {
+        self.ordered_clusters
+            .capacity()
+            .saturating_mul(core::mem::size_of::<ShapedClusterMetric>())
+            .saturating_add(
+                self.prefix
+                    .capacity()
+                    .saturating_mul(core::mem::size_of::<(u32, f32)>()),
+            )
+            .saturating_add(
+                self.max_ends
+                    .capacity()
+                    .saturating_mul(core::mem::size_of::<u32>()),
+            )
+            .saturating_add(
+                self.lines
+                    .capacity()
+                    .saturating_mul(core::mem::size_of::<PlannedTextLine>()),
+            )
+    }
+
+    /// Release unused capacity after a large layout pass or when the scratch becomes idle.
+    pub fn trim_to_fit(&mut self) {
+        self.ordered_clusters.clear();
+        self.prefix.clear();
+        self.max_ends.clear();
+        self.lines.clear();
+        self.ordered_clusters.shrink_to_fit();
+        self.prefix.shrink_to_fit();
+        self.max_ends.shrink_to_fit();
+        self.lines.shrink_to_fit();
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LineBreakPlanError {
     TextTooLarge,
@@ -83,29 +133,83 @@ pub enum LineBreakPlanError {
 /// opportunity ends the line even when it overflows. If no allowed break fits an empty line,
 /// the first allowed opportunity is used even when over width; an unbreakable token with no
 /// internal allowed opportunities remains intact and overflows to its next opportunity. Leading
-/// and trailing Unicode whitespace at a selected line edge is retained in the source range but
-/// excluded from fit width, matching the current collapsed-whitespace layout subset.
+/// and trailing collapsible ASCII whitespace at a selected line edge is retained in the source
+/// range but excluded from fit width. This is the current layout subset, not a complete CSS Text
+/// white-space model.
 pub fn plan_text_lines(
     text: &str,
     clusters: &[ShapedClusterMetric],
     max_width: f32,
 ) -> Result<Vec<PlannedTextLine>, LineBreakPlanError> {
-    if !max_width.is_finite() || max_width < 0.0 {
+    let mut scratch = TextLinePlanScratch::default();
+    plan_text_lines_in_scratch(text, clusters, max_width, None, &mut scratch)?;
+    Ok(std::mem::take(&mut scratch.lines))
+}
+
+/// Plan lines into caller-owned buffers that can be reused for later text runs.
+///
+/// The returned slice borrows `scratch` and is replaced by its next use. Source ranges and
+/// validation are identical to [`plan_text_lines`].
+pub fn plan_text_lines_with_scratch<'a>(
+    text: &str,
+    clusters: &[ShapedClusterMetric],
+    max_width: f32,
+    scratch: &'a mut TextLinePlanScratch,
+) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
+    plan_text_lines_in_scratch(text, clusters, max_width, None, scratch)?;
+    Ok(&scratch.lines)
+}
+
+/// Plan lines with a narrower first line followed by the full line width.
+///
+/// This is useful when inline content begins after other content on the current line. The first
+/// selected range uses `first_line_width`; subsequent ranges use `max_width`.
+pub fn plan_text_lines_with_first_line_width<'a>(
+    text: &str,
+    clusters: &[ShapedClusterMetric],
+    first_line_width: f32,
+    max_width: f32,
+    scratch: &'a mut TextLinePlanScratch,
+) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
+    plan_text_lines_in_scratch(text, clusters, max_width, Some(first_line_width), scratch)?;
+    Ok(&scratch.lines)
+}
+
+fn plan_text_lines_in_scratch(
+    text: &str,
+    clusters: &[ShapedClusterMetric],
+    max_width: f32,
+    first_line_width: Option<f32>,
+    scratch: &mut TextLinePlanScratch,
+) -> Result<(), LineBreakPlanError> {
+    scratch.ordered_clusters.clear();
+    scratch.prefix.clear();
+    scratch.max_ends.clear();
+    scratch.lines.clear();
+    if !max_width.is_finite()
+        || max_width < 0.0
+        || first_line_width.is_some_and(|width| !width.is_finite() || width < 0.0)
+    {
         return Err(LineBreakPlanError::InvalidWidth);
     }
     let source_len = u32::try_from(text.len()).map_err(|_| LineBreakPlanError::TextTooLarge)?;
     if text.is_empty() {
         return if clusters.is_empty() {
-            Ok(Vec::new())
+            Ok(())
         } else {
             Err(LineBreakPlanError::InvalidCluster)
         };
     }
 
-    let mut ordered_clusters = clusters.to_vec();
-    ordered_clusters.sort_unstable_by_key(|cluster| (cluster.range.start, cluster.range.len));
+    let ordered_clusters = &mut scratch.ordered_clusters;
+    ordered_clusters.extend_from_slice(clusters);
+    if ordered_clusters.windows(2).any(|pair| {
+        (pair[0].range.start, pair[0].range.len) > (pair[1].range.start, pair[1].range.len)
+    }) {
+        ordered_clusters.sort_unstable_by_key(|cluster| (cluster.range.start, cluster.range.len));
+    }
     let mut covered_until = 0usize;
-    for cluster in &ordered_clusters {
+    for cluster in ordered_clusters.iter() {
         let start = cluster.range.start as usize;
         let end = start
             .checked_add(cluster.range.len as usize)
@@ -128,45 +232,54 @@ pub fn plan_text_lines(
         return Err(LineBreakPlanError::InvalidCluster);
     }
 
-    let mut prefix = ordered_clusters
-        .iter()
-        .map(|cluster| {
-            (
-                cluster.range.start as usize + cluster.range.len as usize,
-                cluster.advance,
-            )
-        })
-        .collect::<Vec<_>>();
-    prefix.sort_unstable_by_key(|(end, _)| *end);
+    let prefix = &mut scratch.prefix;
+    prefix.extend(
+        ordered_clusters
+            .iter()
+            .map(|cluster| (cluster.range.start + cluster.range.len, cluster.advance)),
+    );
+    if prefix.windows(2).any(|pair| pair[0].0 > pair[1].0) {
+        prefix.sort_unstable_by_key(|(end, _)| *end);
+    }
     let mut total_advance = 0.0_f32;
-    for (_, advance) in &mut prefix {
+    for (_, advance) in prefix.iter_mut() {
         total_advance += *advance;
         if !total_advance.is_finite() {
             return Err(LineBreakPlanError::InvalidCluster);
         }
         *advance = total_advance;
     }
-    let mut max_ends = Vec::with_capacity(ordered_clusters.len());
-    let mut max_end = 0usize;
-    for cluster in &ordered_clusters {
-        max_end = max_end.max(cluster.range.start as usize + cluster.range.len as usize);
+    let max_ends = &mut scratch.max_ends;
+    let mut max_end = 0u32;
+    for cluster in ordered_clusters.iter() {
+        max_end = max_end.max(cluster.range.start + cluster.range.len);
         max_ends.push(max_end);
     }
 
+    let ordered_clusters = &scratch.ordered_clusters;
+    let prefix = &scratch.prefix;
+    let max_ends = &scratch.max_ends;
     let width_through = |offset: usize| {
-        let index = prefix.partition_point(|(end, _)| *end <= offset);
+        let index = prefix.partition_point(|(end, _)| *end <= offset as u32);
         if index == 0 { 0.0 } else { prefix[index - 1].1 }
     };
     let is_cluster_boundary = |offset: usize| {
+        let offset = offset as u32;
         let preceding_clusters =
-            ordered_clusters.partition_point(|cluster| (cluster.range.start as usize) < offset);
+            ordered_clusters.partition_point(|cluster| cluster.range.start < offset);
         preceding_clusters == 0 || max_ends[preceding_clusters - 1] <= offset
     };
     let line_fit_width = |start: usize, end: usize| {
         let line_text = &text[start..end];
-        let visible_start =
-            start + (line_text.len() - line_text.trim_start_matches(char::is_whitespace).len());
-        let visible_end = start + line_text.trim_end_matches(char::is_whitespace).len();
+        let visible_start = start
+            + (line_text.len()
+                - line_text
+                    .trim_start_matches(is_collapsible_line_edge_whitespace)
+                    .len());
+        let visible_end = start
+            + line_text
+                .trim_end_matches(is_collapsible_line_edge_whitespace)
+                .len();
         if visible_start >= visible_end {
             return (0.0, false);
         }
@@ -179,57 +292,59 @@ pub fn plan_text_lines(
             (width_through(end) - width_through(start), true)
         }
     };
-    let opportunities = line_break_opportunities(text).collect::<Vec<_>>();
-    let mut lines = Vec::new();
+    let mut opportunities = line_break_opportunities(text);
+    let mut next_opportunity = opportunities.next();
+    let lines = &mut scratch.lines;
     let mut line_start = 0usize;
-    let mut opportunity_index = 0usize;
 
     while line_start < text.len() {
-        while opportunities
-            .get(opportunity_index)
-            .is_some_and(|opportunity| opportunity.byte_offset <= line_start)
-        {
-            opportunity_index += 1;
+        let line_max_width = if lines.is_empty() {
+            first_line_width.unwrap_or(max_width)
+        } else {
+            max_width
+        };
+        while next_opportunity.is_some_and(|opportunity| opportunity.byte_offset <= line_start) {
+            next_opportunity = opportunities.next();
         }
 
         let mut last_fitting_allowed = None;
         let mut chosen = None;
-        while let Some(opportunity) = opportunities.get(opportunity_index).copied() {
+        while let Some(opportunity) = next_opportunity {
             let offset = opportunity.byte_offset;
             if offset <= line_start || offset > text.len() || !text.is_char_boundary(offset) {
-                opportunity_index += 1;
+                next_opportunity = opportunities.next();
                 continue;
             }
             if !is_cluster_boundary(offset) {
                 if opportunity.kind == LineBreakKind::Mandatory {
                     return Err(LineBreakPlanError::InvalidCluster);
                 }
-                opportunity_index += 1;
+                next_opportunity = opportunities.next();
                 continue;
             }
 
             let (width, has_content) = line_fit_width(line_start, offset);
             if !has_content && opportunity.kind == LineBreakKind::Allowed {
-                opportunity_index += 1;
+                next_opportunity = opportunities.next();
                 continue;
             }
             match opportunity.kind {
-                LineBreakKind::Allowed if width <= max_width => {
+                LineBreakKind::Allowed if width <= line_max_width => {
                     last_fitting_allowed = Some((offset, false));
-                    opportunity_index += 1;
+                    next_opportunity = opportunities.next();
                 }
                 LineBreakKind::Allowed => {
                     if let Some(last_fitting_allowed) = last_fitting_allowed {
                         chosen = Some(last_fitting_allowed);
                     } else {
                         chosen = Some((offset, true));
-                        opportunity_index += 1;
+                        next_opportunity = opportunities.next();
                     }
                     break;
                 }
-                LineBreakKind::Mandatory if width <= max_width => {
+                LineBreakKind::Mandatory if width <= line_max_width => {
                     chosen = Some((offset, false));
-                    opportunity_index += 1;
+                    next_opportunity = opportunities.next();
                     break;
                 }
                 LineBreakKind::Mandatory => {
@@ -237,7 +352,7 @@ pub fn plan_text_lines(
                         chosen = Some(last_fitting_allowed);
                     } else {
                         chosen = Some((offset, true));
-                        opportunity_index += 1;
+                        next_opportunity = opportunities.next();
                     }
                     break;
                 }
@@ -264,7 +379,7 @@ pub fn plan_text_lines(
         line_start = line_end;
     }
 
-    Ok(lines)
+    Ok(())
 }
 
 /// Return Unicode line-break opportunities without splitting or reshaping text.
@@ -280,6 +395,10 @@ pub fn line_break_opportunities(text: &str) -> impl Iterator<Item = LineBreakOpp
             unicode_linebreak::BreakOpportunity::Mandatory => LineBreakKind::Mandatory,
         },
     })
+}
+
+fn is_collapsible_line_edge_whitespace(character: char) -> bool {
+    matches!(character, '\t' | '\n' | '\u{000c}' | '\r' | ' ')
 }
 
 /// A font-face slot selected by the text shaper for one shaped run.
@@ -443,8 +562,9 @@ impl TextResourcesBuilder {
 mod tests {
     use super::{
         FontFaceId, LineBreakKind, LineBreakPlanError, PlannedTextLine, ShapedClusterMetric,
-        ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange, TextResourcesBuilder,
-        line_break_opportunities, plan_text_lines,
+        ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextLinePlanScratch, TextRange,
+        TextResourcesBuilder, line_break_opportunities, plan_text_lines,
+        plan_text_lines_with_first_line_width, plan_text_lines_with_scratch,
     };
 
     fn one_cluster_per_character(text: &str) -> Vec<ShapedClusterMetric> {
@@ -609,6 +729,29 @@ mod tests {
     }
 
     #[test]
+    fn line_planner_uses_first_width_once_then_full_width() {
+        let text = "日本語";
+        let clusters = one_cluster_per_character(text);
+        let mut scratch = TextLinePlanScratch::default();
+
+        let lines =
+            plan_text_lines_with_first_line_width(text, &clusters, 1.0, 2.0, &mut scratch).unwrap();
+
+        assert_eq!(
+            lines
+                .iter()
+                .map(|line| {
+                    let start = line.range.start as usize;
+                    let end = start + line.range.len as usize;
+                    &text[start..end]
+                })
+                .collect::<Vec<_>>(),
+            ["日", "本語"]
+        );
+        assert_lines_cover_source(text, lines);
+    }
+
+    #[test]
     fn line_planner_excludes_line_edge_whitespace_from_fit_without_losing_source_bytes() {
         let text = "  one two";
         let lines = plan_text_lines(text, &one_cluster_per_character(text), 3.0).unwrap();
@@ -621,6 +764,27 @@ mod tests {
             ]
         );
         assert!(lines.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn line_planner_does_not_trim_non_breaking_space_as_collapsible_whitespace() {
+        let text = "\u{a0}a";
+        let clusters = [
+            ShapedClusterMetric {
+                range: TextRange { start: 0, len: 2 },
+                advance: 2.0,
+            },
+            ShapedClusterMetric {
+                range: TextRange { start: 2, len: 1 },
+                advance: 1.0,
+            },
+        ];
+
+        let lines = plan_text_lines(text, &clusters, 1.0).unwrap();
+
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].overflows);
         assert_lines_cover_source(text, &lines);
     }
 
@@ -724,6 +888,23 @@ mod tests {
     }
 
     #[test]
+    fn line_planner_streams_pending_mandatory_breaks_after_backtracking() {
+        let text = "a b\nc";
+        let lines = plan_text_lines(text, &one_cluster_per_character(text), 1.5).unwrap();
+
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 2 },
+                TextRange { start: 2, len: 2 },
+                TextRange { start: 4, len: 1 },
+            ]
+        );
+        assert!(lines.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
     fn line_planner_rejects_a_break_crossed_by_any_shaped_run_cluster() {
         let text = "日本語";
         let clusters = [
@@ -757,9 +938,14 @@ mod tests {
     fn line_planner_validates_width_and_complete_cluster_coverage() {
         let text = "abc";
         let clusters = one_cluster_per_character(text);
+        let mut scratch = TextLinePlanScratch::default();
 
         assert_eq!(
             plan_text_lines(text, &clusters, f32::INFINITY),
+            Err(LineBreakPlanError::InvalidWidth)
+        );
+        assert_eq!(
+            plan_text_lines_with_first_line_width(text, &clusters, -1.0, 10.0, &mut scratch),
             Err(LineBreakPlanError::InvalidWidth)
         );
         assert_eq!(
@@ -788,5 +974,32 @@ mod tests {
             ),
             Err(LineBreakPlanError::InvalidCluster)
         );
+    }
+
+    #[test]
+    fn reusable_line_planner_scratch_matches_output_and_reports_retained_capacity() {
+        let text = "日本語 long-token";
+        let clusters = one_cluster_per_character(text);
+        let expected = plan_text_lines(text, &clusters, 4.0).unwrap();
+        let mut scratch = TextLinePlanScratch::default();
+
+        assert_eq!(
+            plan_text_lines_with_scratch(text, &clusters, 4.0, &mut scratch).unwrap(),
+            expected
+        );
+        let retained_capacity = scratch.retained_capacity_bytes();
+        assert!(retained_capacity > 0);
+
+        for _ in 0..3 {
+            assert_eq!(
+                plan_text_lines_with_scratch(text, &clusters, 4.0, &mut scratch).unwrap(),
+                expected
+            );
+            assert_eq!(scratch.retained_capacity_bytes(), retained_capacity);
+        }
+
+        plan_text_lines_with_scratch("", &[], 4.0, &mut scratch).unwrap();
+        scratch.trim_to_fit();
+        assert!(scratch.retained_capacity_bytes() < retained_capacity);
     }
 }

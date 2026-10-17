@@ -14,14 +14,16 @@ The repository now contains a macOS-verified native rendering vertical slice, no
 
 - compact document-owned DOM identities and iterative tree/layout traversal;
 - a growing HTML tokenizer/tree builder with named/numeric references, RCDATA/raw-text/script-data handling, exact HTML ASCII-whitespace classification and bounded table recovery/foster insertion;
-- basic user-agent and embedded author CSS with selector specificity, inline style, inheritance, logical-pixel box properties, adjacent sibling margin collapse and measured temporary selector indexing for selective large stylesheets;
+- basic user-agent and embedded author CSS with descendant/child selectors, selector specificity, inherited left/center/right text alignment, block-level relative positioning with pixel offsets, inline style, logical-pixel box properties, min/max content sizing, visible overflow extents, sibling/parent-child/empty-block margin collapse, a bounded structured-table row/column layout subset and measured temporary selector indexing for selective large stylesheets;
 - backend-neutral layout/paint resources, link hit regions and decoded-image fragments;
-- HarfRust text shaping, system-font fallback, Unicode bidi run segmentation, aggregate and primary-face font metrics, Unicode 15.0 line-break opportunities, a pure cluster-safe logical line planner, an unconsumed shared-line baseline/half-leading metric contract, and bounded shaping/glyph caches;
+- HarfRust text shaping, system-font fallback, Unicode bidi run segmentation, aggregate and primary-face font metrics, shared line baselines consumed through GPU text commands, Unicode 15.0 line-break opportunities with a pure cluster-safe planner, and bounded shaping/glyph caches;
 - bounded PNG/JPEG decoding with intrinsic sizing, aspect-ratio preservation and failed-image alternate text;
 - retained scenes and a WGPU Metal renderer with reusable vertex storage, retained glyph/image resources, dirty glyph-atlas uploads, transform-only scrolling and explicit resource accounting;
 - deterministic CPU trace tests plus macOS native capture of nine checked-in exact-pixel baselines.
 
-This remains intentionally **far from a standards-complete browser**. HTML tree construction, CSS/layout, consuming the Unicode line planner, applying shared mixed-font baselines, editing, networking/navigation, JavaScript/Web APIs, browser chrome/process isolation, accessibility and non-macOS backends are all incomplete or not yet implemented. Windows/Linux runtime behavior must not be claimed until verified on those platforms.
+This remains intentionally **far from a standards-complete browser**. HTML tree construction, CSS/layout, broader CSS Text white-space behavior, editing, networking/navigation, JavaScript/Web APIs, browser chrome/process isolation, accessibility and non-macOS backends are all incomplete or not yet implemented. Windows/Linux runtime behavior must not be claimed until verified on those platforms.
+
+The current min/max sizing subset and its visible-overflow limits are recorded in [block min/max sizing evidence](docs/evidence/block-minmax-sizing.md). Text alignment, block-relative positioning, structured table layout and selector-combinator limits are recorded in [text alignment evidence](docs/evidence/text-alignment.md), [relative-positioning evidence](docs/evidence/relative-positioning.md), [HTML table layout evidence](docs/evidence/html-table-layout.md) and [selector evidence](docs/evidence/style-selector-combinators.md).
 
 ## Local verification
 

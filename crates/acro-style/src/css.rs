@@ -1,18 +1,31 @@
 use std::collections::HashMap;
 
-use crate::{Color, Display, LineHeight};
+use acro_dom::{Document, ElementData, NodeKind};
+use acro_foundation::NodeId;
+
+use crate::{Color, Display, LineHeight, Position, TextAlign};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Property {
     Color(Color),
     BackgroundColor(Color),
     Display(Display),
+    TextAlign(TextAlign),
+    Position(Position),
+    Left(Option<f32>),
+    Right(Option<f32>),
+    Top(Option<f32>),
+    Bottom(Option<f32>),
     FontSize(f32),
     LineHeight(LineHeight),
     FontWeight(u16),
     Italic(bool),
     Width(f32),
     Height(f32),
+    MinWidth(f32),
+    MaxWidth(Option<f32>),
+    MinHeight(f32),
+    MaxHeight(Option<f32>),
     MarginTop(f32),
     MarginRight(f32),
     MarginBottom(f32),
@@ -28,10 +41,30 @@ pub(super) struct Specificity(u16, u16, u16);
 
 #[derive(Clone, Debug)]
 pub(super) struct Selector {
+    compounds: Vec<CompoundSelector>,
+    combinators: Vec<Combinator>,
+    specificity: Specificity,
+}
+
+#[derive(Clone, Debug)]
+struct CompoundSelector {
     tag_name: Option<Box<str>>,
     ids: Vec<Box<str>>,
     classes: Vec<Box<str>>,
-    specificity: Specificity,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Combinator {
+    Descendant,
+    Child,
+}
+
+#[derive(Default)]
+pub(super) struct SelectorMatchScratch {
+    ancestors: Vec<NodeId>,
+    cumulative: Vec<bool>,
+    previous: Vec<bool>,
+    current: Vec<bool>,
 }
 
 #[derive(Clone, Debug)]
@@ -46,7 +79,102 @@ impl Selector {
         self.specificity
     }
 
-    pub(super) fn matches(&self, element: &acro_dom::ElementData) -> bool {
+    pub(super) fn matches(
+        &self,
+        document: &Document,
+        node_id: NodeId,
+        scratch: &mut SelectorMatchScratch,
+    ) -> bool {
+        let Some(last_compound) = self.compounds.len().checked_sub(1) else {
+            return false;
+        };
+        let Some(NodeKind::Element(element)) = document.node(node_id).map(|node| node.kind())
+        else {
+            return false;
+        };
+        if !self.compounds[last_compound].matches_element(element) {
+            return false;
+        }
+        if last_compound == 0 {
+            return true;
+        }
+        scratch.ancestors.clear();
+        let mut current = Some(node_id);
+        while let Some(ancestor_id) = current {
+            let Some(node) = document.node(ancestor_id) else {
+                return false;
+            };
+            if matches!(node.kind(), NodeKind::Element(_)) {
+                scratch.ancestors.push(ancestor_id);
+            }
+            current = node.parent();
+        }
+        if scratch.ancestors.first() != Some(&node_id) {
+            return false;
+        }
+
+        let compound_count = self.compounds.len();
+        scratch.cumulative.resize(compound_count, false);
+        scratch.previous.resize(compound_count, false);
+        scratch.current.resize(compound_count, false);
+        scratch.cumulative.fill(false);
+        scratch.previous.fill(false);
+        scratch.current.fill(false);
+
+        for &ancestor_id in scratch.ancestors.iter().rev() {
+            let Some(NodeKind::Element(element)) =
+                document.node(ancestor_id).map(|node| node.kind())
+            else {
+                continue;
+            };
+            for compound_index in 0..compound_count {
+                if !self.compounds[compound_index].matches_element(element) {
+                    scratch.current[compound_index] = false;
+                    continue;
+                }
+                scratch.current[compound_index] = if compound_index == 0 {
+                    true
+                } else {
+                    match self.combinators[compound_index - 1] {
+                        Combinator::Child => scratch.previous[compound_index - 1],
+                        Combinator::Descendant => scratch.cumulative[compound_index - 1],
+                    }
+                };
+            }
+            for compound_index in 0..compound_count {
+                scratch.cumulative[compound_index] |= scratch.current[compound_index];
+            }
+            std::mem::swap(&mut scratch.previous, &mut scratch.current);
+        }
+
+        scratch.previous[last_compound]
+    }
+
+    #[cfg(test)]
+    fn matches_rightmost(&self, element: &ElementData) -> bool {
+        self.compounds
+            .last()
+            .is_some_and(|compound| compound.matches_element(element))
+    }
+
+    fn index_key(&self) -> SelectorIndexKey<'_> {
+        let Some(compound) = self.compounds.last() else {
+            return SelectorIndexKey::Universal;
+        };
+        if let Some(id) = compound.ids.first() {
+            SelectorIndexKey::Id(id)
+        } else if let Some(class) = compound.classes.first() {
+            SelectorIndexKey::Class(class)
+        } else if let Some(tag) = compound.tag_name.as_ref() {
+            SelectorIndexKey::Tag(tag)
+        } else {
+            SelectorIndexKey::Universal
+        }
+    }
+}
+
+impl CompoundSelector {
+    fn matches_element(&self, element: &ElementData) -> bool {
         if self
             .tag_name
             .as_deref()
@@ -68,18 +196,6 @@ impl Selector {
                         .any(|token| token == &**class)
             })
         })
-    }
-
-    fn index_key(&self) -> SelectorIndexKey<'_> {
-        if let Some(id) = self.ids.first() {
-            SelectorIndexKey::Id(id)
-        } else if let Some(class) = self.classes.first() {
-            SelectorIndexKey::Class(class)
-        } else if let Some(tag) = self.tag_name.as_ref() {
-            SelectorIndexKey::Tag(tag)
-        } else {
-            SelectorIndexKey::Universal
-        }
     }
 }
 
@@ -288,13 +404,71 @@ fn parse_selector(source: &str) -> Option<Selector> {
 
     let bytes = source.as_bytes();
     let mut cursor = 0;
+    let mut compounds = Vec::new();
+    let mut combinators = Vec::new();
+    while cursor < bytes.len() {
+        let start = cursor;
+        while cursor < bytes.len() && !bytes[cursor].is_ascii_whitespace() && bytes[cursor] != b'>'
+        {
+            cursor += 1;
+        }
+        compounds.push(parse_compound_selector(source.get(start..cursor)?)?);
+
+        let whitespace_start = cursor;
+        while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+            cursor += 1;
+        }
+        if cursor == bytes.len() {
+            break;
+        }
+        if bytes[cursor] == b'>' {
+            combinators.push(Combinator::Child);
+            cursor += 1;
+            while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+                cursor += 1;
+            }
+        } else if cursor > whitespace_start {
+            combinators.push(Combinator::Descendant);
+        } else {
+            return None;
+        }
+    }
+
+    if compounds.len() != combinators.len() + 1 {
+        return None;
+    }
+    let specificity = compounds
+        .iter()
+        .fold(Specificity::default(), |specificity, compound| {
+            Specificity(
+                specificity
+                    .0
+                    .saturating_add(u16::try_from(compound.ids.len()).unwrap_or(u16::MAX)),
+                specificity
+                    .1
+                    .saturating_add(u16::try_from(compound.classes.len()).unwrap_or(u16::MAX)),
+                specificity
+                    .2
+                    .saturating_add(u16::from(compound.tag_name.is_some())),
+            )
+        });
+    Some(Selector {
+        compounds,
+        combinators,
+        specificity,
+    })
+}
+
+fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
+    let bytes = source.as_bytes();
+    let mut cursor = 0;
     let mut tag_name = None;
     let mut ids = Vec::new();
     let mut classes = Vec::new();
 
-    if bytes[0] == b'*' {
+    if bytes.first() == Some(&b'*') {
         cursor = 1;
-    } else if is_ident_start(bytes[0]) {
+    } else if bytes.first().copied().is_some_and(is_ident_start) {
         let end = consume_identifier(bytes, 0)?;
         tag_name = Some(source[..end].to_ascii_lowercase().into_boxed_str());
         cursor = end;
@@ -320,16 +494,10 @@ fn parse_selector(source: &str) -> Option<Selector> {
         return None;
     }
 
-    let specificity = Specificity(
-        u16::try_from(ids.len()).unwrap_or(u16::MAX),
-        u16::try_from(classes.len()).unwrap_or(u16::MAX),
-        u16::from(tag_name.is_some()),
-    );
-    Some(Selector {
+    Some(CompoundSelector {
         tag_name,
         ids,
         classes,
-        specificity,
     })
 }
 
@@ -377,6 +545,34 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             }
             .into_iter()
             .collect(),
+            "text-align" => match value.to_ascii_lowercase().as_str() {
+                "left" => Some(Property::TextAlign(TextAlign::Left)),
+                "center" => Some(Property::TextAlign(TextAlign::Center)),
+                "right" => Some(Property::TextAlign(TextAlign::Right)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
+            "position" => match value.to_ascii_lowercase().as_str() {
+                "static" => Some(Property::Position(Position::Static)),
+                "relative" => Some(Property::Position(Position::Relative)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
+            "left" => parse_offset(value)
+                .map(Property::Left)
+                .into_iter()
+                .collect(),
+            "right" => parse_offset(value)
+                .map(Property::Right)
+                .into_iter()
+                .collect(),
+            "top" => parse_offset(value).map(Property::Top).into_iter().collect(),
+            "bottom" => parse_offset(value)
+                .map(Property::Bottom)
+                .into_iter()
+                .collect(),
             "font-size" => parse_length(value, false)
                 .map(Property::FontSize)
                 .into_iter()
@@ -402,6 +598,22 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
                 .collect(),
             "height" => parse_length(value, false)
                 .map(Property::Height)
+                .into_iter()
+                .collect(),
+            "min-width" => parse_length(value, false)
+                .map(Property::MinWidth)
+                .into_iter()
+                .collect(),
+            "max-width" => parse_max_length(value)
+                .map(Property::MaxWidth)
+                .into_iter()
+                .collect(),
+            "min-height" => parse_length(value, false)
+                .map(Property::MinHeight)
+                .into_iter()
+                .collect(),
+            "max-height" => parse_max_length(value)
+                .map(Property::MaxHeight)
                 .into_iter()
                 .collect(),
             "margin" => parse_box_shorthand(value, true),
@@ -443,6 +655,22 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
         properties.extend(parsed);
     }
     properties
+}
+
+fn parse_offset(value: &str) -> Option<Option<f32>> {
+    if value.eq_ignore_ascii_case("auto") {
+        Some(None)
+    } else {
+        parse_length(value, true).map(Some)
+    }
+}
+
+fn parse_max_length(source: &str) -> Option<Option<f32>> {
+    if source.eq_ignore_ascii_case("none") {
+        Some(None)
+    } else {
+        parse_length(source, false).map(Some)
+    }
 }
 
 fn parse_box_shorthand(source: &str, margin: bool) -> Vec<Property> {
@@ -570,8 +798,11 @@ fn hex_digit(byte: u8) -> Option<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Property, RuleIndex, parse_declarations, parse_length, parse_stylesheet};
-    use crate::LineHeight;
+    use super::{
+        Combinator, Property, RuleIndex, parse_declarations, parse_length, parse_selector,
+        parse_stylesheet,
+    };
+    use crate::{LineHeight, Position, TextAlign};
 
     #[test]
     fn parses_zero_without_a_unit_and_nonzero_ascii_case_insensitive_pixels() {
@@ -602,6 +833,21 @@ mod tests {
     }
 
     #[test]
+    fn parses_non_negative_min_max_constraints_and_unbounded_maxima() {
+        assert_eq!(
+            parse_declarations(
+                "min-width: 10px; max-width: none; min-height: 0; max-height: 20px; min-width: -1px; max-height: -2px;"
+            ),
+            [
+                Property::MinWidth(10.0),
+                Property::MaxWidth(None),
+                Property::MinHeight(0.0),
+                Property::MaxHeight(Some(20.0)),
+            ]
+        );
+    }
+
+    #[test]
     fn parses_supported_line_height_values_and_rejects_negative_or_relative_values() {
         assert_eq!(
             parse_declarations(
@@ -611,6 +857,35 @@ mod tests {
                 Property::LineHeight(LineHeight::Normal),
                 Property::LineHeight(LineHeight::Number(1.5)),
                 Property::LineHeight(LineHeight::Length(24.0)),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_bounded_text_alignment_values_and_ignores_unsupported_values() {
+        assert_eq!(
+            parse_declarations(
+                "text-align: center; text-align: right; text-align: justify; text-align: start;"
+            ),
+            [
+                Property::TextAlign(TextAlign::Center),
+                Property::TextAlign(TextAlign::Right),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_relative_position_and_pixel_or_auto_offsets() {
+        assert_eq!(
+            parse_declarations(
+                "position: relative; left: -2px; right: auto; top: 0; bottom: 3px; position: fixed;"
+            ),
+            [
+                Property::Position(Position::Relative),
+                Property::Left(Some(-2.0)),
+                Property::Right(None),
+                Property::Top(Some(0.0)),
+                Property::Bottom(Some(3.0)),
             ]
         );
     }
@@ -645,6 +920,21 @@ mod tests {
     }
 
     #[test]
+    fn parses_descendant_and_child_selector_chains_and_rejects_unsupported_combinators() {
+        let selector = parse_selector(" main .card > span#focus ").unwrap();
+
+        assert_eq!(selector.compounds.len(), 3);
+        assert_eq!(
+            selector.combinators,
+            [Combinator::Descendant, Combinator::Child]
+        );
+        assert_eq!(selector.specificity(), super::Specificity(1, 1, 2));
+        for source in [" > div", "div >", "div >> span", "div + span", "div ~ span"] {
+            assert!(parse_selector(source).is_none(), "accepted {source:?}");
+        }
+    }
+
+    #[test]
     fn rule_index_covers_matching_selector_lists_with_one_entry_per_selector() {
         let document = acro_html::parse(
             "<style>* { color: red; } div.a.b { color: blue; } #chosen.a { color: green; } .other, .b { color: black; } span.a { color: navy; }</style><div id='chosen' class='a b'></div>",
@@ -673,7 +963,7 @@ mod tests {
             .filter_map(|(index, rule)| {
                 rule.selectors
                     .iter()
-                    .any(|selector| selector.matches(element))
+                    .any(|selector| selector.matches_rightmost(element))
                     .then_some(index)
             })
             .collect::<Vec<_>>();
@@ -684,7 +974,7 @@ mod tests {
                 rules[*index]
                     .selectors
                     .iter()
-                    .any(|selector| selector.matches(element))
+                    .any(|selector| selector.matches_rightmost(element))
             })
             .collect::<Vec<_>>();
         let indexed_selector_count = index.universal.len()
@@ -734,7 +1024,7 @@ mod tests {
             rules[rule_index]
                 .selectors
                 .iter()
-                .any(|selector| selector.matches(&element))
+                .any(|selector| selector.matches_rightmost(&element))
         }));
     }
 

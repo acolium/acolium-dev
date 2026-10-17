@@ -1,0 +1,232 @@
+use std::hint::black_box;
+use std::time::{Duration, Instant};
+
+use acro_geometry::Size;
+use acro_html::parse;
+use acro_layout::{TextMeasurer, layout_document};
+use acro_style::compute_styles;
+
+struct FixedMeasurer;
+
+impl TextMeasurer for FixedMeasurer {
+    fn measure(&self, text: &str, font_size: f32) -> Size {
+        Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+    }
+}
+
+fn source_bytes(pattern: &str, target_bytes: usize) -> String {
+    let mut text = String::with_capacity(target_bytes);
+    while text.len() + pattern.len() <= target_bytes {
+        text.push_str(pattern);
+    }
+    for character in pattern.chars() {
+        if text.len() + character.len_utf8() > target_bytes {
+            break;
+        }
+        text.push(character);
+    }
+    text
+}
+
+fn median(mut values: Vec<Duration>) -> Duration {
+    values.sort_unstable();
+    values[values.len() / 2]
+}
+
+fn run_case(name: &str, pattern: &str, target_bytes: usize) {
+    let text = source_bytes(pattern, target_bytes);
+    let source = format!("<div>{text}</div>");
+    let document = parse(&source).unwrap();
+    let styles = compute_styles(&document);
+    let measurer = FixedMeasurer;
+    let iterations = if target_bytes <= 4_096 { 24 } else { 8 };
+
+    for _ in 0..2 {
+        black_box(
+            layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap(),
+        );
+    }
+
+    let mut samples = Vec::with_capacity(7);
+    let mut text_fragment_count = 0;
+    let mut box_count = 0;
+    let mut image_count = 0;
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            let layout =
+                layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap();
+            text_fragment_count = layout.text.len();
+            box_count = layout.boxes.len();
+            image_count = layout.images.len();
+            let checksum = layout.text.iter().fold(0_u64, |checksum, fragment| {
+                checksum
+                    .wrapping_add(u64::from(fragment.range.start))
+                    .wrapping_add(u64::from(fragment.range.len))
+                    .wrapping_add(u64::from(fragment.rect.origin.y.to_bits()))
+                    .wrapping_add(u64::from(fragment.baseline_y.to_bits()))
+            });
+            black_box((
+                layout.content_size,
+                text_fragment_count,
+                box_count,
+                image_count,
+                checksum,
+            ));
+        }
+        samples.push(started.elapsed() / iterations);
+    }
+    println!(
+        "{name},{},{text_fragment_count},{box_count},{image_count},{:.3}",
+        text.len(),
+        median(samples).as_secs_f64() * 1_000_000.0,
+    );
+}
+
+fn run_alignment_case(alignment: &str, target_bytes: usize) {
+    let text = source_bytes(
+        "A line-alignment benchmark measures existing words across each available line. ",
+        target_bytes,
+    );
+    let source =
+        format!("<style>div {{ text-align: {alignment}; width: 320px; }}</style><div>{text}</div>");
+    let document = parse(&source).unwrap();
+    let styles = compute_styles(&document);
+    let measurer = FixedMeasurer;
+    let iterations = if target_bytes <= 4_096 { 24 } else { 8 };
+
+    for _ in 0..2 {
+        black_box(
+            layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap(),
+        );
+    }
+
+    let mut samples = Vec::with_capacity(7);
+    let mut text_fragment_count = 0;
+    let mut box_count = 0;
+    let mut image_count = 0;
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            let layout =
+                layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap();
+            text_fragment_count = layout.text.len();
+            box_count = layout.boxes.len();
+            image_count = layout.images.len();
+            let checksum = layout.text.iter().fold(0_u64, |checksum, fragment| {
+                checksum
+                    .wrapping_add(u64::from(fragment.range.len))
+                    .wrapping_add(u64::from(fragment.rect.origin.x.to_bits()))
+                    .wrapping_add(u64::from(fragment.rect.origin.y.to_bits()))
+            });
+            black_box((
+                layout.content_size,
+                text_fragment_count,
+                box_count,
+                image_count,
+                checksum,
+            ));
+        }
+        samples.push(started.elapsed() / iterations);
+    }
+    println!(
+        "text-align-{alignment}-{target_bytes},{},{text_fragment_count},{box_count},{image_count},{:.3}",
+        text.len(),
+        median(samples).as_secs_f64() * 1_000_000.0,
+    );
+}
+
+fn run_relative_position_case(relative: bool, depth: usize) {
+    let position = if relative { "relative" } else { "static" };
+    let mut source = format!("<style>div {{ position: {position}; left: 1px; }}</style>");
+    for _ in 0..depth {
+        source.push_str("<div>");
+    }
+    source.push('x');
+    for _ in 0..depth {
+        source.push_str("</div>");
+    }
+    let document = parse(&source).unwrap();
+    let styles = compute_styles(&document);
+    let measurer = FixedMeasurer;
+    let iterations = match depth {
+        0..=32 => 20,
+        33..=128 => 8,
+        _ => 2,
+    };
+
+    for _ in 0..2 {
+        black_box(
+            layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap(),
+        );
+    }
+
+    let mut samples = Vec::with_capacity(7);
+    let mut text_fragment_count = 0;
+    let mut box_count = 0;
+    let mut image_count = 0;
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            let layout =
+                layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap();
+            text_fragment_count = layout.text.len();
+            box_count = layout.boxes.len();
+            image_count = layout.images.len();
+            let checksum = layout.boxes.iter().fold(0_u64, |checksum, fragment| {
+                checksum.wrapping_add(u64::from(fragment.rect.origin.x.to_bits()))
+            });
+            black_box((
+                layout.content_size,
+                text_fragment_count,
+                box_count,
+                image_count,
+                checksum,
+            ));
+        }
+        samples.push(started.elapsed() / iterations);
+    }
+    println!(
+        "relative-position-{position}-{depth},{},{text_fragment_count},{box_count},{image_count},{:.3}",
+        source.len(),
+        median(samples).as_secs_f64() * 1_000_000.0,
+    );
+}
+
+fn main() {
+    println!(
+        "workload,source_bytes,text_fragments,block_boxes,image_fragments,median_microseconds_per_layout"
+    );
+    for (name, pattern) in [
+        (
+            "latin",
+            "A long paragraph contains ordinary Latin words, punctuation, and spaces. ",
+        ),
+        ("cjk", "日本語の文章です。複数の文字を含みます。"),
+        (
+            "mixed-bidi",
+            "Browser אבג mixed text 日本語 and RTL content. ",
+        ),
+        (
+            "combining-emoji",
+            "Cafe\u{301}👩\u{200d}💻 and text clusters. ",
+        ),
+        (
+            "url",
+            "https://example.com/a-very-long-token?item=42#section ",
+        ),
+    ] {
+        for target_bytes in [4_096, 65_536] {
+            run_case(name, pattern, target_bytes);
+        }
+    }
+    for alignment in ["left", "center", "right"] {
+        for target_bytes in [4_096, 65_536] {
+            run_alignment_case(alignment, target_bytes);
+        }
+    }
+    for depth in [4, 16, 64, 256, 1_024] {
+        run_relative_position_case(false, depth);
+        run_relative_position_case(true, depth);
+    }
+}

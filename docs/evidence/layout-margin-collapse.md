@@ -1,6 +1,6 @@
 # Adjacent block margin collapse evidence
 
-This slice implements vertical margin collapse between adjacent in-flow block siblings at the same layout depth. The calculation follows the CSS rule that adjoining margins combine the greatest positive value with the most negative value, independent of which sibling contributes either sign. Parent/child margin collapse, empty-block collapse, clearance, formatting contexts and fragmentation remain unsupported. See [CSS 2.2, section 8.3.1](https://www.w3.org/TR/CSS22/box.html#collapsing-margins).
+This layout subset implements vertical margin collapse between adjacent in-flow block siblings, eligible parent/child edges, and empty blocks. A `MarginStrut` retains the greatest positive and most negative component across the entire adjoining chain instead of reducing each pair to one number. A nonzero `min-height` prevents the supported parent/last-child bottom edge from collapsing; parent/first-child top margins may still collapse. The remaining model assumes zero borders and excludes clearance, new block formatting contexts, fragmentation, and root-element margin collapse. See [CSS 2.2, section 8.3.1](https://www.w3.org/TR/CSS22/box.html#collapsing-margins).
 
 ## Before and after
 
@@ -13,6 +13,24 @@ The original deterministic case uses a 10-pixel-high block with `margin-bottom: 
 - An intervening inline text run flushes the pending bottom margin instead of collapsing across that content; the fixed-measurer test places the following block at y=76.
 
 The geometry is asserted in `adjacent_block_margins_collapse_and_inline_content_separates_them` in `crates/acro-layout/src/lib.rs`.
+
+## Parent/child and empty-block cases
+
+`parent_child_top_margins_collapse_only_when_adjoining`, `parent_bottom_margin_collapses_with_its_last_block_child`, `empty_block_margins_collapse_through_nested_margin_chains`, and `block_images_share_parent_and_sibling_margin_collapse` cover the added flow boundaries:
+
+- A parent top margin of 20 and first-child top margin of 30 place both boxes at y=30. Parent top padding of 4 prevents that collapse; with parent y=20 and child top margin 30, the child begins at y=54.
+- A preceding 16-pixel inline line separates a later child top margin; the child starts 46 pixels below the parent top (line height plus 30-pixel margin).
+- An auto-height parent without bottom padding collapses its bottom margin with its last block child's bottom margin. A 30-pixel child margin, 20-pixel parent margin and 5-pixel following margin produce a 30-pixel gap. Four pixels of parent bottom padding keep the child margin inside the parent; the parent height becomes 44 and the following block begins at y=64.
+- Empty blocks collapse their top and bottom margins through themselves. The chain `20, -10, -15, 5` resolves to 5 pixels because the strut preserves the 20-pixel positive and -15-pixel negative extrema. A nested empty child also propagates through its parent top/bottom margin chain.
+- Root-element margins stay separate from child margins; `root_element_margins_do_not_collapse_with_children` pins that exception.
+- Whitespace-only text and an empty inline element do not separate adjoining margins. Non-whitespace inline text, `<br>` and inline images do.
+- A block-level image participates as an in-flow block child, including top collapse with its parent and bottom collapse with following siblings.
+
+The main deterministic trace changes only the body box geometry: its origin moves from y=0 to y=12 and its height from 104.8 to 92.8. Its first block child already began at y=12; the trace therefore confirms that the parent and child now share the collapsed top edge without moving that child. The tracked trace fixture records this one intentional delta.
+
+The layout flow now keeps a `Vec<BlockContext>` whose live length is the active block nesting depth. It is dropped at the end of each layout pass; allocator overhead and retained capacity are not separately measured. This is not a performance claim.
+
+The current native capture attempt did not reach capture: `open -n -W` returned `NSOSStatusErrorDomain -10822` (`kLSServerCommunicationErr`). No canonical native image was updated, and pixel equivalence for this head remains unverified. The deterministic geometry tests and trace are the current behavior evidence; native verification should be retried before treating the visual result as verified.
 
 ## Verification history and final-head requirement
 

@@ -1,0 +1,13 @@
+<style>
+#root .target { color: red; }
+#root section .target { color: blue; }
+#root > .direct-only { font-weight: 700; }
+#root > section > #deep { background-color: #00ff00; }
+#root > section > .target { font-style: italic; }
+#root > .box .nested-target { background-color: #ffff00; }
+</style>
+<div id="root">
+  <span id="direct" class="target direct-only"></span>
+  <section><span id="deep" class="target direct-only"></span></section>
+  <div class="box"><div class="box"><span id="nested" class="nested-target"></span></div></div>
+</div>

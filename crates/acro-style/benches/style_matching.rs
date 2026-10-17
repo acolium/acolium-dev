@@ -30,6 +30,7 @@ fn main() {
     print_case(SelectorPattern::Tag, 512, 4_096);
     print_text_heavy_case();
     print_duplicate_candidate_case();
+    print_combinator_depth_cases();
 }
 
 fn measure(document: &acro_dom::Document, iterations: usize) -> Duration {
@@ -58,6 +59,56 @@ fn print_duplicate_candidate_case() {
     const DUPLICATE_RULE_COUNT: usize = 100;
     let document = duplicate_candidate_fixture(RULE_COUNT, ELEMENT_COUNT, DUPLICATE_RULE_COUNT);
     print_measurement("duplicate-candidates", RULE_COUNT, &document);
+}
+
+fn print_combinator_depth_cases() {
+    println!("pattern,depth,elements,matching_elements,iterations,median_us_per_pass");
+    for depth in [4, 16, 64, 256, 1_024] {
+        let document = combinator_depth_fixture(depth);
+        let element_count = document
+            .node_ids()
+            .filter(|id| {
+                matches!(
+                    document.node(*id).map(|node| node.kind()),
+                    Some(NodeKind::Element(_))
+                )
+            })
+            .count();
+        let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / (258 * element_count)).clamp(1, 15);
+        black_box(compute_styles(&document));
+        let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+        for _ in 0..SAMPLE_COUNT {
+            let elapsed = measure(&document, iterations);
+            samples.push(elapsed.as_nanos() as f64 / iterations as f64);
+        }
+        samples.sort_by(f64::total_cmp);
+        println!(
+            "ancestor-combinators,{depth},{element_count},1,{iterations},{:.3}",
+            samples[SAMPLE_COUNT / 2] / 1_000.0
+        );
+    }
+}
+
+fn combinator_depth_fixture(depth: usize) -> Document {
+    let mut html = String::from(
+        "<style>#root .match { color: red; } #root > .branch .match { font-weight: 700; }",
+    );
+    for rule in 0..256 {
+        html.push_str(&format!(".unused{rule} {{ color: red; }}"));
+    }
+    html.push_str("</style><div id='root'><section class='branch'>");
+    for _ in 0..depth {
+        html.push_str("<div>");
+    }
+    html.push_str("<span class='match'></span>");
+    for _ in 0..depth {
+        html.push_str("</div>");
+    }
+    html.push_str("</section></div>");
+    for _ in 0..256 {
+        html.push_str("<i></i>");
+    }
+    parse(&html).expect("generated combinator-depth fixture parses")
 }
 
 fn print_measurement(pattern: &str, rule_count: usize, document: &acro_dom::Document) {

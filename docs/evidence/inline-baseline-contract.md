@@ -19,26 +19,62 @@ The fallback shaping test mixes a primary-font glyph with an installed fallback 
 that the aggregate metrics remain finite and positive. Source byte clusters remain available in
 the same shaped records.
 
-The follow-up adds `InlineMetrics`, `LineBoxMetrics` and `line_box_metrics` in `acro-layout` as a
-backend-neutral contract. `InlineMetrics::normal_text` uses aggregate shaped-face metrics, while
-`InlineMetrics::specified_text` uses primary-face metrics. Both keep natural ascent/descent separate
-from preferred `line-height`, distribute the difference as half-leading, and return one shared
-alphabetic baseline extent.
-`InlineMetrics::replaced_inline` represents a current-subset image whose baseline is its bottom
-margin edge; inline image margins are not currently modeled. These rules follow the baseline,
-line-height and atomic-inline metric model in [CSS Inline Layout Level 3](https://drafts.csswg.org/css-inline-3/).
+`InlineMetrics`, `LineBoxMetrics` and `line_box_metrics` now drive layout placement. Normal
+line-height uses aggregate shaped-face extents; explicit line-height uses primary-face extents.
+Natural ascent/descent remain separate from preferred line-height, with the difference distributed
+as half-leading. The active line accumulates maxima and finalizes baseline positions in one pass
+when it closes, avoiding repeated shifts when later inline items increase the ascent. Replaced
+inline images align their bottom edge to the line baseline. Image margins and `vertical-align` are
+not modeled. These rules follow the baseline, line-height and atomic-inline metric model in
+[CSS Inline Layout Level 3](https://drafts.csswg.org/css-inline-3/).
 
-Numeric tests cover 12px, 16px and 24px font metrics, explicit 18px/32px line heights, an
-aggregated fallback-font metric, and a 32px image beside 16px text. They prove each computed
-fragment top resolves to the same baseline. This helper is not yet consumed by the layout flow:
-layout still vertically centers glyph bounds, and the macOS renderer still computes a baseline
-per font run. No rendered geometry changed in this follow-up.
+`TextFragment` carries an absolute baseline. Paint copies it into `DrawText`, and the macOS WGPU
+renderer uses it for both shaped fallback runs and unshaped text. Missing-image alternate text keeps
+its own content baseline inside the placeholder rather than inheriting the image's baseline.
 
-The native smoke was attempted at the fresh-main baseline before edits and again on this branch.
-Both attempts stopped before producing captures because LaunchServices returned
-`NSOSStatusErrorDomain -10822`; no baseline was updated. Since the follow-up changes only add
-unconsumed metric data/helpers and leave the render trace unchanged, no native pixel comparison is
-claimed. GPU consumption of the shared baseline remains gated on a working native capture path.
+Numerical layout tests cover 12px, 16px and 24px text; bold and italic runs; bidi runs; a combining
+cluster; aggregate fallback metrics for `normal`; primary-face metrics for explicit line-height;
+positive and negative half-leading; mixed-size text beside a 36px inline image; one shared baseline
+for text/image/text; and invalid shaping metrics falling back to finite geometry. Paint tests verify
+baseline propagation into display commands. These tests establish numerical placement before
+native pixels are considered.
+
+## Native pixel comparison
+
+The pre-change captures came from `a946a23` (latest `main` after PR #8); the after captures use the
+shared-baseline implementation on this branch. The nine frames were compared at their original
+dimensions with `visual-diff-skill` 0.2.0, strict size matching, default thresholds and no
+resizing/padding. Full JSON reports and generated overlays/heatmaps are retained locally under
+`/private/tmp/acolium-stage3-diffs/final-*`; the exact comparison can be reproduced from the
+before/after revisions with the command below.
+
+```sh
+python3 /Users/cyfung/.codex/skills/visual-diff-skill/visual_diff.py before.png after.png \
+  --output-dir /private/tmp/acolium-stage3-diffs --json-out report.json
+```
+
+| Frame | Decision | Changed pixels | SSIM | Edge F1 | Review |
+| --- | --- | ---: | ---: | ---: | --- |
+| `author-css-500x520` | similar | 1.583% | 0.993362 | 1.0000 | Text glyph edges shifted within 1 physical pixel. |
+| `basic-1000x600` | similar | 0.382% | 0.998644 | 1.0000 | Text glyph edges shifted within 1 physical pixel. |
+| `basic-320x480` | similar | 1.493% | 0.994624 | 1.0000 | Text glyph edges shifted within 1 physical pixel. |
+| `basic-800x600` | similar | 0.478% | 0.998305 | 1.0000 | Text glyph edges shifted within 1 physical pixel. |
+| `images-440x540` | different | 4.688% | 0.920199 | 0.3261 | Text beside replaced images now shares the image bottom-edge baseline; fallback alt text remains at the image content top. |
+| `links-420x520` | similar | 0.657% | 0.997639 | 1.0000 | Text glyph edges shifted within 1 physical pixel. |
+| `lists-400x500` | similar | 1.014% | 0.996052 | 1.0000 | Text glyph edges shifted within 1 physical pixel. |
+| `tall-scrolled-320x480` | different | 11.041% | 0.962219 | 1.0000 | Repeated mixed-style line baselines change glyph pixels; all edges match within 1 physical pixel. |
+| `tall-top-320x480` | different | 10.808% | 0.962028 | 1.0000 | Repeated mixed-style line baselines change glyph pixels; all edges match within 1 physical pixel. |
+
+All changed regions were inspected. The larger image-frame diff is expected: preceding and following
+text now aligns to the replaced image's bottom edge, while the image's own alternate text remains
+anchored within its content box. The image fixture's recorded content height changes from 327.4056
+to 337.2133 logical pixels. No unmatched edges remained in either tall-page frame under the
+one-pixel edge tolerance. These are intentional baseline/line-box changes, not a claim of complete
+CSS inline formatting.
+
+The explicit native evidence update mode refreshed the canonical captures after visual inspection.
+An ordinary `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` then passed all nine pixel
+baselines and renderer resource invariants, leaving tracked evidence unchanged.
 
 Verification performed for this contract:
 
@@ -47,8 +83,6 @@ CARGO_NET_OFFLINE=true cargo test -p acro-text -p acro-layout -p acro-gpu-wgpu
 ```
 
 The original command passed all 50 unit tests on its implementation commit. On the current branch,
-`CARGO_NET_OFFLINE=true cargo test -p acro-text -p acro-layout -p acro-gpu-wgpu` passed 63 unit
-tests, including the primary/fallback metric checks. The baseline `render-smoke.sh` still matches
-its fixture.
-`native-render-smoke.sh` did not produce a fresh capture because LaunchServices returned
-`NSOSStatusErrorDomain -10822` on both the fresh-main and current-branch attempts.
+`CARGO_NET_OFFLINE=true cargo test -p acro-layout -p acro-paint -p acro-gpu-wgpu` passed 55 unit
+tests after integration (33 layout, 3 paint and 19 GPU tests). `CARGO_NET_OFFLINE=true
+./scripts/native-render-smoke.sh` passed with the refreshed baselines and tracked evidence unchanged.

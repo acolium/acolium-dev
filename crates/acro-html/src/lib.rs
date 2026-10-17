@@ -124,12 +124,8 @@ impl<'a> Parser<'a> {
         while self.position < self.bytes.len() {
             if self.starts_with(b"<!--") {
                 self.consume_comment();
-            } else if self.starts_with(b"</") {
-                self.consume_end_tag()?;
-            } else if self.starts_with(b"<!") || self.starts_with(b"<?") {
-                self.consume_declaration();
             } else if self.bytes[self.position] == b'<' {
-                self.consume_start_tag()?;
+                self.consume_tag_open()?;
             } else {
                 self.consume_text()?;
             }
@@ -167,6 +163,27 @@ impl<'a> Parser<'a> {
         }
     }
 
+    fn consume_tag_open(&mut self) -> Result<(), ParseError> {
+        let start = self.position;
+        match self.bytes.get(start + 1).copied() {
+            Some(b'!') => {
+                self.consume_declaration();
+                Ok(())
+            }
+            Some(b'/') => self.consume_end_tag(),
+            Some(b'?') => {
+                self.position += 2;
+                self.consume_until_gt();
+                Ok(())
+            }
+            Some(byte) if byte.is_ascii_alphabetic() => self.consume_start_tag(),
+            _ => {
+                self.position += 1;
+                self.insert_text(Box::from("<"), start)
+            }
+        }
+    }
+
     fn consume_declaration(&mut self) {
         self.position += 2;
         self.consume_until_gt();
@@ -175,11 +192,18 @@ impl<'a> Parser<'a> {
     fn consume_end_tag(&mut self) -> Result<(), ParseError> {
         let start = self.position;
         self.position += 2;
-        if self.position == self.bytes.len() {
-            self.insert_text(Box::from("</"), start)?;
-            return Ok(());
+        match self.bytes.get(self.position).copied() {
+            Some(byte) if byte.is_ascii_alphabetic() => {}
+            Some(b'>') => {
+                self.position += 1;
+                return Ok(());
+            }
+            None => return self.insert_text(Box::from("</"), start),
+            Some(_) => {
+                self.consume_until_gt();
+                return Ok(());
+            }
         }
-        self.skip_html_ascii_whitespace();
         let (name_start, name_end) = self.consume_name_span();
         self.consume_until_gt();
         let name = &self.source[name_start..name_end];
@@ -1305,6 +1329,16 @@ mod tests {
         child_element(document, html, "body").unwrap()
     }
 
+    fn direct_text(document: &Document, parent: NodeId) -> String {
+        document
+            .children(parent)
+            .filter_map(|id| match document.node(id).map(|node| node.kind()) {
+                Some(NodeKind::Text(text)) => Some(text.as_ref()),
+                _ => None,
+            })
+            .collect()
+    }
+
     #[test]
     fn builds_nested_elements_attributes_and_text() {
         let document = parse("<div id='app'><p>Hello &amp; <b>Acrolium</b></p><br></div>").unwrap();
@@ -1484,6 +1518,72 @@ mod tests {
             .collect::<String>();
 
         assert_eq!(text, "before</");
+    }
+
+    #[test]
+    fn end_tag_open_ascii_whitespace_enters_bogus_comment_handling() {
+        let document = parse("<p>one</ p>two</p>").unwrap();
+        let paragraphs = child_elements(&document, body(&document), "p");
+
+        assert_eq!(paragraphs.len(), 1);
+        assert_eq!(direct_text(&document, paragraphs[0]), "onetwo");
+    }
+
+    #[test]
+    fn end_tag_open_non_alpha_cases_do_not_close_the_open_element() {
+        for source in [
+            "<p>one</!p>two</p>",
+            "<p>one</>two</p>",
+            "<p>one</\u{00a0}p>two</p>",
+        ] {
+            let document = parse(source).unwrap();
+            let paragraph = child_element(&document, body(&document), "p").unwrap();
+
+            assert_eq!(direct_text(&document, paragraph), "onetwo", "{source:?}");
+        }
+    }
+
+    #[test]
+    fn bogus_end_tag_input_in_table_context_preserves_foster_order() {
+        let document = parse(
+            "<div id=before></div><table id=target><p>one</ p>two</p><tr><td>cell</td></tr></table>tail",
+        )
+        .unwrap();
+        let body = body(&document);
+        let children = document.children(body).collect::<Vec<_>>();
+
+        assert_eq!(children.len(), 4);
+        assert!(matches!(document.node(children[0]).unwrap().kind(),
+            NodeKind::Element(element) if &*element.tag_name == "div"));
+        assert!(matches!(document.node(children[1]).unwrap().kind(),
+            NodeKind::Element(element) if &*element.tag_name == "p"));
+        assert!(matches!(document.node(children[2]).unwrap().kind(),
+            NodeKind::Element(element) if &*element.tag_name == "table"));
+        assert!(matches!(document.node(children[3]).unwrap().kind(),
+            NodeKind::Text(text) if &**text == "tail"));
+
+        let paragraph = children[1];
+        assert_eq!(direct_text(&document, paragraph), "onetwo");
+        let table = children[2];
+        assert!(child_elements(&document, table, "p").is_empty());
+        let section = child_element(&document, table, "tbody").unwrap();
+        let row = child_element(&document, section, "tr").unwrap();
+        let cell = child_element(&document, row, "td").unwrap();
+        assert_eq!(direct_text(&document, cell), "cell");
+    }
+
+    #[test]
+    fn tag_open_non_alpha_characters_are_reconsumed_as_data() {
+        let source = "< p>one<1tag>two<";
+        let document = parse(source).unwrap();
+        let body = body(&document);
+
+        assert!(
+            document
+                .children(body)
+                .all(|id| matches!(document.node(id).unwrap().kind(), NodeKind::Text(_)))
+        );
+        assert_eq!(direct_text(&document, body), source);
     }
 
     #[test]
@@ -2182,6 +2282,141 @@ mod tests {
             matches!(document.children(second_cell).next().and_then(|id| document.node(id)),
             Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "two"))
         );
+    }
+
+    #[test]
+    fn malformed_table_seed_corpus_preserves_tree_links_and_table_ancestry() {
+        const SEEDS: &[&str] = &[
+            "<tr><td>a<td>b</tr><tr><th>c<th>d",
+            "<tbody><td>a</tbody><tfoot><tr><td>b",
+            "<thead><tfoot><tr><th>x<td>y",
+            "<tr><td><b>one<td>two</tr><tr><td>three",
+            "<tr><td>one</tbody>",
+            "<caption>summary<tr><td>x</caption><col><colgroup><col>",
+            "<tr><td>outer<table><tr><td>inner</table>tail",
+            "</tr></tbody></td></table><tr><td>after",
+            "<tr><td>a</tr></tr><tbody><tr><td>b",
+            "<td>orphan</td><th>orphan too",
+            "<tr><td>x</table><table><tr><td>y",
+            "<col><col><tbody><tr><td>z",
+        ];
+        const TOKENS: &[&str] = &[
+            "<tr>",
+            "</tr>",
+            "<td>",
+            "</td>",
+            "<th>",
+            "</th>",
+            "<tbody>",
+            "</tbody>",
+            "<thead>",
+            "</thead>",
+            "<tfoot>",
+            "</tfoot>",
+            "<caption>",
+            "</caption>",
+            "<col>",
+            "<colgroup>",
+            "</colgroup>",
+            "<table>",
+            "</table>",
+            "<b>",
+            "</b>",
+            "x",
+            "<!--c-->",
+        ];
+
+        let assert_invariants = |source: &str, label: &str| {
+            let document = parse(source).unwrap();
+            let all_nodes = document.node_ids().collect::<Vec<_>>();
+            let mut pending = vec![document.root()];
+            let mut visited = Vec::with_capacity(all_nodes.len());
+            while let Some(parent) = pending.pop() {
+                assert!(
+                    !visited.contains(&parent),
+                    "duplicate/cyclic DOM node for {label}"
+                );
+                visited.push(parent);
+                let mut child = document.node(parent).unwrap().first_child();
+                let mut sibling_steps = 0;
+                while let Some(child_id) = child {
+                    sibling_steps += 1;
+                    assert!(
+                        sibling_steps <= all_nodes.len(),
+                        "cyclic sibling list for {label}"
+                    );
+                    let child_node = document.node(child_id).unwrap();
+                    assert_eq!(
+                        child_node.parent(),
+                        Some(parent),
+                        "parent link mismatch for {label}"
+                    );
+                    pending.push(child_id);
+                    child = child_node.next_sibling();
+                }
+            }
+            assert_eq!(
+                visited.len(),
+                all_nodes.len(),
+                "unreachable node for {label}"
+            );
+
+            let tag = |node_id: NodeId| match document.node(node_id).map(|node| node.kind()) {
+                Some(NodeKind::Element(element)) => Some(element.tag_name.as_ref()),
+                _ => None,
+            };
+            for node_id in all_nodes {
+                let Some(name) = tag(node_id) else {
+                    continue;
+                };
+                let mut ancestor = document.node(node_id).and_then(|node| node.parent());
+                let mut has_table_ancestor = false;
+                while let Some(ancestor_id) = ancestor {
+                    if tag(ancestor_id) == Some("table") {
+                        has_table_ancestor = true;
+                        break;
+                    }
+                    ancestor = document.node(ancestor_id).and_then(|node| node.parent());
+                }
+                if !has_table_ancestor {
+                    continue;
+                }
+
+                let parent_tag = document
+                    .node(node_id)
+                    .and_then(|node| node.parent())
+                    .and_then(tag);
+                let has_expected_parent = match name {
+                    "tbody" | "thead" | "tfoot" | "caption" | "colgroup" => {
+                        parent_tag == Some("table")
+                    }
+                    "tr" => matches!(parent_tag, Some("tbody" | "thead" | "tfoot")),
+                    "td" | "th" => parent_tag == Some("tr"),
+                    "col" => parent_tag == Some("colgroup"),
+                    _ => continue,
+                };
+                assert!(
+                    has_expected_parent,
+                    "invalid table ancestry for <{name}> with parent {parent_tag:?} in {label}"
+                );
+            }
+        };
+
+        for (index, seed) in SEEDS.iter().enumerate() {
+            let source = format!("<table id=outer>{seed}</table>");
+            assert_invariants(&source, &format!("fixed seed {index}: {seed}"));
+        }
+
+        for test_seed in 0..64_u32 {
+            let mut state = test_seed.wrapping_mul(0x9E37_79B9).wrapping_add(1);
+            let mut source = String::from("<table id=outer>");
+            for _ in 0..32 {
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                source.push_str(TOKENS[state as usize % TOKENS.len()]);
+            }
+            source.push_str("</table>");
+            assert_invariants(&source, &format!("generated seed {test_seed}: {source}"));
+        }
     }
 
     #[test]
