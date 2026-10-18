@@ -2756,6 +2756,7 @@ mod tests {
     #[test]
     fn image_selection_copy_preserves_long_alt_text() {
         let alt = "image description ".repeat(1_024);
+        assert_eq!(alt.len(), 18_432);
         let mut sources = TextResourcesBuilder::default();
         let alt_text = sources.push(&alt).unwrap();
         let mut scene = Scene::default();
