@@ -994,11 +994,7 @@ fn hit_text_caret(
     window_position: Point,
 ) -> Option<(TextPosition, f32)> {
     let point = viewport.page_position(window_position)?;
-    let region = scene
-        .text_hit_regions()
-        .iter()
-        .rev()
-        .find(|region| region.rect.contains(point))?;
+    let region = scene.hit_test_text_region(point, Point::default())?;
     let source = scene.text_source(region.source)?;
     let start = region.range.start as usize;
     let end = start.checked_add(region.range.len as usize)?;

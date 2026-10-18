@@ -4,7 +4,9 @@
 use acro_geometry::Point;
 use acro_image::{DecodedImage, ImageResourceId, ImageResourceStats, ImageResources};
 use acro_layout::CopyTextNode;
-use acro_paint::{DisplayCommand, DisplayList, ImageHitRegion, LinkHitRegion, TextHitRegion};
+use acro_paint::{
+    DisplayCommand, DisplayList, HitTestItem, ImageHitRegion, LinkHitRegion, TextHitRegion,
+};
 use acro_style::Color;
 use acro_text::{ShapedText, ShapedTextId, TextResourceId, TextResources};
 
@@ -28,6 +30,8 @@ pub struct SceneResourceStats {
     pub image_hit_region_capacity: usize,
     pub text_hit_region_count: usize,
     pub text_hit_region_capacity: usize,
+    pub hit_test_item_count: usize,
+    pub hit_test_item_capacity: usize,
     pub copy_text_node_count: usize,
     pub copy_text_node_capacity: usize,
     pub selection_rect_count: usize,
@@ -50,6 +54,7 @@ pub struct Scene {
     link_hit_regions: Vec<LinkHitRegion>,
     image_hit_regions: Vec<ImageHitRegion>,
     text_hit_regions: Vec<TextHitRegion>,
+    hit_test_items: Vec<HitTestItem>,
     copy_text_nodes: Vec<CopyTextNode>,
     selection_rects: Vec<acro_geometry::Rect>,
     selection_overlay_revision: u64,
@@ -94,6 +99,11 @@ impl Scene {
     #[must_use]
     pub fn text_hit_regions(&self) -> &[TextHitRegion] {
         &self.text_hit_regions
+    }
+
+    #[must_use]
+    pub fn hit_test_items(&self) -> &[HitTestItem] {
+        &self.hit_test_items
     }
 
     #[must_use]
@@ -147,10 +157,41 @@ impl Scene {
         scroll_offset: Point,
     ) -> Option<&LinkHitRegion> {
         let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
+        if let Some(item) = self.topmost_hit_test_item(document_point) {
+            return match item {
+                HitTestItem::Box { .. } => None,
+                HitTestItem::Text {
+                    link_region_index, ..
+                }
+                | HitTestItem::Image {
+                    link_region_index, ..
+                } => link_region_index.and_then(|index| self.link_hit_regions.get(index)),
+            };
+        }
         self.link_hit_regions
             .iter()
             .rev()
             .find(|region| region.rect.contains(document_point))
+    }
+
+    #[must_use]
+    pub fn hit_test_text_region(
+        &self,
+        point: Point,
+        scroll_offset: Point,
+    ) -> Option<&TextHitRegion> {
+        let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
+        if self.hit_test_items.is_empty() {
+            return self
+                .text_hit_regions
+                .iter()
+                .rev()
+                .find(|region| region.rect.contains(document_point));
+        }
+        match self.topmost_hit_test_item(document_point)? {
+            HitTestItem::Text { region_index, .. } => self.text_hit_regions.get(region_index),
+            HitTestItem::Box { .. } | HitTestItem::Image { .. } => None,
+        }
     }
 
     #[must_use]
@@ -160,10 +201,34 @@ impl Scene {
         scroll_offset: Point,
     ) -> Option<&ImageHitRegion> {
         let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
-        self.image_hit_regions
-            .iter()
-            .rev()
-            .find(|region| region.rect.contains(document_point))
+        if self.hit_test_items.is_empty() {
+            return self
+                .image_hit_regions
+                .iter()
+                .rev()
+                .find(|region| region.rect.contains(document_point));
+        }
+        match self.topmost_hit_test_item(document_point)? {
+            HitTestItem::Image { region_index, .. } => self.image_hit_regions.get(region_index),
+            HitTestItem::Box { .. } | HitTestItem::Text { .. } => None,
+        }
+    }
+
+    fn topmost_hit_test_item(&self, document_point: Point) -> Option<HitTestItem> {
+        self.hit_test_items.iter().rev().copied().find(|item| {
+            let rect = match item {
+                HitTestItem::Box { rect } => Some(*rect),
+                HitTestItem::Text { region_index, .. } => self
+                    .text_hit_regions
+                    .get(*region_index)
+                    .map(|region| region.rect),
+                HitTestItem::Image { region_index, .. } => self
+                    .image_hit_regions
+                    .get(*region_index)
+                    .map(|region| region.rect),
+            };
+            rect.is_some_and(|rect| rect.contains(document_point))
+        })
     }
 
     #[must_use]
@@ -203,6 +268,8 @@ impl Scene {
             image_hit_region_capacity: self.image_hit_regions.capacity(),
             text_hit_region_count: self.text_hit_regions.len(),
             text_hit_region_capacity: self.text_hit_regions.capacity(),
+            hit_test_item_count: self.hit_test_items.len(),
+            hit_test_item_capacity: self.hit_test_items.capacity(),
             copy_text_node_count: self.copy_text_nodes.len(),
             copy_text_node_capacity: self.copy_text_nodes.capacity(),
             selection_rect_count: self.selection_rects.len(),
@@ -238,6 +305,10 @@ impl Scene {
                 .text_hit_regions
                 .capacity()
                 .saturating_mul(std::mem::size_of::<TextHitRegion>()),
+            hit_test_item_capacity_bytes: self
+                .hit_test_items
+                .capacity()
+                .saturating_mul(std::mem::size_of::<HitTestItem>()),
             copy_text_node_capacity_bytes: self
                 .copy_text_nodes
                 .capacity()
@@ -277,6 +348,9 @@ impl Scene {
         self.text_hit_regions.clear();
         self.text_hit_regions
             .extend_from_slice(&display_list.text_hit_regions);
+        self.hit_test_items.clear();
+        self.hit_test_items
+            .extend_from_slice(&display_list.hit_test_items);
         self.copy_text_nodes.clear();
         self.copy_text_nodes
             .extend_from_slice(&display_list.copy_text_nodes);
@@ -294,6 +368,7 @@ impl Scene {
         self.link_hit_regions.shrink_to_fit();
         self.image_hit_regions.shrink_to_fit();
         self.text_hit_regions.shrink_to_fit();
+        self.hit_test_items.shrink_to_fit();
         self.copy_text_nodes.shrink_to_fit();
         self.selection_rects.shrink_to_fit();
     }
@@ -305,6 +380,7 @@ pub struct SceneMemoryStats {
     pub link_region_capacity_bytes: usize,
     pub image_hit_region_capacity_bytes: usize,
     pub text_hit_region_capacity_bytes: usize,
+    pub hit_test_item_capacity_bytes: usize,
     pub copy_text_node_capacity_bytes: usize,
     pub selection_rect_capacity_bytes: usize,
 }
@@ -316,6 +392,7 @@ impl SceneMemoryStats {
             .saturating_add(self.link_region_capacity_bytes)
             .saturating_add(self.image_hit_region_capacity_bytes)
             .saturating_add(self.text_hit_region_capacity_bytes)
+            .saturating_add(self.hit_test_item_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
             .saturating_add(self.selection_rect_capacity_bytes)
     }
@@ -326,10 +403,21 @@ mod tests {
     use std::sync::Arc;
 
     use acro_foundation::NodeId;
-    use acro_geometry::{Point, Rect};
-    use acro_paint::{DisplayList, ImageHitRegion, LinkHitRegion};
+    use acro_geometry::{Point, Rect, Size};
+    use acro_html::parse;
+    use acro_layout::{TextMeasurer, layout_document};
+    use acro_paint::{DisplayCommand, DisplayList, HitTestItem, ImageHitRegion, LinkHitRegion};
+    use acro_style::{Color, compute_styles};
 
     use super::Scene;
+
+    struct FixedMeasurer;
+
+    impl TextMeasurer for FixedMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+        }
+    }
 
     #[test]
     fn replacing_scene_advances_generation_and_reuses_boundary() {
@@ -356,6 +444,9 @@ mod tests {
                 rect: Rect::new(1.0, 1.0, 4.0, 4.0),
                 target: Arc::from("/same"),
             }],
+            hit_test_items: vec![HitTestItem::Box {
+                rect: Rect::new(1.0, 1.0, 4.0, 4.0),
+            }],
             ..DisplayList::default()
         };
         let mut scene = Scene::default();
@@ -364,6 +455,8 @@ mod tests {
         for _ in 0..32 {
             scene.replace(&display_list);
             let stats = scene.resource_stats();
+            assert_eq!(stats.hit_test_item_count, 1);
+            assert!(stats.hit_test_item_capacity >= stats.hit_test_item_count);
             if let Some(expected) = expected {
                 assert_eq!(stats, expected);
             } else {
@@ -448,5 +541,107 @@ mod tests {
         );
         scene.replace(&DisplayList::default());
         assert!(scene.image_hit_regions().is_empty());
+    }
+
+    #[test]
+    fn later_overlapping_image_paints_and_hits_above_linked_text() {
+        let document = parse(
+            "<div><a href='/under'>abc</a></div><img style='display:block;position:relative;top:-16px' width='24' height='16'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        assert_eq!(
+            layout.paint_order.len(),
+            layout.boxes.len() + layout.images.len() + layout.text.len()
+        );
+        assert!(layout.paint_order.windows(2).all(|pair| pair[0] <= pair[1]));
+        let text = &layout.text[0];
+        let image = &layout.images[0];
+        let overlap_left = text.rect.origin.x.max(image.rect.origin.x);
+        let overlap_top = text.rect.origin.y.max(image.rect.origin.y);
+        let overlap_right = (text.rect.origin.x + text.rect.size.width)
+            .min(image.rect.origin.x + image.rect.size.width);
+        let overlap_bottom = (text.rect.origin.y + text.rect.size.height)
+            .min(image.rect.origin.y + image.rect.size.height);
+        assert!(overlap_right > overlap_left);
+        assert!(overlap_bottom > overlap_top);
+        let point = Point::new(overlap_left + 1.0, overlap_top + 1.0);
+
+        let display = acro_paint::build_display_list(&layout);
+        let text_command = display
+            .commands
+            .iter()
+            .position(|command| matches!(command, DisplayCommand::DrawText { .. }))
+            .unwrap();
+        let image_command = display
+            .commands
+            .iter()
+            .position(|command| {
+                matches!(command,
+                    DisplayCommand::FillRect { rect, color }
+                        if *rect == image.rect && *color == Color::rgb(224, 224, 224))
+            })
+            .unwrap();
+        assert!(text_command < image_command);
+
+        let mut scene = Scene::default();
+        scene.replace(&display);
+        assert_eq!(
+            scene
+                .hit_test_image_region(point, Point::default())
+                .map(|region| region.node),
+            Some(image.node)
+        );
+        assert!(
+            scene
+                .hit_test_text_region(point, Point::default())
+                .is_none()
+        );
+        assert!(
+            scene
+                .hit_test_link_region(point, Point::default())
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn later_box_blocks_link_and_image_hits_under_its_area() {
+        let rect = Rect::new(10.0, 12.0, 24.0, 16.0);
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            link_hit_regions: vec![LinkHitRegion {
+                target_node: NodeId::from_index(0).unwrap(),
+                rect,
+                target: Arc::from("/under"),
+            }],
+            image_hit_regions: vec![ImageHitRegion {
+                node: NodeId::from_index(1).unwrap(),
+                resource: None,
+                alt_text: None,
+                rect,
+            }],
+            hit_test_items: vec![
+                HitTestItem::Image {
+                    region_index: 0,
+                    link_region_index: Some(0),
+                },
+                HitTestItem::Box { rect },
+            ],
+            ..DisplayList::default()
+        });
+
+        let point = Point::new(14.0, 16.0);
+        assert!(
+            scene
+                .hit_test_image_region(point, Point::default())
+                .is_none()
+        );
+        assert!(
+            scene
+                .hit_test_link_region(point, Point::default())
+                .is_none()
+        );
     }
 }

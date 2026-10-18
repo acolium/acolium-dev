@@ -83,6 +83,20 @@ pub struct CopyTextNode {
     pub hard_breaks_before: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum PaintItemKind {
+    Box,
+    Image,
+    Text,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PaintItem {
+    pub node_order: u32,
+    pub kind: PaintItemKind,
+    pub fragment_index: usize,
+}
+
 /// Baseline-relative font metrics and the preferred contribution from `line-height`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InlineMetrics {
@@ -203,6 +217,7 @@ pub struct LayoutOutput {
     pub boxes: Vec<BoxFragment>,
     pub text: Vec<TextFragment>,
     pub images: Vec<ImageFragment>,
+    pub paint_order: Vec<PaintItem>,
     pub copy_text_nodes: Vec<CopyTextNode>,
     pub text_sources: TextResources,
     pub canvas_background: CanvasBackground,
@@ -213,6 +228,8 @@ pub struct LayoutOutput {
     pub peak_inline_box_context_capacity_bytes: usize,
     /// Peak capacity of inline-image alignment records, excluding allocator overhead.
     pub peak_inline_image_alignment_capacity_bytes: usize,
+    /// Capacity of temporary preorder and paint-order buffers, excluding allocator overhead.
+    pub peak_node_order_capacity_bytes: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -223,6 +240,8 @@ pub struct LayoutMemoryStats {
     pub text_fragment_capacity_bytes: usize,
     pub image_fragment_count: usize,
     pub image_fragment_capacity_bytes: usize,
+    pub paint_order_count: usize,
+    pub paint_order_capacity_bytes: usize,
     pub copy_text_node_count: usize,
     pub copy_text_node_capacity_bytes: usize,
     pub peak_pass_scratch_capacity_bytes: usize,
@@ -234,6 +253,7 @@ impl LayoutMemoryStats {
         self.box_fragment_capacity_bytes
             .saturating_add(self.text_fragment_capacity_bytes)
             .saturating_add(self.image_fragment_capacity_bytes)
+            .saturating_add(self.paint_order_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
     }
 }
@@ -257,6 +277,11 @@ impl LayoutOutput {
                 .images
                 .capacity()
                 .saturating_mul(std::mem::size_of::<ImageFragment>()),
+            paint_order_count: self.paint_order.len(),
+            paint_order_capacity_bytes: self
+                .paint_order
+                .capacity()
+                .saturating_mul(std::mem::size_of::<PaintItem>()),
             copy_text_node_count: self.copy_text_nodes.len(),
             copy_text_node_capacity_bytes: self
                 .copy_text_nodes
@@ -265,7 +290,8 @@ impl LayoutOutput {
             peak_pass_scratch_capacity_bytes: self
                 .peak_table_grid_capacity_bytes
                 .saturating_add(self.peak_inline_box_context_capacity_bytes)
-                .saturating_add(self.peak_inline_image_alignment_capacity_bytes),
+                .saturating_add(self.peak_inline_image_alignment_capacity_bytes)
+                .saturating_add(self.peak_node_order_capacity_bytes),
         }
     }
 }
@@ -324,6 +350,8 @@ pub fn layout_document_with_images(
     let mut flow = Flow::new(viewport.width.max(0.0));
     let mut text_scratch = LayoutTextScratch::default();
     let mut copy_hard_breaks_before_next_text = 0_u32;
+    let mut node_order = vec![u32::MAX; document.len()];
+    let mut next_node_order = 0_u32;
     let mut events = vec![Event::Visit {
         node_id: document.root(),
         link_target: None,
@@ -340,6 +368,10 @@ pub fn layout_document_with_images(
                 let Some(node) = document.node(node_id) else {
                     continue;
                 };
+                if let Some(order) = node_order.get_mut(node_id.index()) {
+                    *order = next_node_order;
+                    next_node_order = next_node_order.saturating_add(1);
+                }
                 if let Some(next) = node.next_sibling() {
                     let next_ordered_list_ordinal = node.parent().and_then(|parent| {
                         let parent_is_ordered_list = matches!(
@@ -982,8 +1014,86 @@ pub fn layout_document_with_images(
     output.peak_inline_box_context_capacity_bytes = flow.peak_inline_box_context_capacity_bytes;
     output.peak_inline_image_alignment_capacity_bytes =
         flow.peak_inline_image_alignment_capacity_bytes;
+    let (paint_order, order_scratch_bytes) = build_paint_order(
+        &output.boxes,
+        &output.images,
+        &output.text,
+        &node_order,
+        next_node_order as usize,
+    );
+    output.paint_order = paint_order;
+    output.peak_node_order_capacity_bytes = node_order
+        .capacity()
+        .saturating_mul(std::mem::size_of::<u32>())
+        .saturating_add(order_scratch_bytes);
     output.text_sources = text_sources.finish();
     Ok(output)
+}
+
+fn build_paint_order(
+    boxes: &[BoxFragment],
+    images: &[ImageFragment],
+    text: &[TextFragment],
+    node_order: &[u32],
+    node_count: usize,
+) -> (Vec<PaintItem>, usize) {
+    let mut end_offsets = vec![0_usize; node_count];
+    for fragment in boxes {
+        end_offsets[node_order[fragment.node.index()] as usize] += 1;
+    }
+    for fragment in images {
+        end_offsets[node_order[fragment.node.index()] as usize] += 1;
+    }
+    for fragment in text {
+        end_offsets[node_order[fragment.node.index()] as usize] += 1;
+    }
+    let mut item_count = 0_usize;
+    for end_offset in &mut end_offsets {
+        item_count = item_count.saturating_add(*end_offset);
+        *end_offset = item_count;
+    }
+    let scratch_bytes = end_offsets
+        .capacity()
+        .saturating_mul(std::mem::size_of::<usize>());
+    let mut paint_order = vec![
+        PaintItem {
+            node_order: 0,
+            kind: PaintItemKind::Box,
+            fragment_index: 0,
+        };
+        item_count
+    ];
+    for (fragment_index, fragment) in text.iter().enumerate().rev() {
+        let order = node_order[fragment.node.index()];
+        let slot = &mut end_offsets[order as usize];
+        *slot -= 1;
+        paint_order[*slot] = PaintItem {
+            node_order: order,
+            kind: PaintItemKind::Text,
+            fragment_index,
+        };
+    }
+    for (fragment_index, fragment) in images.iter().enumerate().rev() {
+        let order = node_order[fragment.node.index()];
+        let slot = &mut end_offsets[order as usize];
+        *slot -= 1;
+        paint_order[*slot] = PaintItem {
+            node_order: order,
+            kind: PaintItemKind::Image,
+            fragment_index,
+        };
+    }
+    for (fragment_index, fragment) in boxes.iter().enumerate().rev() {
+        let order = node_order[fragment.node.index()];
+        let slot = &mut end_offsets[order as usize];
+        *slot -= 1;
+        paint_order[*slot] = PaintItem {
+            node_order: order,
+            kind: PaintItemKind::Box,
+            fragment_index,
+        };
+    }
+    (paint_order, scratch_bytes)
 }
 
 fn link_target_for(
