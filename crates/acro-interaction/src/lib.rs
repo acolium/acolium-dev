@@ -7,6 +7,8 @@ use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect};
 use acro_platform::PointerButton;
 use acro_scene::{Scene, SceneGeneration};
+use acro_text::{ShapedText, TextDirection, TextRange, TextResourceId};
+use unicode_segmentation::UnicodeSegmentation;
 
 const DRAG_CANCEL_DISTANCE: f32 = 4.0;
 
@@ -313,6 +315,641 @@ impl LinkInteractionController {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextPosition {
+    pub node: NodeId,
+    pub source: TextResourceId,
+    pub offset: u32,
+    pub scene_generation: SceneGeneration,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextSelection {
+    pub anchor: TextPosition,
+    pub focus: TextPosition,
+}
+
+impl TextSelection {
+    #[must_use]
+    pub fn is_collapsed(self) -> bool {
+        self.anchor.node == self.focus.node
+            && self.anchor.source == self.focus.source
+            && self.anchor.offset == self.focus.offset
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TextSelectionOutcome {
+    pub changed: bool,
+    pub drag_started: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct TextPress {
+    position: Point,
+    anchor: TextPosition,
+    extends_existing: bool,
+    dragged: bool,
+}
+
+#[derive(Debug)]
+pub struct TextSelectionController {
+    scene_generation: Option<SceneGeneration>,
+    selection: Option<TextSelection>,
+    pressed: Option<TextPress>,
+    active: bool,
+    selection_rects: Vec<Rect>,
+}
+
+impl Default for TextSelectionController {
+    fn default() -> Self {
+        Self {
+            scene_generation: None,
+            selection: None,
+            pressed: None,
+            active: true,
+            selection_rects: Vec::new(),
+        }
+    }
+}
+
+impl TextSelectionController {
+    pub fn scene_changed(&mut self, scene: &Scene) {
+        self.sync_scene(scene);
+    }
+
+    #[must_use]
+    pub const fn selection(&self) -> Option<TextSelection> {
+        self.selection
+    }
+
+    #[must_use]
+    pub fn selection_rects(&self) -> &[Rect] {
+        &self.selection_rects
+    }
+
+    #[must_use]
+    pub fn retained_capacity_bytes(&self) -> usize {
+        self.selection_rects
+            .capacity()
+            .saturating_mul(std::mem::size_of::<Rect>())
+    }
+
+    pub fn set_active(&mut self, active: bool) {
+        self.active = active;
+        if !active {
+            self.selection = None;
+            self.pressed = None;
+            self.selection_rects.clear();
+        }
+    }
+
+    pub fn pointer_down(
+        &mut self,
+        scene: &Scene,
+        viewport: ContentViewport,
+        button: PointerButton,
+        position: Point,
+        extend: bool,
+    ) -> TextSelectionOutcome {
+        self.sync_scene(scene);
+        if !self.active || button != PointerButton::Primary {
+            self.pressed = None;
+            return TextSelectionOutcome::default();
+        }
+        let Some(hit) = hit_text_position(scene, viewport, position) else {
+            self.pressed = None;
+            if !extend {
+                return self.replace_selection(scene, None);
+            }
+            return TextSelectionOutcome::default();
+        };
+        let anchor = if extend {
+            self.selection.map_or(hit, |selection| selection.anchor)
+        } else {
+            hit
+        };
+        self.pressed = Some(TextPress {
+            position,
+            anchor,
+            extends_existing: extend && self.selection.is_some(),
+            dragged: false,
+        });
+        TextSelectionOutcome::default()
+    }
+
+    pub fn pointer_moved(
+        &mut self,
+        scene: &Scene,
+        viewport: ContentViewport,
+        position: Point,
+    ) -> TextSelectionOutcome {
+        self.sync_scene(scene);
+        if !self.active {
+            return TextSelectionOutcome::default();
+        }
+        let Some(press) = self.pressed.as_mut() else {
+            return TextSelectionOutcome::default();
+        };
+        let mut drag_started = false;
+        if !press.dragged && exceeds_drag_threshold(press.position, position) {
+            press.dragged = true;
+            drag_started = true;
+        }
+        if !press.dragged {
+            return TextSelectionOutcome::default();
+        }
+        let anchor = press.anchor;
+        let Some(focus) = hit_text_position(scene, viewport, position) else {
+            return TextSelectionOutcome {
+                drag_started,
+                ..TextSelectionOutcome::default()
+            };
+        };
+        let changed = self.replace_selection(scene, Some(TextSelection { anchor, focus }));
+        TextSelectionOutcome {
+            changed: changed.changed,
+            drag_started,
+        }
+    }
+
+    /// A short click on a link leaves caret placement to the link activation controller.
+    pub fn pointer_up(
+        &mut self,
+        scene: &Scene,
+        viewport: ContentViewport,
+        button: PointerButton,
+        position: Point,
+        link_activated: bool,
+    ) -> TextSelectionOutcome {
+        self.sync_scene(scene);
+        let Some(mut press) = self.pressed.take() else {
+            return TextSelectionOutcome::default();
+        };
+        if !self.active || button != PointerButton::Primary {
+            return TextSelectionOutcome::default();
+        }
+        if exceeds_drag_threshold(press.position, position) {
+            press.dragged = true;
+        }
+        let Some(focus) = hit_text_position(scene, viewport, position) else {
+            return TextSelectionOutcome::default();
+        };
+        if press.dragged {
+            return self.replace_selection(
+                scene,
+                Some(TextSelection {
+                    anchor: press.anchor,
+                    focus,
+                }),
+            );
+        }
+        if link_activated {
+            return TextSelectionOutcome::default();
+        }
+        let anchor = if press.extends_existing {
+            self.selection.map_or(focus, |selection| selection.anchor)
+        } else {
+            focus
+        };
+        self.replace_selection(scene, Some(TextSelection { anchor, focus }))
+    }
+
+    pub fn cancel(&mut self) -> bool {
+        self.pressed = None;
+        let changed = self.selection.take().is_some();
+        self.selection_rects.clear();
+        changed
+    }
+
+    pub fn pointer_left(&mut self) {
+        self.pressed = None;
+    }
+
+    /// Creates clipboard text only when the caller handles an explicit Copy gesture.
+    #[must_use]
+    pub fn copy_selection(&self, scene: &Scene) -> Option<String> {
+        let selection = self.selection?;
+        if !self.active
+            || self.scene_generation != Some(scene.generation())
+            || selection.anchor.scene_generation != scene.generation()
+            || selection.focus.scene_generation != scene.generation()
+            || selection.is_collapsed()
+        {
+            return None;
+        }
+        copy_selected_text(scene, selection)
+    }
+
+    fn replace_selection(
+        &mut self,
+        scene: &Scene,
+        selection: Option<TextSelection>,
+    ) -> TextSelectionOutcome {
+        let changed = self.selection != selection;
+        if changed {
+            self.selection = selection;
+            self.selection_rects.clear();
+            if let Some(selection) = selection {
+                build_selection_rects(scene, selection, &mut self.selection_rects);
+            }
+        }
+        TextSelectionOutcome {
+            changed,
+            drag_started: false,
+        }
+    }
+
+    fn sync_scene(&mut self, scene: &Scene) {
+        if self.scene_generation != Some(scene.generation()) {
+            self.scene_generation = Some(scene.generation());
+            self.selection = None;
+            self.pressed = None;
+            self.selection_rects.clear();
+        }
+    }
+}
+
+fn hit_text_position(
+    scene: &Scene,
+    viewport: ContentViewport,
+    window_position: Point,
+) -> Option<TextPosition> {
+    let point = viewport.page_position(window_position)?;
+    let region = scene
+        .text_hit_regions()
+        .iter()
+        .rev()
+        .find(|region| region.rect.contains(point))?;
+    let source = scene.text_source(region.source)?;
+    let start = region.range.start as usize;
+    let end = start.checked_add(region.range.len as usize)?;
+    let text = source.get(start..end)?;
+    let local_x = (point.x - region.rect.origin.x).clamp(0.0, region.rect.size.width);
+    let offset = region
+        .shaped_text
+        .and_then(|shaped_id| scene.shaped_text(shaped_id))
+        .and_then(|shaped| shaped_caret_offset(shaped, region.range, local_x))
+        .or_else(|| fallback_caret_offset(text, start, region.rect.size.width, local_x))?;
+    let offset = nearest_grapheme_boundary(source, offset, start, end)?;
+    let offset = u32::try_from(offset).ok()?;
+    source
+        .is_char_boundary(offset as usize)
+        .then_some(TextPosition {
+            node: region.node,
+            source: region.source,
+            offset,
+            scene_generation: scene.generation(),
+        })
+}
+
+fn nearest_grapheme_boundary(
+    source: &str,
+    candidate: usize,
+    range_start: usize,
+    range_end: usize,
+) -> Option<usize> {
+    let text = source.get(range_start..range_end)?;
+    let candidate = candidate.clamp(range_start, range_end);
+    let mut previous = range_start;
+    for (relative_start, grapheme) in text.grapheme_indices(true) {
+        let start = range_start + relative_start;
+        if candidate == start {
+            return Some(start);
+        }
+        let end = start + grapheme.len();
+        if candidate < end {
+            return Some(if candidate - start <= end - candidate {
+                start
+            } else {
+                end
+            });
+        }
+        previous = end;
+    }
+    Some(previous)
+}
+
+fn shaped_caret_offset(shaped: &ShapedText, range: TextRange, x: f32) -> Option<usize> {
+    let mut run_origin = 0.0;
+    let mut nearest = None;
+    for run in &shaped.runs {
+        let run_advance = run
+            .glyphs
+            .iter()
+            .map(|glyph| glyph.x_advance.abs())
+            .sum::<f32>();
+        let rtl = run.direction == TextDirection::RightToLeft;
+        let mut cursor = if rtl {
+            run_origin + run_advance
+        } else {
+            run_origin
+        };
+        let mut index = 0;
+        while index < run.glyphs.len() {
+            let glyph = run.glyphs[index];
+            let cluster = glyph.cluster;
+            let mut advance = 0.0;
+            while index < run.glyphs.len()
+                && run.glyphs[index].cluster.start == cluster.start
+                && run.glyphs[index].cluster.len == cluster.len
+            {
+                advance += run.glyphs[index].x_advance.abs();
+                index += 1;
+            }
+            if cluster.len == 0 {
+                cursor += if rtl { -advance } else { advance };
+                continue;
+            }
+            let (left, right) = if rtl {
+                let right = cursor;
+                cursor -= advance;
+                (cursor, right)
+            } else {
+                let left = cursor;
+                cursor += advance;
+                (left, cursor)
+            };
+            let local_start = cluster.start as usize;
+            let local_end = local_start.checked_add(cluster.len as usize)?;
+            if local_end > range.len as usize {
+                continue;
+            }
+            let source_start = range.start as usize + local_start;
+            let source_end = range.start as usize + local_end;
+            let (left_offset, right_offset) = if rtl {
+                (source_end, source_start)
+            } else {
+                (source_start, source_end)
+            };
+            consider_caret(&mut nearest, left, left_offset, x);
+            consider_caret(&mut nearest, right, right_offset, x);
+        }
+        run_origin += run_advance;
+    }
+    nearest.map(|(_, offset)| offset)
+}
+
+fn consider_caret(nearest: &mut Option<(f32, usize)>, x: f32, offset: usize, target_x: f32) {
+    let distance = (target_x - x).abs();
+    if nearest.is_none_or(|(best, _)| distance < best) {
+        *nearest = Some((distance, offset));
+    }
+}
+
+fn fallback_caret_offset(text: &str, source_start: usize, width: f32, x: f32) -> Option<usize> {
+    let grapheme_count = text.graphemes(true).count();
+    if grapheme_count == 0 {
+        return Some(source_start);
+    }
+    let cell_width = width / grapheme_count as f32;
+    let mut nearest = (f32::INFINITY, source_start);
+    let mut x_position = 0.0;
+    let mut byte_position = source_start;
+    for (index, grapheme) in text.graphemes(true).enumerate() {
+        let next_x = if index + 1 == grapheme_count {
+            width
+        } else {
+            x_position + cell_width
+        };
+        let next_byte = byte_position + grapheme.len();
+        if (x - x_position).abs() < nearest.0 {
+            nearest = ((x - x_position).abs(), byte_position);
+        }
+        if (x - next_x).abs() < nearest.0 {
+            nearest = ((x - next_x).abs(), next_byte);
+        }
+        x_position = next_x;
+        byte_position = next_byte;
+    }
+    Some(nearest.1)
+}
+
+fn copy_selected_text(scene: &Scene, selection: TextSelection) -> Option<String> {
+    let anchor_index = scene.copy_text_nodes().iter().position(|node| {
+        node.source == selection.anchor.source && node.node == selection.anchor.node
+    })?;
+    let focus_index = scene.copy_text_nodes().iter().position(|node| {
+        node.source == selection.focus.source && node.node == selection.focus.node
+    })?;
+    let (start_index, start_offset, end_index, end_offset) =
+        if (anchor_index, selection.anchor.offset) <= (focus_index, selection.focus.offset) {
+            (
+                anchor_index,
+                selection.anchor.offset as usize,
+                focus_index,
+                selection.focus.offset as usize,
+            )
+        } else {
+            (
+                focus_index,
+                selection.focus.offset as usize,
+                anchor_index,
+                selection.anchor.offset as usize,
+            )
+        };
+    let mut output = String::new();
+    let mut pending_collapsible_whitespace = false;
+    for (index, node) in scene.copy_text_nodes()[start_index..=end_index]
+        .iter()
+        .enumerate()
+    {
+        let absolute_index = start_index + index;
+        let source = scene.text_source(node.source)?;
+        let start = if absolute_index == start_index {
+            start_offset
+        } else {
+            0
+        };
+        let end = if absolute_index == end_index {
+            end_offset
+        } else {
+            source.len()
+        };
+        if node.hard_breaks_before > 0 {
+            pending_collapsible_whitespace = false;
+            while output
+                .chars()
+                .next_back()
+                .is_some_and(is_collapsible_copy_whitespace)
+            {
+                output.pop();
+            }
+            if !output.is_empty() {
+                for _ in 0..node.hard_breaks_before {
+                    output.push('\n');
+                }
+            }
+        }
+        let selected = source.get(start..end)?;
+        for character in selected.chars() {
+            if is_collapsible_copy_whitespace(character) {
+                pending_collapsible_whitespace = true;
+            } else {
+                if pending_collapsible_whitespace && !output.is_empty() && !output.ends_with('\n') {
+                    output.push(' ');
+                }
+                pending_collapsible_whitespace = false;
+                output.push(character);
+            }
+        }
+    }
+    Some(output)
+}
+
+fn is_collapsible_copy_whitespace(character: char) -> bool {
+    matches!(character, '\t' | '\n' | '\u{000c}' | '\r' | ' ')
+}
+
+fn build_selection_rects(scene: &Scene, selection: TextSelection, rects: &mut Vec<Rect>) {
+    let Some(anchor_index) = scene.copy_text_nodes().iter().position(|node| {
+        node.source == selection.anchor.source && node.node == selection.anchor.node
+    }) else {
+        return;
+    };
+    let Some(focus_index) = scene.copy_text_nodes().iter().position(|node| {
+        node.source == selection.focus.source && node.node == selection.focus.node
+    }) else {
+        return;
+    };
+    let (start_source, start_offset, end_source, end_offset) =
+        if (anchor_index, selection.anchor.offset) <= (focus_index, selection.focus.offset) {
+            (
+                selection.anchor.source.index(),
+                selection.anchor.offset as usize,
+                selection.focus.source.index(),
+                selection.focus.offset as usize,
+            )
+        } else {
+            (
+                selection.focus.source.index(),
+                selection.focus.offset as usize,
+                selection.anchor.source.index(),
+                selection.anchor.offset as usize,
+            )
+        };
+    for region in scene.text_hit_regions() {
+        let source_index = region.source.index();
+        if source_index < start_source || source_index > end_source {
+            continue;
+        }
+        let region_start = region.range.start as usize;
+        let region_end = region_start.saturating_add(region.range.len as usize);
+        let selected_start = if source_index == start_source {
+            start_offset.max(region_start)
+        } else {
+            region_start
+        };
+        let selected_end = if source_index == end_source {
+            end_offset.min(region_end)
+        } else {
+            region_end
+        };
+        if selected_start >= selected_end {
+            continue;
+        }
+        if let Some(rect) = selection_rect_for_region(scene, region, selected_start, selected_end) {
+            if let Some(previous) = rects.last_mut() {
+                if previous.origin.y == rect.origin.y
+                    && previous.size.height == rect.size.height
+                    && previous.origin.x + previous.size.width >= rect.origin.x
+                {
+                    let right = (previous.origin.x + previous.size.width)
+                        .max(rect.origin.x + rect.size.width);
+                    previous.origin.x = previous.origin.x.min(rect.origin.x);
+                    previous.size.width = right - previous.origin.x;
+                    continue;
+                }
+            }
+            rects.push(rect);
+        }
+    }
+}
+
+fn selection_rect_for_region(
+    scene: &Scene,
+    region: &acro_paint::TextHitRegion,
+    selected_start: usize,
+    selected_end: usize,
+) -> Option<Rect> {
+    let source = scene.text_source(region.source)?;
+    let start = region.range.start as usize;
+    let end = start.checked_add(region.range.len as usize)?;
+    let text = source.get(start..end)?;
+    let mut min_x = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    if let Some(shaped) = region.shaped_text.and_then(|id| scene.shaped_text(id)) {
+        let mut run_origin = 0.0;
+        for run in &shaped.runs {
+            let run_advance = run
+                .glyphs
+                .iter()
+                .map(|glyph| glyph.x_advance.abs())
+                .sum::<f32>();
+            let rtl = run.direction == TextDirection::RightToLeft;
+            let mut cursor = if rtl {
+                run_origin + run_advance
+            } else {
+                run_origin
+            };
+            let mut index = 0;
+            while index < run.glyphs.len() {
+                let glyph = run.glyphs[index];
+                let cluster = glyph.cluster;
+                let mut advance = 0.0;
+                while index < run.glyphs.len()
+                    && run.glyphs[index].cluster.start == cluster.start
+                    && run.glyphs[index].cluster.len == cluster.len
+                {
+                    advance += run.glyphs[index].x_advance.abs();
+                    index += 1;
+                }
+                if cluster.len == 0 {
+                    cursor += if rtl { -advance } else { advance };
+                    continue;
+                }
+                let (left, right) = if rtl {
+                    let right = cursor;
+                    cursor -= advance;
+                    (cursor, right)
+                } else {
+                    let left = cursor;
+                    cursor += advance;
+                    (left, cursor)
+                };
+                let cluster_start = start + cluster.start as usize;
+                let cluster_end = cluster_start.saturating_add(cluster.len as usize);
+                if cluster_start < selected_end && selected_start < cluster_end {
+                    min_x = min_x.min(left);
+                    max_x = max_x.max(right);
+                }
+            }
+            run_origin += run_advance;
+        }
+    } else {
+        let count = text.graphemes(true).count();
+        if count == 0 {
+            return None;
+        }
+        let cell_width = region.rect.size.width / count as f32;
+        let mut offset = start;
+        for (index, grapheme) in text.graphemes(true).enumerate() {
+            let next_offset = offset + grapheme.len();
+            if offset < selected_end && selected_start < next_offset {
+                min_x = min_x.min(index as f32 * cell_width);
+                max_x = max_x.max((index + 1) as f32 * cell_width);
+            }
+            offset = next_offset;
+        }
+    }
+    (min_x.is_finite() && max_x > min_x).then_some(Rect::new(
+        region.rect.origin.x + min_x,
+        region.rect.origin.y,
+        max_x - min_x,
+        region.rect.size.height,
+    ))
+}
+
 fn hit_target(
     scene: &Scene,
     viewport: ContentViewport,
@@ -341,11 +978,19 @@ mod tests {
 
     use acro_foundation::NodeId;
     use acro_geometry::{Point, Rect};
-    use acro_paint::LinkHitRegion;
+    use acro_layout::CopyTextNode;
+    use acro_paint::{LinkHitRegion, TextHitRegion};
     use acro_platform::PointerButton;
     use acro_scene::Scene;
+    use acro_text::{
+        FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange,
+        TextResourcesBuilder,
+    };
 
-    use super::{ContentViewport, LinkInteractionController};
+    use super::{
+        ContentViewport, LinkInteractionController, TextPosition, TextSelection,
+        TextSelectionController, copy_selected_text, hit_text_position,
+    };
 
     fn scene_with_links(links: &[(usize, &str, Rect)]) -> Scene {
         let mut scene = Scene::default();
@@ -358,6 +1003,41 @@ mod tests {
                     target: Arc::from(*target),
                 })
                 .collect(),
+            ..acro_paint::DisplayList::default()
+        });
+        scene
+    }
+
+    fn scene_with_text(nodes: &[(usize, &str, Rect, u32)]) -> Scene {
+        let mut resources = TextResourcesBuilder::default();
+        let mut text_hit_regions = Vec::new();
+        let mut copy_text_nodes = Vec::new();
+        for (node, text, rect, hard_breaks_before) in nodes {
+            let source = resources.push(text).unwrap();
+            let node = NodeId::from_index(*node).unwrap();
+            copy_text_nodes.push(CopyTextNode {
+                node,
+                source,
+                hard_breaks_before: *hard_breaks_before,
+            });
+            if rect.size.width > 0.0 && rect.size.height > 0.0 {
+                text_hit_regions.push(TextHitRegion {
+                    node,
+                    source,
+                    range: TextRange {
+                        start: 0,
+                        len: u32::try_from(text.len()).unwrap(),
+                    },
+                    shaped_text: None,
+                    rect: *rect,
+                });
+            }
+        }
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_hit_regions,
+            copy_text_nodes,
             ..acro_paint::DisplayList::default()
         });
         scene
@@ -603,5 +1283,434 @@ mod tests {
             controller.focused_link(),
             Some(NodeId::from_index(1).unwrap())
         );
+    }
+
+    #[test]
+    fn fallback_text_hits_stop_only_at_grapheme_boundaries() {
+        let scene = scene_with_text(&[(0, "Aé👩‍💻B", Rect::new(0.0, 0.0, 40.0, 10.0), 0)]);
+        let viewport = viewport();
+
+        let positions = [
+            (1.0, 0),
+            (11.0, 1),
+            (19.0, 3),
+            (21.0, 3),
+            (29.0, 14),
+            (39.0, 15),
+        ];
+        for (x, offset) in positions {
+            assert_eq!(
+                hit_text_position(&scene, viewport, Point::new(x, 5.0))
+                    .unwrap()
+                    .offset,
+                offset
+            );
+        }
+
+        let scene = scene_with_text(&[(0, "e\u{301}界", Rect::new(0.0, 0.0, 20.0, 10.0), 0)]);
+        assert_eq!(
+            hit_text_position(&scene, viewport, Point::new(4.0, 5.0))
+                .unwrap()
+                .offset,
+            0
+        );
+        assert_eq!(
+            hit_text_position(&scene, viewport, Point::new(11.0, 5.0))
+                .unwrap()
+                .offset,
+            3
+        );
+        assert_eq!(
+            hit_text_position(&scene, viewport, Point::new(19.0, 5.0))
+                .unwrap()
+                .offset,
+            6
+        );
+    }
+
+    #[test]
+    fn shaped_rtl_hits_follow_visual_cluster_advances_and_logical_offsets() {
+        let mut resources = TextResourcesBuilder::default();
+        let source = resources.push("אב").unwrap();
+        let shaped = resources
+            .push_shaped(Arc::new(ShapedText {
+                runs: vec![ShapedRun {
+                    font_face: FontFaceId::new(1).unwrap(),
+                    direction: TextDirection::RightToLeft,
+                    source_range: TextRange { start: 0, len: 4 },
+                    glyphs: vec![
+                        ShapedGlyph {
+                            glyph_id: 1,
+                            cluster: TextRange { start: 0, len: 2 },
+                            x_advance: 10.0,
+                            y_advance: 0.0,
+                            x_offset: 0.0,
+                            y_offset: 0.0,
+                        },
+                        ShapedGlyph {
+                            glyph_id: 2,
+                            cluster: TextRange { start: 2, len: 2 },
+                            x_advance: 10.0,
+                            y_advance: 0.0,
+                            x_offset: 0.0,
+                            y_offset: 0.0,
+                        },
+                    ],
+                }],
+                advance: 20.0,
+                line_height: 10.0,
+                ascent: 8.0,
+                descent: 2.0,
+                primary_ascent: 8.0,
+                primary_descent: 2.0,
+            }))
+            .unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_hit_regions: vec![TextHitRegion {
+                node: NodeId::from_index(0).unwrap(),
+                source,
+                range: TextRange { start: 0, len: 4 },
+                shaped_text: Some(shaped),
+                rect: Rect::new(0.0, 0.0, 20.0, 10.0),
+            }],
+            copy_text_nodes: vec![CopyTextNode {
+                node: NodeId::from_index(0).unwrap(),
+                source,
+                hard_breaks_before: 0,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+
+        assert_eq!(
+            hit_text_position(&scene, viewport(), Point::new(19.0, 5.0))
+                .unwrap()
+                .offset,
+            0
+        );
+        assert_eq!(
+            hit_text_position(&scene, viewport(), Point::new(1.0, 5.0))
+                .unwrap()
+                .offset,
+            4
+        );
+    }
+
+    #[test]
+    fn mixed_rtl_ltr_drag_preserves_pointer_direction_and_copies_logical_order() {
+        let mut resources = TextResourcesBuilder::default();
+        let source = resources.push("אב 12").unwrap();
+        let rtl_shaped = resources
+            .push_shaped(Arc::new(ShapedText {
+                runs: vec![ShapedRun {
+                    font_face: FontFaceId::new(1).unwrap(),
+                    direction: TextDirection::RightToLeft,
+                    source_range: TextRange { start: 0, len: 4 },
+                    glyphs: vec![
+                        ShapedGlyph {
+                            glyph_id: 1,
+                            cluster: TextRange { start: 0, len: 2 },
+                            x_advance: 20.0,
+                            y_advance: 0.0,
+                            x_offset: 0.0,
+                            y_offset: 0.0,
+                        },
+                        ShapedGlyph {
+                            glyph_id: 2,
+                            cluster: TextRange { start: 2, len: 2 },
+                            x_advance: 20.0,
+                            y_advance: 0.0,
+                            x_offset: 0.0,
+                            y_offset: 0.0,
+                        },
+                    ],
+                }],
+                advance: 40.0,
+                line_height: 10.0,
+                ascent: 8.0,
+                descent: 2.0,
+                primary_ascent: 8.0,
+                primary_descent: 2.0,
+            }))
+            .unwrap();
+        let ltr_shaped = resources
+            .push_shaped(Arc::new(ShapedText {
+                runs: vec![ShapedRun {
+                    font_face: FontFaceId::new(1).unwrap(),
+                    direction: TextDirection::LeftToRight,
+                    source_range: TextRange { start: 0, len: 2 },
+                    glyphs: vec![
+                        ShapedGlyph {
+                            glyph_id: 3,
+                            cluster: TextRange { start: 0, len: 1 },
+                            x_advance: 10.0,
+                            y_advance: 0.0,
+                            x_offset: 0.0,
+                            y_offset: 0.0,
+                        },
+                        ShapedGlyph {
+                            glyph_id: 4,
+                            cluster: TextRange { start: 1, len: 1 },
+                            x_advance: 10.0,
+                            y_advance: 0.0,
+                            x_offset: 0.0,
+                            y_offset: 0.0,
+                        },
+                    ],
+                }],
+                advance: 20.0,
+                line_height: 10.0,
+                ascent: 8.0,
+                descent: 2.0,
+                primary_ascent: 8.0,
+                primary_descent: 2.0,
+            }))
+            .unwrap();
+        let node = NodeId::from_index(0).unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_hit_regions: vec![
+                TextHitRegion {
+                    node,
+                    source,
+                    range: TextRange { start: 5, len: 2 },
+                    shaped_text: Some(ltr_shaped),
+                    rect: Rect::new(0.0, 0.0, 20.0, 10.0),
+                },
+                TextHitRegion {
+                    node,
+                    source,
+                    range: TextRange { start: 0, len: 4 },
+                    shaped_text: Some(rtl_shaped),
+                    rect: Rect::new(20.0, 0.0, 40.0, 10.0),
+                },
+            ],
+            copy_text_nodes: vec![CopyTextNode {
+                node,
+                source,
+                hard_breaks_before: 0,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+        let mut controller = TextSelectionController::default();
+        controller.pointer_down(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(19.0, 5.0),
+            false,
+        );
+        controller.pointer_moved(&scene, viewport(), Point::new(59.0, 5.0));
+        controller.pointer_up(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(59.0, 5.0),
+            false,
+        );
+
+        let selection = controller.selection().unwrap();
+        assert_eq!(selection.anchor.offset, 7);
+        assert_eq!(selection.focus.offset, 0);
+        assert_eq!(controller.copy_selection(&scene).as_deref(), Some("אב 12"));
+        assert_eq!(
+            controller.selection_rects(),
+            &[Rect::new(0.0, 0.0, 60.0, 10.0)]
+        );
+    }
+
+    #[test]
+    fn shaped_ligature_cluster_does_not_expose_an_interior_caret() {
+        let mut resources = TextResourcesBuilder::default();
+        let source = resources.push("fi").unwrap();
+        let shaped = resources
+            .push_shaped(Arc::new(ShapedText {
+                runs: vec![ShapedRun {
+                    font_face: FontFaceId::new(1).unwrap(),
+                    direction: TextDirection::LeftToRight,
+                    source_range: TextRange { start: 0, len: 2 },
+                    glyphs: vec![ShapedGlyph {
+                        glyph_id: 3,
+                        cluster: TextRange { start: 0, len: 2 },
+                        x_advance: 20.0,
+                        y_advance: 0.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    }],
+                }],
+                advance: 20.0,
+                line_height: 10.0,
+                ascent: 8.0,
+                descent: 2.0,
+                primary_ascent: 8.0,
+                primary_descent: 2.0,
+            }))
+            .unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_hit_regions: vec![TextHitRegion {
+                node: NodeId::from_index(0).unwrap(),
+                source,
+                range: TextRange { start: 0, len: 2 },
+                shaped_text: Some(shaped),
+                rect: Rect::new(0.0, 0.0, 20.0, 10.0),
+            }],
+            copy_text_nodes: vec![CopyTextNode {
+                node: NodeId::from_index(0).unwrap(),
+                source,
+                hard_breaks_before: 0,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+
+        let offsets = [
+            hit_text_position(&scene, viewport(), Point::new(1.0, 5.0))
+                .unwrap()
+                .offset,
+            hit_text_position(&scene, viewport(), Point::new(19.0, 5.0))
+                .unwrap()
+                .offset,
+        ];
+        assert_eq!(offsets, [0, 2]);
+    }
+
+    #[test]
+    fn drag_selection_copies_dom_order_text_and_marks_hard_line_breaks() {
+        let scene = scene_with_text(&[
+            (0, "first", Rect::new(0.0, 0.0, 50.0, 10.0), 0),
+            (1, " ", Rect::new(50.0, 0.0, 0.0, 10.0), 0),
+            (2, "second", Rect::new(0.0, 20.0, 60.0, 10.0), 1),
+        ]);
+        let mut controller = TextSelectionController::default();
+
+        controller.pointer_down(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(1.0, 5.0),
+            false,
+        );
+        assert!(
+            controller
+                .pointer_moved(&scene, viewport(), Point::new(59.0, 25.0))
+                .drag_started
+        );
+        controller.pointer_up(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(59.0, 25.0),
+            false,
+        );
+
+        assert_eq!(
+            controller.copy_selection(&scene).as_deref(),
+            Some("first\nsecond")
+        );
+        assert!(controller.selection_rects().len() >= 2);
+    }
+
+    #[test]
+    fn copy_selection_collapses_source_whitespace_and_preserves_adjacent_breaks() {
+        let scene = scene_with_text(&[
+            (0, "  Alpha   ", Rect::new(0.0, 0.0, 90.0, 10.0), 0),
+            (1, "  Beta  ", Rect::new(0.0, 10.0, 70.0, 10.0), 0),
+            (2, "  Gamma", Rect::new(0.0, 20.0, 70.0, 10.0), 2),
+        ]);
+        let nodes = scene.copy_text_nodes();
+        let selection = TextSelection {
+            anchor: TextPosition {
+                node: nodes[0].node,
+                source: nodes[0].source,
+                offset: 0,
+                scene_generation: scene.generation(),
+            },
+            focus: TextPosition {
+                node: nodes[2].node,
+                source: nodes[2].source,
+                offset: 7,
+                scene_generation: scene.generation(),
+            },
+        };
+
+        assert_eq!(
+            copy_selected_text(&scene, selection).as_deref(),
+            Some("Alpha Beta\n\nGamma")
+        );
+    }
+
+    #[test]
+    fn selection_geometry_tracks_grapheme_offsets_and_scene_replacement_clears_it() {
+        let mut scene = scene_with_text(&[(0, "abcd", Rect::new(0.0, 0.0, 40.0, 10.0), 0)]);
+        let mut controller = TextSelectionController::default();
+        controller.pointer_down(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(11.0, 5.0),
+            false,
+        );
+        controller.pointer_moved(&scene, viewport(), Point::new(29.0, 5.0));
+        controller.pointer_up(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(29.0, 5.0),
+            false,
+        );
+
+        assert_eq!(
+            controller.selection_rects(),
+            &[Rect::new(10.0, 0.0, 20.0, 10.0)]
+        );
+        scene.replace(&acro_paint::DisplayList::default());
+        controller.scene_changed(&scene);
+        assert_eq!(controller.selection(), None);
+        assert!(controller.selection_rects().is_empty());
+        assert_eq!(controller.copy_selection(&scene), None);
+    }
+
+    #[test]
+    fn shift_click_extends_the_existing_anchor_and_escape_clears_selection() {
+        let scene = scene_with_text(&[(0, "abcd", Rect::new(0.0, 0.0, 40.0, 10.0), 0)]);
+        let mut controller = TextSelectionController::default();
+        controller.pointer_down(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(11.0, 5.0),
+            false,
+        );
+        controller.pointer_up(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(11.0, 5.0),
+            false,
+        );
+        controller.pointer_down(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(39.0, 5.0),
+            true,
+        );
+        controller.pointer_up(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(39.0, 5.0),
+            false,
+        );
+
+        let selection = controller.selection().unwrap();
+        assert_eq!(selection.anchor.offset, 1);
+        assert_eq!(selection.focus.offset, 4);
+        assert!(controller.cancel());
+        assert_eq!(controller.selection(), None);
+        assert!(controller.selection_rects().is_empty());
     }
 }

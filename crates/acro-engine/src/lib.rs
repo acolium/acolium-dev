@@ -181,7 +181,7 @@ fn elapsed_ns(started: Instant) -> u64 {
 mod tests {
     use acro_geometry::{Point, Rect, Size};
     use acro_image::ImageResourcesBuilder;
-    use acro_interaction::{ContentViewport, LinkInteractionController};
+    use acro_interaction::{ContentViewport, LinkInteractionController, TextSelectionController};
     use acro_layout::TextMeasurer;
     use acro_paint::DisplayCommand;
     use acro_platform::PointerButton;
@@ -458,5 +458,59 @@ mod tests {
             assert_eq!(request.scene_generation, scene.generation());
             assert_eq!(request.source_node, expected_node);
         }
+    }
+
+    #[test]
+    fn retained_scene_selection_copies_inline_text_and_hard_breaks_without_navigation() {
+        let output = render_html(
+            "<p>Alpha <a href='/target'>link</a><br>omega</p>",
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&output.display_list);
+        let first = scene
+            .text_hit_regions()
+            .iter()
+            .find(|region| scene.text_source(region.source) == Some("Alpha "))
+            .unwrap();
+        let last = scene
+            .text_hit_regions()
+            .iter()
+            .find(|region| scene.text_source(region.source) == Some("omega"))
+            .unwrap();
+        let start = Point::new(first.rect.origin.x + 1.0, first.rect.origin.y + 5.0);
+        let end = Point::new(
+            last.rect.origin.x + last.rect.size.width - 1.0,
+            last.rect.origin.y + 5.0,
+        );
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 200.0, 100.0), Point::default());
+        let mut selection = TextSelectionController::default();
+        let mut links = LinkInteractionController::default();
+
+        selection.pointer_down(&scene, viewport, PointerButton::Primary, start, false);
+        links.pointer_down(&scene, viewport, PointerButton::Primary, start);
+        selection.pointer_moved(&scene, viewport, end);
+        links.pointer_moved(&scene, viewport, end);
+        let link_outcome = links.pointer_up(&scene, viewport, PointerButton::Primary, end);
+        selection.pointer_up(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            end,
+            link_outcome.activated_link.is_some(),
+        );
+
+        assert!(link_outcome.activated_link.is_none());
+        assert_eq!(
+            selection.copy_selection(&scene).as_deref(),
+            Some("Alpha link\nomega")
+        );
+        assert!(!selection.selection_rects().is_empty());
+        let generation = scene.generation();
+        assert!(scene.set_selection_rects(selection.selection_rects()));
+        assert_eq!(scene.generation(), generation);
+        assert_eq!(scene.selection_rects(), selection.selection_rects());
     }
 }

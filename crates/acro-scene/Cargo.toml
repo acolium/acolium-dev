@@ -8,6 +8,7 @@ repository.workspace = true
 [dependencies]
 acro-geometry = { path = "../acro-geometry" }
 acro-image = { path = "../acro-image" }
+acro-layout = { path = "../acro-layout" }
 acro-paint = { path = "../acro-paint" }
 acro-style = { path = "../acro-style" }
 acro-text = { path = "../acro-text" }

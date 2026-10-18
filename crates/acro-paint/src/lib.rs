@@ -6,7 +6,7 @@ use std::sync::Arc;
 use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect};
 use acro_image::{ImageResourceId, ImageResources};
-use acro_layout::{LayoutOutput, TextRange};
+use acro_layout::{CopyTextNode, LayoutOutput, TextRange};
 use acro_style::Color;
 use acro_text::{ShapedTextId, TextResourceId, TextResources};
 
@@ -43,12 +43,23 @@ pub struct LinkHitRegion {
     pub target: Arc<str>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextHitRegion {
+    pub node: NodeId,
+    pub source: TextResourceId,
+    pub range: TextRange,
+    pub shaped_text: Option<ShapedTextId>,
+    pub rect: Rect,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DisplayList {
     pub commands: Vec<DisplayCommand>,
     pub text_sources: TextResources,
     pub image_resources: ImageResources,
     pub link_hit_regions: Vec<LinkHitRegion>,
+    pub text_hit_regions: Vec<TextHitRegion>,
+    pub copy_text_nodes: Vec<CopyTextNode>,
 }
 
 impl DisplayList {
@@ -73,6 +84,14 @@ impl DisplayList {
                 .link_hit_regions
                 .capacity()
                 .saturating_mul(std::mem::size_of::<LinkHitRegion>()),
+            text_hit_region_capacity_bytes: self
+                .text_hit_regions
+                .capacity()
+                .saturating_mul(std::mem::size_of::<TextHitRegion>()),
+            copy_text_node_capacity_bytes: self
+                .copy_text_nodes
+                .capacity()
+                .saturating_mul(std::mem::size_of::<CopyTextNode>()),
         }
     }
 }
@@ -81,6 +100,8 @@ impl DisplayList {
 pub struct DisplayListMemoryStats {
     pub command_capacity_bytes: usize,
     pub link_region_capacity_bytes: usize,
+    pub text_hit_region_capacity_bytes: usize,
+    pub copy_text_node_capacity_bytes: usize,
 }
 
 impl DisplayListMemoryStats {
@@ -88,6 +109,8 @@ impl DisplayListMemoryStats {
     pub fn accounted_bytes(self) -> usize {
         self.command_capacity_bytes
             .saturating_add(self.link_region_capacity_bytes)
+            .saturating_add(self.text_hit_region_capacity_bytes)
+            .saturating_add(self.copy_text_node_capacity_bytes)
     }
 }
 
@@ -107,6 +130,7 @@ pub fn build_display_list_with_images(
         .saturating_add(layout.text.len().saturating_mul(2));
     let mut commands = Vec::with_capacity(command_capacity);
     let mut link_hit_regions: Vec<LinkHitRegion> = Vec::new();
+    let mut text_hit_regions = Vec::with_capacity(layout.text.len());
     commands.push(DisplayCommand::ClearCanvas {
         color: layout.canvas_background.color,
     });
@@ -191,6 +215,15 @@ pub fn build_display_list_with_images(
 
     let mut underline_command = None;
     for fragment in &layout.text {
+        if fragment.rect.size.width > 0.0 && fragment.rect.size.height > 0.0 {
+            text_hit_regions.push(TextHitRegion {
+                node: fragment.node,
+                source: fragment.source,
+                range: fragment.range,
+                shaped_text: fragment.shaped_text,
+                rect: fragment.rect,
+            });
+        }
         let mut underline_merged = false;
         if fragment.underline && fragment.rect.size.width > 0.0 && fragment.rect.size.height > 0.0 {
             let underline_rect = Rect::new(
@@ -246,6 +279,8 @@ pub fn build_display_list_with_images(
         text_sources: layout.text_sources.clone(),
         image_resources: image_resources.clone(),
         link_hit_regions,
+        text_hit_regions,
+        copy_text_nodes: layout.copy_text_nodes.clone(),
     }
 }
 
@@ -311,6 +346,18 @@ mod tests {
         assert_eq!(display.link_hit_regions.len(), 1);
         assert_eq!(&*display.link_hit_regions[0].target, "/target");
         assert_eq!(display.link_hit_regions[0].rect.size.width, 72.0);
+        assert_eq!(display.text_hit_regions.len(), layout.text.len());
+        assert!(
+            display
+                .text_hit_regions
+                .iter()
+                .zip(&layout.text)
+                .all(|(region, fragment)| region.node == fragment.node
+                    && region.source == fragment.source
+                    && region.range == fragment.range
+                    && region.rect == fragment.rect)
+        );
+        assert_eq!(display.copy_text_nodes, layout.copy_text_nodes);
         let emitted_baselines = display
             .commands
             .iter()

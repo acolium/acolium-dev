@@ -3,8 +3,8 @@
 
 use acro_geometry::Point;
 use acro_image::{DecodedImage, ImageResourceId, ImageResourceStats, ImageResources};
-use acro_paint::LinkHitRegion;
-use acro_paint::{DisplayCommand, DisplayList};
+use acro_layout::CopyTextNode;
+use acro_paint::{DisplayCommand, DisplayList, LinkHitRegion, TextHitRegion};
 use acro_style::Color;
 use acro_text::{ShapedText, ShapedTextId, TextResourceId, TextResources};
 
@@ -24,6 +24,12 @@ pub struct SceneResourceStats {
     pub command_capacity: usize,
     pub link_hit_region_count: usize,
     pub link_hit_region_capacity: usize,
+    pub text_hit_region_count: usize,
+    pub text_hit_region_capacity: usize,
+    pub copy_text_node_count: usize,
+    pub copy_text_node_capacity: usize,
+    pub selection_rect_count: usize,
+    pub selection_rect_capacity: usize,
     pub text_resource_count: usize,
     pub text_source_bytes: usize,
     pub text_source_capacity_bytes: usize,
@@ -40,6 +46,10 @@ pub struct Scene {
     text_sources: TextResources,
     image_resources: ImageResources,
     link_hit_regions: Vec<LinkHitRegion>,
+    text_hit_regions: Vec<TextHitRegion>,
+    copy_text_nodes: Vec<CopyTextNode>,
+    selection_rects: Vec<acro_geometry::Rect>,
+    selection_overlay_revision: u64,
 }
 
 impl Scene {
@@ -71,6 +81,55 @@ impl Scene {
     #[must_use]
     pub fn link_hit_regions(&self) -> &[LinkHitRegion] {
         &self.link_hit_regions
+    }
+
+    #[must_use]
+    pub fn text_hit_regions(&self) -> &[TextHitRegion] {
+        &self.text_hit_regions
+    }
+
+    #[must_use]
+    pub fn copy_text_nodes(&self) -> &[CopyTextNode] {
+        &self.copy_text_nodes
+    }
+
+    #[must_use]
+    pub fn selection_rects(&self) -> &[acro_geometry::Rect] {
+        &self.selection_rects
+    }
+
+    #[must_use]
+    pub const fn selection_overlay_revision(&self) -> u64 {
+        self.selection_overlay_revision
+    }
+
+    /// Replaces the transient selection overlay without invalidating retained page content.
+    pub fn set_selection_rects(&mut self, rects: &[acro_geometry::Rect]) -> bool {
+        let is_drawable = |rect: &&acro_geometry::Rect| {
+            rect.origin.x.is_finite()
+                && rect.origin.y.is_finite()
+                && rect.size.width.is_finite()
+                && rect.size.height.is_finite()
+                && rect.size.width > 0.0
+                && rect.size.height > 0.0
+        };
+        let mut current = self.selection_rects.iter();
+        let mut next = rects.iter().filter(is_drawable);
+        let same = loop {
+            match (current.next(), next.next()) {
+                (Some(current), Some(next)) if current == next => {}
+                (None, None) => break true,
+                _ => break false,
+            }
+        };
+        if same {
+            return false;
+        }
+        self.selection_rects.clear();
+        self.selection_rects
+            .extend(rects.iter().filter(is_drawable).copied());
+        self.selection_overlay_revision = self.selection_overlay_revision.wrapping_add(1);
+        true
     }
 
     #[must_use]
@@ -119,6 +178,12 @@ impl Scene {
             command_capacity: self.commands.capacity(),
             link_hit_region_count: self.link_hit_regions.len(),
             link_hit_region_capacity: self.link_hit_regions.capacity(),
+            text_hit_region_count: self.text_hit_regions.len(),
+            text_hit_region_capacity: self.text_hit_regions.capacity(),
+            copy_text_node_count: self.copy_text_nodes.len(),
+            copy_text_node_capacity: self.copy_text_nodes.capacity(),
+            selection_rect_count: self.selection_rects.len(),
+            selection_rect_capacity: self.selection_rects.capacity(),
             text_resource_count: text.resource_count,
             text_source_bytes: text.source_bytes,
             text_source_capacity_bytes: text.source_capacity_bytes,
@@ -129,7 +194,7 @@ impl Scene {
         }
     }
 
-    /// Reports only scene-owned command/link buffers. Text and image tables are shared with the
+    /// Reports scene-owned paint and hit-test buffers. Text and image tables are shared with the
     /// display list and must be counted by the owner of the underlying resource collection.
     #[must_use]
     pub fn memory_stats(&self) -> SceneMemoryStats {
@@ -142,6 +207,18 @@ impl Scene {
                 .link_hit_regions
                 .capacity()
                 .saturating_mul(std::mem::size_of::<LinkHitRegion>()),
+            text_hit_region_capacity_bytes: self
+                .text_hit_regions
+                .capacity()
+                .saturating_mul(std::mem::size_of::<TextHitRegion>()),
+            copy_text_node_capacity_bytes: self
+                .copy_text_nodes
+                .capacity()
+                .saturating_mul(std::mem::size_of::<CopyTextNode>()),
+            selection_rect_capacity_bytes: self
+                .selection_rects
+                .capacity()
+                .saturating_mul(std::mem::size_of::<acro_geometry::Rect>()),
         }
     }
 
@@ -167,6 +244,16 @@ impl Scene {
         self.link_hit_regions.clear();
         self.link_hit_regions
             .extend_from_slice(&display_list.link_hit_regions);
+        self.text_hit_regions.clear();
+        self.text_hit_regions
+            .extend_from_slice(&display_list.text_hit_regions);
+        self.copy_text_nodes.clear();
+        self.copy_text_nodes
+            .extend_from_slice(&display_list.copy_text_nodes);
+        if !self.selection_rects.is_empty() {
+            self.selection_rects.clear();
+            self.selection_overlay_revision = self.selection_overlay_revision.wrapping_add(1);
+        }
         self.generation.0 = self.generation.0.wrapping_add(1);
         self.generation
     }
@@ -175,6 +262,9 @@ impl Scene {
     pub fn shrink_to_fit(&mut self) {
         self.commands.shrink_to_fit();
         self.link_hit_regions.shrink_to_fit();
+        self.text_hit_regions.shrink_to_fit();
+        self.copy_text_nodes.shrink_to_fit();
+        self.selection_rects.shrink_to_fit();
     }
 }
 
@@ -182,6 +272,9 @@ impl Scene {
 pub struct SceneMemoryStats {
     pub command_capacity_bytes: usize,
     pub link_region_capacity_bytes: usize,
+    pub text_hit_region_capacity_bytes: usize,
+    pub copy_text_node_capacity_bytes: usize,
+    pub selection_rect_capacity_bytes: usize,
 }
 
 impl SceneMemoryStats {
@@ -189,6 +282,9 @@ impl SceneMemoryStats {
     pub fn accounted_bytes(self) -> usize {
         self.command_capacity_bytes
             .saturating_add(self.link_region_capacity_bytes)
+            .saturating_add(self.text_hit_region_capacity_bytes)
+            .saturating_add(self.copy_text_node_capacity_bytes)
+            .saturating_add(self.selection_rect_capacity_bytes)
     }
 }
 
@@ -266,5 +362,25 @@ mod tests {
 
         scene.replace(&DisplayList::default());
         assert!(scene.link_hit_regions().is_empty());
+    }
+
+    #[test]
+    fn selection_overlay_updates_without_rebuilding_retained_page_content() {
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList::default());
+        let generation = scene.generation();
+        let revision = scene.selection_overlay_revision();
+        let selection = [Rect::new(2.0, 3.0, 12.0, 16.0)];
+
+        assert!(scene.set_selection_rects(&selection));
+        assert_eq!(scene.generation(), generation);
+        assert_eq!(scene.selection_overlay_revision(), revision + 1);
+        assert_eq!(scene.selection_rects(), selection);
+        assert!(!scene.set_selection_rects(&selection));
+
+        scene.replace(&DisplayList::default());
+        assert!(scene.selection_rects().is_empty());
+        assert_eq!(scene.generation().get(), generation.get() + 1);
+        assert_eq!(scene.selection_overlay_revision(), revision + 2);
     }
 }

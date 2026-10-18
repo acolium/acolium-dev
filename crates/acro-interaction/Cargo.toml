@@ -8,9 +8,12 @@ repository.workspace = true
 [dependencies]
 acro-foundation = { path = "../acro-foundation" }
 acro-geometry = { path = "../acro-geometry" }
+acro-layout = { path = "../acro-layout" }
 acro-paint = { path = "../acro-paint" }
 acro-platform = { path = "../acro-platform" }
 acro-scene = { path = "../acro-scene" }
+acro-text = { path = "../acro-text" }
+unicode-segmentation = "1.13.3"
 
 [lints]
 workspace = true

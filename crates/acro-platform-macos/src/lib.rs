@@ -9,6 +9,8 @@ pub struct MacApplication;
 
 #[cfg(target_os = "macos")]
 mod macos {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
     use std::sync::Arc;
 
     use acro_geometry::{Point, Size};
@@ -56,6 +58,7 @@ mod macos {
         window: Option<Arc<Window>>,
         cursor_position: Point,
         shift_pressed: bool,
+        command_or_control_pressed: bool,
         cursor_style: CursorStyle,
         window_error: Option<OsError>,
     }
@@ -149,6 +152,8 @@ mod macos {
                 }
                 WindowEvent::ModifiersChanged(modifiers) => {
                     self.shift_pressed = modifiers.state().shift_key();
+                    self.command_or_control_pressed =
+                        modifiers.state().super_key() || modifiers.state().control_key();
                 }
                 WindowEvent::CursorMoved { position, .. } => {
                     let scale = self
@@ -174,6 +179,7 @@ mod macos {
                             window: acro_window,
                             button,
                             position: self.cursor_position,
+                            shift: self.shift_pressed,
                         },
                         ElementState::Released => PlatformEvent::PointerUp {
                             window: acro_window,
@@ -186,7 +192,7 @@ mod macos {
                 WindowEvent::KeyboardInput { event, .. }
                     if event.state == ElementState::Pressed && !event.repeat =>
                 {
-                    let key = map_key(event.physical_key);
+                    let key = map_key(event.physical_key, self.command_or_control_pressed);
                     if let Some(key) = key {
                         self.handler.event(PlatformEvent::KeyDown {
                             window: acro_window,
@@ -268,10 +274,12 @@ mod macos {
         )
     }
 
-    fn map_key(key: PhysicalKey) -> Option<KeyboardKey> {
+    fn map_key(key: PhysicalKey, command_or_control: bool) -> Option<KeyboardKey> {
         match key {
             PhysicalKey::Code(KeyCode::Tab) => Some(KeyboardKey::Tab),
             PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) => Some(KeyboardKey::Enter),
+            PhysicalKey::Code(KeyCode::Escape) => Some(KeyboardKey::Escape),
+            PhysicalKey::Code(KeyCode::KeyC) if command_or_control => Some(KeyboardKey::Copy),
             _ => None,
         }
     }
@@ -319,6 +327,7 @@ mod macos {
                 window: None,
                 cursor_position: Point::default(),
                 shift_pressed: false,
+                command_or_control_pressed: false,
                 cursor_style: CursorStyle::Default,
                 window_error: None,
             };
@@ -329,6 +338,24 @@ mod macos {
                 return Err(MacApplicationError::Window(error));
             }
             Ok(())
+        }
+
+        pub fn copy_text_to_clipboard(text: &str) -> std::io::Result<()> {
+            let mut child = Command::new("/usr/bin/pbcopy")
+                .stdin(Stdio::piped())
+                .spawn()?;
+            let write_result = child
+                .stdin
+                .take()
+                .ok_or_else(|| std::io::Error::other("pbcopy stdin is unavailable"))?
+                .write_all(text.as_bytes());
+            let status = child.wait()?;
+            write_result?;
+            if status.success() {
+                Ok(())
+            } else {
+                Err(std::io::Error::other("pbcopy exited unsuccessfully"))
+            }
         }
     }
 
@@ -401,13 +428,22 @@ mod macos {
                 winit::window::CursorIcon::Pointer
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::Tab)),
+                map_key(PhysicalKey::Code(KeyCode::Tab), false),
                 Some(KeyboardKey::Tab)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::NumpadEnter)),
+                map_key(PhysicalKey::Code(KeyCode::NumpadEnter), false),
                 Some(KeyboardKey::Enter)
             );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::Escape), false),
+                Some(KeyboardKey::Escape)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::KeyC), true),
+                Some(KeyboardKey::Copy)
+            );
+            assert_eq!(map_key(PhysicalKey::Code(KeyCode::KeyC), false), None);
         }
     }
 }

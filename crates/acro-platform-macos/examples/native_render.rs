@@ -9,7 +9,9 @@ use acro_gpu_wgpu::{SystemFont, TextMeasurer, WgpuFrameMetrics, WgpuRenderer};
 #[cfg(target_os = "macos")]
 use acro_image::ImageResourcesBuilder;
 #[cfg(target_os = "macos")]
-use acro_interaction::{ContentViewport, LinkInteractionController, NavigationRequest};
+use acro_interaction::{
+    ContentViewport, LinkInteractionController, NavigationRequest, TextSelectionController,
+};
 #[cfg(target_os = "macos")]
 use acro_platform::{ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, SurfaceMetrics};
 #[cfg(target_os = "macos")]
@@ -29,6 +31,7 @@ const CAPTURE_DIRECTORY: &str =
 struct RenderApplication {
     scene: Scene,
     interaction: LinkInteractionController,
+    text_selection: TextSelectionController,
     renderer: Option<WgpuRenderer>,
     font: Option<SystemFont>,
     metrics: Option<SurfaceMetrics>,
@@ -146,6 +149,9 @@ impl RenderApplication {
             viewport.height,
         );
         self.scene.replace(&output.display_list);
+        self.text_selection.scene_changed(&self.scene);
+        self.scene
+            .set_selection_rects(self.text_selection.selection_rects());
         if let Some(metrics) = self.metrics {
             self.interaction
                 .refresh_hover(&self.scene, self.content_viewport(metrics));
@@ -160,6 +166,16 @@ impl RenderApplication {
             Rect::new(0.0, 0.0, viewport.width, viewport.height),
             self.scroll_offset,
         )
+    }
+
+    fn update_selection_overlay(&mut self) {
+        if self
+            .scene
+            .set_selection_rects(self.text_selection.selection_rects())
+            && let Some(renderer) = self.renderer.as_ref()
+        {
+            renderer.request_redraw();
+        }
     }
 
     fn record_navigation_request(&self, request: NavigationRequest) {
@@ -683,10 +699,20 @@ impl ApplicationHandler for RenderApplication {
                         self.content_viewport(metrics),
                         position,
                     );
+                    if self
+                        .text_selection
+                        .pointer_moved(&self.scene, self.content_viewport(metrics), position)
+                        .changed
+                    {
+                        self.update_selection_overlay();
+                    }
                 }
             }
             PlatformEvent::PointerDown {
-                button, position, ..
+                button,
+                position,
+                shift,
+                ..
             } => {
                 if let Some(metrics) = self.metrics {
                     self.interaction.pointer_down(
@@ -694,6 +720,13 @@ impl ApplicationHandler for RenderApplication {
                         self.content_viewport(metrics),
                         button,
                         position,
+                    );
+                    self.text_selection.pointer_down(
+                        &self.scene,
+                        self.content_viewport(metrics),
+                        button,
+                        position,
+                        shift,
                     );
                 }
             }
@@ -707,6 +740,7 @@ impl ApplicationHandler for RenderApplication {
                         button,
                         position,
                     );
+                    let link_activated = outcome.activated_link.is_some();
                     if let Some(request) = outcome.activated_link {
                         self.record_navigation_request(request);
                     }
@@ -716,13 +750,26 @@ impl ApplicationHandler for RenderApplication {
                             intent.href, intent.source_node
                         );
                     }
+                    let selection_outcome = self.text_selection.pointer_up(
+                        &self.scene,
+                        self.content_viewport(metrics),
+                        button,
+                        position,
+                        link_activated,
+                    );
+                    if selection_outcome.changed {
+                        self.update_selection_overlay();
+                    }
                 }
             }
             PlatformEvent::PointerLeft { .. } => {
                 self.interaction.pointer_left();
+                self.text_selection.pointer_left();
             }
             PlatformEvent::FocusChanged { focused, .. } => {
                 self.interaction.set_active(focused);
+                self.text_selection.set_active(focused);
+                self.update_selection_overlay();
             }
             PlatformEvent::KeyDown { key, shift, .. } => match key {
                 KeyboardKey::Tab => {
@@ -731,6 +778,18 @@ impl ApplicationHandler for RenderApplication {
                 KeyboardKey::Enter => {
                     if let Some(request) = self.interaction.activate_focused_link(&self.scene) {
                         self.record_navigation_request(request);
+                    }
+                }
+                KeyboardKey::Escape => {
+                    if self.text_selection.cancel() {
+                        self.update_selection_overlay();
+                    }
+                }
+                KeyboardKey::Copy => {
+                    if let Some(text) = self.text_selection.copy_selection(&self.scene)
+                        && let Err(error) = MacApplication::copy_text_to_clipboard(&text)
+                    {
+                        eprintln!("copy selection to clipboard failed: {error}");
                     }
                 }
                 KeyboardKey::Other => {}
@@ -964,6 +1023,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut application = RenderApplication {
         scene: Scene::default(),
         interaction: LinkInteractionController::default(),
+        text_selection: TextSelectionController::default(),
         renderer: None,
         font: None,
         metrics: None,

@@ -75,6 +75,13 @@ pub struct ImageFragment {
     pub link_node: Option<NodeId>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CopyTextNode {
+    pub node: NodeId,
+    pub source: TextResourceId,
+    pub hard_breaks_before: u32,
+}
+
 /// Baseline-relative font metrics and the preferred contribution from `line-height`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InlineMetrics {
@@ -195,6 +202,7 @@ pub struct LayoutOutput {
     pub boxes: Vec<BoxFragment>,
     pub text: Vec<TextFragment>,
     pub images: Vec<ImageFragment>,
+    pub copy_text_nodes: Vec<CopyTextNode>,
     pub text_sources: TextResources,
     pub canvas_background: CanvasBackground,
     pub content_size: Size,
@@ -214,6 +222,8 @@ pub struct LayoutMemoryStats {
     pub text_fragment_capacity_bytes: usize,
     pub image_fragment_count: usize,
     pub image_fragment_capacity_bytes: usize,
+    pub copy_text_node_count: usize,
+    pub copy_text_node_capacity_bytes: usize,
     pub peak_pass_scratch_capacity_bytes: usize,
 }
 
@@ -223,6 +233,7 @@ impl LayoutMemoryStats {
         self.box_fragment_capacity_bytes
             .saturating_add(self.text_fragment_capacity_bytes)
             .saturating_add(self.image_fragment_capacity_bytes)
+            .saturating_add(self.copy_text_node_capacity_bytes)
     }
 }
 
@@ -245,6 +256,11 @@ impl LayoutOutput {
                 .images
                 .capacity()
                 .saturating_mul(std::mem::size_of::<ImageFragment>()),
+            copy_text_node_count: self.copy_text_nodes.len(),
+            copy_text_node_capacity_bytes: self
+                .copy_text_nodes
+                .capacity()
+                .saturating_mul(std::mem::size_of::<CopyTextNode>()),
             peak_pass_scratch_capacity_bytes: self
                 .peak_table_grid_capacity_bytes
                 .saturating_add(self.peak_inline_box_context_capacity_bytes)
@@ -306,6 +322,7 @@ pub fn layout_document_with_images(
     let mut text_sources = TextResourcesBuilder::default();
     let mut flow = Flow::new(viewport.width.max(0.0));
     let mut text_scratch = LayoutTextScratch::default();
+    let mut copy_hard_breaks_before_next_text = 0_u32;
     let mut events = vec![Event::Visit {
         node_id: document.root(),
         link_target: None,
@@ -374,6 +391,8 @@ pub fn layout_document_with_images(
                                 == flow.tables.last().map(|table| table.node) =>
                     {
                         flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                        copy_hard_breaks_before_next_text =
+                            copy_hard_breaks_before_next_text.max(1);
                         flow.flush_pending_margin();
                         flow.begin_table_row(node_id);
                         events.push(Event::ExitTableRow);
@@ -391,6 +410,8 @@ pub fn layout_document_with_images(
                     {
                         let border_widths = style.border.used_widths();
                         flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                        copy_hard_breaks_before_next_text =
+                            copy_hard_breaks_before_next_text.max(1);
                         flow.flush_pending_margin();
                         let (row_index, cell_x, row_y, cell_width) = flow.next_table_cell(node_id);
                         let previous_line_start_x = flow.line_start_x;
@@ -462,6 +483,8 @@ pub fn layout_document_with_images(
                             measured_height,
                         ));
                         flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                        copy_hard_breaks_before_next_text =
+                            copy_hard_breaks_before_next_text.saturating_add(1);
                     }
                     NodeKind::Element(element)
                         if element.tag_name.as_ref() == "img"
@@ -475,6 +498,8 @@ pub fn layout_document_with_images(
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
                         flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                        copy_hard_breaks_before_next_text =
+                            copy_hard_breaks_before_next_text.max(1);
                         let (top_strut, top_collapsed_with_parent, start_y) = flow.begin_block(
                             style.margin_top,
                             element.tag_name.as_ref() != "html"
@@ -534,6 +559,8 @@ pub fn layout_document_with_images(
                                 normal_rect,
                                 measurer,
                                 &mut text_sources,
+                                &mut output.copy_text_nodes,
+                                &mut copy_hard_breaks_before_next_text,
                                 &mut output.text,
                             )?;
                         }
@@ -609,6 +636,8 @@ pub fn layout_document_with_images(
                                 rect,
                                 measurer,
                                 &mut text_sources,
+                                &mut output.copy_text_nodes,
+                                &mut copy_hard_breaks_before_next_text,
                                 &mut output.text,
                             )?;
                             offset_text_fragments(
@@ -628,6 +657,8 @@ pub fn layout_document_with_images(
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
                         flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                        copy_hard_breaks_before_next_text =
+                            copy_hard_breaks_before_next_text.max(1);
                         let (top_strut, top_collapsed_with_parent, start_y) = flow.begin_block(
                             style.margin_top,
                             element.tag_name.as_ref() != "html"
@@ -735,6 +766,13 @@ pub fn layout_document_with_images(
                                     let source = text_sources
                                         .push(&label)
                                         .map_err(|_| LayoutError::TooManyTextResources)?;
+                                    output.copy_text_nodes.push(CopyTextNode {
+                                        node: node_id,
+                                        source,
+                                        hard_breaks_before: std::mem::take(
+                                            &mut copy_hard_breaks_before_next_text,
+                                        ),
+                                    });
                                     let range_len = u32::try_from(label.len())
                                         .map_err(|_| LayoutError::TextNodeTooLarge)?;
                                     let shaped = measurer.shape_styled(
@@ -844,6 +882,13 @@ pub fn layout_document_with_images(
                         let source = text_sources
                             .push(text)
                             .map_err(|_| LayoutError::TooManyTextResources)?;
+                        output.copy_text_nodes.push(CopyTextNode {
+                            node: node_id,
+                            source,
+                            hard_breaks_before: std::mem::take(
+                                &mut copy_hard_breaks_before_next_text,
+                            ),
+                        });
                         // A collapsible-only text node emits no terminal word. Looking
                         // ahead from every such node can rescan a long whitespace suffix.
                         let closing_edge_width = if has_in_flow_content {
@@ -876,12 +921,14 @@ pub fn layout_document_with_images(
             }
             Event::ExitBlock => {
                 flow.finish_block(&mut output.boxes, &mut output.text, &mut output.images);
+                copy_hard_breaks_before_next_text = copy_hard_breaks_before_next_text.max(1);
             }
             Event::ExitInline => {
                 flow.finish_inline(&mut output.boxes);
             }
             Event::ExitTableRow => {
                 flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                copy_hard_breaks_before_next_text = copy_hard_breaks_before_next_text.max(1);
                 flow.flush_pending_margin();
                 flow.finish_table_row(&mut output.boxes);
             }
@@ -1108,6 +1155,7 @@ fn constrain_replaced_intrinsic_size(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn append_image_alt_text(
     node: NodeId,
     element: &acro_dom::ElementData,
@@ -1115,6 +1163,8 @@ fn append_image_alt_text(
     rect: Rect,
     measurer: &dyn TextMeasurer,
     text_resources: &mut TextResourcesBuilder,
+    copy_text_nodes: &mut Vec<CopyTextNode>,
+    hard_breaks_before_next_text: &mut u32,
     fragments: &mut Vec<TextFragment>,
 ) -> Result<(), LayoutError> {
     let Some(alt) = image_attribute(element, "alt").filter(|alt| !alt.is_empty()) else {
@@ -1123,6 +1173,11 @@ fn append_image_alt_text(
     let source = text_resources
         .push(alt)
         .map_err(|_| LayoutError::TooManyTextResources)?;
+    copy_text_nodes.push(CopyTextNode {
+        node,
+        source,
+        hard_breaks_before: std::mem::take(hard_breaks_before_next_text),
+    });
     let range_len = u32::try_from(alt.len()).map_err(|_| LayoutError::TextNodeTooLarge)?;
     let shaped = measurer.shape_styled(
         alt,
@@ -3184,6 +3239,27 @@ mod tests {
                 "constraints {min_width}..{max_width:?} × {min_height}..{max_height:?}"
             );
         }
+    }
+
+    #[test]
+    fn layout_keeps_copy_sources_in_dom_order_and_marks_hard_breaks() {
+        let document = parse("<p>first</p><p>second<br><br>third</p>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let sources = layout
+            .copy_text_nodes
+            .iter()
+            .map(|node| layout.text_sources.source(node.source).unwrap())
+            .collect::<Vec<_>>();
+        let breaks = layout
+            .copy_text_nodes
+            .iter()
+            .map(|node| node.hard_breaks_before)
+            .collect::<Vec<_>>();
+
+        assert_eq!(sources, ["first", "second", "third"]);
+        assert_eq!(breaks, [1, 1, 2]);
     }
 
     #[test]
@@ -5628,6 +5704,9 @@ mod tests {
         assert!(!alt_text.baseline_follows_line);
         assert_eq!(alt_text.rect.origin.y, layout.images[0].rect.origin.y);
         assert_eq!(alt_text.baseline_y, alt_text.rect.origin.y + 12.0);
+        assert!(layout.copy_text_nodes.iter().any(|copy_node| {
+            copy_node.node == alt_text.node && copy_node.source == alt_text.source
+        }));
     }
 
     #[test]

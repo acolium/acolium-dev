@@ -131,6 +131,8 @@ pub enum PointerButton {
 pub enum KeyboardKey {
     Tab,
     Enter,
+    Escape,
+    Copy,
     #[default]
     Other,
 }
@@ -162,6 +164,7 @@ pub enum PlatformEvent {
         window: WindowId,
         button: PointerButton,
         position: Point,
+        shift: bool,
     },
     PointerUp {
         window: WindowId,
