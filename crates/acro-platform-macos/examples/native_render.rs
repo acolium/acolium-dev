@@ -10,7 +10,8 @@ use acro_gpu_wgpu::{SystemFont, TextMeasurer, WgpuFrameMetrics, WgpuRenderer};
 use acro_image::ImageResourcesBuilder;
 #[cfg(target_os = "macos")]
 use acro_interaction::{
-    ContentViewport, LinkInteractionController, NavigationRequest, TextSelectionController,
+    ContentViewport, ImageSelectionController, LinkInteractionController, NavigationRequest,
+    TextSelectionController,
 };
 #[cfg(target_os = "macos")]
 use acro_platform::{ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, SurfaceMetrics};
@@ -31,6 +32,7 @@ const CAPTURE_DIRECTORY: &str =
 struct RenderApplication {
     scene: Scene,
     interaction: LinkInteractionController,
+    image_selection: ImageSelectionController,
     text_selection: TextSelectionController,
     renderer: Option<WgpuRenderer>,
     font: Option<SystemFont>,
@@ -149,9 +151,14 @@ impl RenderApplication {
             viewport.height,
         );
         self.scene.replace(&output.display_list);
+        self.image_selection.scene_changed(&self.scene);
         self.text_selection.scene_changed(&self.scene);
-        self.scene
-            .set_selection_rects(self.text_selection.selection_rects());
+        let selection_rects = if self.image_selection.selection().is_some() {
+            self.image_selection.selection_rects()
+        } else {
+            self.text_selection.selection_rects()
+        };
+        self.scene.set_selection_rects(selection_rects);
         if let Some(metrics) = self.metrics {
             self.interaction
                 .refresh_hover(&self.scene, self.content_viewport(metrics));
@@ -169,9 +176,12 @@ impl RenderApplication {
     }
 
     fn update_selection_overlay(&mut self) {
-        if self
-            .scene
-            .set_selection_rects(self.text_selection.selection_rects())
+        let selection_rects = if self.image_selection.selection().is_some() {
+            self.image_selection.selection_rects()
+        } else {
+            self.text_selection.selection_rects()
+        };
+        if self.scene.set_selection_rects(selection_rects)
             && let Some(renderer) = self.renderer.as_ref()
         {
             renderer.request_redraw();
@@ -694,14 +704,21 @@ impl ApplicationHandler for RenderApplication {
             PlatformEvent::Scroll { delta, .. } => self.apply_scroll(delta),
             PlatformEvent::PointerMoved { position, .. } => {
                 if let Some(metrics) = self.metrics {
-                    self.interaction.pointer_moved(
-                        &self.scene,
-                        self.content_viewport(metrics),
-                        position,
-                    );
-                    if self
+                    let viewport = self.content_viewport(metrics);
+                    self.interaction
+                        .pointer_moved(&self.scene, viewport, position);
+                    if self.image_selection.has_pending_gesture() {
+                        if self
+                            .image_selection
+                            .pointer_moved(&self.scene, position)
+                            .changed
+                        {
+                            self.text_selection.cancel();
+                            self.update_selection_overlay();
+                        }
+                    } else if self
                         .text_selection
-                        .pointer_moved(&self.scene, self.content_viewport(metrics), position)
+                        .pointer_moved(&self.scene, viewport, position)
                         .changed
                     {
                         self.update_selection_overlay();
@@ -715,31 +732,33 @@ impl ApplicationHandler for RenderApplication {
                 ..
             } => {
                 if let Some(metrics) = self.metrics {
-                    self.interaction.pointer_down(
-                        &self.scene,
-                        self.content_viewport(metrics),
-                        button,
-                        position,
-                    );
-                    self.text_selection.pointer_down(
-                        &self.scene,
-                        self.content_viewport(metrics),
-                        button,
-                        position,
-                        shift,
-                    );
+                    let viewport = self.content_viewport(metrics);
+                    self.interaction
+                        .pointer_down(&self.scene, viewport, button, position);
+                    let image_outcome =
+                        self.image_selection
+                            .pointer_down(&self.scene, viewport, button, position);
+                    let text_changed = if image_outcome.targeted_image {
+                        self.text_selection.cancel()
+                    } else {
+                        self.text_selection
+                            .pointer_down(&self.scene, viewport, button, position, shift)
+                            .changed
+                    };
+                    if image_outcome.changed || text_changed {
+                        self.update_selection_overlay();
+                    }
                 }
             }
             PlatformEvent::PointerUp {
                 button, position, ..
             } => {
                 if let Some(metrics) = self.metrics {
-                    let outcome = self.interaction.pointer_up(
-                        &self.scene,
-                        self.content_viewport(metrics),
-                        button,
-                        position,
-                    );
+                    let viewport = self.content_viewport(metrics);
+                    let image_gesture = self.image_selection.has_pending_gesture();
+                    let outcome =
+                        self.interaction
+                            .pointer_up(&self.scene, viewport, button, position);
                     let link_activated = outcome.activated_link.is_some();
                     if let Some(request) = outcome.activated_link {
                         self.record_navigation_request(request);
@@ -750,24 +769,28 @@ impl ApplicationHandler for RenderApplication {
                             intent.href, intent.source_node
                         );
                     }
-                    let selection_outcome = self.text_selection.pointer_up(
-                        &self.scene,
-                        self.content_viewport(metrics),
-                        button,
-                        position,
-                        link_activated,
-                    );
-                    if selection_outcome.changed {
+                    let changed = if image_gesture {
+                        self.image_selection
+                            .pointer_up(&self.scene, viewport, button, position, link_activated)
+                            .changed
+                    } else {
+                        self.text_selection
+                            .pointer_up(&self.scene, viewport, button, position, link_activated)
+                            .changed
+                    };
+                    if changed {
                         self.update_selection_overlay();
                     }
                 }
             }
             PlatformEvent::PointerLeft { .. } => {
                 self.interaction.pointer_left();
+                self.image_selection.pointer_left();
                 self.text_selection.pointer_left();
             }
             PlatformEvent::FocusChanged { focused, .. } => {
                 self.interaction.set_active(focused);
+                self.image_selection.set_active(focused);
                 self.text_selection.set_active(focused);
                 self.update_selection_overlay();
             }
@@ -781,15 +804,23 @@ impl ApplicationHandler for RenderApplication {
                     }
                 }
                 KeyboardKey::Escape => {
-                    if self.text_selection.cancel() {
+                    if self.image_selection.cancel() | self.text_selection.cancel() {
                         self.update_selection_overlay();
                     }
                 }
                 KeyboardKey::Copy => {
-                    if let Some(text) = self.text_selection.copy_selection(&self.scene)
+                    let selected_text = self
+                        .text_selection
+                        .copy_selection(&self.scene)
+                        .or_else(|| self.image_selection.copy_alt_text(&self.scene));
+                    if let Some(text) = selected_text
                         && let Err(error) = MacApplication::copy_text_to_clipboard(&text)
                     {
                         eprintln!("copy selection to clipboard failed: {error}");
+                    } else if self.image_selection.selected_image(&self.scene).is_some() {
+                        eprintln!(
+                            "selected image has no alt text; bitmap clipboard copy is unavailable"
+                        );
                     }
                 }
                 KeyboardKey::Other => {}
@@ -1023,6 +1054,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut application = RenderApplication {
         scene: Scene::default(),
         interaction: LinkInteractionController::default(),
+        image_selection: ImageSelectionController::default(),
         text_selection: TextSelectionController::default(),
         renderer: None,
         font: None,

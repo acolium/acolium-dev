@@ -4,7 +4,7 @@
 use acro_geometry::Point;
 use acro_image::{DecodedImage, ImageResourceId, ImageResourceStats, ImageResources};
 use acro_layout::CopyTextNode;
-use acro_paint::{DisplayCommand, DisplayList, LinkHitRegion, TextHitRegion};
+use acro_paint::{DisplayCommand, DisplayList, ImageHitRegion, LinkHitRegion, TextHitRegion};
 use acro_style::Color;
 use acro_text::{ShapedText, ShapedTextId, TextResourceId, TextResources};
 
@@ -24,6 +24,8 @@ pub struct SceneResourceStats {
     pub command_capacity: usize,
     pub link_hit_region_count: usize,
     pub link_hit_region_capacity: usize,
+    pub image_hit_region_count: usize,
+    pub image_hit_region_capacity: usize,
     pub text_hit_region_count: usize,
     pub text_hit_region_capacity: usize,
     pub copy_text_node_count: usize,
@@ -46,6 +48,7 @@ pub struct Scene {
     text_sources: TextResources,
     image_resources: ImageResources,
     link_hit_regions: Vec<LinkHitRegion>,
+    image_hit_regions: Vec<ImageHitRegion>,
     text_hit_regions: Vec<TextHitRegion>,
     copy_text_nodes: Vec<CopyTextNode>,
     selection_rects: Vec<acro_geometry::Rect>,
@@ -81,6 +84,11 @@ impl Scene {
     #[must_use]
     pub fn link_hit_regions(&self) -> &[LinkHitRegion] {
         &self.link_hit_regions
+    }
+
+    #[must_use]
+    pub fn image_hit_regions(&self) -> &[ImageHitRegion] {
+        &self.image_hit_regions
     }
 
     #[must_use]
@@ -146,6 +154,19 @@ impl Scene {
     }
 
     #[must_use]
+    pub fn hit_test_image_region(
+        &self,
+        point: Point,
+        scroll_offset: Point,
+    ) -> Option<&ImageHitRegion> {
+        let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
+        self.image_hit_regions
+            .iter()
+            .rev()
+            .find(|region| region.rect.contains(document_point))
+    }
+
+    #[must_use]
     pub fn hit_test_link(&self, point: Point, scroll_offset: Point) -> Option<&str> {
         self.hit_test_link_region(point, scroll_offset)
             .map(|region| region.target.as_ref())
@@ -178,6 +199,8 @@ impl Scene {
             command_capacity: self.commands.capacity(),
             link_hit_region_count: self.link_hit_regions.len(),
             link_hit_region_capacity: self.link_hit_regions.capacity(),
+            image_hit_region_count: self.image_hit_regions.len(),
+            image_hit_region_capacity: self.image_hit_regions.capacity(),
             text_hit_region_count: self.text_hit_regions.len(),
             text_hit_region_capacity: self.text_hit_regions.capacity(),
             copy_text_node_count: self.copy_text_nodes.len(),
@@ -207,6 +230,10 @@ impl Scene {
                 .link_hit_regions
                 .capacity()
                 .saturating_mul(std::mem::size_of::<LinkHitRegion>()),
+            image_hit_region_capacity_bytes: self
+                .image_hit_regions
+                .capacity()
+                .saturating_mul(std::mem::size_of::<ImageHitRegion>()),
             text_hit_region_capacity_bytes: self
                 .text_hit_regions
                 .capacity()
@@ -244,6 +271,9 @@ impl Scene {
         self.link_hit_regions.clear();
         self.link_hit_regions
             .extend_from_slice(&display_list.link_hit_regions);
+        self.image_hit_regions.clear();
+        self.image_hit_regions
+            .extend_from_slice(&display_list.image_hit_regions);
         self.text_hit_regions.clear();
         self.text_hit_regions
             .extend_from_slice(&display_list.text_hit_regions);
@@ -262,6 +292,7 @@ impl Scene {
     pub fn shrink_to_fit(&mut self) {
         self.commands.shrink_to_fit();
         self.link_hit_regions.shrink_to_fit();
+        self.image_hit_regions.shrink_to_fit();
         self.text_hit_regions.shrink_to_fit();
         self.copy_text_nodes.shrink_to_fit();
         self.selection_rects.shrink_to_fit();
@@ -272,6 +303,7 @@ impl Scene {
 pub struct SceneMemoryStats {
     pub command_capacity_bytes: usize,
     pub link_region_capacity_bytes: usize,
+    pub image_hit_region_capacity_bytes: usize,
     pub text_hit_region_capacity_bytes: usize,
     pub copy_text_node_capacity_bytes: usize,
     pub selection_rect_capacity_bytes: usize,
@@ -282,6 +314,7 @@ impl SceneMemoryStats {
     pub fn accounted_bytes(self) -> usize {
         self.command_capacity_bytes
             .saturating_add(self.link_region_capacity_bytes)
+            .saturating_add(self.image_hit_region_capacity_bytes)
             .saturating_add(self.text_hit_region_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
             .saturating_add(self.selection_rect_capacity_bytes)
@@ -294,7 +327,7 @@ mod tests {
 
     use acro_foundation::NodeId;
     use acro_geometry::{Point, Rect};
-    use acro_paint::{DisplayList, LinkHitRegion};
+    use acro_paint::{DisplayList, ImageHitRegion, LinkHitRegion};
 
     use super::Scene;
 
@@ -382,5 +415,38 @@ mod tests {
         assert!(scene.selection_rects().is_empty());
         assert_eq!(scene.generation().get(), generation.get() + 1);
         assert_eq!(scene.selection_overlay_revision(), revision + 2);
+    }
+
+    #[test]
+    fn image_hit_testing_uses_scroll_and_reverse_paint_order() {
+        let first = NodeId::from_index(1).unwrap();
+        let second = NodeId::from_index(2).unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            image_hit_regions: vec![
+                ImageHitRegion {
+                    node: first,
+                    resource: None,
+                    alt_text: None,
+                    rect: Rect::new(10.0, 20.0, 40.0, 30.0),
+                },
+                ImageHitRegion {
+                    node: second,
+                    resource: None,
+                    alt_text: None,
+                    rect: Rect::new(20.0, 25.0, 40.0, 30.0),
+                },
+            ],
+            ..DisplayList::default()
+        });
+
+        assert_eq!(
+            scene
+                .hit_test_image_region(Point::new(25.0, 15.0), Point::new(0.0, 10.0))
+                .map(|region| region.node),
+            Some(second)
+        );
+        scene.replace(&DisplayList::default());
+        assert!(scene.image_hit_regions().is_empty());
     }
 }

@@ -104,6 +104,7 @@ version = "0.0.1"
 dependencies = [
  "acro-foundation",
  "acro-geometry",
+ "acro-image",
  "acro-layout",
  "acro-paint",
  "acro-platform",

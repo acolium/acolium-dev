@@ -52,12 +52,21 @@ pub struct TextHitRegion {
     pub rect: Rect,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ImageHitRegion {
+    pub node: NodeId,
+    pub resource: Option<ImageResourceId>,
+    pub alt_text: Option<TextResourceId>,
+    pub rect: Rect,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DisplayList {
     pub commands: Vec<DisplayCommand>,
     pub text_sources: TextResources,
     pub image_resources: ImageResources,
     pub link_hit_regions: Vec<LinkHitRegion>,
+    pub image_hit_regions: Vec<ImageHitRegion>,
     pub text_hit_regions: Vec<TextHitRegion>,
     pub copy_text_nodes: Vec<CopyTextNode>,
 }
@@ -84,6 +93,10 @@ impl DisplayList {
                 .link_hit_regions
                 .capacity()
                 .saturating_mul(std::mem::size_of::<LinkHitRegion>()),
+            image_hit_region_capacity_bytes: self
+                .image_hit_regions
+                .capacity()
+                .saturating_mul(std::mem::size_of::<ImageHitRegion>()),
             text_hit_region_capacity_bytes: self
                 .text_hit_regions
                 .capacity()
@@ -100,6 +113,7 @@ impl DisplayList {
 pub struct DisplayListMemoryStats {
     pub command_capacity_bytes: usize,
     pub link_region_capacity_bytes: usize,
+    pub image_hit_region_capacity_bytes: usize,
     pub text_hit_region_capacity_bytes: usize,
     pub copy_text_node_capacity_bytes: usize,
 }
@@ -109,6 +123,7 @@ impl DisplayListMemoryStats {
     pub fn accounted_bytes(self) -> usize {
         self.command_capacity_bytes
             .saturating_add(self.link_region_capacity_bytes)
+            .saturating_add(self.image_hit_region_capacity_bytes)
             .saturating_add(self.text_hit_region_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
     }
@@ -130,6 +145,7 @@ pub fn build_display_list_with_images(
         .saturating_add(layout.text.len().saturating_mul(2));
     let mut commands = Vec::with_capacity(command_capacity);
     let mut link_hit_regions: Vec<LinkHitRegion> = Vec::new();
+    let mut image_hit_regions = Vec::with_capacity(layout.images.len());
     let mut text_hit_regions = Vec::with_capacity(layout.text.len());
     commands.push(DisplayCommand::ClearCanvas {
         color: layout.canvas_background.color,
@@ -192,6 +208,20 @@ pub fn build_display_list_with_images(
     }
 
     for fragment in &layout.images {
+        if fragment.rect.origin.x.is_finite()
+            && fragment.rect.origin.y.is_finite()
+            && fragment.rect.size.width.is_finite()
+            && fragment.rect.size.height.is_finite()
+            && fragment.rect.size.width > 0.0
+            && fragment.rect.size.height > 0.0
+        {
+            image_hit_regions.push(ImageHitRegion {
+                node: fragment.node,
+                resource: fragment.resource,
+                alt_text: fragment.alt_text,
+                rect: fragment.rect,
+            });
+        }
         if let Some(resource) = fragment
             .resource
             .filter(|resource| image_resources.get(*resource).is_some())
@@ -279,6 +309,7 @@ pub fn build_display_list_with_images(
         text_sources: layout.text_sources.clone(),
         image_resources: image_resources.clone(),
         link_hit_regions,
+        image_hit_regions,
         text_hit_regions,
         copy_text_nodes: layout.copy_text_nodes.clone(),
     }
@@ -388,8 +419,10 @@ mod tests {
 
     #[test]
     fn linked_images_emit_hit_regions_for_the_anchor_node() {
-        let document =
-            parse("<a href='/image'><img src='/missing' width='20' height='12'></a>").unwrap();
+        let document = parse(
+            "<a href='/image'><img src='/missing' alt='image label' width='20' height='12'></a>",
+        )
+        .unwrap();
         let styles = compute_styles(&document);
         let layout =
             layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
@@ -403,6 +436,15 @@ mod tests {
         );
         assert_eq!(&*display.link_hit_regions[0].target, "/image");
         assert_eq!(display.link_hit_regions[0].rect, image.rect);
+        let image_hit = &display.image_hit_regions[0];
+        assert_eq!(image_hit.node, image.node);
+        assert_eq!(image_hit.resource, image.resource);
+        assert_eq!(image_hit.alt_text, image.alt_text);
+        assert_eq!(image_hit.rect, image.rect);
+        assert_eq!(
+            display.text_sources.source(image_hit.alt_text.unwrap()),
+            Some("image label")
+        );
     }
 
     #[test]

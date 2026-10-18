@@ -181,7 +181,10 @@ fn elapsed_ns(started: Instant) -> u64 {
 mod tests {
     use acro_geometry::{Point, Rect, Size};
     use acro_image::ImageResourcesBuilder;
-    use acro_interaction::{ContentViewport, LinkInteractionController, TextSelectionController};
+    use acro_interaction::{
+        ContentViewport, ImageSelectionController, LinkInteractionController,
+        TextSelectionController,
+    };
     use acro_layout::TextMeasurer;
     use acro_paint::DisplayCommand;
     use acro_platform::PointerButton;
@@ -398,10 +401,25 @@ mod tests {
         assert_eq!(image.rgba8().len(), 32 * 16 * 4);
         assert_eq!(scene.resource_stats().image_resource_count, 1);
         assert_eq!(scene.resource_stats().image_decoded_bytes, 32 * 16 * 4);
+        assert_eq!(scene.image_hit_regions()[0].resource, Some(image_id));
         assert!(scene.commands().iter().any(|command| matches!(
             command,
             DisplayCommand::DrawImage { resource, .. } if *resource == image_id
         )));
+        let region = scene.image_hit_regions()[0];
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 200.0, 100.0), Point::default());
+        let point = Point::new(
+            region.rect.origin.x + region.rect.size.width / 2.0,
+            region.rect.origin.y + region.rect.size.height / 2.0,
+        );
+        let mut selection = ImageSelectionController::default();
+        selection.pointer_down(&scene, viewport, PointerButton::Primary, point);
+        selection.pointer_up(&scene, viewport, PointerButton::Primary, point, false);
+        assert_eq!(
+            selection.selected_image(&scene).unwrap().resource,
+            Some(image_id)
+        );
+        assert_eq!(selection.copy_alt_text(&scene), None);
     }
 
     #[test]
@@ -512,5 +530,49 @@ mod tests {
         assert!(scene.set_selection_rects(selection.selection_rects()));
         assert_eq!(scene.generation(), generation);
         assert_eq!(scene.selection_rects(), selection.selection_rects());
+    }
+
+    #[test]
+    fn retained_scene_drag_selects_a_linked_broken_image_and_copies_its_alt_text() {
+        let output = render_html(
+            "<a href='/image'><img src='/missing' alt='missing diagram' width='20' height='12'></a>",
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&output.display_list);
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 200.0, 100.0), Point::default());
+        let image = scene.image_hit_regions()[0];
+        let start = Point::new(
+            image.rect.origin.x + image.rect.size.width / 2.0,
+            image.rect.origin.y + image.rect.size.height / 2.0,
+        );
+        let end = Point::new(start.x + 8.0, start.y + 6.0);
+        let mut links = LinkInteractionController::default();
+        let mut selection = ImageSelectionController::default();
+
+        links.pointer_down(&scene, viewport, PointerButton::Primary, start);
+        selection.pointer_down(&scene, viewport, PointerButton::Primary, start);
+        links.pointer_moved(&scene, viewport, end);
+        selection.pointer_moved(&scene, end);
+        let link_outcome = links.pointer_up(&scene, viewport, PointerButton::Primary, end);
+        let image_outcome = selection.pointer_up(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            end,
+            link_outcome.activated_link.is_some(),
+        );
+
+        assert!(link_outcome.activated_link.is_none());
+        assert!(image_outcome.drag_started);
+        assert_eq!(selection.selected_image(&scene).unwrap().node, image.node);
+        assert_eq!(selection.selected_image(&scene).unwrap().resource, None);
+        assert_eq!(
+            selection.copy_alt_text(&scene).as_deref(),
+            Some("missing diagram")
+        );
+        assert_eq!(selection.selection_rects().len(), 4);
     }
 }

@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect};
+use acro_image::ImageResourceId;
+use acro_paint::ImageHitRegion;
 use acro_platform::PointerButton;
 use acro_scene::{Scene, SceneGeneration};
 use acro_text::{ShapedText, TextDirection, TextRange, TextResourceId};
@@ -570,6 +572,290 @@ impl TextSelectionController {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ImageSelection {
+    pub node: NodeId,
+    pub resource: Option<ImageResourceId>,
+    pub alt_text: Option<TextResourceId>,
+    pub rect: Rect,
+    pub scene_generation: SceneGeneration,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ImageSelectionOutcome {
+    pub changed: bool,
+    pub drag_started: bool,
+    pub targeted_image: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ImagePress {
+    position: Point,
+    selection: ImageSelection,
+    dragged: bool,
+}
+
+#[derive(Debug)]
+pub struct ImageSelectionController {
+    scene_generation: Option<SceneGeneration>,
+    selection: Option<ImageSelection>,
+    pressed: Option<ImagePress>,
+    active: bool,
+    selection_rects: Vec<Rect>,
+}
+
+impl Default for ImageSelectionController {
+    fn default() -> Self {
+        Self {
+            scene_generation: None,
+            selection: None,
+            pressed: None,
+            active: true,
+            selection_rects: Vec::with_capacity(4),
+        }
+    }
+}
+
+impl ImageSelectionController {
+    #[must_use]
+    pub const fn selection(&self) -> Option<ImageSelection> {
+        self.selection
+    }
+
+    #[must_use]
+    pub fn selection_rects(&self) -> &[Rect] {
+        &self.selection_rects
+    }
+
+    #[must_use]
+    pub fn retained_capacity_bytes(&self) -> usize {
+        self.selection_rects
+            .capacity()
+            .saturating_mul(std::mem::size_of::<Rect>())
+    }
+
+    #[must_use]
+    pub const fn has_pending_gesture(&self) -> bool {
+        self.pressed.is_some()
+    }
+
+    #[must_use]
+    pub fn copy_alt_text(&self, scene: &Scene) -> Option<String> {
+        let selection = self.selected_image(scene)?;
+        let source = selection.alt_text?;
+        let alt = scene.text_source(source)?;
+        (!alt.is_empty()).then(|| alt.to_owned())
+    }
+
+    #[must_use]
+    pub fn selected_image(&self, scene: &Scene) -> Option<ImageSelection> {
+        let selection = self.selection?;
+        (self.scene_generation == Some(scene.generation())
+            && selection.scene_generation == scene.generation())
+        .then_some(selection)
+    }
+
+    pub fn scene_changed(&mut self, scene: &Scene) {
+        self.sync_scene(scene);
+    }
+
+    pub fn set_active(&mut self, active: bool) {
+        self.active = active;
+        if !active {
+            self.selection = None;
+            self.pressed = None;
+            self.selection_rects.clear();
+        }
+    }
+
+    pub fn pointer_down(
+        &mut self,
+        scene: &Scene,
+        viewport: ContentViewport,
+        button: PointerButton,
+        position: Point,
+    ) -> ImageSelectionOutcome {
+        self.sync_scene(scene);
+        if !self.active || button != PointerButton::Primary {
+            self.pressed = None;
+            return ImageSelectionOutcome::default();
+        }
+        let Some(region) = hit_image_region(scene, viewport, position) else {
+            self.pressed = None;
+            return ImageSelectionOutcome {
+                changed: self.replace_selection(None),
+                ..ImageSelectionOutcome::default()
+            };
+        };
+        self.pressed = Some(ImagePress {
+            position,
+            selection: ImageSelection {
+                node: region.node,
+                resource: region.resource,
+                alt_text: region.alt_text,
+                rect: region.rect,
+                scene_generation: scene.generation(),
+            },
+            dragged: false,
+        });
+        ImageSelectionOutcome {
+            targeted_image: true,
+            ..ImageSelectionOutcome::default()
+        }
+    }
+
+    pub fn pointer_moved(&mut self, scene: &Scene, position: Point) -> ImageSelectionOutcome {
+        self.sync_scene(scene);
+        if !self.active {
+            return ImageSelectionOutcome::default();
+        }
+        let Some(press) = self.pressed.as_mut() else {
+            return ImageSelectionOutcome::default();
+        };
+        let mut drag_started = false;
+        if !press.dragged && exceeds_drag_threshold(press.position, position) {
+            press.dragged = true;
+            drag_started = true;
+        }
+        if !press.dragged {
+            return ImageSelectionOutcome {
+                targeted_image: true,
+                ..ImageSelectionOutcome::default()
+            };
+        }
+        let selection = press.selection;
+        ImageSelectionOutcome {
+            changed: self.replace_selection(Some(selection)),
+            drag_started,
+            targeted_image: true,
+        }
+    }
+
+    /// A short click on a linked image leaves activation to the link controller. A drag selects
+    /// the image even when it is linked.
+    pub fn pointer_up(
+        &mut self,
+        scene: &Scene,
+        viewport: ContentViewport,
+        button: PointerButton,
+        position: Point,
+        link_activated: bool,
+    ) -> ImageSelectionOutcome {
+        self.sync_scene(scene);
+        let Some(mut press) = self.pressed.take() else {
+            return ImageSelectionOutcome::default();
+        };
+        if !self.active || button != PointerButton::Primary {
+            return ImageSelectionOutcome::default();
+        }
+        if exceeds_drag_threshold(press.position, position) {
+            press.dragged = true;
+        }
+        if press.dragged {
+            return ImageSelectionOutcome {
+                changed: self.replace_selection(Some(press.selection)),
+                drag_started: true,
+                targeted_image: true,
+            };
+        }
+        if link_activated {
+            return ImageSelectionOutcome {
+                changed: self.replace_selection(None),
+                targeted_image: true,
+                ..ImageSelectionOutcome::default()
+            };
+        }
+        if hit_image_region(scene, viewport, position)
+            .is_none_or(|region| region.node != press.selection.node)
+        {
+            return ImageSelectionOutcome {
+                targeted_image: true,
+                ..ImageSelectionOutcome::default()
+            };
+        }
+        ImageSelectionOutcome {
+            changed: self.replace_selection(Some(press.selection)),
+            targeted_image: true,
+            ..ImageSelectionOutcome::default()
+        }
+    }
+
+    pub fn pointer_left(&mut self) {
+        self.pressed = None;
+    }
+
+    pub fn cancel(&mut self) -> bool {
+        self.pressed = None;
+        let changed = self.selection.take().is_some();
+        self.selection_rects.clear();
+        changed
+    }
+
+    fn replace_selection(&mut self, selection: Option<ImageSelection>) -> bool {
+        if self.selection == selection {
+            return false;
+        }
+        self.selection = selection;
+        self.selection_rects.clear();
+        if let Some(selection) = selection {
+            append_image_outline(selection.rect, &mut self.selection_rects);
+        }
+        true
+    }
+
+    fn sync_scene(&mut self, scene: &Scene) {
+        if self.scene_generation != Some(scene.generation()) {
+            self.scene_generation = Some(scene.generation());
+            self.selection = None;
+            self.pressed = None;
+            self.selection_rects.clear();
+        }
+    }
+}
+
+fn hit_image_region(
+    scene: &Scene,
+    viewport: ContentViewport,
+    window_position: Point,
+) -> Option<ImageHitRegion> {
+    let point = viewport.page_position(window_position)?;
+    scene
+        .hit_test_image_region(point, Point::default())
+        .copied()
+}
+
+fn append_image_outline(rect: Rect, output: &mut Vec<Rect>) {
+    if !rect.origin.x.is_finite()
+        || !rect.origin.y.is_finite()
+        || !rect.size.width.is_finite()
+        || !rect.size.height.is_finite()
+        || rect.size.width <= 0.0
+        || rect.size.height <= 0.0
+    {
+        return;
+    }
+    let stroke = 2.0_f32
+        .min(rect.size.width / 2.0)
+        .min(rect.size.height / 2.0);
+    let middle_height = (rect.size.height - stroke * 2.0).max(0.0);
+    output.extend_from_slice(&[
+        Rect::new(rect.origin.x, rect.origin.y, rect.size.width, stroke),
+        Rect::new(
+            rect.origin.x,
+            rect.origin.y + rect.size.height - stroke,
+            rect.size.width,
+            stroke,
+        ),
+        Rect::new(rect.origin.x, rect.origin.y + stroke, stroke, middle_height),
+        Rect::new(
+            rect.origin.x + rect.size.width - stroke,
+            rect.origin.y + stroke,
+            stroke,
+            middle_height,
+        ),
+    ]);
+}
+
 fn hit_text_position(
     scene: &Scene,
     viewport: ContentViewport,
@@ -979,7 +1265,7 @@ mod tests {
     use acro_foundation::NodeId;
     use acro_geometry::{Point, Rect};
     use acro_layout::CopyTextNode;
-    use acro_paint::{LinkHitRegion, TextHitRegion};
+    use acro_paint::{ImageHitRegion, LinkHitRegion, TextHitRegion};
     use acro_platform::PointerButton;
     use acro_scene::Scene;
     use acro_text::{
@@ -988,8 +1274,8 @@ mod tests {
     };
 
     use super::{
-        ContentViewport, LinkInteractionController, TextPosition, TextSelection,
-        TextSelectionController, copy_selected_text, hit_text_position,
+        ContentViewport, ImageSelectionController, LinkInteractionController, TextPosition,
+        TextSelection, TextSelectionController, copy_selected_text, hit_text_position,
     };
 
     fn scene_with_links(links: &[(usize, &str, Rect)]) -> Scene {
@@ -1038,6 +1324,38 @@ mod tests {
             text_sources: resources.finish(),
             text_hit_regions,
             copy_text_nodes,
+            ..acro_paint::DisplayList::default()
+        });
+        scene
+    }
+
+    fn scene_with_images(images: &[(usize, Rect, Option<&str>)], links: &[(usize, &str)]) -> Scene {
+        let mut text_sources = TextResourcesBuilder::default();
+        let image_hit_regions = images
+            .iter()
+            .map(|(node, rect, alt)| ImageHitRegion {
+                node: NodeId::from_index(*node).unwrap(),
+                resource: None,
+                alt_text: alt.map(|alt| text_sources.push(alt).unwrap()),
+                rect: *rect,
+            })
+            .collect();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: text_sources.finish(),
+            image_hit_regions,
+            link_hit_regions: links
+                .iter()
+                .map(|(node, target)| LinkHitRegion {
+                    target_node: NodeId::from_index(*node).unwrap(),
+                    rect: images
+                        .iter()
+                        .find(|(image_node, _, _)| image_node == node)
+                        .unwrap()
+                        .1,
+                    target: Arc::from(*target),
+                })
+                .collect(),
             ..acro_paint::DisplayList::default()
         });
         scene
@@ -1640,6 +1958,139 @@ mod tests {
             copy_selected_text(&scene, selection).as_deref(),
             Some("Alpha Beta\n\nGamma")
         );
+    }
+
+    #[test]
+    fn linked_broken_image_click_activates_but_drag_selects_alt_and_outline() {
+        let mut scene = scene_with_images(
+            &[(5, Rect::new(10.0, 10.0, 20.0, 12.0), Some("broken logo"))],
+            &[(5, "/logo")],
+        );
+        let viewport = viewport();
+        let position = Point::new(15.0, 15.0);
+        let mut images = ImageSelectionController::default();
+        let mut links = LinkInteractionController::default();
+
+        assert!(
+            images
+                .pointer_down(&scene, viewport, PointerButton::Primary, position)
+                .targeted_image
+        );
+        links.pointer_down(&scene, viewport, PointerButton::Primary, position);
+        let activated = links
+            .pointer_up(&scene, viewport, PointerButton::Primary, position)
+            .activated_link
+            .is_some();
+        assert!(activated);
+        assert!(
+            !images
+                .pointer_up(
+                    &scene,
+                    viewport,
+                    PointerButton::Primary,
+                    position,
+                    activated,
+                )
+                .changed
+        );
+        assert_eq!(images.selection(), None);
+
+        images.pointer_down(&scene, viewport, PointerButton::Primary, position);
+        links.pointer_down(&scene, viewport, PointerButton::Primary, position);
+        let drag_end = Point::new(22.0, 18.0);
+        images.pointer_moved(&scene, drag_end);
+        links.pointer_moved(&scene, viewport, drag_end);
+        let link_outcome = links.pointer_up(&scene, viewport, PointerButton::Primary, drag_end);
+        assert!(link_outcome.activated_link.is_none());
+        images.pointer_up(&scene, viewport, PointerButton::Primary, drag_end, false);
+
+        let selected = images.selected_image(&scene).unwrap();
+        assert_eq!(selected.node, NodeId::from_index(5).unwrap());
+        assert_eq!(selected.resource, None);
+        assert_eq!(
+            scene.text_source(selected.alt_text.unwrap()),
+            Some("broken logo")
+        );
+        assert_eq!(images.copy_alt_text(&scene).as_deref(), Some("broken logo"));
+        assert_eq!(images.selection_rects().len(), 4);
+        assert_eq!(
+            images.selection_rects(),
+            &[
+                Rect::new(10.0, 10.0, 20.0, 2.0),
+                Rect::new(10.0, 20.0, 20.0, 2.0),
+                Rect::new(10.0, 12.0, 2.0, 8.0),
+                Rect::new(28.0, 12.0, 2.0, 8.0),
+            ]
+        );
+
+        scene.replace(&acro_paint::DisplayList::default());
+        images.scene_changed(&scene);
+        assert_eq!(images.selected_image(&scene), None);
+        assert!(images.selection_rects().is_empty());
+    }
+
+    #[test]
+    fn image_selection_respects_scroll_and_does_not_claim_a_bitmap_copy() {
+        let scene = scene_with_images(&[(2, Rect::new(20.0, 30.0, 24.0, 16.0), None)], &[]);
+        let mut images = ImageSelectionController::default();
+        let scrolled =
+            ContentViewport::new(Rect::new(0.0, 0.0, 100.0, 100.0), Point::new(0.0, 20.0));
+        let point = Point::new(25.0, 15.0);
+        images.pointer_down(&scene, scrolled, PointerButton::Primary, point);
+        assert!(
+            images
+                .pointer_up(&scene, scrolled, PointerButton::Primary, point, false)
+                .changed
+        );
+        assert_eq!(
+            images.selection().unwrap().rect,
+            Rect::new(20.0, 30.0, 24.0, 16.0)
+        );
+        assert_eq!(images.copy_alt_text(&scene), None);
+        assert_eq!(images.selected_image(&scene).unwrap().resource, None);
+
+        let outside = Point::new(5.0, 5.0);
+        assert!(
+            images
+                .pointer_down(&scene, viewport(), PointerButton::Primary, outside)
+                .changed
+        );
+        assert_eq!(images.selection(), None);
+    }
+
+    #[test]
+    fn image_selection_does_not_capture_adjacent_text() {
+        let mut text_sources = TextResourcesBuilder::default();
+        let source = text_sources.push("word").unwrap();
+        let node = NodeId::from_index(1).unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: text_sources.finish(),
+            text_hit_regions: vec![TextHitRegion {
+                node,
+                source,
+                range: TextRange { start: 0, len: 4 },
+                shaped_text: None,
+                rect: Rect::new(0.0, 0.0, 20.0, 10.0),
+            }],
+            image_hit_regions: vec![ImageHitRegion {
+                node: NodeId::from_index(2).unwrap(),
+                resource: None,
+                alt_text: None,
+                rect: Rect::new(30.0, 0.0, 20.0, 10.0),
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+        let mut selection = ImageSelectionController::default();
+
+        let outcome = selection.pointer_down(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(10.0, 5.0),
+        );
+        assert!(!outcome.targeted_image);
+        assert_eq!(selection.selection(), None);
     }
 
     #[test]

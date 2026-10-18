@@ -70,6 +70,7 @@ pub struct TextFragment {
 pub struct ImageFragment {
     pub node: NodeId,
     pub resource: Option<ImageResourceId>,
+    pub alt_text: Option<TextResourceId>,
     pub rect: Rect,
     pub link_target: Option<Arc<str>>,
     pub link_node: Option<NodeId>,
@@ -492,6 +493,7 @@ pub fn layout_document_with_images(
                     {
                         let border_widths = style.border.used_widths();
                         let image_info = image_info(element, images);
+                        let alt_text = image_alt_text_source(element, &mut text_sources)?;
                         let (width, height) =
                             image_size(element, style, image_info, containing_block_width(&flow));
                         let previous_line_start_x = flow.line_start_x;
@@ -546,15 +548,19 @@ pub fn layout_document_with_images(
                         output.images.push(ImageFragment {
                             node: node_id,
                             resource: image_info.map(|info| info.id),
+                            alt_text,
                             rect,
                             link_target: link_target.as_ref().map(|link| Arc::clone(&link.target)),
                             link_node: link_target.as_ref().map(|link| link.node),
                         });
                         let text_output_start = output.text.len();
-                        if image_info.is_none() {
+                        if image_info.is_none()
+                            && let Some(source) = alt_text
+                        {
                             append_image_alt_text(
                                 node_id,
                                 element,
+                                source,
                                 style,
                                 normal_rect,
                                 measurer,
@@ -601,6 +607,7 @@ pub fn layout_document_with_images(
                     NodeKind::Element(element) if element.tag_name.as_ref() == "img" => {
                         flow.flush_pending_margin();
                         let image_info = image_info(element, images);
+                        let alt_text = image_alt_text_source(element, &mut text_sources)?;
                         let (width, height) =
                             image_size(element, style, image_info, containing_block_width(&flow));
                         let closing_edge_width =
@@ -623,23 +630,27 @@ pub fn layout_document_with_images(
                         output.images.push(ImageFragment {
                             node: node_id,
                             resource: image_info.map(|info| info.id),
+                            alt_text,
                             rect,
                             link_target: link_target.as_ref().map(|link| Arc::clone(&link.target)),
                             link_node: link_target.as_ref().map(|link| link.node),
                         });
                         if image_info.is_none() {
                             let text_output_start = output.text.len();
-                            append_image_alt_text(
-                                node_id,
-                                element,
-                                style,
-                                rect,
-                                measurer,
-                                &mut text_sources,
-                                &mut output.copy_text_nodes,
-                                &mut copy_hard_breaks_before_next_text,
-                                &mut output.text,
-                            )?;
+                            if let Some(source) = alt_text {
+                                append_image_alt_text(
+                                    node_id,
+                                    element,
+                                    source,
+                                    style,
+                                    rect,
+                                    measurer,
+                                    &mut text_sources,
+                                    &mut output.copy_text_nodes,
+                                    &mut copy_hard_breaks_before_next_text,
+                                    &mut output.text,
+                                )?;
+                            }
                             offset_text_fragments(
                                 &mut output.text[text_output_start..],
                                 flow.output_offset_x,
@@ -1003,6 +1014,19 @@ fn image_attribute<'a>(element: &'a acro_dom::ElementData, name: &str) -> Option
         .map(|attribute| attribute.value.as_ref())
 }
 
+fn image_alt_text_source(
+    element: &acro_dom::ElementData,
+    text_resources: &mut TextResourcesBuilder,
+) -> Result<Option<TextResourceId>, LayoutError> {
+    image_attribute(element, "alt")
+        .map(|alt| {
+            text_resources
+                .push(alt)
+                .map_err(|_| LayoutError::TooManyTextResources)
+        })
+        .transpose()
+}
+
 fn image_info(element: &acro_dom::ElementData, images: &ImageResources) -> Option<ImageInfo> {
     images.resolve(image_attribute(element, "src")?)
 }
@@ -1159,6 +1183,7 @@ fn constrain_replaced_intrinsic_size(
 fn append_image_alt_text(
     node: NodeId,
     element: &acro_dom::ElementData,
+    source: TextResourceId,
     style: acro_style::ComputedStyle,
     rect: Rect,
     measurer: &dyn TextMeasurer,
@@ -1170,9 +1195,6 @@ fn append_image_alt_text(
     let Some(alt) = image_attribute(element, "alt").filter(|alt| !alt.is_empty()) else {
         return Ok(());
     };
-    let source = text_resources
-        .push(alt)
-        .map_err(|_| LayoutError::TooManyTextResources)?;
     copy_text_nodes.push(CopyTextNode {
         node,
         source,
