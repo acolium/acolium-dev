@@ -187,6 +187,26 @@ fn run_case(fragments: usize) {
         SAMPLE_COUNT,
     );
     let first_key_samples = sample_first_caret_key_latency(scene, viewport, first, SAMPLE_COUNT);
+    let caret_index_bytes = caret.caret_index_capacity_bytes();
+    let middle = Point::new(1.0, (fragments / 2) as f32 * SCROLL_LINE_HEIGHT + 6.0);
+    let middle_first_key_samples =
+        sample_first_caret_key_latency(scene, viewport, middle, SAMPLE_COUNT);
+    let mut deep_caret = TextSelectionController::default();
+    deep_caret.pointer_down(scene, viewport, PointerButton::Primary, middle, false);
+    deep_caret.pointer_up(scene, viewport, PointerButton::Primary, middle, false);
+    let deep_caret_samples = sample_latency(
+        || {
+            for _ in 0..CARET_STEPS_PER_SAMPLE {
+                if !deep_caret.move_caret(scene, TextNavigationKey::ArrowDown, false) {
+                    deep_caret.cancel();
+                    deep_caret.pointer_down(scene, viewport, PointerButton::Primary, middle, false);
+                    deep_caret.pointer_up(scene, viewport, PointerButton::Primary, middle, false);
+                }
+                black_box(deep_caret.focused_position());
+            }
+        },
+        SAMPLE_COUNT,
+    );
     let copy_samples = sample_latency(
         || {
             black_box(text.copy_selection(scene));
@@ -198,7 +218,7 @@ fn run_case(fragments: usize) {
     let image_selection_bytes = ImageSelectionController::default().retained_capacity_bytes();
 
     println!(
-        "{fragments},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{},{},{},{},{}",
+        "{fragments},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{},{},{},{},{},{}",
         pointer_samples.0.as_secs_f64() * 1_000_000.0,
         pointer_samples.1.as_secs_f64() * 1_000_000.0,
         overlap_samples.0.as_secs_f64() * 1_000_000.0,
@@ -209,21 +229,26 @@ fn run_case(fragments: usize) {
         drag_samples.1.as_secs_f64() * 1_000_000.0,
         first_key_samples.0.as_secs_f64() * 1_000_000.0,
         first_key_samples.1.as_secs_f64() * 1_000_000.0,
+        middle_first_key_samples.0.as_secs_f64() * 1_000_000.0,
+        middle_first_key_samples.1.as_secs_f64() * 1_000_000.0,
         caret_samples.0.as_secs_f64() * 1_000_000.0,
         caret_samples.1.as_secs_f64() * 1_000_000.0,
+        deep_caret_samples.0.as_secs_f64() * 1_000_000.0,
+        deep_caret_samples.1.as_secs_f64() * 1_000_000.0,
         copy_samples.0.as_secs_f64() * 1_000_000.0,
         copy_samples.1.as_secs_f64() * 1_000_000.0,
         scene_stats.hit_test_item_capacity,
         scene_stats.link_hit_region_capacity,
         scene_stats.text_hit_region_capacity,
         text_selection_bytes,
+        caret_index_bytes,
         image_selection_bytes,
     );
 }
 
 fn main() {
     println!(
-        "fragments,pointer_miss_p50_us,pointer_miss_p95_us,pointer_overlap_p50_us,pointer_overlap_p95_us,link_focus_p50_us,link_focus_p95_us,drag_p50_us,drag_p95_us,first_arrow_down_p50_us,first_arrow_down_p95_us,arrow_down_batch_p50_us,arrow_down_batch_p95_us,copy_p50_us,copy_p95_us,hit_item_capacity,link_capacity,text_capacity,text_selection_rect_capacity_bytes,image_selection_rect_capacity_bytes"
+        "fragments,pointer_miss_p50_us,pointer_miss_p95_us,pointer_overlap_p50_us,pointer_overlap_p95_us,link_focus_p50_us,link_focus_p95_us,drag_p50_us,drag_p95_us,first_arrow_down_p50_us,first_arrow_down_p95_us,middle_first_arrow_down_p50_us,middle_first_arrow_down_p95_us,arrow_down_batch_p50_us,arrow_down_batch_p95_us,middle_arrow_down_batch_p50_us,middle_arrow_down_batch_p95_us,copy_p50_us,copy_p95_us,hit_item_capacity,link_capacity,text_capacity,text_selection_rect_capacity_bytes,caret_index_capacity_bytes,image_selection_rect_capacity_bytes"
     );
     for fragments in [1_000, 10_000] {
         run_case(fragments);

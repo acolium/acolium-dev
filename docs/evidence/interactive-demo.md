@@ -41,7 +41,7 @@ Command:
 CARGO_NET_OFFLINE=true cargo bench -p acro-interaction --bench input_workload
 ```
 
-The release-profile benchmark builds one-character text regions and one link per fragment at 1,000 and 10,000 fragments. It collects 10 warmups and 101 individual operation samples, reporting median and p95 latency. Pointer-miss checks traverse all retained hit items; the overlap case returns the last-painted region. Drag selects across the full text fixture. First ArrowDown includes any lazy navigation-index construction; the batch measures 16 moves on a warmed controller. The bench also prints retained scene capacities and selection-controller rectangle capacities. This synthetic workload is a comparison point, not a browser latency target.
+The release-profile benchmark builds one-character text regions and one link per fragment at 1,000 and 10,000 fragments. It collects 10 warmups and 101 individual operation samples, reporting median and p95 latency. Pointer-miss checks traverse all retained hit items; the overlap case returns the last-painted region. Drag selects across the full text fixture. First ArrowDown includes any lazy navigation-index construction; the 16-move batches start on a warmed controller at the first line and page midpoint. The bench also prints retained scene, selection-rectangle and caret-index capacities. This synthetic workload is a comparison point, not a browser latency target.
 
 Baseline from macOS arm64, Rust 1.95.0, before caret-navigation optimization:
 
@@ -50,7 +50,22 @@ Baseline from macOS arm64, Rust 1.95.0, before caret-navigation optimization:
 | 1,000 | 2.083 / 2.167 | 0.041 / 0.042 | 0.167 / 0.209 | 1.583 / 1.667 | 163.959 / 176.625 | 2,651.459 / 2,720.041 | 7.333 / 7.708 | 1,000 / 1,000 / 1,000 | 16,384 |
 | 10,000 | 20.542 / 23.792 | 0.041 / 0.042 | 5.083 / 5.167 | 13.333 / 14.625 | 1,645.458 / 1,711.583 | 26,597.042 / 27,109.000 | 68.208 / 81.208 | 10,000 / 10,000 / 10,000 | 262,144 |
 
-Image selection rectangles retain 64 bytes in both cases. The text selection buffer grows with the selected fixture and retains its high-water capacity after the operation. The arrow-navigation result scales materially in this synthetic case and is the target for the measured optimization in this branch. The benchmark does not measure allocator metadata, process RSS, native event-loop latency or actual user pages.
+Image selection rectangles retain 64 bytes in both cases. The text selection buffer grows with the selected fixture and retains its high-water capacity after the operation. The baseline caret-navigation result scales materially in this synthetic case; the indexed-path comparison appears below. The benchmark does not measure allocator metadata, process RSS, native event-loop latency or actual user pages.
+
+## Caret-region index comparison
+
+The controller now lazily sorts text-hit-region indices by line Y on the first caret move for each scene generation. Caret lookup, collapsed-caret geometry and subsequent line navigation use only the indexed line's regions. The controller retains one `usize` per text-hit region, not per character or grapheme, and releases excess capacity toward the new scene's region count after scene replacement. The regression suite verifies navigation after a large-to-small replacement on the same retained `Scene`.
+
+The benchmark now reports first-key and 16-key batch timings from both the first line and the middle of the page. The pre-change midpoint was measured at commit `83cda59` with the same Rust 1.95.0/macOS arm64 host, release profile, fixture sizes and sample count; the current run used this branch's updated implementation.
+
+| Fragments | Start | First ArrowDown baseline p50/p95 (µs) | First ArrowDown indexed p50/p95 (µs) | 16× batch baseline p50/p95 (µs) | 16× batch indexed p50/p95 (µs) | Index capacity (bytes) |
+|---:|:---|---:|---:|---:|---:|---:|
+| 1,000 | First line | 163.959 / 176.625 | 2.166 / 2.208 | 2,651.459 / 2,720.041 | 7.750 / 7.875 | 8,000 |
+| 1,000 | Midpoint | 164.958 / 176.875 | 2.125 / 2.208 | 2,642.583 / 2,870.375 | 7.750 / 8.125 | 8,000 |
+| 10,000 | First line | 1,645.458 / 1,711.583 | 16.291 / 16.416 | 26,597.042 / 27,109.000 | 9.375 / 9.500 | 80,000 |
+| 10,000 | Midpoint | 1,665.541 / 1,722.416 | 16.375 / 16.708 | 26,751.125 / 54,339.834 | 9.375 / 9.500 | 80,000 |
+
+At 10,000 fragments the midpoint batch p50 fell from 26.75 ms to 9.38 µs; its baseline p95 was highly variable, so the p50 is the more useful comparison. The indexed path retains 8 bytes per fragment on this 64-bit target. These results show reduced work in this synthetic layout, not an end-to-end typing-latency or real-page claim. The benchmark does not measure allocator metadata, process RSS, native event-loop latency or actual user pages.
 
 ## Native acceptance boundary
 
