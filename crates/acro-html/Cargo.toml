@@ -9,5 +9,9 @@ repository.workspace = true
 acro-dom = { path = "../acro-dom" }
 acro-foundation = { path = "../acro-foundation" }
 
+[[bench]]
+name = "active_formatting"
+harness = false
+
 [lints]
 workspace = true

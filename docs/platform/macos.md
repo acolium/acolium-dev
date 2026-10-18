@@ -1,6 +1,6 @@
 # macOS implementation contract
 
-macOS is Acrolium's first runtime-verified platform. The `acro-platform-macos` crate owns a Winit application loop, one resizable native window, close/redraw handling, pointer and scroll events, and logical-to-physical resize metrics. `acro-gpu-wgpu` creates the native surface through WGPU's Metal backend and presents retained scene content including rectangles, shaped text and decoded images.
+macOS is Acrolium's first historically runtime-verified platform. The `acro-platform-macos` crate owns a Winit application loop, one resizable native window, close/redraw handling, pointer/scroll/keyboard/focus events, logical-to-physical resize metrics and an explicit-gesture `pbcopy` text clipboard bridge. The platform-neutral `acro-interaction` crate maps pointer events to page/link/text/image actions. `acro-gpu-wgpu` creates the Metal surface and presents retained rectangles, shaped text, images and selection overlays. These new PR #12 interaction paths have not been verified in a running native window.
 
 ## Responsibilities
 
@@ -32,4 +32,4 @@ The current evidence was produced on the available macOS/Apple Silicon machine a
 
 The current text path uses HarfRust shaping, regular/bold/italic/bold-italic system faces, lazily loaded fallback faces and Unicode bidi run segmentation. Layout preserves source byte ranges and the GPU consumes shaped glyph IDs rather than doing codepoint-level shaping. The renderer text-processing timer measures glyph lookup/rasterization/quad emission; HarfRust shaping occurs during layout. Current decoded-image support covers bounded local/in-memory PNG/JPEG resources, intrinsic sizing and retained textures; URL/network loading remains absent.
 
-Moving a live window between displays, physical wheel/trackpad interaction in this review path, repeated open/close retention, allocator/process-RSS measurements, GPU execution time, idle CPU measurements, full IME/accessibility behavior and non-macOS rendering remain unverified.
+PR #12's native interaction smoke could not launch (`-10822`), so actual mouse clicks, text/image selection, keyboard link activation and clipboard behavior remain unverified on that head. Moving a live window between displays, physical wheel/trackpad behavior, repeated open/close retention, allocator/process-RSS measurements, GPU execution time, idle CPU measurements, full IME/accessibility behavior and non-macOS rendering also remain unverified.

@@ -1,7 +1,7 @@
 #[cfg(target_os = "macos")]
 use acro_engine::{PipelineMetrics, render_html, render_html_with_images};
 #[cfg(target_os = "macos")]
-use acro_geometry::{Point, Size};
+use acro_geometry::{Point, Rect, Size};
 #[cfg(target_os = "macos")]
 use acro_gpu::{FrameDescriptor, GpuRenderer, PixelFormat};
 #[cfg(target_os = "macos")]
@@ -9,7 +9,12 @@ use acro_gpu_wgpu::{SystemFont, TextMeasurer, WgpuFrameMetrics, WgpuRenderer};
 #[cfg(target_os = "macos")]
 use acro_image::ImageResourcesBuilder;
 #[cfg(target_os = "macos")]
-use acro_platform::{ApplicationHandler, PlatformEvent, SurfaceMetrics};
+use acro_interaction::{
+    ContentViewport, ImageSelectionController, LinkInteractionController, NavigationRequest,
+    TextNavigationKey, TextSelectionController,
+};
+#[cfg(target_os = "macos")]
+use acro_platform::{ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, SurfaceMetrics};
 #[cfg(target_os = "macos")]
 use acro_platform_macos::{MacApplication, MacWindow, MacWindowHandler};
 #[cfg(target_os = "macos")]
@@ -26,6 +31,9 @@ const CAPTURE_DIRECTORY: &str =
 #[cfg(target_os = "macos")]
 struct RenderApplication {
     scene: Scene,
+    interaction: LinkInteractionController,
+    image_selection: ImageSelectionController,
+    text_selection: TextSelectionController,
     renderer: Option<WgpuRenderer>,
     font: Option<SystemFont>,
     metrics: Option<SurfaceMetrics>,
@@ -143,8 +151,53 @@ impl RenderApplication {
             viewport.height,
         );
         self.scene.replace(&output.display_list);
+        self.image_selection.scene_changed(&self.scene);
+        self.text_selection.scene_changed(&self.scene);
+        let selection_rects = if self.image_selection.selection().is_some() {
+            self.image_selection.selection_rects()
+        } else {
+            self.text_selection.selection_rects()
+        };
+        self.scene.set_selection_rects(selection_rects);
+        if let Some(metrics) = self.metrics {
+            self.interaction
+                .refresh_hover(&self.scene, self.content_viewport(metrics));
+        }
         self.replace_scene_total_ns = elapsed_ns(started);
         Ok(())
+    }
+
+    fn content_viewport(&self, metrics: SurfaceMetrics) -> ContentViewport {
+        let viewport = metrics.logical_viewport();
+        ContentViewport::new(
+            Rect::new(0.0, 0.0, viewport.width, viewport.height),
+            self.scroll_offset,
+        )
+    }
+
+    fn update_selection_overlay(&mut self) {
+        let focus_outline = self.interaction.focused_link_outline(&self.scene);
+        let selection_rects = if self.image_selection.selection().is_some() {
+            self.image_selection.selection_rects()
+        } else if !self.text_selection.selection_rects().is_empty() {
+            self.text_selection.selection_rects()
+        } else if let Some(ref outline) = focus_outline {
+            outline.as_slice()
+        } else {
+            &[]
+        };
+        if self.scene.set_selection_rects(selection_rects)
+            && let Some(renderer) = self.renderer.as_ref()
+        {
+            renderer.request_redraw();
+        }
+    }
+
+    fn record_navigation_request(&self, request: NavigationRequest) {
+        eprintln!(
+            "native link request: href={:?} node={:?} scene_generation={:?}; unresolved request recorded only",
+            request.href, request.source_node, request.scene_generation
+        );
     }
 }
 
@@ -654,7 +707,195 @@ impl ApplicationHandler for RenderApplication {
             }
             PlatformEvent::CloseRequested { .. } => {}
             PlatformEvent::Scroll { delta, .. } => self.apply_scroll(delta),
-            _ => {}
+            PlatformEvent::PointerMoved { position, .. } => {
+                if let Some(metrics) = self.metrics {
+                    let viewport = self.content_viewport(metrics);
+                    self.interaction
+                        .pointer_moved(&self.scene, viewport, position);
+                    if self.image_selection.has_pending_gesture() {
+                        if self
+                            .image_selection
+                            .pointer_moved(&self.scene, position)
+                            .changed
+                        {
+                            self.text_selection.cancel();
+                            self.update_selection_overlay();
+                        }
+                    } else if self
+                        .text_selection
+                        .pointer_moved(&self.scene, viewport, position)
+                        .changed
+                    {
+                        self.update_selection_overlay();
+                    }
+                }
+            }
+            PlatformEvent::PointerDown {
+                button,
+                position,
+                shift,
+                ..
+            } => {
+                if let Some(metrics) = self.metrics {
+                    let viewport = self.content_viewport(metrics);
+                    let focused_link_before = self.interaction.focused_link();
+                    self.interaction
+                        .pointer_down(&self.scene, viewport, button, position);
+                    let focus_changed = focused_link_before != self.interaction.focused_link();
+                    let image_outcome =
+                        self.image_selection
+                            .pointer_down(&self.scene, viewport, button, position);
+                    let text_changed = if image_outcome.targeted_image {
+                        self.text_selection.cancel()
+                    } else {
+                        self.text_selection
+                            .pointer_down(&self.scene, viewport, button, position, shift)
+                            .changed
+                    };
+                    if image_outcome.changed || text_changed || focus_changed {
+                        self.update_selection_overlay();
+                    }
+                }
+            }
+            PlatformEvent::PointerUp {
+                button, position, ..
+            } => {
+                if let Some(metrics) = self.metrics {
+                    let viewport = self.content_viewport(metrics);
+                    let image_gesture = self.image_selection.has_pending_gesture();
+                    let focused_link_before = self.interaction.focused_link();
+                    let outcome =
+                        self.interaction
+                            .pointer_up(&self.scene, viewport, button, position);
+                    let focus_changed = focused_link_before != self.interaction.focused_link();
+                    let link_activated = outcome.activated_link.is_some();
+                    if let Some(request) = outcome.activated_link {
+                        self.record_navigation_request(request);
+                    }
+                    if let Some(intent) = outcome.context_link {
+                        eprintln!(
+                            "native context-link intent: href={:?} node={:?}",
+                            intent.href, intent.source_node
+                        );
+                    }
+                    let changed = if image_gesture {
+                        self.image_selection
+                            .pointer_up(&self.scene, viewport, button, position, link_activated)
+                            .changed
+                    } else {
+                        self.text_selection
+                            .pointer_up(&self.scene, viewport, button, position, link_activated)
+                            .changed
+                    };
+                    if changed || focus_changed {
+                        self.update_selection_overlay();
+                    }
+                }
+            }
+            PlatformEvent::PointerLeft { .. } => {
+                self.interaction.pointer_left();
+                self.image_selection.pointer_left();
+                self.text_selection.pointer_left();
+            }
+            PlatformEvent::FocusChanged { focused, .. } => {
+                self.interaction.set_active(focused);
+                self.image_selection.set_active(focused);
+                self.text_selection.set_active(focused);
+                self.update_selection_overlay();
+            }
+            PlatformEvent::KeyDown { key, shift, .. } => match key {
+                KeyboardKey::Tab => {
+                    if self.interaction.focus_next_link(&self.scene, shift) {
+                        self.update_selection_overlay();
+                    }
+                }
+                KeyboardKey::Enter => {
+                    if let Some(request) = self.interaction.activate_focused_link(&self.scene) {
+                        self.record_navigation_request(request);
+                    }
+                }
+                KeyboardKey::Escape => {
+                    if self.image_selection.cancel() | self.text_selection.cancel() {
+                        self.update_selection_overlay();
+                    }
+                }
+                KeyboardKey::Copy => {
+                    let selected_text = self
+                        .text_selection
+                        .copy_selection(&self.scene)
+                        .or_else(|| self.image_selection.copy_alt_text(&self.scene));
+                    if let Some(text) = selected_text {
+                        if let Err(error) = MacApplication::copy_text_to_clipboard(&text) {
+                            eprintln!("copy selection to clipboard failed: {error}");
+                        }
+                    } else if self.image_selection.selected_image(&self.scene).is_some() {
+                        eprintln!(
+                            "selected image has no alt text; bitmap clipboard copy is unavailable"
+                        );
+                    }
+                }
+                KeyboardKey::ArrowLeft => {
+                    if self.text_selection.move_caret(
+                        &self.scene,
+                        TextNavigationKey::ArrowLeft,
+                        shift,
+                    ) {
+                        self.update_selection_overlay();
+                    }
+                }
+                KeyboardKey::ArrowRight => {
+                    if self.text_selection.move_caret(
+                        &self.scene,
+                        TextNavigationKey::ArrowRight,
+                        shift,
+                    ) {
+                        self.update_selection_overlay();
+                    }
+                }
+                KeyboardKey::ArrowUp => {
+                    if self.text_selection.move_caret(
+                        &self.scene,
+                        TextNavigationKey::ArrowUp,
+                        shift,
+                    ) {
+                        self.update_selection_overlay();
+                    }
+                }
+                KeyboardKey::ArrowDown => {
+                    if self.text_selection.move_caret(
+                        &self.scene,
+                        TextNavigationKey::ArrowDown,
+                        shift,
+                    ) {
+                        self.update_selection_overlay();
+                    }
+                }
+                KeyboardKey::Home => {
+                    if self
+                        .text_selection
+                        .move_caret(&self.scene, TextNavigationKey::Home, shift)
+                    {
+                        self.update_selection_overlay();
+                    }
+                }
+                KeyboardKey::End => {
+                    if self
+                        .text_selection
+                        .move_caret(&self.scene, TextNavigationKey::End, shift)
+                    {
+                        self.update_selection_overlay();
+                    }
+                }
+                KeyboardKey::Other => {}
+            },
+        }
+    }
+
+    fn cursor_style(&self) -> CursorStyle {
+        if self.interaction.hovered_link().is_some() {
+            CursorStyle::Link
+        } else {
+            CursorStyle::Default
         }
     }
 }
@@ -674,6 +915,8 @@ impl RenderApplication {
         );
         if next_y != self.scroll_offset.y {
             self.scroll_offset.y = next_y;
+            self.interaction
+                .refresh_hover(&self.scene, self.content_viewport(metrics));
             if let Some(renderer) = self.renderer.as_ref() {
                 renderer.request_redraw();
             }
@@ -873,6 +1116,9 @@ fn json_string(value: &str) -> String {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut application = RenderApplication {
         scene: Scene::default(),
+        interaction: LinkInteractionController::default(),
+        image_selection: ImageSelectionController::default(),
+        text_selection: TextSelectionController::default(),
         renderer: None,
         font: None,
         metrics: None,

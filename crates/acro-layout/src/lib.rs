@@ -63,13 +63,38 @@ pub struct TextFragment {
     pub italic: bool,
     pub underline: bool,
     pub link_target: Option<Arc<str>>,
+    pub link_node: Option<NodeId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImageFragment {
     pub node: NodeId,
     pub resource: Option<ImageResourceId>,
+    pub alt_text: Option<TextResourceId>,
     pub rect: Rect,
+    pub link_target: Option<Arc<str>>,
+    pub link_node: Option<NodeId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CopyTextNode {
+    pub node: NodeId,
+    pub source: TextResourceId,
+    pub hard_breaks_before: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum PaintItemKind {
+    Box,
+    Image,
+    Text,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PaintItem {
+    pub node_order: u32,
+    pub kind: PaintItemKind,
+    pub fragment_index: usize,
 }
 
 /// Baseline-relative font metrics and the preferred contribution from `line-height`.
@@ -192,6 +217,8 @@ pub struct LayoutOutput {
     pub boxes: Vec<BoxFragment>,
     pub text: Vec<TextFragment>,
     pub images: Vec<ImageFragment>,
+    pub paint_order: Vec<PaintItem>,
+    pub copy_text_nodes: Vec<CopyTextNode>,
     pub text_sources: TextResources,
     pub canvas_background: CanvasBackground,
     pub content_size: Size,
@@ -201,6 +228,8 @@ pub struct LayoutOutput {
     pub peak_inline_box_context_capacity_bytes: usize,
     /// Peak capacity of inline-image alignment records, excluding allocator overhead.
     pub peak_inline_image_alignment_capacity_bytes: usize,
+    /// Capacity of temporary preorder and paint-order buffers, excluding allocator overhead.
+    pub peak_node_order_capacity_bytes: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -211,6 +240,10 @@ pub struct LayoutMemoryStats {
     pub text_fragment_capacity_bytes: usize,
     pub image_fragment_count: usize,
     pub image_fragment_capacity_bytes: usize,
+    pub paint_order_count: usize,
+    pub paint_order_capacity_bytes: usize,
+    pub copy_text_node_count: usize,
+    pub copy_text_node_capacity_bytes: usize,
     pub peak_pass_scratch_capacity_bytes: usize,
 }
 
@@ -220,6 +253,8 @@ impl LayoutMemoryStats {
         self.box_fragment_capacity_bytes
             .saturating_add(self.text_fragment_capacity_bytes)
             .saturating_add(self.image_fragment_capacity_bytes)
+            .saturating_add(self.paint_order_capacity_bytes)
+            .saturating_add(self.copy_text_node_capacity_bytes)
     }
 }
 
@@ -242,10 +277,21 @@ impl LayoutOutput {
                 .images
                 .capacity()
                 .saturating_mul(std::mem::size_of::<ImageFragment>()),
+            paint_order_count: self.paint_order.len(),
+            paint_order_capacity_bytes: self
+                .paint_order
+                .capacity()
+                .saturating_mul(std::mem::size_of::<PaintItem>()),
+            copy_text_node_count: self.copy_text_nodes.len(),
+            copy_text_node_capacity_bytes: self
+                .copy_text_nodes
+                .capacity()
+                .saturating_mul(std::mem::size_of::<CopyTextNode>()),
             peak_pass_scratch_capacity_bytes: self
                 .peak_table_grid_capacity_bytes
                 .saturating_add(self.peak_inline_box_context_capacity_bytes)
-                .saturating_add(self.peak_inline_image_alignment_capacity_bytes),
+                .saturating_add(self.peak_inline_image_alignment_capacity_bytes)
+                .saturating_add(self.peak_node_order_capacity_bytes),
         }
     }
 }
@@ -260,12 +306,18 @@ pub enum LayoutError {
 enum Event {
     Visit {
         node_id: NodeId,
-        link_target: Option<Arc<str>>,
+        link_target: Option<ActiveLink>,
         ordered_list_ordinal: Option<u32>,
     },
     ExitBlock,
     ExitInline,
     ExitTableRow,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct ActiveLink {
+    node: NodeId,
+    target: Arc<str>,
 }
 
 pub fn layout_document(
@@ -297,6 +349,9 @@ pub fn layout_document_with_images(
     let mut text_sources = TextResourcesBuilder::default();
     let mut flow = Flow::new(viewport.width.max(0.0));
     let mut text_scratch = LayoutTextScratch::default();
+    let mut copy_hard_breaks_before_next_text = 0_u32;
+    let mut node_order = vec![u32::MAX; document.len()];
+    let mut next_node_order = 0_u32;
     let mut events = vec![Event::Visit {
         node_id: document.root(),
         link_target: None,
@@ -313,6 +368,10 @@ pub fn layout_document_with_images(
                 let Some(node) = document.node(node_id) else {
                     continue;
                 };
+                if let Some(order) = node_order.get_mut(node_id.index()) {
+                    *order = next_node_order;
+                    next_node_order = next_node_order.saturating_add(1);
+                }
                 if let Some(next) = node.next_sibling() {
                     let next_ordered_list_ordinal = node.parent().and_then(|parent| {
                         let parent_is_ordered_list = matches!(
@@ -341,6 +400,12 @@ pub fn layout_document_with_images(
                 if style.display == Display::None {
                     continue;
                 }
+                let link_target = match node.kind() {
+                    NodeKind::Element(element) => {
+                        link_target_for(node_id, element, link_target.as_ref())
+                    }
+                    _ => link_target,
+                };
 
                 match node.kind() {
                     NodeKind::Document => {
@@ -359,13 +424,15 @@ pub fn layout_document_with_images(
                                 == flow.tables.last().map(|table| table.node) =>
                     {
                         flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                        copy_hard_breaks_before_next_text =
+                            copy_hard_breaks_before_next_text.max(1);
                         flow.flush_pending_margin();
                         flow.begin_table_row(node_id);
                         events.push(Event::ExitTableRow);
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit {
                                 node_id: child,
-                                link_target: link_target_for(element, link_target.as_ref()),
+                                link_target: link_target.clone(),
                                 ordered_list_ordinal: None,
                             });
                         }
@@ -376,6 +443,8 @@ pub fn layout_document_with_images(
                     {
                         let border_widths = style.border.used_widths();
                         flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                        copy_hard_breaks_before_next_text =
+                            copy_hard_breaks_before_next_text.max(1);
                         flow.flush_pending_margin();
                         let (row_index, cell_x, row_y, cell_width) = flow.next_table_cell(node_id);
                         let previous_line_start_x = flow.line_start_x;
@@ -430,7 +499,7 @@ pub fn layout_document_with_images(
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit {
                                 node_id: child,
-                                link_target: link_target_for(element, link_target.as_ref()),
+                                link_target: link_target.clone(),
                                 ordered_list_ordinal: None,
                             });
                         }
@@ -447,6 +516,8 @@ pub fn layout_document_with_images(
                             measured_height,
                         ));
                         flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                        copy_hard_breaks_before_next_text =
+                            copy_hard_breaks_before_next_text.saturating_add(1);
                     }
                     NodeKind::Element(element)
                         if element.tag_name.as_ref() == "img"
@@ -454,12 +525,15 @@ pub fn layout_document_with_images(
                     {
                         let border_widths = style.border.used_widths();
                         let image_info = image_info(element, images);
+                        let alt_text = image_alt_text_source(element, &mut text_sources)?;
                         let (width, height) =
                             image_size(element, style, image_info, containing_block_width(&flow));
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
                         flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                        copy_hard_breaks_before_next_text =
+                            copy_hard_breaks_before_next_text.max(1);
                         let (top_strut, top_collapsed_with_parent, start_y) = flow.begin_block(
                             style.margin_top,
                             element.tag_name.as_ref() != "html"
@@ -506,17 +580,25 @@ pub fn layout_document_with_images(
                         output.images.push(ImageFragment {
                             node: node_id,
                             resource: image_info.map(|info| info.id),
+                            alt_text,
                             rect,
+                            link_target: link_target.as_ref().map(|link| Arc::clone(&link.target)),
+                            link_node: link_target.as_ref().map(|link| link.node),
                         });
                         let text_output_start = output.text.len();
-                        if image_info.is_none() {
+                        if image_info.is_none()
+                            && let Some(source) = alt_text
+                        {
                             append_image_alt_text(
                                 node_id,
                                 element,
+                                source,
                                 style,
                                 normal_rect,
                                 measurer,
                                 &mut text_sources,
+                                &mut output.copy_text_nodes,
+                                &mut copy_hard_breaks_before_next_text,
                                 &mut output.text,
                             )?;
                         }
@@ -557,6 +639,7 @@ pub fn layout_document_with_images(
                     NodeKind::Element(element) if element.tag_name.as_ref() == "img" => {
                         flow.flush_pending_margin();
                         let image_info = image_info(element, images);
+                        let alt_text = image_alt_text_source(element, &mut text_sources)?;
                         let (width, height) =
                             image_size(element, style, image_info, containing_block_width(&flow));
                         let closing_edge_width =
@@ -579,19 +662,27 @@ pub fn layout_document_with_images(
                         output.images.push(ImageFragment {
                             node: node_id,
                             resource: image_info.map(|info| info.id),
+                            alt_text,
                             rect,
+                            link_target: link_target.as_ref().map(|link| Arc::clone(&link.target)),
+                            link_node: link_target.as_ref().map(|link| link.node),
                         });
                         if image_info.is_none() {
                             let text_output_start = output.text.len();
-                            append_image_alt_text(
-                                node_id,
-                                element,
-                                style,
-                                rect,
-                                measurer,
-                                &mut text_sources,
-                                &mut output.text,
-                            )?;
+                            if let Some(source) = alt_text {
+                                append_image_alt_text(
+                                    node_id,
+                                    element,
+                                    source,
+                                    style,
+                                    rect,
+                                    measurer,
+                                    &mut text_sources,
+                                    &mut output.copy_text_nodes,
+                                    &mut copy_hard_breaks_before_next_text,
+                                    &mut output.text,
+                                )?;
+                            }
                             offset_text_fragments(
                                 &mut output.text[text_output_start..],
                                 flow.output_offset_x,
@@ -609,6 +700,8 @@ pub fn layout_document_with_images(
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
                         flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                        copy_hard_breaks_before_next_text =
+                            copy_hard_breaks_before_next_text.max(1);
                         let (top_strut, top_collapsed_with_parent, start_y) = flow.begin_block(
                             style.margin_top,
                             element.tag_name.as_ref() != "html"
@@ -716,6 +809,13 @@ pub fn layout_document_with_images(
                                     let source = text_sources
                                         .push(&label)
                                         .map_err(|_| LayoutError::TooManyTextResources)?;
+                                    output.copy_text_nodes.push(CopyTextNode {
+                                        node: node_id,
+                                        source,
+                                        hard_breaks_before: std::mem::take(
+                                            &mut copy_hard_breaks_before_next_text,
+                                        ),
+                                    });
                                     let range_len = u32::try_from(label.len())
                                         .map_err(|_| LayoutError::TextNodeTooLarge)?;
                                     let shaped = measurer.shape_styled(
@@ -773,7 +873,10 @@ pub fn layout_document_with_images(
                                         font_weight: style.font_weight,
                                         italic: style.italic,
                                         underline: style.underline,
-                                        link_target: link_target.clone(),
+                                        link_target: link_target
+                                            .as_ref()
+                                            .map(|link| Arc::clone(&link.target)),
+                                        link_node: link_target.as_ref().map(|link| link.node),
                                     });
                                     flow.indent(24.0);
                                 }
@@ -783,7 +886,7 @@ pub fn layout_document_with_images(
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit {
                                 node_id: child,
-                                link_target: link_target_for(element, link_target.as_ref()),
+                                link_target: link_target.clone(),
                                 ordered_list_ordinal: (element.tag_name.as_ref() == "ol")
                                     .then_some(1),
                             });
@@ -805,7 +908,7 @@ pub fn layout_document_with_images(
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit {
                                 node_id: child,
-                                link_target: link_target_for(element, link_target.as_ref()),
+                                link_target: link_target.clone(),
                                 ordered_list_ordinal: (element.tag_name.as_ref() == "ol")
                                     .then_some(1),
                             });
@@ -822,6 +925,13 @@ pub fn layout_document_with_images(
                         let source = text_sources
                             .push(text)
                             .map_err(|_| LayoutError::TooManyTextResources)?;
+                        output.copy_text_nodes.push(CopyTextNode {
+                            node: node_id,
+                            source,
+                            hard_breaks_before: std::mem::take(
+                                &mut copy_hard_breaks_before_next_text,
+                            ),
+                        });
                         // A collapsible-only text node emits no terminal word. Looking
                         // ahead from every such node can rescan a long whitespace suffix.
                         let closing_edge_width = if has_in_flow_content {
@@ -839,7 +949,7 @@ pub fn layout_document_with_images(
                             style.font_weight,
                             style.italic,
                             style.underline,
-                            link_target,
+                            link_target.as_ref(),
                             measurer,
                             &mut text_sources,
                             &mut flow,
@@ -854,12 +964,14 @@ pub fn layout_document_with_images(
             }
             Event::ExitBlock => {
                 flow.finish_block(&mut output.boxes, &mut output.text, &mut output.images);
+                copy_hard_breaks_before_next_text = copy_hard_breaks_before_next_text.max(1);
             }
             Event::ExitInline => {
                 flow.finish_inline(&mut output.boxes);
             }
             Event::ExitTableRow => {
                 flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                copy_hard_breaks_before_next_text = copy_hard_breaks_before_next_text.max(1);
                 flow.flush_pending_margin();
                 flow.finish_table_row(&mut output.boxes);
             }
@@ -902,21 +1014,103 @@ pub fn layout_document_with_images(
     output.peak_inline_box_context_capacity_bytes = flow.peak_inline_box_context_capacity_bytes;
     output.peak_inline_image_alignment_capacity_bytes =
         flow.peak_inline_image_alignment_capacity_bytes;
+    let (paint_order, order_scratch_bytes) = build_paint_order(
+        &output.boxes,
+        &output.images,
+        &output.text,
+        &node_order,
+        next_node_order as usize,
+    );
+    output.paint_order = paint_order;
+    output.peak_node_order_capacity_bytes = node_order
+        .capacity()
+        .saturating_mul(std::mem::size_of::<u32>())
+        .saturating_add(order_scratch_bytes);
     output.text_sources = text_sources.finish();
     Ok(output)
 }
 
+fn build_paint_order(
+    boxes: &[BoxFragment],
+    images: &[ImageFragment],
+    text: &[TextFragment],
+    node_order: &[u32],
+    node_count: usize,
+) -> (Vec<PaintItem>, usize) {
+    let mut end_offsets = vec![0_usize; node_count];
+    for fragment in boxes {
+        end_offsets[node_order[fragment.node.index()] as usize] += 1;
+    }
+    for fragment in images {
+        end_offsets[node_order[fragment.node.index()] as usize] += 1;
+    }
+    for fragment in text {
+        end_offsets[node_order[fragment.node.index()] as usize] += 1;
+    }
+    let mut item_count = 0_usize;
+    for end_offset in &mut end_offsets {
+        item_count = item_count.saturating_add(*end_offset);
+        *end_offset = item_count;
+    }
+    let scratch_bytes = end_offsets
+        .capacity()
+        .saturating_mul(std::mem::size_of::<usize>());
+    let mut paint_order = vec![
+        PaintItem {
+            node_order: 0,
+            kind: PaintItemKind::Box,
+            fragment_index: 0,
+        };
+        item_count
+    ];
+    for (fragment_index, fragment) in text.iter().enumerate().rev() {
+        let order = node_order[fragment.node.index()];
+        let slot = &mut end_offsets[order as usize];
+        *slot -= 1;
+        paint_order[*slot] = PaintItem {
+            node_order: order,
+            kind: PaintItemKind::Text,
+            fragment_index,
+        };
+    }
+    for (fragment_index, fragment) in images.iter().enumerate().rev() {
+        let order = node_order[fragment.node.index()];
+        let slot = &mut end_offsets[order as usize];
+        *slot -= 1;
+        paint_order[*slot] = PaintItem {
+            node_order: order,
+            kind: PaintItemKind::Image,
+            fragment_index,
+        };
+    }
+    for (fragment_index, fragment) in boxes.iter().enumerate().rev() {
+        let order = node_order[fragment.node.index()];
+        let slot = &mut end_offsets[order as usize];
+        *slot -= 1;
+        paint_order[*slot] = PaintItem {
+            node_order: order,
+            kind: PaintItemKind::Box,
+            fragment_index,
+        };
+    }
+    (paint_order, scratch_bytes)
+}
+
 fn link_target_for(
+    node: NodeId,
     element: &acro_dom::ElementData,
-    inherited: Option<&Arc<str>>,
-) -> Option<Arc<str>> {
+    inherited: Option<&ActiveLink>,
+) -> Option<ActiveLink> {
     if element.tag_name.as_ref() == "a" {
         if let Some(href) = element
             .attributes
             .iter()
             .find(|attribute| &*attribute.name == "href")
         {
-            return Some(Arc::from(href.value.as_ref()));
+            return Some(ActiveLink {
+                node,
+                target: Arc::from(href.value.as_ref()),
+            });
         }
     }
     inherited.cloned()
@@ -928,6 +1122,19 @@ fn image_attribute<'a>(element: &'a acro_dom::ElementData, name: &str) -> Option
         .iter()
         .find(|attribute| attribute.name.eq_ignore_ascii_case(name))
         .map(|attribute| attribute.value.as_ref())
+}
+
+fn image_alt_text_source(
+    element: &acro_dom::ElementData,
+    text_resources: &mut TextResourcesBuilder,
+) -> Result<Option<TextResourceId>, LayoutError> {
+    image_attribute(element, "alt")
+        .map(|alt| {
+            text_resources
+                .push(alt)
+                .map_err(|_| LayoutError::TooManyTextResources)
+        })
+        .transpose()
 }
 
 fn image_info(element: &acro_dom::ElementData, images: &ImageResources) -> Option<ImageInfo> {
@@ -1082,21 +1289,27 @@ fn constrain_replaced_intrinsic_size(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn append_image_alt_text(
     node: NodeId,
     element: &acro_dom::ElementData,
+    source: TextResourceId,
     style: acro_style::ComputedStyle,
     rect: Rect,
     measurer: &dyn TextMeasurer,
     text_resources: &mut TextResourcesBuilder,
+    copy_text_nodes: &mut Vec<CopyTextNode>,
+    hard_breaks_before_next_text: &mut u32,
     fragments: &mut Vec<TextFragment>,
 ) -> Result<(), LayoutError> {
     let Some(alt) = image_attribute(element, "alt").filter(|alt| !alt.is_empty()) else {
         return Ok(());
     };
-    let source = text_resources
-        .push(alt)
-        .map_err(|_| LayoutError::TooManyTextResources)?;
+    copy_text_nodes.push(CopyTextNode {
+        node,
+        source,
+        hard_breaks_before: std::mem::take(hard_breaks_before_next_text),
+    });
     let range_len = u32::try_from(alt.len()).map_err(|_| LayoutError::TextNodeTooLarge)?;
     let shaped = measurer.shape_styled(
         alt,
@@ -1137,6 +1350,7 @@ fn append_image_alt_text(
         italic: style.italic,
         underline: false,
         link_target: None,
+        link_node: None,
     });
     Ok(())
 }
@@ -1334,7 +1548,7 @@ fn layout_text(
     font_weight: u16,
     italic: bool,
     underline: bool,
-    link_target: Option<Arc<str>>,
+    link_target: Option<&ActiveLink>,
     measurer: &dyn TextMeasurer,
     text_resources: &mut TextResourcesBuilder,
     flow: &mut Flow,
@@ -1464,7 +1678,7 @@ fn layout_text(
                 font_weight,
                 italic,
                 underline,
-                link_target.as_ref(),
+                link_target,
                 measurer,
                 text_resources,
                 flow,
@@ -1893,7 +2107,7 @@ fn emit_directional_word(
     font_weight: u16,
     italic: bool,
     underline: bool,
-    link_target: Option<&Arc<str>>,
+    link_target: Option<&ActiveLink>,
     measurer: &dyn TextMeasurer,
     text_resources: &mut TextResourcesBuilder,
     flow: &mut Flow,
@@ -1991,7 +2205,8 @@ fn emit_directional_word(
             font_weight,
             italic,
             underline,
-            link_target: link_target.cloned(),
+            link_target: link_target.map(|link| Arc::clone(&link.target)),
+            link_node: link_target.map(|link| link.node),
         });
         flow.x += pending.size.width;
     }
@@ -2235,31 +2450,30 @@ fn closing_inline_edge_width(
                 if styles.get(*node_id).display == Display::None {
                     continue;
                 }
-                if matches!(document.node(*node_id).map(|node| node.kind()),
-                    Some(NodeKind::Text(text)) if text.chars().all(is_collapsible_whitespace))
-                {
+                if matches!(
+                    document.node(*node_id).map(|node| node.kind()),
+                    Some(NodeKind::Text(text)) if text.chars().all(is_collapsible_whitespace)
+                ) {
                     // The next sibling is not on the event stack until this whitespace
                     // node is visited. Do not mistake it for the end of the wrapper.
                     let mut sibling = document.node(*node_id).and_then(|node| node.next_sibling());
                     let mut has_later_content = false;
                     while let Some(sibling_id) = sibling {
-                        let Some(next) = document.node(sibling_id) else {
-                            break;
-                        };
-                        if styles.get(sibling_id).display != Display::None
-                            && !matches!(
-                                next.kind(),
-                                NodeKind::Text(text) if text.chars().all(is_collapsible_whitespace)
-                            )
-                        {
+                        if node_has_in_flow_content(document, styles, sibling_id) {
                             has_later_content = true;
                             break;
                         }
-                        sibling = next.next_sibling();
+                        sibling = document
+                            .node(sibling_id)
+                            .and_then(|sibling| sibling.next_sibling());
                     }
                     if !has_later_content {
                         continue;
                     }
+                    break;
+                }
+                if !node_has_in_flow_content(document, styles, *node_id) {
+                    continue;
                 }
                 break;
             }
@@ -2273,6 +2487,48 @@ fn closing_inline_edge_width(
         .take(closing_count)
         .map(|context| context.right_edge_advance())
         .sum()
+}
+
+fn node_has_in_flow_content(document: &Document, styles: &StyleTree, root: NodeId) -> bool {
+    let mut current = Some(root);
+    while let Some(node_id) = current {
+        let Some(node) = document.node(node_id) else {
+            return false;
+        };
+        let style = styles.get(node_id);
+        if style.display == Display::None {
+            current = next_within_subtree(document, root, node_id);
+            continue;
+        }
+        if style.display == Display::Block || inline_style_affects_layout(style) {
+            return true;
+        }
+        if match node.kind() {
+            NodeKind::Text(text) => text
+                .chars()
+                .any(|character| !is_collapsible_whitespace(character)),
+            NodeKind::Element(element) => matches!(element.tag_name.as_ref(), "br" | "img"),
+            NodeKind::Document => false,
+        } {
+            return true;
+        }
+        current = node
+            .first_child()
+            .or_else(|| next_within_subtree(document, root, node_id));
+    }
+    false
+}
+
+fn next_within_subtree(document: &Document, root: NodeId, node_id: NodeId) -> Option<NodeId> {
+    let mut current = node_id;
+    while current != root {
+        let node = document.node(current)?;
+        if let Some(next_sibling) = node.next_sibling() {
+            return Some(next_sibling);
+        }
+        current = node.parent()?;
+    }
+    None
 }
 
 impl Flow {
@@ -3156,6 +3412,27 @@ mod tests {
                 "constraints {min_width}..{max_width:?} × {min_height}..{max_height:?}"
             );
         }
+    }
+
+    #[test]
+    fn layout_keeps_copy_sources_in_dom_order_and_marks_hard_breaks() {
+        let document = parse("<p>first</p><p>second<br><br>third</p>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let sources = layout
+            .copy_text_nodes
+            .iter()
+            .map(|node| layout.text_sources.source(node.source).unwrap())
+            .collect::<Vec<_>>();
+        let breaks = layout
+            .copy_text_nodes
+            .iter()
+            .map(|node| node.hard_breaks_before)
+            .collect::<Vec<_>>();
+
+        assert_eq!(sources, ["first", "second", "third"]);
+        assert_eq!(breaks, [1, 1, 2]);
     }
 
     #[test]
@@ -4714,10 +4991,8 @@ mod tests {
 
     #[test]
     fn inline_closing_edge_does_not_wrap_content_that_already_fits() {
-        let document = parse(
-            "<span style='padding-right:8px;background-color:#fedcba'>aa bb</span>",
-        )
-        .unwrap();
+        let document =
+            parse("<span style='padding-right:8px;background-color:#fedcba'>aa bb</span>").unwrap();
         let styles = compute_styles(&document);
         let layout =
             layout_document(&document, &styles, Size::new(80.0, 100.0), &FixedMeasurer).unwrap();
@@ -4876,6 +5151,34 @@ mod tests {
     fn inline_closing_edge_lookahead_skips_trailing_collapsible_whitespace() {
         let document = parse(
             "<span style='padding-right:12px;background-color:#fedcba'>aa <em>bb</em> </span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(40.0, 100.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(logical_lines(&layout), ["aa", "bb"]);
+        assert!(layout.content_size.width <= 40.0);
+    }
+
+    #[test]
+    fn inline_closing_edge_lookahead_skips_whitespace_only_nested_subtrees() {
+        let document = parse(
+            "<span style='padding-right:12px;background-color:#fedcba'>aa bb<em> </em><strong>\n </strong><i></i><b style='display:none'>hidden</b></span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(40.0, 100.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(logical_lines(&layout), ["aa", "bb"]);
+        assert!(layout.content_size.width <= 40.0);
+    }
+
+    #[test]
+    fn inline_closing_edge_lookahead_keeps_visible_nested_subtrees() {
+        let document = parse(
+            "<span style='padding-right:12px;background-color:#fedcba'>aa <em>bb</em></span>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -5602,6 +5905,9 @@ mod tests {
         assert!(!alt_text.baseline_follows_line);
         assert_eq!(alt_text.rect.origin.y, layout.images[0].rect.origin.y);
         assert_eq!(alt_text.baseline_y, alt_text.rect.origin.y + 12.0);
+        assert!(layout.copy_text_nodes.iter().any(|copy_node| {
+            copy_node.node == alt_text.node && copy_node.source == alt_text.source
+        }));
     }
 
     #[test]
@@ -5738,6 +6044,29 @@ mod tests {
         ));
         assert!(!outside.underline);
         assert!(outside.link_target.is_none());
+    }
+
+    #[test]
+    fn linked_inline_and_block_images_keep_the_anchor_target() {
+        for source in [
+            "<a href='/image'><img src='/missing' width='20' height='12'></a>",
+            "<style>img { display: block }</style><a href='/image'><img src='/missing' width='20' height='12'></a>",
+        ] {
+            let document = parse(source).unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer)
+                    .unwrap();
+
+            assert_eq!(layout.images.len(), 1);
+            assert_eq!(layout.images[0].link_target.as_deref(), Some("/image"));
+            let link_node = layout.images[0].link_node.unwrap();
+            assert_ne!(link_node, layout.images[0].node);
+            assert!(matches!(
+                document.node(link_node).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if element.tag_name.as_ref() == "a"
+            ));
+        }
     }
 
     #[test]

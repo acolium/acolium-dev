@@ -24,7 +24,7 @@ The original terminal-line planner searched optional break opportunities without
 
 The event-stack lookahead also encountered deferred direct text siblings: when a whitespace-only node was scheduled, its later sibling had not yet been added to the event stack. Treating that whitespace as terminal could reserve a wrapper edge too early and needlessly split preceding text. Commit `77b2739` checks future direct siblings before assuming closure, skips expensive closing-edge lookahead for whitespace-only text nodes, and covers comment-separated whitespace followed by visible text. These changes retain iterative traversal and add no persistent per-node state.
 
-The checks above are source-reviewed reviewer changes, **not yet compiled or benchmarked on their final commit**. Whitespace-only nested inline element subtrees and fully general block-in-inline recovery remain outside this lookahead subset; future tests must not treat this direct-sibling fix as full CSS inline conformance.
+PR #11 source-reviewed changes and the nested whitespace-only subtree follow-up were verified on implementation commit `47cd62f`: the full local workspace gate and render trace passed. The current-head native-render smoke failed before launch with LaunchServices `NSOSStatusErrorDomain -10822`, so no current-head pixel acceptance is claimed. Fully general block-in-inline recovery remains outside this lookahead subset; these tests do not establish complete CSS inline conformance.
 
 ## Deterministic coverage
 
@@ -51,6 +51,8 @@ After the decorated-image fit correction, the author reran the same benchmark on
 
 For the closing-edge follow-up, the same inline benchmark was run at merged-main baseline `16c05d9` and after the change on the same machine and shared Cargo target. All runs reported 768 text fragments, 271 box fragments, 96 image fragments, and 352/160 bytes of selected inline scratch capacity. The baseline median was 654.078 microseconds per layout; two post-change runs measured 653.824 and 657.717 microseconds. That sub-percent spread is within single-workload run variability and supports no speed claim. The benchmark primarily provides a guard against an obvious workload regression; the correctness claims come from the focused deterministic tests.
 
+After stable paint ordering and terminal-edge whitespace lookahead, implementation commit `47cd62f` reported 768 text fragments, 243 box fragments, 96 image fragments, 1,107 paint-order items, 17,712 bytes of paint-order capacity, and 6,980 bytes of selected node-order scratch. The median was 674.159 microseconds per layout. The earlier pre-ordering observation was 668.463 microseconds; other post-ordering samples ranged from 668.597 to 718.177 microseconds. The measured difference is within this one-host run spread and supports no performance claim. The scratch statistic excludes event/text-planning stacks, allocator metadata and RSS.
+
 Reproduce the benchmark with:
 
 ```sh
@@ -59,4 +61,4 @@ CARGO_NET_OFFLINE=true cargo bench -p acro-layout --bench inline_formatting
 
 ## Native evidence boundary
 
-No native screenshot or pixel comparison is claimed for this follow-up. `scripts/native-render-smoke.sh` was attempted, but LaunchServices returned `kLSServerCommunicationErr` (-10822) before capture; checked-in baselines were not updated. Platform-neutral layout/paint tests are the evidence for the covered slice.
+No native screenshot or pixel comparison is claimed for this follow-up. `scripts/native-render-smoke.sh` was attempted on implementation commit `47cd62f`, but LaunchServices returned `kLSServerCommunicationErr` (-10822) before capture; checked-in baselines were not updated. Platform-neutral layout/paint tests are the evidence for the covered slice.

@@ -36,7 +36,7 @@ The checked-in image baseline exercises retained decoded PNG/JPEG resources, int
 
 PR #10 adds `acro-engine::PageResourceOwner` above that decoder. It accepts bytes already obtained by a caller, applies per-navigation request/encoded-byte/decode-lease bounds, exposes jobs to an external executor, rejects stale completions and publishes immutable CPU image snapshots. It does **not** implement URL resolution, network fetch, response MIME policy, a worker pool/event loop, animation or responsive sources. Therefore older wording that “page-resource lifecycle is absent” no longer describes the current engine, while no browser-level asynchronous-loading claim is made.
 
-Decoded pixel backing can be shared across immutable snapshots; old snapshots retained by scenes may additionally retain source-index/key metadata and decoded resources outside the page owner's current snapshot budget. Renderer-owned GPU image copies remain a separate bounded owner.
+Decoded pixel backing and source-name `Arc<str>` payloads are shared across immutable snapshots; old snapshots retained by scenes still own separate source-index/hash-table storage and decoded resources outside the page owner's current snapshot budget. Renderer-owned GPU image copies remain a separate bounded owner.
 
 ## CSS/layout evidence boundary
 
@@ -60,6 +60,6 @@ The checked-in run establishes the nine listed macOS frames, decoded-RGB baselin
 
 PR #10 did not obtain fresh current-head native evidence. `/usr/bin/open` returned LaunchServices `NSOSStatusErrorDomain -10822`; a direct example execution then failed to complete the capture loop after a HIServices connection problem and was interrupted. No PR #10 border/inline/percentage/resource/profile pixel result is claimed.
 
-The native evidence does not establish full HTML/CSS/text compatibility, browser/network image loading, selection/editing, complete inline formatting, pointer-driven navigation, real device-wheel direction, display-scale transitions, repeated window open/close memory behavior, process RSS, GPU time, idle CPU, accessibility/IME completeness or Windows/Linux runtime behavior.
+The native evidence does not establish full HTML/CSS/text compatibility, browser/network image loading, selection/editing, complete inline formatting, pointer-driven navigation, real device-wheel direction, display-scale transitions, repeated window open/close memory behavior, process RSS, GPU time, idle CPU, accessibility/IME completeness or Windows/Linux runtime behavior. PR #12 introduces source-tested interaction controller and scene hit/selection contracts, but the local native launch failed before executing them; do not treat those CPU fixtures as an actual native pointer, keyboard, clipboard or pixel result.
 
 If the generated `.app` fails through LaunchServices but a direct example executable succeeds, record those outcomes separately. Never report the app-bundle launcher as successful merely because a direct binary rendered successfully, and never regenerate canonical frames merely to hide an unexplained current-head difference.

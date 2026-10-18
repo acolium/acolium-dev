@@ -33,8 +33,10 @@ dependencies = [
  "acro-geometry",
  "acro-html",
  "acro-image",
+ "acro-interaction",
  "acro-layout",
  "acro-paint",
+ "acro-platform",
  "acro-scene",
  "acro-style",
 ]
@@ -97,6 +99,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "acro-interaction"
+version = "0.0.1"
+dependencies = [
+ "acro-foundation",
+ "acro-geometry",
+ "acro-image",
+ "acro-layout",
+ "acro-paint",
+ "acro-platform",
+ "acro-scene",
+ "acro-text",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "acro-layout"
 version = "0.0.1"
 dependencies = [
@@ -115,6 +132,7 @@ dependencies = [
 name = "acro-paint"
 version = "0.0.1"
 dependencies = [
+ "acro-foundation",
  "acro-geometry",
  "acro-html",
  "acro-image",
@@ -139,6 +157,7 @@ dependencies = [
  "acro-gpu",
  "acro-gpu-wgpu",
  "acro-image",
+ "acro-interaction",
  "acro-layout",
  "acro-platform",
  "acro-scene",
@@ -159,8 +178,11 @@ dependencies = [
 name = "acro-scene"
 version = "0.0.1"
 dependencies = [
+ "acro-foundation",
  "acro-geometry",
+ "acro-html",
  "acro-image",
+ "acro-layout",
  "acro-paint",
  "acro-style",
  "acro-text",

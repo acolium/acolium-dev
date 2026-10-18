@@ -9,19 +9,22 @@ pub struct MacApplication;
 
 #[cfg(target_os = "macos")]
 mod macos {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
     use std::sync::Arc;
 
     use acro_geometry::{Point, Size};
     use acro_platform::{
-        ApplicationHandler as AcroApplicationHandler, PlatformApplication, PlatformEvent,
-        PointerButton, SurfaceMetrics, WindowId,
+        ApplicationHandler as AcroApplicationHandler, CursorStyle, KeyboardKey,
+        PlatformApplication, PlatformEvent, PointerButton, SurfaceMetrics, WindowId,
     };
     use winit::application::ApplicationHandler;
-    use winit::dpi::LogicalSize;
+    use winit::dpi::{LogicalSize, PhysicalPosition};
     use winit::error::{EventLoopError, OsError};
     use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
     use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-    use winit::window::{Window, WindowAttributes, WindowId as WinitWindowId};
+    use winit::keyboard::{KeyCode, PhysicalKey};
+    use winit::window::{CursorIcon, Window, WindowAttributes, WindowId as WinitWindowId};
 
     use super::MacApplication;
 
@@ -54,6 +57,9 @@ mod macos {
         handler: &'a mut dyn MacWindowHandler,
         window: Option<Arc<Window>>,
         cursor_position: Point,
+        shift_pressed: bool,
+        command_or_control_pressed: bool,
+        cursor_style: CursorStyle,
         window_error: Option<OsError>,
     }
 
@@ -138,19 +144,32 @@ mod macos {
                         window: acro_window,
                     })
                 }
+                WindowEvent::Focused(focused) => {
+                    self.handler.event(PlatformEvent::FocusChanged {
+                        window: acro_window,
+                        focused,
+                    });
+                }
+                WindowEvent::ModifiersChanged(modifiers) => {
+                    self.shift_pressed = modifiers.state().shift_key();
+                    self.command_or_control_pressed =
+                        modifiers.state().super_key() || modifiers.state().control_key();
+                }
                 WindowEvent::CursorMoved { position, .. } => {
                     let scale = self
                         .window
                         .as_ref()
                         .expect("window event belongs to an active window")
                         .scale_factor();
-                    self.cursor_position = Point::new(
-                        position.x as f32 / scale as f32,
-                        position.y as f32 / scale as f32,
-                    );
+                    self.cursor_position = logical_pointer_position(position, scale);
                     self.handler.event(PlatformEvent::PointerMoved {
                         window: acro_window,
                         position: self.cursor_position,
+                    });
+                }
+                WindowEvent::CursorLeft { .. } => {
+                    self.handler.event(PlatformEvent::PointerLeft {
+                        window: acro_window,
                     });
                 }
                 WindowEvent::MouseInput { state, button, .. } => {
@@ -160,6 +179,7 @@ mod macos {
                             window: acro_window,
                             button,
                             position: self.cursor_position,
+                            shift: self.shift_pressed,
                         },
                         ElementState::Released => PlatformEvent::PointerUp {
                             window: acro_window,
@@ -168,6 +188,18 @@ mod macos {
                         },
                     };
                     self.handler.event(event);
+                }
+                WindowEvent::KeyboardInput { event, .. }
+                    if event.state == ElementState::Pressed =>
+                {
+                    let key = map_key(event.physical_key, self.command_or_control_pressed);
+                    if let Some(key) = key.filter(|key| !event.repeat || repeats_when_held(*key)) {
+                        self.handler.event(PlatformEvent::KeyDown {
+                            window: acro_window,
+                            key,
+                            shift: self.shift_pressed,
+                        });
+                    }
                 }
                 WindowEvent::MouseWheel { delta, .. } => {
                     let scale_factor = self
@@ -182,10 +214,25 @@ mod macos {
                 }
                 _ => {}
             }
+            self.sync_cursor();
             if self.handler.should_exit() {
                 self.window.take();
                 event_loop.exit();
             }
+        }
+    }
+
+    impl NativeApplication<'_> {
+        fn sync_cursor(&mut self) {
+            let Some(window) = self.window.as_ref() else {
+                return;
+            };
+            let next = self.handler.cursor_style();
+            if next == self.cursor_style {
+                return;
+            }
+            window.set_cursor(cursor_icon(next));
+            self.cursor_style = next;
         }
     }
 
@@ -215,6 +262,53 @@ mod macos {
         }
     }
 
+    fn logical_pointer_position(position: PhysicalPosition<f64>, scale_factor: f64) -> Point {
+        let scale_factor = if scale_factor.is_finite() && scale_factor > 0.0 {
+            scale_factor
+        } else {
+            1.0
+        };
+        Point::new(
+            (position.x / scale_factor) as f32,
+            (position.y / scale_factor) as f32,
+        )
+    }
+
+    fn map_key(key: PhysicalKey, command_or_control: bool) -> Option<KeyboardKey> {
+        match key {
+            PhysicalKey::Code(KeyCode::Tab) => Some(KeyboardKey::Tab),
+            PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) => Some(KeyboardKey::Enter),
+            PhysicalKey::Code(KeyCode::Escape) => Some(KeyboardKey::Escape),
+            PhysicalKey::Code(KeyCode::KeyC) if command_or_control => Some(KeyboardKey::Copy),
+            PhysicalKey::Code(KeyCode::ArrowLeft) => Some(KeyboardKey::ArrowLeft),
+            PhysicalKey::Code(KeyCode::ArrowRight) => Some(KeyboardKey::ArrowRight),
+            PhysicalKey::Code(KeyCode::ArrowUp) => Some(KeyboardKey::ArrowUp),
+            PhysicalKey::Code(KeyCode::ArrowDown) => Some(KeyboardKey::ArrowDown),
+            PhysicalKey::Code(KeyCode::Home) => Some(KeyboardKey::Home),
+            PhysicalKey::Code(KeyCode::End) => Some(KeyboardKey::End),
+            _ => None,
+        }
+    }
+
+    fn repeats_when_held(key: KeyboardKey) -> bool {
+        matches!(
+            key,
+            KeyboardKey::ArrowLeft
+                | KeyboardKey::ArrowRight
+                | KeyboardKey::ArrowUp
+                | KeyboardKey::ArrowDown
+                | KeyboardKey::Home
+                | KeyboardKey::End
+        )
+    }
+
+    fn cursor_icon(style: CursorStyle) -> CursorIcon {
+        match style {
+            CursorStyle::Default => CursorIcon::Default,
+            CursorStyle::Link => CursorIcon::Pointer,
+        }
+    }
+
     impl PlatformApplication for MacApplication {
         type Error = MacApplicationError;
 
@@ -224,6 +318,10 @@ mod macos {
             impl AcroApplicationHandler for EventOnlyHandler<'_> {
                 fn event(&mut self, event: PlatformEvent) {
                     self.0.event(event);
+                }
+
+                fn cursor_style(&self) -> CursorStyle {
+                    self.0.cursor_style()
                 }
             }
 
@@ -246,6 +344,9 @@ mod macos {
                 handler,
                 window: None,
                 cursor_position: Point::default(),
+                shift_pressed: false,
+                command_or_control_pressed: false,
+                cursor_style: CursorStyle::Default,
                 window_error: None,
             };
             event_loop
@@ -256,6 +357,24 @@ mod macos {
             }
             Ok(())
         }
+
+        pub fn copy_text_to_clipboard(text: &str) -> std::io::Result<()> {
+            let mut child = Command::new("/usr/bin/pbcopy")
+                .stdin(Stdio::piped())
+                .spawn()?;
+            let write_result = child
+                .stdin
+                .take()
+                .ok_or_else(|| std::io::Error::other("pbcopy stdin is unavailable"))?
+                .write_all(text.as_bytes());
+            let status = child.wait()?;
+            write_result?;
+            if status.success() {
+                Ok(())
+            } else {
+                Err(std::io::Error::other("pbcopy exited unsuccessfully"))
+            }
+        }
     }
 
     pub use MacApplicationError as Error;
@@ -263,11 +382,15 @@ mod macos {
     #[cfg(test)]
     mod tests {
         use acro_geometry::Point;
-        use acro_platform::PointerButton;
+        use acro_platform::{CursorStyle, KeyboardKey, PointerButton};
         use winit::event::MouseButton;
         use winit::event::MouseScrollDelta;
+        use winit::keyboard::{KeyCode, PhysicalKey};
 
-        use super::{map_button, map_scroll_delta};
+        use super::{
+            cursor_icon, logical_pointer_position, map_button, map_key, map_scroll_delta,
+            repeats_when_held,
+        };
 
         #[test]
         fn native_mouse_buttons_map_to_platform_buttons() {
@@ -301,6 +424,66 @@ mod macos {
                 ),
                 Point::new(-20.0, -40.0)
             );
+        }
+
+        #[test]
+        fn physical_pointer_coordinates_convert_to_logical_points_once() {
+            assert_eq!(
+                logical_pointer_position(winit::dpi::PhysicalPosition::new(80.0, 40.0), 2.0,),
+                Point::new(40.0, 20.0)
+            );
+            assert_eq!(
+                logical_pointer_position(winit::dpi::PhysicalPosition::new(80.0, 40.0), 0.0,),
+                Point::new(80.0, 40.0)
+            );
+        }
+
+        #[test]
+        fn link_cursor_and_keyboard_inputs_have_platform_contract_values() {
+            assert_eq!(
+                cursor_icon(CursorStyle::Default),
+                winit::window::CursorIcon::Default
+            );
+            assert_eq!(
+                cursor_icon(CursorStyle::Link),
+                winit::window::CursorIcon::Pointer
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::Tab), false),
+                Some(KeyboardKey::Tab)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::NumpadEnter), false),
+                Some(KeyboardKey::Enter)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::Escape), false),
+                Some(KeyboardKey::Escape)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::KeyC), true),
+                Some(KeyboardKey::Copy)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::ArrowLeft), false),
+                Some(KeyboardKey::ArrowLeft)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::ArrowDown), false),
+                Some(KeyboardKey::ArrowDown)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::Home), false),
+                Some(KeyboardKey::Home)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::End), false),
+                Some(KeyboardKey::End)
+            );
+            assert_eq!(map_key(PhysicalKey::Code(KeyCode::KeyC), false), None);
+            assert!(repeats_when_held(KeyboardKey::ArrowRight));
+            assert!(!repeats_when_held(KeyboardKey::Tab));
+            assert!(!repeats_when_held(KeyboardKey::Enter));
         }
     }
 }

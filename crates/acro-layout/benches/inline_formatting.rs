@@ -47,8 +47,13 @@ fn main() {
     let mut text_fragments = 0;
     let mut box_fragments = 0;
     let mut image_fragments = 0;
+    let mut copy_text_node_count = 0;
+    let mut copy_text_node_capacity_bytes = 0;
     let mut inline_box_capacity_bytes = 0;
     let mut inline_image_alignment_capacity_bytes = 0;
+    let mut paint_order_count = 0;
+    let mut paint_order_capacity_bytes = 0;
+    let mut node_order_scratch_capacity_bytes = 0;
     for _ in 0..7 {
         let started = Instant::now();
         for _ in 0..iterations {
@@ -57,9 +62,15 @@ fn main() {
             text_fragments = layout.text.len();
             box_fragments = layout.boxes.len();
             image_fragments = layout.images.len();
+            copy_text_node_count = layout.copy_text_nodes.len();
             inline_box_capacity_bytes = layout.peak_inline_box_context_capacity_bytes;
             inline_image_alignment_capacity_bytes =
                 layout.peak_inline_image_alignment_capacity_bytes;
+            let memory = layout.memory_stats();
+            copy_text_node_capacity_bytes = memory.copy_text_node_capacity_bytes;
+            paint_order_count = memory.paint_order_count;
+            paint_order_capacity_bytes = memory.paint_order_capacity_bytes;
+            node_order_scratch_capacity_bytes = layout.peak_node_order_capacity_bytes;
             let checksum = layout.boxes.iter().fold(0_u64, |sum, fragment| {
                 sum.wrapping_add(u64::from(fragment.rect.origin.x.to_bits()))
                     .wrapping_add(u64::from(fragment.rect.size.width.to_bits()))
@@ -69,8 +80,13 @@ fn main() {
                 text_fragments,
                 box_fragments,
                 image_fragments,
+                copy_text_node_count,
+                copy_text_node_capacity_bytes,
                 inline_box_capacity_bytes,
                 inline_image_alignment_capacity_bytes,
+                paint_order_count,
+                paint_order_capacity_bytes,
+                node_order_scratch_capacity_bytes,
                 checksum,
             ));
         }
@@ -78,16 +94,21 @@ fn main() {
     }
 
     println!(
-        "workload,source_bytes,text_fragments,box_fragments,image_fragments,inline_box_context_capacity_bytes,inline_image_alignment_capacity_bytes,median_microseconds_per_layout"
+        "workload,source_bytes,text_fragments,box_fragments,image_fragments,copy_text_nodes,copy_text_node_capacity_bytes,inline_box_context_capacity_bytes,inline_image_alignment_capacity_bytes,paint_order_items,paint_order_capacity_bytes,node_order_scratch_capacity_bytes,median_microseconds_per_layout"
     );
     println!(
-        "mixed-inline,{},{},{},{},{},{},{:.3}",
+        "mixed-inline,{},{},{},{},{},{},{},{},{},{},{},{:.3}",
         source.len(),
         text_fragments,
         box_fragments,
         image_fragments,
+        copy_text_node_count,
+        copy_text_node_capacity_bytes,
         inline_box_capacity_bytes,
         inline_image_alignment_capacity_bytes,
+        paint_order_count,
+        paint_order_capacity_bytes,
+        node_order_scratch_capacity_bytes,
         median(samples).as_secs_f64() * 1_000_000.0,
     );
 }

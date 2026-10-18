@@ -26,6 +26,7 @@ const MAX_IMAGE_TEXTURE_BYTES: u64 = 32 * 1024 * 1024;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WgpuFrameMetrics {
     pub scene_rebuilt: bool,
+    pub selection_overlay_rebuilt: bool,
     pub scene_rebuild_cpu_ns: u64,
     pub text_processing_ns: u64,
     pub text_commands_processed: usize,
@@ -46,6 +47,7 @@ pub struct WgpuFrameMetrics {
     pub glyph_atlas_upload_region_count: usize,
     pub glyph_atlas_upload_bytes: u64,
     pub scene_command_count: usize,
+    pub selection_rect_count: usize,
     pub image_texture_count: usize,
     pub image_texture_bytes: u64,
     pub image_texture_upload_bytes: u64,
@@ -57,9 +59,12 @@ pub struct WgpuFrameMetrics {
     pub vertex_buffer_used_bytes: u64,
     pub vertex_buffer_capacity_bytes: u64,
     pub vertex_scratch_capacity_bytes: u64,
+    pub selection_vertex_scratch_capacity_bytes: u64,
+    pub selection_vertex_buffer_capacity_bytes: u64,
     pub blit_buffer_bytes: u64,
     pub gpu_capacity_bytes: u64,
     pub draw_call_count: u32,
+    pub selection_draw_call_count: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -227,6 +232,11 @@ pub struct WgpuRenderer {
     image_texture_bytes: u64,
     vertex_buffer: Option<wgpu::Buffer>,
     vertex_count: u32,
+    selection_vertices: Vec<Vertex>,
+    selection_vertex_buffer: Option<wgpu::Buffer>,
+    selection_vertex_count: u32,
+    cached_selection_overlay_revision: Option<u64>,
+    cached_selection_viewport: Option<Size>,
     cached_scene_generation: Option<u64>,
     cached_viewport: Option<Size>,
     cached_scale_factor: f32,
@@ -429,6 +439,11 @@ impl WgpuRenderer {
             image_texture_bytes: 0,
             vertex_buffer: None,
             vertex_count: 0,
+            selection_vertices: Vec::new(),
+            selection_vertex_buffer: None,
+            selection_vertex_count: 0,
+            cached_selection_overlay_revision: None,
+            cached_selection_viewport: None,
             cached_scene_generation: None,
             cached_viewport: None,
             cached_scale_factor: 0.0,
@@ -492,8 +507,20 @@ impl WgpuRenderer {
             u64::from(self.vertex_count) * std::mem::size_of::<Vertex>() as u64;
         self.last_frame_metrics.vertex_buffer_capacity_bytes =
             self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size);
+        self.last_frame_metrics
+            .selection_vertex_buffer_capacity_bytes = self
+            .selection_vertex_buffer
+            .as_ref()
+            .map_or(0, wgpu::Buffer::size);
         self.last_frame_metrics.vertex_scratch_capacity_bytes = u64::try_from(
             self.vertices
+                .capacity()
+                .saturating_mul(std::mem::size_of::<Vertex>()),
+        )
+        .unwrap_or(u64::MAX);
+        self.last_frame_metrics
+            .selection_vertex_scratch_capacity_bytes = u64::try_from(
+            self.selection_vertices
                 .capacity()
                 .saturating_mul(std::mem::size_of::<Vertex>()),
         )
@@ -516,7 +543,11 @@ impl WgpuRenderer {
             + std::mem::size_of::<SceneTransform>() as u64
             + self.blit_buffer.size()
             + self.image_texture_bytes
-            + self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size);
+            + self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size)
+            + self
+                .selection_vertex_buffer
+                .as_ref()
+                .map_or(0, wgpu::Buffer::size);
     }
 
     fn retain_scene_image_textures(&mut self, scene: &Scene) -> HashSet<ImageResourceId> {
@@ -611,6 +642,58 @@ impl WgpuRenderer {
             mapped_at_creation: false,
         }));
         self.update_gpu_capacity_bytes();
+        Ok(())
+    }
+
+    fn rebuild_selection_overlay(
+        &mut self,
+        scene: &Scene,
+        frame: FrameDescriptor,
+    ) -> Result<(), WgpuRendererError> {
+        self.selection_vertices.clear();
+        for rect in scene.selection_rects() {
+            if !append_quad(
+                &mut self.selection_vertices,
+                *rect,
+                [0.0; 4],
+                Color::rgba(48, 120, 255, 88),
+                0.0,
+                frame.logical_viewport,
+            ) {
+                return Err(WgpuRendererError::SceneTooLarge);
+            }
+        }
+        self.selection_vertex_count = u32::try_from(self.selection_vertices.len())
+            .map_err(|_| WgpuRendererError::SceneTooLarge)?;
+        let used_bytes =
+            u64::from(self.selection_vertex_count) * std::mem::size_of::<Vertex>() as u64;
+        if used_bytes > 0 {
+            let current_bytes = self
+                .selection_vertex_buffer
+                .as_ref()
+                .map_or(0, wgpu::Buffer::size);
+            if current_bytes < used_bytes {
+                let capacity_bytes = next_vertex_buffer_capacity(current_bytes, used_bytes);
+                self.selection_vertex_buffer =
+                    Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                        label: Some("Acrolium transient selection overlay vertices"),
+                        size: capacity_bytes,
+                        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                        mapped_at_creation: false,
+                    }));
+                self.update_gpu_capacity_bytes();
+            }
+            self.queue.write_buffer(
+                self.selection_vertex_buffer
+                    .as_ref()
+                    .expect("non-empty overlay allocates its vertex buffer"),
+                0,
+                bytemuck::cast_slice(self.selection_vertices.as_slice()),
+            );
+            self.last_upload_bytes = self.last_upload_bytes.saturating_add(used_bytes);
+        }
+        self.cached_selection_overlay_revision = Some(scene.selection_overlay_revision());
+        self.cached_selection_viewport = Some(frame.logical_viewport);
         Ok(())
     }
 
@@ -1150,6 +1233,7 @@ impl GpuRenderer for WgpuRenderer {
         let resources = scene.resource_stats();
         self.last_frame_metrics = WgpuFrameMetrics {
             scene_command_count: resources.command_count,
+            selection_rect_count: resources.selection_rect_count,
             text_resource_count: resources.text_resource_count,
             text_source_bytes: resources.text_source_bytes,
             text_source_capacity_bytes: resources.text_source_capacity_bytes,
@@ -1167,6 +1251,12 @@ impl GpuRenderer for WgpuRenderer {
             self.last_frame_metrics.text_commands_processed = text_metrics.command_count;
             self.last_frame_metrics.glyph_rasterization_count = self.atlas.rasterization_count();
             self.last_frame_metrics.glyph_atlas_dirty_bytes = self.atlas.dirty_texel_bytes();
+        }
+        if self.cached_selection_overlay_revision != Some(scene.selection_overlay_revision())
+            || self.cached_selection_viewport != Some(frame.logical_viewport)
+        {
+            self.rebuild_selection_overlay(scene, frame)?;
+            self.last_frame_metrics.selection_overlay_rebuilt = true;
         }
         if self.capture_next_frame {
             self.ensure_frame_target(frame.physical_size)?;
@@ -1235,6 +1325,7 @@ impl GpuRenderer for WgpuRenderer {
             .height
             .min(frame.physical_size.height.saturating_sub(frame.scissor.y));
         let scene_drawn = width > 0 && height > 0 && self.vertex_count > 0;
+        let selection_drawn = width > 0 && height > 0 && self.selection_vertex_count > 0;
         {
             let attachments = [Some(wgpu::RenderPassColorAttachment {
                 view: scene_view,
@@ -1275,6 +1366,18 @@ impl GpuRenderer for WgpuRenderer {
                         0..1,
                     );
                 }
+            }
+            if selection_drawn {
+                pass.set_bind_group(0, &self.atlas_bind_group, &[]);
+                pass.set_vertex_buffer(
+                    0,
+                    self.selection_vertex_buffer
+                        .as_ref()
+                        .expect("non-empty overlay allocates a vertex buffer")
+                        .slice(..),
+                );
+                pass.set_scissor_rect(frame.scissor.x, frame.scissor.y, width, height);
+                pass.draw(0..self.selection_vertex_count, 0..1);
             }
         }
         if capture_frame {
@@ -1323,8 +1426,10 @@ impl GpuRenderer for WgpuRenderer {
         } else {
             0
         };
-        self.last_frame_metrics.draw_call_count =
-            scene_draw_call_count.saturating_add(u32::from(capture_frame));
+        self.last_frame_metrics.selection_draw_call_count = u32::from(selection_drawn);
+        self.last_frame_metrics.draw_call_count = scene_draw_call_count
+            .saturating_add(u32::from(selection_drawn))
+            .saturating_add(u32::from(capture_frame));
         self.refresh_storage_metrics();
 
         if let Some(readback) = readback {
@@ -1342,14 +1447,19 @@ impl GpuRenderer for WgpuRenderer {
         self.atlas.release();
         self.font.trim_memory();
         self.vertices = Vec::new();
+        self.selection_vertices = Vec::new();
         self.draw_batches = Vec::new();
         self.image_textures.clear();
         self.image_texture_bytes = 0;
         self.vertex_count = 0;
+        self.selection_vertex_count = 0;
         self.vertex_buffer = None;
+        self.selection_vertex_buffer = None;
         self.frame_target = None;
         self.frame_target_bytes = 0;
         self.cached_scene_generation = None;
+        self.cached_selection_overlay_revision = None;
+        self.cached_selection_viewport = None;
         self.cached_viewport = None;
         self.cached_scale_factor = 0.0;
         self.cached_transform = None;

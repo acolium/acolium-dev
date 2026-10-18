@@ -3,9 +3,10 @@
 
 use std::sync::Arc;
 
+use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect};
 use acro_image::{ImageResourceId, ImageResources};
-use acro_layout::{LayoutOutput, TextRange};
+use acro_layout::{CopyTextNode, LayoutOutput, PaintItemKind, TextRange};
 use acro_style::Color;
 use acro_text::{ShapedTextId, TextResourceId, TextResources};
 
@@ -37,8 +38,42 @@ pub enum DisplayCommand {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LinkHitRegion {
+    pub target_node: NodeId,
     pub rect: Rect,
     pub target: Arc<str>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextHitRegion {
+    pub node: NodeId,
+    pub source: TextResourceId,
+    pub range: TextRange,
+    pub shaped_text: Option<ShapedTextId>,
+    pub rect: Rect,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ImageHitRegion {
+    pub node: NodeId,
+    pub resource: Option<ImageResourceId>,
+    pub alt_text: Option<TextResourceId>,
+    pub rect: Rect,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum HitTestItem {
+    Box {
+        node: NodeId,
+        rect: Rect,
+    },
+    Text {
+        region_index: usize,
+        link_region_index: Option<usize>,
+    },
+    Image {
+        region_index: usize,
+        link_region_index: Option<usize>,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -47,6 +82,10 @@ pub struct DisplayList {
     pub text_sources: TextResources,
     pub image_resources: ImageResources,
     pub link_hit_regions: Vec<LinkHitRegion>,
+    pub image_hit_regions: Vec<ImageHitRegion>,
+    pub text_hit_regions: Vec<TextHitRegion>,
+    pub hit_test_items: Vec<HitTestItem>,
+    pub copy_text_nodes: Vec<CopyTextNode>,
 }
 
 impl DisplayList {
@@ -71,6 +110,22 @@ impl DisplayList {
                 .link_hit_regions
                 .capacity()
                 .saturating_mul(std::mem::size_of::<LinkHitRegion>()),
+            image_hit_region_capacity_bytes: self
+                .image_hit_regions
+                .capacity()
+                .saturating_mul(std::mem::size_of::<ImageHitRegion>()),
+            text_hit_region_capacity_bytes: self
+                .text_hit_regions
+                .capacity()
+                .saturating_mul(std::mem::size_of::<TextHitRegion>()),
+            hit_test_item_capacity_bytes: self
+                .hit_test_items
+                .capacity()
+                .saturating_mul(std::mem::size_of::<HitTestItem>()),
+            copy_text_node_capacity_bytes: self
+                .copy_text_nodes
+                .capacity()
+                .saturating_mul(std::mem::size_of::<CopyTextNode>()),
         }
     }
 }
@@ -79,6 +134,10 @@ impl DisplayList {
 pub struct DisplayListMemoryStats {
     pub command_capacity_bytes: usize,
     pub link_region_capacity_bytes: usize,
+    pub image_hit_region_capacity_bytes: usize,
+    pub text_hit_region_capacity_bytes: usize,
+    pub hit_test_item_capacity_bytes: usize,
+    pub copy_text_node_capacity_bytes: usize,
 }
 
 impl DisplayListMemoryStats {
@@ -86,6 +145,10 @@ impl DisplayListMemoryStats {
     pub fn accounted_bytes(self) -> usize {
         self.command_capacity_bytes
             .saturating_add(self.link_region_capacity_bytes)
+            .saturating_add(self.image_hit_region_capacity_bytes)
+            .saturating_add(self.text_hit_region_capacity_bytes)
+            .saturating_add(self.hit_test_item_capacity_bytes)
+            .saturating_add(self.copy_text_node_capacity_bytes)
     }
 }
 
@@ -105,153 +168,181 @@ pub fn build_display_list_with_images(
         .saturating_add(layout.text.len().saturating_mul(2));
     let mut commands = Vec::with_capacity(command_capacity);
     let mut link_hit_regions: Vec<LinkHitRegion> = Vec::new();
+    let mut image_hit_regions = Vec::with_capacity(layout.images.len());
+    let mut text_hit_regions = Vec::with_capacity(layout.text.len());
+    let mut hit_test_items = Vec::with_capacity(layout.paint_order.len());
     commands.push(DisplayCommand::ClearCanvas {
         color: layout.canvas_background.color,
     });
 
-    for fragment in &layout.boxes {
-        if Some(fragment.node) != layout.canvas_background.source
-            && fragment.background.a != 0
-            && fragment.rect.size.height > 0.0
-        {
-            commands.push(DisplayCommand::FillRect {
-                rect: fragment.rect,
-                color: fragment.background,
-            });
-        }
-
-        let [top, right, bottom, left] = fragment.border.used_widths();
-        let rect = fragment.rect;
-        let width = rect.size.width.max(0.0);
-        let height = rect.size.height.max(0.0);
-        if width == 0.0 || height == 0.0 {
-            continue;
-        }
-
-        let top = top.min(height);
-        let bottom = bottom.min(height - top);
-        let left = left.min(width);
-        let right = right.min(width - left);
-        push_border_rect(
-            &mut commands,
-            Rect::new(rect.origin.x, rect.origin.y, width, top),
-            fragment.border.color,
-        );
-        push_border_rect(
-            &mut commands,
-            Rect::new(
-                rect.origin.x,
-                rect.origin.y + height - bottom,
-                width,
-                bottom,
-            ),
-            fragment.border.color,
-        );
-        let inner_height = height - top - bottom;
-        push_border_rect(
-            &mut commands,
-            Rect::new(rect.origin.x, rect.origin.y + top, left, inner_height),
-            fragment.border.color,
-        );
-        push_border_rect(
-            &mut commands,
-            Rect::new(
-                rect.origin.x + width - right,
-                rect.origin.y + top,
-                right,
-                inner_height,
-            ),
-            fragment.border.color,
-        );
-    }
-
-    for fragment in &layout.images {
-        if let Some(resource) = fragment
-            .resource
-            .filter(|resource| image_resources.get(*resource).is_some())
-        {
-            commands.push(DisplayCommand::DrawImage {
-                resource,
-                rect: fragment.rect,
-            });
-        } else {
-            commands.push(DisplayCommand::FillRect {
-                rect: fragment.rect,
-                color: Color::rgb(224, 224, 224),
-            });
-        }
-    }
-
     let mut underline_command = None;
-    for fragment in &layout.text {
-        let mut underline_merged = false;
-        if fragment.underline && fragment.rect.size.width > 0.0 && fragment.rect.size.height > 0.0 {
-            let underline_rect = Rect::new(
-                fragment.rect.origin.x,
-                fragment.rect.origin.y + (fragment.rect.size.height - 1.0).max(0.0),
-                fragment.rect.size.width,
-                1.0,
-            );
-            if let Some(index) = underline_command {
-                if let Some(DisplayCommand::FillRect { rect, color }) = commands.get_mut(index) {
-                    if *color == fragment.color
-                        && rect.origin.y == underline_rect.origin.y
-                        && rect.origin.x + rect.size.width <= underline_rect.origin.x
-                    {
-                        rect.size.width =
-                            underline_rect.origin.x + underline_rect.size.width - rect.origin.x;
-                        underline_merged = true;
-                    }
-                }
-            }
-            if !underline_merged {
-                commands.push(DisplayCommand::FillRect {
-                    rect: underline_rect,
-                    color: fragment.color,
-                });
-                underline_command = Some(commands.len() - 1);
-            }
-        } else {
-            underline_command = None;
-        }
-        if let Some(target) = fragment.link_target.as_ref() {
-            if fragment.rect.size.width > 0.0 && fragment.rect.size.height > 0.0 {
-                if let Some(previous) = link_hit_regions.last_mut() {
-                    if Arc::ptr_eq(&previous.target, target)
-                        && previous.rect.origin.y == fragment.rect.origin.y
-                        && previous.rect.origin.x + previous.rect.size.width
-                            <= fragment.rect.origin.x
-                    {
-                        previous.rect.size.width = fragment.rect.origin.x
-                            + fragment.rect.size.width
-                            - previous.rect.origin.x;
-                        previous.rect.size.height =
-                            previous.rect.size.height.max(fragment.rect.size.height);
-                    } else {
-                        link_hit_regions.push(LinkHitRegion {
-                            rect: fragment.rect,
-                            target: Arc::clone(target),
-                        });
-                    }
-                } else {
-                    link_hit_regions.push(LinkHitRegion {
+    let mut link_merge_allowed = false;
+    for item in &layout.paint_order {
+        match item.kind {
+            PaintItemKind::Box => {
+                let Some(fragment) = layout.boxes.get(item.fragment_index) else {
+                    continue;
+                };
+                push_box_commands(
+                    &mut commands,
+                    fragment,
+                    Some(fragment.node) != layout.canvas_background.source,
+                );
+                if is_hittable_rect(fragment.rect) {
+                    hit_test_items.push(HitTestItem::Box {
+                        node: fragment.node,
                         rect: fragment.rect,
-                        target: Arc::clone(target),
                     });
                 }
+                underline_command = None;
+                link_merge_allowed = false;
+            }
+            PaintItemKind::Image => {
+                let Some(fragment) = layout.images.get(item.fragment_index) else {
+                    continue;
+                };
+                let region_index = if is_hittable_rect(fragment.rect) {
+                    image_hit_regions.push(ImageHitRegion {
+                        node: fragment.node,
+                        resource: fragment.resource,
+                        alt_text: fragment.alt_text,
+                        rect: fragment.rect,
+                    });
+                    Some(image_hit_regions.len() - 1)
+                } else {
+                    None
+                };
+                let link_region_index = if let (Some(_), Some(target_node), Some(target)) = (
+                    region_index,
+                    fragment.link_node,
+                    fragment.link_target.as_ref(),
+                ) {
+                    push_link_hit_region(
+                        &mut link_hit_regions,
+                        fragment.rect,
+                        target_node,
+                        target,
+                        link_merge_allowed,
+                    )
+                } else {
+                    None
+                };
+                if let Some(region_index) = region_index {
+                    hit_test_items.push(HitTestItem::Image {
+                        region_index,
+                        link_region_index,
+                    });
+                }
+                if let Some(resource) = fragment
+                    .resource
+                    .filter(|resource| image_resources.get(*resource).is_some())
+                {
+                    commands.push(DisplayCommand::DrawImage {
+                        resource,
+                        rect: fragment.rect,
+                    });
+                } else {
+                    commands.push(DisplayCommand::FillRect {
+                        rect: fragment.rect,
+                        color: Color::rgb(224, 224, 224),
+                    });
+                }
+                underline_command = None;
+                link_merge_allowed = link_region_index.is_some();
+            }
+            PaintItemKind::Text => {
+                let Some(fragment) = layout.text.get(item.fragment_index) else {
+                    continue;
+                };
+                let image_alt_text = hit_test_items.last().is_some_and(|item| match item {
+                    HitTestItem::Image { region_index, .. } => {
+                        image_hit_regions.get(*region_index).is_some_and(|image| {
+                            image.node == fragment.node && image.alt_text == Some(fragment.source)
+                        })
+                    }
+                    HitTestItem::Box { .. } | HitTestItem::Text { .. } => false,
+                });
+                // Rendered fallback text belongs to the atomic image hit target.
+                let region_index = if !image_alt_text && is_hittable_rect(fragment.rect) {
+                    text_hit_regions.push(TextHitRegion {
+                        node: fragment.node,
+                        source: fragment.source,
+                        range: fragment.range,
+                        shaped_text: fragment.shaped_text,
+                        rect: fragment.rect,
+                    });
+                    Some(text_hit_regions.len() - 1)
+                } else {
+                    None
+                };
+                let link_region_index = if let (Some(_), Some(target_node), Some(target)) = (
+                    region_index,
+                    fragment.link_node,
+                    fragment.link_target.as_ref(),
+                ) {
+                    push_link_hit_region(
+                        &mut link_hit_regions,
+                        fragment.rect,
+                        target_node,
+                        target,
+                        link_merge_allowed,
+                    )
+                } else {
+                    None
+                };
+                if let Some(region_index) = region_index {
+                    hit_test_items.push(HitTestItem::Text {
+                        region_index,
+                        link_region_index,
+                    });
+                }
+                let mut underline_merged = false;
+                if fragment.underline && is_hittable_rect(fragment.rect) {
+                    let underline_rect = Rect::new(
+                        fragment.rect.origin.x,
+                        fragment.rect.origin.y + (fragment.rect.size.height - 1.0).max(0.0),
+                        fragment.rect.size.width,
+                        1.0,
+                    );
+                    if let Some(index) = underline_command {
+                        if let Some(DisplayCommand::FillRect { rect, color }) =
+                            commands.get_mut(index)
+                        {
+                            if *color == fragment.color
+                                && rect.origin.y == underline_rect.origin.y
+                                && rect.origin.x + rect.size.width <= underline_rect.origin.x
+                            {
+                                rect.size.width = underline_rect.origin.x
+                                    + underline_rect.size.width
+                                    - rect.origin.x;
+                                underline_merged = true;
+                            }
+                        }
+                    }
+                    if !underline_merged {
+                        commands.push(DisplayCommand::FillRect {
+                            rect: underline_rect,
+                            color: fragment.color,
+                        });
+                        underline_command = Some(commands.len() - 1);
+                    }
+                } else {
+                    underline_command = None;
+                }
+                commands.push(DisplayCommand::DrawText {
+                    source: fragment.source,
+                    range: fragment.range,
+                    shaped_text: fragment.shaped_text,
+                    origin: fragment.rect.origin,
+                    baseline_y: fragment.baseline_y,
+                    color: fragment.color,
+                    font_size: fragment.font_size,
+                    font_weight: fragment.font_weight,
+                    italic: fragment.italic,
+                });
+                link_merge_allowed = link_region_index.is_some();
             }
         }
-        commands.push(DisplayCommand::DrawText {
-            source: fragment.source,
-            range: fragment.range,
-            shaped_text: fragment.shaped_text,
-            origin: fragment.rect.origin,
-            baseline_y: fragment.baseline_y,
-            color: fragment.color,
-            font_size: fragment.font_size,
-            font_weight: fragment.font_weight,
-            italic: fragment.italic,
-        });
     }
 
     DisplayList {
@@ -259,7 +350,108 @@ pub fn build_display_list_with_images(
         text_sources: layout.text_sources.clone(),
         image_resources: image_resources.clone(),
         link_hit_regions,
+        image_hit_regions,
+        text_hit_regions,
+        hit_test_items,
+        copy_text_nodes: layout.copy_text_nodes.clone(),
     }
+}
+
+fn push_box_commands(
+    commands: &mut Vec<DisplayCommand>,
+    fragment: &acro_layout::BoxFragment,
+    paint_background: bool,
+) {
+    if paint_background && fragment.background.a != 0 && fragment.rect.size.height > 0.0 {
+        commands.push(DisplayCommand::FillRect {
+            rect: fragment.rect,
+            color: fragment.background,
+        });
+    }
+
+    let [top, right, bottom, left] = fragment.border.used_widths();
+    let rect = fragment.rect;
+    let width = rect.size.width.max(0.0);
+    let height = rect.size.height.max(0.0);
+    if width == 0.0 || height == 0.0 {
+        return;
+    }
+
+    let top = top.min(height);
+    let bottom = bottom.min(height - top);
+    let left = left.min(width);
+    let right = right.min(width - left);
+    push_border_rect(
+        commands,
+        Rect::new(rect.origin.x, rect.origin.y, width, top),
+        fragment.border.color,
+    );
+    push_border_rect(
+        commands,
+        Rect::new(
+            rect.origin.x,
+            rect.origin.y + height - bottom,
+            width,
+            bottom,
+        ),
+        fragment.border.color,
+    );
+    let inner_height = height - top - bottom;
+    push_border_rect(
+        commands,
+        Rect::new(rect.origin.x, rect.origin.y + top, left, inner_height),
+        fragment.border.color,
+    );
+    push_border_rect(
+        commands,
+        Rect::new(
+            rect.origin.x + width - right,
+            rect.origin.y + top,
+            right,
+            inner_height,
+        ),
+        fragment.border.color,
+    );
+}
+
+fn is_hittable_rect(rect: Rect) -> bool {
+    rect.origin.x.is_finite()
+        && rect.origin.y.is_finite()
+        && rect.size.width.is_finite()
+        && rect.size.height.is_finite()
+        && rect.size.width > 0.0
+        && rect.size.height > 0.0
+}
+
+fn push_link_hit_region(
+    regions: &mut Vec<LinkHitRegion>,
+    rect: Rect,
+    target_node: NodeId,
+    target: &Arc<str>,
+    allow_merge: bool,
+) -> Option<usize> {
+    if !is_hittable_rect(rect) {
+        return None;
+    }
+    if allow_merge {
+        if let Some(previous) = regions.last_mut() {
+            if previous.target_node == target_node
+                && Arc::ptr_eq(&previous.target, target)
+                && previous.rect.origin.y == rect.origin.y
+                && previous.rect.origin.x + previous.rect.size.width <= rect.origin.x
+            {
+                previous.rect.size.width = rect.origin.x + rect.size.width - previous.rect.origin.x;
+                previous.rect.size.height = previous.rect.size.height.max(rect.size.height);
+                return Some(regions.len() - 1);
+            }
+        }
+    }
+    regions.push(LinkHitRegion {
+        target_node,
+        rect,
+        target: Arc::clone(target),
+    });
+    Some(regions.len() - 1)
 }
 
 fn push_border_rect(commands: &mut Vec<DisplayCommand>, rect: Rect, color: Color) {
@@ -297,6 +489,18 @@ mod tests {
         assert_eq!(display.link_hit_regions.len(), 1);
         assert_eq!(&*display.link_hit_regions[0].target, "/target");
         assert_eq!(display.link_hit_regions[0].rect.size.width, 72.0);
+        assert_eq!(display.text_hit_regions.len(), layout.text.len());
+        assert!(
+            display
+                .text_hit_regions
+                .iter()
+                .zip(&layout.text)
+                .all(|(region, fragment)| region.node == fragment.node
+                    && region.source == fragment.source
+                    && region.range == fragment.range
+                    && region.rect == fragment.rect)
+        );
+        assert_eq!(display.copy_text_nodes, layout.copy_text_nodes);
         let emitted_baselines = display
             .commands
             .iter()
@@ -322,6 +526,36 @@ mod tests {
                         if rect.size.height == 1.0 && *color == Color::rgb(0, 0, 238)))
                 .count(),
             1
+        );
+    }
+
+    #[test]
+    fn linked_images_emit_hit_regions_for_the_anchor_node() {
+        let document = parse(
+            "<a href='/image'><img src='/missing' alt='image label' width='20' height='12'></a>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let image = &layout.images[0];
+        let display = build_display_list(&layout);
+
+        assert_eq!(display.link_hit_regions.len(), 1);
+        assert_eq!(
+            display.link_hit_regions[0].target_node,
+            image.link_node.unwrap()
+        );
+        assert_eq!(&*display.link_hit_regions[0].target, "/image");
+        assert_eq!(display.link_hit_regions[0].rect, image.rect);
+        let image_hit = &display.image_hit_regions[0];
+        assert_eq!(image_hit.node, image.node);
+        assert_eq!(image_hit.resource, image.resource);
+        assert_eq!(image_hit.alt_text, image.alt_text);
+        assert_eq!(image_hit.rect, image.rect);
+        assert_eq!(
+            display.text_sources.source(image_hit.alt_text.unwrap()),
+            Some("image label")
         );
     }
 
