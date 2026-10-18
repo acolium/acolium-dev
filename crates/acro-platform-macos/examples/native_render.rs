@@ -824,10 +824,10 @@ impl ApplicationHandler for RenderApplication {
                         .text_selection
                         .copy_selection(&self.scene)
                         .or_else(|| self.image_selection.copy_alt_text(&self.scene));
-                    if let Some(text) = selected_text
-                        && let Err(error) = MacApplication::copy_text_to_clipboard(&text)
-                    {
-                        eprintln!("copy selection to clipboard failed: {error}");
+                    if let Some(text) = selected_text {
+                        if let Err(error) = MacApplication::copy_text_to_clipboard(&text) {
+                            eprintln!("copy selection to clipboard failed: {error}");
+                        }
                     } else if self.image_selection.selected_image(&self.scene).is_some() {
                         eprintln!(
                             "selected image has no alt text; bitmap clipboard copy is unavailable"
