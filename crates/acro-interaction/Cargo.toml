@@ -16,5 +16,9 @@ acro-scene = { path = "../acro-scene" }
 acro-text = { path = "../acro-text" }
 unicode-segmentation = "1.13.3"
 
+[[bench]]
+name = "input_workload"
+harness = false
+
 [lints]
 workspace = true
