@@ -96,6 +96,33 @@ fn sample_latency(mut operation: impl FnMut(), samples: usize) -> (Duration, Dur
     median_and_p95(latencies)
 }
 
+fn sample_first_caret_key_latency(
+    scene: &Scene,
+    viewport: ContentViewport,
+    start: Point,
+    samples: usize,
+) -> (Duration, Duration) {
+    for _ in 0..10 {
+        let mut controller = TextSelectionController::default();
+        controller.pointer_down(scene, viewport, PointerButton::Primary, start, false);
+        controller.pointer_up(scene, viewport, PointerButton::Primary, start, false);
+        black_box(controller.move_caret(scene, TextNavigationKey::ArrowDown, false));
+        black_box(controller.focused_position());
+    }
+
+    let mut latencies = Vec::with_capacity(samples);
+    for _ in 0..samples {
+        let mut controller = TextSelectionController::default();
+        controller.pointer_down(scene, viewport, PointerButton::Primary, start, false);
+        controller.pointer_up(scene, viewport, PointerButton::Primary, start, false);
+        let started = Instant::now();
+        black_box(controller.move_caret(scene, TextNavigationKey::ArrowDown, false));
+        black_box(controller.focused_position());
+        latencies.push(started.elapsed());
+    }
+    median_and_p95(latencies)
+}
+
 fn run_case(fragments: usize) {
     let scene = build_scene(fragments, false);
     let overlap_scene = build_scene(fragments, true);
@@ -159,6 +186,7 @@ fn run_case(fragments: usize) {
         },
         SAMPLE_COUNT,
     );
+    let first_key_samples = sample_first_caret_key_latency(scene, viewport, first, SAMPLE_COUNT);
     let copy_samples = sample_latency(
         || {
             black_box(text.copy_selection(scene));
@@ -170,7 +198,7 @@ fn run_case(fragments: usize) {
     let image_selection_bytes = ImageSelectionController::default().retained_capacity_bytes();
 
     println!(
-        "{fragments},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{},{},{},{},{}",
+        "{fragments},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{},{},{},{},{}",
         pointer_samples.0.as_secs_f64() * 1_000_000.0,
         pointer_samples.1.as_secs_f64() * 1_000_000.0,
         overlap_samples.0.as_secs_f64() * 1_000_000.0,
@@ -179,6 +207,8 @@ fn run_case(fragments: usize) {
         focus_samples.1.as_secs_f64() * 1_000_000.0,
         drag_samples.0.as_secs_f64() * 1_000_000.0,
         drag_samples.1.as_secs_f64() * 1_000_000.0,
+        first_key_samples.0.as_secs_f64() * 1_000_000.0,
+        first_key_samples.1.as_secs_f64() * 1_000_000.0,
         caret_samples.0.as_secs_f64() * 1_000_000.0,
         caret_samples.1.as_secs_f64() * 1_000_000.0,
         copy_samples.0.as_secs_f64() * 1_000_000.0,
@@ -193,7 +223,7 @@ fn run_case(fragments: usize) {
 
 fn main() {
     println!(
-        "fragments,pointer_miss_p50_us,pointer_miss_p95_us,pointer_overlap_p50_us,pointer_overlap_p95_us,link_focus_p50_us,link_focus_p95_us,drag_p50_us,drag_p95_us,arrow_down_batch_p50_us,arrow_down_batch_p95_us,copy_p50_us,copy_p95_us,hit_item_capacity,link_capacity,text_capacity,text_selection_rect_capacity_bytes,image_selection_rect_capacity_bytes"
+        "fragments,pointer_miss_p50_us,pointer_miss_p95_us,pointer_overlap_p50_us,pointer_overlap_p95_us,link_focus_p50_us,link_focus_p95_us,drag_p50_us,drag_p95_us,first_arrow_down_p50_us,first_arrow_down_p95_us,arrow_down_batch_p50_us,arrow_down_batch_p95_us,copy_p50_us,copy_p95_us,hit_item_capacity,link_capacity,text_capacity,text_selection_rect_capacity_bytes,image_selection_rect_capacity_bytes"
     );
     for fragments in [1_000, 10_000] {
         run_case(fragments);
