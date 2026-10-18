@@ -2682,6 +2682,31 @@ mod tests {
     }
 
     #[test]
+    fn active_formatting_retains_distinct_entries_within_one_scope() {
+        const ENTRY_COUNT: usize = 32;
+        let mut source = String::from("<p>");
+        for index in 0..ENTRY_COUNT {
+            source.push_str(&format!("<b data-entry='{index}'>"));
+        }
+        source.push('x');
+
+        let document = parse(&source).unwrap();
+        let mut current = child_element(&document, body(&document), "p").unwrap();
+        for index in 0..ENTRY_COUNT {
+            current = child_element(&document, current, "b").unwrap();
+            let expected = Attribute::new("data-entry", index.to_string());
+            assert!(matches!(
+                document.node(current).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if element.attributes == [expected]
+            ));
+        }
+        assert!(matches!(
+            document.children(current).next().and_then(|id| document.node(id)),
+            Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == "x")
+        ));
+    }
+
+    #[test]
     fn formatting_markers_prevent_scope_elements_from_leaking() {
         for scope in ["applet", "marquee", "object", "template"] {
             let source = format!("<p><{scope}><b>inside</{scope}><p>outside");
