@@ -10,6 +10,7 @@ acro-geometry = { path = "../acro-geometry" }
 acro-platform = { path = "../acro-platform" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+acro-dom = { path = "../acro-dom" }
 acro-interaction = { path = "../acro-interaction" }
 acro-geometry = { path = "../acro-geometry" }
 acro-engine = { path = "../acro-engine" }

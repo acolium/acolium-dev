@@ -1,87 +1,96 @@
-# Next Agent Plan — PR #12 Review and Interactive Browser Follow-through
+# Next Agent Plan — PR #13 Review and Interaction-First Follow-through
 
 Date: 2026-10-18
 
-## Repository state, scope and fixed invariants
+## Exact repository / PR state
 
-- Repository: `acolium/acolium-dev`. Existing authorized [PR #12 — Add interaction foundation and runtime cost evidence](https://github.com/acolium/acolium-dev/pull/12), branch `codex/interaction-next-2026-10-18`, based on `main` at `9cb248dd5052b98aa88599b7a7289d14f5862868` (merged PR #11).
-- Initial review head: `0440592e34d7d46a4fb5063a590040ec99052e83`. Reviewer corrections: `77f334b8efb41268c21f97e9c8797518794f2d23` fixes misleading successful-alt-copy diagnostics; `686a22a93405586c222ea484ffa20c425aae6e0a` removes project-level documentation and evidence drift. This document is the final review handover commit.
-- **Do not merge PR #12.** Human performs the final check and merge. No new PR without explicit human authorization. No hosted CI or `.github/workflows` changes.
-- Work through feasible phases as **one continuous task**; do not pause for routine decisions or approval. Use the repo's existing contracts, smallest durable solution and deterministic evidence. Human input is reserved for true external/credential, security-policy, destructive, product/legal or PR/merge authorization blockers.
-- Preserve platform-neutral DOM/style/layout/paint/scene/controller separation; safe Rust except tightly scoped native/GPU boundaries; compact identity and bounded resources; full UTF-8/grapheme/shaped-cluster preservation; scene generation and navigation cancellation; demand-driven frames; macOS as the *only* runtime-verified platform and only at historical evidence heads.
-- Only claim Pareto CPU/memory changes with before/after representative evidence and unchanged functional behavior. Distinguish unique owned payload, shared `Arc`, hash/allocator overhead, RSS, GPU/driver reservation and cold-path sampled buffers; do not conflate them.
+- Repository: `acolium/acolium-dev`.
+- Existing, user-authorized PR: [#13 — Add persistent fixture navigation and indexed caret input](https://github.com/acolium/acolium-dev/pull/13), branch `codex/next-agent-2026-10-18`.
+- PR base: `main` at `1617a9c74510fa5ec738fe82e3f968b416c975e7` (merged PR #12).
+- Review-start head: `616e956242b0639449cca81b14ededfeb6e87559`, nine author commits. Author implementation/evidence includes the persistent fixture demo, lazy caret-line index, input benchmark, endpoint focus semantics and native smoke assertion correction.
+- Reviewer commits: `181c316c78a6d516ba1e5d141459dc53d725e549` — image-drag redraw correctness and regression; `1904eab9c61efb7d0db78d43f2516edcebd08b76` — project-wide documentation/evidence drift; `6764ac9bd3fa6f604717128880824cb73bd9116f` — remove the overwritten initializer from the image-drag redraw branch to preserve strict-warning compatibility. This final handover remains on the **same existing PR**.
+- Do not merge the PR; the human will perform final verification/merge. Never create a new PR without explicit user authorization. No hosted CI or `.github/workflows/`; use local scripts and `scripts/assert-no-ci.sh`.
+- Treat all feasible batches/phases as **one continuous task**, not approval checkpoints. Make normal engineering decisions from repository contracts and evidence without asking the reviewer. Stop only if blocked by unavailable essential credentials/runtime affecting all remaining work, a security/product-policy decision, destructive operation, missing PR/merge authorization, or target completion.
 
-## Review finding and code change
+## Code review and verified boundary
 
-The PR adds a backend-neutral `acro-interaction` crate (pointer link activation, keyboard link focus, text caret/selection, copy, atomic image selection and alt-text fallback); macOS winit pointer/key conversion and `pbcopy` adapter; DOM-order paint/hit regions; and cheaper nested-whitespace lookahead. `ImageResources` snapshots now share `Arc<str>` source-name allocations between maps, while each snapshot still owns a separate hash table. Deterministic benchmarks expose adversarial active-formatting scans rather than hiding their cost.
+PR #13 introduces a persistent **opt-in fixture-only** macOS window separate from the canonical smoke harness; typed/allowlisted two-page navigation, bounded 16-entry Back history and fragment scroll; hovered/focused link outlines; text caret/selection/copy; atomic image/alt-text selection; physical macOS Command+[ Back; and deterministic demo event replay. No general URL loader, filesystem access, JavaScript, external navigation or production browser shell is claimed.
 
-This review confirmed that the clipboard branch in `crates/acro-platform-macos/examples/native_render.rs` could print **“selected image has no alt text”** after `pbcopy` successfully copied its alt text. The `77f334b` commit separates the success/error case from the missing-fallback case. No renderer, page/scene identity, URL policy, buffer bound or event protocol was changed. Source-level reasoning supports the correction; it has **not been compiled or executed in the reviewer environment**.
+The lazy caret index stores one `usize` per text-hit region, sorted by line Y and invalidated on scene-generation replacement. For the author’s synthetic 10k single-character-region case it retained 80,000 bytes on the tested 64-bit target and reduced the warmed midpoint 16-ArrowDown batch p50 from 26,751.125 µs to 9.375 µs; first-key p50 fell from 1,665.541 µs to 16.375 µs. Preserve the existing shaped-cluster/grapheme and bidi source-position invariants, scene-generation cancellation, and page-coordinate transforms. These numbers are **not** input end-to-end latency, allocator/RSS, general long-line shaping cost or macOS UI verification.
 
-No other defect was established with sufficient proof to justify an untested broad interaction rewrite in this review environment. Remaining explicit limitations include:
+**Reviewer correction:** in `crates/acro-platform-macos/examples/interactive_demo.rs`, the pointer-move image-gesture path updated image selection but set `selection_changed` from `text.cancel()` instead of the image controller's actual `changed` result. When no text was selected and link hover did not change, the renderer did not receive a redraw request for the image outline, even after button release. Commit `181c316` propagates image selection changes, still cancels text selection, and adds `dragging_an_image_requests_a_redraw_even_without_text_selection` asserting draw request, four outline rectangles, and no parse/layout rebuild. This is a **source-reviewed** fix; the reviewer has not compiled it.
 
-- The native example is a nine-frame capture/smoke harness that exits after its captures; wired input handling is **not** a persistent interactive browser demonstration.
-- Link activation currently returns/logs a raw typed `NavigationRequest` with scene generation; it does **not** resolve, authorize, fetch or navigate to a destination. A logged request must not be described as clicking through to a loaded page.
-- Selection relies on shaped clusters/grapheme and DOM text/source identities, with tree-order paint/hit references; incomplete CSS stacking, overflow clipping and nested scroll roots limit real-site hit accuracy. Clipboard bitmap export and VoiceOver are not implemented.
-- `LinkInteractionController::focus_next_link` and scene hit traversal are linear over retained hit regions; caret navigation currently visits scene text stops for keyboard moves, potentially proportional to all glyph clusters. No allocator/RSS or worst-case input-latency proof accompanies this behavior.
-- `pbcopy` is a synchronous child process in the macOS adapter; avoid claiming bounded UI latency on very large selections until measured or the adapter's execution model is improved.
-- Active-formatting distinct-entry benchmark exhibits material synthetic scaling; its three-equivalent-entry cap is *not* a global time/length bound.
-- Snapshot shared source-name payload measurement does not remove per-snapshot hash-map/container overhead or prove full-process RSS savings.
+No other source-established correctness blocker was identified in the remaining bounded PR #13 subset. The fixture navigator rejects unexpected schemes, query strings, traversal, percent escapes, backslashes, control/whitespace and oversized fragments; only the two compiled-in routes are allowed. The index is scoped to scene lifetime rather than permanently retained cross-page state; its size is separately observable.
 
-## Verification provenance and exact final-head gate
+## Evidence provenance and pre-merge gate
 
-The author executed `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` and `./scripts/render-smoke.sh` at executable implementation commit `47cd62f`. Recorded focused tests at that head: HTML 52, engine 17, interaction 23, image 9, paint 7, scene 8. Historical synthetic measurements: inline mixed workload median 674.159 µs/layout (not evidence of a gain); 64-image snapshot history reduces unique source payload from 8,519,680 to 262,144 bytes via shared strings, excluding map/allocator overhead; distinct formatting entries show increasing cost over 64–2,048 entries. Do not extend those measurements to reviewer edits.
+Author-executed on macOS arm64/Rust 1.95.0 before the reviewer commits:
 
-The author attempted `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh`, but LaunchServices returned `NSOSStatusErrorDomain -10822` before capture. **No current-head native pixel, live-window gesture, clipboard or navigation result exists.** Windows/Linux remain unverified.
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`: passed workspace all-target checks, 299 unit tests, formatting and strict Clippy.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo`: 7 passed on the original implementation.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh`: matched checked-in CPU trace.
+- `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh`: matched all nine canonical RGB pixel baselines. The image-fixture total draw-call assertion was corrected from 4 to 6 after observing 6 on **both** merged `main` and the PR; image-specific draw-call count stayed 2. Canonical pixel evidence was not rewritten.
+- `CARGO_NET_OFFLINE=true cargo bench -p acro-interaction --bench input_workload`: before/after synthetic data recorded in `docs/evidence/interactive-demo.md`; active-formatting and image-snapshot-history benchmarks also passed at the author head.
+- The persistent demo process launched and logged the first fixture build. Available UI accessibility/screenshot automation timed out binding to its custom window: **real** mouse hover/click, text/image drag, Command+C, Back and clipboard remain unverified. Renderer-smoke pixels do **not** prove these user interactions.
 
-The reviewer environment has no `cargo`/`rustc` or macOS/Metal execution. Therefore first run this on the **exact final PR head** before the human merges:
+The review environment has no Cargo/rustc and no macOS/Metal runtime. Reviewer changes require **exact final-head** execution before the human merges. Run:
 
 ```sh
 CARGO_NET_OFFLINE=true ./scripts/check-local.sh
 CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh
+CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo
 CARGO_NET_OFFLINE=true cargo test -p acro-interaction
-CARGO_NET_OFFLINE=true cargo test -p acro-engine
-CARGO_NET_OFFLINE=true cargo test -p acro-paint
-CARGO_NET_OFFLINE=true cargo test -p acro-scene
-CARGO_NET_OFFLINE=true cargo test -p acro-image
-CARGO_NET_OFFLINE=true cargo test -p acro-html
 CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos
-CARGO_NET_OFFLINE=true cargo bench -p acro-image --bench snapshot_history
-CARGO_NET_OFFLINE=true cargo bench -p acro-html --bench active_formatting
+CARGO_NET_OFFLINE=true cargo test -p acro-engine -p acro-paint -p acro-scene
+CARGO_NET_OFFLINE=true cargo bench -p acro-interaction --bench input_workload
+CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh
 cargo fmt --all -- --check
 git diff --check
 ./scripts/assert-no-ci.sh
 git status --short
 ```
 
-On an actual macOS host also try `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` and a separately designed manual interactive harness. No automatic baseline regeneration to conceal changes. If the host cannot launch, finish all safe CPU/platform-neutral work and explicitly identify the unavailable native acceptance, not an invented passing result.
+On the normal macOS host, also manually exercise the persistent `interactive_demo` if an accessible native session becomes available; if the automation bridge fails again, explicitly record that missing gate without stalling safe CPU, resource or rendering work. Any unexpected pixel/trace mismatch must be investigated rather than erased by baseline regeneration. No Windows/Linux runtime claim.
 
-## Clear next goal: turn the interaction substrate into **usable** navigation and selection
+## Next target and invariants
 
-**Target:** a user can open a simple local HTML page in a persistent macOS window, click a link to an explicitly authorized in-memory/fixture page, select/copy text, select an image, use keyboard focus and maintain correct hit behavior across scroll, without parsing/layout on every pointer move. Prove CPU behavior first; require actual macOS verification for native UI claims. Avoid a full networking/JS/URL implementation as a prerequisite.
+**Clear target:** Make the interactive fixture demo reliable for real gestures, selection and Back, then extend it toward a usable simple-page browsing surface with correct hit/selection geometry and bounded input latency. Do not let parser-only or table-only work displace demonstrable user interaction functionality.
 
-### Stage 0 — resolve exact final-head verification
-Run all commands above and investigate any failing tests, Clippy, native artifacts or diffs before merge. A Rust check error is an actionable blocker; a LaunchServices problem blocks only live macOS evidence.
+Permanent invariants:
 
-### Stage 1 — persistent, locally interactive macOS demo
-Keep native renderer smoke/canonical capture logic immutable; create a **separate** opt-in interactive example or launch mode that does not exit after nine frames, while reusing existing `acro-interaction`, frame descriptors and `acro-platform` event contracts. Support real link hover/press/release, link outline, text selection highlight, atomic image selection and user-triggered copy. Add CPU-level event replay for identical actions and instrument redraw/render work: unchanged hover/caret updates must not trigger full DOM/style/layout rebuild or unbounded allocation. The demo is not a production browser shell. Never infer native pass from CPU-only tests.
+- DOM/style/layout/paint and retained scene remain backend-neutral; `acro-interaction` owns selection/event state above scene and native adapters. Never put untrusted URL resolution inside scene/GPU or let stale scene/node IDs survive navigation.
+- Keep fixture routing explicitly allowlisted until a separate transport and navigation-policy layer exists. Do not silently launch system browsers, execute script URLs or turn this demo into a security-sensitive URL loader without explicit bounded policy.
+- Text caret/selection respects UTF-8, grapheme/shaped-cluster, ligature and mixed RTL/LTR mapping, logical copy order, and live scene-generation invalidation. Image selection remains atomic; copying alt text is not bitmap copy.
+- Pointer motion/drag/scroll should update overlays and the retained transform without reparsing, reshaping, restyling or rebuilding scene vertices unnecessarily; redraw and overlay changes must be correctly propagated. Keep demand-driven frames.
+- Bound temporary and retained structures; separate index buffer capacities, CPU caches/encoded/decoded resources, GPU/driver allocation and real RSS; use before/after on representative adversarial inputs, not a synthetic-only speedup claim.
+- One coherent concern per commit, before/after verification, document all evidence/provenance, and update this handover at every stopping point. No hosted CI/new PR/merge unless the human explicitly authorizes it.
 
-### Stage 2 — safe, deterministic hyperlink activation and navigation
-Build an explicit navigation service above scene/interaction: resolve `href` only against a trusted page URL/base, handle fragments and relative paths, reject `javascript:`, `data:`, file access and other unexpected schemes until policy is authorized, and permit only a documented HTTP(S) or fixture scheme subset. For an offline demo, route explicit fixture URLs to a bounded in-memory second page and record history/Back (in-memory only). Keep press/release gestures, drag suppression and scene-generation cancellation. Do not blindly launch system browsers or execute scripts. Test same-node links, overlapping images, scroll/resize/2× scale, stale navigation, malicious URL variants and keyboard Enter. Then prepare typed boundaries for eventual async real networking.
+## Continuous implementation phases, in priority order
 
-### Stage 3 — selection fidelity and clipboard UX
-Harden source/glyph-grapheme mapping across ligatures, mixed RTL/LTR runs, combining marks/emoji ZWJ, copy across nodes and line breaks, collapsed spaces, double/triple-click word/paragraph selection if supported, and copy semantics for linked images. Keep selection anchor/focus directional, normalized DOM copy order, and generation safety. Add text/image hit regression cases at overlap/clip edges, fallback/broken images and page changes. A copied image should use a bounded native bitmap clipboard format only when actually supported; do not claim alt-text fallback is image copying.
+### 1. End-to-end interaction semantics and native harness
 
-### Stage 4 — keyboard focus, accessibility semantics and input performance
-Define link focus traversal and its behavior at ends (including chrome/viewport focus policy), Enter/Tab/Shift+Tab, Escape, home/end and shift-extend across text, pointer cancel on blur/tab discard, gesture scroll/zoom changes and IME boundaries. Expose minimal semantic roles, link labels, selection state and focus events for a future macOS accessibility bridge without claiming VoiceOver support early. Benchmark pointer-hit, drag, key navigation and copy on 1k/10k+ text fragments and overlapping boxes; instrument input latency distribution and retained interaction buffers. Optimize hot paths only with before/after measurements; avoid permanent per-glyph nodes or unbounded indices. Investigate synchronous `pbcopy` UI blocking for large copies.
+Start with the newly added image-drag redraw regression at exact PR head. Then extend the deterministic `DemoModel` replay matrix: image drag while a link is hovered, overlay invalidation after scroll and Back, mouse-down/up across re-render, pointer leaving/focus loss, double-click/Shift text selection, 2× scale and resize, inactive tab/window, long image alt copy, stale navigation intent. Assert exact `DemoEffects.redraw`, scene/overlay revision, clipboard intent, pipeline rebuild count and gesture cancellation. Add a *separate* explicit macOS interaction verification path with visible event counters/selection feedback and known manual click targets. Fix reproducible platform event-delivery problems; do not confuse a timed-out accessibility bridge with an engine failure.
 
-### Stage 5 — interaction-aware paint/scroll correctness
-Add visible clipping and scroll containers as needed for correct hit/selection coordinates; then extend DOM-order painting toward CSS stacking order, layers and z-index with deterministic overlap tests. Preserve scene/GPU separation, compact hit records, and scroll transform-only fast path. Test offscreen/non-hit content, positioned elements, image links, selection overlay order and display scale.
+### 2. Input correctness and accessibility foundations
 
-### Stage 6 — robustness/performance debts after visible interaction works
-Address active-formatting signature lookup scaling with marker-aware semantics, deterministic repeated-equivalent/distinct/marker-churn fixtures, before/after CPU/capacity measurements, and no global list cap. Continue measured snapshot table overhead reduction only if sharing improvements do not complicate immutable identity. Advance bounded image/URL work, sparse table rowspans, parser conformance, and actual tab resource-release/pressure policy. Keep actual user-visible interaction functioning after every commit.
+Extend keyboard and pointer focus to support browsing: Tab/Shift+Tab boundaries, Enter on image links, Escape, caret arrows/Home/End and Shift selection, selection across inline wrappers/list markers and broken images, clipboard failure reporting and clearly visible focus/caret. Provide basic accessibility role/label/selection metadata from the page controller without claiming VoiceOver until bridged and verified. Ensure overlays follow scroll and container clipping. Keep keyboard and pointer activation policies identical, with no click-through behind topmost blockers.
 
-## Permanent agent operating contract and stop reason
+### 3. Bounded hit-testing and caret costs
 
-All phases are one continuous autonomous engineering program, not separate approval gates. Fix the smallest high-confidence issue, add exact regression, run before/after checks, inspect docs/evidence drift, commit a single concern, then continue. Never request routine reviewer architectural choices, change baseline pixels to hide a defect, add hosted CI, copy GPUI/egui code/dependencies, create a new PR or merge without authorization.
+Measure native/event-loop latency where possible and CPU-only 1k/10k/100k synthetic or representative pages for pointer misses, dense overlaps, link traversal, single very long shaped line, mixed bidi text, selection/copy and worst-case scroll. The current index accelerates short lines but scans current-line caret stops; do not extend its claims to long lines or many overlapping fragments. Consider a compact spatial/per-line hit index only when measurements justify its retained memory and invalidation cost. Retain no unbounded per-character heap nodes; keep pointer motion allocation-free in the common path and record p50/p95/p99 and buffer capacities.
 
-**Why this handover stops:** PR #12 review has completed source-level inspection, a focused native diagnostics correction and doc-drift cleanup, but the reviewer cannot run Rust or the macOS app. The first next action is the exact-head offline gate above; the next implementation assignment begins with the persistent interactive demo, safe offline navigation and clipboard/selection behavior. The human retains merge authority. Always commit a newer `NEXT_AGENT_PLAN.md` before the next stopping point, including status, remaining evidence and the exact first action.
+### 4. Clip-aware paint, hit and selection
+
+Implement the smallest standards-meaningful `overflow: hidden` clipping slice on block containers that is consistent across layout output, scene hit testing, selection overlays and GPU drawing. Keep the first slice deliberately non-nested if necessary, but provide deterministic clipped-link/image/text regression fixtures. Then extend nested scroll roots and CSS stacking/z-index in separate proof-backed slices, preserving the macOS renderer's transform-only redraw fast path.
+
+### 5. Navigation/page lifecycle beyond compiled-in fixtures
+
+Build a small typed navigation/controller seam above the existing fixture resolver, then add explicit URI resolution and safe allowed-scheme handling with tests for fragments, relative URLs, rejection, history, redirection policy and stale generations. Only add bounded asynchronous fetch/worker integration with independent payload/concurrency/cancellation budgets and appropriate security constraints; never assume general HTTP(S) access is already supported. Avoid coupling the `acro-image` decoder to networking.
+
+### 6. Remaining Pareto and rendering work
+
+After interaction reliability is demonstrated, optimize adversarial active-formatting marker-aware signature lookup using deterministic before/after workloads, bounded table `rowspan` and intrinsic sizing, fuller HTML/CSS text/inline fidelity, immutable image snapshot overhead, actual tab lifecycle memory release and incremental invalidation. Maintain representative HTML page screenshot/CPU traces alongside focused unit tests. Cross-platform support stays unverified until run.
+
+## Stop reason and precise first next action
+
+This review ends because PR #13 is ready for human final-head checks/merge and the reviewer environment cannot compile the follow-up code or exercise a macOS window. The review commits, measured author evidence and current limitations are recorded above. **First next action:** run the exact final-head local commands and check the new image-drag redraw regression. After merge and any new work authorization, begin Phase 1 with the CPU replay matrix and macOS interaction verification harness, and proceed continuously through every feasible stage without routine reviewer check-ins. Always hand over an updated `docs/agents/NEXT_AGENT_PLAN.md` explaining actual completion, what failed, why work stopped and the next exact action.

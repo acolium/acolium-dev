@@ -1,0 +1,1190 @@
+#[cfg(target_os = "macos")]
+mod demo {
+    use std::collections::HashMap;
+    use std::error::Error;
+    use std::fmt;
+    use std::sync::Arc;
+
+    use acro_dom::NodeKind;
+    use acro_engine::{PipelineMetrics, RenderOutput, render_html_with_images};
+    use acro_geometry::{Point, Rect, Size};
+    use acro_gpu::{FrameDescriptor, GpuRenderer};
+    use acro_gpu_wgpu::{SystemFont, TextMeasurer, WgpuRenderer};
+    use acro_image::ImageResourcesBuilder;
+    use acro_interaction::{
+        ContentViewport, ImageSelectionController, LinkInteractionController, NavigationRequest,
+        TextNavigationKey, TextSelectionController,
+    };
+    use acro_platform::{
+        ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, SurfaceMetrics,
+    };
+    use acro_platform_macos::{MacApplication, MacWindow, MacWindowHandler};
+    use acro_scene::Scene;
+
+    const INDEX_HTML: &str = "<!doctype html><html><body>\
+        <h1 id=\"top\">Acrolium interactive demo</h1>\
+        <p>Move over a link, select text, or drag across an image.</p>\
+        <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
+        <p><a href=\"#picture\">Jump to the image on this page</a>.</p>\
+        <p id=\"selection\">Drag across this sentence to select and copy its text.</p>\
+        <p>This offline fixture stays in the demo and never loads a network resource.</p>\
+        <p>Scroll keeps the retained page scene and only changes the document transform.</p>\
+        <p>The local image selection copies its alt text when bitmap clipboard export is absent.</p>\
+        <h2 id=\"picture\">Image selection</h2>\
+        <p><img src=\"explicit.png\" width=\"80\" height=\"36\" alt=\"specimen\"></p>\
+        <p><a href=\"#top\">Return to the top</a></p>\
+        </body></html>";
+
+    const DETAILS_HTML: &str = "<!doctype html><html><body>\
+        <h1 id=\"top\">Local details</h1>\
+        <p>This second page is compiled into the opt-in demo.</p>\
+        <p>Navigation is limited to the two fixture routes in this example.</p>\
+        <p>No scripts, external links, file URLs, or network requests are executed.</p>\
+        <p>History is held in memory and has a fixed entry limit.</p>\
+        <h2 id=\"destination\">Destination</h2>\
+        <p>The fragment target is resolved against this trusted fixture page.</p>\
+        <p><a href=\"index.html#top\">Return to the demo page</a></p>\
+        </body></html>";
+
+    const MAX_HISTORY_ENTRIES: usize = 16;
+    const MAX_HREF_BYTES: usize = 512;
+    const MAX_FRAGMENT_BYTES: usize = 128;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum FixturePage {
+        Index,
+        Details,
+    }
+
+    impl FixturePage {
+        const fn route(self) -> &'static str {
+            match self {
+                Self::Index => "index.html",
+                Self::Details => "details.html",
+            }
+        }
+
+        const fn source(self) -> &'static str {
+            match self {
+                Self::Index => INDEX_HTML,
+                Self::Details => DETAILS_HTML,
+            }
+        }
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    struct FixtureLocation {
+        page: FixturePage,
+        fragment: Option<Box<str>>,
+    }
+
+    impl FixtureLocation {
+        const fn index() -> Self {
+            Self {
+                page: FixturePage::Index,
+                fragment: None,
+            }
+        }
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum FixtureNavigationError {
+        InvalidHref,
+        UnsupportedRoute,
+        InvalidFragment,
+    }
+
+    #[derive(Debug, Default)]
+    struct FixtureNavigator {
+        history: Vec<FixtureLocation>,
+        current: usize,
+    }
+
+    impl FixtureNavigator {
+        fn new() -> Self {
+            Self {
+                history: vec![FixtureLocation::index()],
+                current: 0,
+            }
+        }
+
+        fn location(&self) -> &FixtureLocation {
+            &self.history[self.current]
+        }
+
+        fn resolve(&self, href: &str) -> Result<FixtureLocation, FixtureNavigationError> {
+            resolve_fixture_href(self.location(), href)
+        }
+
+        fn navigate(&mut self, location: FixtureLocation) -> bool {
+            if self.location() == &location {
+                return false;
+            }
+            self.history.truncate(self.current + 1);
+            if self.history.len() == MAX_HISTORY_ENTRIES {
+                self.history.remove(0);
+                self.current = self.current.saturating_sub(1);
+            }
+            self.history.push(location);
+            self.current = self.history.len() - 1;
+            true
+        }
+
+        fn back(&mut self) -> bool {
+            if self.current == 0 {
+                return false;
+            }
+            self.current -= 1;
+            true
+        }
+    }
+
+    fn resolve_fixture_href(
+        base: &FixtureLocation,
+        href: &str,
+    ) -> Result<FixtureLocation, FixtureNavigationError> {
+        if href.is_empty()
+            || href.len() > MAX_HREF_BYTES
+            || href
+                .bytes()
+                .any(|byte| byte.is_ascii_control() || byte.is_ascii_whitespace())
+            || href.contains(['\\', '?'])
+        {
+            return Err(FixtureNavigationError::InvalidHref);
+        }
+
+        let (path, fragment) = match href.split_once('#') {
+            Some((path, fragment)) if !fragment.contains('#') => (path, Some(fragment)),
+            Some(_) => return Err(FixtureNavigationError::InvalidHref),
+            None => (href, None),
+        };
+        let page = if path.is_empty() {
+            base.page
+        } else {
+            let route = if let Some(route) = path.strip_prefix("fixture://local/") {
+                route
+            } else if path.starts_with('/')
+                || path.starts_with("//")
+                || path.contains(':')
+                || path.contains("%")
+            {
+                return Err(FixtureNavigationError::UnsupportedRoute);
+            } else {
+                path.strip_prefix("./").unwrap_or(path)
+            };
+            match route {
+                "" | "index.html" => FixturePage::Index,
+                "details.html" => FixturePage::Details,
+                _ => return Err(FixtureNavigationError::UnsupportedRoute),
+            }
+        };
+        let fragment = fragment
+            .filter(|fragment| !fragment.is_empty())
+            .map(|fragment| {
+                if fragment.len() > MAX_FRAGMENT_BYTES
+                    || !fragment.bytes().all(|byte| {
+                        byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.')
+                    })
+                {
+                    Err(FixtureNavigationError::InvalidFragment)
+                } else {
+                    Ok(Box::<str>::from(fragment))
+                }
+            })
+            .transpose()?;
+        Ok(FixtureLocation { page, fragment })
+    }
+
+    #[derive(Debug)]
+    struct DemoError(String);
+
+    impl fmt::Display for DemoError {
+        fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str(&self.0)
+        }
+    }
+
+    impl Error for DemoError {}
+
+    #[derive(Debug, Default, PartialEq, Eq)]
+    struct DemoEffects {
+        redraw: bool,
+        clipboard_text: Option<String>,
+    }
+
+    struct DemoModel {
+        scene: Scene,
+        links: LinkInteractionController,
+        text: TextSelectionController,
+        images: ImageSelectionController,
+        navigation: FixtureNavigator,
+        metrics: Option<SurfaceMetrics>,
+        content_height: f32,
+        scroll_offset: Point,
+        anchor_offsets: HashMap<String, f32>,
+        rendered_page: Option<FixturePage>,
+        pipeline_metrics: PipelineMetrics,
+        pipeline_rebuild_count: usize,
+    }
+
+    impl Default for DemoModel {
+        fn default() -> Self {
+            Self {
+                scene: Scene::default(),
+                links: LinkInteractionController::default(),
+                text: TextSelectionController::default(),
+                images: ImageSelectionController::default(),
+                navigation: FixtureNavigator::new(),
+                metrics: None,
+                content_height: 0.0,
+                scroll_offset: Point::default(),
+                anchor_offsets: HashMap::new(),
+                rendered_page: None,
+                pipeline_metrics: PipelineMetrics::default(),
+                pipeline_rebuild_count: 0,
+            }
+        }
+    }
+
+    impl DemoModel {
+        fn event(
+            &mut self,
+            event: PlatformEvent,
+            font: &dyn TextMeasurer,
+        ) -> Result<DemoEffects, DemoError> {
+            let mut effects = DemoEffects::default();
+            match event {
+                PlatformEvent::Resized { metrics, .. } => {
+                    if self.metrics == Some(metrics) {
+                        return Ok(effects);
+                    }
+                    self.metrics = Some(metrics);
+                    let seek_fragment = self.rendered_page != Some(self.navigation.location().page);
+                    self.rebuild_scene(metrics.logical_viewport(), font, seek_fragment)?;
+                    effects.redraw = true;
+                }
+                PlatformEvent::RedrawRequested { .. } | PlatformEvent::CloseRequested { .. } => {}
+                PlatformEvent::PointerMoved { position, .. } => {
+                    if let Some(metrics) = self.metrics {
+                        let viewport = self.content_viewport(metrics);
+                        let hover = self.links.pointer_moved(&self.scene, viewport, position);
+                        let selection_changed = if self.images.has_pending_gesture() {
+                            let changed = self.images.pointer_moved(&self.scene, position).changed;
+                            if changed {
+                                self.text.cancel();
+                            }
+                            changed
+                        } else {
+                            self.text
+                                .pointer_moved(&self.scene, viewport, position)
+                                .changed
+                        };
+                        effects.redraw = (hover.hover_changed || selection_changed)
+                            && self.update_selection_overlay();
+                    }
+                }
+                PlatformEvent::PointerDown {
+                    button,
+                    position,
+                    shift,
+                    ..
+                } => {
+                    if let Some(metrics) = self.metrics {
+                        let viewport = self.content_viewport(metrics);
+                        let hover =
+                            self.links
+                                .pointer_down(&self.scene, viewport, button, position);
+                        let image =
+                            self.images
+                                .pointer_down(&self.scene, viewport, button, position);
+                        let text_changed = if image.targeted_image {
+                            self.text.cancel()
+                        } else {
+                            self.text
+                                .pointer_down(&self.scene, viewport, button, position, shift)
+                                .changed
+                        };
+                        effects.redraw = (hover.hover_changed || image.changed || text_changed)
+                            && self.update_selection_overlay();
+                    }
+                }
+                PlatformEvent::PointerUp {
+                    button, position, ..
+                } => {
+                    if let Some(metrics) = self.metrics {
+                        let viewport = self.content_viewport(metrics);
+                        let image_gesture = self.images.has_pending_gesture();
+                        let outcome =
+                            self.links
+                                .pointer_up(&self.scene, viewport, button, position);
+                        let link_activated = outcome.activated_link.is_some();
+                        let changed = if image_gesture {
+                            self.images
+                                .pointer_up(&self.scene, viewport, button, position, link_activated)
+                                .changed
+                        } else {
+                            self.text
+                                .pointer_up(&self.scene, viewport, button, position, link_activated)
+                                .changed
+                        };
+                        if let Some(request) = outcome.activated_link {
+                            if self.navigate_request(request, font)? {
+                                effects.redraw = true;
+                                return Ok(effects);
+                            }
+                        }
+                        effects.redraw =
+                            (changed || outcome.hover_changed) && self.update_selection_overlay();
+                    }
+                }
+                PlatformEvent::PointerLeft { .. } => {
+                    let changed = self.links.pointer_left().hover_changed;
+                    self.images.pointer_left();
+                    self.text.pointer_left();
+                    effects.redraw = changed && self.update_selection_overlay();
+                }
+                PlatformEvent::FocusChanged { focused, .. } => {
+                    self.links.set_active(focused);
+                    self.images.set_active(focused);
+                    self.text.set_active(focused);
+                    effects.redraw = self.update_selection_overlay();
+                }
+                PlatformEvent::Scroll { delta, .. } => {
+                    if let Some(metrics) = self.metrics {
+                        let previous = self.scroll_offset;
+                        self.scroll_offset.y = bounded_scroll_y(
+                            self.scroll_offset.y,
+                            delta.y,
+                            self.content_height,
+                            metrics.logical_viewport().height,
+                        );
+                        if self.scroll_offset.y != previous.y {
+                            self.links
+                                .refresh_hover(&self.scene, self.content_viewport(metrics));
+                            self.update_selection_overlay();
+                            effects.redraw = true;
+                        }
+                    }
+                }
+                PlatformEvent::KeyDown { key, shift, .. } => match key {
+                    KeyboardKey::Tab => {
+                        if self.links.focus_next_link(&self.scene, shift) {
+                            effects.redraw = self.update_selection_overlay();
+                        }
+                    }
+                    KeyboardKey::Enter => {
+                        if let Some(request) = self.links.activate_focused_link(&self.scene) {
+                            effects.redraw = self.navigate_request(request, font)?;
+                        }
+                    }
+                    KeyboardKey::Back => effects.redraw = self.go_back(font)?,
+                    KeyboardKey::Escape => {
+                        let changed = self.images.cancel() | self.text.cancel();
+                        effects.redraw = changed && self.update_selection_overlay();
+                    }
+                    KeyboardKey::Copy => {
+                        effects.clipboard_text = self
+                            .text
+                            .copy_selection(&self.scene)
+                            .or_else(|| self.images.copy_alt_text(&self.scene));
+                    }
+                    KeyboardKey::ArrowLeft => {
+                        effects.redraw =
+                            self.text
+                                .move_caret(&self.scene, TextNavigationKey::ArrowLeft, shift)
+                                && self.update_selection_overlay();
+                    }
+                    KeyboardKey::ArrowRight => {
+                        effects.redraw =
+                            self.text
+                                .move_caret(&self.scene, TextNavigationKey::ArrowRight, shift)
+                                && self.update_selection_overlay();
+                    }
+                    KeyboardKey::ArrowUp => {
+                        effects.redraw =
+                            self.text
+                                .move_caret(&self.scene, TextNavigationKey::ArrowUp, shift)
+                                && self.update_selection_overlay();
+                    }
+                    KeyboardKey::ArrowDown => {
+                        effects.redraw =
+                            self.text
+                                .move_caret(&self.scene, TextNavigationKey::ArrowDown, shift)
+                                && self.update_selection_overlay();
+                    }
+                    KeyboardKey::Home => {
+                        effects.redraw =
+                            self.text
+                                .move_caret(&self.scene, TextNavigationKey::Home, shift)
+                                && self.update_selection_overlay();
+                    }
+                    KeyboardKey::End => {
+                        effects.redraw =
+                            self.text
+                                .move_caret(&self.scene, TextNavigationKey::End, shift)
+                                && self.update_selection_overlay();
+                    }
+                    KeyboardKey::Other => {}
+                },
+            }
+            Ok(effects)
+        }
+
+        fn navigate_request(
+            &mut self,
+            request: NavigationRequest,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            if request.scene_generation != self.scene.generation() {
+                return Ok(false);
+            }
+            let Ok(location) = self.navigation.resolve(&request.href) else {
+                return Ok(false);
+            };
+            let old_page = self.navigation.location().page;
+            if !self.navigation.navigate(location) {
+                return Ok(false);
+            }
+            self.apply_location(old_page, font)
+        }
+
+        fn go_back(&mut self, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
+            if !self.navigation.back() {
+                return Ok(false);
+            }
+            let previous_page = self.navigation.location().page;
+            if self.rendered_page != Some(previous_page) {
+                let viewport = self
+                    .metrics
+                    .ok_or_else(|| DemoError("window metrics are not available".into()))?
+                    .logical_viewport();
+                self.rebuild_scene(viewport, font, true)?;
+                Ok(true)
+            } else {
+                Ok(self.apply_fragment_location())
+            }
+        }
+
+        fn apply_location(
+            &mut self,
+            previous_page: FixturePage,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            let current = self.navigation.location();
+            if self.rendered_page != Some(current.page) || previous_page != current.page {
+                let viewport = self
+                    .metrics
+                    .ok_or_else(|| DemoError("window metrics are not available".into()))?
+                    .logical_viewport();
+                self.rebuild_scene(viewport, font, true)?;
+                Ok(true)
+            } else {
+                Ok(self.apply_fragment_location())
+            }
+        }
+
+        fn apply_fragment_location(&mut self) -> bool {
+            let Some(metrics) = self.metrics else {
+                return false;
+            };
+            let previous = self.scroll_offset.y;
+            self.scroll_offset.y = self
+                .navigation
+                .location()
+                .fragment
+                .as_deref()
+                .and_then(|fragment| self.anchor_offsets.get(fragment).copied())
+                .map_or(0.0, |top| {
+                    bounded_scroll_y(
+                        0.0,
+                        top,
+                        self.content_height,
+                        metrics.logical_viewport().height,
+                    )
+                });
+            self.links
+                .refresh_hover(&self.scene, self.content_viewport(metrics));
+            let overlay_changed = self.update_selection_overlay();
+            self.scroll_offset.y != previous || overlay_changed
+        }
+
+        fn rebuild_scene(
+            &mut self,
+            viewport: Size,
+            font: &dyn TextMeasurer,
+            seek_fragment: bool,
+        ) -> Result<(), DemoError> {
+            let mut images = ImageResourcesBuilder::default();
+            images
+                .push_encoded(
+                    "explicit.png",
+                    include_bytes!("../../../tests/fixtures/explicit.png"),
+                )
+                .map_err(|error| DemoError(error.to_string()))?;
+            let output = render_html_with_images(
+                self.navigation.location().page.source(),
+                viewport,
+                font,
+                &images.finish(),
+            )
+            .map_err(|error| DemoError(format!("render fixture failed: {error:?}")))?;
+            self.content_height = output.layout.content_size.height;
+            self.anchor_offsets = collect_anchor_offsets(&output);
+            self.pipeline_metrics = output.metrics;
+            self.scene.replace(&output.display_list);
+            self.links.refresh_hover(
+                &self.scene,
+                ContentViewport::new(
+                    Rect::new(0.0, 0.0, viewport.width, viewport.height),
+                    self.scroll_offset,
+                ),
+            );
+            self.images.scene_changed(&self.scene);
+            self.text.scene_changed(&self.scene);
+            self.rendered_page = Some(self.navigation.location().page);
+            self.pipeline_rebuild_count += 1;
+            eprintln!(
+                "interactive demo: route={} rebuild={} parse_ns={} style_ns={} layout_ns={} paint_ns={} nodes={} text_fragments={} image_fragments={}",
+                self.navigation.location().page.route(),
+                self.pipeline_rebuild_count,
+                self.pipeline_metrics.parse_ns,
+                self.pipeline_metrics.style_ns,
+                self.pipeline_metrics.layout_ns,
+                self.pipeline_metrics.paint_ns,
+                self.pipeline_metrics.dom_nodes,
+                self.pipeline_metrics.text_fragments,
+                self.pipeline_metrics.image_fragments,
+            );
+            if seek_fragment {
+                self.apply_fragment_location();
+            } else {
+                self.scroll_offset.y = bounded_scroll_y(
+                    self.scroll_offset.y,
+                    0.0,
+                    self.content_height,
+                    viewport.height,
+                );
+            }
+            self.update_selection_overlay();
+            Ok(())
+        }
+
+        fn content_viewport(&self, metrics: SurfaceMetrics) -> ContentViewport {
+            let viewport = metrics.logical_viewport();
+            ContentViewport::new(
+                Rect::new(0.0, 0.0, viewport.width, viewport.height),
+                self.scroll_offset,
+            )
+        }
+
+        fn update_selection_overlay(&mut self) -> bool {
+            if self.images.selection().is_some() {
+                return self
+                    .scene
+                    .set_selection_rects(self.images.selection_rects());
+            }
+            if !self.text.selection_rects().is_empty() {
+                return self.scene.set_selection_rects(self.text.selection_rects());
+            }
+            let outline = self
+                .links
+                .focused_link_outline(&self.scene)
+                .or_else(|| self.links.hovered_link_outline(&self.scene));
+            self.scene
+                .set_selection_rects(outline.as_ref().map_or(&[], |rects| rects.as_slice()))
+        }
+    }
+
+    fn collect_anchor_offsets(output: &RenderOutput) -> HashMap<String, f32> {
+        let mut node_tops = HashMap::<_, f32>::new();
+        for (node, top) in output
+            .layout
+            .boxes
+            .iter()
+            .map(|fragment| (fragment.node, fragment.rect.origin.y))
+            .chain(
+                output
+                    .layout
+                    .text
+                    .iter()
+                    .map(|fragment| (fragment.node, fragment.rect.origin.y)),
+            )
+            .chain(
+                output
+                    .layout
+                    .images
+                    .iter()
+                    .map(|fragment| (fragment.node, fragment.rect.origin.y)),
+            )
+        {
+            node_tops
+                .entry(node)
+                .and_modify(|current| *current = current.min(top))
+                .or_insert(top);
+        }
+
+        let mut anchors = HashMap::new();
+        for node_id in output.document.node_ids() {
+            let Some(node) = output.document.node(node_id) else {
+                continue;
+            };
+            let NodeKind::Element(element) = node.kind() else {
+                continue;
+            };
+            let Some(id) = element
+                .attributes
+                .iter()
+                .find(|attribute| attribute.name.as_ref() == "id")
+                .map(|attribute| attribute.value.as_ref())
+            else {
+                continue;
+            };
+            if let Some(top) = node_tops.get(&node_id) {
+                anchors.entry(id.to_owned()).or_insert(*top);
+            }
+        }
+        anchors
+    }
+
+    fn bounded_scroll_y(
+        current: f32,
+        delta: f32,
+        content_height: f32,
+        viewport_height: f32,
+    ) -> f32 {
+        let maximum = (content_height - viewport_height).max(0.0);
+        let current = if current.is_finite() { current } else { 0.0 };
+        let delta = if delta.is_finite() { delta } else { 0.0 };
+        (current + delta).clamp(0.0, maximum)
+    }
+
+    #[derive(Default)]
+    struct InteractiveDemo {
+        model: DemoModel,
+        font: Option<SystemFont>,
+        renderer: Option<WgpuRenderer>,
+        error: Option<String>,
+    }
+
+    impl ApplicationHandler for InteractiveDemo {
+        fn event(&mut self, event: PlatformEvent) {
+            let Some(font) = self.font.as_ref() else {
+                return;
+            };
+            let effects = match self.model.event(event, font as &dyn TextMeasurer) {
+                Ok(effects) => effects,
+                Err(error) => {
+                    self.error = Some(error.to_string());
+                    return;
+                }
+            };
+            if let PlatformEvent::Resized { metrics, .. } = event
+                && let Some(renderer) = self.renderer.as_mut()
+                && let Err(error) = renderer.resize(metrics)
+            {
+                self.error = Some(error.to_string());
+                return;
+            }
+            if let Some(text) = effects.clipboard_text
+                && let Err(error) = MacApplication::copy_text_to_clipboard(&text)
+            {
+                eprintln!("copy selection to clipboard failed: {error}");
+            }
+            if let PlatformEvent::RedrawRequested { .. } = event {
+                let (Some(renderer), Some(metrics)) = (self.renderer.as_mut(), self.model.metrics)
+                else {
+                    return;
+                };
+                let mut frame = FrameDescriptor::for_scene(metrics, &self.model.scene);
+                frame.scroll_offset = self.model.scroll_offset;
+                if let Err(error) = renderer.render(&self.model.scene, frame) {
+                    self.error = Some(error.to_string());
+                    return;
+                }
+            }
+            if effects.redraw
+                && let Some(renderer) = self.renderer.as_ref()
+            {
+                renderer.request_redraw();
+            }
+        }
+
+        fn cursor_style(&self) -> CursorStyle {
+            if self.model.links.hovered_link().is_some() {
+                CursorStyle::Link
+            } else {
+                CursorStyle::Default
+            }
+        }
+    }
+
+    impl MacWindowHandler for InteractiveDemo {
+        fn window_created(&mut self, window: Arc<MacWindow>) {
+            window.set_title("Acrolium Interactive Demo");
+            let setup = (|| -> Result<(SystemFont, WgpuRenderer), Box<dyn Error>> {
+                let font = SystemFont::load_default()?;
+                let renderer = WgpuRenderer::new(window, font.clone())?;
+                Ok((font, renderer))
+            })();
+            match setup {
+                Ok((font, renderer)) => {
+                    self.font = Some(font);
+                    self.renderer = Some(renderer);
+                }
+                Err(error) => self.error = Some(error.to_string()),
+            }
+        }
+
+        fn should_exit(&self) -> bool {
+            self.error.is_some()
+        }
+    }
+
+    pub fn run() -> Result<(), Box<dyn Error>> {
+        let mut application = InteractiveDemo::default();
+        let result = MacApplication.run_native(&mut application);
+        if let Some(error) = application.error {
+            return Err(std::io::Error::other(error).into());
+        }
+        result?;
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use acro_geometry::{Point, Rect, Size};
+        use acro_interaction::{ContentViewport, NavigationRequest};
+        use acro_layout::TextMeasurer;
+        use acro_platform::{KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics, WindowId};
+        use std::sync::Arc;
+
+        use super::{
+            DemoModel, FixtureLocation, FixtureNavigationError, FixtureNavigator, FixturePage,
+            resolve_fixture_href,
+        };
+
+        struct TestMeasurer;
+
+        impl TextMeasurer for TestMeasurer {
+            fn measure(&self, text: &str, font_size: f32) -> Size {
+                Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+            }
+        }
+
+        fn metrics(height: f32) -> SurfaceMetrics {
+            SurfaceMetrics {
+                logical_size: Size::new(420.0, height),
+                scale_factor: 1.0,
+            }
+        }
+
+        fn rendered_model(height: f32) -> DemoModel {
+            let mut model = DemoModel::default();
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window: WindowId::new(1),
+                        metrics: metrics(height),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+        }
+
+        fn click_link(model: &mut DemoModel, href: &str, height: f32) {
+            let link = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target.as_ref() == href)
+                .unwrap();
+            let position = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5 - model.scroll_offset.y,
+            );
+            let viewport =
+                ContentViewport::new(Rect::new(0.0, 0.0, 420.0, height), model.scroll_offset);
+            assert!(viewport.page_position(position).is_some());
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+        }
+
+        #[test]
+        fn fixture_resolver_allows_only_bounded_local_routes_and_fragments() {
+            let base = FixtureLocation::index();
+            assert_eq!(
+                resolve_fixture_href(&base, "./details.html#destination"),
+                Ok(FixtureLocation {
+                    page: FixturePage::Details,
+                    fragment: Some("destination".into()),
+                })
+            );
+            assert_eq!(
+                resolve_fixture_href(&base, "fixture://local/details.html"),
+                Ok(FixtureLocation {
+                    page: FixturePage::Details,
+                    fragment: None,
+                })
+            );
+            for href in [
+                "javascript:alert(1)",
+                "data:text/html,unsafe",
+                "file:///etc/passwd",
+                "https://example.test/",
+                "//evil.test/page",
+                "../secret.html",
+                "fixture://elsewhere/index.html",
+                "fixture://local/%2e%2e/secret",
+                "details.html?query=1",
+                "#bad%20fragment",
+                "#two#parts",
+            ] {
+                assert!(resolve_fixture_href(&base, href).is_err(), "{href}");
+            }
+            assert_eq!(
+                resolve_fixture_href(&base, "unknown.html"),
+                Err(FixtureNavigationError::UnsupportedRoute)
+            );
+        }
+
+        #[test]
+        fn fixture_history_is_bounded_and_back_restores_the_previous_location() {
+            let mut navigator = FixtureNavigator::new();
+            for index in 0..32 {
+                let page = if index % 2 == 0 {
+                    FixturePage::Details
+                } else {
+                    FixturePage::Index
+                };
+                navigator.navigate(FixtureLocation {
+                    page,
+                    fragment: Some(format!("n{index}").into_boxed_str()),
+                });
+            }
+            assert_eq!(navigator.history.len(), super::MAX_HISTORY_ENTRIES);
+            let current = navigator.location().clone();
+            assert!(navigator.back());
+            assert_ne!(navigator.location(), &current);
+            assert!(navigator.history.len() <= super::MAX_HISTORY_ENTRIES);
+        }
+
+        #[test]
+        fn event_replay_keeps_pointer_moves_in_the_retained_scene_and_navigates_back() {
+            let mut model = rendered_model(260.0);
+            let initial_generation = model.scene.generation();
+            assert_eq!(model.pipeline_rebuild_count, 1);
+            let first_link = model.scene.link_hit_regions()[0].clone();
+            let position = Point::new(
+                first_link.rect.origin.x + 1.0,
+                first_link.rect.origin.y + 1.0,
+            );
+            let hover = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(hover.redraw);
+            assert_eq!(model.links.hovered_link(), Some(first_link.target_node));
+            assert_eq!(model.pipeline_rebuild_count, 1);
+            assert_eq!(model.scene.generation(), initial_generation);
+            let overlay_capacity = model.scene.resource_stats().selection_rect_capacity;
+            let stationary_hover = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!stationary_hover.redraw);
+            assert_eq!(model.pipeline_rebuild_count, 1);
+            assert_eq!(model.scene.generation(), initial_generation);
+            assert_eq!(
+                model.scene.resource_stats().selection_rect_capacity,
+                overlay_capacity
+            );
+
+            click_link(&mut model, "details.html#destination", 260.0);
+            assert_eq!(model.navigation.location().page, FixturePage::Details);
+            assert_eq!(
+                model.navigation.location().fragment.as_deref(),
+                Some("destination")
+            );
+            assert_eq!(model.pipeline_rebuild_count, 2);
+            assert!(model.scroll_offset.y > 0.0);
+
+            let back = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Back,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(back.redraw);
+            assert_eq!(model.navigation.location().page, FixturePage::Index);
+            assert_eq!(model.pipeline_rebuild_count, 3);
+
+            let before_fragment = model.pipeline_rebuild_count;
+            click_link(&mut model, "#picture", 260.0);
+            assert_eq!(model.pipeline_rebuild_count, before_fragment);
+            assert!(model.scroll_offset.y > 0.0);
+        }
+
+        #[test]
+        fn keyboard_focus_enter_and_back_use_the_same_fixture_navigation_boundary() {
+            let mut model = rendered_model(260.0);
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Tab,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.links.focused_link_outline(&model.scene).is_some());
+            let enter = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(enter.redraw);
+            assert_eq!(model.navigation.location().page, FixturePage::Details);
+            assert_eq!(model.pipeline_rebuild_count, 2);
+
+            let back = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Back,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(back.redraw);
+            assert_eq!(model.navigation.location().page, FixturePage::Index);
+            assert_eq!(model.pipeline_rebuild_count, 3);
+        }
+
+        #[test]
+        fn scene_generation_cancels_stale_navigation_requests() {
+            let mut model = rendered_model(260.0);
+            let link = &model.scene.link_hit_regions()[0];
+            let stale = NavigationRequest {
+                href: Arc::from("details.html#destination"),
+                source_node: link.target_node,
+                scene_generation: model.scene.generation(),
+            };
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window: WindowId::new(1),
+                        metrics: SurfaceMetrics {
+                            logical_size: Size::new(421.0, 260.0),
+                            scale_factor: 1.0,
+                        },
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!model.navigate_request(stale, &TestMeasurer).unwrap());
+            assert_eq!(model.navigation.location().page, FixturePage::Index);
+            assert_eq!(model.pipeline_rebuild_count, 2);
+        }
+
+        #[test]
+        fn dragging_an_image_requests_a_redraw_even_without_text_selection() {
+            let mut model = rendered_model(800.0);
+            let image = model.scene.image_hit_regions()[0];
+            let start = Point::new(
+                image.rect.origin.x + image.rect.size.width * 0.5,
+                image.rect.origin.y + image.rect.size.height * 0.5,
+            );
+            let end = Point::new(start.x + 8.0, start.y);
+            let window = WindowId::new(1);
+            assert!(model.text.selection().is_none());
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: start,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            let effects = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: end,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(effects.redraw, "new image selection must schedule its outline");
+            assert_eq!(model.images.selection().unwrap().node, image.node);
+            assert_eq!(model.scene.selection_rects().len(), 4);
+            assert_eq!(model.pipeline_rebuild_count, 1);
+        }
+
+        #[test]
+        fn image_selection_copy_returns_alt_text_without_rebuilding_the_page() {
+            let mut model = rendered_model(800.0);
+            let image = model.scene.image_hit_regions()[0];
+            let position = Point::new(
+                image.rect.origin.x + image.rect.size.width * 0.5,
+                image.rect.origin.y + image.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let copied = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Copy,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(copied.clipboard_text.as_deref(), Some("specimen"));
+            assert_eq!(model.pipeline_rebuild_count, 1);
+        }
+
+        #[test]
+        fn text_drag_selection_copies_normalized_source_text_without_rebuilding() {
+            let mut model = rendered_model(800.0);
+            let region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| {
+                    region.rect.size.width > 40.0
+                        && model
+                            .scene
+                            .link_hit_regions()
+                            .iter()
+                            .all(|link| !link.rect.contains(region.rect.origin))
+                })
+                .unwrap();
+            let start = Point::new(
+                region.rect.origin.x + 2.0,
+                region.rect.origin.y + region.rect.size.height * 0.5,
+            );
+            let end = Point::new(region.rect.origin.x + region.rect.size.width - 2.0, start.y);
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: start,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: end,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: end,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let copied = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Copy,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(copied.clipboard_text.is_some());
+            assert_eq!(model.pipeline_rebuild_count, 1);
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    demo::run()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn main() {
+    eprintln!("interactive_demo is available only on macOS");
+}

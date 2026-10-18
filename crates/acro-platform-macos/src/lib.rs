@@ -280,6 +280,9 @@ mod macos {
             PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) => Some(KeyboardKey::Enter),
             PhysicalKey::Code(KeyCode::Escape) => Some(KeyboardKey::Escape),
             PhysicalKey::Code(KeyCode::KeyC) if command_or_control => Some(KeyboardKey::Copy),
+            PhysicalKey::Code(KeyCode::BracketLeft) if command_or_control => {
+                Some(KeyboardKey::Back)
+            }
             PhysicalKey::Code(KeyCode::ArrowLeft) => Some(KeyboardKey::ArrowLeft),
             PhysicalKey::Code(KeyCode::ArrowRight) => Some(KeyboardKey::ArrowRight),
             PhysicalKey::Code(KeyCode::ArrowUp) => Some(KeyboardKey::ArrowUp),
@@ -469,6 +472,10 @@ mod macos {
                 Some(KeyboardKey::ArrowLeft)
             );
             assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::BracketLeft), true),
+                Some(KeyboardKey::Back)
+            );
+            assert_eq!(
                 map_key(PhysicalKey::Code(KeyCode::ArrowDown), false),
                 Some(KeyboardKey::ArrowDown)
             );
@@ -484,6 +491,7 @@ mod macos {
             assert!(repeats_when_held(KeyboardKey::ArrowRight));
             assert!(!repeats_when_held(KeyboardKey::Tab));
             assert!(!repeats_when_held(KeyboardKey::Enter));
+            assert!(!repeats_when_held(KeyboardKey::Back));
         }
     }
 }

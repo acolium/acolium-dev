@@ -2,6 +2,8 @@
 
 macOS is Acrolium's first historically runtime-verified platform. The `acro-platform-macos` crate owns a Winit application loop, one resizable native window, close/redraw handling, pointer/scroll/keyboard/focus events, logical-to-physical resize metrics and an explicit-gesture `pbcopy` text clipboard bridge. The platform-neutral `acro-interaction` crate maps pointer events to page/link/text/image actions. `acro-gpu-wgpu` creates the Metal surface and presents retained rectangles, shaped text, images and selection overlays. These new PR #12 interaction paths have not been verified in a running native window.
 
+The opt-in `interactive_demo` example provides a persistent local fixture window with link navigation, selection, copy and scrolling. Run it with `CARGO_NET_OFFLINE=true cargo run -p acro-platform-macos --example interactive_demo`; its fixture-only route policy and CPU evidence are recorded in [interactive demo and input-cost evidence](../evidence/interactive-demo.md). Its build and CPU replay tests do not replace native window/Metal/clipboard verification.
+
 ## Responsibilities
 
 - application/event-loop lifecycle;
@@ -32,4 +34,4 @@ The current evidence was produced on the available macOS/Apple Silicon machine a
 
 The current text path uses HarfRust shaping, regular/bold/italic/bold-italic system faces, lazily loaded fallback faces and Unicode bidi run segmentation. Layout preserves source byte ranges and the GPU consumes shaped glyph IDs rather than doing codepoint-level shaping. The renderer text-processing timer measures glyph lookup/rasterization/quad emission; HarfRust shaping occurs during layout. Current decoded-image support covers bounded local/in-memory PNG/JPEG resources, intrinsic sizing and retained textures; URL/network loading remains absent.
 
-PR #12's native interaction smoke could not launch (`-10822`), so actual mouse clicks, text/image selection, keyboard link activation and clipboard behavior remain unverified on that head. Moving a live window between displays, physical wheel/trackpad behavior, repeated open/close retention, allocator/process-RSS measurements, GPU execution time, idle CPU measurements, full IME/accessibility behavior and non-macOS rendering also remain unverified.
+PR #13's native renderer smoke passed all nine checked-in RGB pixel baselines, after correcting a stale image-frame total draw-call assertion verified against merged `main`. The persistent fixture demo launched and logged its initial page, but the available UI accessibility/screenshot bridge timed out, so real mouse clicks, selection, keyboard activation, clipboard and Back remain unverified. Moving a live window between displays, physical wheel/trackpad behavior, repeated open/close retention, allocator/RSS, GPU execution time, idle CPU, IME/accessibility completeness and non-macOS rendering also remain unverified.

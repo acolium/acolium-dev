@@ -325,6 +325,20 @@ impl LinkInteractionController {
         outline_rects(rect)
     }
 
+    #[must_use]
+    pub fn hovered_link_outline(&self, scene: &Scene) -> Option<[Rect; 4]> {
+        if self.scene_generation != Some(scene.generation()) || !self.active {
+            return None;
+        }
+        let target_node = self.hovered_link?;
+        let rect = scene
+            .link_hit_regions()
+            .iter()
+            .find(|region| region.target_node == target_node)?
+            .rect;
+        outline_rects(rect)
+    }
+
     fn sync_scene(&mut self, scene: &Scene) {
         if self.scene_generation != Some(scene.generation()) {
             self.scene_generation = Some(scene.generation());
@@ -387,6 +401,8 @@ pub struct TextSelectionController {
     pressed: Option<TextPress>,
     active: bool,
     selection_rects: Vec<Rect>,
+    caret_region_order: Vec<usize>,
+    caret_index_generation: Option<SceneGeneration>,
 }
 
 impl Default for TextSelectionController {
@@ -399,6 +415,8 @@ impl Default for TextSelectionController {
             pressed: None,
             active: true,
             selection_rects: Vec::new(),
+            caret_region_order: Vec::new(),
+            caret_index_generation: None,
         }
     }
 }
@@ -428,6 +446,13 @@ impl TextSelectionController {
         self.selection_rects
             .capacity()
             .saturating_mul(std::mem::size_of::<Rect>())
+    }
+
+    #[must_use]
+    pub fn caret_index_capacity_bytes(&self) -> usize {
+        self.caret_region_order
+            .capacity()
+            .saturating_mul(std::mem::size_of::<usize>())
     }
 
     pub fn set_active(&mut self, active: bool) {
@@ -598,12 +623,35 @@ impl TextSelectionController {
             self.selection = selection;
             self.selection_rects.clear();
             if let Some(selection) = selection {
-                build_selection_rects(
-                    scene,
-                    selection,
-                    self.caret_line_y,
-                    &mut self.selection_rects,
-                );
+                if selection.is_collapsed() {
+                    let stop = self
+                        .caret_line_y
+                        .filter(|_| self.caret_index_generation == Some(scene.generation()))
+                        .and_then(|line_y| {
+                            find_caret_stop_in_line(
+                                scene,
+                                &self.caret_region_order,
+                                selection.focus,
+                                line_y,
+                            )
+                        })
+                        .or_else(|| find_caret_stop(scene, selection.focus, self.caret_line_y));
+                    if let Some(stop) = stop {
+                        self.selection_rects.push(Rect::new(
+                            stop.x,
+                            stop.line_y,
+                            1.0,
+                            stop.line_height,
+                        ));
+                    }
+                } else {
+                    build_selection_rects(
+                        scene,
+                        selection,
+                        self.caret_line_y,
+                        &mut self.selection_rects,
+                    );
+                }
             }
         }
         TextSelectionOutcome {
@@ -620,11 +668,34 @@ impl TextSelectionController {
             self.caret_line_y = None;
             self.pressed = None;
             self.selection_rects.clear();
+            self.caret_region_order.clear();
+            self.caret_region_order
+                .shrink_to(scene.text_hit_regions().len());
+            self.caret_index_generation = None;
         }
     }
 
+    fn ensure_caret_region_order(&mut self, scene: &Scene) {
+        if self.caret_index_generation == Some(scene.generation()) {
+            return;
+        }
+        self.caret_region_order.clear();
+        self.caret_region_order
+            .extend(0..scene.text_hit_regions().len());
+        let regions = scene.text_hit_regions();
+        self.caret_region_order.sort_unstable_by(|left, right| {
+            regions[*left]
+                .rect
+                .origin
+                .y
+                .total_cmp(&regions[*right].rect.origin.y)
+                .then_with(|| left.cmp(right))
+        });
+        self.caret_index_generation = Some(scene.generation());
+    }
+
     /// Moves between shaped-cluster or fallback-grapheme boundaries using retained scene data.
-    /// The controller stores only the active caret/selection and allocates no per-character state.
+    /// Its lazy line index stores one region index per text-hit region, not per character.
     pub fn move_caret(&mut self, scene: &Scene, key: TextNavigationKey, extend: bool) -> bool {
         self.sync_scene(scene);
         if !self.active {
@@ -666,10 +737,17 @@ impl TextSelectionController {
                 return changed;
             }
         }
-        let Some(origin) = find_caret_stop(scene, current, self.caret_line_y) else {
+        self.ensure_caret_region_order(scene);
+        let origin = self
+            .caret_line_y
+            .and_then(|line_y| {
+                find_caret_stop_in_line(scene, &self.caret_region_order, current, line_y)
+            })
+            .or_else(|| find_caret_stop(scene, current, self.caret_line_y));
+        let Some(origin) = origin else {
             return false;
         };
-        let Some(target) = navigate_caret(scene, origin, key) else {
+        let Some(target) = navigate_caret(scene, origin, key, &self.caret_region_order) else {
             return false;
         };
         let anchor = if extend {
@@ -1058,146 +1136,182 @@ fn find_caret_stop(
     position: TextPosition,
     preferred_line_y: Option<f32>,
 ) -> Option<CaretStop> {
-    let mut first = None;
-    let mut preferred = None;
+    let mut found = None;
     visit_caret_stops(scene, |stop| {
         if stop.position == position {
-            if first.is_none() {
-                first = Some(stop);
+            if found.is_none() || preferred_line_y == Some(stop.line_y) {
+                found = Some(stop);
             }
-            if Some(stop.line_y) == preferred_line_y {
-                preferred = Some(stop);
-            }
+            preferred_line_y.is_none_or(|line_y| line_y == stop.line_y)
+        } else {
+            false
         }
     });
-    preferred.or(first)
+    found
 }
 
-fn visit_caret_stops(scene: &Scene, mut visit: impl FnMut(CaretStop)) {
-    for region in scene.text_hit_regions() {
-        let Some(source) = scene.text_source(region.source) else {
-            continue;
-        };
-        let range_start = region.range.start as usize;
-        let Some(range_end) = range_start.checked_add(region.range.len as usize) else {
-            continue;
-        };
-        if source.get(range_start..range_end).is_none() {
-            continue;
-        }
-        if let Some(shaped) = region.shaped_text.and_then(|id| scene.shaped_text(id)) {
-            let mut run_origin = 0.0;
-            for run in &shaped.runs {
-                let run_advance = run
-                    .glyphs
-                    .iter()
-                    .map(|glyph| glyph.x_advance.abs())
-                    .sum::<f32>();
-                let rtl = run.direction == TextDirection::RightToLeft;
-                let mut cursor = if rtl {
-                    run_origin + run_advance
-                } else {
-                    run_origin
-                };
-                let mut index = 0;
-                while index < run.glyphs.len() {
-                    let cluster = run.glyphs[index].cluster;
-                    let mut advance = 0.0;
-                    while index < run.glyphs.len()
-                        && run.glyphs[index].cluster.start == cluster.start
-                        && run.glyphs[index].cluster.len == cluster.len
-                    {
-                        advance += run.glyphs[index].x_advance.abs();
-                        index += 1;
-                    }
-                    if cluster.len == 0 {
-                        cursor += if rtl { -advance } else { advance };
-                        continue;
-                    }
-                    let (left, right) = if rtl {
-                        let right = cursor;
-                        cursor -= advance;
-                        (cursor, right)
-                    } else {
-                        let left = cursor;
-                        cursor += advance;
-                        (left, cursor)
-                    };
-                    let raw_start = range_start.saturating_add(cluster.start as usize);
-                    let raw_end = raw_start.saturating_add(cluster.len as usize);
-                    if raw_start < range_start
-                        || raw_end > range_end
-                        || !source.is_char_boundary(raw_start)
-                        || !source.is_char_boundary(raw_end)
-                    {
-                        continue;
-                    }
-                    // Shaping clusters are the caret unit here and must be grapheme-safe.
-                    let (start, end) = (raw_start, raw_end);
-                    if start >= end {
-                        continue;
-                    }
-                    let start_x = region.rect.origin.x + if rtl { right } else { left };
-                    let end_x = region.rect.origin.x + if rtl { left } else { right };
-                    for (offset, x) in [(start, start_x), (end, end_x)] {
-                        if x.is_finite() && region.rect.origin.y.is_finite() {
-                            visit(CaretStop {
-                                position: TextPosition {
-                                    node: region.node,
-                                    source: region.source,
-                                    offset: offset as u32,
-                                    scene_generation: scene.generation(),
-                                },
-                                x,
-                                line_y: region.rect.origin.y,
-                                line_height: region.rect.size.height,
-                            });
-                        }
-                    }
-                }
-                run_origin += run_advance;
-            }
+fn find_caret_stop_in_line(
+    scene: &Scene,
+    region_order: &[usize],
+    position: TextPosition,
+    line_y: f32,
+) -> Option<CaretStop> {
+    let (start, end) = same_line_region_range(scene, region_order, line_y);
+    let mut found = None;
+    visit_line_caret_stops(scene, region_order, start, end, |stop| {
+        if stop.position == position {
+            found = Some(stop);
+            true
         } else {
-            let text = &source[range_start..range_end];
-            let count = text.graphemes(true).count();
-            if count == 0 {
-                continue;
-            }
-            let cell_width = region.rect.size.width / count as f32;
-            let mut offset = range_start;
-            for (index, grapheme) in text.graphemes(true).enumerate() {
-                let x = region.rect.origin.x + index as f32 * cell_width;
-                if x.is_finite() && region.rect.origin.y.is_finite() {
-                    visit(CaretStop {
-                        position: TextPosition {
-                            node: region.node,
-                            source: region.source,
-                            offset: offset as u32,
-                            scene_generation: scene.generation(),
-                        },
-                        x,
-                        line_y: region.rect.origin.y,
-                        line_height: region.rect.size.height,
-                    });
+            false
+        }
+    });
+    found
+}
+
+fn visit_caret_stops(scene: &Scene, mut visit: impl FnMut(CaretStop) -> bool) -> bool {
+    for region in scene.text_hit_regions() {
+        if visit_caret_stops_in_region(scene, region, &mut visit) {
+            return true;
+        }
+    }
+    false
+}
+
+fn visit_caret_stops_in_region(
+    scene: &Scene,
+    region: &acro_paint::TextHitRegion,
+    visit: &mut impl FnMut(CaretStop) -> bool,
+) -> bool {
+    let Some(source) = scene.text_source(region.source) else {
+        return false;
+    };
+    let range_start = region.range.start as usize;
+    let Some(range_end) = range_start.checked_add(region.range.len as usize) else {
+        return false;
+    };
+    if source.get(range_start..range_end).is_none() {
+        return false;
+    }
+    if let Some(shaped) = region.shaped_text.and_then(|id| scene.shaped_text(id)) {
+        let mut run_origin = 0.0;
+        for run in &shaped.runs {
+            let run_advance = run
+                .glyphs
+                .iter()
+                .map(|glyph| glyph.x_advance.abs())
+                .sum::<f32>();
+            let rtl = run.direction == TextDirection::RightToLeft;
+            let mut cursor = if rtl {
+                run_origin + run_advance
+            } else {
+                run_origin
+            };
+            let mut index = 0;
+            while index < run.glyphs.len() {
+                let cluster = run.glyphs[index].cluster;
+                let mut advance = 0.0;
+                while index < run.glyphs.len()
+                    && run.glyphs[index].cluster.start == cluster.start
+                    && run.glyphs[index].cluster.len == cluster.len
+                {
+                    advance += run.glyphs[index].x_advance.abs();
+                    index += 1;
                 }
-                offset += grapheme.len();
+                if cluster.len == 0 {
+                    cursor += if rtl { -advance } else { advance };
+                    continue;
+                }
+                let (left, right) = if rtl {
+                    let right = cursor;
+                    cursor -= advance;
+                    (cursor, right)
+                } else {
+                    let left = cursor;
+                    cursor += advance;
+                    (left, cursor)
+                };
+                let raw_start = range_start.saturating_add(cluster.start as usize);
+                let raw_end = raw_start.saturating_add(cluster.len as usize);
+                if raw_start < range_start
+                    || raw_end > range_end
+                    || !source.is_char_boundary(raw_start)
+                    || !source.is_char_boundary(raw_end)
+                {
+                    continue;
+                }
+                // Shaping clusters are the caret unit here and must be grapheme-safe.
+                let (start, end) = (raw_start, raw_end);
+                if start >= end {
+                    continue;
+                }
+                let start_x = region.rect.origin.x + if rtl { right } else { left };
+                let end_x = region.rect.origin.x + if rtl { left } else { right };
+                for (offset, x) in [(start, start_x), (end, end_x)] {
+                    if x.is_finite()
+                        && region.rect.origin.y.is_finite()
+                        && visit(CaretStop {
+                            position: TextPosition {
+                                node: region.node,
+                                source: region.source,
+                                offset: offset as u32,
+                                scene_generation: scene.generation(),
+                            },
+                            x,
+                            line_y: region.rect.origin.y,
+                            line_height: region.rect.size.height,
+                        })
+                    {
+                        return true;
+                    }
+                }
             }
-            let x = region.rect.origin.x + region.rect.size.width;
-            if x.is_finite() && region.rect.origin.y.is_finite() {
-                visit(CaretStop {
+            run_origin += run_advance;
+        }
+    } else {
+        let text = &source[range_start..range_end];
+        let count = text.graphemes(true).count();
+        if count == 0 {
+            return false;
+        }
+        let cell_width = region.rect.size.width / count as f32;
+        let mut offset = range_start;
+        for (index, grapheme) in text.graphemes(true).enumerate() {
+            let x = region.rect.origin.x + index as f32 * cell_width;
+            if x.is_finite()
+                && region.rect.origin.y.is_finite()
+                && visit(CaretStop {
                     position: TextPosition {
                         node: region.node,
                         source: region.source,
-                        offset: range_end as u32,
+                        offset: offset as u32,
                         scene_generation: scene.generation(),
                     },
                     x,
                     line_y: region.rect.origin.y,
                     line_height: region.rect.size.height,
-                });
+                })
+            {
+                return true;
             }
+            offset += grapheme.len();
+        }
+        let x = region.rect.origin.x + region.rect.size.width;
+        if x.is_finite() && region.rect.origin.y.is_finite() {
+            return visit(CaretStop {
+                position: TextPosition {
+                    node: region.node,
+                    source: region.source,
+                    offset: range_end as u32,
+                    scene_generation: scene.generation(),
+                },
+                x,
+                line_y: region.rect.origin.y,
+                line_height: region.rect.size.height,
+            });
         }
     }
+    false
 }
 
 fn ordered_text_positions(
@@ -1226,115 +1340,187 @@ fn ordered_after(scene: &Scene, first: TextPosition, second: TextPosition) -> bo
         && text_position_order_key(scene, first) < text_position_order_key(scene, second)
 }
 
-fn navigate_caret(scene: &Scene, origin: CaretStop, key: TextNavigationKey) -> Option<CaretStop> {
-    let mut same_line: Option<CaretStop> = None;
-    let mut adjacent_line_y: Option<f32> = None;
-    let mut adjacent_line: Option<CaretStop> = None;
-    visit_caret_stops(scene, |stop| {
-        if stop.position == origin.position {
-            return;
+fn same_line_region_range(scene: &Scene, region_order: &[usize], line_y: f32) -> (usize, usize) {
+    let regions = scene.text_hit_regions();
+    let start = region_order.partition_point(|index| regions[*index].rect.origin.y < line_y);
+    let end = region_order.partition_point(|index| regions[*index].rect.origin.y <= line_y);
+    (start, end)
+}
+
+fn adjacent_line_region_range(
+    scene: &Scene,
+    region_order: &[usize],
+    line_y: f32,
+    previous: bool,
+) -> Option<(f32, usize, usize)> {
+    let regions = scene.text_hit_regions();
+    if previous {
+        let mut end = region_order.partition_point(|index| regions[*index].rect.origin.y < line_y);
+        while end > 0 {
+            let adjacent_y = regions[region_order[end - 1]].rect.origin.y;
+            let mut start = end - 1;
+            while start > 0 && regions[region_order[start - 1]].rect.origin.y == adjacent_y {
+                start -= 1;
+            }
+            if line_region_has_caret_stop(scene, region_order, start, end) {
+                return Some((adjacent_y, start, end));
+            }
+            end = start;
         }
-        if stop.line_y == origin.line_y {
-            match key {
+    } else {
+        let mut start =
+            region_order.partition_point(|index| regions[*index].rect.origin.y <= line_y);
+        while start < region_order.len() {
+            let adjacent_y = regions[region_order[start]].rect.origin.y;
+            let mut end = start + 1;
+            while end < region_order.len() && regions[region_order[end]].rect.origin.y == adjacent_y
+            {
+                end += 1;
+            }
+            if line_region_has_caret_stop(scene, region_order, start, end) {
+                return Some((adjacent_y, start, end));
+            }
+            start = end;
+        }
+    }
+    None
+}
+
+fn line_region_has_caret_stop(
+    scene: &Scene,
+    region_order: &[usize],
+    start: usize,
+    end: usize,
+) -> bool {
+    let regions = scene.text_hit_regions();
+    region_order[start..end]
+        .iter()
+        .any(|index| visit_caret_stops_in_region(scene, &regions[*index], &mut |_| true))
+}
+
+fn visit_line_caret_stops(
+    scene: &Scene,
+    region_order: &[usize],
+    start: usize,
+    end: usize,
+    mut visit: impl FnMut(CaretStop) -> bool,
+) -> bool {
+    let regions = scene.text_hit_regions();
+    for index in &region_order[start..end] {
+        if visit_caret_stops_in_region(scene, &regions[*index], &mut visit) {
+            return true;
+        }
+    }
+    false
+}
+
+fn navigate_caret(
+    scene: &Scene,
+    origin: CaretStop,
+    key: TextNavigationKey,
+    region_order: &[usize],
+) -> Option<CaretStop> {
+    if matches!(
+        key,
+        TextNavigationKey::ArrowUp | TextNavigationKey::ArrowDown
+    ) {
+        let (line_y, start, end) = adjacent_line_region_range(
+            scene,
+            region_order,
+            origin.line_y,
+            key == TextNavigationKey::ArrowUp,
+        )?;
+        let mut adjacent = None;
+        visit_line_caret_stops(scene, region_order, start, end, |stop| {
+            if stop.position != origin.position
+                && stop.line_y == line_y
+                && adjacent.is_none_or(|current: CaretStop| {
+                    (stop.x - origin.x).abs() < (current.x - origin.x).abs()
+                })
+            {
+                adjacent = Some(stop);
+            }
+            false
+        });
+        return adjacent;
+    }
+
+    let (start, end) = same_line_region_range(scene, region_order, origin.line_y);
+    let mut same_line = None;
+    visit_line_caret_stops(scene, region_order, start, end, |stop| {
+        if stop.position == origin.position {
+            return false;
+        }
+        match key {
+            TextNavigationKey::ArrowLeft => {
+                let before = stop.x < origin.x
+                    || (stop.x == origin.x && ordered_after(scene, stop.position, origin.position));
+                if before
+                    && same_line.is_none_or(|current: CaretStop| {
+                        stop.x > current.x
+                            || (stop.x == current.x
+                                && ordered_after(scene, current.position, stop.position))
+                    })
+                {
+                    same_line = Some(stop);
+                }
+            }
+            TextNavigationKey::ArrowRight => {
+                let after = stop.x > origin.x
+                    || (stop.x == origin.x && ordered_after(scene, origin.position, stop.position));
+                if after
+                    && same_line.is_none_or(|current: CaretStop| {
+                        stop.x < current.x
+                            || (stop.x == current.x
+                                && ordered_after(scene, stop.position, current.position))
+                    })
+                {
+                    same_line = Some(stop);
+                }
+            }
+            TextNavigationKey::Home => {
+                if same_line.is_none_or(|current: CaretStop| stop.x < current.x) {
+                    same_line = Some(stop);
+                }
+            }
+            TextNavigationKey::End => {
+                if same_line.is_none_or(|current: CaretStop| stop.x > current.x) {
+                    same_line = Some(stop);
+                }
+            }
+            TextNavigationKey::ArrowUp | TextNavigationKey::ArrowDown => {}
+        }
+        false
+    });
+
+    if same_line.is_some() || matches!(key, TextNavigationKey::Home | TextNavigationKey::End) {
+        return same_line;
+    }
+    let previous = key == TextNavigationKey::ArrowLeft;
+    let (line_y, start, end) =
+        adjacent_line_region_range(scene, region_order, origin.line_y, previous)?;
+    let mut adjacent = None;
+    visit_line_caret_stops(scene, region_order, start, end, |stop| {
+        if stop.position != origin.position && stop.line_y == line_y {
+            let preferred = match key {
                 TextNavigationKey::ArrowLeft => {
-                    let before = stop.x < origin.x
-                        || (stop.x == origin.x
-                            && ordered_after(scene, stop.position, origin.position));
-                    if before
-                        && same_line.is_none_or(|current| {
-                            stop.x > current.x
-                                || (stop.x == current.x
-                                    && ordered_after(scene, current.position, stop.position))
-                        })
-                    {
-                        same_line = Some(stop);
-                    }
+                    adjacent.is_none_or(|current: CaretStop| stop.x > current.x)
                 }
                 TextNavigationKey::ArrowRight => {
-                    let after = stop.x > origin.x
-                        || (stop.x == origin.x
-                            && ordered_after(scene, origin.position, stop.position));
-                    if after
-                        && same_line.is_none_or(|current| {
-                            stop.x < current.x
-                                || (stop.x == current.x
-                                    && ordered_after(scene, stop.position, current.position))
-                        })
-                    {
-                        same_line = Some(stop);
-                    }
+                    adjacent.is_none_or(|current: CaretStop| stop.x < current.x)
                 }
-                TextNavigationKey::Home => {
-                    if same_line.is_none_or(|current| stop.x < current.x) {
-                        same_line = Some(stop);
-                    }
-                }
-                TextNavigationKey::End => {
-                    if same_line.is_none_or(|current| stop.x > current.x) {
-                        same_line = Some(stop);
-                    }
-                }
-                TextNavigationKey::ArrowUp | TextNavigationKey::ArrowDown => {}
-            }
-        } else {
-            let vertical = matches!(
-                key,
-                TextNavigationKey::ArrowUp | TextNavigationKey::ArrowDown
-            );
-            let horizontal_edge = matches!(
-                key,
-                TextNavigationKey::ArrowLeft | TextNavigationKey::ArrowRight
-            );
-            if !vertical && !horizontal_edge {
-                return;
-            }
-            let is_adjacent = match key {
-                TextNavigationKey::ArrowLeft | TextNavigationKey::ArrowUp => {
-                    stop.line_y < origin.line_y
-                }
-                TextNavigationKey::ArrowRight | TextNavigationKey::ArrowDown => {
-                    stop.line_y > origin.line_y
-                }
-                TextNavigationKey::Home | TextNavigationKey::End => false,
+                TextNavigationKey::Home
+                | TextNavigationKey::End
+                | TextNavigationKey::ArrowUp
+                | TextNavigationKey::ArrowDown => false,
             };
-            if !is_adjacent {
-                return;
-            }
-            let is_closer_line = adjacent_line_y.is_none_or(|current_y| match key {
-                TextNavigationKey::ArrowLeft | TextNavigationKey::ArrowUp => {
-                    stop.line_y > current_y
-                }
-                TextNavigationKey::ArrowRight | TextNavigationKey::ArrowDown => {
-                    stop.line_y < current_y
-                }
-                TextNavigationKey::Home | TextNavigationKey::End => false,
-            });
-            if is_closer_line {
-                adjacent_line_y = Some(stop.line_y);
-                adjacent_line = Some(stop);
-            } else if Some(stop.line_y) == adjacent_line_y {
-                let preferred = if vertical {
-                    adjacent_line.is_none_or(|current| {
-                        (stop.x - origin.x).abs() < (current.x - origin.x).abs()
-                    })
-                } else {
-                    match key {
-                        TextNavigationKey::ArrowLeft => {
-                            adjacent_line.is_none_or(|current| stop.x > current.x)
-                        }
-                        TextNavigationKey::ArrowRight => {
-                            adjacent_line.is_none_or(|current| stop.x < current.x)
-                        }
-                        _ => false,
-                    }
-                };
-                if preferred {
-                    adjacent_line = Some(stop);
-                }
+            if preferred {
+                adjacent = Some(stop);
             }
         }
+        false
     });
-    same_line.or(adjacent_line)
+    adjacent
 }
 
 fn shaped_caret_offset(shaped: &ShapedText, range: TextRange, x: f32) -> Option<usize> {
@@ -1727,7 +1913,7 @@ mod tests {
         scene
     }
 
-    fn scene_with_text(nodes: &[(usize, &str, Rect, u32)]) -> Scene {
+    fn text_display_list(nodes: &[(usize, &str, Rect, u32)]) -> acro_paint::DisplayList {
         let mut resources = TextResourcesBuilder::default();
         let mut text_hit_regions = Vec::new();
         let mut copy_text_nodes = Vec::new();
@@ -1752,13 +1938,17 @@ mod tests {
                 });
             }
         }
-        let mut scene = Scene::default();
-        scene.replace(&acro_paint::DisplayList {
+        acro_paint::DisplayList {
             text_sources: resources.finish(),
             text_hit_regions,
             copy_text_nodes,
             ..acro_paint::DisplayList::default()
-        });
+        }
+    }
+
+    fn scene_with_text(nodes: &[(usize, &str, Rect, u32)]) -> Scene {
+        let mut scene = Scene::default();
+        scene.replace(&text_display_list(nodes));
         scene
     }
 
@@ -2065,6 +2255,28 @@ mod tests {
             controller.focused_link(),
             Some(NodeId::from_index(1).unwrap())
         );
+    }
+
+    #[test]
+    fn link_focus_clears_at_each_end_and_next_tab_starts_at_the_opposite_end() {
+        let first = NodeId::from_index(1).unwrap();
+        let last = NodeId::from_index(3).unwrap();
+        let scene = scene_with_links(&[
+            (3, "/last", Rect::new(30.0, 10.0, 20.0, 10.0)),
+            (1, "/first", Rect::new(10.0, 10.0, 20.0, 10.0)),
+        ]);
+        let mut controller = LinkInteractionController::default();
+
+        assert!(controller.focus_next_link(&scene, false));
+        assert_eq!(controller.focused_link(), Some(first));
+        assert!(controller.focus_next_link(&scene, true));
+        assert_eq!(controller.focused_link(), None);
+        assert!(controller.focus_next_link(&scene, true));
+        assert_eq!(controller.focused_link(), Some(last));
+        assert!(controller.focus_next_link(&scene, false));
+        assert_eq!(controller.focused_link(), None);
+        assert!(controller.focus_next_link(&scene, false));
+        assert_eq!(controller.focused_link(), Some(first));
     }
 
     #[test]
@@ -2746,6 +2958,59 @@ mod tests {
     }
 
     #[test]
+    fn caret_region_index_is_rebuilt_after_scene_replacement() {
+        let large_nodes = (0..16)
+            .map(|node| (node, "x", Rect::new(0.0, node as f32 * 12.0, 10.0, 10.0), 0))
+            .collect::<Vec<_>>();
+        let mut scene = Scene::default();
+        scene.replace(&text_display_list(&large_nodes));
+        let mut controller = TextSelectionController::default();
+        controller.pointer_down(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(1.0, 1.0),
+            false,
+        );
+        controller.pointer_up(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(1.0, 1.0),
+            false,
+        );
+        assert!(controller.move_caret(&scene, TextNavigationKey::ArrowDown, false));
+        let large_capacity = controller.caret_index_capacity_bytes();
+        assert!(large_capacity >= 16 * std::mem::size_of::<usize>());
+
+        scene.replace(&text_display_list(&[
+            (20, "a", Rect::new(0.0, 0.0, 10.0, 10.0), 0),
+            (21, "b", Rect::new(0.0, 12.0, 10.0, 10.0), 0),
+        ]));
+        controller.pointer_down(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(1.0, 1.0),
+            false,
+        );
+        controller.pointer_up(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(1.0, 1.0),
+            false,
+        );
+        assert!(controller.move_caret(&scene, TextNavigationKey::ArrowDown, false));
+        assert!(controller.caret_index_capacity_bytes() < large_capacity);
+        assert_eq!(controller.focused_position().unwrap().offset, 0);
+        assert_eq!(
+            controller.focused_position().unwrap().node,
+            NodeId::from_index(21).unwrap()
+        );
+    }
+
+    #[test]
     fn tab_focus_exposes_a_bounded_visible_link_outline() {
         let scene = scene_with_links(&[(2, "/target", Rect::new(10.0, 20.0, 30.0, 12.0))]);
         let mut controller = LinkInteractionController::default();
@@ -2761,6 +3026,28 @@ mod tests {
         );
         controller.set_active(false);
         assert_eq!(controller.focused_link_outline(&scene), None);
+    }
+
+    #[test]
+    fn pointer_hover_exposes_a_bounded_link_outline_for_the_current_scene() {
+        let scene = scene_with_links(&[(2, "/target", Rect::new(10.0, 20.0, 30.0, 12.0))]);
+        let mut controller = LinkInteractionController::default();
+        assert_eq!(controller.hovered_link_outline(&scene), None);
+
+        controller.pointer_moved(&scene, viewport(), Point::new(12.0, 22.0));
+
+        assert_eq!(
+            controller.hovered_link_outline(&scene),
+            Some([
+                Rect::new(10.0, 20.0, 30.0, 2.0),
+                Rect::new(10.0, 30.0, 30.0, 2.0),
+                Rect::new(10.0, 22.0, 2.0, 8.0),
+                Rect::new(38.0, 22.0, 2.0, 8.0),
+            ])
+        );
+
+        controller.set_active(false);
+        assert_eq!(controller.hovered_link_outline(&scene), None);
     }
 
     #[test]
