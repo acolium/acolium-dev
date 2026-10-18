@@ -67,6 +67,10 @@ The benchmark now reports first-key and 16-key batch timings from both the first
 
 At 10,000 fragments the midpoint batch p50 fell from 26.75 ms to 9.38 µs; its baseline p95 was highly variable, so the p50 is the more useful comparison. The indexed path retains 8 bytes per fragment on this 64-bit target. These results show reduced work in this synthetic layout, not an end-to-end typing-latency or real-page claim. The benchmark does not measure allocator metadata, process RSS, native event-loop latency or actual user pages.
 
+## Reviewer correctness follow-up
+
+The PR #13 review found that the demo's image-drag path applied `ImageSelectionController::pointer_moved` but failed to use its `changed` flag as a redraw trigger unless a pre-existing text selection was cancelled. In the ordinary case with no text selection and no link-hover change, this could suppress the image selection outline even after the user finished dragging. Review commit `181c316` propagates the image-selection change to overlay/redraw while still cancelling any text selection. A focused CPU replay asserts that an image drag requests redraw, fills four outline rectangles and does not rerun HTML/style/layout. This reviewer code was source-reviewed and **not yet compiled/executed**; earlier author tests and timings belong to their previous heads.
+
 ## Native acceptance boundary
 
 On this branch, `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` passed and matched all nine checked-in pixel baselines. The smoke initially exposed a stale image-fixture total draw-call expectation: it expected 4 while the unchanged merged `main` and this branch both report 6. The fixture still reports exactly 2 image draw calls, and its rendered pixels are unchanged. The local assertion was corrected from 4 to 6; no capture baseline was regenerated.
