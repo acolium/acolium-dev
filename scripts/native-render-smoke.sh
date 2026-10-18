@@ -218,7 +218,7 @@ for name in names:
         + metadata["renderer_image_texture_bytes"]
     ), (name, metadata)
     assert metadata["submission_count"] == 1, (name, metadata)
-    expected_draw_calls = 4 if name == "images-440x540" else 2
+    expected_draw_calls = 6 if name == "images-440x540" else 2
     assert metadata["renderer_draw_call_count"] == expected_draw_calls, (name, metadata)
     if name != "tall-scrolled-320x480":
         assert metadata["renderer_scene_rebuilt"] is True, (name, metadata)

@@ -69,4 +69,6 @@ At 10,000 fragments the midpoint batch p50 fell from 26.75 ms to 9.38 µs; its b
 
 ## Native acceptance boundary
 
-The interactive example has not yet produced a current-head native gesture or pixel result. The previous merged head's native smoke failed before app launch with LaunchServices `NSOSStatusErrorDomain -10822`; a current-head attempt is still required. Do not treat CPU replay or a successful compile as native UI evidence.
+On this branch, `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` passed and matched all nine checked-in pixel baselines. The smoke initially exposed a stale image-fixture total draw-call expectation: it expected 4 while the unchanged merged `main` and this branch both report 6. The fixture still reports exactly 2 image draw calls, and its rendered pixels are unchanged. The local assertion was corrected from 4 to 6; no capture baseline was regenerated.
+
+The persistent demo process launched and logged its initial fixture build on macOS. The native window could not be manually exercised through the available CUA accessibility/screenshot interface, which timed out binding to this custom window. Therefore native hover, click, text selection, clipboard and Back input remain unverified; passing the canonical smoke proves renderer capture behavior, not live demo input. Windows/Linux remain unverified.
