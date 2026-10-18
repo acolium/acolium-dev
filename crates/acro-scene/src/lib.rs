@@ -157,21 +157,56 @@ impl Scene {
         scroll_offset: Point,
     ) -> Option<&LinkHitRegion> {
         let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
-        if let Some(item) = self.topmost_hit_test_item(document_point) {
-            return match item {
-                HitTestItem::Box { .. } => None,
-                HitTestItem::Text {
-                    link_region_index, ..
-                }
-                | HitTestItem::Image {
-                    link_region_index, ..
-                } => link_region_index.and_then(|index| self.link_hit_regions.get(index)),
-            };
+        if self.hit_test_items.is_empty() {
+            return self
+                .link_hit_regions
+                .iter()
+                .rev()
+                .find(|region| region.rect.contains(document_point));
         }
-        self.link_hit_regions
-            .iter()
-            .rev()
-            .find(|region| region.rect.contains(document_point))
+        for item in self.hit_test_items.iter().rev() {
+            match *item {
+                HitTestItem::Box { node, rect } if rect.contains(document_point) => {
+                    return self.link_hit_regions.iter().rev().find(|region| {
+                        region.target_node == node && region.rect.contains(document_point)
+                    });
+                }
+                HitTestItem::Box { .. } => {}
+                HitTestItem::Text {
+                    region_index,
+                    link_region_index,
+                } => {
+                    if let Some(region) = link_region_index
+                        .and_then(|index| self.link_hit_regions.get(index))
+                        .filter(|region| region.rect.contains(document_point))
+                    {
+                        return Some(region);
+                    }
+                    if self
+                        .text_hit_regions
+                        .get(region_index)
+                        .is_some_and(|region| region.rect.contains(document_point))
+                    {
+                        return link_region_index
+                            .and_then(|index| self.link_hit_regions.get(index));
+                    }
+                }
+                HitTestItem::Image {
+                    region_index,
+                    link_region_index,
+                } => {
+                    if self
+                        .image_hit_regions
+                        .get(region_index)
+                        .is_some_and(|region| region.rect.contains(document_point))
+                    {
+                        return link_region_index
+                            .and_then(|index| self.link_hit_regions.get(index));
+                    }
+                }
+            }
+        }
+        None
     }
 
     #[must_use]
@@ -217,7 +252,7 @@ impl Scene {
     fn topmost_hit_test_item(&self, document_point: Point) -> Option<HitTestItem> {
         self.hit_test_items.iter().rev().copied().find(|item| {
             let rect = match item {
-                HitTestItem::Box { rect } => Some(*rect),
+                HitTestItem::Box { rect, .. } => Some(*rect),
                 HitTestItem::Text { region_index, .. } => self
                     .text_hit_regions
                     .get(*region_index)
@@ -445,6 +480,7 @@ mod tests {
                 target: Arc::from("/same"),
             }],
             hit_test_items: vec![HitTestItem::Box {
+                node: NodeId::from_index(0).unwrap(),
                 rect: Rect::new(1.0, 1.0, 4.0, 4.0),
             }],
             ..DisplayList::default()
@@ -488,6 +524,30 @@ mod tests {
 
         scene.replace(&DisplayList::default());
         assert!(scene.link_hit_regions().is_empty());
+    }
+
+    #[test]
+    fn link_hit_testing_keeps_inline_box_gaps_clickable() {
+        let target_node = NodeId::from_index(1).unwrap();
+        let link_rect = Rect::new(10.0, 20.0, 72.0, 16.0);
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            link_hit_regions: vec![LinkHitRegion {
+                target_node,
+                rect: link_rect,
+                target: Arc::from("/inline"),
+            }],
+            hit_test_items: vec![HitTestItem::Box {
+                node: target_node,
+                rect: link_rect,
+            }],
+            ..DisplayList::default()
+        });
+
+        assert_eq!(
+            scene.hit_test_link(Point::new(46.0, 24.0), Point::default()),
+            Some("/inline")
+        );
     }
 
     #[test]
@@ -627,7 +687,10 @@ mod tests {
                     region_index: 0,
                     link_region_index: Some(0),
                 },
-                HitTestItem::Box { rect },
+                HitTestItem::Box {
+                    node: NodeId::from_index(2).unwrap(),
+                    rect,
+                },
             ],
             ..DisplayList::default()
         });

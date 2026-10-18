@@ -63,6 +63,7 @@ pub struct ImageHitRegion {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum HitTestItem {
     Box {
+        node: NodeId,
         rect: Rect,
     },
     Text {
@@ -189,6 +190,7 @@ pub fn build_display_list_with_images(
                 );
                 if is_hittable_rect(fragment.rect) {
                     hit_test_items.push(HitTestItem::Box {
+                        node: fragment.node,
                         rect: fragment.rect,
                     });
                 }
@@ -252,7 +254,16 @@ pub fn build_display_list_with_images(
                 let Some(fragment) = layout.text.get(item.fragment_index) else {
                     continue;
                 };
-                let region_index = if is_hittable_rect(fragment.rect) {
+                let image_alt_text = hit_test_items.last().is_some_and(|item| match item {
+                    HitTestItem::Image { region_index, .. } => {
+                        image_hit_regions.get(*region_index).is_some_and(|image| {
+                            image.node == fragment.node && image.alt_text == Some(fragment.source)
+                        })
+                    }
+                    HitTestItem::Box { .. } | HitTestItem::Text { .. } => false,
+                });
+                // Rendered fallback text belongs to the atomic image hit target.
+                let region_index = if !image_alt_text && is_hittable_rect(fragment.rect) {
                     text_hit_regions.push(TextHitRegion {
                         node: fragment.node,
                         source: fragment.source,
