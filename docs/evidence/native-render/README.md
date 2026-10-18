@@ -36,7 +36,7 @@ The checked-in image baseline exercises retained decoded PNG/JPEG resources, int
 
 PR #10 adds `acro-engine::PageResourceOwner` above that decoder. It accepts bytes already obtained by a caller, applies per-navigation request/encoded-byte/decode-lease bounds, exposes jobs to an external executor, rejects stale completions and publishes immutable CPU image snapshots. It does **not** implement URL resolution, network fetch, response MIME policy, a worker pool/event loop, animation or responsive sources. Therefore older wording that “page-resource lifecycle is absent” no longer describes the current engine, while no browser-level asynchronous-loading claim is made.
 
-Decoded pixel backing can be shared across immutable snapshots; old snapshots retained by scenes may additionally retain source-index/key metadata and decoded resources outside the page owner's current snapshot budget. Renderer-owned GPU image copies remain a separate bounded owner.
+Decoded pixel backing and source-name `Arc<str>` payloads are shared across immutable snapshots; old snapshots retained by scenes still own separate source-index/hash-table storage and decoded resources outside the page owner's current snapshot budget. Renderer-owned GPU image copies remain a separate bounded owner.
 
 ## CSS/layout evidence boundary
 
