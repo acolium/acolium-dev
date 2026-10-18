@@ -59,7 +59,6 @@ mod macos {
         cursor_position: Point,
         shift_pressed: bool,
         command_or_control_pressed: bool,
-        alt_pressed: bool,
         cursor_style: CursorStyle,
         window_error: Option<OsError>,
     }
@@ -155,7 +154,6 @@ mod macos {
                     self.shift_pressed = modifiers.state().shift_key();
                     self.command_or_control_pressed =
                         modifiers.state().super_key() || modifiers.state().control_key();
-                    self.alt_pressed = modifiers.state().alt_key();
                 }
                 WindowEvent::CursorMoved { position, .. } => {
                     let scale = self
@@ -194,11 +192,7 @@ mod macos {
                 WindowEvent::KeyboardInput { event, .. }
                     if event.state == ElementState::Pressed =>
                 {
-                    let key = map_key(
-                        event.physical_key,
-                        self.command_or_control_pressed,
-                        self.alt_pressed,
-                    );
+                    let key = map_key(event.physical_key, self.command_or_control_pressed);
                     if let Some(key) = key.filter(|key| !event.repeat || repeats_when_held(*key)) {
                         self.handler.event(PlatformEvent::KeyDown {
                             window: acro_window,
@@ -280,17 +274,15 @@ mod macos {
         )
     }
 
-    fn map_key(
-        key: PhysicalKey,
-        command_or_control: bool,
-        alt_pressed: bool,
-    ) -> Option<KeyboardKey> {
+    fn map_key(key: PhysicalKey, command_or_control: bool) -> Option<KeyboardKey> {
         match key {
             PhysicalKey::Code(KeyCode::Tab) => Some(KeyboardKey::Tab),
             PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) => Some(KeyboardKey::Enter),
             PhysicalKey::Code(KeyCode::Escape) => Some(KeyboardKey::Escape),
             PhysicalKey::Code(KeyCode::KeyC) if command_or_control => Some(KeyboardKey::Copy),
-            PhysicalKey::Code(KeyCode::ArrowLeft) if alt_pressed => Some(KeyboardKey::Back),
+            PhysicalKey::Code(KeyCode::BracketLeft) if command_or_control => {
+                Some(KeyboardKey::Back)
+            }
             PhysicalKey::Code(KeyCode::ArrowLeft) => Some(KeyboardKey::ArrowLeft),
             PhysicalKey::Code(KeyCode::ArrowRight) => Some(KeyboardKey::ArrowRight),
             PhysicalKey::Code(KeyCode::ArrowUp) => Some(KeyboardKey::ArrowUp),
@@ -357,7 +349,6 @@ mod macos {
                 cursor_position: Point::default(),
                 shift_pressed: false,
                 command_or_control_pressed: false,
-                alt_pressed: false,
                 cursor_style: CursorStyle::Default,
                 window_error: None,
             };
@@ -461,45 +452,42 @@ mod macos {
                 winit::window::CursorIcon::Pointer
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::Tab), false, false),
+                map_key(PhysicalKey::Code(KeyCode::Tab), false),
                 Some(KeyboardKey::Tab)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::NumpadEnter), false, false),
+                map_key(PhysicalKey::Code(KeyCode::NumpadEnter), false),
                 Some(KeyboardKey::Enter)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::Escape), false, false),
+                map_key(PhysicalKey::Code(KeyCode::Escape), false),
                 Some(KeyboardKey::Escape)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::KeyC), true, false),
+                map_key(PhysicalKey::Code(KeyCode::KeyC), true),
                 Some(KeyboardKey::Copy)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::ArrowLeft), false, false),
+                map_key(PhysicalKey::Code(KeyCode::ArrowLeft), false),
                 Some(KeyboardKey::ArrowLeft)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::ArrowLeft), false, true),
+                map_key(PhysicalKey::Code(KeyCode::BracketLeft), true),
                 Some(KeyboardKey::Back)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::ArrowDown), false, false),
+                map_key(PhysicalKey::Code(KeyCode::ArrowDown), false),
                 Some(KeyboardKey::ArrowDown)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::Home), false, false),
+                map_key(PhysicalKey::Code(KeyCode::Home), false),
                 Some(KeyboardKey::Home)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::End), false, false),
+                map_key(PhysicalKey::Code(KeyCode::End), false),
                 Some(KeyboardKey::End)
             );
-            assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::KeyC), false, false),
-                None
-            );
+            assert_eq!(map_key(PhysicalKey::Code(KeyCode::KeyC), false), None);
             assert!(repeats_when_held(KeyboardKey::ArrowRight));
             assert!(!repeats_when_held(KeyboardKey::Tab));
             assert!(!repeats_when_held(KeyboardKey::Enter));

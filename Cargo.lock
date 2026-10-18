@@ -152,6 +152,7 @@ dependencies = [
 name = "acro-platform-macos"
 version = "0.0.1"
 dependencies = [
+ "acro-dom",
  "acro-engine",
  "acro-geometry",
  "acro-gpu",

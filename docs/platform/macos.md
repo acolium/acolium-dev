@@ -2,6 +2,8 @@
 
 macOS is Acrolium's first historically runtime-verified platform. The `acro-platform-macos` crate owns a Winit application loop, one resizable native window, close/redraw handling, pointer/scroll/keyboard/focus events, logical-to-physical resize metrics and an explicit-gesture `pbcopy` text clipboard bridge. The platform-neutral `acro-interaction` crate maps pointer events to page/link/text/image actions. `acro-gpu-wgpu` creates the Metal surface and presents retained rectangles, shaped text, images and selection overlays. These new PR #12 interaction paths have not been verified in a running native window.
 
+The opt-in `interactive_demo` example provides a persistent local fixture window with link navigation, selection, copy and scrolling. Run it with `CARGO_NET_OFFLINE=true cargo run -p acro-platform-macos --example interactive_demo`; its fixture-only route policy and CPU evidence are recorded in [interactive demo and input-cost evidence](../evidence/interactive-demo.md). Its build and CPU replay tests do not replace native window/Metal/clipboard verification.
+
 ## Responsibilities
 
 - application/event-loop lifecycle;
