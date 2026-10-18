@@ -268,19 +268,17 @@ mod demo {
                     if let Some(metrics) = self.metrics {
                         let viewport = self.content_viewport(metrics);
                         let hover = self.links.pointer_moved(&self.scene, viewport, position);
-                        let mut selection_changed = false;
-                        if self.images.has_pending_gesture() {
-                            selection_changed =
-                                self.images.pointer_moved(&self.scene, position).changed;
-                            if selection_changed {
+                        let selection_changed = if self.images.has_pending_gesture() {
+                            let changed = self.images.pointer_moved(&self.scene, position).changed;
+                            if changed {
                                 self.text.cancel();
                             }
+                            changed
                         } else {
-                            selection_changed = self
-                                .text
+                            self.text
                                 .pointer_moved(&self.scene, viewport, position)
-                                .changed;
-                        }
+                                .changed
+                        };
                         effects.redraw = (hover.hover_changed || selection_changed)
                             && self.update_selection_overlay();
                     }
