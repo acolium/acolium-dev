@@ -2258,6 +2258,28 @@ mod tests {
     }
 
     #[test]
+    fn link_focus_clears_at_each_end_and_next_tab_starts_at_the_opposite_end() {
+        let first = NodeId::from_index(1).unwrap();
+        let last = NodeId::from_index(3).unwrap();
+        let scene = scene_with_links(&[
+            (3, "/last", Rect::new(30.0, 10.0, 20.0, 10.0)),
+            (1, "/first", Rect::new(10.0, 10.0, 20.0, 10.0)),
+        ]);
+        let mut controller = LinkInteractionController::default();
+
+        assert!(controller.focus_next_link(&scene, false));
+        assert_eq!(controller.focused_link(), Some(first));
+        assert!(controller.focus_next_link(&scene, true));
+        assert_eq!(controller.focused_link(), None);
+        assert!(controller.focus_next_link(&scene, true));
+        assert_eq!(controller.focused_link(), Some(last));
+        assert!(controller.focus_next_link(&scene, false));
+        assert_eq!(controller.focused_link(), None);
+        assert!(controller.focus_next_link(&scene, false));
+        assert_eq!(controller.focused_link(), Some(first));
+    }
+
+    #[test]
     fn fallback_text_hits_stop_only_at_grapheme_boundaries() {
         let scene = scene_with_text(&[(0, "Aé👩‍💻B", Rect::new(0.0, 0.0, 40.0, 10.0), 0)]);
         let viewport = viewport();
