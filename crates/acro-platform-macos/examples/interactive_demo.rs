@@ -270,8 +270,10 @@ mod demo {
                         let hover = self.links.pointer_moved(&self.scene, viewport, position);
                         let mut selection_changed = false;
                         if self.images.has_pending_gesture() {
-                            if self.images.pointer_moved(&self.scene, position).changed {
-                                selection_changed = self.text.cancel();
+                            selection_changed =
+                                self.images.pointer_moved(&self.scene, position).changed;
+                            if selection_changed {
+                                self.text.cancel();
                             }
                         } else {
                             selection_changed = self
@@ -1027,6 +1029,44 @@ mod demo {
             assert!(!model.navigate_request(stale, &TestMeasurer).unwrap());
             assert_eq!(model.navigation.location().page, FixturePage::Index);
             assert_eq!(model.pipeline_rebuild_count, 2);
+        }
+
+        #[test]
+        fn dragging_an_image_requests_a_redraw_even_without_text_selection() {
+            let mut model = rendered_model(800.0);
+            let image = model.scene.image_hit_regions()[0];
+            let start = Point::new(
+                image.rect.origin.x + image.rect.size.width * 0.5,
+                image.rect.origin.y + image.rect.size.height * 0.5,
+            );
+            let end = Point::new(start.x + 8.0, start.y);
+            let window = WindowId::new(1);
+            assert!(model.text.selection().is_none());
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: start,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            let effects = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: end,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(effects.redraw, "new image selection must schedule its outline");
+            assert_eq!(model.images.selection().unwrap().node, image.node);
+            assert_eq!(model.scene.selection_rects().len(), 4);
+            assert_eq!(model.pipeline_rebuild_count, 1);
         }
 
         #[test]
