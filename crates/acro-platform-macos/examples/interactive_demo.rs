@@ -912,8 +912,7 @@ mod demo {
 
         use super::{
             DemoModel, FixtureLocation, FixtureNavigationError, FixtureNavigator, FixturePage,
-            VerificationCounters, event_kind, resolve_fixture_href,
-            verification_targets_changed,
+            VerificationCounters, event_kind, resolve_fixture_href, verification_targets_changed,
         };
 
         struct TestMeasurer;
