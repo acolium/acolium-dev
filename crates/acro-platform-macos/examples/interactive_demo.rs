@@ -659,11 +659,61 @@ mod demo {
     }
 
     #[derive(Default)]
+    struct VerificationCounters {
+        total: usize,
+        pointer_moved: usize,
+        pointer_down: usize,
+        pointer_up: usize,
+        pointer_left: usize,
+        scroll: usize,
+        key_down: usize,
+        focus_changed: usize,
+        resized: usize,
+    }
+
+    impl VerificationCounters {
+        fn observe(&mut self, event: PlatformEvent) {
+            self.total = self.total.saturating_add(1);
+            let counter = match event {
+                PlatformEvent::PointerMoved { .. } => &mut self.pointer_moved,
+                PlatformEvent::PointerDown { .. } => &mut self.pointer_down,
+                PlatformEvent::PointerUp { .. } => &mut self.pointer_up,
+                PlatformEvent::PointerLeft { .. } => &mut self.pointer_left,
+                PlatformEvent::Scroll { .. } => &mut self.scroll,
+                PlatformEvent::KeyDown { .. } => &mut self.key_down,
+                PlatformEvent::FocusChanged { .. } => &mut self.focus_changed,
+                PlatformEvent::Resized { .. } => &mut self.resized,
+                PlatformEvent::RedrawRequested { .. } | PlatformEvent::CloseRequested { .. } => {
+                    return;
+                }
+            };
+            *counter = counter.saturating_add(1);
+        }
+    }
+
+    fn event_kind(event: PlatformEvent) -> &'static str {
+        match event {
+            PlatformEvent::Resized { .. } => "resize",
+            PlatformEvent::RedrawRequested { .. } => "redraw-requested",
+            PlatformEvent::CloseRequested { .. } => "close-requested",
+            PlatformEvent::PointerMoved { .. } => "pointer-moved",
+            PlatformEvent::PointerDown { .. } => "pointer-down",
+            PlatformEvent::PointerUp { .. } => "pointer-up",
+            PlatformEvent::PointerLeft { .. } => "pointer-left",
+            PlatformEvent::FocusChanged { .. } => "focus-changed",
+            PlatformEvent::Scroll { .. } => "scroll",
+            PlatformEvent::KeyDown { .. } => "key-down",
+        }
+    }
+
+    #[derive(Default)]
     struct InteractiveDemo {
         model: DemoModel,
         font: Option<SystemFont>,
         renderer: Option<WgpuRenderer>,
         error: Option<String>,
+        verify_interactions: bool,
+        verification_counters: VerificationCounters,
     }
 
     impl ApplicationHandler for InteractiveDemo {
@@ -678,6 +728,48 @@ mod demo {
                     return;
                 }
             };
+            if self.verify_interactions {
+                self.verification_counters.observe(event);
+                let text_selection = self.model.text.selection().map(|selection| {
+                    (
+                        selection.anchor.node,
+                        selection.anchor.offset,
+                        selection.focus.node,
+                        selection.focus.offset,
+                    )
+                });
+                eprintln!(
+                    "verify #{:04} {} counts={{move:{},down:{},up:{},left:{},scroll:{},key:{},focus:{},resize:{}}} route={} redraw={} clipboard_bytes={} hover={:?} focus_link={:?} text={:?} image={:?} overlay_rects={} overlay_revision={} scene={:?} rebuilds={} scroll_y={:.1}",
+                    self.verification_counters.total,
+                    event_kind(event),
+                    self.verification_counters.pointer_moved,
+                    self.verification_counters.pointer_down,
+                    self.verification_counters.pointer_up,
+                    self.verification_counters.pointer_left,
+                    self.verification_counters.scroll,
+                    self.verification_counters.key_down,
+                    self.verification_counters.focus_changed,
+                    self.verification_counters.resized,
+                    self.model.navigation.location().page.route(),
+                    effects.redraw,
+                    effects.clipboard_text.as_ref().map_or(0, String::len),
+                    self.model.links.hovered_link(),
+                    self.model.links.focused_link(),
+                    text_selection,
+                    self.model
+                        .images
+                        .selection()
+                        .map(|selection| selection.node),
+                    self.model.scene.selection_rects().len(),
+                    self.model.scene.selection_overlay_revision(),
+                    self.model.scene.generation(),
+                    self.model.pipeline_rebuild_count,
+                    self.model.scroll_offset.y,
+                );
+                if matches!(event, PlatformEvent::Resized { .. }) {
+                    self.print_verification_targets();
+                }
+            }
             if let PlatformEvent::Resized { metrics, .. } = event
                 && let Some(renderer) = self.renderer.as_mut()
                 && let Err(error) = renderer.resize(metrics)
@@ -720,7 +812,11 @@ mod demo {
 
     impl MacWindowHandler for InteractiveDemo {
         fn window_created(&mut self, window: Arc<MacWindow>) {
-            window.set_title("Acrolium Interactive Demo");
+            window.set_title(if self.verify_interactions {
+                "Acrolium Interaction Verification"
+            } else {
+                "Acrolium Interactive Demo"
+            });
             let setup = (|| -> Result<(SystemFont, WgpuRenderer), Box<dyn Error>> {
                 let font = SystemFont::load_default()?;
                 let renderer = WgpuRenderer::new(window, font.clone())?;
@@ -740,8 +836,48 @@ mod demo {
         }
     }
 
+    impl InteractiveDemo {
+        fn print_verification_targets(&self) {
+            let scroll_y = self.model.scroll_offset.y;
+            eprintln!(
+                "verify targets are logical window points; current scroll offset is {scroll_y:.1}"
+            );
+            for (index, region) in self.model.scene.link_hit_regions().iter().enumerate() {
+                eprintln!(
+                    "verify target link[{index}] href={:?} x={:.1} y={:.1}",
+                    region.target,
+                    region.rect.origin.x + region.rect.size.width * 0.5,
+                    region.rect.origin.y + region.rect.size.height * 0.5 - scroll_y,
+                );
+            }
+            if let Some(region) = self.model.scene.image_hit_regions().first() {
+                eprintln!(
+                    "verify target image x={:.1} y={:.1}",
+                    region.rect.origin.x + region.rect.size.width * 0.5,
+                    region.rect.origin.y + region.rect.size.height * 0.5 - scroll_y,
+                );
+            }
+            if let Some(region) = self.model.scene.text_hit_regions().first() {
+                eprintln!(
+                    "verify target text x={:.1} y={:.1}",
+                    region.rect.origin.x + region.rect.size.width * 0.5,
+                    region.rect.origin.y + region.rect.size.height * 0.5 - scroll_y,
+                );
+            }
+        }
+    }
+
     pub fn run() -> Result<(), Box<dyn Error>> {
-        let mut application = InteractiveDemo::default();
+        let verify_interactions = std::env::args().any(|arg| arg == "--verify-interactions");
+        let mut application = InteractiveDemo {
+            verify_interactions,
+            ..InteractiveDemo::default()
+        };
+        if verify_interactions {
+            eprintln!(
+                "interaction verification is enabled; move, click and drag at the printed logical targets. Each event reports controller state and redraw/rebuild counters."
+            );
+        }
         let result = MacApplication.run_native(&mut application);
         if let Some(error) = application.error {
             return Err(std::io::Error::other(error).into());
@@ -760,7 +896,7 @@ mod demo {
 
         use super::{
             DemoModel, FixtureLocation, FixtureNavigationError, FixtureNavigator, FixturePage,
-            resolve_fixture_href,
+            VerificationCounters, event_kind, resolve_fixture_href,
         };
 
         struct TestMeasurer;
@@ -790,6 +926,29 @@ mod demo {
                 )
                 .unwrap();
             model
+        }
+
+        #[test]
+        fn verification_counters_classify_input_events_and_ignore_redraws() {
+            let window = WindowId::new(1);
+            let mut counters = VerificationCounters::default();
+            let move_event = PlatformEvent::PointerMoved {
+                window,
+                position: Point::new(1.0, 2.0),
+            };
+            counters.observe(move_event);
+            counters.observe(PlatformEvent::KeyDown {
+                window,
+                key: KeyboardKey::Copy,
+                shift: false,
+            });
+            counters.observe(PlatformEvent::RedrawRequested { window });
+
+            assert_eq!(counters.total, 3);
+            assert_eq!(counters.pointer_moved, 1);
+            assert_eq!(counters.key_down, 1);
+            assert_eq!(counters.pointer_down, 0);
+            assert_eq!(event_kind(move_event), "pointer-moved");
         }
 
         fn click_link(model: &mut DemoModel, href: &str, height: f32) {
@@ -1166,6 +1325,477 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
+            let copied = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Copy,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(copied.clipboard_text.is_some());
+            assert_eq!(model.pipeline_rebuild_count, 1);
+        }
+
+        #[test]
+        fn image_drag_keeps_hover_state_and_updates_the_overlay_once() {
+            let mut model = rendered_model(800.0);
+            let image = model.scene.image_hit_regions()[0];
+            let link = model.scene.link_hit_regions()[0].clone();
+            let start = Point::new(
+                image.rect.origin.x + image.rect.size.width * 0.5,
+                image.rect.origin.y + image.rect.size.height * 0.5,
+            );
+            let end = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+            let generation = model.scene.generation();
+            let overlay_revision = model.scene.selection_overlay_revision();
+            let window = WindowId::new(1);
+
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: start,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let moved = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: end,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(moved.redraw);
+            assert_eq!(model.links.hovered_link(), Some(link.target_node));
+            assert_eq!(model.images.selection().unwrap().node, image.node);
+            assert_eq!(model.scene.selection_rects().len(), 4);
+            assert_eq!(
+                model.scene.selection_overlay_revision(),
+                overlay_revision + 1
+            );
+            assert_eq!(model.scene.generation(), generation);
+            assert_eq!(model.pipeline_rebuild_count, 1);
+
+            let stationary = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: end,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!stationary.redraw);
+            assert_eq!(
+                model.scene.selection_overlay_revision(),
+                overlay_revision + 1
+            );
+            assert_eq!(model.pipeline_rebuild_count, 1);
+        }
+
+        #[test]
+        fn scroll_and_back_clear_stale_hover_overlays_without_extra_layout_work() {
+            let mut model = rendered_model(260.0);
+            let window = WindowId::new(1);
+            let link = model.scene.link_hit_regions()[0].clone();
+            let position = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerMoved { window, position },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.links.hovered_link(), Some(link.target_node));
+            assert_eq!(model.scene.selection_rects().len(), 4);
+            let hover_revision = model.scene.selection_overlay_revision();
+            let generation = model.scene.generation();
+
+            let scrolled = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window,
+                        delta: Point::new(0.0, 10_000.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(scrolled.redraw);
+            assert_eq!(model.links.hovered_link(), None);
+            assert!(model.scene.selection_rects().is_empty());
+            assert_eq!(model.scene.selection_overlay_revision(), hover_revision + 1);
+            assert_eq!(model.scene.generation(), generation);
+            assert_eq!(model.pipeline_rebuild_count, 1);
+
+            model
+                .event(
+                    PlatformEvent::Scroll {
+                        window,
+                        delta: Point::new(0.0, -10_000.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            click_link(&mut model, "details.html#destination", 260.0);
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window,
+                        metrics: metrics(800.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::Scroll {
+                        window,
+                        delta: Point::new(0.0, -10_000.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let back_link = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target.as_ref() == "index.html#top")
+                .unwrap()
+                .clone();
+            let back_position = Point::new(
+                back_link.rect.origin.x + back_link.rect.size.width * 0.5,
+                back_link.rect.origin.y + back_link.rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: back_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.links.hovered_link(), Some(back_link.target_node));
+            assert_eq!(model.scene.selection_rects().len(), 4);
+            let back_overlay_revision = model.scene.selection_overlay_revision();
+            let details_generation = model.scene.generation();
+
+            let back = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Back,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(back.redraw);
+            assert_eq!(model.navigation.location().page, FixturePage::Index);
+            assert_ne!(model.scene.generation(), details_generation);
+            assert!(model.scene.selection_rects().is_empty());
+            assert_eq!(
+                model.scene.selection_overlay_revision(),
+                back_overlay_revision + 1
+            );
+            assert_eq!(model.links.hovered_link(), None);
+            assert_eq!(model.pipeline_rebuild_count, 4);
+        }
+
+        #[test]
+        fn pointer_gestures_are_cancelled_when_resize_replaces_the_scene() {
+            let mut model = rendered_model(800.0);
+            let window = WindowId::new(1);
+            let link = model.scene.link_hit_regions()[0].clone();
+            let link_position = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: link_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window,
+                        metrics: SurfaceMetrics {
+                            logical_size: Size::new(421.0, 800.0),
+                            scale_factor: 1.0,
+                        },
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let stale_release = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: link_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!stale_release.redraw);
+            assert_eq!(model.navigation.location().page, FixturePage::Index);
+            assert_eq!(model.pipeline_rebuild_count, 2);
+
+            let image = model.scene.image_hit_regions()[0];
+            let image_position = Point::new(
+                image.rect.origin.x + image.rect.size.width * 0.5,
+                image.rect.origin.y + image.rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: image_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.images.has_pending_gesture());
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window,
+                        metrics: SurfaceMetrics {
+                            logical_size: Size::new(421.0, 800.0),
+                            scale_factor: 2.0,
+                        },
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!model.images.has_pending_gesture());
+            let stale_image_release = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: image_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!stale_image_release.redraw);
+            assert_eq!(model.images.selection(), None);
+            assert!(model.scene.selection_rects().is_empty());
+            assert_eq!(model.pipeline_rebuild_count, 3);
+        }
+
+        #[test]
+        fn pointer_leave_and_focus_loss_cancel_input_without_stale_selection() {
+            let mut model = rendered_model(800.0);
+            let window = WindowId::new(1);
+            let image = model.scene.image_hit_regions()[0];
+            let start = Point::new(
+                image.rect.origin.x + image.rect.size.width * 0.5,
+                image.rect.origin.y + image.rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: start,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(PlatformEvent::PointerLeft { window }, &TestMeasurer)
+                .unwrap();
+            let moved_after_leave = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: Point::new(start.x + 8.0, start.y),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!model.images.has_pending_gesture());
+            assert_eq!(model.images.selection(), None);
+            assert!(!moved_after_leave.redraw);
+
+            let image = model.scene.image_hit_regions()[0];
+            let position = Point::new(
+                image.rect.origin.x + image.rect.size.width * 0.5,
+                image.rect.origin.y + image.rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.images.selection().is_some());
+            let selected_revision = model.scene.selection_overlay_revision();
+            let lost_focus = model
+                .event(
+                    PlatformEvent::FocusChanged {
+                        window,
+                        focused: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(lost_focus.redraw);
+            assert_eq!(model.images.selection(), None);
+            assert_eq!(model.text.selection(), None);
+            assert_eq!(model.links.hovered_link(), None);
+            assert!(model.scene.selection_rects().is_empty());
+            assert_eq!(
+                model.scene.selection_overlay_revision(),
+                selected_revision + 1
+            );
+            assert_eq!(model.pipeline_rebuild_count, 1);
+        }
+
+        #[test]
+        fn scale_change_rebuilds_once_and_preserves_logical_pointer_coordinates() {
+            let mut model = rendered_model(260.0);
+            let window = WindowId::new(1);
+            let original_generation = model.scene.generation();
+            let scaled_metrics = SurfaceMetrics {
+                logical_size: Size::new(420.0, 260.0),
+                scale_factor: 2.0,
+            };
+            let resized = model
+                .event(
+                    PlatformEvent::Resized {
+                        window,
+                        metrics: scaled_metrics,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(resized.redraw);
+            assert_ne!(model.scene.generation(), original_generation);
+            assert_eq!(model.pipeline_rebuild_count, 2);
+
+            let link = model.scene.link_hit_regions()[0].clone();
+            let logical_position = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+            let hover = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: logical_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(hover.redraw);
+            assert_eq!(model.links.hovered_link(), Some(link.target_node));
+            assert_eq!(model.pipeline_rebuild_count, 2);
+
+            let unchanged_resize = model
+                .event(
+                    PlatformEvent::Resized {
+                        window,
+                        metrics: scaled_metrics,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!unchanged_resize.redraw);
+            assert_eq!(model.pipeline_rebuild_count, 2);
+        }
+
+        #[test]
+        fn shift_click_extends_text_and_copy_keeps_the_page_scene() {
+            let mut model = rendered_model(800.0);
+            let region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| {
+                    region.rect.size.width > 40.0
+                        && model
+                            .scene
+                            .link_hit_regions()
+                            .iter()
+                            .all(|link| !link.rect.contains(region.rect.origin))
+                })
+                .unwrap();
+            let start = Point::new(
+                region.rect.origin.x + 2.0,
+                region.rect.origin.y + region.rect.size.height * 0.5,
+            );
+            let end = Point::new(region.rect.origin.x + region.rect.size.width - 2.0, start.y);
+            let window = WindowId::new(1);
+            for (position, shift) in [(start, false), (end, true)] {
+                model
+                    .event(
+                        PlatformEvent::PointerDown {
+                            window,
+                            button: PointerButton::Primary,
+                            position,
+                            shift,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                model
+                    .event(
+                        PlatformEvent::PointerUp {
+                            window,
+                            button: PointerButton::Primary,
+                            position,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+            }
+
+            let selection = model.text.selection().unwrap();
+            assert_ne!(selection.anchor, selection.focus);
+            assert!(!model.scene.selection_rects().is_empty());
             let copied = model
                 .event(
                     PlatformEvent::KeyDown {
