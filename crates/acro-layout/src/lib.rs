@@ -2450,31 +2450,30 @@ fn closing_inline_edge_width(
                 if styles.get(*node_id).display == Display::None {
                     continue;
                 }
-                if matches!(document.node(*node_id).map(|node| node.kind()),
-                    Some(NodeKind::Text(text)) if text.chars().all(is_collapsible_whitespace))
-                {
+                if matches!(
+                    document.node(*node_id).map(|node| node.kind()),
+                    Some(NodeKind::Text(text)) if text.chars().all(is_collapsible_whitespace)
+                ) {
                     // The next sibling is not on the event stack until this whitespace
                     // node is visited. Do not mistake it for the end of the wrapper.
                     let mut sibling = document.node(*node_id).and_then(|node| node.next_sibling());
                     let mut has_later_content = false;
                     while let Some(sibling_id) = sibling {
-                        let Some(next) = document.node(sibling_id) else {
-                            break;
-                        };
-                        if styles.get(sibling_id).display != Display::None
-                            && !matches!(
-                                next.kind(),
-                                NodeKind::Text(text) if text.chars().all(is_collapsible_whitespace)
-                            )
-                        {
+                        if node_has_in_flow_content(document, styles, sibling_id) {
                             has_later_content = true;
                             break;
                         }
-                        sibling = next.next_sibling();
+                        sibling = document
+                            .node(sibling_id)
+                            .and_then(|sibling| sibling.next_sibling());
                     }
                     if !has_later_content {
                         continue;
                     }
+                    break;
+                }
+                if !node_has_in_flow_content(document, styles, *node_id) {
+                    continue;
                 }
                 break;
             }
@@ -2488,6 +2487,48 @@ fn closing_inline_edge_width(
         .take(closing_count)
         .map(|context| context.right_edge_advance())
         .sum()
+}
+
+fn node_has_in_flow_content(document: &Document, styles: &StyleTree, root: NodeId) -> bool {
+    let mut current = Some(root);
+    while let Some(node_id) = current {
+        let Some(node) = document.node(node_id) else {
+            return false;
+        };
+        let style = styles.get(node_id);
+        if style.display == Display::None {
+            current = next_within_subtree(document, root, node_id);
+            continue;
+        }
+        if style.display == Display::Block || inline_style_affects_layout(style) {
+            return true;
+        }
+        if match node.kind() {
+            NodeKind::Text(text) => text
+                .chars()
+                .any(|character| !is_collapsible_whitespace(character)),
+            NodeKind::Element(element) => matches!(element.tag_name.as_ref(), "br" | "img"),
+            NodeKind::Document => false,
+        } {
+            return true;
+        }
+        current = node
+            .first_child()
+            .or_else(|| next_within_subtree(document, root, node_id));
+    }
+    false
+}
+
+fn next_within_subtree(document: &Document, root: NodeId, node_id: NodeId) -> Option<NodeId> {
+    let mut current = node_id;
+    while current != root {
+        let node = document.node(current)?;
+        if let Some(next_sibling) = node.next_sibling() {
+            return Some(next_sibling);
+        }
+        current = node.parent()?;
+    }
+    None
 }
 
 impl Flow {
@@ -5110,6 +5151,34 @@ mod tests {
     fn inline_closing_edge_lookahead_skips_trailing_collapsible_whitespace() {
         let document = parse(
             "<span style='padding-right:12px;background-color:#fedcba'>aa <em>bb</em> </span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(40.0, 100.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(logical_lines(&layout), ["aa", "bb"]);
+        assert!(layout.content_size.width <= 40.0);
+    }
+
+    #[test]
+    fn inline_closing_edge_lookahead_skips_whitespace_only_nested_subtrees() {
+        let document = parse(
+            "<span style='padding-right:12px;background-color:#fedcba'>aa bb<em> </em><strong>\n </strong><i></i><b style='display:none'>hidden</b></span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(40.0, 100.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(logical_lines(&layout), ["aa", "bb"]);
+        assert!(layout.content_size.width <= 40.0);
+    }
+
+    #[test]
+    fn inline_closing_edge_lookahead_keeps_visible_nested_subtrees() {
+        let document = parse(
+            "<span style='padding-right:12px;background-color:#fedcba'>aa <em>bb</em></span>",
         )
         .unwrap();
         let styles = compute_styles(&document);
