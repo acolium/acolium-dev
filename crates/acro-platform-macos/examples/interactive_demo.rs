@@ -1061,7 +1061,10 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            assert!(effects.redraw, "new image selection must schedule its outline");
+            assert!(
+                effects.redraw,
+                "new image selection must schedule its outline"
+            );
             assert_eq!(model.images.selection().unwrap().node, image.node);
             assert_eq!(model.scene.selection_rects().len(), 4);
             assert_eq!(model.pipeline_rebuild_count, 1);
