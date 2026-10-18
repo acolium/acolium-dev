@@ -16,7 +16,8 @@ The repository contains a macOS-verified native rendering vertical slice plus gr
 - a growing HTML tokenizer/tree builder with named/numeric references, RCDATA/raw-text/script-data handling, exact HTML ASCII-whitespace classification, bounded table recovery/foster insertion, and a deliberately incomplete active-formatting reconstruction subset;
 - basic user-agent and embedded author CSS with descendant/child selectors, selector specificity, inherited left/center/right text alignment, block-level relative positioning with pixel offsets, inline style, solid borders, logical-pixel box properties, definite width percentages, min/max content sizing, visible overflow extents, and sibling/parent-child/empty-block margin collapse;
 - iterative normal flow with shared text/image baselines, supported inline box fragments, horizontal inline-image margins/padding/borders, `vertical-align: baseline|top|bottom` for replaced inline images, and a bounded structured-table algorithm with sparse `colspan` placement;
-- backend-neutral layout/paint resources, link hit regions and decoded-image fragments;
+- backend-neutral layout/paint resources, DOM-preorder box/text/image paint and hit regions, and decoded-image fragments;
+- an `acro-interaction` foundation for pointer/scroll-aware link requests, hover and keyboard focus, grapheme/shape-cluster-safe text caret and selection, logical-order text copy, atomic image selection and alt-text copy; macOS event/clipboard adapters exist, but native gestures and copy have not passed the current-head runtime gate;
 - HarfRust text shaping, system-font fallback, Unicode bidi run segmentation, aggregate and primary-face font metrics, Unicode 15.0 cluster-safe line planning, and bounded shaping/glyph caches;
 - bounded PNG/JPEG decoding with intrinsic sizing, immutable incremental CPU image snapshots, and a per-navigation `PageResourceOwner` that bounds accepted requests, encoded bytes and decode leases while rejecting stale results; URL fetching and production worker/executor integration are not implemented;
 - retained scenes and a WGPU Metal renderer with reusable vertex storage, retained glyph/image resources, dirty glyph-atlas uploads, transform-only scrolling and explicit resource accounting;
@@ -25,7 +26,7 @@ The repository contains a macOS-verified native rendering vertical slice plus gr
 
 This remains intentionally **far from a standards-complete browser**. HTML tree construction, CSS/layout, broader CSS Text white-space behavior, editing, URL/network navigation, JavaScript/Web APIs, browser chrome/process isolation, accessibility and non-macOS backends are incomplete or not yet implemented. Windows/Linux runtime behavior must not be claimed until verified on those platforms.
 
-The checked-in native images are commit-scoped evidence: PR #10's border/inline/percentage/resource/profile head did not obtain a fresh native capture because the development host's LaunchServices/HIServices path failed. Platform-neutral tests establish those newer contracts; do not extend earlier pixel evidence to them automatically.
+The nine checked-in native captures are commit-scoped historical evidence. PR #12's interaction, hit-order, image-sharing and parser-cost work has platform-neutral evidence, but its macOS smoke launch failed with LaunchServices `-10822` before capturing pixels or exercising live interactions. Neither the old images nor compiled native adapters prove current-head pointer/keyboard/clipboard behavior.
 
 Detailed current scope is recorded under `docs/evidence/`, including table layout, inline formatting, percentage sizing, borders, page resources and tab-lifecycle memory accounting.
 
