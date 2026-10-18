@@ -70,6 +70,16 @@ pub struct PointerOutcome {
     pub context_link: Option<LinkContextIntent>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextNavigationKey {
+    ArrowLeft,
+    ArrowRight,
+    ArrowUp,
+    ArrowDown,
+    Home,
+    End,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct PressedPointer {
     button: PointerButton,
@@ -301,6 +311,20 @@ impl LinkInteractionController {
         })
     }
 
+    #[must_use]
+    pub fn focused_link_outline(&self, scene: &Scene) -> Option<[Rect; 4]> {
+        if self.scene_generation != Some(scene.generation()) || !self.active {
+            return None;
+        }
+        let target_node = self.focused_link?;
+        let rect = scene
+            .link_hit_regions()
+            .iter()
+            .find(|region| region.target_node == target_node)?
+            .rect;
+        outline_rects(rect)
+    }
+
     fn sync_scene(&mut self, scene: &Scene) {
         if self.scene_generation != Some(scene.generation()) {
             self.scene_generation = Some(scene.generation());
@@ -358,6 +382,8 @@ struct TextPress {
 pub struct TextSelectionController {
     scene_generation: Option<SceneGeneration>,
     selection: Option<TextSelection>,
+    caret_position: Option<TextPosition>,
+    caret_line_y: Option<f32>,
     pressed: Option<TextPress>,
     active: bool,
     selection_rects: Vec<Rect>,
@@ -368,6 +394,8 @@ impl Default for TextSelectionController {
         Self {
             scene_generation: None,
             selection: None,
+            caret_position: None,
+            caret_line_y: None,
             pressed: None,
             active: true,
             selection_rects: Vec::new(),
@@ -386,6 +414,11 @@ impl TextSelectionController {
     }
 
     #[must_use]
+    pub const fn focused_position(&self) -> Option<TextPosition> {
+        self.caret_position
+    }
+
+    #[must_use]
     pub fn selection_rects(&self) -> &[Rect] {
         &self.selection_rects
     }
@@ -401,6 +434,8 @@ impl TextSelectionController {
         self.active = active;
         if !active {
             self.selection = None;
+            self.caret_position = None;
+            self.caret_line_y = None;
             self.pressed = None;
             self.selection_rects.clear();
         }
@@ -462,12 +497,13 @@ impl TextSelectionController {
             return TextSelectionOutcome::default();
         }
         let anchor = press.anchor;
-        let Some(focus) = hit_text_position(scene, viewport, position) else {
+        let Some((focus, line_y)) = hit_text_caret(scene, viewport, position) else {
             return TextSelectionOutcome {
                 drag_started,
                 ..TextSelectionOutcome::default()
             };
         };
+        self.caret_line_y = Some(line_y);
         let changed = self.replace_selection(scene, Some(TextSelection { anchor, focus }));
         TextSelectionOutcome {
             changed: changed.changed,
@@ -494,17 +530,19 @@ impl TextSelectionController {
         if exceeds_drag_threshold(press.position, position) {
             press.dragged = true;
         }
-        let Some(focus) = hit_text_position(scene, viewport, position) else {
+        let Some((focus, line_y)) = hit_text_caret(scene, viewport, position) else {
             return TextSelectionOutcome::default();
         };
         if press.dragged {
-            return self.replace_selection(
+            self.caret_line_y = Some(line_y);
+            let outcome = self.replace_selection(
                 scene,
                 Some(TextSelection {
                     anchor: press.anchor,
                     focus,
                 }),
             );
+            return outcome;
         }
         if link_activated {
             return TextSelectionOutcome::default();
@@ -514,12 +552,15 @@ impl TextSelectionController {
         } else {
             focus
         };
+        self.caret_line_y = Some(line_y);
         self.replace_selection(scene, Some(TextSelection { anchor, focus }))
     }
 
     pub fn cancel(&mut self) -> bool {
         self.pressed = None;
         let changed = self.selection.take().is_some();
+        self.caret_position = None;
+        self.caret_line_y = None;
         self.selection_rects.clear();
         changed
     }
@@ -549,11 +590,20 @@ impl TextSelectionController {
         selection: Option<TextSelection>,
     ) -> TextSelectionOutcome {
         let changed = self.selection != selection;
+        self.caret_position = selection.map(|selection| selection.focus);
+        if selection.is_none() {
+            self.caret_line_y = None;
+        }
         if changed {
             self.selection = selection;
             self.selection_rects.clear();
             if let Some(selection) = selection {
-                build_selection_rects(scene, selection, &mut self.selection_rects);
+                build_selection_rects(
+                    scene,
+                    selection,
+                    self.caret_line_y,
+                    &mut self.selection_rects,
+                );
             }
         }
         TextSelectionOutcome {
@@ -566,9 +616,76 @@ impl TextSelectionController {
         if self.scene_generation != Some(scene.generation()) {
             self.scene_generation = Some(scene.generation());
             self.selection = None;
+            self.caret_position = None;
+            self.caret_line_y = None;
             self.pressed = None;
             self.selection_rects.clear();
         }
+    }
+
+    /// Moves between shaped-cluster or fallback-grapheme boundaries using retained scene data.
+    /// The controller stores only the active caret/selection and allocates no per-character state.
+    pub fn move_caret(&mut self, scene: &Scene, key: TextNavigationKey, extend: bool) -> bool {
+        self.sync_scene(scene);
+        if !self.active {
+            return false;
+        }
+        let Some(current) = self
+            .selection
+            .map(|selection| selection.focus)
+            .or(self.caret_position)
+        else {
+            return false;
+        };
+        if current.scene_generation != scene.generation() {
+            return false;
+        }
+        if !extend && let Some(selection) = self.selection.filter(|value| !value.is_collapsed()) {
+            let position = match key {
+                TextNavigationKey::ArrowLeft => {
+                    Some(ordered_text_positions(scene, selection.anchor, selection.focus).0)
+                }
+                TextNavigationKey::ArrowRight => {
+                    Some(ordered_text_positions(scene, selection.anchor, selection.focus).1)
+                }
+                TextNavigationKey::ArrowUp | TextNavigationKey::ArrowDown => Some(selection.focus),
+                TextNavigationKey::Home | TextNavigationKey::End => None,
+            };
+            if let Some(position) = position {
+                self.caret_line_y =
+                    find_caret_stop(scene, position, self.caret_line_y).map(|stop| stop.line_y);
+                let changed = self
+                    .replace_selection(
+                        scene,
+                        Some(TextSelection {
+                            anchor: position,
+                            focus: position,
+                        }),
+                    )
+                    .changed;
+                return changed;
+            }
+        }
+        let Some(origin) = find_caret_stop(scene, current, self.caret_line_y) else {
+            return false;
+        };
+        let Some(target) = navigate_caret(scene, origin, key) else {
+            return false;
+        };
+        let anchor = if extend {
+            self.selection.map_or(current, |selection| selection.anchor)
+        } else {
+            target.position
+        };
+        self.caret_line_y = Some(target.line_y);
+        self.replace_selection(
+            scene,
+            Some(TextSelection {
+                anchor,
+                focus: target.position,
+            }),
+        )
+        .changed
     }
 }
 
@@ -825,6 +942,13 @@ fn hit_image_region(
 }
 
 fn append_image_outline(rect: Rect, output: &mut Vec<Rect>) {
+    let Some(rects) = outline_rects(rect) else {
+        return;
+    };
+    output.extend_from_slice(&rects);
+}
+
+fn outline_rects(rect: Rect) -> Option<[Rect; 4]> {
     if !rect.origin.x.is_finite()
         || !rect.origin.y.is_finite()
         || !rect.size.width.is_finite()
@@ -832,13 +956,13 @@ fn append_image_outline(rect: Rect, output: &mut Vec<Rect>) {
         || rect.size.width <= 0.0
         || rect.size.height <= 0.0
     {
-        return;
+        return None;
     }
     let stroke = 2.0_f32
         .min(rect.size.width / 2.0)
         .min(rect.size.height / 2.0);
     let middle_height = (rect.size.height - stroke * 2.0).max(0.0);
-    output.extend_from_slice(&[
+    Some([
         Rect::new(rect.origin.x, rect.origin.y, rect.size.width, stroke),
         Rect::new(
             rect.origin.x,
@@ -853,7 +977,7 @@ fn append_image_outline(rect: Rect, output: &mut Vec<Rect>) {
             stroke,
             middle_height,
         ),
-    ]);
+    ])
 }
 
 fn hit_text_position(
@@ -861,6 +985,14 @@ fn hit_text_position(
     viewport: ContentViewport,
     window_position: Point,
 ) -> Option<TextPosition> {
+    hit_text_caret(scene, viewport, window_position).map(|(position, _)| position)
+}
+
+fn hit_text_caret(
+    scene: &Scene,
+    viewport: ContentViewport,
+    window_position: Point,
+) -> Option<(TextPosition, f32)> {
     let point = viewport.page_position(window_position)?;
     let region = scene
         .text_hit_regions()
@@ -879,14 +1011,15 @@ fn hit_text_position(
         .or_else(|| fallback_caret_offset(text, start, region.rect.size.width, local_x))?;
     let offset = nearest_grapheme_boundary(source, offset, start, end)?;
     let offset = u32::try_from(offset).ok()?;
-    source
-        .is_char_boundary(offset as usize)
-        .then_some(TextPosition {
+    source.is_char_boundary(offset as usize).then_some((
+        TextPosition {
             node: region.node,
             source: region.source,
             offset,
             scene_generation: scene.generation(),
-        })
+        },
+        region.rect.origin.y,
+    ))
 }
 
 fn nearest_grapheme_boundary(
@@ -914,6 +1047,298 @@ fn nearest_grapheme_boundary(
         previous = end;
     }
     Some(previous)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct CaretStop {
+    position: TextPosition,
+    x: f32,
+    line_y: f32,
+    line_height: f32,
+}
+
+fn find_caret_stop(
+    scene: &Scene,
+    position: TextPosition,
+    preferred_line_y: Option<f32>,
+) -> Option<CaretStop> {
+    let mut first = None;
+    let mut preferred = None;
+    visit_caret_stops(scene, |stop| {
+        if stop.position == position {
+            if first.is_none() {
+                first = Some(stop);
+            }
+            if Some(stop.line_y) == preferred_line_y {
+                preferred = Some(stop);
+            }
+        }
+    });
+    preferred.or(first)
+}
+
+fn visit_caret_stops(scene: &Scene, mut visit: impl FnMut(CaretStop)) {
+    for region in scene.text_hit_regions() {
+        let Some(source) = scene.text_source(region.source) else {
+            continue;
+        };
+        let range_start = region.range.start as usize;
+        let Some(range_end) = range_start.checked_add(region.range.len as usize) else {
+            continue;
+        };
+        if source.get(range_start..range_end).is_none() {
+            continue;
+        }
+        if let Some(shaped) = region.shaped_text.and_then(|id| scene.shaped_text(id)) {
+            let mut run_origin = 0.0;
+            for run in &shaped.runs {
+                let run_advance = run
+                    .glyphs
+                    .iter()
+                    .map(|glyph| glyph.x_advance.abs())
+                    .sum::<f32>();
+                let rtl = run.direction == TextDirection::RightToLeft;
+                let mut cursor = if rtl {
+                    run_origin + run_advance
+                } else {
+                    run_origin
+                };
+                let mut index = 0;
+                while index < run.glyphs.len() {
+                    let cluster = run.glyphs[index].cluster;
+                    let mut advance = 0.0;
+                    while index < run.glyphs.len()
+                        && run.glyphs[index].cluster.start == cluster.start
+                        && run.glyphs[index].cluster.len == cluster.len
+                    {
+                        advance += run.glyphs[index].x_advance.abs();
+                        index += 1;
+                    }
+                    if cluster.len == 0 {
+                        cursor += if rtl { -advance } else { advance };
+                        continue;
+                    }
+                    let (left, right) = if rtl {
+                        let right = cursor;
+                        cursor -= advance;
+                        (cursor, right)
+                    } else {
+                        let left = cursor;
+                        cursor += advance;
+                        (left, cursor)
+                    };
+                    let raw_start = range_start.saturating_add(cluster.start as usize);
+                    let raw_end = raw_start.saturating_add(cluster.len as usize);
+                    if raw_start < range_start
+                        || raw_end > range_end
+                        || !source.is_char_boundary(raw_start)
+                        || !source.is_char_boundary(raw_end)
+                    {
+                        continue;
+                    }
+                    // Shaping clusters are the caret unit here and must be grapheme-safe.
+                    let (start, end) = (raw_start, raw_end);
+                    if start >= end {
+                        continue;
+                    }
+                    let start_x = region.rect.origin.x + if rtl { right } else { left };
+                    let end_x = region.rect.origin.x + if rtl { left } else { right };
+                    for (offset, x) in [(start, start_x), (end, end_x)] {
+                        if x.is_finite() && region.rect.origin.y.is_finite() {
+                            visit(CaretStop {
+                                position: TextPosition {
+                                    node: region.node,
+                                    source: region.source,
+                                    offset: offset as u32,
+                                    scene_generation: scene.generation(),
+                                },
+                                x,
+                                line_y: region.rect.origin.y,
+                                line_height: region.rect.size.height,
+                            });
+                        }
+                    }
+                }
+                run_origin += run_advance;
+            }
+        } else {
+            let text = &source[range_start..range_end];
+            let count = text.graphemes(true).count();
+            if count == 0 {
+                continue;
+            }
+            let cell_width = region.rect.size.width / count as f32;
+            let mut offset = range_start;
+            for (index, grapheme) in text.graphemes(true).enumerate() {
+                let x = region.rect.origin.x + index as f32 * cell_width;
+                if x.is_finite() && region.rect.origin.y.is_finite() {
+                    visit(CaretStop {
+                        position: TextPosition {
+                            node: region.node,
+                            source: region.source,
+                            offset: offset as u32,
+                            scene_generation: scene.generation(),
+                        },
+                        x,
+                        line_y: region.rect.origin.y,
+                        line_height: region.rect.size.height,
+                    });
+                }
+                offset += grapheme.len();
+            }
+            let x = region.rect.origin.x + region.rect.size.width;
+            if x.is_finite() && region.rect.origin.y.is_finite() {
+                visit(CaretStop {
+                    position: TextPosition {
+                        node: region.node,
+                        source: region.source,
+                        offset: range_end as u32,
+                        scene_generation: scene.generation(),
+                    },
+                    x,
+                    line_y: region.rect.origin.y,
+                    line_height: region.rect.size.height,
+                });
+            }
+        }
+    }
+}
+
+fn ordered_text_positions(
+    scene: &Scene,
+    first: TextPosition,
+    second: TextPosition,
+) -> (TextPosition, TextPosition) {
+    if text_position_order_key(scene, first) <= text_position_order_key(scene, second) {
+        (first, second)
+    } else {
+        (second, first)
+    }
+}
+
+fn text_position_order_key(scene: &Scene, position: TextPosition) -> (usize, u32) {
+    let order = scene
+        .copy_text_nodes()
+        .iter()
+        .position(|node| node.node == position.node && node.source == position.source)
+        .unwrap_or(usize::MAX);
+    (order, position.offset)
+}
+
+fn ordered_after(scene: &Scene, first: TextPosition, second: TextPosition) -> bool {
+    first != second
+        && text_position_order_key(scene, first) < text_position_order_key(scene, second)
+}
+
+fn navigate_caret(scene: &Scene, origin: CaretStop, key: TextNavigationKey) -> Option<CaretStop> {
+    let mut same_line: Option<CaretStop> = None;
+    let mut adjacent_line_y: Option<f32> = None;
+    let mut adjacent_line: Option<CaretStop> = None;
+    visit_caret_stops(scene, |stop| {
+        if stop.position == origin.position {
+            return;
+        }
+        if stop.line_y == origin.line_y {
+            match key {
+                TextNavigationKey::ArrowLeft => {
+                    let before = stop.x < origin.x
+                        || (stop.x == origin.x
+                            && ordered_after(scene, stop.position, origin.position));
+                    if before
+                        && same_line.is_none_or(|current| {
+                            stop.x > current.x
+                                || (stop.x == current.x
+                                    && ordered_after(scene, current.position, stop.position))
+                        })
+                    {
+                        same_line = Some(stop);
+                    }
+                }
+                TextNavigationKey::ArrowRight => {
+                    let after = stop.x > origin.x
+                        || (stop.x == origin.x
+                            && ordered_after(scene, origin.position, stop.position));
+                    if after
+                        && same_line.is_none_or(|current| {
+                            stop.x < current.x
+                                || (stop.x == current.x
+                                    && ordered_after(scene, stop.position, current.position))
+                        })
+                    {
+                        same_line = Some(stop);
+                    }
+                }
+                TextNavigationKey::Home => {
+                    if same_line.is_none_or(|current| stop.x < current.x) {
+                        same_line = Some(stop);
+                    }
+                }
+                TextNavigationKey::End => {
+                    if same_line.is_none_or(|current| stop.x > current.x) {
+                        same_line = Some(stop);
+                    }
+                }
+                TextNavigationKey::ArrowUp | TextNavigationKey::ArrowDown => {}
+            }
+        } else {
+            let vertical = matches!(
+                key,
+                TextNavigationKey::ArrowUp | TextNavigationKey::ArrowDown
+            );
+            let horizontal_edge = matches!(
+                key,
+                TextNavigationKey::ArrowLeft | TextNavigationKey::ArrowRight
+            );
+            if !vertical && !horizontal_edge {
+                return;
+            }
+            let is_adjacent = match key {
+                TextNavigationKey::ArrowLeft | TextNavigationKey::ArrowUp => {
+                    stop.line_y < origin.line_y
+                }
+                TextNavigationKey::ArrowRight | TextNavigationKey::ArrowDown => {
+                    stop.line_y > origin.line_y
+                }
+                TextNavigationKey::Home | TextNavigationKey::End => false,
+            };
+            if !is_adjacent {
+                return;
+            }
+            let is_closer_line = adjacent_line_y.is_none_or(|current_y| match key {
+                TextNavigationKey::ArrowLeft | TextNavigationKey::ArrowUp => {
+                    stop.line_y > current_y
+                }
+                TextNavigationKey::ArrowRight | TextNavigationKey::ArrowDown => {
+                    stop.line_y < current_y
+                }
+                TextNavigationKey::Home | TextNavigationKey::End => false,
+            });
+            if is_closer_line {
+                adjacent_line_y = Some(stop.line_y);
+                adjacent_line = Some(stop);
+            } else if Some(stop.line_y) == adjacent_line_y {
+                let preferred = if vertical {
+                    adjacent_line.is_none_or(|current| {
+                        (stop.x - origin.x).abs() < (current.x - origin.x).abs()
+                    })
+                } else {
+                    match key {
+                        TextNavigationKey::ArrowLeft => {
+                            adjacent_line.is_none_or(|current| stop.x > current.x)
+                        }
+                        TextNavigationKey::ArrowRight => {
+                            adjacent_line.is_none_or(|current| stop.x < current.x)
+                        }
+                        _ => false,
+                    }
+                };
+                if preferred {
+                    adjacent_line = Some(stop);
+                }
+            }
+        }
+    });
+    same_line.or(adjacent_line)
 }
 
 fn shaped_caret_offset(shaped: &ShapedText, range: TextRange, x: f32) -> Option<usize> {
@@ -1087,7 +1512,18 @@ fn is_collapsible_copy_whitespace(character: char) -> bool {
     matches!(character, '\t' | '\n' | '\u{000c}' | '\r' | ' ')
 }
 
-fn build_selection_rects(scene: &Scene, selection: TextSelection, rects: &mut Vec<Rect>) {
+fn build_selection_rects(
+    scene: &Scene,
+    selection: TextSelection,
+    preferred_line_y: Option<f32>,
+    rects: &mut Vec<Rect>,
+) {
+    if selection.is_collapsed() {
+        if let Some(stop) = find_caret_stop(scene, selection.focus, preferred_line_y) {
+            rects.push(Rect::new(stop.x, stop.line_y, 1.0, stop.line_height));
+        }
+        return;
+    }
     let Some(anchor_index) = scene.copy_text_nodes().iter().position(|node| {
         node.source == selection.anchor.source && node.node == selection.anchor.node
     }) else {
@@ -1274,8 +1710,9 @@ mod tests {
     };
 
     use super::{
-        ContentViewport, ImageSelectionController, LinkInteractionController, TextPosition,
-        TextSelection, TextSelectionController, copy_selected_text, hit_text_position,
+        ContentViewport, ImageSelectionController, LinkInteractionController, TextNavigationKey,
+        TextPosition, TextSelection, TextSelectionController, copy_selected_text,
+        hit_text_position,
     };
 
     fn scene_with_links(links: &[(usize, &str, Rect)]) -> Scene {
@@ -1324,6 +1761,37 @@ mod tests {
             text_sources: resources.finish(),
             text_hit_regions,
             copy_text_nodes,
+            ..acro_paint::DisplayList::default()
+        });
+        scene
+    }
+
+    fn scene_with_wrapped_text(text: &str, lines: &[(u32, u32, Rect)]) -> Scene {
+        let mut resources = TextResourcesBuilder::default();
+        let source = resources.push(text).unwrap();
+        let node = NodeId::from_index(1).unwrap();
+        let text_hit_regions = lines
+            .iter()
+            .map(|(start, len, rect)| TextHitRegion {
+                node,
+                source,
+                range: TextRange {
+                    start: *start,
+                    len: *len,
+                },
+                shaped_text: None,
+                rect: *rect,
+            })
+            .collect();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_hit_regions,
+            copy_text_nodes: vec![CopyTextNode {
+                node,
+                source,
+                hard_breaks_before: 0,
+            }],
             ..acro_paint::DisplayList::default()
         });
         scene
@@ -1893,6 +2361,25 @@ mod tests {
                 .offset,
         ];
         assert_eq!(offsets, [0, 2]);
+
+        let mut controller = TextSelectionController::default();
+        controller.pointer_down(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(1.0, 5.0),
+            false,
+        );
+        controller.pointer_up(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(1.0, 5.0),
+            false,
+        );
+        assert!(controller.move_caret(&scene, TextNavigationKey::ArrowRight, false));
+        assert_eq!(controller.focused_position().unwrap().offset, 2);
+        assert!(!controller.move_caret(&scene, TextNavigationKey::ArrowRight, false));
     }
 
     #[test]
@@ -2163,5 +2650,153 @@ mod tests {
         assert!(controller.cancel());
         assert_eq!(controller.selection(), None);
         assert!(controller.selection_rects().is_empty());
+    }
+
+    #[test]
+    fn keyboard_navigation_stays_on_grapheme_boundaries_and_shift_extends() {
+        let text = "a👩‍👩‍👧b";
+        let scene = scene_with_text(&[(0, text, Rect::new(0.0, 0.0, 30.0, 10.0), 0)]);
+        let mut controller = TextSelectionController::default();
+        controller.pointer_down(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(0.0, 5.0),
+            false,
+        );
+        controller.pointer_up(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(0.0, 5.0),
+            false,
+        );
+
+        assert!(controller.move_caret(&scene, TextNavigationKey::ArrowRight, false));
+        assert_eq!(controller.focused_position().unwrap().offset, 1);
+        assert!(controller.move_caret(&scene, TextNavigationKey::ArrowRight, false));
+        let emoji_end = u32::try_from("a👩‍👩‍👧".len()).unwrap();
+        assert_eq!(controller.focused_position().unwrap().offset, emoji_end);
+        assert!(controller.move_caret(&scene, TextNavigationKey::ArrowRight, false));
+        assert_eq!(
+            controller.focused_position().unwrap().offset,
+            text.len() as u32
+        );
+        assert!(controller.move_caret(&scene, TextNavigationKey::ArrowLeft, true));
+        let selection = controller.selection().unwrap();
+        assert_eq!(selection.anchor.offset, text.len() as u32);
+        assert_eq!(selection.focus.offset, emoji_end);
+        assert_eq!(controller.copy_selection(&scene).as_deref(), Some("b"));
+
+        controller.set_active(false);
+        assert_eq!(controller.focused_position(), None);
+        assert_eq!(controller.selection(), None);
+    }
+
+    #[test]
+    fn keyboard_home_end_and_vertical_arrows_follow_wrapped_line_geometry() {
+        let scene = scene_with_wrapped_text(
+            "abcd",
+            &[
+                (0, 2, Rect::new(0.0, 0.0, 20.0, 10.0)),
+                (2, 2, Rect::new(0.0, 20.0, 20.0, 10.0)),
+            ],
+        );
+        let mut controller = TextSelectionController::default();
+        controller.pointer_down(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(15.0, 25.0),
+            false,
+        );
+        controller.pointer_up(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(15.0, 25.0),
+            false,
+        );
+        assert_eq!(controller.focused_position().unwrap().offset, 3);
+        assert_eq!(
+            controller.selection_rects(),
+            &[Rect::new(10.0, 20.0, 1.0, 10.0)]
+        );
+
+        assert!(controller.move_caret(&scene, TextNavigationKey::Home, false));
+        assert_eq!(controller.focused_position().unwrap().offset, 2);
+        assert_eq!(
+            controller.selection_rects(),
+            &[Rect::new(0.0, 20.0, 1.0, 10.0)]
+        );
+        assert!(controller.move_caret(&scene, TextNavigationKey::End, false));
+        assert_eq!(controller.focused_position().unwrap().offset, 4);
+        assert_eq!(
+            controller.selection_rects(),
+            &[Rect::new(20.0, 20.0, 1.0, 10.0)]
+        );
+        assert!(controller.move_caret(&scene, TextNavigationKey::ArrowUp, false));
+        assert_eq!(controller.focused_position().unwrap().offset, 2);
+        assert_eq!(
+            controller.selection_rects(),
+            &[Rect::new(20.0, 0.0, 1.0, 10.0)]
+        );
+        assert!(controller.move_caret(&scene, TextNavigationKey::ArrowDown, false));
+        assert_eq!(controller.focused_position().unwrap().offset, 4);
+        assert_eq!(
+            controller.selection_rects(),
+            &[Rect::new(20.0, 20.0, 1.0, 10.0)]
+        );
+    }
+
+    #[test]
+    fn tab_focus_exposes_a_bounded_visible_link_outline() {
+        let scene = scene_with_links(&[(2, "/target", Rect::new(10.0, 20.0, 30.0, 12.0))]);
+        let mut controller = LinkInteractionController::default();
+        assert!(controller.focus_next_link(&scene, false));
+        assert_eq!(
+            controller.focused_link_outline(&scene),
+            Some([
+                Rect::new(10.0, 20.0, 30.0, 2.0),
+                Rect::new(10.0, 30.0, 30.0, 2.0),
+                Rect::new(10.0, 22.0, 2.0, 8.0),
+                Rect::new(38.0, 22.0, 2.0, 8.0),
+            ])
+        );
+        controller.set_active(false);
+        assert_eq!(controller.focused_link_outline(&scene), None);
+    }
+
+    #[test]
+    fn keyboard_caret_crosses_adjacent_text_nodes_at_a_shared_visual_edge() {
+        let scene = scene_with_text(&[
+            (0, "abc", Rect::new(0.0, 0.0, 30.0, 10.0), 0),
+            (1, "de", Rect::new(30.0, 0.0, 20.0, 10.0), 0),
+        ]);
+        let mut controller = TextSelectionController::default();
+        controller.pointer_down(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(25.0, 5.0),
+            false,
+        );
+        controller.pointer_up(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(25.0, 5.0),
+            false,
+        );
+        assert_eq!(controller.focused_position().unwrap().offset, 2);
+        assert!(controller.move_caret(&scene, TextNavigationKey::ArrowRight, false));
+        assert_eq!(controller.focused_position().unwrap().offset, 3);
+        assert!(controller.move_caret(&scene, TextNavigationKey::ArrowRight, false));
+        let second = scene.copy_text_nodes()[1];
+        let focus = controller.focused_position().unwrap();
+        assert_eq!(
+            (focus.node, focus.source, focus.offset),
+            (second.node, second.source, 0)
+        );
     }
 }

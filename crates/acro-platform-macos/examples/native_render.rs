@@ -11,7 +11,7 @@ use acro_image::ImageResourcesBuilder;
 #[cfg(target_os = "macos")]
 use acro_interaction::{
     ContentViewport, ImageSelectionController, LinkInteractionController, NavigationRequest,
-    TextSelectionController,
+    TextNavigationKey, TextSelectionController,
 };
 #[cfg(target_os = "macos")]
 use acro_platform::{ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, SurfaceMetrics};
@@ -176,10 +176,15 @@ impl RenderApplication {
     }
 
     fn update_selection_overlay(&mut self) {
+        let focus_outline = self.interaction.focused_link_outline(&self.scene);
         let selection_rects = if self.image_selection.selection().is_some() {
             self.image_selection.selection_rects()
-        } else {
+        } else if !self.text_selection.selection_rects().is_empty() {
             self.text_selection.selection_rects()
+        } else if let Some(ref outline) = focus_outline {
+            outline.as_slice()
+        } else {
+            &[]
         };
         if self.scene.set_selection_rects(selection_rects)
             && let Some(renderer) = self.renderer.as_ref()
@@ -733,8 +738,10 @@ impl ApplicationHandler for RenderApplication {
             } => {
                 if let Some(metrics) = self.metrics {
                     let viewport = self.content_viewport(metrics);
+                    let focused_link_before = self.interaction.focused_link();
                     self.interaction
                         .pointer_down(&self.scene, viewport, button, position);
+                    let focus_changed = focused_link_before != self.interaction.focused_link();
                     let image_outcome =
                         self.image_selection
                             .pointer_down(&self.scene, viewport, button, position);
@@ -745,7 +752,7 @@ impl ApplicationHandler for RenderApplication {
                             .pointer_down(&self.scene, viewport, button, position, shift)
                             .changed
                     };
-                    if image_outcome.changed || text_changed {
+                    if image_outcome.changed || text_changed || focus_changed {
                         self.update_selection_overlay();
                     }
                 }
@@ -756,9 +763,11 @@ impl ApplicationHandler for RenderApplication {
                 if let Some(metrics) = self.metrics {
                     let viewport = self.content_viewport(metrics);
                     let image_gesture = self.image_selection.has_pending_gesture();
+                    let focused_link_before = self.interaction.focused_link();
                     let outcome =
                         self.interaction
                             .pointer_up(&self.scene, viewport, button, position);
+                    let focus_changed = focused_link_before != self.interaction.focused_link();
                     let link_activated = outcome.activated_link.is_some();
                     if let Some(request) = outcome.activated_link {
                         self.record_navigation_request(request);
@@ -778,7 +787,7 @@ impl ApplicationHandler for RenderApplication {
                             .pointer_up(&self.scene, viewport, button, position, link_activated)
                             .changed
                     };
-                    if changed {
+                    if changed || focus_changed {
                         self.update_selection_overlay();
                     }
                 }
@@ -796,7 +805,9 @@ impl ApplicationHandler for RenderApplication {
             }
             PlatformEvent::KeyDown { key, shift, .. } => match key {
                 KeyboardKey::Tab => {
-                    self.interaction.focus_next_link(&self.scene, shift);
+                    if self.interaction.focus_next_link(&self.scene, shift) {
+                        self.update_selection_overlay();
+                    }
                 }
                 KeyboardKey::Enter => {
                     if let Some(request) = self.interaction.activate_focused_link(&self.scene) {
@@ -821,6 +832,58 @@ impl ApplicationHandler for RenderApplication {
                         eprintln!(
                             "selected image has no alt text; bitmap clipboard copy is unavailable"
                         );
+                    }
+                }
+                KeyboardKey::ArrowLeft => {
+                    if self.text_selection.move_caret(
+                        &self.scene,
+                        TextNavigationKey::ArrowLeft,
+                        shift,
+                    ) {
+                        self.update_selection_overlay();
+                    }
+                }
+                KeyboardKey::ArrowRight => {
+                    if self.text_selection.move_caret(
+                        &self.scene,
+                        TextNavigationKey::ArrowRight,
+                        shift,
+                    ) {
+                        self.update_selection_overlay();
+                    }
+                }
+                KeyboardKey::ArrowUp => {
+                    if self.text_selection.move_caret(
+                        &self.scene,
+                        TextNavigationKey::ArrowUp,
+                        shift,
+                    ) {
+                        self.update_selection_overlay();
+                    }
+                }
+                KeyboardKey::ArrowDown => {
+                    if self.text_selection.move_caret(
+                        &self.scene,
+                        TextNavigationKey::ArrowDown,
+                        shift,
+                    ) {
+                        self.update_selection_overlay();
+                    }
+                }
+                KeyboardKey::Home => {
+                    if self
+                        .text_selection
+                        .move_caret(&self.scene, TextNavigationKey::Home, shift)
+                    {
+                        self.update_selection_overlay();
+                    }
+                }
+                KeyboardKey::End => {
+                    if self
+                        .text_selection
+                        .move_caret(&self.scene, TextNavigationKey::End, shift)
+                    {
+                        self.update_selection_overlay();
                     }
                 }
                 KeyboardKey::Other => {}

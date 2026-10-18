@@ -190,10 +190,10 @@ mod macos {
                     self.handler.event(event);
                 }
                 WindowEvent::KeyboardInput { event, .. }
-                    if event.state == ElementState::Pressed && !event.repeat =>
+                    if event.state == ElementState::Pressed =>
                 {
                     let key = map_key(event.physical_key, self.command_or_control_pressed);
-                    if let Some(key) = key {
+                    if let Some(key) = key.filter(|key| !event.repeat || repeats_when_held(*key)) {
                         self.handler.event(PlatformEvent::KeyDown {
                             window: acro_window,
                             key,
@@ -280,8 +280,26 @@ mod macos {
             PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) => Some(KeyboardKey::Enter),
             PhysicalKey::Code(KeyCode::Escape) => Some(KeyboardKey::Escape),
             PhysicalKey::Code(KeyCode::KeyC) if command_or_control => Some(KeyboardKey::Copy),
+            PhysicalKey::Code(KeyCode::ArrowLeft) => Some(KeyboardKey::ArrowLeft),
+            PhysicalKey::Code(KeyCode::ArrowRight) => Some(KeyboardKey::ArrowRight),
+            PhysicalKey::Code(KeyCode::ArrowUp) => Some(KeyboardKey::ArrowUp),
+            PhysicalKey::Code(KeyCode::ArrowDown) => Some(KeyboardKey::ArrowDown),
+            PhysicalKey::Code(KeyCode::Home) => Some(KeyboardKey::Home),
+            PhysicalKey::Code(KeyCode::End) => Some(KeyboardKey::End),
             _ => None,
         }
+    }
+
+    fn repeats_when_held(key: KeyboardKey) -> bool {
+        matches!(
+            key,
+            KeyboardKey::ArrowLeft
+                | KeyboardKey::ArrowRight
+                | KeyboardKey::ArrowUp
+                | KeyboardKey::ArrowDown
+                | KeyboardKey::Home
+                | KeyboardKey::End
+        )
     }
 
     fn cursor_icon(style: CursorStyle) -> CursorIcon {
@@ -369,7 +387,10 @@ mod macos {
         use winit::event::MouseScrollDelta;
         use winit::keyboard::{KeyCode, PhysicalKey};
 
-        use super::{cursor_icon, logical_pointer_position, map_button, map_key, map_scroll_delta};
+        use super::{
+            cursor_icon, logical_pointer_position, map_button, map_key, map_scroll_delta,
+            repeats_when_held,
+        };
 
         #[test]
         fn native_mouse_buttons_map_to_platform_buttons() {
@@ -443,7 +464,26 @@ mod macos {
                 map_key(PhysicalKey::Code(KeyCode::KeyC), true),
                 Some(KeyboardKey::Copy)
             );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::ArrowLeft), false),
+                Some(KeyboardKey::ArrowLeft)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::ArrowDown), false),
+                Some(KeyboardKey::ArrowDown)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::Home), false),
+                Some(KeyboardKey::Home)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::End), false),
+                Some(KeyboardKey::End)
+            );
             assert_eq!(map_key(PhysicalKey::Code(KeyCode::KeyC), false), None);
+            assert!(repeats_when_held(KeyboardKey::ArrowRight));
+            assert!(!repeats_when_held(KeyboardKey::Tab));
+            assert!(!repeats_when_held(KeyboardKey::Enter));
         }
     }
 }

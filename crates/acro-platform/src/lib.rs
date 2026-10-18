@@ -133,6 +133,12 @@ pub enum KeyboardKey {
     Enter,
     Escape,
     Copy,
+    ArrowLeft,
+    ArrowRight,
+    ArrowUp,
+    ArrowDown,
+    Home,
+    End,
     #[default]
     Other,
 }
