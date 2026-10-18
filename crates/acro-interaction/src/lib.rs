@@ -325,6 +325,20 @@ impl LinkInteractionController {
         outline_rects(rect)
     }
 
+    #[must_use]
+    pub fn hovered_link_outline(&self, scene: &Scene) -> Option<[Rect; 4]> {
+        if self.scene_generation != Some(scene.generation()) || !self.active {
+            return None;
+        }
+        let target_node = self.hovered_link?;
+        let rect = scene
+            .link_hit_regions()
+            .iter()
+            .find(|region| region.target_node == target_node)?
+            .rect;
+        outline_rects(rect)
+    }
+
     fn sync_scene(&mut self, scene: &Scene) {
         if self.scene_generation != Some(scene.generation()) {
             self.scene_generation = Some(scene.generation());
@@ -2761,6 +2775,28 @@ mod tests {
         );
         controller.set_active(false);
         assert_eq!(controller.focused_link_outline(&scene), None);
+    }
+
+    #[test]
+    fn pointer_hover_exposes_a_bounded_link_outline_for_the_current_scene() {
+        let scene = scene_with_links(&[(2, "/target", Rect::new(10.0, 20.0, 30.0, 12.0))]);
+        let mut controller = LinkInteractionController::default();
+        assert_eq!(controller.hovered_link_outline(&scene), None);
+
+        controller.pointer_moved(&scene, viewport(), Point::new(12.0, 22.0));
+
+        assert_eq!(
+            controller.hovered_link_outline(&scene),
+            Some([
+                Rect::new(10.0, 20.0, 30.0, 2.0),
+                Rect::new(10.0, 30.0, 30.0, 2.0),
+                Rect::new(10.0, 22.0, 2.0, 8.0),
+                Rect::new(38.0, 22.0, 2.0, 8.0),
+            ])
+        );
+
+        controller.set_active(false);
+        assert_eq!(controller.hovered_link_outline(&scene), None);
     }
 
     #[test]
