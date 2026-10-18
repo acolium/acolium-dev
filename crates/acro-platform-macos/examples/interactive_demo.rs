@@ -691,6 +691,16 @@ mod demo {
         }
     }
 
+    // A new document or scroll position changes the printed logical click coordinates.
+    // Do not wait for a window resize before refreshing the manual target map.
+    fn verification_targets_changed(
+        event: PlatformEvent,
+        scene_changed: bool,
+        scroll_changed: bool,
+    ) -> bool {
+        matches!(event, PlatformEvent::Resized { .. }) || scene_changed || scroll_changed
+    }
+
     fn event_kind(event: PlatformEvent) -> &'static str {
         match event {
             PlatformEvent::Resized { .. } => "resize",
@@ -721,6 +731,8 @@ mod demo {
             let Some(font) = self.font.as_ref() else {
                 return;
             };
+            let previous_scene = self.model.scene.generation();
+            let previous_scroll = self.model.scroll_offset;
             let effects = match self.model.event(event, font as &dyn TextMeasurer) {
                 Ok(effects) => effects,
                 Err(error) => {
@@ -766,7 +778,11 @@ mod demo {
                     self.model.pipeline_rebuild_count,
                     self.model.scroll_offset.y,
                 );
-                if matches!(event, PlatformEvent::Resized { .. }) {
+                if verification_targets_changed(
+                    event,
+                    self.model.scene.generation() != previous_scene,
+                    self.model.scroll_offset != previous_scroll,
+                ) {
                     self.print_verification_targets();
                 }
             }
@@ -897,6 +913,7 @@ mod demo {
         use super::{
             DemoModel, FixtureLocation, FixtureNavigationError, FixtureNavigator, FixturePage,
             VerificationCounters, event_kind, resolve_fixture_href,
+            verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -949,6 +966,37 @@ mod demo {
             assert_eq!(counters.key_down, 1);
             assert_eq!(counters.pointer_down, 0);
             assert_eq!(event_kind(move_event), "pointer-moved");
+        }
+
+        #[test]
+        fn verification_targets_refresh_after_navigation_and_scroll_not_pointer_motion() {
+            let window = WindowId::new(1);
+            let moved = PlatformEvent::PointerMoved {
+                window,
+                position: Point::new(10.0, 20.0),
+            };
+            assert!(!verification_targets_changed(moved, false, false));
+            assert!(verification_targets_changed(moved, true, false));
+            let scrolled = PlatformEvent::Scroll {
+                window,
+                delta: Point::new(0.0, 20.0),
+            };
+            assert!(verification_targets_changed(scrolled, false, true));
+            let back = PlatformEvent::KeyDown {
+                window,
+                key: KeyboardKey::Back,
+                shift: false,
+            };
+            assert!(verification_targets_changed(back, true, false));
+            assert!(!verification_targets_changed(back, false, false));
+            assert!(verification_targets_changed(
+                PlatformEvent::Resized {
+                    window,
+                    metrics: metrics(800.0),
+                },
+                false,
+                false,
+            ));
         }
 
         fn click_link(model: &mut DemoModel, href: &str, height: f32) {
