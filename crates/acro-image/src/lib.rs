@@ -110,7 +110,7 @@ impl DecodedImage {
 pub struct ImageResources {
     collection_id: u64,
     images: Arc<[DecodedImage]>,
-    sources: Arc<HashMap<Box<str>, ImageResourceId>>,
+    sources: Arc<HashMap<Arc<str>, ImageResourceId>>,
     decoded_bytes: usize,
 }
 
@@ -159,7 +159,7 @@ impl ImageResources {
         let source_entry_capacity_bytes = self
             .sources
             .capacity()
-            .saturating_mul(std::mem::size_of::<(Box<str>, ImageResourceId)>());
+            .saturating_mul(std::mem::size_of::<(Arc<str>, ImageResourceId)>());
         let source_key_payload_bytes = self
             .sources
             .keys()
@@ -196,6 +196,7 @@ pub struct ImageResourceMemoryStats {
     pub image_record_table_bytes: usize,
     /// A lower-bound estimate for entries; hash bucket/control storage is excluded.
     pub source_entry_capacity_bytes: usize,
+    /// Sum of source-name lengths in this collection; other snapshots may share these strings.
     pub source_key_payload_bytes: usize,
     pub decoded_pixel_bytes: usize,
 }
@@ -243,7 +244,7 @@ impl std::error::Error for ImageError {}
 pub struct ImageResourcesBuilder {
     collection_id: u64,
     images: Vec<DecodedImage>,
-    sources: HashMap<Box<str>, ImageResourceId>,
+    sources: HashMap<Arc<str>, ImageResourceId>,
     decoded_bytes: usize,
 }
 
@@ -308,7 +309,7 @@ impl ImageResourcesBuilder {
             .ok_or(ImageError::ResourceLimit)?;
         self.decoded_bytes += image.decoded_bytes();
         self.images.push(image);
-        self.sources.insert(source.into(), id);
+        self.sources.insert(Arc::from(source), id);
         Ok(id)
     }
 
@@ -335,7 +336,7 @@ impl ImageResourcesBuilder {
             .ok_or(ImageError::ResourceLimit)?;
         self.decoded_bytes += image.decoded_bytes();
         self.images.push(image);
-        self.sources.insert(source.into(), id);
+        self.sources.insert(Arc::from(source), id);
         Ok(id)
     }
 
@@ -516,9 +517,12 @@ fn decode_jpeg(bytes: &[u8]) -> Result<DecodedImage, ImageError> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+    use std::sync::Arc;
+
     use super::{
         DecodedImage, ImageError, ImageFormat, ImageResourceId, ImageResourcesBuilder,
-        MAX_IMAGE_SOURCE_BYTES, decode_image_with_format,
+        MAX_IMAGE_SOURCE_BYTES, MAX_IMAGES_PER_COLLECTION, decode_image_with_format,
     };
 
     fn tiny_png() -> Vec<u8> {
@@ -648,6 +652,53 @@ mod tests {
         assert_eq!(
             second_snapshot.resolve("memory:second").unwrap().id,
             second_id
+        );
+    }
+
+    #[test]
+    fn retained_snapshots_share_source_name_payloads() {
+        let decoded = decode_image_with_format(&tiny_png(), ImageFormat::Png).unwrap();
+        let mut builder = ImageResourcesBuilder::default();
+        let mut snapshots = Vec::with_capacity(MAX_IMAGES_PER_COLLECTION);
+        let mut source_names = Vec::with_capacity(MAX_IMAGES_PER_COLLECTION);
+        for index in 0..MAX_IMAGES_PER_COLLECTION {
+            let suffix = format!("{index:08}");
+            let source = format!(
+                "{}{suffix}",
+                "x".repeat(MAX_IMAGE_SOURCE_BYTES - suffix.len())
+            );
+            builder.push_decoded(&source, decoded.clone()).unwrap();
+            source_names.push(source);
+            snapshots.push(builder.snapshot());
+        }
+
+        let mut unique_source_keys = HashSet::with_capacity(MAX_IMAGES_PER_COLLECTION);
+        for snapshot in &snapshots {
+            for source in snapshot.sources.keys() {
+                unique_source_keys.insert(Arc::as_ptr(source) as *const ());
+            }
+        }
+        assert_eq!(unique_source_keys.len(), MAX_IMAGES_PER_COLLECTION);
+
+        for (index, source) in source_names.iter().enumerate() {
+            let first_snapshot = &snapshots[index];
+            let first_key = first_snapshot
+                .sources
+                .get_key_value(source.as_str())
+                .unwrap()
+                .0;
+            for snapshot in snapshots.iter().skip(index) {
+                let retained_key = snapshot.sources.get_key_value(source.as_str()).unwrap().0;
+                assert!(Arc::ptr_eq(first_key, retained_key));
+            }
+        }
+        assert_eq!(
+            snapshots
+                .last()
+                .unwrap()
+                .memory_stats()
+                .source_key_payload_bytes,
+            MAX_IMAGES_PER_COLLECTION * MAX_IMAGE_SOURCE_BYTES
         );
     }
 

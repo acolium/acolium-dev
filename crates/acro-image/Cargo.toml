@@ -9,5 +9,9 @@ repository.workspace = true
 png = "0.18.1"
 zune-jpeg = { version = "0.5.15", default-features = false, features = ["std"] }
 
+[[bench]]
+name = "snapshot_history"
+harness = false
+
 [lints]
 workspace = true
