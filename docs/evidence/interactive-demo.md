@@ -98,6 +98,10 @@ At 10,000 fragments the midpoint batch p50 fell from 26.75 ms to 9.38 µs; its b
 
 The PR #13 review found that the demo's image-drag path applied `ImageSelectionController::pointer_moved` but failed to use its `changed` flag as a redraw trigger unless a pre-existing text selection was cancelled. In the ordinary case with no text selection and no link-hover change, this could suppress the image selection outline even after the user finished dragging. Review commit `181c316` propagates the image-selection change to overlay/redraw while still cancelling any text selection. The CPU replay asserts that an image drag requests redraw, fills four outline rectangles and does not rerun HTML/style/layout. It passed on the merged head and remains covered by the expanded replay suite.
 
+## PR #15 reviewer correction
+
+The new on-demand semantic snapshot initially read link focus and text selection without validating the controllers' scene generations. After replacing a page, compact node IDs can be reused; querying semantic fragments before the next input-controller sync could incorrectly mark new content as focused or selected. Review commit `6399b85` checks current scene and text-position generations, and adds a regression replacing the scene with identical IDs. This reviewer code has **not been compiled or executed**; the 28 interaction tests reported by the author predate it. The semantic query borrows text/alt labels but builds an output vector and, for noncollapsed text selection, a temporary node-order map. It does not measure allocator/RSS or implement VoiceOver.
+
 ## Native acceptance boundary
 
 The historical PR #14 native-render smoke passed and matched all nine checked-in pixel baselines; that evidence does not cover this continuation branch. The smoke initially exposed a stale image-fixture total draw-call expectation: it expected 4 while the unchanged merged `main` and PR #14 both report 6. The fixture still reports exactly 2 image draw calls, and its rendered pixels are unchanged. The local assertion was corrected from 4 to 6; no capture baseline was regenerated.
