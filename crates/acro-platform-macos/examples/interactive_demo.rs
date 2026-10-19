@@ -31,7 +31,7 @@ mod demo {
         <p>Scroll keeps the retained page scene and only changes the document transform.</p>\
         <p>The local image selection copies its alt text when bitmap clipboard export is absent.</p>\
         <h2 id=\"picture\">Image selection</h2>\
-        <p><img src=\"explicit.png\" width=\"80\" height=\"36\" alt=\"specimen\"></p>\
+        <p><img src=\"explicit.png\" width=\"80\" height=\"36\" alt=\"specimen\"> <a href=\"details.html#destination\"><img src=\"explicit.png\" width=\"80\" height=\"36\" alt=\"linked specimen\"></a></p>\
         <p><a href=\"#top\">Return to the top</a></p>\
         </body></html>";
 
@@ -1036,6 +1036,21 @@ mod demo {
                 .unwrap();
         }
 
+        fn linked_image_index(model: &DemoModel, href: &str) -> usize {
+            model
+                .scene
+                .image_hit_regions()
+                .iter()
+                .position(|image| {
+                    model
+                        .scene
+                        .link_hit_regions()
+                        .iter()
+                        .any(|region| region.target.as_ref() == href && region.rect == image.rect)
+                })
+                .unwrap()
+        }
+
         #[test]
         fn fixture_resolver_allows_only_bounded_local_routes_and_fragments() {
             let base = FixtureLocation::index();
@@ -1317,7 +1332,125 @@ mod demo {
                 )
                 .unwrap();
             assert_eq!(copied.clipboard_text.as_deref(), Some("specimen"));
+            assert_eq!(model.navigation.location().page, FixturePage::Index);
             assert_eq!(model.pipeline_rebuild_count, 1);
+        }
+
+        #[test]
+        fn linked_image_click_uses_fixture_route_and_drag_remains_selection() {
+            let mut model = rendered_model(260.0);
+            let window = WindowId::new(1);
+            click_link(&mut model, "#picture", 260.0);
+            assert!(model.scroll_offset.y > 0.0);
+            assert_eq!(model.pipeline_rebuild_count, 1);
+
+            let image = model.scene.image_hit_regions()
+                [linked_image_index(&model, "details.html#destination")];
+            let click = Point::new(
+                image.rect.origin.x + image.rect.size.width * 0.5,
+                image.rect.origin.y + image.rect.size.height * 0.5 - model.scroll_offset.y,
+            );
+            for event in [
+                PlatformEvent::PointerDown {
+                    window,
+                    button: PointerButton::Primary,
+                    position: click,
+                    shift: false,
+                },
+                PlatformEvent::PointerUp {
+                    window,
+                    button: PointerButton::Primary,
+                    position: click,
+                },
+            ] {
+                model.event(event, &TestMeasurer).unwrap();
+            }
+            assert_eq!(model.navigation.location().page, FixturePage::Details);
+            assert_eq!(
+                model.navigation.location().fragment.as_deref(),
+                Some("destination")
+            );
+            assert_eq!(model.images.selection(), None);
+            assert_eq!(model.pipeline_rebuild_count, 2);
+
+            let back = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Back,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(back.redraw);
+            assert_eq!(model.navigation.location().page, FixturePage::Index);
+            assert_eq!(
+                model.navigation.location().fragment.as_deref(),
+                Some("picture")
+            );
+            assert!(model.scroll_offset.y > 0.0);
+            assert_eq!(model.pipeline_rebuild_count, 3);
+
+            let image = model.scene.image_hit_regions()
+                [linked_image_index(&model, "details.html#destination")];
+            let start = Point::new(
+                image.rect.origin.x + image.rect.size.width * 0.5,
+                image.rect.origin.y + image.rect.size.height * 0.5 - model.scroll_offset.y,
+            );
+            let end = Point::new(start.x + 8.0, start.y + 6.0);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: start,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let moved = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: end,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(
+                !moved.redraw,
+                "the identical link outline is already visible"
+            );
+            let overlay_revision = model.scene.selection_overlay_revision();
+            assert_eq!(model.images.selection().unwrap().node, image.node);
+            assert_eq!(model.scene.selection_rects().len(), 4);
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: end,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let copied = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Copy,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(copied.clipboard_text.as_deref(), Some("linked specimen"));
+            assert_eq!(model.navigation.location().page, FixturePage::Index);
+            assert_eq!(model.scene.selection_overlay_revision(), overlay_revision);
+            assert_eq!(model.pipeline_rebuild_count, 3);
         }
 
         #[test]
@@ -1739,6 +1872,19 @@ mod demo {
                 selected_revision + 1
             );
             assert_eq!(model.pipeline_rebuild_count, 1);
+
+            model
+                .event(
+                    PlatformEvent::FocusChanged {
+                        window,
+                        focused: true,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            click_link(&mut model, "details.html#destination", 800.0);
+            assert_eq!(model.navigation.location().page, FixturePage::Details);
+            assert_eq!(model.pipeline_rebuild_count, 2);
         }
 
         #[test]
@@ -1792,6 +1938,10 @@ mod demo {
                 .unwrap();
             assert!(!unchanged_resize.redraw);
             assert_eq!(model.pipeline_rebuild_count, 2);
+
+            click_link(&mut model, "details.html#destination", 260.0);
+            assert_eq!(model.navigation.location().page, FixturePage::Details);
+            assert_eq!(model.pipeline_rebuild_count, 3);
         }
 
         #[test]

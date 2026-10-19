@@ -16,7 +16,7 @@ Controls:
 - Click a local link, or focus it with Tab/Shift+Tab and activate it with Enter.
 - Press Command+[ to go Back through the in-memory history.
 - Drag across text to select it; Command+C copies the selected text.
-- Click or drag an image to select it; Command+C copies its alt text when present. This does not copy image pixels.
+- Click an unlinked image to select it. A short click on the linked image follows its allowlisted fixture route, while dragging either image selects it; Command+C copies its alt text when present. This does not copy image pixels.
 - Scroll to move the document transform while retaining the current scene.
 
 The resolver accepts only `index.html`, `details.html`, `./` forms of those routes, the exact `fixture://local/` origin, and fragments containing at most 128 ASCII letters, digits, `_`, `-` or `.`. It rejects query strings, percent escapes, path traversal, backslashes, protocol-relative URLs and every other scheme. History retains at most 16 locations. Pointer/key interaction uses the current scene generation; stale requests are discarded.
@@ -33,13 +33,13 @@ The terminal prints logical window coordinates for the current link, text and im
 
 ## CPU verification
 
-The example's CPU replay suite runs without opening a native window:
+The example's CPU replay suite runs without opening a native window. The merged implementation head passed 16 example tests. The current continuation branch adds a linked-image fixture and replay for allowlisted activation, Back to its scrolled fragment, drag selection without navigation and alt-text copy; it also clicks after focus regain and at 2× backing scale. The exact branch head passed 17 example tests.
 
 ```sh
 CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo
 ```
 
-It covers bounded fixture resolution/history, pointer hover without scene rebuild, image dragging while a link becomes hovered, scroll/Back overlay invalidation, resize cancellation of pending link/image gestures, pointer-leave and focus-loss cancellation, 2× scale changes, text drag/copy, Shift-click extension, fragment-only navigation, keyboard activation, verification-counter classification and stale-generation cancellation. Fifteen author-executed example tests and 27 interaction unit tests passed on the implementation head. A reviewer-added regression checks target-map refresh decisions after navigation, scrolling and resize; another pins the alt-test payload at 18,432 bytes (18 KiB), because the repeated 18-byte phrase is not 16 KiB. These later reviewer changes have not been re-executed. These prove model/controller behavior only; they do not prove that macOS delivered a real gesture, that Metal presented pixels, or that `pbcopy` ran. Double-click word selection is not represented by the current platform event contract.
+It covers bounded fixture resolution/history, pointer hover without scene rebuild, image dragging while a link becomes hovered, scroll/Back overlay invalidation, resize cancellation of pending link/image gestures, pointer-leave and focus-loss cancellation, 2× scale changes, text drag/copy, Shift-click extension, fragment-only navigation, keyboard activation, verification-counter classification and stale-generation cancellation. The interaction crate passed 27 unit tests, including mixed-direction selection, off-viewport rejection and the exact 18,432-byte (18 KiB) alt payload. The engine suite passed 18 tests, including selection across nested inline wrappers with mixed RTL/LTR text and DOM-order copy. These prove model/controller behavior only; they do not prove that macOS delivered a real gesture, that Metal presented pixels, or that `pbcopy` ran. Double-click word selection is not represented by the current platform event contract.
 
 ## Synthetic input workload baseline
 

@@ -533,6 +533,45 @@ mod tests {
     }
 
     #[test]
+    fn retained_scene_selection_crosses_inline_wrappers_and_mixed_direction_text() {
+        let output = render_html(
+            "<p>before <span>inside <b>bold</b></span> עברית mixed <i>tail</i></p>",
+            Size::new(1200.0, 200.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&output.display_list);
+        let first = scene
+            .text_hit_regions()
+            .iter()
+            .find(|region| scene.text_source(region.source) == Some("before "))
+            .unwrap();
+        let last = scene
+            .text_hit_regions()
+            .iter()
+            .find(|region| scene.text_source(region.source) == Some("tail"))
+            .unwrap();
+        let start = Point::new(first.rect.origin.x + 1.0, first.rect.origin.y + 5.0);
+        let end = Point::new(
+            last.rect.origin.x + last.rect.size.width - 1.0,
+            last.rect.origin.y + 5.0,
+        );
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 1200.0, 200.0), Point::default());
+        let mut selection = TextSelectionController::default();
+
+        selection.pointer_down(&scene, viewport, PointerButton::Primary, start, false);
+        selection.pointer_moved(&scene, viewport, end);
+        selection.pointer_up(&scene, viewport, PointerButton::Primary, end, false);
+
+        assert_eq!(
+            selection.copy_selection(&scene).as_deref(),
+            Some("before inside bold עברית mixed tail")
+        );
+        assert!(selection.selection_rects().len() >= 4);
+    }
+
+    #[test]
     fn retained_scene_drag_selects_a_linked_broken_image_and_copies_its_alt_text() {
         let output = render_html(
             "<a href='/image'><img src='/missing' alt='missing diagram' width='20' height='12'></a>",
