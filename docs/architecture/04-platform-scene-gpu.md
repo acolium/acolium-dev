@@ -40,3 +40,7 @@ Embedded CSS supports type/class/id compounds joined by descendant and child com
 ## Verification boundary
 
 The checked-in nine native baselines establish the macOS renderer behavior at the commits that produced them. PR #10's later solid-border, wrapped-inline, percentage-sizing, resource-owner and profile-accounting head did not complete a fresh native capture because the host's LaunchServices/HIServices path failed. Platform-neutral tests are the current evidence for those newer slices; do not describe the checked-in PNGs as verification of them.
+
+## Interaction semantic snapshot
+
+`acro-interaction` exposes an on-demand, platform-neutral `InteractionSemantics` snapshot with per-fragment text/image role, borrowed visible-text or alt-text label, associated link node, and current focus/selection state. It reuses scene hit records and controller state, builds a temporary output vector only when queried, and does not run in the input-event path. The records remain fragment-granular: they do not group descendants, compute complete accessible names, or implement an accessibility tree or VoiceOver adapter.
