@@ -2754,6 +2754,31 @@ mod tests {
     }
 
     #[test]
+    fn image_selection_copy_preserves_long_alt_text() {
+        let alt = "image description ".repeat(1_024);
+        assert_eq!(alt.len(), 18_432);
+        let mut sources = TextResourcesBuilder::default();
+        let alt_text = sources.push(&alt).unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: sources.finish(),
+            image_hit_regions: vec![ImageHitRegion {
+                node: NodeId::from_index(2).unwrap(),
+                resource: None,
+                alt_text: Some(alt_text),
+                rect: Rect::new(10.0, 10.0, 40.0, 24.0),
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+        let mut images = ImageSelectionController::default();
+        let position = Point::new(30.0, 22.0);
+        images.pointer_down(&scene, viewport(), PointerButton::Primary, position);
+        images.pointer_up(&scene, viewport(), PointerButton::Primary, position, false);
+
+        assert_eq!(images.copy_alt_text(&scene).as_deref(), Some(alt.as_str()));
+    }
+
+    #[test]
     fn image_selection_does_not_capture_adjacent_text() {
         let mut text_sources = TextResourcesBuilder::default();
         let source = text_sources.push("word").unwrap();

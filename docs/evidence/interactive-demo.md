@@ -23,6 +23,14 @@ The resolver accepts only `index.html`, `details.html`, `./` forms of those rout
 
 Each page layout logs its route, rebuild count, parse/style/layout/paint durations and DOM/text/image counts. Pointer movement and scroll do not call the HTML/style/layout pipeline. Resize and cross-page navigation do.
 
+For native input review, launch the separate diagnostic mode:
+
+```sh
+CARGO_NET_OFFLINE=true cargo run -p acro-platform-macos --example interactive_demo -- --verify-interactions
+```
+
+The terminal prints logical window coordinates for the current link, text and image targets. It refreshes that target map on resize, scene/page navigation (including Back), and a changed scroll offset, so the printed coordinates are not left describing an earlier page/viewport position. After each native event it prints event counts, redraw intent, hover/focus state, text/image selection, overlay rectangle count and revision, scene generation, pipeline rebuild count and scroll offset. The window still shows the existing hover, text-selection and image-selection outlines. This mode is opt-in and adds no per-event logging work to the normal demo. Use the printed centers to exercise hover, link activation, text drag/copy, image click/drag/copy, scrolling, Back and resize; confirm pointer motion/scroll keep the rebuild count unchanged. Diagnostic output is instrumentation, not automated input and not proof that a gesture reached the window.
+
 ## CPU verification
 
 The example's CPU replay suite runs without opening a native window:
@@ -31,7 +39,7 @@ The example's CPU replay suite runs without opening a native window:
 CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo
 ```
 
-It covers bounded fixture resolution/history, pointer hover without scene rebuild, text drag and copy, image selection and alt-text copy, fragment-only navigation, click/keyboard activation, Back, and stale-generation cancellation. This proves model/controller behavior only; it does not prove that macOS delivered a real gesture, that Metal presented pixels, or that `pbcopy` ran.
+It covers bounded fixture resolution/history, pointer hover without scene rebuild, image dragging while a link becomes hovered, scroll/Back overlay invalidation, resize cancellation of pending link/image gestures, pointer-leave and focus-loss cancellation, 2× scale changes, text drag/copy, Shift-click extension, fragment-only navigation, keyboard activation, verification-counter classification and stale-generation cancellation. Fifteen author-executed example tests and 27 interaction unit tests passed on the implementation head. A reviewer-added regression checks target-map refresh decisions after navigation, scrolling and resize; another pins the alt-test payload at 18,432 bytes (18 KiB), because the repeated 18-byte phrase is not 16 KiB. These later reviewer changes have not been re-executed. These prove model/controller behavior only; they do not prove that macOS delivered a real gesture, that Metal presented pixels, or that `pbcopy` ran. Double-click word selection is not represented by the current platform event contract.
 
 ## Synthetic input workload baseline
 
@@ -69,10 +77,12 @@ At 10,000 fragments the midpoint batch p50 fell from 26.75 ms to 9.38 µs; its b
 
 ## Reviewer correctness follow-up
 
-The PR #13 review found that the demo's image-drag path applied `ImageSelectionController::pointer_moved` but failed to use its `changed` flag as a redraw trigger unless a pre-existing text selection was cancelled. In the ordinary case with no text selection and no link-hover change, this could suppress the image selection outline even after the user finished dragging. Review commit `181c316` propagates the image-selection change to overlay/redraw while still cancelling any text selection. A focused CPU replay asserts that an image drag requests redraw, fills four outline rectangles and does not rerun HTML/style/layout. This reviewer code was source-reviewed and **not yet compiled/executed**; earlier author tests and timings belong to their previous heads.
+The PR #13 review found that the demo's image-drag path applied `ImageSelectionController::pointer_moved` but failed to use its `changed` flag as a redraw trigger unless a pre-existing text selection was cancelled. In the ordinary case with no text selection and no link-hover change, this could suppress the image selection outline even after the user finished dragging. Review commit `181c316` propagates the image-selection change to overlay/redraw while still cancelling any text selection. The CPU replay asserts that an image drag requests redraw, fills four outline rectangles and does not rerun HTML/style/layout. It passed on the merged head and remains covered by the expanded replay suite.
 
 ## Native acceptance boundary
 
-On this branch, `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` passed and matched all nine checked-in pixel baselines. The smoke initially exposed a stale image-fixture total draw-call expectation: it expected 4 while the unchanged merged `main` and this branch both report 6. The fixture still reports exactly 2 image draw calls, and its rendered pixels are unchanged. The local assertion was corrected from 4 to 6; no capture baseline was regenerated.
+On this branch, `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` passed and matched all nine checked-in pixel baselines; tracked capture evidence remained unchanged. The smoke initially exposed a stale image-fixture total draw-call expectation: it expected 4 while the unchanged merged `main` and this branch both report 6. The fixture still reports exactly 2 image draw calls, and its rendered pixels are unchanged. The local assertion was corrected from 4 to 6; no capture baseline was regenerated.
 
-The persistent demo process launched and logged its initial fixture build on macOS. The native window could not be manually exercised through the available CUA accessibility/screenshot interface, which timed out binding to this custom window. Therefore native hover, click, text selection, clipboard and Back input remain unverified; passing the canonical smoke proves renderer capture behavior, not live demo input. Windows/Linux remain unverified.
+The direct `cargo run ... -- --verify-interactions` process emitted LaunchServices/HIServices connection errors before any fixture event log was observed. Launching the same binary through a temporary `.app` bundle registered the app as running, but the available CUA accessibility/screenshot call timed out; the test process was closed afterward. The diagnostic mode compiles and its counters are unit-tested, but the printed target map and real input path were not manually exercised. Native hover, click, text selection, clipboard and Back input remain unverified; passing the canonical smoke proves renderer capture behavior, not live demo input. Windows/Linux remain unverified.
+
+The author implementation head passed `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, the 15-test example replay, all 27 `acro-interaction` tests, `./scripts/render-smoke.sh`, and `./scripts/native-render-smoke.sh`. Reviewer-added regression code and diagnostic refresh must receive a fresh exact-head run before merge. The 10k-fragment benchmark measured pointer-miss p50/p95 at 20.584/20.667 µs, full drag at 13.334/13.375 µs, first ArrowDown at 16.292/16.375 µs, and the warmed 16-move ArrowDown batch at 9.375/9.458 µs; the caret index retained 80,000 bytes. These match the existing synthetic profile closely and support no new performance claim.
