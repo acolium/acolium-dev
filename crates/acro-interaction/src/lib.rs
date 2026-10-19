@@ -1058,7 +1058,18 @@ pub fn interaction_semantics<'a>(
     text: &TextSelectionController,
     images: &ImageSelectionController,
 ) -> InteractionSemantics<'a> {
-    let text_selection = text.selection();
+    let current_generation = scene.generation();
+    let focused_link = (links.scene_generation == Some(current_generation) && links.active)
+        .then_some(links.focused_link())
+        .flatten();
+    let text_is_current = text.scene_generation == Some(current_generation) && text.active;
+    let text_selection = text_is_current
+        .then_some(text.selection())
+        .flatten()
+        .filter(|selection| {
+            selection.anchor.scene_generation == current_generation
+                && selection.focus.scene_generation == current_generation
+        });
     let selected_text_order = text_selection
         .filter(|selection| !selection.is_collapsed())
         .map(|_| {
@@ -1069,7 +1080,11 @@ pub fn interaction_semantics<'a>(
                 .map(|(order, item)| (item.node, order))
                 .collect::<HashMap<_, _>>()
         });
-    let focused_text = text.focused_position().map(|position| position.node);
+    let focused_text = text_is_current
+        .then_some(text.focused_position())
+        .flatten()
+        .filter(|position| position.scene_generation == current_generation)
+        .map(|position| position.node);
     let selected_image = images.selected_image(scene).map(|selection| selection.node);
     let mut items = Vec::with_capacity(scene.hit_test_items().len());
 
@@ -1091,7 +1106,7 @@ pub fn interaction_semantics<'a>(
                     role: SemanticRole::Text,
                     label: text_region_label(scene, region),
                     link_node,
-                    focused: link_node.is_some_and(|node| links.focused_link() == Some(node))
+                    focused: link_node.is_some_and(|node| focused_link == Some(node))
                         || focused_text == Some(region.node),
                     selected: text_selection
                         .zip(selected_text_order.as_ref())
@@ -1115,7 +1130,7 @@ pub fn interaction_semantics<'a>(
                     role: SemanticRole::Image,
                     label: region.alt_text.and_then(|source| scene.text_source(source)),
                     link_node,
-                    focused: link_node.is_some_and(|node| links.focused_link() == Some(node)),
+                    focused: link_node.is_some_and(|node| focused_link == Some(node)),
                     selected: selected_image == Some(region.node),
                 });
             }
@@ -2205,7 +2220,7 @@ mod tests {
         let text_source = resources.push("hello").unwrap();
         let image_alt = resources.push("diagram").unwrap();
         let mut scene = Scene::default();
-        scene.replace(&acro_paint::DisplayList {
+        let display_list = acro_paint::DisplayList {
             text_sources: resources.finish(),
             link_hit_regions: vec![
                 LinkHitRegion {
@@ -2248,7 +2263,8 @@ mod tests {
                 hard_breaks_before: 0,
             }],
             ..acro_paint::DisplayList::default()
-        });
+        };
+        scene.replace(&display_list);
         let viewport = viewport();
         let mut links = LinkInteractionController::default();
         let mut text = TextSelectionController::default();
@@ -2309,6 +2325,14 @@ mod tests {
                 selected: true,
             }
         );
+
+        // A new page can recycle compact node IDs. Snapshot queries must not
+        // expose previous-page focus or text selection before controllers sync.
+        scene.replace(&display_list);
+        let stale = interaction_semantics(&scene, &links, &text, &images);
+        assert_eq!(stale.scene_generation(), scene.generation());
+        assert_eq!(stale.items().len(), 2);
+        assert!(stale.items().iter().all(|item| !item.focused && !item.selected));
     }
 
     #[test]
