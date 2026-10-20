@@ -1,12 +1,13 @@
 #![forbid(unsafe_code)]
 //! Backend-neutral pointer and link-focus state above retained scenes.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect};
 use acro_image::ImageResourceId;
-use acro_paint::ImageHitRegion;
+use acro_paint::{HitTestItem, ImageHitRegion, TextHitRegion};
 use acro_platform::PointerButton;
 use acro_scene::{Scene, SceneGeneration};
 use acro_text::{ShapedText, TextDirection, TextRange, TextResourceId};
@@ -1008,6 +1009,177 @@ impl ImageSelectionController {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SemanticRole {
+    Text,
+    Image,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SemanticItem<'a> {
+    /// The text or image content node represented by this paint fragment.
+    pub node: NodeId,
+    pub role: SemanticRole,
+    /// The visible text fragment or image alt text, when available.
+    pub label: Option<&'a str>,
+    /// The anchor node when this text or image fragment belongs to a link.
+    pub link_node: Option<NodeId>,
+    pub focused: bool,
+    pub selected: bool,
+}
+
+/// An on-demand, fragment-level semantic snapshot for a future platform adapter.
+///
+/// It borrows labels from the retained scene and does not compute complete accessible names or a
+/// tree. Construct it when queried; it is not part of the input-event hot path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InteractionSemantics<'a> {
+    scene_generation: SceneGeneration,
+    items: Vec<SemanticItem<'a>>,
+}
+
+impl InteractionSemantics<'_> {
+    #[must_use]
+    pub const fn scene_generation(&self) -> SceneGeneration {
+        self.scene_generation
+    }
+
+    #[must_use]
+    pub fn items(&self) -> &[SemanticItem<'_>] {
+        &self.items
+    }
+}
+
+/// Builds fragment-level role, label, focus and selection metadata without platform APIs.
+#[must_use]
+pub fn interaction_semantics<'a>(
+    scene: &'a Scene,
+    links: &LinkInteractionController,
+    text: &TextSelectionController,
+    images: &ImageSelectionController,
+) -> InteractionSemantics<'a> {
+    let current_generation = scene.generation();
+    let focused_link = (links.scene_generation == Some(current_generation) && links.active)
+        .then_some(links.focused_link())
+        .flatten();
+    let text_is_current = text.scene_generation == Some(current_generation) && text.active;
+    let text_selection = text_is_current
+        .then_some(text.selection())
+        .flatten()
+        .filter(|selection| {
+            selection.anchor.scene_generation == current_generation
+                && selection.focus.scene_generation == current_generation
+        });
+    let selected_text_order = text_selection
+        .filter(|selection| !selection.is_collapsed())
+        .map(|_| {
+            scene
+                .copy_text_nodes()
+                .iter()
+                .enumerate()
+                .map(|(order, item)| (item.node, order))
+                .collect::<HashMap<_, _>>()
+        });
+    let focused_text = text_is_current
+        .then_some(text.focused_position())
+        .flatten()
+        .filter(|position| position.scene_generation == current_generation)
+        .map(|position| position.node);
+    let selected_image = images.selected_image(scene).map(|selection| selection.node);
+    let mut items = Vec::with_capacity(scene.hit_test_items().len());
+
+    for item in scene.hit_test_items() {
+        match *item {
+            HitTestItem::Box { .. } => {}
+            HitTestItem::Text {
+                region_index,
+                link_region_index,
+            } => {
+                let Some(region) = scene.text_hit_regions().get(region_index) else {
+                    continue;
+                };
+                let link_node = link_region_index
+                    .and_then(|index| scene.link_hit_regions().get(index))
+                    .map(|region| region.target_node);
+                items.push(SemanticItem {
+                    node: region.node,
+                    role: SemanticRole::Text,
+                    label: text_region_label(scene, region),
+                    link_node,
+                    focused: link_node.is_some_and(|node| focused_link == Some(node))
+                        || focused_text == Some(region.node),
+                    selected: text_selection
+                        .zip(selected_text_order.as_ref())
+                        .is_some_and(|(selection, order)| {
+                            text_region_is_selected(order, region, selection)
+                        }),
+                });
+            }
+            HitTestItem::Image {
+                region_index,
+                link_region_index,
+            } => {
+                let Some(region) = scene.image_hit_regions().get(region_index) else {
+                    continue;
+                };
+                let link_node = link_region_index
+                    .and_then(|index| scene.link_hit_regions().get(index))
+                    .map(|region| region.target_node);
+                items.push(SemanticItem {
+                    node: region.node,
+                    role: SemanticRole::Image,
+                    label: region.alt_text.and_then(|source| scene.text_source(source)),
+                    link_node,
+                    focused: link_node.is_some_and(|node| focused_link == Some(node)),
+                    selected: selected_image == Some(region.node),
+                });
+            }
+        }
+    }
+
+    InteractionSemantics {
+        scene_generation: scene.generation(),
+        items,
+    }
+}
+
+fn text_region_label<'a>(scene: &'a Scene, region: &TextHitRegion) -> Option<&'a str> {
+    let source = scene.text_source(region.source)?;
+    let start = usize::try_from(region.range.start).ok()?;
+    let end = start.checked_add(usize::try_from(region.range.len).ok()?)?;
+    source.get(start..end)
+}
+
+fn text_region_is_selected(
+    text_order: &HashMap<NodeId, usize>,
+    region: &TextHitRegion,
+    selection: TextSelection,
+) -> bool {
+    let Some(region_order) = text_order.get(&region.node).copied() else {
+        return false;
+    };
+    let Some(anchor_order) = text_order.get(&selection.anchor.node).copied() else {
+        return false;
+    };
+    let Some(focus_order) = text_order.get(&selection.focus.node).copied() else {
+        return false;
+    };
+
+    let anchor = (anchor_order, u64::from(selection.anchor.offset));
+    let focus = (focus_order, u64::from(selection.focus.offset));
+    let (selection_start, selection_end) = if anchor <= focus {
+        (anchor, focus)
+    } else {
+        (focus, anchor)
+    };
+    let region_start = (region_order, u64::from(region.range.start));
+    let region_end = (
+        region_order,
+        u64::from(region.range.start) + u64::from(region.range.len),
+    );
+    selection_start < region_end && region_start < selection_end
+}
+
 fn hit_image_region(
     scene: &Scene,
     viewport: ContentViewport,
@@ -1883,7 +2055,7 @@ mod tests {
     use acro_foundation::NodeId;
     use acro_geometry::{Point, Rect};
     use acro_layout::CopyTextNode;
-    use acro_paint::{ImageHitRegion, LinkHitRegion, TextHitRegion};
+    use acro_paint::{HitTestItem, ImageHitRegion, LinkHitRegion, TextHitRegion};
     use acro_platform::PointerButton;
     use acro_scene::Scene;
     use acro_text::{
@@ -1892,9 +2064,9 @@ mod tests {
     };
 
     use super::{
-        ContentViewport, ImageSelectionController, LinkInteractionController, TextNavigationKey,
-        TextPosition, TextSelection, TextSelectionController, copy_selected_text,
-        hit_text_position,
+        ContentViewport, ImageSelectionController, LinkInteractionController, SemanticRole,
+        TextNavigationKey, TextPosition, TextSelection, TextSelectionController,
+        copy_selected_text, hit_text_position, interaction_semantics,
     };
 
     fn scene_with_links(links: &[(usize, &str, Rect)]) -> Scene {
@@ -2035,6 +2207,132 @@ mod tests {
         assert_eq!(controller.hovered_link(), None);
         controller.pointer_moved(&scene, viewport, Point::new(70.0, 15.0));
         assert_eq!(controller.hovered_link(), None);
+    }
+
+    #[test]
+    fn semantic_snapshot_exposes_fragment_roles_labels_focus_and_selection() {
+        let text_node = NodeId::from_index(1).unwrap();
+        let link_node = NodeId::from_index(2).unwrap();
+        let image_node = NodeId::from_index(3).unwrap();
+        let text_rect = Rect::new(0.0, 0.0, 50.0, 10.0);
+        let image_rect = Rect::new(60.0, 20.0, 20.0, 20.0);
+        let mut resources = TextResourcesBuilder::default();
+        let text_source = resources.push("hello").unwrap();
+        let image_alt = resources.push("diagram").unwrap();
+        let mut scene = Scene::default();
+        let display_list = acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            link_hit_regions: vec![
+                LinkHitRegion {
+                    target_node: link_node,
+                    rect: text_rect,
+                    target: Arc::from("/text"),
+                },
+                LinkHitRegion {
+                    target_node: link_node,
+                    rect: image_rect,
+                    target: Arc::from("/image"),
+                },
+            ],
+            text_hit_regions: vec![TextHitRegion {
+                node: text_node,
+                source: text_source,
+                range: TextRange { start: 0, len: 5 },
+                shaped_text: None,
+                rect: text_rect,
+            }],
+            image_hit_regions: vec![ImageHitRegion {
+                node: image_node,
+                resource: None,
+                alt_text: Some(image_alt),
+                rect: image_rect,
+            }],
+            hit_test_items: vec![
+                HitTestItem::Text {
+                    region_index: 0,
+                    link_region_index: Some(0),
+                },
+                HitTestItem::Image {
+                    region_index: 0,
+                    link_region_index: Some(1),
+                },
+            ],
+            copy_text_nodes: vec![CopyTextNode {
+                node: text_node,
+                source: text_source,
+                hard_breaks_before: 0,
+            }],
+            ..acro_paint::DisplayList::default()
+        };
+        scene.replace(&display_list);
+        let viewport = viewport();
+        let mut links = LinkInteractionController::default();
+        let mut text = TextSelectionController::default();
+        let mut images = ImageSelectionController::default();
+
+        assert!(links.focus_next_link(&scene, false));
+        text.pointer_down(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(1.0, 5.0),
+            false,
+        );
+        text.pointer_moved(&scene, viewport, Point::new(49.0, 5.0));
+        text.pointer_up(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(49.0, 5.0),
+            false,
+        );
+        images.pointer_down(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(65.0, 25.0),
+        );
+        images.pointer_up(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(65.0, 25.0),
+            false,
+        );
+
+        let semantics = interaction_semantics(&scene, &links, &text, &images);
+        assert_eq!(semantics.scene_generation(), scene.generation());
+        assert_eq!(semantics.items().len(), 2);
+        assert_eq!(
+            semantics.items()[0],
+            super::SemanticItem {
+                node: text_node,
+                role: SemanticRole::Text,
+                label: Some("hello"),
+                link_node: Some(link_node),
+                focused: true,
+                selected: true,
+            }
+        );
+        assert_eq!(
+            semantics.items()[1],
+            super::SemanticItem {
+                node: image_node,
+                role: SemanticRole::Image,
+                label: Some("diagram"),
+                link_node: Some(link_node),
+                focused: true,
+                selected: true,
+            }
+        );
+
+        // A new page can recycle compact node IDs. Snapshot queries must not
+        // expose previous-page focus or text selection before controllers sync.
+        scene.replace(&display_list);
+        let stale = interaction_semantics(&scene, &links, &text, &images);
+        assert_eq!(stale.scene_generation(), scene.generation());
+        assert_eq!(stale.items().len(), 2);
+        assert!(stale.items().iter().all(|item| !item.focused && !item.selected));
     }
 
     #[test]

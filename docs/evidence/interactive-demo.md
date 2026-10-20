@@ -16,7 +16,7 @@ Controls:
 - Click a local link, or focus it with Tab/Shift+Tab and activate it with Enter.
 - Press Command+[ to go Back through the in-memory history.
 - Drag across text to select it; Command+C copies the selected text.
-- Click or drag an image to select it; Command+C copies its alt text when present. This does not copy image pixels.
+- Click an unlinked image to select it. A short click on the linked image follows its allowlisted fixture route, while dragging either image selects it; Command+C copies its alt text when present. This does not copy image pixels.
 - Scroll to move the document transform while retaining the current scene.
 
 The resolver accepts only `index.html`, `details.html`, `./` forms of those routes, the exact `fixture://local/` origin, and fragments containing at most 128 ASCII letters, digits, `_`, `-` or `.`. It rejects query strings, percent escapes, path traversal, backslashes, protocol-relative URLs and every other scheme. History retains at most 16 locations. Pointer/key interaction uses the current scene generation; stale requests are discarded.
@@ -33,13 +33,13 @@ The terminal prints logical window coordinates for the current link, text and im
 
 ## CPU verification
 
-The example's CPU replay suite runs without opening a native window:
+The example's CPU replay suite runs without opening a native window. The merged implementation head passed 16 example tests. The current continuation branch adds a linked-image fixture and replay for allowlisted activation, Back to its scrolled fragment, drag selection without navigation and alt-text copy; it also clicks after focus regain and at 2× backing scale. The exact branch head passed 17 example tests.
 
 ```sh
 CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo
 ```
 
-It covers bounded fixture resolution/history, pointer hover without scene rebuild, image dragging while a link becomes hovered, scroll/Back overlay invalidation, resize cancellation of pending link/image gestures, pointer-leave and focus-loss cancellation, 2× scale changes, text drag/copy, Shift-click extension, fragment-only navigation, keyboard activation, verification-counter classification and stale-generation cancellation. Fifteen author-executed example tests and 27 interaction unit tests passed on the implementation head. A reviewer-added regression checks target-map refresh decisions after navigation, scrolling and resize; another pins the alt-test payload at 18,432 bytes (18 KiB), because the repeated 18-byte phrase is not 16 KiB. These later reviewer changes have not been re-executed. These prove model/controller behavior only; they do not prove that macOS delivered a real gesture, that Metal presented pixels, or that `pbcopy` ran. Double-click word selection is not represented by the current platform event contract.
+It covers bounded fixture resolution/history, pointer hover without scene rebuild, image dragging while a link becomes hovered, scroll/Back overlay invalidation, resize cancellation of pending link/image gestures, pointer-leave and focus-loss cancellation, 2× scale changes, text drag/copy, Shift-click extension, fragment-only navigation, keyboard activation, verification-counter classification and stale-generation cancellation. On the current continuation branch, the interaction crate passed 28 unit tests, including fragment semantic snapshots, mixed-direction selection, off-viewport rejection and the exact 18,432-byte (18 KiB) alt payload. The engine suite passed 18 tests, including selection across nested inline wrappers with mixed RTL/LTR text and DOM-order copy. These prove model/controller behavior only; they do not prove that macOS delivered a real gesture, that Metal presented pixels, or that `pbcopy` ran. Double-click word selection is not represented by the current platform event contract.
 
 ## Synthetic input workload baseline
 
@@ -49,7 +49,7 @@ Command:
 CARGO_NET_OFFLINE=true cargo bench -p acro-interaction --bench input_workload
 ```
 
-The release-profile benchmark builds one-character text regions and one link per fragment at 1,000 and 10,000 fragments. It collects 10 warmups and 101 individual operation samples, reporting median and p95 latency. Pointer-miss checks traverse all retained hit items; the overlap case returns the last-painted region. Drag selects across the full text fixture. First ArrowDown includes any lazy navigation-index construction; the 16-move batches start on a warmed controller at the first line and page midpoint. The bench also prints retained scene, selection-rectangle and caret-index capacities. This synthetic workload is a comparison point, not a browser latency target.
+The historical baseline below builds one-character text regions and one link per fragment at 1,000 and 10,000 fragments. The current release-profile benchmark adds 100,000 fragments and a separate 10,000-grapheme deterministic mixed-bidi shaped line. It collects 10 warmups and 101 individual operation samples, reporting p50/p95/p99 latency. Pointer-miss checks traverse all retained hit items; the overlap case returns the last-painted region. The scroll case changes the content transform before pointer hit testing. Drag selects across the full text fixture. First ArrowDown includes any lazy navigation-index construction; the 16-move vertical batches start on a warmed controller at the first line and page midpoint. The shaped-line ArrowRight case starts in its RTL run. The bench also prints retained scene, selection-rectangle and caret-index capacities. These synthetic workloads are comparison evidence, not browser latency targets.
 
 Baseline from macOS arm64, Rust 1.95.0, before caret-navigation optimization:
 
@@ -59,6 +59,25 @@ Baseline from macOS arm64, Rust 1.95.0, before caret-navigation optimization:
 | 10,000 | 20.542 / 23.792 | 0.041 / 0.042 | 5.083 / 5.167 | 13.333 / 14.625 | 1,645.458 / 1,711.583 | 26,597.042 / 27,109.000 | 68.208 / 81.208 | 10,000 / 10,000 / 10,000 | 262,144 |
 
 Image selection rectangles retain 64 bytes in both cases. The text selection buffer grows with the selected fixture and retains its high-water capacity after the operation. The baseline caret-navigation result scales materially in this synthetic case; the indexed-path comparison appears below. The benchmark does not measure allocator metadata, process RSS, native event-loop latency or actual user pages.
+
+### Current input workload extension
+
+The benchmark now covers 100,000 one-character fragments, pointer hit testing after scroll transforms, and a deterministic 10,000-grapheme shaped line containing 5,000 Latin and 5,000 Hebrew graphemes in separate LTR/RTL runs. This changes only benchmark coverage and reporting; it makes no runtime optimization. The overlap fixture resolves to the last-painted hit and does not measure scan cost through a dense overlapping stack. Synthetic shaped glyphs exercise caret traversal but do not measure a system shaper.
+
+Environment: macOS 14.7.1 arm64, Rust 1.95.0. Command, run twice:
+
+```sh
+CARGO_NET_OFFLINE=true cargo bench -p acro-interaction --bench input_workload
+```
+
+| Run | Pointer miss p50/p95/p99 (µs) | Pointer after scroll p50/p95/p99 (µs) | First ArrowDown p50/p95/p99 (µs) | 16× ArrowDown p50/p95/p99 (µs) | Copy p50/p95/p99 (µs) | Caret index capacity (bytes) | Text selection rect capacity (bytes) |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 225.083 / 258.583 / 270.958 | 95.834 / 205.916 / 223.458 | 157.084 / 228.000 / 347.458 | 10.584 / 10.750 / 10.792 | 687.708 / 757.625 / 791.667 | 800,000 | 2,097,152 |
+| 2 | 226.625 / 260.000 / 269.750 | 96.333 / 189.666 / 217.708 | 157.000 / 179.333 / 212.250 | 10.625 / 10.792 / 31.333 | 694.250 / 771.333 / 804.625 | 800,000 | 2,097,152 |
+
+The first ArrowDown includes index construction; the warm 16-key vertical batches use the already-built index. The scroll case samples pointer hit testing at varying content offsets through the 100k-row fixture, not OS scroll dispatch. The measured p99 is the second-highest of 101 samples and is sensitive to scheduler outliers. These results do not establish a speedup, allocator/RSS cost, real-site behavior or native event-loop latency.
+
+The shaped-line run reported 10,000 graphemes, 15,000 source bytes and 10,000 synthetic shaped glyphs. First ArrowRight from the RTL run measured p50/p95/p99 at 189.250/212.708/222.000 µs and 189.292/208.458/221.459 µs. The 16-key ArrowRight batch measured 3,056.375/3,138.833/3,168.875 µs and 3,065.666/3,135.958/3,179.667 µs; its caret index retained 32 bytes for the single text region. This is controller traversal over synthetic runs, not actual font shaping or browser typing latency.
 
 ## Caret-region index comparison
 
@@ -79,10 +98,14 @@ At 10,000 fragments the midpoint batch p50 fell from 26.75 ms to 9.38 µs; its b
 
 The PR #13 review found that the demo's image-drag path applied `ImageSelectionController::pointer_moved` but failed to use its `changed` flag as a redraw trigger unless a pre-existing text selection was cancelled. In the ordinary case with no text selection and no link-hover change, this could suppress the image selection outline even after the user finished dragging. Review commit `181c316` propagates the image-selection change to overlay/redraw while still cancelling any text selection. The CPU replay asserts that an image drag requests redraw, fills four outline rectangles and does not rerun HTML/style/layout. It passed on the merged head and remains covered by the expanded replay suite.
 
+## PR #15 reviewer correction
+
+The new on-demand semantic snapshot initially read link focus and text selection without validating the controllers' scene generations. After replacing a page, compact node IDs can be reused; querying semantic fragments before the next input-controller sync could incorrectly mark new content as focused or selected. Review commit `6399b85` checks current scene and text-position generations, and adds a regression replacing the scene with identical IDs. This reviewer code has **not been compiled or executed**; the 28 interaction tests reported by the author predate it. The semantic query borrows text/alt labels but builds an output vector and, for noncollapsed text selection, a temporary node-order map. It does not measure allocator/RSS or implement VoiceOver.
+
 ## Native acceptance boundary
 
-On this branch, `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` passed and matched all nine checked-in pixel baselines; tracked capture evidence remained unchanged. The smoke initially exposed a stale image-fixture total draw-call expectation: it expected 4 while the unchanged merged `main` and this branch both report 6. The fixture still reports exactly 2 image draw calls, and its rendered pixels are unchanged. The local assertion was corrected from 4 to 6; no capture baseline was regenerated.
+The historical PR #14 native-render smoke passed and matched all nine checked-in pixel baselines; that evidence does not cover this continuation branch. The smoke initially exposed a stale image-fixture total draw-call expectation: it expected 4 while the unchanged merged `main` and PR #14 both report 6. The fixture still reports exactly 2 image draw calls, and its rendered pixels are unchanged. The local assertion was corrected from 4 to 6; no capture baseline was regenerated.
 
 The direct `cargo run ... -- --verify-interactions` process emitted LaunchServices/HIServices connection errors before any fixture event log was observed. Launching the same binary through a temporary `.app` bundle registered the app as running, but the available CUA accessibility/screenshot call timed out; the test process was closed afterward. The diagnostic mode compiles and its counters are unit-tested, but the printed target map and real input path were not manually exercised. Native hover, click, text selection, clipboard and Back input remain unverified; passing the canonical smoke proves renderer capture behavior, not live demo input. Windows/Linux remain unverified.
 
-The author implementation head passed `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, the 15-test example replay, all 27 `acro-interaction` tests, `./scripts/render-smoke.sh`, and `./scripts/native-render-smoke.sh`. Reviewer-added regression code and diagnostic refresh must receive a fresh exact-head run before merge. The 10k-fragment benchmark measured pointer-miss p50/p95 at 20.584/20.667 µs, full drag at 13.334/13.375 µs, first ArrowDown at 16.292/16.375 µs, and the warmed 16-move ArrowDown batch at 9.375/9.458 µs; the caret index retained 80,000 bytes. These match the existing synthetic profile closely and support no new performance claim.
+On the continuation branch, `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, the 17-test demo replay, all 28 `acro-interaction` tests, the 18 engine tests, seven paint tests, eight scene tests, `./scripts/render-smoke.sh`, `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. The current native-render attempt failed before capture when LaunchServices returned `NSOSStatusErrorDomain Code=-10822 (kLSServerCommunicationErr)`; no current-branch native pixels are claimed. The detailed 1k/10k/100k and shaped mixed-bidi benchmark evidence is recorded above. The 10k-fragment historical comparison measured pointer-miss p50/p95 at 20.584/20.667 µs, full drag at 13.334/13.375 µs, first ArrowDown at 16.292/16.375 µs, and the warmed 16-move ArrowDown batch at 9.375/9.458 µs; the caret index retained 80,000 bytes. These synthetic observations support no general performance claim.
