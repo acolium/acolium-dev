@@ -1,14 +1,64 @@
-# Next Agent Plan — PR #17 Review and a Usable CSS + JavaScript Browser Preview
+# Next Agent Plan — Native Input Acceptance and a Usable CSS + JavaScript Browser Preview
 
 Date: 2026-10-21
 
 ## Authoritative repository and PR state
 
-- Repository: `acolium/acolium-dev`. **PR #17:** https://github.com/acolium/acolium-dev/pull/17 — `macos: clear stale modifiers after focus loss`. Branch: `codex/preview-shell-2026-10-21`. Base: merged PR #16 on `main` at `dc5cdff73358f8281a0dc27b26b8ae257b0c3007`.
+- Repository: `acolium/acolium-dev`. **PR #17:** https://github.com/acolium/acolium-dev/pull/17 — `macos: clear stale modifiers after focus loss`; merged at `774aab31940836cc9bd12b57bf39881d5a57a4c4` on 2026-10-20. Its current follow-through branch starts from that exact latest `origin/main` commit.
+- Current work branch: `codex/preview-shell-next-2026-10-21`. No existing PR was associated with it when this handover was prepared; this task's local commits and authorized PR relationship must be recorded here before stopping.
 - Review-start head: `0f0a46ffb52d6c336c9382ec8b397aad0e95c4a8`. Author's executable changes: `2cfff99` applies canonical Rust 1.95 formatting to merged navigation-owner counter; `08e4e80` clears pressed Shift/Command-Control on window focus loss with a deterministic adapter test. Remaining author changes are documentation/evidence.
 - Reviewer commits: `131f836c197063712ac1348a298a78d1d7bf1283` extends the focus-loss regression to prove ordinary `C` is not misread as Copy after refocus and a fresh modifier update restores Copy; `60b09efb3f961d3114e7e3077449d2b621b3f116` corrects README/architecture/roadmap/platform/testing/evidence drift. This final handover is another commit on the same PR.
-- The **human** performs final PR verification and merge. Do not merge, force-push, create a new PR or add hosted CI without explicit authorization. Keep `.github/workflows/` absent. Never expand this narrow review into an unapproved security-sensitive network/scripting deployment.
+- The **human** performs final PR verification and merge. The user explicitly authorized submitting this task's evidence for review; after submission, do not continue to another task or branch until that PR is merged. Do not merge or force-push. Keep `.github/workflows/` absent and do not add hosted CI. Never expand this narrow follow-through into an unapproved security-sensitive network/scripting deployment.
 - Treat all **feasible work phases as one continuous autonomous task** without routine reviewer approval or back-and-forth. Decide normal APIs, tests and small architecture tradeoffs from project invariants; ask only for genuinely missing credentials, security/product policy authority, destructive changes, PR/merge authorization, or a blocker stopping all remaining safe work.
+
+## Current session handoff — 2026-10-21
+
+### Target pursued
+
+Start from a fresh branch at the merged latest `main`, reread the current plan, rerun PR #17's final-head checks, and first determine whether the reported LaunchServices `-10822` needs a code change. Then attempt the Stage 0 native-input reproduction.
+
+### Completed
+
+- Created `codex/preview-shell-next-2026-10-21` from `origin/main` at `774aab31940836cc9bd12b57bf39881d5a57a4c4`, the PR #17 merge.
+- The native renderer smoke passed when run outside the command sandbox; all nine baselines matched. No app or renderer code change was justified for `-10822`.
+- Updated evidence in `ebcd1c1` (`docs: record merged-head verification evidence`). No behavior code, canonical pixels or CI files changed.
+
+### Verification actually performed
+
+See [verification provenance at merged main](#verification-provenance-at-merged-main) and [merged-head demo evidence](../evidence/interactive-demo.md#merged-head-verification-2026-10-21). The current-head workspace gate, focused tests, deterministic render smoke, native nine-frame smoke, diff check and no-CI assertion passed.
+
+### Verification not performed
+
+No actual native touchpad/mouse click, text drag, keyboard input, clipboard result, Back navigation or screenshot of the interactive demo was observed. CUA's app binding and screenshot/state requests timed out after the bundle launched and the process appeared in app inventory. CPU replay does not substitute for these observations.
+
+### Before/after observations
+
+- Before: prior sandboxed LaunchServices attempts returned `-10822` before capture. After: the same native smoke on merged `main`, run outside the sandbox with host GUI access, exited successfully and matched nine RGB baselines. The failure is environment-specific on this host; do not add a renderer workaround based on it.
+- Before/after for actual touchpad click and text selection is **unknown**. The demo process launched, but the UI bridge did not expose its window or input results.
+
+### Known limitations and risks
+
+Stage 0 native input acceptance is still open. There is no reliable native UI observation in this session, so a behavioral click/selection change would be speculative. General network loading, external CSS and JavaScript remain absent; preserve the explicit fixture/security boundary.
+
+### Why work stopped
+
+The remaining Stage 0 acceptance requires a functioning native UI observation path or a human's physical input result. All safe deterministic checks and evidence updates are complete; source inspection found no concrete native event-mapping defect to fix without a reproducer.
+
+### Next bounded target
+
+Complete Stage 0 native interaction verification and fix only a reproduced defect. Then continue continuously into the reusable page-view controller and one-tab shell, followed by bounded external CSS and trusted-only JavaScript/DOM slices.
+
+### Invariants and first actions
+
+Preserve logical-window coordinate conversion, painted-order hit resolution, generation-scoped selection, modifier reset on blur, demand-driven redraw and the bounded fixture route policy. Start by checking the current PR state, then run `CARGO_NET_OFFLINE=true cargo run -p acro-platform-macos --example interactive_demo -- --verify-interactions` in a working macOS GUI session. Record event counts, target coordinates, hit/selection state, overlay/redraw and scene rebuild counters. If the UI bridge remains unavailable, do not claim native input acceptance or change behavior speculatively.
+
+### Do not assume
+
+The successful renderer smoke proves only the nine capture pixels and renderer-resource checks. The interactive demo's successful app launch, platform-neutral event replay and passing adapter tests do not prove touchpad click, text selection, clipboard or keyboard input.
+
+### PR and CI constraints
+
+The user authorized a PR for this work and asked that work stop until review/merge. Record its exact URL/head after creation and do not start another branch or task until it is merged. `.github/workflows/` remains absent; do not add hosted CI, merge, force-push or update shared history.
 
 ## PR #17 code review: correctness, robustness, performance and memory
 
@@ -20,31 +70,19 @@ Source audit found no further established blocker in the narrow focus reset/form
 
 The broader browser baseline remains a fixture-only two-route macOS demo plus `acro-browser::NavigationController` with bounded per-tab history, owner-scoped navigation tokens and Back/Forward/Reload/Stop state (no Stop UI). CSS support is limited to embedded and inline rules with partial selectors, cascade and layout; no external linked stylesheets or network loader. **There is no JavaScript execution, DOM scripting, complete CSS layout, or general web-site compatibility.** The history bound is an entry-count cap, not a cap on `Location` byte length. `acro-profile` ledger estimates category capacities but does not own tabs or reclaim memory.
 
-## Verification provenance and required final-head checks
+## Verification provenance at merged main
 
-The **author** recorded on macOS arm64/Rust 1.95 at executable head `08e4e80`:
+The exact merged PR #17 head, `774aab31940836cc9bd12b57bf39881d5a57a4c4`, was checked on macOS 14.7.1 arm64 with Rust 1.95.0:
 
-- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed workspace tests, strict Clippy, formatting and local policy gate.
-- `CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --lib`: **5 passed** (including the focus-loss state test).
-- Separate native renderer smoke run with normal macOS GUI privileges at unchanged merged base `dc5cdff`: all **nine RGB baselines passed**, checked-in files unchanged. Sandboxed command execution could still trigger LaunchServices `-10822`. This is renderer/base evidence, not post-review native pixel evidence or UI input acceptance.
-- Interactive demo compiled and launched through a temporary `.app`, but the CUA automation bridge timed out attaching to both known app-bundle paths and listing running apps. **No actual touchpad click, text selection, clipboard or keyboard input was observed.**
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed workspace checks/tests, formatting, strict Clippy and the no-CI assertion.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --lib`: **5 passed**, including the reviewer-added modifier-to-Copy regression.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo`: **17 passed**.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-browser`: **8 passed**; `CARGO_NET_OFFLINE=true cargo test -p acro-interaction`: **28 passed**.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh`: deterministic trace matched its fixture.
+- `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh`, run outside the command sandbox with normal host GUI access: LaunchServices opened the app; all **nine RGB baselines passed** and tracked evidence remained unchanged. The reported `-10822` did not recur under this invocation. This proves renderer capture only, not interactive input.
+- `git diff --check` and `./scripts/assert-no-ci.sh` passed before documentation updates. No hosted CI was introduced.
 
-The reviewer has **no Cargo/rustc or functioning macOS session**. Reviewer test/doc changes have **not been executed on their final head**. Run the exact final PR head before human merge:
-
-```sh
-CARGO_NET_OFFLINE=true ./scripts/check-local.sh
-CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --lib
-CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo
-CARGO_NET_OFFLINE=true cargo test -p acro-browser
-CARGO_NET_OFFLINE=true cargo test -p acro-interaction
-CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh
-cargo fmt --all -- --check
-git diff --check
-./scripts/assert-no-ci.sh
-git status --short
-```
-
-In a real macOS GUI session additionally run `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` with appropriate host GUI access and launch `interactive_demo -- --verify-interactions`. Personally exercise mouse/touchpad click, drag selection, linked images, Command+C, Tab/Shift+Tab, Back/Forward/Reload, window blur/refocus and scale/scroll. Record input event counts, hit result, logical/physical positions, overlay revision, clipboard intent and scene redraw/rebuild. A CUA timeout must be reported as an unavailable observation, **not** proof of an engine failure or success. Do not regenerate canonical pixel baselines to hide unexplained drift. Windows/Linux runtime remains unverified.
+The rebuilt interactive demo bundle passed `plutil -lint`; `/usr/bin/open -n ... --args --verify-interactions` returned success and the process remained alive. CUA's app binding timed out (one attempt after 120 seconds) and screenshot/state observation also timed out. The app inventory later identified the process as running, but no native window state, real touchpad click, mouse click, drag-selection, keyboard, clipboard or navigation result was observed. The process started for this attempt was closed. This is an unavailable native-input observation, not proof that input works or fails. Do not regenerate canonical pixel baselines to conceal unexplained drift. Windows/Linux runtime remains unverified.
 
 ## Product objective: users can experience real CSS and JavaScript pages
 
@@ -108,4 +146,10 @@ Acceptance matrix (each item needs deterministic CPU evidence and native macOS e
 
 Use safe Rust engine APIs, compact arena identities, explicit generation/invalidation, bounded parser/network/decoder/script work and cancellation, demand-driven frames, platform-neutral layout/paint and narrow native/GPU/FFI interfaces. One coherent concern per commit; check Rust format/Clippy/unit tests/CPU trace and native pixels when actually available. Report precisely what passed at which head, don't call synthetic controller timings process RSS or native input proof. Do not add hosted CI or merge/create PRs without authorization. Sweep README/architecture/roadmap/platform/testing/performance/evidence drift whenever functionality changes.
 
-**Why this PR review stops:** PR #17 is open for the human's final check and merge; no reviewer-side Rust/macOS execution is available. **Immediate next action:** run the exact final PR-head gate, including the strengthened modifier-to-Copy regression; on a functioning macOS GUI session inspect actual pointer/text selection and pixel smoke; then the human merges. For the next *authorized* implementation assignment start from the merged `main`, complete Stage 0, and continue autonomously into the user-facing app, external CSS and safe controlled JavaScript/DOM vertical slice without routine approval exchanges.
+**Why this session stops:** PR #17 is merged, and its exact merged head passed the local gate and native renderer smoke. LaunchServices `-10822` did not reproduce when the smoke ran outside the command sandbox, so no code workaround was justified. The user's reported touchpad click/text-selection issue remains unresolved: the interactive demo process launched, but CUA timed out binding to the app and observing its window. CPU event replay and adapter tests pass, but they cannot prove Winit received a physical gesture. With no observed event path or reliable native window automation, changing click/selection behavior would be speculative.
+
+**Next bounded target:** on a functioning native UI session, run `interactive_demo -- --verify-interactions`; exercise trackpad tap-to-click, physical click, text drag/copy, linked image click-versus-drag, scroll, Back, focus loss/refocus and 2× scale. Record raw/translated event counts, hit outcome, logical/physical coordinates, overlay revision, clipboard intent and scene redraw/rebuild. Reproduce the user's failure and make only the smallest regression-backed fix. Once Stage 0 native input is verified, continue without approval pauses into the reusable page-view controller and one-tab shell, then bounded external CSS and trusted-only JavaScript/DOM slices. Preserve the compatibility/security boundary and do not claim arbitrary-site scripting.
+
+**Invariants:** keep platform APIs below engine crates; preserve logical-window coordinates, painted-order hit selection, scene-generation cancellation, bounded two-route fixture policy and demand-driven redraw; never claim physical input from CPU replay; do not add hosted CI, regenerate unexplained pixel baselines, merge, force-push or start a later task while the current authorized PR is awaiting review.
+
+**Recommended first actions:** confirm this branch's PR status before further work; after it merges, fetch `origin/main`, create a fresh branch, reread this plan, and retry native UI attachment. If UI automation remains unavailable, record that limit and continue only with safe platform-neutral contracts that do not presume Stage 0 acceptance.
