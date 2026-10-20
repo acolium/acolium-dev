@@ -1,31 +1,48 @@
-# Next Agent Plan — PR #16 Review and Real CSS + JavaScript Browser Preview
+# Next Agent Plan — Native Interaction Follow-through and Browser Preview
 
 Date: 2026-10-21
 
-## Exact repo, PR and review state
+## Repository state
 
-- Repository: `acolium/acolium-dev`. **Existing authorized PR #16:** https://github.com/acolium/acolium-dev/pull/16 — `Add bounded browser navigation controller`.
-- Branch: `codex/overflow-clipping-followthrough-2026-10-20`; base `main` at `9b4c5b4633174eed83fc5c12f2950da046792c14` (PR #15 merged).
-- Author review-start head: `d9f8caa22a8b4725949adc4a5837daf4d7a183e5`. Original controller implementation `40d0183` has historical executed evidence; subsequent author documentation commits do not change its executable paths.
-- Reviewer source commit: `300a22dc7ea0ff9e8322ed4dcbb2ab9c67fa3a0c` — cross-tab-unique load tokens plus a deterministic two-controller regression; `f62e41ac639f14a733b43dbb8fcbe74da069cbdc` — normalize the atomic-counter closure formatting. Documentation sweep: `9721989f70b25f94e081fe6c5004684ff8b06684`; the initial CSS/JavaScript browser-preview handover was `6445397fdb3bbf1231b5995cab9e465b5d42091f`. This is the final refreshed handover on the same PR.
-- Human does the final check and merge. **Do not merge, force-push, add hosted CI or create another PR** without explicit authorization. No `.github/workflows/`.
-- **All feasible phases are a single continuous autonomous engineering task, not requests for milestone approval.** Choose narrow, proof-backed implementations from project invariants without routine questions. Ask the human only when genuinely blocked by authorization, missing necessary owner credentials or high-impact security/product policy, a destructive change or completion.
+- Repository: `acolium/acolium-dev`.
+- PR #16, `Add bounded browser navigation controller`, is merged at `dc5cdff73358f8281a0dc27b26b8ae257b0c3007`.
+- Branch: `codex/preview-shell-2026-10-21`, created from the fetched `origin/main` at that merge commit.
+- Code commits: `2cfff99` (`browser: format navigation owner counter`) and `08e4e80` (`macos: clear modifiers after focus loss`).
+- This handover and the evidence updates are the current documentation change; the next update must identify its resulting branch head and PR state.
+- The user explicitly authorized a PR for review and requested that work stop after submission until that PR is merged. Do not merge, force-push, or add hosted CI. Keep `.github/workflows/` absent.
+- Treat feasible phases as one continuous task. Continue without milestone approval, but do not claim native input acceptance without observing it.
+
+## Target pursued
+
+Reconfirm the merged native-render launch recovery, run the exact local gate, inspect the unresolved touchpad/text-selection path, fix any source-confirmed native input defect, and document the current continuation point.
+
+## Completed
+
+- `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` passed outside the command sandbox at the unchanged renderer base `dc5cdff`; all nine canonical RGB baselines matched and tracked evidence stayed unchanged.
+- Corrected the Rust 1.95 rustfmt mismatch in the merged navigation-owner closure so the local gate can run.
+- Reset Shift and Command/Control state on macOS focus loss; added a deterministic adapter regression.
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed at code head `08e4e80`.
+- Built the interactive demo and launched it through a temporary `.app` bundle, but the CUA bridge timed out attaching to both known bundle paths. No actual mouse/touchpad click, text drag, clipboard or keyboard result was observed.
+
+## Stop condition and current blocker
+
+The renderer-launch issue is resolved for this host when the smoke runs with normal host GUI access. The remaining native input report is not resolved. The required interactive window cannot currently be inspected or driven: `cua.getApp(...)` timed out after 120 seconds on two attempts, and app inventory timed out once after 30 seconds. The repository master plan permits stopping native-behavior changes when required platform verification cannot be substituted; do not make speculative pointer/hit-test changes. Continue CPU-safe preparation only after the reviewer merges the current PR.
 
 ## Code audit: correctness, robustness, performance, memory
 
 The new `acro-browser::NavigationController<Location>` owns one tab's at-most-16-entry history, typed load state and navigation generation. `navigate`, Back, Forward and Reload start new loads; `complete` replaces the current pending entry on a redirect, `fail` reports failure, and Stop rejects late completions. The macOS fixture demo uses it for the existing two compiled-in routes and maps Command+[ / Command+] / Command+R to Back/Forward/Reload. It does **not** expose a Stop UI, address bar, URL parser, HTTPS transport or scripting.
 
-**Review correctness defect and fix:** originally each controller started sequence 1 and advanced identically. Two different tabs could therefore have equal `NavigationGeneration` values; if an async completion were routed to the wrong tab, its equality check alone could accept it. Commit `300a22d` adds a process-unique controller-owner token assigned once through a relaxed atomic and retains a checked per-controller sequence. The token is two 64-bit words on a 64-bit target (previously one), and the regression proves simultaneous controllers at equal sequence numbers reject one another's completions and failures. No heap allocation per load, unbounded map or pointer-hot-path dependency was introduced. This reviewer code/test is **source-reviewed only and has not run here**.
+**Review correctness defect and fix:** originally each controller started sequence 1 and advanced identically. Two different tabs could therefore have equal `NavigationGeneration` values; if an async completion were routed to the wrong tab, its equality check alone could accept it. Commit `300a22d` adds a process-unique controller-owner token assigned once through a relaxed atomic and retains a checked per-controller sequence. The token is two 64-bit words on a 64-bit target (previously one), and the two-controller regression rejects another tab's completion/failure. `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` now passes on the merge and branch, including all eight `acro-browser` tests. No per-load heap allocation, unbounded map or pointer-hot-path lookup was introduced.
 
 The controller's history-count cap is **not** a cap on each generic `Location` object's bytes, URL lengths, decoded page state, downloaded bodies or request count. Oldest history eviction removes at most 16 values, so its O(16) move/shift is deliberately bounded. Stop invalidates a token but does not own or cancel transport: future async loaders must actually terminate, drain and release work. There is no browser-wide URL/origin/redirect/security contract yet. The existing page image owner is a separate bounded already-obtained-byte handoff; it is **not** a network loader.
 
 The author reported native renderer recovery at implementation commit `40d0183`: sandboxed LaunchServices returned `-10822`, but the **same app-bundle renderer smoke with normal host GUI access matched all nine canonical RGB frames** and left tracked evidence unchanged. This is strong renderer-specific evidence for that commit, not native UI acceptance. The user's report that real touchpad clicking and text selection do not work remains **unresolved**; the accessibility/UI automation bridge timed out even after the interactive demo app was registered as running. No current-head macOS pixels have been generated after the reviewer executable commit, although it does not alter rendering geometry.
 
-## Final-head local acceptance gate before merge
+## Verification at the current main-based branch
 
-The author's executed `check-local.sh`, 7 `acro-browser` tests, 4 macOS adapter tests, 17 demo replay tests, trace smoke, formatting, no-CI assertion and nine native pixel captures apply to `40d0183` and the author's documentation-only head. **The reviewer environment has no Rust/Cargo/macOS runtime; the additional controller test has not been compiled.**
+At code head `08e4e80`, `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed, including workspace build/lint/tests, the eight navigation tests, five macOS adapter tests, the interactive demo replay suite, `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh`. The direct adapter command also passed five tests. The renderer smoke passed at `dc5cdff` outside the sandbox, with no tracked evidence changes. The demo built, but no real native gesture was observed. Windows/Linux remain unverified.
 
-On the exact final PR head:
+Re-run this gate on the exact branch head before submission and on any review correction:
 
 ```sh
 CARGO_NET_OFFLINE=true ./scripts/check-local.sh
@@ -59,7 +76,7 @@ Define an acceptance matrix with these escalating concrete pages:
 ## Continuous engineering stages (do not pause between feasible stages)
 
 ### Stage 0 — repair real native interaction and preserve current evidence
-- Run exact final-head Rust checks before the human merges PR #16. On subsequent authorized work, reproduce touchpad click and text-selection failure on a real macOS desktop (or use a direct local manual checklist if the CUA bridge still times out). Instrument native Winit input delivery → logical window coordinates → content rectangle/scale/scroll → controller hit result → overlay → Metal redraw, with observable counters.
+- PR #16 is merged. Reproduce touchpad click and text-selection behavior on a real macOS desktop when the UI bridge is available; otherwise retain the direct local manual checklist and do not infer success from CPU replay. Instrument native Winit input delivery → logical window coordinates → content rectangle/scale/scroll → controller hit result → overlay → Metal redraw with observable counters.
 - Fix proven mouse/touchpad behavior before claiming users can click; include CPU event replays and native evidence. Validate different touchpads, click vs tap, pointer down/up across a scroll, modifier reset after focus loss, high-DPI and overlapping element paint/hit order. No speculative baseline updates.
 - Keep the canonical nine-frame smoke separate from real interactive acceptance; a failed UI automation bridge does not block other CPU-safe phases.
 
@@ -101,4 +118,4 @@ Safe Rust engine and compact arena identities; backend-neutral DOM/style/layout/
 
 One concern per commit; run targeted CPU tests, `check-local.sh`/Clippy, render trace, native pixels and site/demo input when available; record exact head/hardware/OS. Don't confuse synthetic latency or renderer accounting with RSS or native interaction. Fix all README/architecture/platform/roadmap/testing/evidence drift; no hosted CI/new PR/merge without authorization.
 
-**Why this review stops:** PR #16 awaits the user's final verification/merge and this reviewer environment cannot execute Rust or macOS UI. **First next action:** run the final-head local gate including the new cross-controller navigation test, verify GUI smoke + actual click/selection, then the human merges. After a newly authorized implementation task, begin Stage 0/1 and continue immediately into the tested HTTPS + external CSS + trusted JavaScript slice. No routine approval back-and-forth.
+**Why this handover stops:** deterministic and renderer gates pass, and the source-confirmed modifier-state defect is fixed. The remaining mouse/touchpad click and text-selection result requires a functioning native UI bridge or direct manual observation; the bridge timed out on both bundle attachment attempts. This native-input blocker does not establish a product failure or success. Submit the authorized review PR for the commits/evidence in this branch, then wait for the reviewer to merge it before starting another branch/task. **First action after merge:** fetch `origin/main`, create a fresh branch, reread this plan, then begin the one-tab visible preview shell by extracting page-view state from `interactive_demo`; preserve the fixture route allowlist, bounded navigation tokens/history and renderer/DOM boundaries. Continue into the HTTPS/CSS/JavaScript stages only as their safety and verification prerequisites are met. No hosted CI or routine approval pauses.

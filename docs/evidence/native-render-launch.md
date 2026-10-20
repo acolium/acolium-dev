@@ -13,3 +13,13 @@ CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh
 In the same work session, invoking the smoke under the default command sandbox failed before app launch when LaunchServices returned `NSOSStatusErrorDomain Code=-10822 (kLSServerCommunicationErr)`. Running the command with normal host GUI access succeeded. This A/B result identifies the failure as sandboxed LaunchServices access for this host, not a renderer failure. No change to the app bundle or smoke script was needed. Do not use direct executable launch as a fallback: prior attempts logged a HIServices connection failure and did not finish capture.
 
 This verifies the renderer and exact pixels at `40d0183`. It does not verify real pointer, touchpad, keyboard, clipboard or text-selection input in the separate interactive demo.
+
+## Reconfirmation after PR #16 merged — 2026-10-21
+
+On macOS 14.7.1 with Rust 1.95.0, the same offline command was run outside the command sandbox from branch base `dc5cdff73358f8281a0dc27b26b8ae257b0c3007`:
+
+```sh
+CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh
+```
+
+It exited successfully, matched all nine canonical RGB baselines, and reported tracked evidence unchanged. The renderer files and baselines were not modified by the following formatting and macOS input-state commits. Sandboxed LaunchServices access can still fail with `-10822`; normal host GUI access is required for this smoke on this host. This run remains renderer-only evidence and does not cover interactive-demo input.
