@@ -886,7 +886,7 @@ impl ApplicationHandler for RenderApplication {
                         self.update_selection_overlay();
                     }
                 }
-                KeyboardKey::Back => {}
+                KeyboardKey::Back | KeyboardKey::Forward | KeyboardKey::Reload => {}
                 KeyboardKey::Other => {}
             },
         }

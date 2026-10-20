@@ -5,6 +5,7 @@ mod demo {
     use std::fmt;
     use std::sync::Arc;
 
+    use acro_browser::NavigationController;
     use acro_dom::NodeKind;
     use acro_engine::{PipelineMetrics, RenderOutput, render_html_with_images};
     use acro_geometry::{Point, Rect, Size};
@@ -46,7 +47,6 @@ mod demo {
         <p><a href=\"index.html#top\">Return to the demo page</a></p>\
         </body></html>";
 
-    const MAX_HISTORY_ENTRIES: usize = 16;
     const MAX_HREF_BYTES: usize = 512;
     const MAX_FRAGMENT_BYTES: usize = 128;
 
@@ -94,22 +94,20 @@ mod demo {
         InvalidFragment,
     }
 
-    #[derive(Debug, Default)]
+    #[derive(Debug)]
     struct FixtureNavigator {
-        history: Vec<FixtureLocation>,
-        current: usize,
+        history: NavigationController<FixtureLocation>,
     }
 
     impl FixtureNavigator {
         fn new() -> Self {
             Self {
-                history: vec![FixtureLocation::index()],
-                current: 0,
+                history: NavigationController::new(FixtureLocation::index()),
             }
         }
 
         fn location(&self) -> &FixtureLocation {
-            &self.history[self.current]
+            self.history.current_location()
         }
 
         fn resolve(&self, href: &str) -> Result<FixtureLocation, FixtureNavigationError> {
@@ -120,22 +118,35 @@ mod demo {
             if self.location() == &location {
                 return false;
             }
-            self.history.truncate(self.current + 1);
-            if self.history.len() == MAX_HISTORY_ENTRIES {
-                self.history.remove(0);
-                self.current = self.current.saturating_sub(1);
-            }
-            self.history.push(location);
-            self.current = self.history.len() - 1;
-            true
+            let generation = self.history.navigate(location.clone());
+            self.history.complete(generation, location)
         }
 
         fn back(&mut self) -> bool {
-            if self.current == 0 {
+            let Some(generation) = self.history.go_back() else {
                 return false;
-            }
-            self.current -= 1;
-            true
+            };
+            let location = self.location().clone();
+            self.history.complete(generation, location)
+        }
+
+        fn forward(&mut self) -> bool {
+            let Some(generation) = self.history.go_forward() else {
+                return false;
+            };
+            let location = self.location().clone();
+            self.history.complete(generation, location)
+        }
+
+        fn reload(&mut self) {
+            let generation = self.history.reload();
+            let location = self.location().clone();
+            self.history.complete(generation, location);
+        }
+
+        #[cfg(test)]
+        fn history_len(&self) -> usize {
+            self.history.history_len()
         }
     }
 
@@ -378,6 +389,8 @@ mod demo {
                         }
                     }
                     KeyboardKey::Back => effects.redraw = self.go_back(font)?,
+                    KeyboardKey::Forward => effects.redraw = self.go_forward(font)?,
+                    KeyboardKey::Reload => effects.redraw = self.reload(font)?,
                     KeyboardKey::Escape => {
                         let changed = self.images.cancel() | self.text.cancel();
                         effects.redraw = changed && self.update_selection_overlay();
@@ -463,6 +476,33 @@ mod demo {
             } else {
                 Ok(self.apply_fragment_location())
             }
+        }
+
+        fn go_forward(&mut self, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
+            if !self.navigation.forward() {
+                return Ok(false);
+            }
+            let next_page = self.navigation.location().page;
+            if self.rendered_page != Some(next_page) {
+                let viewport = self
+                    .metrics
+                    .ok_or_else(|| DemoError("window metrics are not available".into()))?
+                    .logical_viewport();
+                self.rebuild_scene(viewport, font, true)?;
+                Ok(true)
+            } else {
+                Ok(self.apply_fragment_location())
+            }
+        }
+
+        fn reload(&mut self, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
+            self.navigation.reload();
+            let viewport = self
+                .metrics
+                .ok_or_else(|| DemoError("window metrics are not available".into()))?
+                .logical_viewport();
+            self.rebuild_scene(viewport, font, true)?;
+            Ok(true)
         }
 
         fn apply_location(
@@ -1103,16 +1143,19 @@ mod demo {
                     fragment: Some(format!("n{index}").into_boxed_str()),
                 });
             }
-            assert_eq!(navigator.history.len(), super::MAX_HISTORY_ENTRIES);
+            assert_eq!(navigator.history_len(), acro_browser::MAX_HISTORY_ENTRIES);
             let current = navigator.location().clone();
             assert!(navigator.back());
             assert_ne!(navigator.location(), &current);
-            assert!(navigator.history.len() <= super::MAX_HISTORY_ENTRIES);
+            assert!(navigator.history_len() <= acro_browser::MAX_HISTORY_ENTRIES);
+            assert!(navigator.forward());
+            assert_eq!(navigator.location(), &current);
         }
 
         #[test]
-        fn event_replay_keeps_pointer_moves_in_the_retained_scene_and_navigates_back() {
+        fn event_replay_keeps_the_scene_and_exercises_fixture_history_controls() {
             let mut model = rendered_model(260.0);
+            let window = WindowId::new(1);
             let initial_generation = model.scene.generation();
             assert_eq!(model.pipeline_rebuild_count, 1);
             let first_link = model.scene.link_hit_regions()[0].clone();
@@ -1163,7 +1206,7 @@ mod demo {
             let back = model
                 .event(
                     PlatformEvent::KeyDown {
-                        window: WindowId::new(1),
+                        window,
                         key: KeyboardKey::Back,
                         shift: false,
                     },
@@ -1173,6 +1216,47 @@ mod demo {
             assert!(back.redraw);
             assert_eq!(model.navigation.location().page, FixturePage::Index);
             assert_eq!(model.pipeline_rebuild_count, 3);
+
+            let forward = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Forward,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(forward.redraw);
+            assert_eq!(model.navigation.location().page, FixturePage::Details);
+            assert_eq!(model.pipeline_rebuild_count, 4);
+
+            let reload = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Reload,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(reload.redraw);
+            assert_eq!(model.pipeline_rebuild_count, 5);
+
+            let back = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Back,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(back.redraw);
+            assert_eq!(model.navigation.location().page, FixturePage::Index);
+            assert_eq!(model.pipeline_rebuild_count, 6);
 
             let before_fragment = model.pipeline_rebuild_count;
             click_link(&mut model, "#picture", 260.0);

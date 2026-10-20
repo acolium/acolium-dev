@@ -280,8 +280,12 @@ mod macos {
             PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) => Some(KeyboardKey::Enter),
             PhysicalKey::Code(KeyCode::Escape) => Some(KeyboardKey::Escape),
             PhysicalKey::Code(KeyCode::KeyC) if command_or_control => Some(KeyboardKey::Copy),
+            PhysicalKey::Code(KeyCode::KeyR) if command_or_control => Some(KeyboardKey::Reload),
             PhysicalKey::Code(KeyCode::BracketLeft) if command_or_control => {
                 Some(KeyboardKey::Back)
+            }
+            PhysicalKey::Code(KeyCode::BracketRight) if command_or_control => {
+                Some(KeyboardKey::Forward)
             }
             PhysicalKey::Code(KeyCode::ArrowLeft) => Some(KeyboardKey::ArrowLeft),
             PhysicalKey::Code(KeyCode::ArrowRight) => Some(KeyboardKey::ArrowRight),
@@ -468,12 +472,20 @@ mod macos {
                 Some(KeyboardKey::Copy)
             );
             assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::KeyR), true),
+                Some(KeyboardKey::Reload)
+            );
+            assert_eq!(
                 map_key(PhysicalKey::Code(KeyCode::ArrowLeft), false),
                 Some(KeyboardKey::ArrowLeft)
             );
             assert_eq!(
                 map_key(PhysicalKey::Code(KeyCode::BracketLeft), true),
                 Some(KeyboardKey::Back)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::BracketRight), true),
+                Some(KeyboardKey::Forward)
             );
             assert_eq!(
                 map_key(PhysicalKey::Code(KeyCode::ArrowDown), false),

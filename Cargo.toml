@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/acro-browser",
     "crates/acro-foundation",
     "crates/acro-geometry",
     "crates/acro-dom",
