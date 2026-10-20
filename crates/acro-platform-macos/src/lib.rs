@@ -438,6 +438,22 @@ mod macos {
             assert_eq!(modifiers, PressedModifiers::default());
             modifiers.focus_changed(true);
             assert_eq!(modifiers, PressedModifiers::default());
+            // A stale Command press must not turn an ordinary C key into Copy.
+            assert_eq!(
+                map_key(
+                    PhysicalKey::Code(KeyCode::KeyC),
+                    modifiers.command_or_control
+                ),
+                None
+            );
+            modifiers.update(false, true);
+            assert_eq!(
+                map_key(
+                    PhysicalKey::Code(KeyCode::KeyC),
+                    modifiers.command_or_control
+                ),
+                Some(KeyboardKey::Copy)
+            );
         }
 
         #[test]
