@@ -2332,7 +2332,12 @@ mod tests {
         let stale = interaction_semantics(&scene, &links, &text, &images);
         assert_eq!(stale.scene_generation(), scene.generation());
         assert_eq!(stale.items().len(), 2);
-        assert!(stale.items().iter().all(|item| !item.focused && !item.selected));
+        assert!(
+            stale
+                .items()
+                .iter()
+                .all(|item| !item.focused && !item.selected)
+        );
     }
 
     #[test]
