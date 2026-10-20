@@ -7,9 +7,7 @@ static NEXT_NAVIGATION_OWNER: AtomicU64 = AtomicU64::new(1);
 
 fn new_navigation_owner() -> NonZeroU64 {
     let value = NEXT_NAVIGATION_OWNER
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
-            value.checked_add(1)
-        })
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| value.checked_add(1))
         .expect("navigation owner identity exhausted");
     NonZeroU64::new(value).expect("owner identity is nonzero")
 }
