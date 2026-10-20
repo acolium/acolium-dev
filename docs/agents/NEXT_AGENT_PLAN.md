@@ -1,8 +1,40 @@
-# Next Agent Plan — PR #15 Review and Real Browser Preview
+# Next Agent Plan — Native Interaction and Browser Preview
 
 Date: 2026-10-20
 
-## Scope, existing PR and owner authority
+## Current branch and review state
+
+- Repository: `acolium/acolium-dev`.
+- Fresh branch: `codex/overflow-clipping-followthrough-2026-10-20`, created from latest merged `origin/main` at `9b4c5b4633174eed83fc5c12f2950da046792c14` (PR #15 is merged).
+- Local commits on this branch: `419fee5` (format stale interaction regression), `40d0183` (bounded navigation controller and fixture controls), `599bb3a` (LaunchServices recovery evidence) and `dab2bbf` (navigation-controller evidence). This handover update is the final local commit planned before PR publication.
+- The user explicitly authorized submitting a PR for review and requires implementation to stop after submission until the reviewer merges it. Do not merge. This branch has not yet been submitted as a PR; submission is the next external action after the final local commit.
+- Hosted CI is prohibited; `.github/workflows/` must remain absent. Do not use `ai-dev-loop`. No subagents were used. Preserve one concern per commit and do not rewrite shared history.
+
+## Current work and evidence
+
+The first priority was the native renderer smoke failing before app launch with LaunchServices `-10822`. Under the default command sandbox it failed before opening the generated `.app`; rerunning the same command with normal host GUI access at code commit `40d0183` launched the app, matched all nine RGB baselines and left tracked evidence unchanged. No script or bundle change was needed. See [launch-recovery evidence](../evidence/native-render-launch.md).
+
+Commit `40d0183` also adds `acro-browser::NavigationController<Location>` with a 16-entry cap, load states, monotonic generations, redirect replacement, Back/Forward/Reload and Stop invalidation. The fixture demo uses the controller and maps Command+] and Command+R to Forward and Reload. It still has no address-bar UI, typed-URL resolver or network loader. See [navigation-controller evidence](../evidence/browser-navigation-controller.md).
+
+Verified on the current code before the documentation-only commits:
+
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` — passed.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-browser` — 7 passed.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --lib` — 4 passed.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo` — 17 passed.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` — trace matched.
+- `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` — passed outside the command sandbox; all nine baselines matched and tracked evidence was unchanged.
+- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` — passed.
+
+The user's report that touchpad click and text selection do not work remains unverified as fixed. A temporary interactive `.app` passed `plutil -lint` and `/usr/bin/open -n` returned success, but the CUA bridge timed out after 120 seconds attaching to the app and after 30 seconds listing apps. No physical click or drag-selection was observed. CPU replays and renderer captures do not prove native input. Windows/Linux remain unverified.
+
+## Stop point and exact next action
+
+Commit this handover, submit the explicitly authorized PR, verify its head and review state, and then wait for merge. Do not add implementation commits or start another branch while this PR is unmerged. After merge, start from a new branch at latest `main`; continue Stage 1 with a persistent one-tab shell, visible fixture address input, navigation controls and load/error status. Add deterministic replay for typed fixture URL submission, Stop cancellation, Back/Forward across redirects and fragments, scene replacement and focus loss. Keep actual macOS mouse/touchpad, text drag-selection, keyboard, clipboard and scroll acceptance pending until a functioning native UI session can verify it.
+
+The sections below preserve the prior PR #15 handover and product roadmap. PR #15 has since merged; its branch/test snapshots are historical and are superseded by the current branch evidence above.
+
+## Historical PR #15 scope and authority
 
 - Repository: `acolium/acolium-dev`; existing authorized [PR #15 — Advance interaction verification and input evidence](https://github.com/acolium/acolium-dev/pull/15).
 - Branch: `codex/interaction-followthrough-2026-10-20`. Base: `main` at `3df3b096fd6281359ffe88dbdc12224e98f75949` (merged PR #14).
@@ -11,7 +43,7 @@ Date: 2026-10-20
 - The human performs the final check and merge. No merge, force push, new PR or hosted CI without explicit authorization. `.github/workflows/` stays absent. Keep coherent concern-per-commit history and preserve source/evidence provenance.
 - **Treat all feasible stages below as one continuous engineering task.** Do not stop at routine approval gates or ask for normal architecture decisions. A nonworking macOS capture host blocks native pixel/UI acceptance only; continue CPU/platform-neutral work. Stop only for a genuine external credential/security/product-policy blocker, a destructive step, missing PR/merge authorization, or completion. Future implementation starts from latest `main` after this PR is merged and a new work assignment is authorized.
 
-## What PR #15 added and what the review found
+## Historical PR #15 changes and review findings
 
 PR #15 strengthens fixture-level linked image click vs drag, fragment navigation/Back, post-focus-loss and 2× clicks, nested inline/mixed RTL-LTR selection, and an on-demand **fragment-level** `InteractionSemantics` view of text/image labels, link-node association and focus/selection. It extends a synthetic input bench to 1k/10k/100k fragment regions, scroll-transformed pointer hits, p50/p95/p99 and a 10k-grapheme deterministic mixed-bidi shaped line.
 
@@ -23,7 +55,7 @@ The benchmark exposes important costs but introduces **no runtime optimization**
 
 The persistent macOS app today is still a **two-route fixture demo**. It cannot load arbitrary web pages, has no address bar, HTTP/TLS, cookies, reliable native user input evidence, browser isolation, JavaScript or normal installable user application. Do not call it a production browser or imply ordinary sites work.
 
-## Evidence boundary and exact PR-head acceptance
+## Historical PR #15 evidence boundary
 
 The author executed `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, `render-smoke.sh`, targeted tests (17 interactive-demo, 28 interaction, 18 engine, 7 paint, 8 scene), `cargo fmt --all -- --check`, `git diff --check`, `scripts/assert-no-ci.sh`, and the benchmark twice on the **implementation head**. The attempted `native-render-smoke.sh` failed before capture with LaunchServices `NSOSStatusErrorDomain -10822`. No PR #15 native pixels were produced. Prior PR #13/#14 canonical pixels are historical, not verification of this branch's changes. Live mouse/key/copy/Back gestures were not accepted on this head.
 
@@ -95,6 +127,6 @@ On a working macOS host also run `CARGO_NET_OFFLINE=true ./scripts/native-render
 
 Every stage is one continuous task, not an invitation for round-trip approval between phases. Use safe Rust, compact IDs, iterative untrusted-input traversal, explicit invalidation, bounded caches, no full-scene rebuild from mere pointer movement, no unnecessary allocations on hot paths, and strict ownership/generation policy. Run targeted unit/replay, offline workspace/Clippy/format, benchmarks and native smoke where supported; state exactly what ran and which head. No hosted CI, new PR or merge without owner authorization. One coherent concern per commit, no surprise dependency/legal policy changes, no silent network/security boundary change. Correct all README/architecture/platform/roadmap/testing/evidence drift at every stopping point.
 
-## Stop reason and exact next action
+## Stop condition
 
-This reviewer pass ends at an open PR #15 because the user retains final check and merge authority; the reviewer cannot compile or run macOS tests. **First next action:** execute the exact final PR-head offline/local gate (especially the new stale-scene semantic regression), inspect native launch limitation and then let the human merge. On a subsequent authorized implementation task start from the newest merged `main`, read this plan, and implement Stage 1's persistent app shell and a fully testable typed navigation controller. Continue immediately into the bounded static-page loader and real native usability acceptance where tooling permits; do not settle for another synthetic-only milestone.
+The current session ends after the explicitly authorized PR is submitted. Keep its branch unchanged while it awaits human review and merge. Do not continue development, rebase, force-push or merge it. After merge, start from a new branch at the latest `main`, reread this plan and continue the Stage 1 app-shell target stated above.
