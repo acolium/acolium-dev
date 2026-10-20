@@ -54,7 +54,7 @@ Reviewer follow-up commits `5a43c97e3de61028c5b2097f25005bed0a4d98c0` and `0d703
 ## Verification history
 
 - `CARGO_NET_OFFLINE=true cargo test -p acro-profile -p acro-engine -p acro-image -p acro-text -p acro-layout -p acro-paint -p acro-scene -p acro-dom -p acro-style` passed at the implementation head recorded by the author.
-- Profile tests cover Active→Suspended→Discarded retention arithmetic, state changes/removal, and 1/10/50 tab totals with global resources counted once. The renderer-CPU follow-up extends the synthetic global-resource assertion but still needs a final-head local rerun.
+- Profile tests cover Active→Suspended→Discarded retention arithmetic, state changes/removal, and 1/10/50 tab totals with global resources counted once. All three profile tests passed in `check-local.sh` on merged `main` at `774aab3`; the all-target workspace check also compiled the memory-scenarios example. The historical printed scenario was not rerun, so its numbers remain illustrative inputs rather than final-head runtime evidence.
 - Component tests cover DOM/style/layout/text/image/display/scene capacity snapshots and shared shaped-text de-duplication.
 - `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` did not complete for the PR #10 work: `/usr/bin/open` returned LaunchServices error `-10822`; direct execution then logged a failed HIServices connection and did not finish the nine-capture loop. No current-head native-pixel result is claimed.
 - No RSS, allocator, real tab-lifecycle eviction or process-level release measurement was performed.

@@ -23,3 +23,13 @@ CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh
 ```
 
 It exited successfully, matched all nine canonical RGB baselines, and reported tracked evidence unchanged. The renderer files and baselines were not modified by the following formatting and macOS input-state commits. Sandboxed LaunchServices access can still fail with `-10822`; normal host GUI access is required for this smoke on this host. This run remains renderer-only evidence and does not cover interactive-demo input.
+
+## Reconfirmation after PR #17 merged — 2026-10-21
+
+At merged `main` commit `774aab31940836cc9bd12b57bf39881d5a57a4c4`, on macOS 14.7.1 arm64 with Rust 1.95.0, the following command was run outside the command sandbox:
+
+```sh
+CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh
+```
+
+LaunchServices opened the generated app and the command exited successfully. The smoke matched all nine canonical RGB baselines, its run status reported success with nine captures, and the validator reported tracked evidence unchanged. The `-10822` failure did not recur with normal host GUI access, so no renderer, bundle or smoke-script change was justified. This remains renderer-only evidence; the separate interactive demo's real input path is still unverified.
