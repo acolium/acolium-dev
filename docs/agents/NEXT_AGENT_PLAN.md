@@ -5,7 +5,7 @@ Date: 2026-10-21
 ## Authoritative repository and PR state
 
 - Repository: `acolium/acolium-dev`. **PR #17:** https://github.com/acolium/acolium-dev/pull/17 — `macos: clear stale modifiers after focus loss`; merged at `774aab31940836cc9bd12b57bf39881d5a57a4c4` on 2026-10-20. Its current follow-through branch starts from that exact latest `origin/main` commit.
-- Current work branch: `codex/preview-shell-next-2026-10-21`. No existing PR was associated with it when this handover was prepared; this task's local commits and authorized PR relationship must be recorded here before stopping.
+- Current work branch: `codex/preview-shell-next-2026-10-21`, created from `origin/main` at `774aab31940836cc9bd12b57bf39881d5a57a4c4`. **PR #18:** https://github.com/acolium/acolium-dev/pull/18 — `docs: record merged-head native verification`, base `main`, open, non-draft, no reviews and no checks reported at the last status query. The branch head was `cb143921c7d8ab9131a92aead18bbe41e0b39d63` before this handover update; the final PR head is the pushed tip containing this update and must be rechecked on GitHub.
 - Review-start head: `0f0a46ffb52d6c336c9382ec8b397aad0e95c4a8`. Author's executable changes: `2cfff99` applies canonical Rust 1.95 formatting to merged navigation-owner counter; `08e4e80` clears pressed Shift/Command-Control on window focus loss with a deterministic adapter test. Remaining author changes are documentation/evidence.
 - Reviewer commits: `131f836c197063712ac1348a298a78d1d7bf1283` extends the focus-loss regression to prove ordinary `C` is not misread as Copy after refocus and a fresh modifier update restores Copy; `60b09efb3f961d3114e7e3077449d2b621b3f116` corrects README/architecture/roadmap/platform/testing/evidence drift. This final handover is another commit on the same PR.
 - The **human** performs final PR verification and merge. The user explicitly authorized submitting this task's evidence for review; after submission, do not continue to another task or branch until that PR is merged. Do not merge or force-push. Keep `.github/workflows/` absent and do not add hosted CI. Never expand this narrow follow-through into an unapproved security-sensitive network/scripting deployment.
@@ -22,6 +22,8 @@ Start from a fresh branch at the merged latest `main`, reread the current plan, 
 - Created `codex/preview-shell-next-2026-10-21` from `origin/main` at `774aab31940836cc9bd12b57bf39881d5a57a4c4`, the PR #17 merge.
 - The native renderer smoke passed when run outside the command sandbox; all nine baselines matched. No app or renderer code change was justified for `-10822`.
 - Updated evidence in `ebcd1c1` (`docs: record merged-head verification evidence`). No behavior code, canonical pixels or CI files changed.
+- Submitted the evidence and handover as PR #18. GitHub reported it open and mergeable (`CLEAN`) against `774aab31940836cc9bd12b57bf39881d5a57a4c4`, with no reviews or status checks at the query time. The final PR head is the branch tip containing this handover update; verify the PR head after pushing.
+- Local commits before the handover correction: `ebcd1c1059b05c5c57b76f98c4cfda826b2ae742` (`docs: record merged-head verification evidence`) and `cb143921c7d8ab9131a92aead18bbe41e0b39d63` (`docs: hand over native input verification blocker`). The handover correction is committed separately on the same branch.
 
 ### Verification actually performed
 
@@ -42,7 +44,7 @@ Stage 0 native input acceptance is still open. There is no reliable native UI ob
 
 ### Why work stopped
 
-The remaining Stage 0 acceptance requires a functioning native UI observation path or a human's physical input result. All safe deterministic checks and evidence updates are complete; source inspection found no concrete native event-mapping defect to fix without a reproducer.
+The remaining Stage 0 acceptance requires a functioning native UI observation path or a human's physical input result. All safe deterministic checks and evidence updates are complete; source inspection found no concrete native event-mapping defect to fix without a reproducer. This task's documentation PR is now open for reviewer verification. Per the user's instruction, do not continue development or start another branch until PR #18 is merged.
 
 ### Next bounded target
 
@@ -58,7 +60,7 @@ The successful renderer smoke proves only the nine capture pixels and renderer-r
 
 ### PR and CI constraints
 
-The user authorized a PR for this work and asked that work stop until review/merge. Record its exact URL/head after creation and do not start another branch or task until it is merged. `.github/workflows/` remains absent; do not add hosted CI, merge, force-push or update shared history.
+PR #18 is the submitted review artifact: https://github.com/acolium/acolium-dev/pull/18. Its base is `main` at `774aab31940836cc9bd12b57bf39881d5a57a4c4`; its head is the final pushed tip of `codex/preview-shell-next-2026-10-21` containing this handover update. Re-query GitHub for the exact head and review/merge state. The user requires waiting for reviewer checks and merge before doing any more work. Do not merge or force-push. `.github/workflows/` remains absent; do not add hosted CI or update shared history.
 
 ## PR #17 code review: correctness, robustness, performance and memory
 
@@ -146,10 +148,10 @@ Acceptance matrix (each item needs deterministic CPU evidence and native macOS e
 
 Use safe Rust engine APIs, compact arena identities, explicit generation/invalidation, bounded parser/network/decoder/script work and cancellation, demand-driven frames, platform-neutral layout/paint and narrow native/GPU/FFI interfaces. One coherent concern per commit; check Rust format/Clippy/unit tests/CPU trace and native pixels when actually available. Report precisely what passed at which head, don't call synthetic controller timings process RSS or native input proof. Do not add hosted CI or merge/create PRs without authorization. Sweep README/architecture/roadmap/platform/testing/performance/evidence drift whenever functionality changes.
 
-**Why this session stops:** PR #17 is merged, and its exact merged head passed the local gate and native renderer smoke. LaunchServices `-10822` did not reproduce when the smoke ran outside the command sandbox, so no code workaround was justified. The user's reported touchpad click/text-selection issue remains unresolved: the interactive demo process launched, but CUA timed out binding to the app and observing its window. CPU event replay and adapter tests pass, but they cannot prove Winit received a physical gesture. With no observed event path or reliable native window automation, changing click/selection behavior would be speculative.
+**Why this session stops:** PR #17 is merged, and its exact merged head passed the local gate and native renderer smoke. LaunchServices `-10822` did not reproduce when the smoke ran outside the command sandbox, so no code workaround was justified. PR #18 now contains the evidence update and is awaiting reviewer verification/merge; stop here until it is merged. The user's reported touchpad click/text-selection issue remains unresolved: the interactive demo process launched, but CUA timed out binding to the app and observing its window. CPU event replay and adapter tests pass, but they cannot prove Winit received a physical gesture. With no observed event path or reliable native window automation, changing click/selection behavior would be speculative.
 
 **Next bounded target:** on a functioning native UI session, run `interactive_demo -- --verify-interactions`; exercise trackpad tap-to-click, physical click, text drag/copy, linked image click-versus-drag, scroll, Back, focus loss/refocus and 2× scale. Record raw/translated event counts, hit outcome, logical/physical coordinates, overlay revision, clipboard intent and scene redraw/rebuild. Reproduce the user's failure and make only the smallest regression-backed fix. Once Stage 0 native input is verified, continue without approval pauses into the reusable page-view controller and one-tab shell, then bounded external CSS and trusted-only JavaScript/DOM slices. Preserve the compatibility/security boundary and do not claim arbitrary-site scripting.
 
 **Invariants:** keep platform APIs below engine crates; preserve logical-window coordinates, painted-order hit selection, scene-generation cancellation, bounded two-route fixture policy and demand-driven redraw; never claim physical input from CPU replay; do not add hosted CI, regenerate unexplained pixel baselines, merge, force-push or start a later task while the current authorized PR is awaiting review.
 
-**Recommended first actions:** confirm this branch's PR status before further work; after it merges, fetch `origin/main`, create a fresh branch, reread this plan, and retry native UI attachment. If UI automation remains unavailable, record that limit and continue only with safe platform-neutral contracts that do not presume Stage 0 acceptance.
+**Recommended first actions after PR #18 merges:** verify its merge commit is on `origin/main`, fetch the latest `main`, create a fresh branch from that exact head, reread this plan, and retry native UI attachment. If UI automation remains unavailable, record that limit and continue only with safe platform-neutral contracts that do not presume Stage 0 acceptance.
