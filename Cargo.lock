@@ -19,6 +19,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 
 [[package]]
+name = "acro-browser"
+version = "0.0.1"
+
+[[package]]
 name = "acro-dom"
 version = "0.0.1"
 dependencies = [
@@ -152,6 +156,7 @@ dependencies = [
 name = "acro-platform-macos"
 version = "0.0.1"
 dependencies = [
+ "acro-browser",
  "acro-dom",
  "acro-engine",
  "acro-geometry",

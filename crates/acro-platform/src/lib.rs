@@ -134,6 +134,8 @@ pub enum KeyboardKey {
     Escape,
     Copy,
     Back,
+    Forward,
+    Reload,
     ArrowLeft,
     ArrowRight,
     ArrowUp,
