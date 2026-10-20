@@ -36,6 +36,25 @@ mod macos {
         }
     }
 
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    struct PressedModifiers {
+        shift: bool,
+        command_or_control: bool,
+    }
+
+    impl PressedModifiers {
+        fn update(&mut self, shift: bool, command_or_control: bool) {
+            self.shift = shift;
+            self.command_or_control = command_or_control;
+        }
+
+        fn focus_changed(&mut self, focused: bool) {
+            if !focused {
+                *self = Self::default();
+            }
+        }
+    }
+
     #[derive(Debug)]
     pub enum MacApplicationError {
         EventLoop(EventLoopError),
@@ -57,8 +76,7 @@ mod macos {
         handler: &'a mut dyn MacWindowHandler,
         window: Option<Arc<Window>>,
         cursor_position: Point,
-        shift_pressed: bool,
-        command_or_control_pressed: bool,
+        pressed_modifiers: PressedModifiers,
         cursor_style: CursorStyle,
         window_error: Option<OsError>,
     }
@@ -145,15 +163,17 @@ mod macos {
                     })
                 }
                 WindowEvent::Focused(focused) => {
+                    self.pressed_modifiers.focus_changed(focused);
                     self.handler.event(PlatformEvent::FocusChanged {
                         window: acro_window,
                         focused,
                     });
                 }
                 WindowEvent::ModifiersChanged(modifiers) => {
-                    self.shift_pressed = modifiers.state().shift_key();
-                    self.command_or_control_pressed =
-                        modifiers.state().super_key() || modifiers.state().control_key();
+                    self.pressed_modifiers.update(
+                        modifiers.state().shift_key(),
+                        modifiers.state().super_key() || modifiers.state().control_key(),
+                    );
                 }
                 WindowEvent::CursorMoved { position, .. } => {
                     let scale = self
@@ -179,7 +199,7 @@ mod macos {
                             window: acro_window,
                             button,
                             position: self.cursor_position,
-                            shift: self.shift_pressed,
+                            shift: self.pressed_modifiers.shift,
                         },
                         ElementState::Released => PlatformEvent::PointerUp {
                             window: acro_window,
@@ -192,12 +212,15 @@ mod macos {
                 WindowEvent::KeyboardInput { event, .. }
                     if event.state == ElementState::Pressed =>
                 {
-                    let key = map_key(event.physical_key, self.command_or_control_pressed);
+                    let key = map_key(
+                        event.physical_key,
+                        self.pressed_modifiers.command_or_control,
+                    );
                     if let Some(key) = key.filter(|key| !event.repeat || repeats_when_held(*key)) {
                         self.handler.event(PlatformEvent::KeyDown {
                             window: acro_window,
                             key,
-                            shift: self.shift_pressed,
+                            shift: self.pressed_modifiers.shift,
                         });
                     }
                 }
@@ -351,8 +374,7 @@ mod macos {
                 handler,
                 window: None,
                 cursor_position: Point::default(),
-                shift_pressed: false,
-                command_or_control_pressed: false,
+                pressed_modifiers: PressedModifiers::default(),
                 cursor_style: CursorStyle::Default,
                 window_error: None,
             };
@@ -395,9 +417,44 @@ mod macos {
         use winit::keyboard::{KeyCode, PhysicalKey};
 
         use super::{
-            cursor_icon, logical_pointer_position, map_button, map_key, map_scroll_delta,
-            repeats_when_held,
+            PressedModifiers, cursor_icon, logical_pointer_position, map_button, map_key,
+            map_scroll_delta, repeats_when_held,
         };
+
+        #[test]
+        fn focus_loss_clears_modifier_state_before_the_next_key_event() {
+            let mut modifiers = PressedModifiers::default();
+            modifiers.update(true, true);
+            assert_eq!(
+                modifiers,
+                PressedModifiers {
+                    shift: true,
+                    command_or_control: true,
+                }
+            );
+
+            modifiers.focus_changed(false);
+
+            assert_eq!(modifiers, PressedModifiers::default());
+            modifiers.focus_changed(true);
+            assert_eq!(modifiers, PressedModifiers::default());
+            // A stale Command press must not turn an ordinary C key into Copy.
+            assert_eq!(
+                map_key(
+                    PhysicalKey::Code(KeyCode::KeyC),
+                    modifiers.command_or_control
+                ),
+                None
+            );
+            modifiers.update(false, true);
+            assert_eq!(
+                map_key(
+                    PhysicalKey::Code(KeyCode::KeyC),
+                    modifiers.command_or_control
+                ),
+                Some(KeyboardKey::Copy)
+            );
+        }
 
         #[test]
         fn native_mouse_buttons_map_to_platform_buttons() {
