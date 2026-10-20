@@ -1,132 +1,104 @@
-# Next Agent Plan — Native Interaction and Browser Preview
+# Next Agent Plan — PR #16 Review and Real CSS + JavaScript Browser Preview
 
-Date: 2026-10-20
+Date: 2026-10-21
 
-## Current branch and review state
+## Exact repo, PR and review state
 
-- Repository: `acolium/acolium-dev`.
-- Fresh branch: `codex/overflow-clipping-followthrough-2026-10-20`, created from latest merged `origin/main` at `9b4c5b4633174eed83fc5c12f2950da046792c14` (PR #15 is merged).
-- Local commits on this branch: `419fee5` (format stale interaction regression), `40d0183` (bounded navigation controller and fixture controls), `599bb3a` (LaunchServices recovery evidence) and `dab2bbf` (navigation-controller evidence). This handover update is the final local commit planned before PR publication.
-- The user explicitly authorized submitting a PR for review and requires implementation to stop after submission until the reviewer merges it. Do not merge. This branch has not yet been submitted as a PR; submission is the next external action after the final local commit.
-- Hosted CI is prohibited; `.github/workflows/` must remain absent. Do not use `ai-dev-loop`. No subagents were used. Preserve one concern per commit and do not rewrite shared history.
+- Repository: `acolium/acolium-dev`. **Existing authorized PR #16:** https://github.com/acolium/acolium-dev/pull/16 — `Add bounded browser navigation controller`.
+- Branch: `codex/overflow-clipping-followthrough-2026-10-20`; base `main` at `9b4c5b4633174eed83fc5c12f2950da046792c14` (PR #15 merged).
+- Author review-start head: `d9f8caa22a8b4725949adc4a5837daf4d7a183e5`. Original controller implementation `40d0183` has historical executed evidence; subsequent author documentation commits do not change its executable paths.
+- Reviewer source commit: `300a22dc7ea0ff9e8322ed4dcbb2ab9c67fa3a0c` — cross-tab-unique load tokens plus a deterministic two-controller regression. Documentation sweep: `9721989f70b25f94e081fe6c5004684ff8b06684`. This handover is the next commit on the same PR.
+- Human does the final check and merge. **Do not merge, force-push, add hosted CI or create another PR** without explicit authorization. No `.github/workflows/`.
+- **All feasible phases are a single continuous autonomous engineering task, not requests for milestone approval.** Choose narrow, proof-backed implementations from project invariants without routine questions. Ask the human only when genuinely blocked by authorization, missing necessary owner credentials or high-impact security/product policy, a destructive change or completion.
 
-## Current work and evidence
+## Code audit: correctness, robustness, performance, memory
 
-The first priority was the native renderer smoke failing before app launch with LaunchServices `-10822`. Under the default command sandbox it failed before opening the generated `.app`; rerunning the same command with normal host GUI access at code commit `40d0183` launched the app, matched all nine RGB baselines and left tracked evidence unchanged. No script or bundle change was needed. See [launch-recovery evidence](../evidence/native-render-launch.md).
+The new `acro-browser::NavigationController<Location>` owns one tab's at-most-16-entry history, typed load state and navigation generation. `navigate`, Back, Forward and Reload start new loads; `complete` replaces the current pending entry on a redirect, `fail` reports failure, and Stop rejects late completions. The macOS fixture demo uses it for the existing two compiled-in routes and maps Command+[ / Command+] / Command+R to Back/Forward/Reload. It does **not** expose a Stop UI, address bar, URL parser, HTTPS transport or scripting.
 
-Commit `40d0183` also adds `acro-browser::NavigationController<Location>` with a 16-entry cap, load states, monotonic generations, redirect replacement, Back/Forward/Reload and Stop invalidation. The fixture demo uses the controller and maps Command+] and Command+R to Forward and Reload. It still has no address-bar UI, typed-URL resolver or network loader. See [navigation-controller evidence](../evidence/browser-navigation-controller.md).
+**Review correctness defect and fix:** originally each controller started sequence 1 and advanced identically. Two different tabs could therefore have equal `NavigationGeneration` values; if an async completion were routed to the wrong tab, its equality check alone could accept it. Commit `300a22d` adds a process-unique controller-owner token assigned once through a relaxed atomic and retains a checked per-controller sequence. The token is two 64-bit words on a 64-bit target (previously one), and the regression proves simultaneous controllers at equal sequence numbers reject one another's completions and failures. No heap allocation per load, unbounded map or pointer-hot-path dependency was introduced. This reviewer code/test is **source-reviewed only and has not run here**.
 
-Verified on the current code before the documentation-only commits:
+The controller's history-count cap is **not** a cap on each generic `Location` object's bytes, URL lengths, decoded page state, downloaded bodies or request count. Oldest history eviction removes at most 16 values, so its O(16) move/shift is deliberately bounded. Stop invalidates a token but does not own or cancel transport: future async loaders must actually terminate, drain and release work. There is no browser-wide URL/origin/redirect/security contract yet. The existing page image owner is a separate bounded already-obtained-byte handoff; it is **not** a network loader.
 
-- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` — passed.
-- `CARGO_NET_OFFLINE=true cargo test -p acro-browser` — 7 passed.
-- `CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --lib` — 4 passed.
-- `CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo` — 17 passed.
-- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` — trace matched.
-- `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` — passed outside the command sandbox; all nine baselines matched and tracked evidence was unchanged.
-- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` — passed.
+The author reported native renderer recovery at implementation commit `40d0183`: sandboxed LaunchServices returned `-10822`, but the **same app-bundle renderer smoke with normal host GUI access matched all nine canonical RGB frames** and left tracked evidence unchanged. This is strong renderer-specific evidence for that commit, not native UI acceptance. The user's report that real touchpad clicking and text selection do not work remains **unresolved**; the accessibility/UI automation bridge timed out even after the interactive demo app was registered as running. No current-head macOS pixels have been generated after the reviewer executable commit, although it does not alter rendering geometry.
 
-The user's report that touchpad click and text selection do not work remains unverified as fixed. A temporary interactive `.app` passed `plutil -lint` and `/usr/bin/open -n` returned success, but the CUA bridge timed out after 120 seconds attaching to the app and after 30 seconds listing apps. No physical click or drag-selection was observed. CPU replays and renderer captures do not prove native input. Windows/Linux remain unverified.
+## Final-head local acceptance gate before merge
 
-## Stop point and exact next action
+The author's executed `check-local.sh`, 7 `acro-browser` tests, 4 macOS adapter tests, 17 demo replay tests, trace smoke, formatting, no-CI assertion and nine native pixel captures apply to `40d0183` and the author's documentation-only head. **The reviewer environment has no Rust/Cargo/macOS runtime; the additional controller test has not been compiled.**
 
-Commit this handover, submit the explicitly authorized PR, verify its head and review state, and then wait for merge. Do not add implementation commits or start another branch while this PR is unmerged. After merge, start from a new branch at latest `main`; continue Stage 1 with a persistent one-tab shell, visible fixture address input, navigation controls and load/error status. Add deterministic replay for typed fixture URL submission, Stop cancellation, Back/Forward across redirects and fragments, scene replacement and focus loss. Keep actual macOS mouse/touchpad, text drag-selection, keyboard, clipboard and scroll acceptance pending until a functioning native UI session can verify it.
-
-The sections below preserve the prior PR #15 handover and product roadmap. PR #15 has since merged; its branch/test snapshots are historical and are superseded by the current branch evidence above.
-
-## Historical PR #15 scope and authority
-
-- Repository: `acolium/acolium-dev`; existing authorized [PR #15 — Advance interaction verification and input evidence](https://github.com/acolium/acolium-dev/pull/15).
-- Branch: `codex/interaction-followthrough-2026-10-20`. Base: `main` at `3df3b096fd6281359ffe88dbdc12224e98f75949` (merged PR #14).
-- Review-start head: `b0c66a719bf6e89993eb72d7ae87808e5e68dc94`; author commits include `7e9a5cd` linked-image/mixed-text replay, `c35133c` semantic snapshot, `2b6db3e` input workload extension and the author handover.
-- Reviewer commits: `6399b85f9c91b771580139576b87643e470708d0` fixes stale semantic focus/selection across scene replacement and adds a regression; `dfba588a5a5927199fb2583389702f87e4c3d431` sweeps project docs and evidence. This is the PR-specific final handover commit.
-- The human performs the final check and merge. No merge, force push, new PR or hosted CI without explicit authorization. `.github/workflows/` stays absent. Keep coherent concern-per-commit history and preserve source/evidence provenance.
-- **Treat all feasible stages below as one continuous engineering task.** Do not stop at routine approval gates or ask for normal architecture decisions. A nonworking macOS capture host blocks native pixel/UI acceptance only; continue CPU/platform-neutral work. Stop only for a genuine external credential/security/product-policy blocker, a destructive step, missing PR/merge authorization, or completion. Future implementation starts from latest `main` after this PR is merged and a new work assignment is authorized.
-
-## Historical PR #15 changes and review findings
-
-PR #15 strengthens fixture-level linked image click vs drag, fragment navigation/Back, post-focus-loss and 2× clicks, nested inline/mixed RTL-LTR selection, and an on-demand **fragment-level** `InteractionSemantics` view of text/image labels, link-node association and focus/selection. It extends a synthetic input bench to 1k/10k/100k fragment regions, scroll-transformed pointer hits, p50/p95/p99 and a 10k-grapheme deterministic mixed-bidi shaped line.
-
-**Correctness correction:** `interaction_semantics` originally read `LinkInteractionController` focus and `TextSelectionController` caret/selection without validating their scene generations. Because compact node IDs can be reused on a new page before a controller handles its next event, an on-demand semantic snapshot could annotate a new document with old focus or selection. Commit `6399b85` validates controller scene generations and text positions before labeling and adds a regression that replaces the scene with the **same node IDs**. The image selection getter already checked generations. This is source reviewed and **not run by the reviewer**. No permanent per-node fields or event-hot-path work were added.
-
-The semantic API is not a hierarchical accessibility tree, does not compute complete accessible names, and has no VoiceOver adapter. It builds a temporary output vector, and a temporary node-order map for noncollapsed text selection. That is proportional to queried fragments, not allocator/RSS memory accounting or an assertion of zero allocation.
-
-The benchmark exposes important costs but introduces **no runtime optimization**. Two macOS arm64/Rust 1.95.0 100k synthetic runs reported pointer miss p50 225.083/226.625 µs and pointer-after-scroll p50 95.834/96.333 µs; a lazy line index consumed 800,000 bytes and selection rectangles retained 2,097,152 bytes. The synthetic 10k-cluster shaped-line ArrowRight 16-key batch p50 was 3,056.375/3,065.666 µs, despite just one text region. These results are *not* OS event-loop latency, representative site input costs, real shaping, allocator/RSS or a browser speedup. They identify long shaped lines and dense hit-order scans as measurable follow-ups.
-
-The persistent macOS app today is still a **two-route fixture demo**. It cannot load arbitrary web pages, has no address bar, HTTP/TLS, cookies, reliable native user input evidence, browser isolation, JavaScript or normal installable user application. Do not call it a production browser or imply ordinary sites work.
-
-## Historical PR #15 evidence boundary
-
-The author executed `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, `render-smoke.sh`, targeted tests (17 interactive-demo, 28 interaction, 18 engine, 7 paint, 8 scene), `cargo fmt --all -- --check`, `git diff --check`, `scripts/assert-no-ci.sh`, and the benchmark twice on the **implementation head**. The attempted `native-render-smoke.sh` failed before capture with LaunchServices `NSOSStatusErrorDomain -10822`. No PR #15 native pixels were produced. Prior PR #13/#14 canonical pixels are historical, not verification of this branch's changes. Live mouse/key/copy/Back gestures were not accepted on this head.
-
-The reviewer execution host has no `cargo`, `rustc` or functioning macOS/Metal runtime. The new stale-semantic regression and other reviewer edits **have not run**. First run the exact final-head gate in a normal local environment:
+On the exact final PR head:
 
 ```sh
 CARGO_NET_OFFLINE=true ./scripts/check-local.sh
-CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh
-CARGO_NET_OFFLINE=true cargo test -p acro-interaction
+CARGO_NET_OFFLINE=true cargo test -p acro-browser
+CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --lib
 CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo
-CARGO_NET_OFFLINE=true cargo test -p acro-engine -p acro-paint -p acro-scene
-CARGO_NET_OFFLINE=true cargo bench -p acro-interaction --bench input_workload
+CARGO_NET_OFFLINE=true cargo test -p acro-interaction
+CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh
 cargo fmt --all -- --check
 git diff --check
 ./scripts/assert-no-ci.sh
 git status --short
 ```
 
-On a working macOS host also run `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` and attempt the opt-in `cargo run -p acro-platform-macos --example interactive_demo -- --verify-interactions`. Investigate unexpected pixel/trace differences; do not regenerate canonical baselines to erase them. If LaunchServices still fails, record exact failure and continue CPU-safe development without claiming native success. Windows/Linux remain unverified.
+On a real macOS desktop with GUI privileges also run `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` and `CARGO_NET_OFFLINE=true cargo run -p acro-platform-macos --example interactive_demo -- --verify-interactions`. Verify actual mouse/touchpad left click, link activation, text drag/highlight, Command+C, Back/Forward/Reload, keyboard focus, resize and scrolling **manually** if automated UI attachment remains unavailable. Distinguish ordinary sandboxed LaunchServices failures from an app/render/input defect. Never regenerate pixel evidence to hide unexplained differences; record exact host/build and UI observations. Windows/Linux are unverified.
 
-## The new product objective: a usable, installable browser preview
+## Real product goal: users must experience CSS and JavaScript pages
 
-**The next agent must stop optimizing only fixture tests and prioritize a *human-usable Acrolium browser preview* on macOS.** Deliver a separately named `acrolium-preview` application that a user can launch from Finder (or a documented signed/unsigned development build), enter a URL in a visible address bar, load a supported ordinary static HTML/CSS page over HTTPS safely and with explicit compatibility limitations, click links, navigate Back/Forward/Reload, scroll, select/copy text and images' alt text, and understand failures. If a feature is not implemented, show a useful error/unsupported-page state rather than a blank window, silent failure or false claim. A read-only static-web preview can be a meaningful product milestone; it is **not** a secure full web browser for arbitrary untrusted scripts/authenticated accounts.
+**The next implementation assignment must deliver a limited, user-installable macOS browser preview that loads real supported HTTPS pages with external CSS and **a safe, explicit JavaScript subset**, not another fixture-only benchmark.** Keep the supported-site scope honest. It is not production-ready for arbitrary untrusted web content, secure accounts or full browser standards until isolation and security gates are met.
 
-**Minimum nonnegotiable preview acceptance**:
-1. A persistent app window and responsive native input with a visible address bar, Back/Forward/Reload, current page URL and loading/error indicator. Keyboard shortcuts and focus order must have predictable behavior. Human-run evidence must verify basic actual mouse/key/copy/scroll on macOS; CPU replay alone is insufficient.
-2. Explicit typed URL resolution: enter a well-formed HTTPS URL, load a configured set of verified public static pages, follow an allowed relative HTTPS link, navigate history and fragment anchors, and block `javascript:`, `data:`, `file:`, custom/unknown schemes, cross-policy redirects and unsafe local paths. If HTTP is allowed, document it and use clear user-visible insecure context treatment. Never pass raw href directly to an OS shell/open handler.
-3. Bounded asynchronous fetch, MIME/body validation, decoding, navigation-generation cancellation and resource publication. All network I/O, TLS and decompression must happen outside the render/event hot path. Limits include body bytes, decompressed bytes, redirects, concurrent requests, timeouts and decoded image pixels. No network behavior in `acro-image`. No arbitrary remote JavaScript execution or browser credential reuse.
-4. At least a small curated, explicitly documented static-site acceptance matrix (including headings, links, paragraphs, CJK/RTL, images and scrolling), with exact page versions and screenshots on the verified macOS machine. Also test offline, invalid certificate, malicious redirect, malformed HTML, oversize/decompression bomb, navigation cancellation and unsupported content.
-5. Account for total per-page and app renderer CPU/GPU capacity separately from process RSS. Preserve bounded tab/history/cache state, demand-driven redraw, fast scroll, and no unconditional network/reparse on pointer motion. Avoid claiming process-memory improvements without allocator/RSS evidence.
-6. Provide a documented user build/launch path, a small in-app About / limitations view and crash/error log location that avoids leaking URLs/clipboard or other sensitive user data by default. Signing/notarization and distribution credentials require actual owner access and should be marked unavailable if not supplied, not falsely claimed.
+Define an acceptance matrix with these escalating concrete pages:
+1. Offline fixture: paragraphs, links, CJK/RTL, decoded PNG/JPEG, scrolling, text and image selection/copy, Back/Forward/Reload.
+2. HTTPS static page: trusted test host serving HTML plus a separately fetched external stylesheet and image; demonstrate actual cascade, relative href and resource URL resolution.
+3. CSS interaction page: selectors, inheritance, background/border, predictable box sizing/overflow and a small measured responsive/flex-like layout subset where implemented. Unsupported constructs visibly degrade, not hide all content.
+4. Controlled JavaScript page: trusted script changes text and class via `document.getElementById`, `textContent`, `classList`/attributes, a click listener, a one-shot timer and DOM/style invalidation. Compare before/after rendered pixels and clicked behavior without full page reparse for every event.
+5. Supported public pages: a tiny curated list with pinned date/HTML/CSS/script features, trace/pixel snapshots, visible loading/errors and written limitations. Do not quietly execute unknown third-party script to increase site compatibility.
+6. Resilience pages: invalid TLS, offline/timeout, unexpected content type, oversized compressed response, hostile redirect, malformed HTML, script infinite loop, runaway allocation, stale navigation completion and long text/DOM. They must fail safely within explicit budgets rather than freeze the native UI.
 
-## Continuous implementation program — prioritize the user experience
+**One-tab minimum preview UX:** persistent Finder-launchable `.app`, address field with URL display, Back/Forward/Reload/Stop, link/caret/image interactions, scroll, selection + explicit clipboard copy, focus/keyboard, loading spinner/status, usable error/unsupported view, no credential/cookie storage by default. Package/install docs must distinguish local unsigned development build from signed/notarized distribution. Do not claim sandboxing, App Store or notarization without verified credentials, entitlements and tests.
 
-### Stage 0 — prove current branch and macOS runtime readiness
-- Run the above final-head local gates before merge. On a normal developer macOS session diagnose LaunchServices, application bundle metadata, entitlements and window-event delivery; distinguish application-launch failure from GPU/backend failure. Capture a manual screen/recording where possible. Do not make the entire program conditional on a broken cloud UI automation bridge.
-- Keep canonical renderer smoke and its historical frames unchanged; create separate preview interaction tests and screenshots. If native runtime inaccessible, still implement/test preview controller logic and platform-independent service contracts, then defer only native acceptance.
+## Continuous engineering stages (do not pause between feasible stages)
 
-### Stage 1 — standalone app shell and real navigation controls
-- Extract the fixture demo's verified engine/scene/controller integration into a reusable `PageViewController` and app-owned `NavigationController`. Separate chrome from page DOM and GPU resource identities. Build a stable macOS window with address bar, current title/location, Back/Forward, Reload/Stop, keyboard focus, visible load/error status and a one-tab page state; no requirement to build a full tab manager first.
-- Retain allowlisted fixture URLs for deterministic tests and offline fallback. In each feature commit add controller/event replay for typed URL submission, address focus, link click, Back/Forward after redirects/fragments, reload, Stop cancellation, scene replacement and window focus loss.
-- Define an explicit opt-in development preview profile/config; never silently interpret local paths as trusted URLs. Avoid site permissions, storage, cookies or authenticated browsing until isolation/policy is designed and tested.
+### Stage 0 — repair real native interaction and preserve current evidence
+- Run exact final-head Rust checks before the human merges PR #16. On subsequent authorized work, reproduce touchpad click and text-selection failure on a real macOS desktop (or use a direct local manual checklist if the CUA bridge still times out). Instrument native Winit input delivery → logical window coordinates → content rectangle/scale/scroll → controller hit result → overlay → Metal redraw, with observable counters.
+- Fix proven mouse/touchpad behavior before claiming users can click; include CPU event replays and native evidence. Validate different touchpads, click vs tap, pointer down/up across a scroll, modifier reset after focus loss, high-DPI and overlapping element paint/hit order. No speculative baseline updates.
+- Keep the canonical nine-frame smoke separate from real interactive acceptance; a failed UI automation bridge does not block other CPU-safe phases.
 
-### Stage 2 — minimal secure typed URL/network pipeline
-- Implement URL parsing/resolution and explicit scheme/host/port/redirect policy above the engine, with negative security tests (schemes, credentials in URLs, IDN, path traversal, mixed case, fragments, redirects, excessive length, local/private IP targets if an allowlist is used). Do not build a bespoke insecure TLS client; prefer a maintained, audited library available under project dependency policy.
-- Implement an asynchronous bounded HTTP(S) loader with TLS validation, timeouts, redirect budget, content-length and streamed/decompressed-body limits, MIME/sniff policy and generation-based cancellation. Initially support explicit static HTML plus bounded CSS and PNG/JPEG with stable relative-resource URL ownership. Deny/visibly report unsupported content/scripts/media. Do not allow cross-origin credentials, cookies, privileged OS open or file access by default.
-- Start with a strict allowlist of known test hosts or a local controlled test server until policy and sandboxing are explicit; then expand only with documented safety gates. Guard SSRF/private-network and loopback where remote URLs can target privileged resources. Never silently claim support for arbitrary Internet sites.
+### Stage 1 — visible native browser shell
+- Extract `PageViewController`/page state from `interactive_demo` without importing UI or browser policy into DOM/style/layout/GPU. Build `acrolium-preview` with a visible address bar, one tab, Back/Forward/Reload/Stop, title/URL, loading/error states, keyboard focus and a known local start page.
+- Use the new bounded navigation controller as the single owner of history/load generations. Route async completions by both page/tab identity and owner-scoped load token; ensure cancellation of pending network/decode/script callbacks on navigation or Stop. Keep tiny history and URL length limits and require no unrestricted shell/file URL handlers. Test redirects, failed/Stopped Back/Forward and rapid repeated navigation on CPU.
+- Build an explicit manual UI checklist + deterministic controller/event replay before widening app complexity. No general multi-tab state required yet.
 
-### Stage 3 — actual page usability, fidelity and accessibility
-- Wire real HTML/CSS/images through parse → style → layout → scene → retained GPU and back to input, with secure navigation and consistent origin/generation. Preserve text caret/grapheme/bidi and atomic image selection; test click-vs-drag, hover, clipboard, keyboard focus and Back/Forward in the preview, not only the fixture example.
-- Implement clipping coherently across paint, link/text/image hit testing and selection overlays. A clipped region must not paint or activate, and selection highlights must not escape its clip. Add viewport, nested positions and scroll cases; require new current-head native pixel evidence for visual acceptance. Keep native blockers from stalling CPU geometry work.
-- Expand only the HTML/CSS layout features needed for the acceptance matrix and explicit failure diagnostics: document/body sizing, basic fonts, readable scrolling, visible overflow, link styling and useful image fallback. Do not present absent JS/forms/complex flex/grid as supported. Add the next accessibility seam from semantic fragments to page-level roles/names/focus, but do not claim VoiceOver without real platform bridge testing.
+### Stage 2 — bounded real HTTPS loader + external CSS
+- Implement strict typed URL parsing/base resolution and an explicit initially allowlisted HTTPS policy. Reject unexpected schemes (`javascript:`, `data:`, `file:`, custom), credentials, unsafe redirects, privileged loopback/private IP targets, mixed content and unbounded URL length; use validated TLS from a maintained library under project dependency policy. Keep browser transport above `acro-engine`, not in image decoder/GPU.
+- Add async/cancellable HTML, stylesheet and image retrieval with streamed size limits, decompressed-body limits, redirect count, concurrency, timeouts, MIME handling, encoded/decoded budgets and no render-thread blocking. Test malicious redirects, header/body mismatches, decompression bombs, stale generations and cancellation releases.
+- Parse linked `<link rel=stylesheet>` in the appropriate HTML/head slice. Preserve correct author stylesheet order with embedded/inline styles, cascade/specificity/inheritance, basic `@media` viewport conditions and supported font/box properties. CSS loading must deterministically invalidate style/layout/scene rather than cause hidden stale paint. Report unsupported CSS explicitly in debug/evidence.
+- Deliver one trusted external static page with linked stylesheet and image, real click navigation, and a local/remote acceptance screenshot. Keep offline fixture fallback.
 
-### Stage 4 — resource lifecycle, responsiveness and threat boundaries
-- Add actual owning Page/Tab structs that can cancel fetch/decode work, discard navigation state, release DOM/style/layout/scene/text/image/GPU resources and restore an active page from its URL without retaining stale node IDs. The `acro-profile` ledger is only accounting and cannot release memory by itself.
-- Profile 1/10/50 page scenarios with actual sampled CPU allocations/capacity, process RSS and renderer GPU accounting on macOS, avoiding double-counted shared `Arc` data; test repeated navigate/reload/Back and shrink/trim. Set measurable budgets and handle pressure without crash loops. Make loading/errors visible rather than blocking the UI or launching an unlimited retry.
-- Profile real static pages and adversarial inputs for click/hit latency, long shaped-line caret stepping, text selection, pointer misses, layout, decode and navigation/stop. PR #15's 100k fragments/10k shaped-line benchmark is diagnostic evidence, not production acceptance. Optimize high-impact O(N) scans only after representative measurements.
+### Stage 3 — CSS fidelity for recognizable interactive pages
+- Measure/implement the smallest extensible properties needed by accepted sites: `display:flex` foundation where proven, document/body sizing, `overflow:hidden` clipping consistent across paint, text/image/link hits and selection overlays, basic positioning/stacking/z-index where testable, CSS units/selectors and responsive layout. Do not special-case one screenshot or add a full flex/grid implementation without its invariants.
+- CSSOM style changes must cause explicit, targeted recompute rather than rebuilding all states for pointer motion. Add deterministic CPU paint/hit/selection regressions and native decoded-RGB captures for visual acceptance when macOS is available; no invisible clickable clipped target.
+- Include layout counter/memory impact and compare before/after on representative documents. Correct user-visible regressions before broad compatibility claims.
 
-### Stage 5 — packaging, acceptance matrix and first usable preview release
-- Create a reproducible local macOS `.app` build script with bundle identifier, executable, resources, version, minimum OS/runtime requirements, debug log path and launch instructions. Check architecture/universal requirements deliberately; only arm64/macOS is verified so far. Avoid a falsely signed/notarized or sandboxed claim. Document local unsigned developer installation steps and any Gatekeeper limitations accurately; use owner credentials only with explicit permission.
-- Provide a simple start page, address input, help/known limitations, error states and a concise manual test checklist. Test cold launch, Back/Forward/Reload/Stop, scroll, link/image/text selection, Command+C, resize, memory trim and offline mode on a real macOS session. Compare screenshots and navigation events to the acceptance matrix.
-- Ship only as a **limited static-web preview** until security policy and actual native interaction are proven. No arbitrary JS/Web APIs, secure authenticated browsing, extensions, downloads or sites requiring isolation should be advertised. A production-quality general-purpose browser remains a longer-term goal after sandbox/process isolation, standards coverage, safety review and release engineering.
+### Stage 4 — JavaScript engine and secure script lifecycle
+- Evaluate a maintained embeddable JavaScript engine (including Rust-native candidates and audited FFI engines) for supported language features, integration cost, licensing, memory caps, interrupt/timeouts and security posture; do not write a toy unsafe VM to shortcut website support. Record the choice and tradeoffs. Bind scripts to page/document/realm identity, never directly to GPU/OS objects.
+- Begin with **trusted/allowlisted fixtures only**. Support ordered inline/deferred external script loading according to the documented subset, event-loop tasks/microtasks, `DOMContentLoaded`, DOM element lookup, `textContent`, selected attribute/`classList` updates, basic `addEventListener('click', ...)`, `setTimeout` and error reporting. Implement DOM mutation/versioning and style/layout/scene invalidation; do not permit arbitrary host APIs, shell execution, uncontrolled fetch/storage or privileged file/network access from script.
+- Set enforceable instruction/wall-time/heap/stack/DOM-mutation/event-queue limits; prevent runaway scripts from freezing the UI (interruptible worker or isolated scripting process as the threat model demands). On navigation and tab discard, cancel callbacks and drop JS/DOM wrappers without dangling scene IDs; avoid unsafe lifetime cycles and unbounded GC retention.
+- Test deterministic dynamic text/class/style changes and click handler → DOM update → relayout → rendered scene → hit/copy behavior, with exact event ordering and paint evidence. Benchmark repeated mutations, timers, idle CPU and memory after navigation/GC. No arbitrary untrusted third-party JS in the unsandboxed macOS process.
 
-### Stage 6 — advance to general browsing without fragile redesign
-- From real site defects, tackle better CSS/table/overflow/bidi conformance, incremental invalidation, robust parser adoption-agency behavior, image/source-set formats, forms/IME, navigation history/storage and eventually isolated scripting. Maintain the same modular boundaries, bounded resources, evidence-gated performance Pareto and no GPUI/egui runtime dependency or copied code.
-- Update this handover after each coherent commit with observed behavior, exact evidence/limits, and the next feasible stage. Keep executing platform-neutral work despite any unavailable native UI tool; do not repeatedly ask the reviewer for routine implementation decisions.
+### Stage 5 — realistic user preview release and security gates
+- Package a reproducible macOS `.app` with metadata, icons/resources only as authorized, minimum macOS/arm64 requirements, user launch instructions, limitations/About, transparent privacy/logging and meaningful errors. Signing/notarization and entitlements are owner-controlled; do not falsely claim them.
+- Verify the static and controlled JS sites through real native mouse/touchpad, scrolling, text/image selection, keyboard, copy and navigation. Compare screenshots and memory/latency traces. Build a small reproducible site matrix and a `known limitations` page: no cookies/authenticated sites, JS/Web APIs only on trusted fixtures until isolation, incomplete flex/grid/CSS/HTML standards, no extension/downloads/permissions.
+- Profile actual repeated 1/10/50 pages/tabs only when those objects exist: process RSS, unique `Arc` decoded pixels, CSS/JS heap, network buffers, renderer CPU and GPU accounted bytes, retained scene buffers, cold load and p50/p95/p99 input responsiveness. Release resources on Stop/navigation/discard; a `acro-profile` ledger entry alone does not reclaim memory.
+- Before broadening untrusted JS/web navigation, provide an explicit threat model, process isolation/sandboxing or equivalent reviewed containment, origin/cross-origin policy, CSP/CORS/cookie/storage decisions, certificate/mixed-content UI and adversarial fuzzing. Do not advertise "general-purpose production browser" before these verified gates.
 
-## Operating constraints and handover rule
+### Stage 6 — broader standards after real users can try it
+- From the acceptance matrix and user-visible failures, prioritize CSS selectors/layout/paint, parser insertion modes/adoption-agency, JS language/DOM Web API coverage, forms/IME, accessibility/VoiceOver and actual incremental invalidation. Optimize high-impact hot paths (e.g. 100k hit items, long shaped-line caret), allocation/RSS and renderer churn only after representative before/after evidence.
+- Keep source, tests, documentation, site fixtures and evidence synchronized at each coherent commit. Never stop at an arbitrary phase boundary unless genuinely blocked; keep `NEXT_AGENT_PLAN.md` current so a different agent can continue without routine reviewer decisions.
 
-Every stage is one continuous task, not an invitation for round-trip approval between phases. Use safe Rust, compact IDs, iterative untrusted-input traversal, explicit invalidation, bounded caches, no full-scene rebuild from mere pointer movement, no unnecessary allocations on hot paths, and strict ownership/generation policy. Run targeted unit/replay, offline workspace/Clippy/format, benchmarks and native smoke where supported; state exactly what ran and which head. No hosted CI, new PR or merge without owner authorization. One coherent concern per commit, no surprise dependency/legal policy changes, no silent network/security boundary change. Correct all README/architecture/platform/roadmap/testing/evidence drift at every stopping point.
+## Execution discipline and next exact action
 
-## Stop condition
+Safe Rust engine and compact arena identities; backend-neutral DOM/style/layout/paint/scene; only narrow FFI/native/GPU unsafe; iterative work on untrusted inputs; explicit invalidation; bounded bytes/concurrency/heap/timers/cache; demand-driven frames; no unconditional repaint/reload on pointer motion. GPUI/egui only architectural references, not code/runtime dependencies.
 
-The current session ends after the explicitly authorized PR is submitted. Keep its branch unchanged while it awaits human review and merge. Do not continue development, rebase, force-push or merge it. After merge, start from a new branch at the latest `main`, reread this plan and continue the Stage 1 app-shell target stated above.
+One concern per commit; run targeted CPU tests, `check-local.sh`/Clippy, render trace, native pixels and site/demo input when available; record exact head/hardware/OS. Don't confuse synthetic latency or renderer accounting with RSS or native interaction. Fix all README/architecture/platform/roadmap/testing/evidence drift; no hosted CI/new PR/merge without authorization.
+
+**Why this review stops:** PR #16 awaits the user's final verification/merge and this reviewer environment cannot execute Rust or macOS UI. **First next action:** run the final-head local gate including the new cross-controller navigation test, verify GUI smoke + actual click/selection, then the human merges. After a newly authorized implementation task, begin Stage 0/1 and continue immediately into the tested HTTPS + external CSS + trusted JavaScript slice. No routine approval back-and-forth.
