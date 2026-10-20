@@ -1,4 +1,18 @@
 use std::num::NonZeroU64;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+// A load completion must not be accepted by another tab merely because both
+// navigations have the same per-tab sequence number.
+static NEXT_NAVIGATION_OWNER: AtomicU64 = AtomicU64::new(1);
+
+fn new_navigation_owner() -> NonZeroU64 {
+    let value = NEXT_NAVIGATION_OWNER
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+            value.checked_add(1)
+        })
+        .expect("navigation owner identity exhausted");
+    NonZeroU64::new(value).expect("owner identity is nonzero")
+}
 
 pub const MAX_HISTORY_ENTRIES: usize = 16;
 
@@ -11,12 +25,15 @@ pub enum LoadState {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct NavigationGeneration(NonZeroU64);
+pub struct NavigationGeneration {
+    owner: NonZeroU64,
+    sequence: NonZeroU64,
+}
 
 impl NavigationGeneration {
     #[must_use]
     pub const fn get(self) -> u64 {
-        self.0.get()
+        self.sequence.get()
     }
 }
 
@@ -51,7 +68,10 @@ impl<Location: Eq> NavigationController<Location> {
             history: vec![initial_location],
             current_index: 0,
             history_limit,
-            generation: NavigationGeneration(NonZeroU64::new(1).expect("one is nonzero")),
+            generation: NavigationGeneration {
+                owner: new_navigation_owner(),
+                sequence: NonZeroU64::new(1).expect("one is nonzero"),
+            },
             load_state: LoadState::Ready,
         })
     }
@@ -160,13 +180,38 @@ impl<Location: Eq> NavigationController<Location> {
             .get()
             .checked_add(1)
             .expect("navigation generation exhausted");
-        self.generation = NavigationGeneration(NonZeroU64::new(next).expect("next is nonzero"));
+        self.generation = NavigationGeneration {
+            owner: self.generation.owner,
+            sequence: NonZeroU64::new(next).expect("next is nonzero"),
+        };
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{LoadState, MAX_HISTORY_ENTRIES, NavigationController};
+
+    #[test]
+    fn load_tokens_cannot_be_applied_to_a_different_tab() {
+        let mut first = NavigationController::new("first");
+        let mut second = NavigationController::new("second");
+        assert_ne!(first.current_generation(), second.current_generation());
+
+        let first_load = first.navigate("first-next");
+        let second_load = second.navigate("second-next");
+        assert_eq!(first_load.get(), second_load.get());
+        assert_ne!(first_load, second_load);
+
+        assert!(!second.complete(first_load, "foreign-completion"));
+        assert!(!first.fail(second_load));
+        assert_eq!(first.load_state(), LoadState::Loading);
+        assert_eq!(second.load_state(), LoadState::Loading);
+        assert_eq!(first.current_location(), &"first-next");
+        assert_eq!(second.current_location(), &"second-next");
+
+        assert!(first.complete(first_load, "first-final"));
+        assert!(second.complete(second_load, "second-final"));
+    }
 
     #[test]
     fn redirects_replace_the_current_history_entry_and_forward_restores_it() {
