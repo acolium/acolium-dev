@@ -5,43 +5,42 @@ Date: 2026-10-23
 ## Current repository state
 
 - Repository: `acolium/acolium-dev`.
-- Branch: `codex/product-readiness-css-js-2026-10-23`, created locally from merged `main` at `774aab3`.
-- PR #17 is merged at the current base. This new branch has no upstream or known PR association. Do not create a PR without explicit human instruction.
-- The worktree was clean before this plan update. No hosted CI configuration is present.
+- Branch: `codex/product-readiness-css-js-2026-10-23`, based on merged `main` at `774aab3`.
+- Current implementation head before this handover commit: `2475e9d` (`platform: trace normalized pointer input`), following plan commit `87a1ee7`.
+- PR #17 is merged at the base. This branch has no upstream or known PR association. Do not create a PR without explicit human instruction.
+- The implementation worktree is clean; this handover is the only pending change. No hosted CI configuration is present.
 
 ## Long-term target
 
-Move Acrolium toward a usable browser with growing CSS capability, an ES2026-aligned JavaScript runtime, and reliable mouse, trackpad, keyboard, text/image selection, navigation, and accessible interaction. The project is far from full standards coverage; each increment must name its supported subset and carry deterministic evidence.
+Move Acrolium toward a usable browser with growing CSS capability, an ES2026-aligned JavaScript runtime, and reliable mouse, trackpad, keyboard, text/image selection, navigation, and accessible interaction. The project remains far from full standards coverage; each increment must name its supported subset and carry deterministic evidence.
 
-## First bounded work package — native input diagnostics
+## Completed bounded work — native pointer diagnostics
 
-**Target:** make the opt-in `interactive_demo -- --verify-interactions` output show the normalized pointer button and logical window point for pointer move/down/up events, so a future native session can distinguish event delivery and coordinate mapping from hit-testing or redraw behavior.
+**Target and scope:** make opt-in `interactive_demo -- --verify-interactions` traces print normalized pointer button and logical window position for pointer move/down/up events. Updated `crates/acro-platform-macos/examples/interactive_demo.rs`, its CPU replay tests, and `docs/evidence/interactive-demo.md`.
 
-**Scope:** `crates/acro-platform-macos/examples/interactive_demo.rs`, its CPU replay tests, and `docs/evidence/interactive-demo.md`.
+**Before/after:** previously, an event trace identified pointer event kinds and counts without showing the actual platform button or position. Now pointer moves report position, pointer down/up report button and position, and non-pointer events report no pointer details. The helper is called only in verification mode; normal demo event processing and logging remain unchanged.
 
-**Invariants:** diagnostics remain opt-in; the normal demo path and interaction behavior do not change; event points use the platform's logical-window coordinate contract; no native-input success is claimed from CPU replay.
+**Invariants:** event points use the platform's logical-window coordinate contract. CPU tests validate mapping from each event variant; they do not establish native event delivery. No native-input success is claimed.
 
-**Evidence:** current baseline `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed on `774aab3`. The `interactive_demo` example built, its temporary app bundle passed `plutil -lint`, and `open -n` returned success. The app inventory observed it running, but CUA timed out attaching to the window. No real pointer, keyboard, selection, clipboard, or scroll event was observed.
+**Commits and review:** `87a1ee7` records the new branch plan and initial evidence; GPT-6 Luna High accepted it after reassessing the later app inventory observation. `2475e9d` implements the pointer trace and documentation; GPT-6 Luna High reviewed the complete diff against `87a1ee7` and accepted it with no findings.
 
-**Non-goals:** general CSS support, JavaScript execution, external navigation/network loading, and a claim of full user-interaction readiness.
+**Verification performed:** `CARGO_NET_OFFLINE=true cargo test --locked -p acro-platform-macos --example interactive_demo` passed all 18 tests. The first `./scripts/check-local.sh` attempt found a rustfmt difference; after `cargo fmt --all`, `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed workspace tests, strict Clippy, formatting and local policy checks. `git diff --check` passed before committing. An earlier baseline check also passed on `774aab3`.
 
-**Stop condition:** land the diagnostic improvement with focused CPU tests, obtain a GPT-6 Luna High review before the next commit, then update this handover with exact commit identities and checks. The native interaction acceptance gate remains open until pointer, drag-selection, copy, scroll, and keyboard events are observed in a functioning native session.
+**Native observation and remaining gap:** the interactive example built and its temporary app bundle passed `plutil -lint`; `/usr/bin/open -n ... --args --verify-interactions` returned success. A subsequent `cua.getState()` inventory listed Acrolium Interactive as running, while `cua.getApp(...)` timed out attaching to its window. No real pointer, keyboard, drag-selection, clipboard, or scroll event was observed. Treat live interaction acceptance as unverified, not failed or passed.
 
-## Planned commit sequence
+## Next bounded target — first standards-aligned Flexbox slice
 
-1. Commit this bounded plan and current evidence; review it before another commit.
-2. Add pointer button/position details to the opt-in event trace with a CPU regression and update the diagnostic instructions; review it before another commit.
-3. Record the resulting head, review outcome, verification and next target here in a separate handover commit; review it before continuing.
+Read the style/layout component contracts, then implement the smallest useful, standards-aligned `display:flex` subset that fits the current layout pipeline and can be tested deterministically on CPU. The roadmap already prioritizes a measured limited Flexbox foundation. Use the W3C [CSS Flexible Box Layout Module Level 1](https://www.w3.org/TR/css-flexbox-1/) for behavior. Define the supported values and item cases before changing `ComputedStyle`; do not silently map unsupported flex declarations to block/inline behavior or claim general Flexbox support. Add parser/cascade and geometry regressions for the chosen subset, preserve shared paint/hit/selection coordinates, and record capacity or benchmark evidence if the implementation adds retained buffers. Keep native interaction evidence gap visible.
 
-For subsequent CSS work, first read the style/layout contracts and select one CPU-testable capability from the roadmap, beginning with a deliberately limited Flexbox vertical slice if its boundaries remain compatible with the current layout pipeline. Keep the live native-input gap explicit. For JavaScript, first compare the current ECMA-262 edition and maintained engine options against licensing, interruption, memory limits, and isolation requirements; do not execute untrusted site scripts in the native UI process.
+If a minimal Flexbox slice cannot be justified without destabilizing current block/inline/table layout, report the concrete conflicting invariant and choose the next independently safe CSS capability from the roadmap; do not stop solely because the layout engine is monolithic. For JavaScript, first compare the current ECMA-262 edition and maintained engine options against licensing, interruption, memory limits, and isolation requirements. Do not execute untrusted site scripts in the native UI process.
 
 ## Invariants and handoff rules
 
 - Keep HTML/style/layout/paint platform-neutral and keep unsafe code out of engine crates.
 - Preserve deterministic render traces, shared paint/hit/selection geometry, bounded work and resource ownership.
 - Do not add `.github/workflows/`, create a PR, publish, or merge without explicit human authorization.
-- Review each commit with a fresh GPT-6 Luna High subagent before making the next commit.
-- Do not treat a CUA timeout or a CPU replay as proof that native input works or fails.
+- Review every commit with a fresh GPT-6 Luna High subagent before making the next commit.
+- Do not treat a CUA timeout or CPU replay as proof that native input works or fails.
 
 ---
 
