@@ -151,6 +151,7 @@ pub enum CursorStyle {
     #[default]
     Default,
     Link,
+    Text,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

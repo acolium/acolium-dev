@@ -6,7 +6,7 @@ mod css;
 use std::fmt;
 
 use acro_dom::{Document, NodeKind};
-use acro_foundation::NodeId;
+use acro_foundation::{Cursor, NodeId};
 
 // Measurements show roughly millisecond scans above this product; small stylesheets stay linear.
 const MIN_AUTHOR_SELECTOR_CHECKS_FOR_INDEX: usize = 65_536;
@@ -170,6 +170,7 @@ pub enum LineHeight {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ComputedStyle {
     pub display: Display,
+    pub cursor: Cursor,
     pub box_sizing: BoxSizing,
     pub text_align: TextAlign,
     pub vertical_align: VerticalAlign,
@@ -206,6 +207,7 @@ impl Default for ComputedStyle {
     fn default() -> Self {
         Self {
             display: Display::Inline,
+            cursor: Cursor::Auto,
             box_sizing: BoxSizing::ContentBox,
             text_align: TextAlign::Left,
             vertical_align: VerticalAlign::Baseline,
@@ -630,6 +632,7 @@ fn apply_property(
         Property::BorderStyle(value) => style.border.style = value,
         Property::BorderWidths(value) => style.border.widths = value,
         Property::Display(value) => style.display = value,
+        Property::Cursor(value) => style.cursor = value,
         Property::BoxSizing(value) => style.box_sizing = value,
         Property::TextAlign(value) => style.text_align = value,
         Property::VerticalAlign(value) => style.vertical_align = value,
@@ -693,6 +696,11 @@ impl ComputedStyle {
 fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) -> ComputedStyle {
     let mut style = ComputedStyle {
         color: inherited.color,
+        cursor: if has_href {
+            Cursor::Pointer
+        } else {
+            inherited.cursor
+        },
         text_align: inherited.text_align,
         font_size: inherited.font_size,
         line_height: inherited.line_height,
@@ -748,10 +756,11 @@ mod tests {
 
     use super::css;
     use super::{
-        BorderStyle, BoxSizing, CanvasBackground, Color, Display, LengthPercentage, LineHeight,
-        Position, TextAlign, VerticalAlign, author_styles, compute_styles,
+        BorderStyle, BoxSizing, CanvasBackground, Color, ComputedStyle, Display, LengthPercentage,
+        LineHeight, Position, TextAlign, VerticalAlign, author_styles, compute_styles,
         should_build_author_rule_index,
     };
+    use acro_foundation::Cursor;
 
     #[test]
     fn hidden_head_does_not_enter_layout() {
@@ -902,6 +911,35 @@ mod tests {
 
         assert!(linked);
         assert!(plain);
+    }
+
+    #[test]
+    fn cursor_is_inherited_and_author_styles_override_the_link_affordance() {
+        let document = parse(
+            "<style>.pointer { cursor:pointer; } .default { cursor:default; } #reset { cursor:default; }</style><a id='link' href='/target'><span id='link-child'>linked</span></a><div id='pointer' class='pointer'><span id='pointer-child'>pointer</span></div><div id='default' class='default'><span id='default-child'>default</span></div><a id='reset' href='/target' style='cursor:auto'><span id='reset-child'>reset</span></a>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        assert_eq!(style_for("link").cursor, Cursor::Pointer);
+        assert_eq!(style_for("link-child").cursor, Cursor::Pointer);
+        assert_eq!(style_for("pointer").cursor, Cursor::Pointer);
+        assert_eq!(style_for("pointer-child").cursor, Cursor::Pointer);
+        assert_eq!(style_for("default").cursor, Cursor::Default);
+        assert_eq!(style_for("default-child").cursor, Cursor::Default);
+        assert_eq!(style_for("reset").cursor, Cursor::Auto);
+        assert_eq!(style_for("reset-child").cursor, Cursor::Auto);
+        assert_eq!(ComputedStyle::default().cursor, Cursor::Auto);
     }
 
     #[test]

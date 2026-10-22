@@ -876,11 +876,7 @@ mod demo {
         }
 
         fn cursor_style(&self) -> CursorStyle {
-            if self.model.links.hovered_link().is_some() {
-                CursorStyle::Link
-            } else {
-                CursorStyle::Default
-            }
+            self.model.links.cursor_style()
         }
     }
 

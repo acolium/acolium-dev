@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use acro_foundation::NodeId;
+use acro_foundation::{Cursor, NodeId};
 use acro_geometry::{Point, Rect};
 use acro_image::{ImageResourceId, ImageResources};
 use acro_layout::{CopyTextNode, LayoutOutput, PaintItemKind, TextRange};
@@ -50,6 +50,7 @@ pub struct TextHitRegion {
     pub range: TextRange,
     pub shaped_text: Option<ShapedTextId>,
     pub rect: Rect,
+    pub cursor: Cursor,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -58,6 +59,7 @@ pub struct ImageHitRegion {
     pub resource: Option<ImageResourceId>,
     pub alt_text: Option<TextResourceId>,
     pub rect: Rect,
+    pub cursor: Cursor,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -65,6 +67,7 @@ pub enum HitTestItem {
     Box {
         node: NodeId,
         rect: Rect,
+        cursor: Cursor,
     },
     Text {
         region_index: usize,
@@ -192,6 +195,7 @@ pub fn build_display_list_with_images(
                     hit_test_items.push(HitTestItem::Box {
                         node: fragment.node,
                         rect: fragment.rect,
+                        cursor: fragment.cursor,
                     });
                 }
                 underline_command = None;
@@ -207,6 +211,7 @@ pub fn build_display_list_with_images(
                         resource: fragment.resource,
                         alt_text: fragment.alt_text,
                         rect: fragment.rect,
+                        cursor: fragment.cursor,
                     });
                     Some(image_hit_regions.len() - 1)
                 } else {
@@ -270,6 +275,7 @@ pub fn build_display_list_with_images(
                         range: fragment.range,
                         shaped_text: fragment.shaped_text,
                         rect: fragment.rect,
+                        cursor: fragment.cursor,
                     });
                     Some(text_hit_regions.len() - 1)
                 } else {

@@ -893,11 +893,7 @@ impl ApplicationHandler for RenderApplication {
     }
 
     fn cursor_style(&self) -> CursorStyle {
-        if self.interaction.hovered_link().is_some() {
-            CursorStyle::Link
-        } else {
-            CursorStyle::Default
-        }
+        self.interaction.cursor_style()
     }
 }
 

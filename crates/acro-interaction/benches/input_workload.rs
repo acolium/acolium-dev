@@ -2,7 +2,7 @@ use std::hint::black_box;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use acro_foundation::NodeId;
+use acro_foundation::{Cursor, NodeId};
 use acro_geometry::{Point, Rect};
 use acro_interaction::{
     ContentViewport, ImageSelectionController, LinkInteractionController, TextNavigationKey,
@@ -62,6 +62,7 @@ fn build_scene(fragments: usize, overlap_links: bool) -> Scene {
             range: TextRange { start: 0, len: 1 },
             shaped_text: None,
             rect,
+            cursor: Cursor::Auto,
         });
         copy_nodes.push(CopyTextNode {
             node,
@@ -162,6 +163,7 @@ fn build_mixed_bidi_shaped_line(graphemes: usize) -> Scene {
             },
             shaped_text: Some(shaped_id),
             rect: Rect::new(0.0, 0.0, graphemes as f32, SCROLL_LINE_HEIGHT),
+            cursor: Cursor::Auto,
         }],
         copy_text_nodes: vec![CopyTextNode {
             node: NodeId::from_index(0).unwrap(),

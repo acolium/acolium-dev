@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use acro_dom::{Document, NodeKind};
-use acro_foundation::NodeId;
+use acro_foundation::{Cursor, NodeId};
 use acro_geometry::{Point, Rect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
@@ -46,6 +46,7 @@ pub struct BoxFragment {
     pub rect: Rect,
     pub background: Color,
     pub border: Border,
+    pub cursor: Cursor,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -58,6 +59,7 @@ pub struct TextFragment {
     pub baseline_y: f32,
     pub baseline_follows_line: bool,
     pub color: Color,
+    pub cursor: Cursor,
     pub font_size: f32,
     pub font_weight: u16,
     pub italic: bool,
@@ -72,6 +74,7 @@ pub struct ImageFragment {
     pub resource: Option<ImageResourceId>,
     pub alt_text: Option<TextResourceId>,
     pub rect: Rect,
+    pub cursor: Cursor,
     pub link_target: Option<Arc<str>>,
     pub link_node: Option<NodeId>,
 }
@@ -467,6 +470,7 @@ pub fn layout_document_with_images(
                             rect,
                             background: style.background,
                             border: style.border,
+                            cursor: style.cursor,
                         });
                         let content_start_y = row_y + border_widths[0] + style.padding_top;
                         flow.blocks.push(BlockContext {
@@ -586,6 +590,7 @@ pub fn layout_document_with_images(
                             rect: box_rect,
                             background: style.background,
                             border: style.border,
+                            cursor: style.cursor,
                         });
                         let mut rect = normal_rect;
                         offset_rect(&mut rect, flow.output_offset_x, flow.output_offset_y);
@@ -594,6 +599,7 @@ pub fn layout_document_with_images(
                             resource: image_info.map(|info| info.id),
                             alt_text,
                             rect,
+                            cursor: style.cursor,
                             link_target: link_target.as_ref().map(|link| Arc::clone(&link.target)),
                             link_node: link_target.as_ref().map(|link| link.node),
                         });
@@ -676,6 +682,7 @@ pub fn layout_document_with_images(
                             resource: image_info.map(|info| info.id),
                             alt_text,
                             rect,
+                            cursor: style.cursor,
                             link_target: link_target.as_ref().map(|link| Arc::clone(&link.target)),
                             link_node: link_target.as_ref().map(|link| link.node),
                         });
@@ -784,6 +791,7 @@ pub fn layout_document_with_images(
                             rect: box_rect,
                             background: style.background,
                             border: style.border,
+                            cursor: style.cursor,
                         });
                         let content_start_y = flow.y + border_widths[0] + style.padding_top;
                         flow.blocks.push(BlockContext {
@@ -906,6 +914,7 @@ pub fn layout_document_with_images(
                                         baseline_y: flow.baseline_y(),
                                         baseline_follows_line: true,
                                         color: style.color,
+                                        cursor: style.cursor,
                                         font_size: style.font_size,
                                         font_weight: style.font_weight,
                                         italic: style.italic,
@@ -983,6 +992,7 @@ pub fn layout_document_with_images(
                             style.font_size,
                             style.line_height,
                             style.color,
+                            style.cursor,
                             style.font_weight,
                             style.italic,
                             style.underline,
@@ -1398,6 +1408,7 @@ fn append_image_alt_text(
         baseline_y,
         baseline_follows_line: false,
         color: style.color,
+        cursor: style.cursor,
         font_size: style.font_size,
         font_weight: style.font_weight,
         italic: style.italic,
@@ -1474,6 +1485,7 @@ fn place_inline_image(
             rect: box_rect,
             background: style.background,
             border: style.border,
+            cursor: style.cursor,
         });
         Some(box_index)
     } else {
@@ -1598,6 +1610,7 @@ fn layout_text(
     font_size: f32,
     line_height: LineHeight,
     color: Color,
+    cursor: Cursor,
     font_weight: u16,
     italic: bool,
     underline: bool,
@@ -1728,6 +1741,7 @@ fn layout_text(
                 font_size,
                 line_height,
                 color,
+                cursor,
                 font_weight,
                 italic,
                 underline,
@@ -2157,6 +2171,7 @@ fn emit_directional_word(
     font_size: f32,
     line_height: LineHeight,
     color: Color,
+    cursor: Cursor,
     font_weight: u16,
     italic: bool,
     underline: bool,
@@ -2254,6 +2269,7 @@ fn emit_directional_word(
             baseline_y: flow.baseline_y(),
             baseline_follows_line: true,
             color,
+            cursor,
             font_size,
             font_weight,
             italic,
@@ -2418,6 +2434,7 @@ struct InlineBoxContext {
     node: NodeId,
     background: Color,
     border: Border,
+    cursor: Cursor,
     padding_top: f32,
     padding_right: f32,
     padding_bottom: f32,
@@ -3024,6 +3041,7 @@ impl Flow {
             node,
             background: style.background,
             border: style.border,
+            cursor: style.cursor,
             padding_top: style.padding_top,
             padding_right: style.padding_right,
             padding_bottom: style.padding_bottom,
@@ -3093,6 +3111,7 @@ impl Flow {
             rect,
             background: context.background,
             border,
+            cursor: context.cursor,
         });
         Some(box_index)
     }

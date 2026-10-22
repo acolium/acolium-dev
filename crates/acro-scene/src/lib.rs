@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Retained-scene boundary between document paint and GPU backends.
 
+use acro_foundation::Cursor;
 use acro_geometry::Point;
 use acro_image::{DecodedImage, ImageResourceId, ImageResourceStats, ImageResources};
 use acro_layout::CopyTextNode;
@@ -156,57 +157,81 @@ impl Scene {
         point: Point,
         scroll_offset: Point,
     ) -> Option<&LinkHitRegion> {
+        self.hit_test_link_and_cursor(point, scroll_offset).0
+    }
+
+    #[must_use]
+    pub fn hit_test_link_and_cursor(
+        &self,
+        point: Point,
+        scroll_offset: Point,
+    ) -> (Option<&LinkHitRegion>, Cursor) {
         let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
         if self.hit_test_items.is_empty() {
-            return self
+            let link = self
                 .link_hit_regions
                 .iter()
                 .rev()
                 .find(|region| region.rect.contains(document_point));
+            let cursor = if link.is_some() {
+                Cursor::Pointer
+            } else if self
+                .text_hit_regions
+                .iter()
+                .rev()
+                .any(|region| region.rect.contains(document_point))
+            {
+                Cursor::Text
+            } else {
+                Cursor::Default
+            };
+            return (link, cursor);
         }
+
         for item in self.hit_test_items.iter().rev() {
             match *item {
-                HitTestItem::Box { node, rect } if rect.contains(document_point) => {
-                    return self.link_hit_regions.iter().rev().find(|region| {
+                HitTestItem::Box {
+                    node,
+                    rect,
+                    cursor: item_cursor,
+                } if rect.contains(document_point) => {
+                    let link = self.link_hit_regions.iter().rev().find(|region| {
                         region.target_node == node && region.rect.contains(document_point)
                     });
+                    return (link, resolve_cursor(item_cursor, false));
                 }
                 HitTestItem::Box { .. } => {}
                 HitTestItem::Text {
                     region_index,
                     link_region_index,
                 } => {
-                    if let Some(region) = link_region_index
-                        .and_then(|index| self.link_hit_regions.get(index))
-                        .filter(|region| region.rect.contains(document_point))
-                    {
-                        return Some(region);
+                    let Some(text_region) = self.text_hit_regions.get(region_index) else {
+                        continue;
+                    };
+                    let link_region =
+                        link_region_index.and_then(|index| self.link_hit_regions.get(index));
+                    if link_region.is_some_and(|region| region.rect.contains(document_point)) {
+                        return (link_region, resolve_cursor(text_region.cursor, true));
                     }
-                    if self
-                        .text_hit_regions
-                        .get(region_index)
-                        .is_some_and(|region| region.rect.contains(document_point))
-                    {
-                        return link_region_index
-                            .and_then(|index| self.link_hit_regions.get(index));
+                    if text_region.rect.contains(document_point) {
+                        return (link_region, resolve_cursor(text_region.cursor, true));
                     }
                 }
                 HitTestItem::Image {
                     region_index,
                     link_region_index,
                 } => {
-                    if self
-                        .image_hit_regions
-                        .get(region_index)
-                        .is_some_and(|region| region.rect.contains(document_point))
-                    {
-                        return link_region_index
-                            .and_then(|index| self.link_hit_regions.get(index));
+                    if let Some(region) = self.image_hit_regions.get(region_index) {
+                        if region.rect.contains(document_point) {
+                            let link = link_region_index
+                                .and_then(|index| self.link_hit_regions.get(index));
+                            return (link, resolve_cursor(region.cursor, false));
+                        }
                     }
                 }
             }
         }
-        None
+        (None, Cursor::Default)
     }
 
     #[must_use]
@@ -270,6 +295,11 @@ impl Scene {
     pub fn hit_test_link(&self, point: Point, scroll_offset: Point) -> Option<&str> {
         self.hit_test_link_region(point, scroll_offset)
             .map(|region| region.target.as_ref())
+    }
+
+    #[must_use]
+    pub fn hit_test_cursor(&self, point: Point, scroll_offset: Point) -> Cursor {
+        self.hit_test_link_and_cursor(point, scroll_offset).1
     }
 
     #[must_use]
@@ -433,15 +463,25 @@ impl SceneMemoryStats {
     }
 }
 
+fn resolve_cursor(cursor: Cursor, text_target: bool) -> Cursor {
+    match cursor {
+        Cursor::Auto if text_target => Cursor::Text,
+        Cursor::Auto => Cursor::Default,
+        cursor => cursor,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
-    use acro_foundation::NodeId;
+    use acro_foundation::{Cursor, NodeId};
     use acro_geometry::{Point, Rect, Size};
     use acro_html::parse;
     use acro_layout::{TextMeasurer, layout_document};
-    use acro_paint::{DisplayCommand, DisplayList, HitTestItem, ImageHitRegion, LinkHitRegion};
+    use acro_paint::{
+        DisplayCommand, DisplayList, HitTestItem, ImageHitRegion, LinkHitRegion, TextHitRegion,
+    };
     use acro_style::{Color, compute_styles};
 
     use super::Scene;
@@ -482,6 +522,7 @@ mod tests {
             hit_test_items: vec![HitTestItem::Box {
                 node: NodeId::from_index(0).unwrap(),
                 rect: Rect::new(1.0, 1.0, 4.0, 4.0),
+                cursor: Cursor::Auto,
             }],
             ..DisplayList::default()
         };
@@ -540,6 +581,7 @@ mod tests {
             hit_test_items: vec![HitTestItem::Box {
                 node: target_node,
                 rect: link_rect,
+                cursor: Cursor::Pointer,
             }],
             ..DisplayList::default()
         });
@@ -548,6 +590,44 @@ mod tests {
             scene.hit_test_link(Point::new(46.0, 24.0), Point::default()),
             Some("/inline")
         );
+        let (link, cursor) =
+            scene.hit_test_link_and_cursor(Point::new(46.0, 24.0), Point::default());
+        assert_eq!(link.map(|region| region.target.as_ref()), Some("/inline"));
+        assert_eq!(cursor, Cursor::Pointer);
+    }
+
+    #[test]
+    fn link_and_cursor_share_text_inline_gap_hit() {
+        let mut text_sources = acro_text::TextResourcesBuilder::default();
+        let source = text_sources.push("linked text").unwrap();
+        let target_node = NodeId::from_index(1).unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            text_sources: text_sources.finish(),
+            text_hit_regions: vec![TextHitRegion {
+                node: target_node,
+                source,
+                range: acro_layout::TextRange { start: 0, len: 6 },
+                shaped_text: None,
+                rect: Rect::new(10.0, 20.0, 24.0, 16.0),
+                cursor: Cursor::Pointer,
+            }],
+            link_hit_regions: vec![LinkHitRegion {
+                target_node,
+                rect: Rect::new(10.0, 20.0, 72.0, 16.0),
+                target: Arc::from("/inline"),
+            }],
+            hit_test_items: vec![HitTestItem::Text {
+                region_index: 0,
+                link_region_index: Some(0),
+            }],
+            ..DisplayList::default()
+        });
+
+        let (link, cursor) =
+            scene.hit_test_link_and_cursor(Point::new(46.0, 24.0), Point::default());
+        assert_eq!(link.map(|region| region.target.as_ref()), Some("/inline"));
+        assert_eq!(cursor, Cursor::Pointer);
     }
 
     #[test]
@@ -582,12 +662,14 @@ mod tests {
                     resource: None,
                     alt_text: None,
                     rect: Rect::new(10.0, 20.0, 40.0, 30.0),
+                    cursor: Cursor::Auto,
                 },
                 ImageHitRegion {
                     node: second,
                     resource: None,
                     alt_text: None,
                     rect: Rect::new(20.0, 25.0, 40.0, 30.0),
+                    cursor: Cursor::Auto,
                 },
             ],
             ..DisplayList::default()
@@ -601,6 +683,97 @@ mod tests {
         );
         scene.replace(&DisplayList::default());
         assert!(scene.image_hit_regions().is_empty());
+    }
+
+    #[test]
+    fn cursor_hit_testing_uses_topmost_item_and_scroll_offset() {
+        let mut text_sources = acro_text::TextResourcesBuilder::default();
+        let source = text_sources.push("text").unwrap();
+        let text_rect = Rect::new(10.0, 20.0, 10.0, 10.0);
+        let auto_image_rect = Rect::new(20.0, 20.0, 10.0, 10.0);
+        let pointer_image_rect = Rect::new(30.0, 20.0, 10.0, 10.0);
+        let blocker_rect = Rect::new(21.0, 22.0, 5.0, 5.0);
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            text_sources: text_sources.finish(),
+            text_hit_regions: vec![TextHitRegion {
+                node: NodeId::from_index(0).unwrap(),
+                source,
+                range: acro_layout::TextRange { start: 0, len: 4 },
+                shaped_text: None,
+                rect: text_rect,
+                cursor: Cursor::Auto,
+            }],
+            image_hit_regions: vec![
+                ImageHitRegion {
+                    node: NodeId::from_index(1).unwrap(),
+                    resource: None,
+                    alt_text: None,
+                    rect: auto_image_rect,
+                    cursor: Cursor::Auto,
+                },
+                ImageHitRegion {
+                    node: NodeId::from_index(2).unwrap(),
+                    resource: None,
+                    alt_text: None,
+                    rect: pointer_image_rect,
+                    cursor: Cursor::Pointer,
+                },
+            ],
+            hit_test_items: vec![
+                HitTestItem::Text {
+                    region_index: 0,
+                    link_region_index: None,
+                },
+                HitTestItem::Image {
+                    region_index: 0,
+                    link_region_index: None,
+                },
+                HitTestItem::Image {
+                    region_index: 1,
+                    link_region_index: None,
+                },
+                HitTestItem::Box {
+                    node: NodeId::from_index(3).unwrap(),
+                    rect: blocker_rect,
+                    cursor: Cursor::Default,
+                },
+            ],
+            ..DisplayList::default()
+        });
+
+        let scroll = Point::new(10.0, 20.0);
+        assert_eq!(
+            scene.hit_test_cursor(Point::new(1.0, 1.0), scroll),
+            Cursor::Text
+        );
+        assert_eq!(
+            scene.hit_test_cursor(Point::new(12.0, 5.0), scroll),
+            Cursor::Default
+        );
+        assert_eq!(
+            scene.hit_test_cursor(Point::new(22.0, 5.0), scroll),
+            Cursor::Pointer
+        );
+    }
+
+    #[test]
+    fn computed_cursor_reaches_painted_text_and_image_hit_regions() {
+        let document = parse(
+            "<p style='cursor:pointer'>pointer</p><p style='cursor:default'>default</p><img style='cursor:text' width='10' height='10'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let display = acro_paint::build_display_list(&layout);
+
+        assert_eq!(layout.text[0].cursor, Cursor::Pointer);
+        assert_eq!(layout.text[1].cursor, Cursor::Default);
+        assert_eq!(layout.images[0].cursor, Cursor::Text);
+        assert_eq!(display.text_hit_regions[0].cursor, Cursor::Pointer);
+        assert_eq!(display.text_hit_regions[1].cursor, Cursor::Default);
+        assert_eq!(display.image_hit_regions[0].cursor, Cursor::Text);
     }
 
     #[test]
@@ -681,6 +854,7 @@ mod tests {
                 resource: None,
                 alt_text: None,
                 rect,
+                cursor: Cursor::Auto,
             }],
             hit_test_items: vec![
                 HitTestItem::Image {
@@ -690,6 +864,7 @@ mod tests {
                 HitTestItem::Box {
                     node: NodeId::from_index(2).unwrap(),
                     rect,
+                    cursor: Cursor::Default,
                 },
             ],
             ..DisplayList::default()
@@ -705,6 +880,10 @@ mod tests {
             scene
                 .hit_test_link_region(point, Point::default())
                 .is_none()
+        );
+        assert_eq!(
+            scene.hit_test_cursor(point, Point::default()),
+            Cursor::Default
         );
     }
 }

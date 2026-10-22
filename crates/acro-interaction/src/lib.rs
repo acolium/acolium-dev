@@ -4,11 +4,11 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use acro_foundation::NodeId;
+use acro_foundation::{Cursor, NodeId};
 use acro_geometry::{Point, Rect};
 use acro_image::ImageResourceId;
 use acro_paint::{HitTestItem, ImageHitRegion, TextHitRegion};
-use acro_platform::PointerButton;
+use acro_platform::{CursorStyle, PointerButton};
 use acro_scene::{Scene, SceneGeneration};
 use acro_text::{ShapedText, TextDirection, TextRange, TextResourceId};
 use unicode_segmentation::UnicodeSegmentation;
@@ -94,6 +94,7 @@ struct PressedPointer {
 pub struct LinkInteractionController {
     scene_generation: Option<SceneGeneration>,
     hovered_link: Option<NodeId>,
+    cursor: Cursor,
     focused_link: Option<NodeId>,
     pressed_pointer: Option<PressedPointer>,
     last_position: Option<Point>,
@@ -105,6 +106,7 @@ impl Default for LinkInteractionController {
         Self {
             scene_generation: None,
             hovered_link: None,
+            cursor: Cursor::Default,
             focused_link: None,
             pressed_pointer: None,
             last_position: None,
@@ -120,6 +122,15 @@ impl LinkInteractionController {
     }
 
     #[must_use]
+    pub const fn cursor_style(&self) -> CursorStyle {
+        match self.cursor {
+            Cursor::Pointer => CursorStyle::Link,
+            Cursor::Text => CursorStyle::Text,
+            Cursor::Auto | Cursor::Default => CursorStyle::Default,
+        }
+    }
+
+    #[must_use]
     pub const fn focused_link(&self) -> Option<NodeId> {
         self.focused_link
     }
@@ -128,6 +139,7 @@ impl LinkInteractionController {
         self.active = active;
         if !active {
             self.hovered_link = None;
+            self.cursor = Cursor::Default;
             self.focused_link = None;
             self.pressed_pointer = None;
             self.last_position = None;
@@ -145,7 +157,8 @@ impl LinkInteractionController {
             return PointerOutcome::default();
         }
         self.last_position = Some(position);
-        let target = hit_target(scene, viewport, position);
+        let (target, cursor) = hit_target_and_cursor(scene, viewport, position);
+        self.cursor = cursor;
         let mut outcome = PointerOutcome {
             hover_changed: self.set_hover(target.map(|region| region.target_node)),
             ..PointerOutcome::default()
@@ -174,7 +187,8 @@ impl LinkInteractionController {
             return PointerOutcome::default();
         }
         self.last_position = Some(position);
-        let target = hit_target(scene, viewport, position);
+        let (target, cursor) = hit_target_and_cursor(scene, viewport, position);
+        self.cursor = cursor;
         let outcome = PointerOutcome {
             hover_changed: self.set_hover(target.map(|region| region.target_node)),
             ..PointerOutcome::default()
@@ -208,7 +222,8 @@ impl LinkInteractionController {
             return PointerOutcome::default();
         }
         self.last_position = Some(position);
-        let target = hit_target(scene, viewport, position);
+        let (target, cursor) = hit_target_and_cursor(scene, viewport, position);
+        self.cursor = cursor;
         let mut outcome = PointerOutcome {
             hover_changed: self.set_hover(target.map(|region| region.target_node)),
             ..PointerOutcome::default()
@@ -249,6 +264,7 @@ impl LinkInteractionController {
     pub fn pointer_left(&mut self) -> PointerOutcome {
         self.pressed_pointer = None;
         self.last_position = None;
+        self.cursor = Cursor::Default;
         let hover_changed = self.set_hover(None);
         PointerOutcome {
             hover_changed,
@@ -259,11 +275,15 @@ impl LinkInteractionController {
     pub fn refresh_hover(&mut self, scene: &Scene, viewport: ContentViewport) -> bool {
         self.sync_scene(scene);
         if !self.active {
+            self.cursor = Cursor::Default;
             return self.set_hover(None);
         }
-        let target = self
+        let (target, cursor) = self
             .last_position
-            .and_then(|position| hit_target(scene, viewport, position));
+            .map_or((None, Cursor::Default), |position| {
+                hit_target_and_cursor(scene, viewport, position)
+            });
+        self.cursor = cursor;
         self.set_hover(target.map(|region| region.target_node))
     }
 
@@ -344,6 +364,7 @@ impl LinkInteractionController {
         if self.scene_generation != Some(scene.generation()) {
             self.scene_generation = Some(scene.generation());
             self.hovered_link = None;
+            self.cursor = Cursor::Default;
             self.focused_link = None;
             self.pressed_pointer = None;
         }
@@ -2026,13 +2047,16 @@ fn selection_rect_for_region(
     ))
 }
 
-fn hit_target(
+fn hit_target_and_cursor(
     scene: &Scene,
     viewport: ContentViewport,
     window_position: Point,
-) -> Option<&acro_paint::LinkHitRegion> {
-    let page_position = viewport.page_position(window_position)?;
-    scene.hit_test_link_region(page_position, Point::default())
+) -> (Option<&acro_paint::LinkHitRegion>, Cursor) {
+    viewport
+        .page_position(window_position)
+        .map_or((None, Cursor::Default), |page_position| {
+            scene.hit_test_link_and_cursor(page_position, Point::default())
+        })
 }
 
 fn exceeds_drag_threshold(start: Point, current: Point) -> bool {
@@ -2052,11 +2076,11 @@ fn point_is_finite(point: Point) -> bool {
 mod tests {
     use std::sync::Arc;
 
-    use acro_foundation::NodeId;
+    use acro_foundation::{Cursor, NodeId};
     use acro_geometry::{Point, Rect};
     use acro_layout::CopyTextNode;
     use acro_paint::{HitTestItem, ImageHitRegion, LinkHitRegion, TextHitRegion};
-    use acro_platform::PointerButton;
+    use acro_platform::{CursorStyle, PointerButton};
     use acro_scene::Scene;
     use acro_text::{
         FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange,
@@ -2107,6 +2131,7 @@ mod tests {
                     },
                     shaped_text: None,
                     rect: *rect,
+                    cursor: Cursor::Auto,
                 });
             }
         }
@@ -2139,6 +2164,7 @@ mod tests {
                 },
                 shaped_text: None,
                 rect: *rect,
+                cursor: Cursor::Auto,
             })
             .collect();
         let mut scene = Scene::default();
@@ -2164,6 +2190,7 @@ mod tests {
                 resource: None,
                 alt_text: alt.map(|alt| text_sources.push(alt).unwrap()),
                 rect: *rect,
+                cursor: Cursor::Auto,
             })
             .collect();
         let mut scene = Scene::default();
@@ -2210,6 +2237,37 @@ mod tests {
     }
 
     #[test]
+    fn cursor_tracks_content_coordinates_scene_changes_and_pointer_leave() {
+        let mut scene = scene_with_text(&[(0, "text", Rect::new(30.0, 40.0, 20.0, 10.0), 0)]);
+        let viewport =
+            ContentViewport::new(Rect::new(10.0, 5.0, 60.0, 40.0), Point::new(20.0, 30.0));
+        let position = Point::new(20.0, 15.0);
+        let mut controller = LinkInteractionController::default();
+
+        controller.pointer_moved(&scene, viewport, position);
+        assert_eq!(controller.cursor_style(), CursorStyle::Text);
+
+        scene.replace(&acro_paint::DisplayList {
+            link_hit_regions: vec![LinkHitRegion {
+                target_node: NodeId::from_index(1).unwrap(),
+                rect: Rect::new(30.0, 40.0, 20.0, 10.0),
+                target: Arc::from("/target"),
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+        controller.refresh_hover(&scene, viewport);
+        assert_eq!(controller.cursor_style(), CursorStyle::Link);
+        assert_eq!(
+            controller.hovered_link(),
+            Some(NodeId::from_index(1).unwrap())
+        );
+
+        controller.pointer_left();
+        assert_eq!(controller.cursor_style(), CursorStyle::Default);
+        assert_eq!(controller.hovered_link(), None);
+    }
+
+    #[test]
     fn semantic_snapshot_exposes_fragment_roles_labels_focus_and_selection() {
         let text_node = NodeId::from_index(1).unwrap();
         let link_node = NodeId::from_index(2).unwrap();
@@ -2240,12 +2298,14 @@ mod tests {
                 range: TextRange { start: 0, len: 5 },
                 shaped_text: None,
                 rect: text_rect,
+                cursor: Cursor::Auto,
             }],
             image_hit_regions: vec![ImageHitRegion {
                 node: image_node,
                 resource: None,
                 alt_text: Some(image_alt),
                 rect: image_rect,
+                cursor: Cursor::Auto,
             }],
             hit_test_items: vec![
                 HitTestItem::Text {
@@ -2671,6 +2731,7 @@ mod tests {
                 range: TextRange { start: 0, len: 4 },
                 shaped_text: Some(shaped),
                 rect: Rect::new(0.0, 0.0, 20.0, 10.0),
+                cursor: Cursor::Auto,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node: NodeId::from_index(0).unwrap(),
@@ -2775,6 +2836,7 @@ mod tests {
                     range: TextRange { start: 5, len: 2 },
                     shaped_text: Some(ltr_shaped),
                     rect: Rect::new(0.0, 0.0, 20.0, 10.0),
+                    cursor: Cursor::Auto,
                 },
                 TextHitRegion {
                     node,
@@ -2782,6 +2844,7 @@ mod tests {
                     range: TextRange { start: 0, len: 4 },
                     shaped_text: Some(rtl_shaped),
                     rect: Rect::new(20.0, 0.0, 40.0, 10.0),
+                    cursor: Cursor::Auto,
                 },
             ],
             copy_text_nodes: vec![CopyTextNode {
@@ -2854,6 +2917,7 @@ mod tests {
                 range: TextRange { start: 0, len: 2 },
                 shaped_text: Some(shaped),
                 rect: Rect::new(0.0, 0.0, 20.0, 10.0),
+                cursor: Cursor::Auto,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node: NodeId::from_index(0).unwrap(),
@@ -3070,6 +3134,7 @@ mod tests {
                 resource: None,
                 alt_text: Some(alt_text),
                 rect: Rect::new(10.0, 10.0, 40.0, 24.0),
+                cursor: Cursor::Auto,
             }],
             ..acro_paint::DisplayList::default()
         });
@@ -3095,12 +3160,14 @@ mod tests {
                 range: TextRange { start: 0, len: 4 },
                 shaped_text: None,
                 rect: Rect::new(0.0, 0.0, 20.0, 10.0),
+                cursor: Cursor::Auto,
             }],
             image_hit_regions: vec![ImageHitRegion {
                 node: NodeId::from_index(2).unwrap(),
                 resource: None,
                 alt_text: None,
                 rect: Rect::new(30.0, 0.0, 20.0, 10.0),
+                cursor: Cursor::Auto,
             }],
             ..acro_paint::DisplayList::default()
         });

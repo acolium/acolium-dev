@@ -3,6 +3,16 @@
 
 use core::{fmt, num::NonZeroU32};
 
+/// CSS cursor behavior supported by the style and interaction pipeline.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Cursor {
+    #[default]
+    Auto,
+    Default,
+    Pointer,
+    Text,
+}
+
 /// Stable identity of a DOM node inside one document arena.
 ///
 /// The stored value is `index + 1`, allowing Rust to represent

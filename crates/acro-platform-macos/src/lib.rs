@@ -336,6 +336,7 @@ mod macos {
         match style {
             CursorStyle::Default => CursorIcon::Default,
             CursorStyle::Link => CursorIcon::Pointer,
+            CursorStyle::Text => CursorIcon::Text,
         }
     }
 
@@ -511,6 +512,10 @@ mod macos {
             assert_eq!(
                 cursor_icon(CursorStyle::Link),
                 winit::window::CursorIcon::Pointer
+            );
+            assert_eq!(
+                cursor_icon(CursorStyle::Text),
+                winit::window::CursorIcon::Text
             );
             assert_eq!(
                 map_key(PhysicalKey::Code(KeyCode::Tab), false),

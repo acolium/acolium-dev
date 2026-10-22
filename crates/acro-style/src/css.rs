@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use acro_dom::{Document, ElementData, NodeKind};
-use acro_foundation::NodeId;
+use acro_foundation::{Cursor, NodeId};
 
 use crate::{
     BorderStyle, BoxSizing, Color, Display, LengthPercentage, LineHeight, Position, TextAlign,
@@ -16,6 +16,7 @@ pub(super) enum Property {
     BorderStyle(BorderStyle),
     BorderWidths([f32; 4]),
     Display(Display),
+    Cursor(Cursor),
     BoxSizing(BoxSizing),
     TextAlign(TextAlign),
     VerticalAlign(VerticalAlign),
@@ -568,6 +569,15 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             }
             .into_iter()
             .collect(),
+            "cursor" => match value.to_ascii_lowercase().as_str() {
+                "auto" => Some(Property::Cursor(Cursor::Auto)),
+                "default" => Some(Property::Cursor(Cursor::Default)),
+                "pointer" => Some(Property::Cursor(Cursor::Pointer)),
+                "text" => Some(Property::Cursor(Cursor::Text)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
             "box-sizing" => match value.to_ascii_lowercase().as_str() {
                 "content-box" => Some(Property::BoxSizing(BoxSizing::ContentBox)),
                 "border-box" => Some(Property::BoxSizing(BoxSizing::BorderBox)),
@@ -901,7 +911,8 @@ mod tests {
         parse_stylesheet,
     };
     use crate::{
-        BorderStyle, BoxSizing, LengthPercentage, LineHeight, Position, TextAlign, VerticalAlign,
+        BorderStyle, BoxSizing, Cursor, LengthPercentage, LineHeight, Position, TextAlign,
+        VerticalAlign,
     };
 
     #[test]
@@ -952,6 +963,21 @@ mod tests {
             [
                 Property::BoxSizing(BoxSizing::BorderBox),
                 Property::BoxSizing(BoxSizing::ContentBox),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_bounded_cursor_keywords_and_ignores_unsupported_values() {
+        assert_eq!(
+            parse_declarations(
+                "cursor: POINTER; cursor: auto; cursor: default; cursor: text; cursor: wait; cursor: url(cursor.png), pointer;"
+            ),
+            [
+                Property::Cursor(Cursor::Pointer),
+                Property::Cursor(Cursor::Auto),
+                Property::Cursor(Cursor::Default),
+                Property::Cursor(Cursor::Text),
             ]
         );
     }
