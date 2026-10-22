@@ -17,7 +17,7 @@ mod demo {
         TextNavigationKey, TextSelectionController,
     };
     use acro_platform::{
-        ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, SurfaceMetrics,
+        ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics,
     };
     use acro_platform_macos::{MacApplication, MacWindow, MacWindowHandler};
     use acro_scene::Scene;
@@ -756,6 +756,21 @@ mod demo {
         }
     }
 
+    fn verification_pointer_details(
+        event: PlatformEvent,
+    ) -> (Option<PointerButton>, Option<Point>) {
+        match event {
+            PlatformEvent::PointerMoved { position, .. } => (None, Some(position)),
+            PlatformEvent::PointerDown {
+                button, position, ..
+            }
+            | PlatformEvent::PointerUp {
+                button, position, ..
+            } => (Some(button), Some(position)),
+            _ => (None, None),
+        }
+    }
+
     #[derive(Default)]
     struct InteractiveDemo {
         model: DemoModel,
@@ -790,10 +805,13 @@ mod demo {
                         selection.focus.offset,
                     )
                 });
+                let (pointer_button, pointer_position) = verification_pointer_details(event);
                 eprintln!(
-                    "verify #{:04} {} counts={{move:{},down:{},up:{},left:{},scroll:{},key:{},focus:{},resize:{}}} route={} redraw={} clipboard_bytes={} hover={:?} focus_link={:?} text={:?} image={:?} overlay_rects={} overlay_revision={} scene={:?} rebuilds={} scroll_y={:.1}",
+                    "verify #{:04} {} pointer_button={:?} pointer_position={:?} counts={{move:{},down:{},up:{},left:{},scroll:{},key:{},focus:{},resize:{}}} route={} redraw={} clipboard_bytes={} hover={:?} focus_link={:?} text={:?} image={:?} overlay_rects={} overlay_revision={} scene={:?} rebuilds={} scroll_y={:.1}",
                     self.verification_counters.total,
                     event_kind(event),
+                    pointer_button,
+                    pointer_position,
                     self.verification_counters.pointer_moved,
                     self.verification_counters.pointer_down,
                     self.verification_counters.pointer_up,
@@ -952,7 +970,8 @@ mod demo {
 
         use super::{
             DemoModel, FixtureLocation, FixtureNavigationError, FixtureNavigator, FixturePage,
-            VerificationCounters, event_kind, resolve_fixture_href, verification_targets_changed,
+            VerificationCounters, event_kind, resolve_fixture_href, verification_pointer_details,
+            verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -1005,6 +1024,38 @@ mod demo {
             assert_eq!(counters.key_down, 1);
             assert_eq!(counters.pointer_down, 0);
             assert_eq!(event_kind(move_event), "pointer-moved");
+        }
+
+        #[test]
+        fn verification_pointer_details_report_logical_position_and_button() {
+            let window = WindowId::new(1);
+            let position = Point::new(12.5, 34.0);
+
+            assert_eq!(
+                verification_pointer_details(PlatformEvent::PointerMoved { window, position }),
+                (None, Some(position))
+            );
+            assert_eq!(
+                verification_pointer_details(PlatformEvent::PointerDown {
+                    window,
+                    button: PointerButton::Secondary,
+                    position,
+                    shift: false,
+                }),
+                (Some(PointerButton::Secondary), Some(position))
+            );
+            assert_eq!(
+                verification_pointer_details(PlatformEvent::PointerUp {
+                    window,
+                    button: PointerButton::Primary,
+                    position,
+                }),
+                (Some(PointerButton::Primary), Some(position))
+            );
+            assert_eq!(
+                verification_pointer_details(PlatformEvent::PointerLeft { window }),
+                (None, None)
+            );
         }
 
         #[test]
