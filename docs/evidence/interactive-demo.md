@@ -33,7 +33,7 @@ The terminal prints logical window coordinates for the current link, text and im
 
 ## CPU verification
 
-The example's CPU replay suite runs without opening a native window. The merged implementation head passed 16 example tests. The current continuation branch adds a linked-image fixture and replay for allowlisted activation, Back to its scrolled fragment, drag selection without navigation and alt-text copy; it also clicks after focus regain and at 2× backing scale. The exact branch head passed 17 example tests.
+The example's CPU replay suite runs without opening a native window. The merged implementation head passed 16 example tests. The continuation branch added a linked-image fixture and replay for allowlisted activation, Back to its scrolled fragment, drag selection without navigation and alt-text copy; it also clicks after focus regain and at 2× backing scale. Commit `2475e9d` adds a pointer-detail diagnostic regression, bringing the exact branch head to 18 passing example tests.
 
 ```sh
 CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo

@@ -6,9 +6,9 @@ Date: 2026-10-23
 
 - Repository: `acolium/acolium-dev`.
 - Branch: `codex/product-readiness-css-js-2026-10-23`, based on merged `main` at `774aab3`.
-- Current implementation head before this handover commit: `2475e9d` (`platform: trace normalized pointer input`), following plan commit `87a1ee7`.
+- Current implementation head: `2475e9d` (`platform: trace normalized pointer input`), following plan commit `87a1ee7`. The implementation worktree was clean before documentation handover updates; `0387ec6` records the first handover and this follow-up corrects its review findings.
 - PR #17 is merged at the base. This branch has no upstream or known PR association. Do not create a PR without explicit human instruction.
-- The implementation worktree is clean; this handover is the only pending change. No hosted CI configuration is present.
+- No implementation changes remain uncommitted after these documentation-only corrections. No hosted CI configuration is present.
 
 ## Long-term target
 
@@ -22,7 +22,7 @@ Move Acrolium toward a usable browser with growing CSS capability, an ES2026-ali
 
 **Invariants:** event points use the platform's logical-window coordinate contract. CPU tests validate mapping from each event variant; they do not establish native event delivery. No native-input success is claimed.
 
-**Commits and review:** `87a1ee7` records the new branch plan and initial evidence; GPT-6 Luna High accepted it after reassessing the later app inventory observation. `2475e9d` implements the pointer trace and documentation; GPT-6 Luna High reviewed the complete diff against `87a1ee7` and accepted it with no findings.
+**Commits and review:** `87a1ee7` records the new branch plan and initial evidence; GPT-6 Luna High accepted it after reassessing the later app inventory observation. `2475e9d` implements the pointer trace and documentation; GPT-6 Luna High reviewed the complete diff against `87a1ee7` and accepted it with no findings. Initial handover commit `0387ec6` received a partial GPT-6 Luna High review requesting concrete CSS entry files/commands, accurate post-commit worktree wording, and the current 18-test evidence count. This documentation follow-up addresses those findings.
 
 **Verification performed:** `CARGO_NET_OFFLINE=true cargo test --locked -p acro-platform-macos --example interactive_demo` passed all 18 tests. The first `./scripts/check-local.sh` attempt found a rustfmt difference; after `cargo fmt --all`, `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed workspace tests, strict Clippy, formatting and local policy checks. `git diff --check` passed before committing. An earlier baseline check also passed on `774aab3`.
 
@@ -30,7 +30,7 @@ Move Acrolium toward a usable browser with growing CSS capability, an ES2026-ali
 
 ## Next bounded target — first standards-aligned Flexbox slice
 
-Read the style/layout component contracts, then implement the smallest useful, standards-aligned `display:flex` subset that fits the current layout pipeline and can be tested deterministically on CPU. The roadmap already prioritizes a measured limited Flexbox foundation. Use the W3C [CSS Flexible Box Layout Module Level 1](https://www.w3.org/TR/css-flexbox-1/) for behavior. Define the supported values and item cases before changing `ComputedStyle`; do not silently map unsupported flex declarations to block/inline behavior or claim general Flexbox support. Add parser/cascade and geometry regressions for the chosen subset, preserve shared paint/hit/selection coordinates, and record capacity or benchmark evidence if the implementation adds retained buffers. Keep native interaction evidence gap visible.
+Start with `docs/architecture/03-render-pipeline.md`, `docs/architecture/01-data-model.md`, `docs/testing/00-testing-strategy.md`, and `docs/roadmap/00-roadmap.md`; then inspect `crates/acro-style/src/lib.rs`, `crates/acro-style/src/css.rs`, and `crates/acro-layout/src/lib.rs`. Anchor the change in the existing `author_styles_control_display_and_block_box_values` style test and `author_css_applies_block_width_height_margin_padding_and_background` layout test. Baseline commands are `CARGO_NET_OFFLINE=true cargo test --locked -p acro-style` and `CARGO_NET_OFFLINE=true cargo test --locked -p acro-layout`. Then implement the smallest useful, standards-aligned `display:flex` subset that fits the current layout pipeline and can be tested deterministically on CPU. The roadmap already prioritizes a measured limited Flexbox foundation. Use the W3C [CSS Flexible Box Layout Module Level 1](https://www.w3.org/TR/css-flexbox-1/) for behavior. Define the supported values and item cases before changing `ComputedStyle`; do not silently map unsupported flex declarations to block/inline behavior or claim general Flexbox support. Add parser/cascade and geometry regressions for the chosen subset, preserve shared paint/hit/selection coordinates, and record capacity or benchmark evidence if the implementation adds retained buffers. Keep native interaction evidence gap visible.
 
 If a minimal Flexbox slice cannot be justified without destabilizing current block/inline/table layout, report the concrete conflicting invariant and choose the next independently safe CSS capability from the roadmap; do not stop solely because the layout engine is monolithic. For JavaScript, first compare the current ECMA-262 edition and maintained engine options against licensing, interruption, memory limits, and isolation requirements. Do not execute untrusted site scripts in the native UI process.
 
