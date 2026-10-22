@@ -4,7 +4,8 @@ use acro_dom::{Document, ElementData, NodeKind};
 use acro_foundation::NodeId;
 
 use crate::{
-    BorderStyle, Color, Display, LengthPercentage, LineHeight, Position, TextAlign, VerticalAlign,
+    BorderStyle, BoxSizing, Color, Display, LengthPercentage, LineHeight, Position, TextAlign,
+    VerticalAlign,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -15,6 +16,7 @@ pub(super) enum Property {
     BorderStyle(BorderStyle),
     BorderWidths([f32; 4]),
     Display(Display),
+    BoxSizing(BoxSizing),
     TextAlign(TextAlign),
     VerticalAlign(VerticalAlign),
     Position(Position),
@@ -566,6 +568,13 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             }
             .into_iter()
             .collect(),
+            "box-sizing" => match value.to_ascii_lowercase().as_str() {
+                "content-box" => Some(Property::BoxSizing(BoxSizing::ContentBox)),
+                "border-box" => Some(Property::BoxSizing(BoxSizing::BorderBox)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
             "text-align" => match value.to_ascii_lowercase().as_str() {
                 "left" => Some(Property::TextAlign(TextAlign::Left)),
                 "center" => Some(Property::TextAlign(TextAlign::Center)),
@@ -891,7 +900,9 @@ mod tests {
         Combinator, Property, RuleIndex, parse_declarations, parse_length, parse_selector,
         parse_stylesheet,
     };
-    use crate::{BorderStyle, LengthPercentage, LineHeight, Position, TextAlign, VerticalAlign};
+    use crate::{
+        BorderStyle, BoxSizing, LengthPercentage, LineHeight, Position, TextAlign, VerticalAlign,
+    };
 
     #[test]
     fn parses_zero_without_a_unit_and_nonzero_ascii_case_insensitive_pixels() {
@@ -928,6 +939,19 @@ mod tests {
             [
                 Property::VerticalAlign(VerticalAlign::Top),
                 Property::VerticalAlign(VerticalAlign::Bottom),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_box_sizing_keywords_and_ignores_unsupported_values() {
+        assert_eq!(
+            parse_declarations(
+                "box-sizing: BORDER-BOX; box-sizing: content-box; box-sizing: padding-box;"
+            ),
+            [
+                Property::BoxSizing(BoxSizing::BorderBox),
+                Property::BoxSizing(BoxSizing::ContentBox),
             ]
         );
     }

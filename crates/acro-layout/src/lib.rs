@@ -8,8 +8,8 @@ use acro_foundation::NodeId;
 use acro_geometry::{Point, Rect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
-    Border, CanvasBackground, Color, ComputedStyle, Display, LengthPercentage, LineHeight,
-    Position, StyleTree, TextAlign, VerticalAlign,
+    Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display, LengthPercentage,
+    LineHeight, Position, StyleTree, TextAlign, VerticalAlign,
 };
 use acro_text::{
     LineBreakPlanError, ShapedClusterMetric, ShapedText, ShapedTextId, TextDirection,
@@ -442,6 +442,10 @@ pub fn layout_document_with_images(
                             && flow.current_table_row_node() == node.parent() =>
                     {
                         let border_widths = style.border.used_widths();
+                        let vertical_edges = style.padding_top
+                            + style.padding_bottom
+                            + border_widths[0]
+                            + border_widths[2];
                         flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
                         copy_hard_breaks_before_next_text =
                             copy_hard_breaks_before_next_text.max(1);
@@ -469,9 +473,17 @@ pub fn layout_document_with_images(
                             box_index: Some(box_index),
                             start_y: row_y,
                             content_start_y,
-                            specified_height: style.height,
-                            min_height: style.min_height,
-                            max_height: style.max_height,
+                            specified_height: style.height.map(|height| {
+                                content_box_size(height, style.box_sizing, vertical_edges)
+                            }),
+                            min_height: content_box_size(
+                                style.min_height,
+                                style.box_sizing,
+                                vertical_edges,
+                            ),
+                            max_height: style.max_height.map(|height| {
+                                content_box_size(height, style.box_sizing, vertical_edges)
+                            }),
                             padding_top: style.padding_top,
                             padding_bottom: style.padding_bottom,
                             border_top: border_widths[0],
@@ -711,6 +723,14 @@ pub fn layout_document_with_images(
                         );
                         let box_x = flow.line_start_x + style.margin_left;
                         let width_basis = containing_block_width(&flow);
+                        let horizontal_edges = style.padding_left
+                            + style.padding_right
+                            + border_widths[1]
+                            + border_widths[3];
+                        let vertical_edges = style.padding_top
+                            + style.padding_bottom
+                            + border_widths[0]
+                            + border_widths[2];
                         let auto_width = || {
                             (flow.width
                                 - box_x
@@ -727,14 +747,23 @@ pub fn layout_document_with_images(
                             style
                                 .width
                                 .and_then(|width| resolve_width_value(width, width_basis))
+                                .map(|width| {
+                                    content_box_size(width, style.box_sizing, horizontal_edges)
+                                })
                                 .unwrap_or_else(auto_width)
                         };
                         let min_width = resolve_width_value(style.min_width, width_basis)
+                            .map(|width| {
+                                content_box_size(width, style.box_sizing, horizontal_edges)
+                            })
                             .unwrap_or(0.0)
                             .max(0.0);
                         let max_width = style
                             .max_width
-                            .and_then(|width| resolve_width_value(width, width_basis));
+                            .and_then(|width| resolve_width_value(width, width_basis))
+                            .map(|width| {
+                                content_box_size(width, style.box_sizing, horizontal_edges)
+                            });
                         let content_width =
                             constrain_dimension(tentative_width, min_width, max_width);
                         let box_width = content_width
@@ -760,9 +789,17 @@ pub fn layout_document_with_images(
                         flow.blocks.push(BlockContext {
                             box_index: Some(box_index),
                             start_y,
-                            specified_height: style.height,
-                            min_height: style.min_height,
-                            max_height: style.max_height,
+                            specified_height: style.height.map(|height| {
+                                content_box_size(height, style.box_sizing, vertical_edges)
+                            }),
+                            min_height: content_box_size(
+                                style.min_height,
+                                style.box_sizing,
+                                vertical_edges,
+                            ),
+                            max_height: style.max_height.map(|height| {
+                                content_box_size(height, style.box_sizing, vertical_edges)
+                            }),
                             padding_top: style.padding_top,
                             padding_bottom: style.padding_bottom,
                             border_top: border_widths[0],
@@ -1164,30 +1201,50 @@ fn resolve_width_value(value: LengthPercentage, basis: Option<f32>) -> Option<f3
     }
 }
 
+fn content_box_size(value: f32, box_sizing: BoxSizing, edges: f32) -> f32 {
+    match box_sizing {
+        BoxSizing::ContentBox => value,
+        BoxSizing::BorderBox => (value - edges).max(0.0),
+    }
+}
+
 fn image_size(
     element: &acro_dom::ElementData,
     style: acro_style::ComputedStyle,
     image_info: Option<ImageInfo>,
     containing_width: Option<f32>,
 ) -> (f32, f32) {
-    let width = if style.width_auto {
+    let border_widths = style.border.used_widths();
+    let horizontal_edges =
+        style.padding_left + style.padding_right + border_widths[1] + border_widths[3];
+    let vertical_edges =
+        style.padding_top + style.padding_bottom + border_widths[0] + border_widths[2];
+    let width = (if style.width_auto {
         None
     } else if let Some(width) = style.width {
         resolve_width_value(width, containing_width)
     } else {
         image_dimension(element, "width")
-    };
-    let height = if style.height_auto {
+    })
+    .map(|width| content_box_size(width, style.box_sizing, horizontal_edges));
+    let height = (if style.height_auto {
         None
     } else {
         style.height.or_else(|| image_dimension(element, "height"))
-    };
+    })
+    .map(|height| content_box_size(height, style.box_sizing, vertical_edges));
     let min_width = resolve_width_value(style.min_width, containing_width)
+        .map(|width| content_box_size(width, style.box_sizing, horizontal_edges))
         .unwrap_or(0.0)
         .max(0.0);
     let max_width = style
         .max_width
-        .and_then(|width| resolve_width_value(width, containing_width));
+        .and_then(|width| resolve_width_value(width, containing_width))
+        .map(|width| content_box_size(width, style.box_sizing, horizontal_edges));
+    let min_height = content_box_size(style.min_height, style.box_sizing, vertical_edges);
+    let max_height = style
+        .max_height
+        .map(|height| content_box_size(height, style.box_sizing, vertical_edges));
     let intrinsic = image_info.map(|info| (info.width as f32, info.height as f32));
     let size = match (width, height, intrinsic) {
         (Some(width), Some(height), _) => (width, height),
@@ -1207,29 +1264,25 @@ fn image_size(
     else {
         return (
             constrain_dimension(size.0, min_width, max_width),
-            constrain_dimension(size.1, style.min_height, style.max_height),
+            constrain_dimension(size.1, min_height, max_height),
         );
     };
 
     match (width.is_some(), height.is_some()) {
-        (false, false) => constrain_replaced_intrinsic_size(
-            size,
-            min_width,
-            max_width,
-            style.min_height,
-            style.max_height,
-        ),
+        (false, false) => {
+            constrain_replaced_intrinsic_size(size, min_width, max_width, min_height, max_height)
+        }
         (true, false) => {
             let width = constrain_dimension(size.0, min_width, max_width);
             let height = constrain_dimension(
                 width * intrinsic_height / intrinsic_width,
-                style.min_height,
-                style.max_height,
+                min_height,
+                max_height,
             );
             (width, height)
         }
         (false, true) => {
-            let height = constrain_dimension(size.1, style.min_height, style.max_height);
+            let height = constrain_dimension(size.1, min_height, max_height);
             let width = constrain_dimension(
                 height * intrinsic_width / intrinsic_height,
                 min_width,
@@ -1239,7 +1292,7 @@ fn image_size(
         }
         (true, true) => (
             constrain_dimension(size.0, min_width, max_width),
-            constrain_dimension(size.1, style.min_height, style.max_height),
+            constrain_dimension(size.1, min_height, max_height),
         ),
     }
 }
@@ -4927,6 +4980,74 @@ mod tests {
         assert_eq!(text[0].1, acro_geometry::Point::new(15.0, 10.0));
         assert_eq!(text[2].0, "three");
         assert_eq!(text[2].1, acro_geometry::Point::new(15.0, 26.0));
+    }
+
+    #[test]
+    fn border_box_sizes_include_padding_and_borders_for_blocks() {
+        let document = parse(
+            "<div id='fixed' style='box-sizing:border-box;width:60px;height:40px;margin:4px 5px 6px 7px;padding:6px 8px;border-style:solid;border-width:1px 2px 3px 4px'>fixed</div><div id='percent' style='box-sizing:border-box;width:50%;padding:5px;border-style:solid;border-width:1px'>half</div><div id='constrained' style='box-sizing:border-box;width:90px;min-width:50px;max-width:70px;padding:5px;border-style:solid;border-width:1px'>clamped</div><div id='smaller-than-edges' style='box-sizing:border-box;width:8px;padding:5px;border-style:solid;border-width:1px'></div><div id='auto' style='box-sizing:border-box;width:auto;padding:5px;border-style:solid;border-width:1px'>automatic</div><div id='height-constrained' style='box-sizing:border-box;height:90px;min-height:50px;max-height:70px;padding:6px;border-style:solid;border-width:1px 0 3px'>height clamped</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 150.0), &FixedMeasurer).unwrap();
+        let node_for = |target: &str| {
+            document
+                .node_ids()
+                .find(|id| {
+                    matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+        let rect_for = |target| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_for(target))
+                .unwrap()
+                .rect
+        };
+
+        let fixed = rect_for("fixed");
+        assert_eq!(fixed.origin, acro_geometry::Point::new(7.0, 4.0));
+        assert_eq!(fixed.size, Size::new(60.0, 40.0));
+        assert_eq!(
+            layout.text[0].rect.origin,
+            acro_geometry::Point::new(19.0, 11.0)
+        );
+        assert_eq!(rect_for("percent").size.width, 100.0);
+        assert_eq!(rect_for("constrained").size.width, 70.0);
+        assert_eq!(rect_for("smaller-than-edges").size.width, 12.0);
+        assert_eq!(rect_for("auto").size.width, 200.0);
+        assert_eq!(rect_for("height-constrained").size.height, 70.0);
+    }
+
+    #[test]
+    fn border_box_sizing_applies_to_replaced_image_dimensions() {
+        let document = parse(
+            "<img id='picture' alt='' style='display:block;box-sizing:border-box;width:60px;height:40px;padding:6px 8px;border-style:solid;border-width:1px 2px 3px 4px'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let picture = document
+            .node_ids()
+            .find(|id| matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "picture")))
+            .unwrap();
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 150.0), &FixedMeasurer).unwrap();
+        let image_box = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == picture)
+            .unwrap();
+        let image = layout
+            .images
+            .iter()
+            .find(|fragment| fragment.node == picture)
+            .unwrap();
+
+        assert_eq!(image_box.rect.size, Size::new(60.0, 40.0));
+        assert_eq!(image.rect.size, Size::new(38.0, 24.0));
     }
 
     #[test]

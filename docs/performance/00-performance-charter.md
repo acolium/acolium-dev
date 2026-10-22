@@ -13,6 +13,8 @@ Acrolium treats speed and memory usage as product features.
 ## Measurement gates
 Major data-structure, invalidation, scene, text, cache, networking, parser-state and tab-lifecycle changes should record before/after wall time, allocation/retained-memory observations, representative workload, and hardware/OS when local runtime measurement is available.
 
+Adding `box-sizing` to `ComputedStyle` did not increase its measured size on macOS arm64 with Rust 1.95.0: it remains 140 bytes, matching the prior target-specific observation. This measurement does not include the `StyleTree` vector header or allocator overhead.
+
 Author-rule matching remains a direct scan for small workloads and for workloads whose unique candidate set is genuinely dense. The temporary selective index activates from rule-by-element work rather than total DOM-node count, borrows selector-key strings from parsed rules, and deduplicates overlapping bucket candidates before deciding whether to fall back. Selector ancestry matching reuses temporary vectors across a style pass and stores no ancestry on DOM nodes; existing evidence records the synthetic crossover/depth boundaries. Allocator/peak-memory effects remain separately unmeasured.
 
 `ComputedStyle` target-size observations must stay target-specific: min/max fields raised the measured arm64 record to 100 bytes, relative-position offsets to 108, solid-border state to 132, and later width-percentage/explicit-auto state to 140. `vertical-align` fit existing padding at the measured commit. These are not cross-platform Rust layout guarantees and do not include the `StyleTree` vector header or allocator overhead.

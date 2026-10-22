@@ -110,6 +110,13 @@ pub enum Display {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BoxSizing {
+    #[default]
+    ContentBox,
+    BorderBox,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TextAlign {
     #[default]
     Left,
@@ -163,6 +170,7 @@ pub enum LineHeight {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ComputedStyle {
     pub display: Display,
+    pub box_sizing: BoxSizing,
     pub text_align: TextAlign,
     pub vertical_align: VerticalAlign,
     pub position: Position,
@@ -198,6 +206,7 @@ impl Default for ComputedStyle {
     fn default() -> Self {
         Self {
             display: Display::Inline,
+            box_sizing: BoxSizing::ContentBox,
             text_align: TextAlign::Left,
             vertical_align: VerticalAlign::Baseline,
             position: Position::Static,
@@ -621,6 +630,7 @@ fn apply_property(
         Property::BorderStyle(value) => style.border.style = value,
         Property::BorderWidths(value) => style.border.widths = value,
         Property::Display(value) => style.display = value,
+        Property::BoxSizing(value) => style.box_sizing = value,
         Property::TextAlign(value) => style.text_align = value,
         Property::VerticalAlign(value) => style.vertical_align = value,
         Property::Position(value) => style.position = value,
@@ -738,8 +748,9 @@ mod tests {
 
     use super::css;
     use super::{
-        BorderStyle, CanvasBackground, Color, Display, LengthPercentage, LineHeight, Position,
-        TextAlign, VerticalAlign, author_styles, compute_styles, should_build_author_rule_index,
+        BorderStyle, BoxSizing, CanvasBackground, Color, Display, LengthPercentage, LineHeight,
+        Position, TextAlign, VerticalAlign, author_styles, compute_styles,
+        should_build_author_rule_index,
     };
 
     #[test]
@@ -1419,5 +1430,48 @@ mod tests {
         assert_eq!(style.padding_right, 8.0);
         assert_eq!(style.padding_bottom, 6.0);
         assert_eq!(style.padding_left, 8.0);
+    }
+
+    #[test]
+    fn box_sizing_defaults_and_author_inline_cascade_are_resolved() {
+        let document = parse(
+            "<style>.bordered { box-sizing: border-box; } .overridden { box-sizing: border-box; }</style><div id='default'></div><div id='author' class='bordered'><span id='child'></span></div><div id='inline' class='overridden' style='box-sizing: content-box'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let mut default = None;
+        let mut author = None;
+        let mut inline = None;
+        let mut child = None;
+        for id in document.node_ids() {
+            let Some(NodeKind::Element(element)) = document.node(id).map(|node| node.kind()) else {
+                continue;
+            };
+            let Some(attribute) = element
+                .attributes
+                .iter()
+                .find(|attribute| attribute.name.eq_ignore_ascii_case("id"))
+            else {
+                continue;
+            };
+            match attribute.value.as_ref() {
+                "default" => default = Some(id),
+                "author" => author = Some(id),
+                "inline" => inline = Some(id),
+                "child" => child = Some(id),
+                _ => {}
+            }
+        }
+
+        assert_eq!(
+            styles.get(default.unwrap()).box_sizing,
+            BoxSizing::ContentBox
+        );
+        assert_eq!(styles.get(author.unwrap()).box_sizing, BoxSizing::BorderBox);
+        assert_eq!(
+            styles.get(inline.unwrap()).box_sizing,
+            BoxSizing::ContentBox
+        );
+        assert_eq!(styles.get(child.unwrap()).box_sizing, BoxSizing::ContentBox);
     }
 }
