@@ -6,7 +6,7 @@ Date: 2026-10-23
 
 - Repository: `acolium/acolium-dev`.
 - Branch: `codex/product-readiness-css-js-2026-10-23`, based on merged `main` at `774aab3`.
-- Current implementation head before this handover refresh: `fba7f75` (`style: support border-box sizing`), atop `a953d2e` (`docs: correct product readiness handover`). The worktree was clean before this plan update.
+- Current implementation head before this handover refresh: `b524eb9` (`style: support inherited CSS cursors`), atop `a192244` (`docs: plan CSS cursor support`) and `fba7f75` (`style: support border-box sizing`). The worktree was clean before this plan update.
 - PR #17 is merged at the base. This branch has no upstream or known PR association. Do not create a PR without explicit human instruction.
 - No hosted CI configuration is present. Keep `.github/workflows/` absent.
 
@@ -28,26 +28,35 @@ Move Acrolium toward a usable browser with growing CSS capability, an ES2026-ali
 
 ## Native interaction observation and gap
 
-`CARGO_NET_OFFLINE=true cargo run --locked -p acro-platform-macos --example interactive_demo -- --verify-interactions` built and launched. Startup printed the fixture route, logical pointer target map and initial scene generation. CUA inventory showed the demo process running, but two attempts to attach to its app window timed out at 30 seconds. No pointer, keyboard, drag-selection, clipboard or scroll input was observed. Treat native interaction acceptance as unverified, not failed or passed. CPU replay remains the available deterministic evidence.
+`CARGO_NET_OFFLINE=true cargo run --locked -p acro-platform-macos --example interactive_demo -- --verify-interactions` built and launched. Startup printed the fixture route, logical pointer target map and initial scene generation. CUA inventory showed the demo process running, but attempts to attach to the app window timed out; another attempt to bind the app identifier was ambiguous. No pointer, live cursor delivery, keyboard, drag-selection, clipboard or scroll input was observed. Treat native interaction acceptance as unverified, not failed or passed. CPU replay remains the available deterministic evidence.
 
-## Planned next bounded target — CSS cursor and native affordance
+## Completed bounded work — inherited CSS cursor
 
-Implement inherited CSS cursor selection for `auto`, `default`, `pointer` and `text` end to end:
+**Target and scope:** support inherited `cursor:auto|default|pointer|text` through CSS parsing and cascade, shared layout fragments and hit testing, interaction state, and the macOS cursor adapter. Link UA styling supplies `pointer` while author and inline declarations can override it. `auto` resolves to text over selectable text and default over boxes and images. Updated `acro-foundation`, `acro-style`, `acro-layout`, `acro-paint`, `acro-scene`, `acro-interaction`, the macOS adapter and demos, fixtures, and architecture/testing/performance/roadmap docs.
 
-- Parse and cascade the four named values as an inherited style property. Apply the existing user-agent link affordance as `cursor:pointer`; allow author and inline declarations to override it.
-- Carry the computed cursor through box, text and image fragments into the same reverse paint-order hit-test sequence used for links and selection. The topmost hit item must determine the cursor, including box blockers and scroll transforms.
-- Expose the current hit cursor from `LinkInteractionController` and map it through the macOS adapter to default, pointer or text cursors. `auto` uses a text cursor over selectable text and the default cursor over boxes/images.
-- Preserve link activation, drag selection, image selection, keyboard focus and scene-generation invalidation.
+**Before/after:** cursor was not represented in computed style or scene hit results, and the native demo inferred only link-pointer versus default. Hit testing now determines the topmost link and cursor together in one reverse-order pass, including blockers and inline text gaps; pointer motion updates native cursor state without rebuilding layout.
 
-**Before state:** CSS does not parse `cursor`; style/fragment/hit-region data carries no cursor value; the native adapter exposes only default and link-pointer cursors, and the demo chooses between them from hovered-link state.
+**Invariants:** existing link activation, text/image selection and keyboard focus arbitration remain intact; cursor refresh follows scroll, scene replacement, pointer leave and deactivation; no unsafe engine code or per-pointer heap work was introduced.
 
-**Invariants:** CSS `cursor` is inherited and the initial value is `auto`; the cursor follows the topmost target that would receive a pointer event; scroll and overlay updates do not rebuild layout; preserve all existing link and selection precedence and geometry; no unsafe code or heap work is added to pointer motion.
+**Commit and review:** `b524eb9807bcbdd6026d33e4a94a24d7394d5139` was reviewed against `a1922443206de31a109dea439f464901406616f0` by a fresh GPT-6 Luna High subagent, which reported no actionable findings before any subsequent commit.
 
-**Evidence:** baseline at `fba7f75` passed `CARGO_NET_OFFLINE=true cargo test --locked -p acro-style` (40 tests) and `CARGO_NET_OFFLINE=true cargo test --locked -p acro-layout` (80 tests). Add parser/cascade inheritance and override tests, layout-to-paint cursor propagation, topmost scene cursor tests for text/images/box blockers and scroll, controller reset/hover tests, and native cursor mapping tests. Then run `cargo fmt --all`, relevant package tests, `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh`, and `git diff --check`. Run the interactive demo if the macOS window can be observed; the current CUA attach timeout means native cursor delivery may remain unverified.
+**Verification performed at `b524eb9`:** `cargo fmt --all`; `CARGO_NET_OFFLINE=true cargo test --locked -p acro-scene -p acro-interaction` (11 scene and 29 interaction tests passed); `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` (workspace tests, strict Clippy, format and local policy gates passed); `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` (trace matched); `git diff --check`; and `CARGO_NET_OFFLINE=true cargo bench --locked -p acro-interaction --bench input_workload` (two runs). On macOS 14.7.1, M1 Pro arm64, Rust 1.95.0, pointer-miss p50 was 198.459/193.334 µs versus 225.083/226.625 µs at link-only baseline `fba7f75`; after-scroll miss was 84.042/80.458 µs versus 95.834/96.333 µs. Synthetic benchmark only; no native input latency or broad page-speed claim.
 
-**Non-goals:** cursor images/URLs, other predefined cursor values, CSS `pointer-events`, changes to click/selection arbitration, Flexbox, JavaScript engine integration, networking, app-shell changes, or a performance claim. First compare current ECMA-262 and maintained engine options before planning a JavaScript runtime commit; never execute untrusted site scripts in the native UI process. Keep the standards-aligned Flexbox foundation as the subsequent layout target after this interaction slice.
+**Native evidence limit:** the interactive demo built and ran, but the UI bridge could not attach or uniquely bind its window. Native cursor delivery and physical input remain unobserved, not passed or failed.
 
-**Stop condition for this slice:** computed cursor values survive style, layout, paint and hit testing; topmost auto/pointer/text cursor behavior passes deterministic tests without changing click or selection outcomes; otherwise identify and document the concrete broken ownership boundary before stopping.
+## Planned next bounded target — first single-line Flexbox layout
+
+Establish a small, tested Flexbox formatting context that fits the current shared fragment and hit-test geometry. Start with one-line row containers containing direct in-flow block and replaced-element items with definite main sizes and a definite container size. Collect items before final child layout so the available container size can constrain measurement. Implement document-order placement, main-axis start, center, end and space-between distribution, and cross-axis start, center, end and stretch alignment for auto-sized item boxes. Limit the first slice to non-negative free space; define negative-free-space overflow and unsupported child types in the fallback matrix. Before coding, verify the sizing/measurement boundary against the current layout walker and write down that matrix. Use the current [CSS Flexible Box Layout Module Level 1](https://www.w3.org/TR/css-flexbox-1/) as the behavior reference; this increment must not imply complete Flexbox conformance.
+
+**Before state:** `display:flex` is not implemented; the iterative layout walker handles ordinary block flow and table contexts, and there is no flex-item collection or axis placement path. Reconfirm this before editing.
+
+**Invariants:** preserve document order and shared painted/hit/selection fragment geometry; do not add per-frame allocation to pointer motion; bound temporary item storage by the parsed document's existing limits; unsupported wrapping, negative-free-space shrink, flex factors, gaps, margins, raw-text anonymous items, ordering, absolute-positioned children and indefinite-size cases must be explicitly scoped and tested as fallbacks rather than silently claimed as supported. Keep platform code and unsafe Rust out of the layout implementation.
+
+**Evidence:** add deterministic row placement and alignment tests for fixed-size block and replaced items, positive/zero/negative free-space cases, cross-axis stretch, and paint/hit geometry consistency. Update the golden trace only for explained changes. Run `cargo fmt --all`, relevant package tests, `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh`, and `git diff --check`. Benchmark the smallest relevant layout path if runtime tooling is available; make no performance claim without before/after evidence. Native GUI observation is useful but must not block this platform-neutral slice when the UI bridge is unavailable.
+
+**Non-goals:** wrapping/multi-line Flexbox, `flex-grow`/`flex-shrink`/`flex-basis`, column direction, gap, auto margins, `order`, raw-text flex items, full percentage/intrinsic sizing resolution, grid, external stylesheets, JavaScript execution or networking. Preserve the broader product objective and the JavaScript engine assessment for later bounded plans; do not run untrusted scripts in the native UI process.
+
+**Stop condition for this slice:** the declared subset produces deterministic shared fragment geometry, explicit fallback behavior, synchronized documentation, and passes local gates. Adapt the walker/item-collection boundary as needed to meet these invariants; if the slice remains incomplete, leave a precise verified continuation point in the next handover rather than claiming completion.
 
 ## Invariants and handoff rules
 
