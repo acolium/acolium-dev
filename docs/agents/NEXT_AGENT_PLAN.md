@@ -1,6 +1,51 @@
-# Next Agent Plan — PR #17 Review and a Usable CSS + JavaScript Browser Preview
+# Next Agent Plan — CSS, ES2026 JavaScript, and User Interactivity
 
-Date: 2026-10-21
+Date: 2026-10-23
+
+## Current repository state
+
+- Repository: `acolium/acolium-dev`.
+- Branch: `codex/product-readiness-css-js-2026-10-23`, created locally from merged `main` at `774aab3`.
+- PR #17 is merged at the current base. This new branch has no upstream or known PR association. Do not create a PR without explicit human instruction.
+- The worktree was clean before this plan update. No hosted CI configuration is present.
+
+## Long-term target
+
+Move Acrolium toward a usable browser with growing CSS capability, an ES2026-aligned JavaScript runtime, and reliable mouse, trackpad, keyboard, text/image selection, navigation, and accessible interaction. The project is far from full standards coverage; each increment must name its supported subset and carry deterministic evidence.
+
+## First bounded work package — native input diagnostics
+
+**Target:** make the opt-in `interactive_demo -- --verify-interactions` output show the normalized pointer button and logical window point for pointer move/down/up events, so a future native session can distinguish event delivery and coordinate mapping from hit-testing or redraw behavior.
+
+**Scope:** `crates/acro-platform-macos/examples/interactive_demo.rs`, its CPU replay tests, and `docs/evidence/interactive-demo.md`.
+
+**Invariants:** diagnostics remain opt-in; the normal demo path and interaction behavior do not change; event points use the platform's logical-window coordinate contract; no native-input success is claimed from CPU replay.
+
+**Evidence:** current baseline `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed on `774aab3`. The `interactive_demo` example built, its temporary app bundle passed `plutil -lint`, and `open -n` returned success. The app inventory observed it running, but CUA timed out attaching to the window. No real pointer, keyboard, selection, clipboard, or scroll event was observed.
+
+**Non-goals:** general CSS support, JavaScript execution, external navigation/network loading, and a claim of full user-interaction readiness.
+
+**Stop condition:** land the diagnostic improvement with focused CPU tests, obtain a GPT-6 Luna High review before the next commit, then update this handover with exact commit identities and checks. The native interaction acceptance gate remains open until pointer, drag-selection, copy, scroll, and keyboard events are observed in a functioning native session.
+
+## Planned commit sequence
+
+1. Commit this bounded plan and current evidence; review it before another commit.
+2. Add pointer button/position details to the opt-in event trace with a CPU regression and update the diagnostic instructions; review it before another commit.
+3. Record the resulting head, review outcome, verification and next target here in a separate handover commit; review it before continuing.
+
+For subsequent CSS work, first read the style/layout contracts and select one CPU-testable capability from the roadmap, beginning with a deliberately limited Flexbox vertical slice if its boundaries remain compatible with the current layout pipeline. Keep the live native-input gap explicit. For JavaScript, first compare the current ECMA-262 edition and maintained engine options against licensing, interruption, memory limits, and isolation requirements; do not execute untrusted site scripts in the native UI process.
+
+## Invariants and handoff rules
+
+- Keep HTML/style/layout/paint platform-neutral and keep unsafe code out of engine crates.
+- Preserve deterministic render traces, shared paint/hit/selection geometry, bounded work and resource ownership.
+- Do not add `.github/workflows/`, create a PR, publish, or merge without explicit human authorization.
+- Review each commit with a fresh GPT-6 Luna High subagent before making the next commit.
+- Do not treat a CUA timeout or a CPU replay as proof that native input works or fails.
+
+---
+
+## Historical handover — PR #17 review and preview plan (2026-10-21)
 
 ## Authoritative repository and PR state
 
