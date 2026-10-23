@@ -1435,6 +1435,9 @@ pub fn layout_document_with_images(
 
     flow.flush_pending_margin();
     flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+    if flow.invalid_text_metrics {
+        return Err(LayoutError::InvalidTextMetrics);
+    }
     output.peak_table_grid_capacity_bytes = flow.peak_table_grid_capacity_bytes;
     output.peak_inline_box_context_capacity_bytes = flow.peak_inline_box_context_capacity_bytes;
     output.peak_inline_image_alignment_capacity_bytes =
@@ -3468,6 +3471,7 @@ struct Flow {
     line_text_start: Option<usize>,
     line_image_start: Option<usize>,
     line_box_start: Option<usize>,
+    invalid_text_metrics: bool,
     pending_space: bool,
     block_depth: usize,
     pending_block_margin: Option<(usize, MarginStrut)>,
@@ -3612,6 +3616,7 @@ impl Flow {
             line_text_start: None,
             line_image_start: None,
             line_box_start: None,
+            invalid_text_metrics: false,
             pending_space: false,
             block_depth: 0,
             pending_block_margin: None,
@@ -3939,10 +3944,21 @@ impl Flow {
                 alignment.text_baseline_from_outer_top,
             ) {
                 if let Some(fragment) = text_fragments.get_mut(text_index) {
-                    fragment.baseline_y = outer_y + baseline_offset;
-                    fragment.rect.origin.y = outer_y + text_top_offset;
+                    let baseline_y = outer_y + baseline_offset;
+                    let text_top_y = outer_y + text_top_offset;
+                    let clip_top_y = outer_y + alignment.content_top_inset;
+                    if !outer_y.is_finite()
+                        || !baseline_y.is_finite()
+                        || !text_top_y.is_finite()
+                        || !(text_top_y + fragment.rect.size.height).is_finite()
+                        || !clip_top_y.is_finite()
+                    {
+                        self.invalid_text_metrics = true;
+                    }
+                    fragment.baseline_y = baseline_y;
+                    fragment.rect.origin.y = text_top_y;
                     if let Some(clip_rect) = &mut fragment.clip_rect {
-                        clip_rect.origin.y = outer_y + alignment.content_top_inset;
+                        clip_rect.origin.y = clip_top_y;
                     }
                 }
             }
@@ -4973,7 +4989,11 @@ mod tests {
     }
 
     struct FixedMeasurer;
-    struct OverflowBaselineMeasurer;
+    struct OverflowBaselineMeasurer {
+        preceding_ascent: f32,
+        preceding_descent: f32,
+        input_ascent: f32,
+    }
 
     #[test]
     fn intrinsic_replaced_size_obeys_each_min_max_constraint_case() {
@@ -5338,10 +5358,14 @@ mod tests {
             _italic: bool,
             direction: TextDirection,
         ) -> Option<Arc<ShapedText>> {
-            let (ascent, line_height) = if text == "a" {
-                (2.0e38, 2.0e38)
+            let (ascent, descent, line_height) = if text == "a" {
+                (
+                    self.preceding_ascent,
+                    self.preceding_descent,
+                    self.preceding_ascent + self.preceding_descent,
+                )
             } else {
-                (3.0e38, 16.0)
+                (self.input_ascent, 0.0, 16.0)
             };
             let range = TextRange {
                 start: 0,
@@ -5364,9 +5388,9 @@ mod tests {
                 advance: 8.0,
                 line_height,
                 ascent,
-                descent: 0.0,
+                descent,
                 primary_ascent: ascent,
-                primary_descent: 0.0,
+                primary_descent: descent,
             }))
         }
     }
@@ -6526,7 +6550,34 @@ mod tests {
                 &document,
                 &styles,
                 Size::new(800.0, 100.0),
-                &OverflowBaselineMeasurer,
+                &OverflowBaselineMeasurer {
+                    preceding_ascent: 2.0e38,
+                    preceding_descent: 0.0,
+                    input_ascent: 3.0e38,
+                },
+            ),
+            Err(LayoutError::InvalidTextMetrics)
+        );
+    }
+
+    #[test]
+    fn text_input_layout_rejects_non_finite_bottom_aligned_baselines() {
+        let document = parse(
+            "<span style='font-size:2e38px'>a</span><input value='x' style='font-size:16px;line-height:16px;height:16px;vertical-align:bottom'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(
+            layout_document(
+                &document,
+                &styles,
+                Size::new(800.0, 100.0),
+                &OverflowBaselineMeasurer {
+                    preceding_ascent: 1.5e38,
+                    preceding_descent: 0.5e38,
+                    input_ascent: 1.8e38,
+                },
             ),
             Err(LayoutError::InvalidTextMetrics)
         );
