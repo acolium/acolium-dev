@@ -2618,6 +2618,48 @@ mod demo {
         }
 
         #[test]
+        fn fixture_button_focus_background_survives_pointer_hover_and_leave() {
+            let mut model = rendered_model(800.0);
+            let target = focus_fixture_keyboard_button(&mut model);
+            let region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| model.element_ancestor(region.node) == Some(target))
+                .copied()
+                .expect("the focused fixture button label has a text hit region");
+            let position = Point::new(
+                region.rect.origin.x + region.rect.size.width * 0.5,
+                region.rect.origin.y + region.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            let focused_color = acro_style::Color::rgb(255, 255, 0);
+
+            model
+                .event(
+                    PlatformEvent::PointerMoved { window, position },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.hover_target, Some(target));
+            assert_eq!(model.keyboard.focused_target(), Some(target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                focused_color
+            );
+
+            model
+                .event(PlatformEvent::PointerLeft { window }, &TestMeasurer)
+                .unwrap();
+            assert_eq!(model.hover_target, None);
+            assert_eq!(model.keyboard.focused_target(), Some(target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                focused_color
+            );
+        }
+
+        #[test]
         fn non_link_text_and_image_clicks_reach_the_worker_and_keep_valid_interactions() {
             let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
             let mut application = InteractiveDemo {
