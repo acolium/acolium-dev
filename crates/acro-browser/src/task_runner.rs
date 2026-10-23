@@ -1,3 +1,7 @@
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use acro_dom::Document;
 use acro_script::{
     DocumentBindingError, JobPumpStopReason, MAX_JOBS_PER_PUMP, ScriptClickDispatchOutcome,
@@ -11,6 +15,87 @@ use crate::{
 
 /// Maximum microtasks allowed in one browser-task checkpoint.
 pub const MAX_MICROTASKS_PER_CHECKPOINT: usize = 4_096;
+
+/// Fixed-size counts of script dispatch operations that reported an error.
+///
+/// Click and keyboard counts classify the task that dispatched the failing listener. The
+/// interruption count is a subset of those errors. Counts saturate instead of wrapping, and no
+/// exception text or stack is retained.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PageDispatchDiagnostics {
+    /// Click dispatch operations that reported a listener or runtime error.
+    pub click_dispatch_errors: u64,
+    /// Key-down or key-up dispatch operations that reported a listener or runtime error.
+    pub keyboard_dispatch_errors: u64,
+    /// Other dispatch operations that reported a listener or runtime error.
+    pub other_dispatch_errors: u64,
+    /// Dispatch operations interrupted by the runtime budget.
+    pub interrupted_dispatches: u64,
+}
+
+impl PageDispatchDiagnostics {
+    /// Returns the saturating sum of all error categories.
+    #[must_use]
+    pub const fn dispatch_error_count(self) -> u64 {
+        self.click_dispatch_errors
+            .saturating_add(self.keyboard_dispatch_errors)
+            .saturating_add(self.other_dispatch_errors)
+    }
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct PageDispatchDiagnosticsHandle {
+    state: Arc<PageDispatchDiagnosticState>,
+}
+
+#[derive(Default)]
+struct PageDispatchDiagnosticState {
+    counters: Mutex<PageDispatchDiagnostics>,
+    dirty: AtomicBool,
+}
+
+impl PageDispatchDiagnosticsHandle {
+    pub(crate) fn snapshot(&self) -> PageDispatchDiagnostics {
+        *self
+            .state
+            .counters
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn take_dirty(&self) -> bool {
+        self.state.dirty.swap(false, Ordering::AcqRel)
+    }
+
+    fn record_error(&self, event: BrowserTaskEvent, interrupted: bool) {
+        let mut counters = self
+            .state
+            .counters
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let category = match event {
+            BrowserTaskEvent::Click { .. } => &mut counters.click_dispatch_errors,
+            BrowserTaskEvent::KeyDown { .. } | BrowserTaskEvent::KeyUp { .. } => {
+                &mut counters.keyboard_dispatch_errors
+            }
+            BrowserTaskEvent::PointerMove { .. } => &mut counters.other_dispatch_errors,
+        };
+        let category_changed = increment_saturating(category);
+        let interruption_changed =
+            interrupted && increment_saturating(&mut counters.interrupted_dispatches);
+        let changed = category_changed || interruption_changed;
+        if changed {
+            self.state.dirty.store(true, Ordering::Release);
+        }
+    }
+}
+
+fn increment_saturating(counter: &mut u64) -> bool {
+    let next = counter.saturating_add(1);
+    let changed = next != *counter;
+    *counter = next;
+    changed
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct TaskCheckpoint {
@@ -138,6 +223,7 @@ pub struct PageTaskRunner {
     runtime: Option<ScriptRuntime>,
     retired_document: Option<Document>,
     checkpoint: Option<TaskCheckpoint>,
+    dispatch_diagnostics: PageDispatchDiagnosticsHandle,
 }
 
 impl PageTaskRunner {
@@ -146,6 +232,20 @@ impl PageTaskRunner {
         generation: NavigationGeneration,
         document: Document,
         limits: ScriptLimits,
+    ) -> Result<Self, PageTaskRunnerInitError> {
+        Self::new_with_dispatch_diagnostics(
+            generation,
+            document,
+            limits,
+            PageDispatchDiagnosticsHandle::default(),
+        )
+    }
+
+    pub(crate) fn new_with_dispatch_diagnostics(
+        generation: NavigationGeneration,
+        document: Document,
+        limits: ScriptLimits,
+        dispatch_diagnostics: PageDispatchDiagnosticsHandle,
     ) -> Result<Self, PageTaskRunnerInitError> {
         let mut runtime = ScriptRuntime::new(limits).map_err(PageTaskRunnerInitError::Runtime)?;
         runtime
@@ -157,7 +257,18 @@ impl PageTaskRunner {
             runtime: Some(runtime),
             retired_document: None,
             checkpoint: None,
+            dispatch_diagnostics,
         })
+    }
+
+    /// Returns bounded counts of errors reported by event-listener dispatch.
+    #[must_use]
+    pub fn dispatch_diagnostics(&self) -> PageDispatchDiagnostics {
+        self.dispatch_diagnostics.snapshot()
+    }
+
+    pub(crate) fn take_dispatch_diagnostics_dirty(&self) -> bool {
+        self.dispatch_diagnostics.take_dirty()
     }
 
     /// Enqueues one input task for this page generation.
@@ -240,6 +351,15 @@ impl PageTaskRunner {
             };
             let activated_checkbox = checkbox_activation.is_some();
             let dispatch_outcome = dispatch(task, runtime).into();
+            let click_listener_error = dispatch_outcome
+                .click
+                .is_some_and(|click| click.listener_error);
+            if dispatch_outcome.script_error.is_some() || click_listener_error {
+                self.dispatch_diagnostics.record_error(
+                    task.event(),
+                    dispatch_outcome.script_error == Some(ScriptError::Interrupted),
+                );
+            }
             if dispatch_outcome.script_error == Some(ScriptError::Interrupted) {
                 if let Some(activation) = checkbox_activation.take() {
                     let _ = runtime.with_document_mut(|document| {
@@ -265,18 +385,27 @@ impl PageTaskRunner {
                 let BrowserTaskEvent::Click { target } = task.event() else {
                     unreachable!("only click tasks activate checkboxes")
                 };
-                if matches!(
-                    runtime.dispatch_input(target),
-                    Err(ScriptError::Interrupted)
-                ) || matches!(
-                    runtime.dispatch_change(target),
-                    Err(ScriptError::Interrupted)
-                ) {
-                    return self.retire_for_task_failure(
-                        task,
-                        0,
-                        TaskRuntimeRetirementReason::Interrupted,
-                    );
+                if let Err(error) = runtime.dispatch_input(target) {
+                    self.dispatch_diagnostics
+                        .record_error(task.event(), error == ScriptError::Interrupted);
+                    if error == ScriptError::Interrupted {
+                        return self.retire_for_task_failure(
+                            task,
+                            0,
+                            TaskRuntimeRetirementReason::Interrupted,
+                        );
+                    }
+                }
+                if let Err(error) = runtime.dispatch_change(target) {
+                    self.dispatch_diagnostics
+                        .record_error(task.event(), error == ScriptError::Interrupted);
+                    if error == ScriptError::Interrupted {
+                        return self.retire_for_task_failure(
+                            task,
+                            0,
+                            TaskRuntimeRetirementReason::Interrupted,
+                        );
+                    }
                 }
             }
             self.checkpoint = Some(TaskCheckpoint {
@@ -440,13 +569,13 @@ impl PageTaskRunner {
 mod tests {
     use acro_dom::{Attribute, Document, NodeKind};
     use acro_foundation::NodeId;
-    use acro_script::{ScriptLimits, ScriptValue};
+    use acro_script::{ScriptKey, ScriptLimits, ScriptValue};
 
     use crate::{
-        BrowserTask, BrowserTaskEvent, DocumentSnapshotCaptureOutcome, DocumentSnapshotLimits,
-        DocumentSnapshotTakeOutcome, LatestDocumentSnapshot, NavigationController,
-        PageTaskDispatchOutcome, PageTaskEnqueueOutcome, PageTaskRunOutcome, PageTaskRunner,
-        TaskRuntimeRetirementReason,
+        BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshotCaptureOutcome,
+        DocumentSnapshotLimits, DocumentSnapshotTakeOutcome, LatestDocumentSnapshot,
+        NavigationController, PageDispatchDiagnostics, PageTaskDispatchOutcome,
+        PageTaskEnqueueOutcome, PageTaskRunOutcome, PageTaskRunner, TaskRuntimeRetirementReason,
     };
 
     fn generation() -> crate::NavigationGeneration {
@@ -645,6 +774,93 @@ mod tests {
             }),
             Ok(Some("Ready".to_owned()))
         );
+    }
+
+    #[test]
+    fn click_and_checkbox_default_event_errors_are_counted_without_canceling_activation() {
+        let generation = generation();
+        let (document, checkbox, _) = document_with_checkbox_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, checkbox.index());
+        enqueue(&mut runner, task);
+
+        let outcome = runner.run_next(generation, |_, runtime| {
+            assert_eq!(
+                runtime.evaluate(
+                    "const checkbox = document.getElementById('checkbox'); checkbox.addEventListener('click', () => { throw new Error('click'); }); checkbox.addEventListener('input', () => { throw new Error('input'); }); checkbox.addEventListener('change', () => { throw new Error('change'); });"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+            PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(checkbox))
+        });
+
+        assert!(matches!(
+            outcome,
+            PageTaskRunOutcome::CheckpointComplete { task: completed, .. } if completed == task
+        ));
+        assert_eq!(
+            runner.dispatch_diagnostics(),
+            PageDispatchDiagnostics {
+                click_dispatch_errors: 3,
+                ..PageDispatchDiagnostics::default()
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| document.input_checkedness(checkbox)),
+            Ok(Some(true)),
+            "listener errors do not cancel checkbox activation or suppress later default events"
+        );
+    }
+
+    #[test]
+    fn keyboard_listener_errors_are_counted_without_retiring_the_runner() {
+        let generation = generation();
+        let (document, _) = document_with_status("Ready");
+        let target = NodeId::from_index(1).expect("first document element has a node ID");
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target,
+                key: BrowserKey::Enter,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, task);
+
+        let outcome = runner.run_next(generation, |_, runtime| {
+            assert_eq!(
+                runtime.evaluate(
+                    "document.getElementById('status').addEventListener('keydown', () => { throw new Error('keydown'); });"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+            PageTaskDispatchOutcome::from(runtime.dispatch_key_down(target, ScriptKey::Enter, false))
+        });
+
+        assert!(matches!(
+            outcome,
+            PageTaskRunOutcome::CheckpointComplete { task: completed, .. } if completed == task
+        ));
+        assert_eq!(
+            runner.dispatch_diagnostics(),
+            PageDispatchDiagnostics {
+                keyboard_dispatch_errors: 1,
+                ..PageDispatchDiagnostics::default()
+            }
+        );
+        assert!(runner.runtime_is_active());
+    }
+
+    #[test]
+    fn dispatch_diagnostic_counters_saturate_without_wrapping() {
+        let mut counter = u64::MAX - 1;
+        assert!(super::increment_saturating(&mut counter));
+        assert_eq!(counter, u64::MAX);
+        assert!(!super::increment_saturating(&mut counter));
+        assert_eq!(counter, u64::MAX);
     }
 
     #[test]
