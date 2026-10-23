@@ -2653,7 +2653,7 @@ mod demo {
             );
             let focused_color = acro_style::Color::rgb(255, 255, 0);
             let hover_color = acro_style::Color::rgb(238, 242, 255);
-            let has_fill = |color| {
+            let has_fill = |model: &DemoModel, color| {
                 model.scene.commands().iter().any(|command| {
                     matches!(
                         command,
@@ -2661,7 +2661,7 @@ mod demo {
                     )
                 })
             };
-            assert!(has_fill(focused_color));
+            assert!(has_fill(&model, focused_color));
 
             let entered = model
                 .event(
@@ -2676,8 +2676,8 @@ mod demo {
                 model.styles.as_ref().unwrap().get(target).background,
                 focused_color
             );
-            assert!(has_fill(focused_color));
-            assert!(!has_fill(hover_color));
+            assert!(has_fill(&model, focused_color));
+            assert!(!has_fill(&model, hover_color));
 
             let left = model
                 .event(PlatformEvent::PointerLeft { window }, &TestMeasurer)
@@ -2689,8 +2689,8 @@ mod demo {
                 model.styles.as_ref().unwrap().get(target).background,
                 focused_color
             );
-            assert!(has_fill(focused_color));
-            assert!(!has_fill(hover_color));
+            assert!(has_fill(&model, focused_color));
+            assert!(!has_fill(&model, hover_color));
         }
 
         #[test]
