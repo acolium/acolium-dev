@@ -12,6 +12,12 @@ pub const DEFAULT_MAX_DOCUMENT_ATTRIBUTES: usize = 65_536;
 /// Default maximum UTF-8 bytes owned by DOM tag names, attributes and text.
 pub const DEFAULT_MAX_DOCUMENT_STRING_BYTES: usize = 8 * 1024 * 1024;
 
+const CHECKEDNESS_STATES_PER_BYTE: usize = 4;
+const CHECKEDNESS_CLEAN: u8 = 0;
+const CHECKEDNESS_DIRTY_UNCHECKED: u8 = 1;
+const CHECKEDNESS_DIRTY_CHECKED: u8 = 2;
+const CHECKEDNESS_STATE_MASK: u8 = 0b11;
+
 /// Logical ownership limits for one document, each at or below its default maximum.
 ///
 /// These limits exclude allocator metadata, vector spare capacity and process memory.
@@ -112,6 +118,7 @@ pub enum DomError {
 #[derive(Clone, Debug)]
 pub struct Document {
     nodes: Vec<Node>,
+    checkedness_states: Vec<u8>,
     root: NodeId,
     limits: DocumentLimits,
     attribute_count: usize,
@@ -123,6 +130,8 @@ pub struct Document {
 pub struct DomMemoryStats {
     pub node_count: usize,
     pub node_buffer_capacity_bytes: usize,
+    pub checkedness_state_bytes: usize,
+    pub checkedness_state_buffer_capacity_bytes: usize,
     pub attribute_count: usize,
     pub attribute_buffer_capacity_bytes: usize,
     pub string_payload_bytes: usize,
@@ -132,6 +141,7 @@ impl DomMemoryStats {
     #[must_use]
     pub fn accounted_bytes(self) -> usize {
         self.node_buffer_capacity_bytes
+            .saturating_add(self.checkedness_state_buffer_capacity_bytes)
             .saturating_add(self.attribute_buffer_capacity_bytes)
             .saturating_add(self.string_payload_bytes)
     }
@@ -170,6 +180,7 @@ impl Document {
                 last_child: None,
                 next_sibling: None,
             }],
+            checkedness_states: Vec::new(),
             root,
             limits,
             attribute_count: 0,
@@ -205,6 +216,8 @@ impl Document {
         let mut stats = DomMemoryStats {
             node_count: self.nodes.len(),
             node_buffer_capacity_bytes: self.nodes.capacity() * std::mem::size_of::<Node>(),
+            checkedness_state_bytes: self.checkedness_states.len(),
+            checkedness_state_buffer_capacity_bytes: self.checkedness_states.capacity(),
             ..DomMemoryStats::default()
         };
         for node in &self.nodes {
@@ -390,6 +403,58 @@ impl Document {
         Ok(())
     }
 
+    /// Returns the checkedness of a checkbox or radio input, or `None` for other nodes.
+    #[must_use]
+    pub fn input_checkedness(&self, id: NodeId) -> Option<bool> {
+        let node = self.nodes.get(id.index())?;
+        let NodeKind::Element(element) = &node.kind else {
+            return None;
+        };
+        if !is_checkable_input(element) {
+            return None;
+        }
+
+        let state = checkedness_state(&self.checkedness_states, id.index());
+        match state {
+            CHECKEDNESS_CLEAN => Some(has_checked_attribute(element)),
+            CHECKEDNESS_DIRTY_UNCHECKED => Some(false),
+            CHECKEDNESS_DIRTY_CHECKED => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Toggles a checkbox and marks its checkedness dirty without changing its attributes.
+    ///
+    /// Returns `false` for a valid non-checkbox node. The compact per-node state buffer is
+    /// allocated only for the first activation and uses at most one 2-bit entry per node.
+    pub fn toggle_checkbox_checkedness(&mut self, id: NodeId) -> Result<bool, DomError> {
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
+            return Ok(false);
+        };
+        if !is_checkbox_input(element) {
+            return Ok(false);
+        }
+
+        let checked = self
+            .input_checkedness(id)
+            .expect("checkbox inputs expose checkedness");
+        let next_revision = self.next_mutation_revision()?;
+        let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
+        self.checkedness_states.resize(state_bytes, 0);
+        set_checkedness_state(
+            &mut self.checkedness_states,
+            id.index(),
+            if checked {
+                CHECKEDNESS_DIRTY_UNCHECKED
+            } else {
+                CHECKEDNESS_DIRTY_CHECKED
+            },
+        );
+        self.mutation_revision = next_revision;
+        Ok(true)
+    }
+
     fn push_node(&mut self, kind: NodeKind) -> Result<NodeId, DomError> {
         if self.nodes.len() >= self.limits.max_nodes {
             return Err(DomError::NodeLimitExceeded);
@@ -414,6 +479,10 @@ impl Document {
             last_child: None,
             next_sibling: None,
         });
+        if !self.checkedness_states.is_empty() {
+            self.checkedness_states
+                .resize(self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE), 0);
+        }
         self.attribute_count = next_attribute_count;
         self.string_payload_bytes = next_string_payload_bytes;
         self.mutation_revision = next_revision;
@@ -587,6 +656,48 @@ fn attributes_string_payload_bytes(attributes: &[Attribute]) -> Result<usize, Do
     })
 }
 
+fn checkedness_state(states: &[u8], node_index: usize) -> u8 {
+    states
+        .get(node_index / CHECKEDNESS_STATES_PER_BYTE)
+        .map_or(CHECKEDNESS_CLEAN, |byte| {
+            (byte >> ((node_index % CHECKEDNESS_STATES_PER_BYTE) * 2)) & CHECKEDNESS_STATE_MASK
+        })
+}
+
+fn set_checkedness_state(states: &mut [u8], node_index: usize, state: u8) {
+    let byte_index = node_index / CHECKEDNESS_STATES_PER_BYTE;
+    let shift = (node_index % CHECKEDNESS_STATES_PER_BYTE) * 2;
+    let mask = CHECKEDNESS_STATE_MASK << shift;
+    states[byte_index] = (states[byte_index] & !mask) | (state << shift);
+}
+
+fn is_checkable_input(element: &ElementData) -> bool {
+    element.tag_name.eq_ignore_ascii_case("input")
+        && input_type(element).is_some_and(|input_type| {
+            input_type.eq_ignore_ascii_case("checkbox") || input_type.eq_ignore_ascii_case("radio")
+        })
+}
+
+fn is_checkbox_input(element: &ElementData) -> bool {
+    element.tag_name.eq_ignore_ascii_case("input")
+        && input_type(element).is_some_and(|input_type| input_type.eq_ignore_ascii_case("checkbox"))
+}
+
+fn input_type(element: &ElementData) -> Option<&str> {
+    element
+        .attributes
+        .iter()
+        .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+        .map(|attribute| attribute.value.as_ref())
+}
+
+fn has_checked_attribute(element: &ElementData) -> bool {
+    element
+        .attributes
+        .iter()
+        .any(|attribute| attribute.name.eq_ignore_ascii_case("checked"))
+}
+
 fn node_kind_usage(kind: &NodeKind) -> Result<(usize, usize), DomError> {
     match kind {
         NodeKind::Document => Ok((0, 0)),
@@ -618,7 +729,8 @@ impl Iterator for Children<'_> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Attribute, Document, DocumentLimits, DomError, MAX_TEXT_NODE_DATA_BYTES, NodeKind,
+        Attribute, CHECKEDNESS_STATES_PER_BYTE, Document, DocumentLimits, DomError,
+        MAX_TEXT_NODE_DATA_BYTES, NodeKind,
     };
 
     fn limits(nodes: usize, attributes: usize, strings: usize) -> DocumentLimits {
@@ -950,6 +1062,88 @@ mod tests {
         assert_eq!(stats.node_count, 3);
         assert_eq!(stats.attribute_count, 1);
         assert_eq!(stats.string_payload_bytes, 7);
+    }
+
+    #[test]
+    fn checkbox_activation_keeps_dirty_checkedness_compact_and_attribute_independent() {
+        let mut document = Document::new();
+        let checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "checkbox"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let div = document.create_element("div", vec![]).unwrap();
+
+        assert_eq!(document.input_checkedness(checkbox), Some(true));
+        assert_eq!(document.input_checkedness(radio), Some(true));
+        assert_eq!(document.input_checkedness(div), None);
+        assert_eq!(document.memory_stats().checkedness_state_bytes, 0);
+        assert_eq!(document.toggle_checkbox_checkedness(radio), Ok(false));
+        assert_eq!(document.toggle_checkbox_checkedness(div), Ok(false));
+        assert_eq!(document.memory_stats().checkedness_state_bytes, 0);
+
+        let before_activation = document.mutation_revision();
+        assert_eq!(document.toggle_checkbox_checkedness(checkbox), Ok(true));
+        assert_eq!(document.input_checkedness(checkbox), Some(false));
+        assert_eq!(document.mutation_revision(), before_activation + 1);
+        assert!(matches!(
+            document.node(checkbox).unwrap().kind(),
+            NodeKind::Element(element)
+                if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "checked")
+        ));
+        assert_eq!(document.memory_stats().checkedness_state_bytes, 1);
+
+        let mut snapshot = document.clone();
+        assert_eq!(snapshot.input_checkedness(checkbox), Some(false));
+        snapshot
+            .set_element_attributes(checkbox, vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        assert_eq!(snapshot.input_checkedness(checkbox), Some(false));
+        assert_eq!(document.input_checkedness(checkbox), Some(false));
+
+        assert_eq!(snapshot.toggle_checkbox_checkedness(checkbox), Ok(true));
+        assert_eq!(snapshot.input_checkedness(checkbox), Some(true));
+        assert_eq!(document.input_checkedness(checkbox), Some(false));
+
+        let appended = snapshot
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        assert_eq!(snapshot.input_checkedness(appended), Some(false));
+        assert_eq!(snapshot.toggle_checkbox_checkedness(appended), Ok(true));
+        assert_eq!(snapshot.input_checkedness(appended), Some(true));
+        assert_eq!(
+            snapshot.memory_stats().checkedness_state_bytes,
+            snapshot.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE)
+        );
+    }
+
+    #[test]
+    fn checkbox_activation_respects_revision_exhaustion() {
+        let mut document = Document::new();
+        let checkbox = document
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        document.mutation_revision = u64::MAX;
+
+        assert_eq!(
+            document.toggle_checkbox_checkedness(checkbox),
+            Err(DomError::MutationRevisionExhausted)
+        );
+        assert_eq!(document.input_checkedness(checkbox), Some(false));
+        assert_eq!(document.memory_stats().checkedness_state_bytes, 0);
     }
 
     #[test]

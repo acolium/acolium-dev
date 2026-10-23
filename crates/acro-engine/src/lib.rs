@@ -1059,10 +1059,18 @@ mod tests {
 
     #[test]
     fn checked_checkbox_selector_reaches_rendered_adjacent_label_text() {
-        let document = acro_html::parse(
-            "<style>input:checked + label { color: red; }</style><input type='checkbox' checked><label id='target'>Checked option</label>",
+        let mut document = acro_html::parse(
+            "<style>input:checked + label { color: red; }</style><input id='checkbox' type='checkbox'><label id='target'>Checked option</label>",
         )
         .unwrap();
+        let checkbox = document
+            .node_ids()
+            .find(|node_id| {
+                matches!(document.node(*node_id).map(|node| node.kind()),
+                    Some(acro_dom::NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "checkbox"))
+            })
+            .unwrap();
+        assert_eq!(document.toggle_checkbox_checkedness(checkbox), Ok(true));
         let target = document
             .node_ids()
             .find(|node_id| {

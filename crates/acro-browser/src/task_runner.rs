@@ -5,7 +5,7 @@ use acro_script::{
 };
 
 use crate::{
-    BrowserTask, BrowserTaskPopOutcome, BrowserTaskPushOutcome, BrowserTaskQueue,
+    BrowserTask, BrowserTaskEvent, BrowserTaskPopOutcome, BrowserTaskPushOutcome, BrowserTaskQueue,
     DocumentSnapshotCaptureOutcome, LatestDocumentSnapshot, NavigationGeneration,
 };
 
@@ -162,12 +162,15 @@ impl PageTaskRunner {
                     };
                 }
             };
-            dispatch(
-                task,
-                self.runtime
-                    .as_mut()
-                    .expect("an active runner owns a script runtime"),
-            );
+            let runtime = self
+                .runtime
+                .as_mut()
+                .expect("an active runner owns a script runtime");
+            if let BrowserTaskEvent::Click { target } = task.event() {
+                let _ = runtime
+                    .with_document_mut(|document| document.toggle_checkbox_checkedness(target));
+            }
+            dispatch(task, runtime);
             self.checkpoint = Some(TaskCheckpoint {
                 task,
                 jobs_attempted: 0,

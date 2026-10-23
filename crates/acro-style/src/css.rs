@@ -463,7 +463,7 @@ impl SelectorMatchScratch {
         element: &ElementData,
     ) -> bool {
         if element.tag_name.eq_ignore_ascii_case("input") {
-            return is_checked_input(element);
+            return document.input_checkedness(node_id).unwrap_or(false);
         }
         if !element.tag_name.eq_ignore_ascii_case("option") {
             return false;
@@ -1389,28 +1389,6 @@ fn is_enableable_element(element: &ElementData) -> bool {
     ]
     .iter()
     .any(|tag| element.tag_name.eq_ignore_ascii_case(tag))
-}
-
-fn is_checked_input(element: &ElementData) -> bool {
-    if !element.tag_name.eq_ignore_ascii_case("input") {
-        return false;
-    }
-
-    let input_type = element
-        .attributes
-        .iter()
-        .find(|attribute| attribute.name.eq_ignore_ascii_case("type"));
-    if !input_type.is_some_and(|attribute| {
-        attribute.value.eq_ignore_ascii_case("checkbox")
-            || attribute.value.eq_ignore_ascii_case("radio")
-    }) {
-        return false;
-    }
-
-    element
-        .attributes
-        .iter()
-        .any(|attribute| attribute.name.eq_ignore_ascii_case("checked"))
 }
 
 fn has_selected_attribute(element: &ElementData) -> bool {
@@ -4917,6 +4895,42 @@ mod tests {
         assert!(index.candidate_rules(element, &mut candidates));
         assert_eq!(candidates, [0]);
         assert!(rules[0].selectors[0].matches(&document, checked_input, &mut scratch));
+    }
+
+    #[test]
+    fn checked_matches_live_checkbox_state_without_changing_attributes() {
+        let mut document = acro_html::parse(
+            "<input id='target' type='checkbox' checked><input id='unrelated' type='checkbox'>",
+        )
+        .unwrap();
+        let find = |document: &Document, id: &str| {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.eq_ignore_ascii_case("id") && attribute.value.as_ref() == id))
+                })
+                .unwrap_or_else(|| panic!("missing element #{id}"))
+        };
+        let target = find(&document, "target");
+        let unrelated = find(&document, "unrelated");
+        let checked = parse_selector(":checked").unwrap();
+        let not_checked = parse_selector(":not(:checked)").unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+
+        assert_eq!(document.toggle_checkbox_checkedness(target), Ok(true));
+        assert!(!checked.matches(&document, target, &mut scratch));
+        assert!(not_checked.matches(&document, target, &mut scratch));
+        assert!(!checked.matches(&document, unrelated, &mut scratch));
+
+        assert_eq!(document.toggle_checkbox_checkedness(target), Ok(true));
+        assert!(checked.matches(&document, target, &mut scratch));
+        assert!(!not_checked.matches(&document, target, &mut scratch));
+        assert!(matches!(
+            document.node(target).map(|node| node.kind()),
+            Some(NodeKind::Element(element))
+                if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "checked")
+        ));
     }
 
     #[test]

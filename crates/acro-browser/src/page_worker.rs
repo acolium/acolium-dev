@@ -817,6 +817,68 @@ mod tests {
     }
 
     #[test]
+    fn checkbox_click_pre_activation_is_visible_to_listeners_and_snapshots() {
+        let generation = generation();
+        let document =
+            acro_html::parse("<input id='checkbox' type='checkbox'><p id='status'>Ready</p>")
+                .expect("trusted checkbox fixture parses");
+        let target = document
+            .node_ids()
+            .find(|node_id| {
+                matches!(document.node(*node_id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "checkbox"))
+            })
+            .expect("checkbox has a stable node ID");
+        let worker = PageWorker::spawn(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |task, runtime| {
+                assert_eq!(task.event(), BrowserTaskEvent::Click { target });
+                assert_eq!(
+                    runtime.evaluate(
+                        "document.getElementById('checkbox').addEventListener('click', function() {});"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                assert_eq!(
+                    runtime.with_document(|document| document.input_checkedness(target)),
+                    Ok(Some(true)),
+                    "checkbox pre-activation runs before click listeners"
+                );
+                assert_eq!(runtime.dispatch_click(target), Ok(true));
+            },
+        )
+        .expect("worker runtime starts");
+
+        let task = click(generation, target.index());
+        assert_eq!(
+            submit_after_transient_contention(&worker, task),
+            PageWorkerSubmitOutcome::Queued
+        );
+        let snapshot = match worker.wait_for_snapshot(generation, std::time::Duration::from_secs(5))
+        {
+            PageWorkerSnapshotWaitOutcome::Snapshot(snapshot) => snapshot,
+            outcome => panic!("expected a checkbox document snapshot, got {outcome:?}"),
+        };
+        assert_eq!(snapshot.document().input_checkedness(target), Some(true));
+        assert!(matches!(
+            snapshot.document().node(target).map(acro_dom::Node::kind),
+            Some(NodeKind::Element(element))
+                if !element.attributes.iter().any(|attribute| attribute.name.as_ref() == "checked")
+        ));
+        assert!(snapshot.revision() > 0);
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
+    }
+
+    #[test]
     fn snapshot_wakeups_coalesce_until_the_latest_snapshot_is_taken() {
         let generation = generation();
         let document = acro_html::parse(
