@@ -1,0 +1,335 @@
+use super::MediaViewport;
+
+pub const MAX_LINK_MEDIA_QUERY_BYTES: usize = 4_096;
+
+const MAX_MEDIA_QUERIES: usize = 32;
+const MAX_FEATURES_PER_QUERY: usize = 16;
+
+pub(crate) fn matches_link_media(media: Option<&str>, viewport: MediaViewport) -> bool {
+    let Some(media) = media else {
+        return true;
+    };
+    if media.len() > MAX_LINK_MEDIA_QUERY_BYTES {
+        return false;
+    }
+    let media = trim_css_whitespace(media);
+    if media.is_empty() {
+        return true;
+    }
+    if !media.is_ascii() {
+        return false;
+    }
+
+    let mut query_start = 0;
+    let mut query_count = 1;
+    let mut parenthesis_depth: usize = 0;
+    let mut matches = false;
+    for (index, byte) in media.bytes().enumerate() {
+        match byte {
+            b'(' => parenthesis_depth += 1,
+            b')' => {
+                let Some(depth) = parenthesis_depth.checked_sub(1) else {
+                    return false;
+                };
+                parenthesis_depth = depth;
+            }
+            b',' if parenthesis_depth == 0 => {
+                if query_count == MAX_MEDIA_QUERIES {
+                    return false;
+                }
+                matches |= query_matches(&media[query_start..index], viewport);
+                query_count += 1;
+                query_start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    if parenthesis_depth != 0 {
+        return false;
+    }
+
+    matches || query_matches(&media[query_start..], viewport)
+}
+
+fn query_matches(query: &str, viewport: MediaViewport) -> bool {
+    parse_query(query, viewport).unwrap_or(false)
+}
+
+fn parse_query(query: &str, viewport: MediaViewport) -> Result<bool, ()> {
+    let query = trim_css_whitespace(query);
+    if query.is_empty() || !query.is_ascii() {
+        return Err(());
+    }
+
+    let mut parser = QueryParser::new(query);
+    let first_word = parser.read_word();
+    let modifier = match first_word {
+        Some(word) if word.eq_ignore_ascii_case("not") => Some(QueryModifier::Not),
+        Some(word) if word.eq_ignore_ascii_case("only") => Some(QueryModifier::Only),
+        Some(_) => {
+            parser.position = 0;
+            None
+        }
+        None => None,
+    };
+
+    if parser.peek_byte() == Some(b'(') {
+        if modifier.is_some() {
+            return Err(());
+        }
+        let matched = parser.read_feature(viewport)?;
+        return parser.at_end().then_some(matched).ok_or(());
+    }
+
+    if modifier.is_some() && parser.position == 0 {
+        return Err(());
+    }
+    if modifier.is_some() && parser.skip_whitespace() == 0 {
+        return Err(());
+    }
+    let media_type = parser.read_word().ok_or(())?;
+    let mut matched = media_type_matches(media_type);
+    let mut feature_count = 0;
+
+    loop {
+        let whitespace_before_and = parser.skip_whitespace();
+        if parser.at_end() {
+            break;
+        }
+        if whitespace_before_and == 0
+            || !parser
+                .read_word()
+                .is_some_and(|word| word.eq_ignore_ascii_case("and"))
+            || parser.skip_whitespace() == 0
+        {
+            return Err(());
+        }
+        matched &= parser.read_feature(viewport)?;
+        feature_count += 1;
+        if feature_count > MAX_FEATURES_PER_QUERY {
+            return Err(());
+        }
+    }
+
+    Ok(if modifier == Some(QueryModifier::Not) {
+        !matched
+    } else {
+        matched
+    })
+}
+
+fn media_type_matches(media_type: &str) -> bool {
+    media_type.eq_ignore_ascii_case("all") || media_type.eq_ignore_ascii_case("screen")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum QueryModifier {
+    Not,
+    Only,
+}
+
+struct QueryParser<'a> {
+    input: &'a str,
+    position: usize,
+}
+
+impl<'a> QueryParser<'a> {
+    fn new(input: &'a str) -> Self {
+        Self { input, position: 0 }
+    }
+
+    fn at_end(&self) -> bool {
+        self.position == self.input.len()
+    }
+
+    fn peek_byte(&self) -> Option<u8> {
+        self.input.as_bytes().get(self.position).copied()
+    }
+
+    fn read_word(&mut self) -> Option<&'a str> {
+        let start = self.position;
+        while self.peek_byte().is_some_and(is_word_byte) {
+            self.position += 1;
+        }
+        (self.position > start).then(|| &self.input[start..self.position])
+    }
+
+    fn skip_whitespace(&mut self) -> usize {
+        let start = self.position;
+        while self.peek_byte().is_some_and(is_css_whitespace_byte) {
+            self.position += 1;
+        }
+        self.position - start
+    }
+
+    fn read_feature(&mut self, viewport: MediaViewport) -> Result<bool, ()> {
+        if self.peek_byte() != Some(b'(') {
+            return Err(());
+        }
+        let start = self.position + 1;
+        let mut end = start;
+        while let Some(byte) = self.input.as_bytes().get(end).copied() {
+            match byte {
+                b'(' => return Err(()),
+                b')' => break,
+                _ => end += 1,
+            }
+        }
+        if self.input.as_bytes().get(end) != Some(&b')') {
+            return Err(());
+        }
+        self.position = end + 1;
+        evaluate_feature(&self.input[start..end], viewport)
+    }
+}
+
+fn evaluate_feature(feature: &str, viewport: MediaViewport) -> Result<bool, ()> {
+    let (name, value) = feature.split_once(':').ok_or(())?;
+    let name = trim_css_whitespace(name);
+    let expected = parse_nonnegative_px(value)?;
+    let (actual, comparison) = if name.eq_ignore_ascii_case("width") {
+        (viewport.width_px, Comparison::Equal)
+    } else if name.eq_ignore_ascii_case("min-width") {
+        (viewport.width_px, Comparison::Minimum)
+    } else if name.eq_ignore_ascii_case("max-width") {
+        (viewport.width_px, Comparison::Maximum)
+    } else if name.eq_ignore_ascii_case("height") {
+        (viewport.height_px, Comparison::Equal)
+    } else if name.eq_ignore_ascii_case("min-height") {
+        (viewport.height_px, Comparison::Minimum)
+    } else if name.eq_ignore_ascii_case("max-height") {
+        (viewport.height_px, Comparison::Maximum)
+    } else {
+        return Err(());
+    };
+    if !actual.is_finite() || actual < 0.0 {
+        return Err(());
+    }
+
+    Ok(match comparison {
+        Comparison::Equal => actual == expected,
+        Comparison::Minimum => actual >= expected,
+        Comparison::Maximum => actual <= expected,
+    })
+}
+
+#[derive(Clone, Copy)]
+enum Comparison {
+    Equal,
+    Minimum,
+    Maximum,
+}
+
+fn parse_nonnegative_px(value: &str) -> Result<f32, ()> {
+    let value = trim_css_whitespace(value);
+    let number = if value == "0" {
+        value
+    } else if value.len() > 2 && value[value.len() - 2..].eq_ignore_ascii_case("px") {
+        trim_css_whitespace(&value[..value.len() - 2])
+    } else {
+        return Err(());
+    };
+    let number = number.parse::<f32>().map_err(|_| ())?;
+    if number.is_finite() && number >= 0.0 {
+        Ok(number)
+    } else {
+        Err(())
+    }
+}
+
+fn trim_css_whitespace(value: &str) -> &str {
+    value.trim_matches(|character| matches!(character, '\t' | '\n' | '\u{000c}' | '\r' | ' '))
+}
+
+fn is_css_whitespace_byte(byte: u8) -> bool {
+    matches!(byte, b'\t' | b'\n' | b'\x0c' | b'\r' | b' ')
+}
+
+fn is_word_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_LINK_MEDIA_QUERY_BYTES, MediaViewport, matches_link_media};
+
+    fn viewport(width_px: f32, height_px: f32) -> MediaViewport {
+        MediaViewport::new(width_px, height_px)
+    }
+
+    #[test]
+    fn empty_and_screen_media_queries_match_the_preview_environment() {
+        let viewport = viewport(320.0, 200.0);
+        assert!(matches_link_media(None, viewport));
+        assert!(matches_link_media(Some(" \t"), viewport));
+        assert!(matches_link_media(Some("all"), viewport));
+        assert!(matches_link_media(Some("ONLY SCREEN"), viewport));
+        assert!(matches_link_media(Some("not print"), viewport));
+        assert!(matches_link_media(Some("screen, print"), viewport));
+        assert!(!matches_link_media(Some("print"), viewport));
+        assert!(!matches_link_media(Some("not screen"), viewport));
+    }
+
+    #[test]
+    fn width_and_height_features_match_inclusive_pixel_boundaries() {
+        let viewport = viewport(320.0, 200.0);
+        assert!(matches_link_media(
+            Some("screen and (min-width: 320px) and (max-height: 200px)"),
+            viewport
+        ));
+        assert!(matches_link_media(Some("(width: 320px)"), viewport));
+        assert!(matches_link_media(
+            Some("print, screen and (min-width: 321px), screen and (height: 200px)"),
+            viewport
+        ));
+        assert!(!matches_link_media(
+            Some("screen and (max-width: 319px)"),
+            viewport
+        ));
+    }
+
+    #[test]
+    fn unsupported_malformed_and_over_budget_queries_do_not_match() {
+        let viewport = viewport(320.0, 200.0);
+        for query in [
+            "screen and (orientation: landscape)",
+            "screen and (min-width: 20em)",
+            "screen and (min-width: -1px)",
+            "screen and (min-width: NaNpx)",
+            "screen and ((min-width: 320px))",
+            "only (min-width: 320px)",
+            "screen and (min-width: 320px",
+        ] {
+            assert!(!matches_link_media(Some(query), viewport), "{query}");
+        }
+        assert!(!matches_link_media(
+            Some(&"x".repeat(MAX_LINK_MEDIA_QUERY_BYTES + 1)),
+            viewport
+        ));
+    }
+
+    #[test]
+    fn query_and_feature_counts_are_bounded() {
+        let viewport = viewport(320.0, 200.0);
+        let queries = std::iter::repeat_n("screen", 33)
+            .collect::<Vec<_>>()
+            .join(", ");
+        assert!(!matches_link_media(Some(&queries), viewport));
+
+        let features = std::iter::repeat_n("(min-width: 1px)", 16)
+            .collect::<Vec<_>>()
+            .join(" and ");
+        assert!(matches_link_media(
+            Some(&format!("screen and {features}")),
+            viewport
+        ));
+
+        let too_many_features = std::iter::repeat_n("(min-width: 1px)", 17)
+            .collect::<Vec<_>>()
+            .join(" and ");
+        assert!(!matches_link_media(
+            Some(&format!("screen and {too_many_features}")),
+            viewport
+        ));
+    }
+}

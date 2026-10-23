@@ -2,11 +2,14 @@
 //! Computed style storage and the initial user-agent style rules.
 
 mod css;
+mod media;
 
 use std::{collections::HashMap, fmt};
 
 use acro_dom::{Document, NodeKind};
 use acro_foundation::{Cursor, NodeId};
+
+pub use media::MAX_LINK_MEDIA_QUERY_BYTES;
 
 // Measurements show roughly millisecond scans above this product; small stylesheets stay linear.
 const MIN_AUTHOR_SELECTOR_CHECKS_FOR_INDEX: usize = 65_536;
@@ -17,6 +20,22 @@ pub const MAX_LINKED_STYLESHEET_SOURCE_BYTES: usize = 1024 * 1024;
 pub struct LinkedStylesheetSource<'a> {
     pub link_node: NodeId,
     pub source: &'a str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MediaViewport {
+    pub width_px: f32,
+    pub height_px: f32,
+}
+
+impl MediaViewport {
+    #[must_use]
+    pub const fn new(width_px: f32, height_px: f32) -> Self {
+        Self {
+            width_px,
+            height_px,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -433,9 +452,32 @@ pub fn compute_styles_with_linked_stylesheets(
     document: &Document,
     linked_sources: &[LinkedStylesheetSource<'_>],
 ) -> Result<StyleTree, LinkedStylesheetError> {
+    compute_styles_with_media_viewport(document, linked_sources, None)
+}
+
+/// Computes styles using linked stylesheet media queries against the current CSS-pixel viewport.
+///
+/// The linked-source order still follows each source's `<link>` node in the DOM. Link `media`
+/// supports `all`, `screen`, and `print` types, comma-separated query lists, `not`/`only`, and
+/// pixel `width`/`height` features with `min-` and `max-` bounds. Unsupported or invalid queries
+/// do not activate their source. This does not evaluate `media` on `<style>` elements or CSS
+/// `@media` rules.
+pub fn compute_styles_with_linked_stylesheets_for_viewport(
+    document: &Document,
+    linked_sources: &[LinkedStylesheetSource<'_>],
+    viewport: MediaViewport,
+) -> Result<StyleTree, LinkedStylesheetError> {
+    compute_styles_with_media_viewport(document, linked_sources, Some(viewport))
+}
+
+fn compute_styles_with_media_viewport(
+    document: &Document,
+    linked_sources: &[LinkedStylesheetSource<'_>],
+    media_viewport: Option<MediaViewport>,
+) -> Result<StyleTree, LinkedStylesheetError> {
     let linked_sources = validate_linked_stylesheets(document, linked_sources)?;
     let (author_rules, element_count) =
-        author_styles_with_linked_sources(document, &linked_sources);
+        author_styles_with_linked_sources(document, &linked_sources, media_viewport);
     if should_build_author_rule_index(author_rules.len(), element_count) {
         let index = css::RuleIndex::new(&author_rules);
         if index.is_selective() {
@@ -531,12 +573,13 @@ fn compute_styles_with_resolver(
 
 #[cfg(test)]
 fn author_styles(document: &Document) -> (Vec<css::Rule>, usize) {
-    author_styles_with_linked_sources(document, &HashMap::new())
+    author_styles_with_linked_sources(document, &HashMap::new(), None)
 }
 
 fn author_styles_with_linked_sources(
     document: &Document,
     linked_sources: &HashMap<NodeId, &str>,
+    media_viewport: Option<MediaViewport>,
 ) -> (Vec<css::Rule>, usize) {
     let mut rules = Vec::new();
     let mut element_count = 0;
@@ -563,6 +606,14 @@ fn author_styles_with_linked_sources(
             rules.extend(css::parse_stylesheet(&source, rules.len()));
         } else if element.tag_name.eq_ignore_ascii_case("link")
             && let Some(source) = linked_sources.get(&node_id)
+            && media_viewport.is_none_or(|viewport| {
+                let media = element
+                    .attributes
+                    .iter()
+                    .find(|attribute| attribute.name.eq_ignore_ascii_case("media"))
+                    .map(|attribute| attribute.value.as_ref());
+                media::matches_link_media(media, viewport)
+            })
         {
             rules.extend(css::parse_stylesheet(source, rules.len()));
         }
@@ -993,8 +1044,9 @@ mod tests {
         AlignItems, BorderStyle, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
         JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
         LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
-        Overflow, Position, TextAlign, VerticalAlign, Visibility, author_styles, compute_styles,
-        compute_styles_with_linked_stylesheets, should_build_author_rule_index,
+        MediaViewport, Overflow, Position, TextAlign, VerticalAlign, Visibility, author_styles,
+        compute_styles, compute_styles_with_linked_stylesheets,
+        compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
     use acro_foundation::{Cursor, NodeId};
 
@@ -1080,6 +1132,45 @@ mod tests {
             styles.get(node_with_id(&document, "inline")).color,
             Color::rgb(255, 255, 0)
         );
+    }
+
+    #[test]
+    fn linked_stylesheet_media_uses_viewport_and_preserves_matching_cascade_order() {
+        let document = parse(
+            "<head><link id='wide' rel='stylesheet' href='wide.css' media='print, screen and (min-width: 320px) and (max-height: 200px)'><link id='narrow' rel='stylesheet' href='narrow.css' media='screen and (max-width: 319px)'><link id='unsupported' rel='stylesheet' href='unsupported.css' media='screen and (orientation: landscape)'></head><body><p id='target'>viewport</p></body>",
+        )
+        .unwrap();
+        let target = node_with_id(&document, "target");
+        let sources = [
+            LinkedStylesheetSource {
+                link_node: node_with_id(&document, "wide"),
+                source: "#target { color: red; }",
+            },
+            LinkedStylesheetSource {
+                link_node: node_with_id(&document, "narrow"),
+                source: "#target { color: blue; }",
+            },
+            LinkedStylesheetSource {
+                link_node: node_with_id(&document, "unsupported"),
+                source: "#target { color: green; }",
+            },
+        ];
+
+        let wide = compute_styles_with_linked_stylesheets_for_viewport(
+            &document,
+            &sources,
+            MediaViewport::new(320.0, 200.0),
+        )
+        .unwrap();
+        assert_eq!(wide.get(target).color, Color::rgb(255, 0, 0));
+
+        let narrow = compute_styles_with_linked_stylesheets_for_viewport(
+            &document,
+            &sources,
+            MediaViewport::new(319.0, 200.0),
+        )
+        .unwrap();
+        assert_eq!(narrow.get(target).color, Color::rgb(0, 0, 255));
     }
 
     #[test]

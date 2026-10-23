@@ -17,8 +17,8 @@ use acro_image::ImageResources;
 use acro_layout::{LayoutError, LayoutOutput, TextMeasurer, layout_document_with_images};
 use acro_paint::{DisplayList, build_display_list_with_images};
 use acro_style::{
-    LinkedStylesheetError, LinkedStylesheetSource, StyleTree,
-    compute_styles_with_linked_stylesheets,
+    LinkedStylesheetError, LinkedStylesheetSource, MediaViewport, StyleTree,
+    compute_styles_with_linked_stylesheets_for_viewport,
 };
 use std::time::Instant;
 
@@ -186,7 +186,11 @@ fn render_document_with_stylesheet_sources(
     parse_ns: u64,
 ) -> Result<RenderOutput, RenderError> {
     let started = Instant::now();
-    let styles = compute_styles_with_linked_stylesheets(&document, linked_sources)?;
+    let styles = compute_styles_with_linked_stylesheets_for_viewport(
+        &document,
+        linked_sources,
+        MediaViewport::new(viewport.width, viewport.height),
+    )?;
     let style_ns = elapsed_ns(started);
     let started = Instant::now();
     let layout = layout_document_with_images(&document, &styles, viewport, measurer, images)?;
@@ -343,6 +347,48 @@ mod tests {
                 .iter()
                 .any(|command| matches!(command, DisplayCommand::DrawText { .. }))
         );
+    }
+
+    #[test]
+    fn linked_stylesheet_media_tracks_the_render_viewport() {
+        fn assert_stylesheet_state(width: f32, should_hide: bool) {
+            let document = acro_html::parse(
+                "<html><head><link rel='stylesheet' href='wide.css' media='screen and (min-width: 320px)'></head><body><p id='target'>viewport</p></body></html>",
+            )
+            .unwrap();
+            let link = document
+                .node_ids()
+                .find(|id| {
+                    matches!(document.node(*id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if &*element.tag_name == "link")
+                })
+                .unwrap();
+            let target = document
+                .node_ids()
+                .find(|id| {
+                    matches!(document.node(*id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "target"))
+                })
+                .unwrap();
+            let output = render_document_with_linked_stylesheets(
+                document,
+                &[LinkedStylesheetSource {
+                    link_node: link,
+                    source: "#target { display: none; }",
+                }],
+                Size::new(width, 200.0),
+                &FixedMeasurer,
+            )
+            .unwrap();
+
+            assert_eq!(
+                output.styles.get(target).display == acro_style::Display::None,
+                should_hide
+            );
+        }
+
+        assert_stylesheet_state(320.0, true);
+        assert_stylesheet_state(319.0, false);
     }
 
     #[test]
