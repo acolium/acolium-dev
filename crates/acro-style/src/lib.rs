@@ -442,6 +442,19 @@ pub fn compute_styles(document: &Document) -> StyleTree {
         .expect("an empty linked stylesheet source list is valid")
 }
 
+/// Computes styles with the hovered node and its element ancestors matching `:hover`.
+///
+/// A text-node target contributes its element ancestors. The hovered state is derived into
+/// per-pass selector scratch and is not retained with the document or computed styles.
+#[must_use]
+pub fn compute_styles_with_hover_target(
+    document: &Document,
+    hover_target: Option<NodeId>,
+) -> StyleTree {
+    compute_styles_with_media_viewport(document, &[], None, hover_target)
+        .expect("an empty linked stylesheet source list is valid")
+}
+
 /// Computes styles using already available, active linked stylesheet text.
 ///
 /// Sources are attached to their `<link>` node, so stylesheet order follows DOM tree order even
@@ -454,7 +467,7 @@ pub fn compute_styles_with_linked_stylesheets(
     document: &Document,
     linked_sources: &[LinkedStylesheetSource<'_>],
 ) -> Result<StyleTree, LinkedStylesheetError> {
-    compute_styles_with_media_viewport(document, linked_sources, None)
+    compute_styles_with_media_viewport(document, linked_sources, None, None)
 }
 
 /// Computes styles using stylesheet media queries against the current CSS-pixel viewport.
@@ -471,13 +484,27 @@ pub fn compute_styles_with_linked_stylesheets_for_viewport(
     linked_sources: &[LinkedStylesheetSource<'_>],
     viewport: MediaViewport,
 ) -> Result<StyleTree, LinkedStylesheetError> {
-    compute_styles_with_media_viewport(document, linked_sources, Some(viewport))
+    compute_styles_with_media_viewport(document, linked_sources, Some(viewport), None)
+}
+
+/// Computes viewport-aware styles with `:hover` matching the target and its element ancestors.
+///
+/// A text-node target contributes its element ancestors. The hovered state is derived into
+/// per-pass selector scratch and is not retained with the document or computed styles.
+pub fn compute_styles_with_linked_stylesheets_for_viewport_and_hover_target(
+    document: &Document,
+    linked_sources: &[LinkedStylesheetSource<'_>],
+    viewport: MediaViewport,
+    hover_target: Option<NodeId>,
+) -> Result<StyleTree, LinkedStylesheetError> {
+    compute_styles_with_media_viewport(document, linked_sources, Some(viewport), hover_target)
 }
 
 fn compute_styles_with_media_viewport(
     document: &Document,
     linked_sources: &[LinkedStylesheetSource<'_>],
     media_viewport: Option<MediaViewport>,
+    hover_target: Option<NodeId>,
 ) -> Result<StyleTree, LinkedStylesheetError> {
     let linked_sources = validate_linked_stylesheets(document, linked_sources)?;
     let (author_rules, element_count) =
@@ -490,12 +517,17 @@ fn compute_styles_with_media_viewport(
                 index,
                 candidate_rule_ids: Vec::new(),
             };
-            return Ok(compute_styles_with_resolver(document, resolver));
+            return Ok(compute_styles_with_resolver(
+                document,
+                resolver,
+                hover_target,
+            ));
         }
     }
     Ok(compute_styles_with_resolver(
         document,
         ScanningAuthorStyleResolver(&author_rules),
+        hover_target,
     ))
 }
 
@@ -506,10 +538,12 @@ fn should_build_author_rule_index(rule_count: usize, element_count: usize) -> bo
 fn compute_styles_with_resolver(
     resolver_document: &Document,
     mut resolver: impl AuthorStyleResolver,
+    hover_target: Option<NodeId>,
 ) -> StyleTree {
     let mut styles = vec![ComputedStyle::default(); resolver_document.len()];
     let mut candidates = Vec::new();
     let mut selector_scratch = css::SelectorMatchScratch::default();
+    selector_scratch.set_hover_target(resolver_document, hover_target);
     let root_style = ComputedStyle {
         display: Display::Block,
         ..ComputedStyle::default()
@@ -1077,7 +1111,7 @@ mod tests {
         JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
         LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
         MediaViewport, Overflow, Position, TextAlign, VerticalAlign, Visibility, author_styles,
-        compute_styles, compute_styles_with_linked_stylesheets,
+        compute_styles, compute_styles_with_hover_target, compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
     use acro_foundation::{Cursor, NodeId};
@@ -2410,6 +2444,37 @@ mod tests {
     }
 
     #[test]
+    fn hover_selectors_match_target_ancestors_and_negation_without_retained_state() {
+        let document = parse(
+            "<style>#target:hover { color: red; } #ancestor:hover { background-color: blue; } #other:not(:hover) { color: green; }</style><main id='ancestor'><span id='target'>text</span></main><p id='other'></p>",
+        )
+        .unwrap();
+        let target = node_with_id(&document, "target");
+        let ancestor = node_with_id(&document, "ancestor");
+        let other = node_with_id(&document, "other");
+        let text = document
+            .node_ids()
+            .find(|&id| matches!(document.node(id).map(|node| node.kind()), Some(NodeKind::Text(value)) if value.as_ref() == "text"))
+            .unwrap();
+
+        let hovered = compute_styles_with_hover_target(&document, Some(text));
+        assert_eq!(hovered.get(target).color, super::Color::rgb(255, 0, 0));
+        assert_eq!(
+            hovered.get(ancestor).background,
+            super::Color::rgb(0, 0, 255)
+        );
+        assert_eq!(hovered.get(other).color, super::Color::rgb(0, 128, 0));
+
+        let unhovered = compute_styles_with_hover_target(&document, None);
+        assert_eq!(unhovered.get(target).color, super::Color::BLACK);
+        assert_ne!(
+            unhovered.get(ancestor).background,
+            super::Color::rgb(0, 0, 255)
+        );
+        assert_eq!(unhovered.get(other).color, super::Color::rgb(0, 128, 0));
+    }
+
+    #[test]
     fn language_attribute_mutations_are_seen_by_the_next_style_pass() {
         let mut document = parse(
             "<style>.target:lang(en) { color: red; }</style><div id='language'><p class='target' id='target'></p></div>",
@@ -2469,7 +2534,7 @@ mod tests {
     #[test]
     fn indexed_selector_candidates_still_match_ancestor_adjacent_and_pseudo_selectors() {
         let mut source = String::from(
-            "<style>#root .target { color: red; } #root > .target { font-weight: 700; } #root > .previous + .target { font-style: italic; } #indexed-root > .first:first-child { font-style: italic; } #indexed-root > .last:last-child { color: purple; } #indexed-root > .nth:nth-child(2n + 1) { color: red; } #indexed-root > .last:nth-last-child(odd) { font-size: 21px; } #indexed-root > .empty:empty { font-size: 22px; } #indexed-root > [data-indexed=active] { background-color: red; }",
+            "<style>#root .target { color: red; } #root > .target { font-weight: 700; } #root > .previous + .target { font-style: italic; } #indexed-root > .first:first-child { font-style: italic; } #indexed-root > .first:hover { background-color: #00ff00; } #indexed-root > .last:last-child { color: purple; } #indexed-root > .nth:nth-child(2n + 1) { color: red; } #indexed-root > .last:nth-last-child(odd) { font-size: 21px; } #indexed-root > .empty:empty { font-size: 22px; } #indexed-root > [data-indexed=active] { background-color: red; }",
         );
         for index in 0..256 {
             source.push_str(&format!(".unused{index} {{ color: #000000; }}"));
@@ -2526,6 +2591,23 @@ mod tests {
         assert_eq!(
             style_for("indexed-attribute").background,
             super::Color::rgb(255, 0, 0)
+        );
+
+        let hovered_styles = compute_styles_with_hover_target(
+            &document,
+            Some(node_with_id(&document, "indexed-first")),
+        );
+        assert_eq!(
+            hovered_styles
+                .get(node_with_id(&document, "indexed-first"))
+                .background,
+            super::Color::rgb(0, 255, 0)
+        );
+        assert_ne!(
+            hovered_styles
+                .get(node_with_id(&document, "indexed-second"))
+                .background,
+            super::Color::rgb(0, 255, 0)
         );
     }
 

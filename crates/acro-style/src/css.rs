@@ -12,6 +12,7 @@ pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
 const MAX_AUTHOR_RULES: usize = 4_096;
 const MAX_MEDIA_NESTING: usize = 8;
 const LANGUAGE_SOURCE_READY_BITS: usize = 64;
+const HOVERED_NODE_BITS: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Property {
@@ -77,6 +78,7 @@ struct CompoundSelector {
     only_child_count: u16,
     root_count: u16,
     empty_count: u16,
+    hover_count: u16,
     nth_children: Vec<NthChild>,
     nth_last_children: Vec<NthChild>,
     language_tags: Vec<Box<str>>,
@@ -99,6 +101,7 @@ enum SimpleSelector {
     NthChild(NthChild),
     NthLastChild(NthChild),
     Lang(Box<str>),
+    Hover,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -231,9 +234,39 @@ pub(super) struct SelectorMatchScratch {
     element_child_positions_from_end_ready: bool,
     language_sources: Vec<Option<NodeId>>,
     language_source_ready: Vec<u64>,
+    hovered_elements: Vec<u64>,
 }
 
 impl SelectorMatchScratch {
+    pub(super) fn set_hover_target(&mut self, document: &Document, target: Option<NodeId>) {
+        let Some(target) = target.filter(|node_id| document.node(*node_id).is_some()) else {
+            self.hovered_elements.clear();
+            return;
+        };
+        self.hovered_elements
+            .resize(document.len().div_ceil(HOVERED_NODE_BITS), 0);
+        self.hovered_elements.fill(0);
+        let mut current = Some(target);
+        while let Some(node_id) = current {
+            let Some(node) = document.node(node_id) else {
+                break;
+            };
+            if matches!(node.kind(), NodeKind::Element(_)) {
+                let index = node_id.index();
+                if let Some(bits) = self.hovered_elements.get_mut(index / HOVERED_NODE_BITS) {
+                    *bits |= 1_u64 << (index % HOVERED_NODE_BITS);
+                }
+            }
+            current = node.parent();
+        }
+    }
+
+    fn is_hovered(&self, node_id: NodeId) -> bool {
+        self.hovered_elements
+            .get(node_id.index() / HOVERED_NODE_BITS)
+            .is_some_and(|bits| bits & (1_u64 << (node_id.index() % HOVERED_NODE_BITS)) != 0)
+    }
+
     fn language_source(&mut self, document: &Document, node_id: NodeId) -> Option<NodeId> {
         if self.language_sources.len() != document.len() {
             self.language_sources.clear();
@@ -628,6 +661,7 @@ impl CompoundSelector {
                 .saturating_add(self.only_child_count)
                 .saturating_add(self.root_count)
                 .saturating_add(self.empty_count)
+                .saturating_add(self.hover_count)
                 .saturating_add(u16::try_from(self.nth_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.nth_last_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.language_tags.len()).unwrap_or(u16::MAX))
@@ -653,6 +687,7 @@ impl CompoundSelector {
             .saturating_add(usize::from(self.only_child_count))
             .saturating_add(usize::from(self.root_count))
             .saturating_add(usize::from(self.empty_count))
+            .saturating_add(usize::from(self.hover_count))
             .saturating_add(self.nth_children.len())
             .saturating_add(self.nth_last_children.len())
             .saturating_add(self.language_tags.len())
@@ -705,6 +740,7 @@ impl CompoundSelector {
             && (self.last_child_count == 0 || scratch.is_last_element_child(document, node_id))
             && (self.only_child_count == 0 || scratch.is_only_element_child(document, node_id))
             && (self.root_count == 0 || is_document_element(document, node_id))
+            && (self.hover_count == 0 || scratch.is_hovered(node_id))
             && (self.empty_count == 0
                 || !document.children(node_id).any(|child_id| {
                     document
@@ -767,7 +803,8 @@ impl SimpleSelector {
             | Self::Empty
             | Self::NthChild(_)
             | Self::NthLastChild(_)
-            | Self::Lang(_) => Specificity(0, 1, 0),
+            | Self::Lang(_)
+            | Self::Hover => Specificity(0, 1, 0),
             Self::Universal => Specificity::default(),
         }
     }
@@ -816,6 +853,7 @@ impl SimpleSelector {
                 scratch.nth_last_child_matches(document, node_id, *nth_child)
             }
             Self::Lang(language) => scratch.matches_language(document, node_id, language),
+            Self::Hover => scratch.is_hovered(node_id),
         }
     }
 }
@@ -1303,6 +1341,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
     let mut only_child_count = 0_u16;
     let mut root_count = 0_u16;
     let mut empty_count = 0_u16;
+    let mut hover_count = 0_u16;
     let mut nth_children = Vec::new();
     let mut nth_last_children = Vec::new();
     let mut language_tags = Vec::new();
@@ -1339,6 +1378,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
                 root_count = root_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("empty") {
                 empty_count = empty_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("hover") {
+                hover_count = hover_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("nth-child") {
                 if bytes.get(end) != Some(&b'(') {
                     return None;
@@ -1405,6 +1446,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         && only_child_count == 0
         && root_count == 0
         && empty_count == 0
+        && hover_count == 0
         && nth_children.is_empty()
         && nth_last_children.is_empty()
         && language_tags.is_empty()
@@ -1425,6 +1467,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         only_child_count,
         root_count,
         empty_count,
+        hover_count,
         nth_children,
         nth_last_children,
         language_tags,
@@ -1476,6 +1519,9 @@ fn parse_simple_selector(source: &str) -> Option<SimpleSelector> {
     }
     if let Some(language) = compound.language_tags.into_iter().next() {
         return Some(SimpleSelector::Lang(language));
+    }
+    if compound.hover_count == 1 {
+        return Some(SimpleSelector::Hover);
     }
     None
 }
@@ -3381,7 +3427,6 @@ mod tests {
             "div + span p",
             "div + span > p",
             "div + span + em",
-            "div:hover",
             "div:empty()",
             "div:emptying",
             "div:nth-child()",
@@ -3484,7 +3529,6 @@ mod tests {
             ":not(.a > .b)",
             ":not(:not(.a))",
             ":not(::before)",
-            ":not(:hover)",
             ":not(:nth-child(2",
             ":not([data-label='unterminated])",
         ] {
@@ -3494,6 +3538,24 @@ mod tests {
         assert!(parse_stylesheet(".valid, .target:not(.a.b) { color: red; }", 0).is_empty());
         assert!(parse_stylesheet(".valid, .target:only-childing { color: red; }", 0).is_empty());
         assert!(parse_stylesheet(".valid, .target:rooting { color: red; }", 0).is_empty());
+    }
+
+    #[test]
+    fn hover_selector_parser_preserves_specificity_and_negation() {
+        for (source, specificity) in [
+            (":hover", super::Specificity(0, 1, 0)),
+            ("button:hover", super::Specificity(0, 1, 1)),
+            (".target:hover:hover", super::Specificity(0, 3, 0)),
+            (":not(:hover)", super::Specificity(0, 1, 0)),
+        ] {
+            assert_eq!(
+                parse_selector(source).unwrap().specificity(),
+                specificity,
+                "{source}"
+            );
+        }
+        assert!(parse_selector(":hover()").is_none());
+        assert!(parse_selector(":hovering").is_none());
     }
 
     #[test]
