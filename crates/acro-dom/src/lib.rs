@@ -401,6 +401,18 @@ impl Document {
             .map(|attribute| attribute.value.to_string()))
     }
 
+    /// Returns whether an element has an ASCII-case-insensitive HTML attribute match.
+    pub fn has_element_attribute(&self, id: NodeId, name: &str) -> Result<bool, DomError> {
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
+            return Err(DomError::InvalidNode);
+        };
+        Ok(element
+            .attributes
+            .iter()
+            .any(|attribute| attribute.name.eq_ignore_ascii_case(name)))
+    }
+
     /// Sets one HTML attribute, lowercasing its supported ASCII name and preserving list order.
     ///
     /// Names use the bounded ASCII subset `[A-Za-z_:][A-Za-z0-9_.:-]*`. Failed updates leave
@@ -522,6 +534,36 @@ impl Document {
         self.string_payload_bytes = next_string_payload_bytes;
         self.mutation_revision = next_revision;
         Ok(true)
+    }
+
+    /// Toggles one bounded HTML attribute and returns whether it is present afterward.
+    ///
+    /// `force` selects whether the attribute should be present; `None` toggles its current state.
+    /// Names use the same bounded ASCII subset as [`Self::set_element_attribute`].
+    pub fn toggle_element_attribute(
+        &mut self,
+        id: NodeId,
+        name: &str,
+        force: Option<bool>,
+    ) -> Result<bool, DomError> {
+        if !is_supported_attribute_name(name) {
+            return Err(DomError::InvalidAttributeName);
+        }
+        if name.len() > self.limits.max_string_payload_bytes {
+            return Err(DomError::StringPayloadLimitExceeded);
+        }
+        let present = self.has_element_attribute(id, name)?;
+        let should_be_present = force.unwrap_or(!present);
+        if present == should_be_present {
+            return Ok(present);
+        }
+        if should_be_present {
+            self.set_element_attribute(id, name, "")?;
+            Ok(true)
+        } else {
+            self.remove_element_attribute(id, name)?;
+            Ok(false)
+        }
     }
 
     /// Sets or removes one HTML boolean attribute while preserving attribute order.
@@ -1345,6 +1387,118 @@ mod tests {
     }
 
     #[test]
+    fn html_attribute_presence_and_toggle_preserve_noops_and_order() {
+        let mut document = Document::new();
+        let element = document
+            .create_element(
+                "div",
+                vec![
+                    Attribute::new("id", "status"),
+                    Attribute::new("TITLE", "ready"),
+                ],
+            )
+            .unwrap();
+        let initial_bytes = document.memory_stats().string_payload_bytes;
+        let initial_revision = document.mutation_revision();
+
+        assert_eq!(document.has_element_attribute(element, "title"), Ok(true));
+        assert_eq!(document.has_element_attribute(element, "TiTlE"), Ok(true));
+        assert_eq!(
+            document.has_element_attribute(element, "bad name"),
+            Ok(false)
+        );
+        assert_eq!(
+            document.has_element_attribute(document.root(), "id"),
+            Err(DomError::InvalidNode)
+        );
+
+        assert_eq!(
+            document.toggle_element_attribute(element, "title", Some(true)),
+            Ok(true)
+        );
+        assert_eq!(document.mutation_revision(), initial_revision);
+        assert_eq!(document.memory_stats().string_payload_bytes, initial_bytes);
+
+        assert_eq!(
+            document.toggle_element_attribute(element, "TITLE", None),
+            Ok(false)
+        );
+        assert_eq!(document.has_element_attribute(element, "title"), Ok(false));
+        assert_eq!(document.mutation_revision(), initial_revision + 1);
+
+        assert_eq!(
+            document.toggle_element_attribute(element, "data-state", Some(false)),
+            Ok(false)
+        );
+        assert_eq!(document.mutation_revision(), initial_revision + 1);
+        assert_eq!(
+            document.toggle_element_attribute(element, "DATA-state", None),
+            Ok(true)
+        );
+        assert_eq!(
+            document.get_element_attribute_value(element, "data-state"),
+            Ok(Some(String::new()))
+        );
+        assert_eq!(document.memory_stats().attribute_count, 2);
+        assert_eq!(
+            document.memory_stats().string_payload_bytes,
+            initial_bytes - "TITLE".len() - "ready".len() + "data-state".len()
+        );
+        assert_eq!(document.mutation_revision(), initial_revision + 2);
+        assert!(matches!(
+            document.node(element).unwrap().kind(),
+            NodeKind::Element(data)
+                if data.attributes == [
+                    Attribute::new("id", "status"),
+                    Attribute::new("data-state", ""),
+                ]
+        ));
+        assert_eq!(
+            document.toggle_element_attribute(element, "data-state", Some(true)),
+            Ok(true)
+        );
+        assert_eq!(document.mutation_revision(), initial_revision + 2);
+        assert_eq!(
+            document.toggle_element_attribute(element, "data-state", Some(false)),
+            Ok(false)
+        );
+        assert_eq!(document.mutation_revision(), initial_revision + 3);
+        assert_eq!(
+            document.toggle_element_attribute(element, "bad name", Some(true)),
+            Err(DomError::InvalidAttributeName)
+        );
+    }
+
+    #[test]
+    fn attribute_toggle_rejects_budget_overflow_atomically() {
+        let mut attribute_limited = Document::with_limits(limits(2, 1, 32)).unwrap();
+        let element = attribute_limited
+            .create_element("p", vec![Attribute::new("id", "status")])
+            .unwrap();
+        let before_stats = attribute_limited.memory_stats();
+        let before_revision = attribute_limited.mutation_revision();
+        assert_eq!(
+            attribute_limited.toggle_element_attribute(element, "class", Some(true)),
+            Err(DomError::AttributeLimitExceeded)
+        );
+        assert_eq!(attribute_limited.memory_stats(), before_stats);
+        assert_eq!(attribute_limited.mutation_revision(), before_revision);
+
+        let mut string_limited = Document::with_limits(limits(2, 2, 7)).unwrap();
+        let element = string_limited
+            .create_element("p", vec![Attribute::new("class", "x")])
+            .unwrap();
+        let before_stats = string_limited.memory_stats();
+        let before_revision = string_limited.mutation_revision();
+        assert_eq!(
+            string_limited.toggle_element_attribute(element, "title", None),
+            Err(DomError::StringPayloadLimitExceeded)
+        );
+        assert_eq!(string_limited.memory_stats(), before_stats);
+        assert_eq!(string_limited.mutation_revision(), before_revision);
+    }
+
+    #[test]
     fn boolean_attribute_updates_preserve_order_and_ignore_noops() {
         let mut document = Document::new();
         let element = document
@@ -2008,6 +2162,10 @@ mod tests {
         );
         assert_eq!(
             document.remove_element_attribute(boolean_attribute, "disabled"),
+            Err(DomError::MutationRevisionExhausted)
+        );
+        assert_eq!(
+            document.toggle_element_attribute(boolean_attribute, "aria-hidden", Some(true)),
             Err(DomError::MutationRevisionExhausted)
         );
         assert_eq!(document.len(), node_count);

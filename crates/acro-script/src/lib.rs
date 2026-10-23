@@ -1246,9 +1246,9 @@ mod tests {
             .expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.statusElement = document.getElementById('status'); statusElement.getAttribute('ID') + '|' + statusElement.getAttribute('missing')"
+                "globalThis.statusElement = document.getElementById('status'); statusElement.getAttribute('ID') + '|' + statusElement.getAttribute('missing') + '|' + statusElement.hasAttribute('ID') + '|' + statusElement.hasAttribute('missing')"
             ),
-            Ok(ScriptValue::String("status|null".into()))
+            Ok(ScriptValue::String("status|null|true|false".into()))
         );
         let initial_revision = runtime
             .with_document(|document| document.mutation_revision())
@@ -1271,12 +1271,67 @@ mod tests {
         );
 
         assert_eq!(
-            runtime.evaluate("statusElement.setAttribute('data-state', 17); true"),
+            runtime.evaluate("statusElement.hasAttribute('DATA-state')"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.evaluate("statusElement.toggleAttribute('data-state', true)"),
             Ok(ScriptValue::Boolean(true))
         );
         assert_eq!(
             runtime.with_document(|document| document.mutation_revision()),
             Ok(set_revision),
+            "forcing an existing attribute present is a no-op"
+        );
+
+        assert_eq!(
+            runtime.evaluate("statusElement.toggleAttribute('DATA-state', false)"),
+            Ok(ScriptValue::Boolean(false))
+        );
+        let forced_remove_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(forced_remove_revision, set_revision + 1);
+        assert_eq!(
+            runtime.evaluate("statusElement.hasAttribute('data-state')"),
+            Ok(ScriptValue::Boolean(false))
+        );
+        assert_eq!(
+            runtime.evaluate("statusElement.toggleAttribute('data-state')"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let toggle_add_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(toggle_add_revision, forced_remove_revision + 1);
+        assert_eq!(
+            runtime.evaluate("statusElement.getAttribute('data-state')"),
+            Ok(ScriptValue::String(String::new()))
+        );
+        assert_eq!(
+            runtime.evaluate("statusElement.toggleAttribute('data-state', undefined)"),
+            Ok(ScriptValue::Boolean(false))
+        );
+        let toggle_undefined_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(toggle_undefined_revision, toggle_add_revision + 1);
+        assert_eq!(
+            runtime.evaluate("statusElement.toggleAttribute('data-state', {})"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let toggle_truthy_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(toggle_truthy_revision, toggle_undefined_revision + 1);
+
+        assert_eq!(
+            runtime.evaluate("statusElement.setAttribute('data-state', ''); true"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(toggle_truthy_revision),
             "identical attribute writes are no-ops"
         );
         assert_eq!(
@@ -1286,7 +1341,7 @@ mod tests {
         let remove_revision = runtime
             .with_document(|document| document.mutation_revision())
             .expect("document remains bound");
-        assert_eq!(remove_revision, set_revision + 1);
+        assert_eq!(remove_revision, toggle_truthy_revision + 1);
         assert_eq!(
             runtime.evaluate("statusElement.removeAttribute('data-state'); true"),
             Ok(ScriptValue::Boolean(true))
@@ -1299,9 +1354,14 @@ mod tests {
 
         for source in [
             "statusElement.getAttribute(Symbol())",
+            "statusElement.hasAttribute(Symbol())",
             "statusElement.setAttribute('data-state', Symbol())",
             "statusElement.setAttribute('bad name', 'value')",
+            "statusElement.toggleAttribute(Symbol())",
+            "statusElement.toggleAttribute('bad name')",
             "statusElement.firstChild.getAttribute('id')",
+            "statusElement.firstChild.hasAttribute('id')",
+            "statusElement.firstChild.toggleAttribute('id')",
         ] {
             assert_eq!(
                 runtime.evaluate(&format!(

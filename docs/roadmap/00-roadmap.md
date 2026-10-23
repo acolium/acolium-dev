@@ -42,6 +42,8 @@ Iterative normal flow includes inherited horizontal line alignment with physical
 
 Trusted-fixture checkbox click tasks now skip disabled checkbox targets before event dispatch, including inherited disabled-fieldset state while preserving the first-legend exemption. The bridge reflects the `disabled` Boolean attribute on the seven control elements supported by `:enabled` and `:disabled`; mutations use the document's existing budgets and revision tracking.
 
+The trusted-fixture attribute API also supports `hasAttribute` and `toggleAttribute`; a deterministic worker test confirms a script can toggle a checkbox's `disabled` attribute and prevent its next click task from activating it. This remains bounded to existing elements and the supported ASCII attribute-name subset.
+
 ## Phase 8 — incremental rendering — planned, with early resource-reuse work already present
 A monotonic document mutation revision now tracks node creation, changed attributes/text and tree insertion; documents enforce maxima of 65,536 nodes, 65,536 attributes and 8 MiB logical string payload, while one text-node replacement remains capped at 1 MiB. Callers can lower these logical limits. Selector dependency maps, mutation-driven style invalidation, incremental layout/paint damage, scene diffs, GPU upload reuse and scroll fast paths remain planned. The current renderer already reuses selected GPU/text resources and supports transform-only scrolling, but document/style/layout invalidation is not incremental.
 

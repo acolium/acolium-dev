@@ -811,7 +811,7 @@ mod tests {
     }
 
     #[test]
-    fn script_attribute_write_blocks_the_next_disabled_checkbox_click() {
+    fn script_attribute_methods_block_the_next_disabled_checkbox_click() {
         let generation = generation();
         let mut document = Document::new();
         let checkbox = document
@@ -844,9 +844,9 @@ mod tests {
                 assert_eq!(task, script_task);
                 assert_eq!(
                     runtime.evaluate(
-                        "document.getElementById('checkbox').setAttribute('DISABLED', '')"
+                        "const checkbox = document.getElementById('checkbox'); checkbox.setAttribute('disabled', ''); checkbox.toggleAttribute('disabled', false); checkbox.toggleAttribute('DISABLED', true); checkbox.hasAttribute('disabled')"
                     ),
-                    Ok(ScriptValue::Undefined)
+                    Ok(ScriptValue::Boolean(true))
                 );
             }),
             PageTaskRunOutcome::CheckpointComplete {
@@ -857,7 +857,7 @@ mod tests {
         let disabled_revision = runner
             .with_document(|document| document.mutation_revision())
             .expect("document remains available");
-        assert_eq!(disabled_revision, initial_revision + 1);
+        assert_eq!(disabled_revision, initial_revision + 3);
 
         let click_task = click(generation, checkbox.index());
         enqueue(&mut runner, click_task);

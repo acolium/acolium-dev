@@ -288,10 +288,18 @@ const DOM_BOOTSTRAP: &str = r#"
       const value = bridge.getAttribute(handleFor(this), toDOMString(name));
       return value === undefined ? null : value;
     } },
+    hasAttribute: { value(name) {
+      return bridge.hasAttribute(handleFor(this), toDOMString(name));
+    } },
     setAttribute: { value(name, value) {
       bridge.setAttribute(handleFor(this), toDOMString(name), toDOMString(value));
     } },
     removeAttribute: { value(name) { bridge.removeAttribute(handleFor(this), toDOMString(name)); } },
+    toggleAttribute: { value(name, force) {
+      return bridge.toggleAttribute(
+        handleFor(this), toDOMString(name), arguments.length > 1, !!force
+      );
+    } },
     checked: {
       get() { return bridge.checked(handleFor(this)); },
       set(value) { bridge.setChecked(handleFor(this), !!value); }
@@ -721,6 +729,27 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "hasAttribute",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, name: JsString<'js>| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let name = name.to_string()?;
+                    if name.len() > DEFAULT_MAX_DOCUMENT_STRING_BYTES {
+                        return Err(Exception::throw_message(
+                            &ctx,
+                            "attribute name exceeds the document string-payload limit",
+                        ));
+                    }
+                    has_attribute(&state, handle, &name)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "setAttribute",
             Function::new(
                 ctx.clone(),
@@ -762,6 +791,31 @@ impl DomBinding {
                         ));
                     }
                     remove_attribute(&state, handle, &name)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "toggleAttribute",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>,
+                      token: Object<'js>,
+                      name: JsString<'js>,
+                      has_force: bool,
+                      force: bool| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let name = name.to_string()?;
+                    if name.len() > DEFAULT_MAX_DOCUMENT_STRING_BYTES {
+                        return Err(Exception::throw_message(
+                            &ctx,
+                            "attribute name exceeds the document string-payload limit",
+                        ));
+                    }
+                    toggle_attribute(&state, handle, &name, has_force.then_some(force))
                         .map_err(|error| throw_binding_error(&ctx, error))
                 },
             )?,
@@ -924,6 +978,20 @@ fn get_attribute(
         })
 }
 
+fn has_attribute(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    name: &str,
+) -> Result<bool, DocumentBindingError> {
+    let state = state.borrow();
+    checked_document(&state, handle)?
+        .has_element_attribute(handle.node_id, name)
+        .map_err(|error| match error {
+            DomError::InvalidNode => DocumentBindingError::WrongNodeKind,
+            other => DocumentBindingError::Dom(other),
+        })
+}
+
 fn set_attribute(
     state: &Rc<RefCell<BindingState>>,
     handle: NodeHandle,
@@ -947,6 +1015,21 @@ fn remove_attribute(
     let mut state = state.borrow_mut();
     checked_document_mut(&mut state, handle)?
         .remove_element_attribute(handle.node_id, name)
+        .map_err(|error| match error {
+            DomError::InvalidNode => DocumentBindingError::WrongNodeKind,
+            other => DocumentBindingError::Dom(other),
+        })
+}
+
+fn toggle_attribute(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    name: &str,
+    force: Option<bool>,
+) -> Result<bool, DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    checked_document_mut(&mut state, handle)?
+        .toggle_element_attribute(handle.node_id, name, force)
         .map_err(|error| match error {
             DomError::InvalidNode => DocumentBindingError::WrongNodeKind,
             other => DocumentBindingError::Dom(other),

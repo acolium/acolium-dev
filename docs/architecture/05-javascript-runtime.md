@@ -36,6 +36,8 @@ The Test262 repository describes tests for the latest drafts or most recently pu
 
 ## Bounded document and browser-task contract
 
+The bounded existing-element HTML attribute API includes `getAttribute`, `hasAttribute`, `setAttribute`, `removeAttribute` and `toggleAttribute`. Presence checks compare ASCII-case-insensitively. `toggleAttribute` accepts the optional JavaScript-truthy `force`, validates the supported ASCII name subset and inserts an empty value when adding. Attribute mutations preserve order and document budgets; ineffective writes and toggles do not advance the revision.
+
 This section records the staged integration contract; the existing-node binding is a limited trusted-fixture surface and does not claim page-event support. `ScriptRuntime` is intentionally single-thread-owned and has no `Send` contract. The render pipeline returns a `RenderOutput` that owns its `Document` and derived style/layout/paint values, then consumes the document by value for a complete style/layout/paint pass. The interactive demo retains the active fixture document for viewport rebuilds and clones it once when creating that generation's worker. Its native font measurer is injected on the UI thread, and `TextMeasurer` does not promise thread safety. Therefore JavaScript must not run on the UI thread, and rendering must remain on the existing UI-owned path until a separate thread-safe shaping contract is measured and reviewed.
 
 ### Ownership and page lifetime
