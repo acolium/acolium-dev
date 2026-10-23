@@ -960,12 +960,20 @@ fn parse_color(source: &str) -> Option<Color> {
     }
 
     match source.to_ascii_lowercase().as_str() {
+        "aqua" => Some(Color::rgb(0, 255, 255)),
         "black" => Some(Color::BLACK),
         "white" => Some(Color::WHITE),
         "red" => Some(Color::rgb(255, 0, 0)),
+        "fuchsia" => Some(Color::rgb(255, 0, 255)),
         "green" => Some(Color::rgb(0, 128, 0)),
+        "lime" => Some(Color::rgb(0, 255, 0)),
+        "maroon" => Some(Color::rgb(128, 0, 0)),
         "blue" => Some(Color::rgb(0, 0, 255)),
         "navy" => Some(Color::rgb(0, 0, 128)),
+        "olive" => Some(Color::rgb(128, 128, 0)),
+        "purple" => Some(Color::rgb(128, 0, 128)),
+        "teal" => Some(Color::rgb(0, 128, 128)),
+        "yellow" => Some(Color::rgb(255, 255, 0)),
         "gray" | "grey" => Some(Color::rgb(128, 128, 128)),
         "silver" => Some(Color::rgb(192, 192, 192)),
         "transparent" => Some(Color::TRANSPARENT),
@@ -1292,6 +1300,42 @@ mod tests {
         assert_eq!(
             parse_declarations("color: rgb(1e10000%, -1e10000%, 0%);"),
             [Property::Color(Color::rgb(255, 0, 0))]
+        );
+    }
+
+    #[test]
+    fn parses_all_css_color_3_basic_color_keywords() {
+        for (name, expected) in [
+            ("aqua", Color::rgb(0, 255, 255)),
+            ("black", Color::rgb(0, 0, 0)),
+            ("blue", Color::rgb(0, 0, 255)),
+            ("fuchsia", Color::rgb(255, 0, 255)),
+            ("gray", Color::rgb(128, 128, 128)),
+            ("green", Color::rgb(0, 128, 0)),
+            ("lime", Color::rgb(0, 255, 0)),
+            ("maroon", Color::rgb(128, 0, 0)),
+            ("navy", Color::rgb(0, 0, 128)),
+            ("olive", Color::rgb(128, 128, 0)),
+            ("purple", Color::rgb(128, 0, 128)),
+            ("red", Color::rgb(255, 0, 0)),
+            ("silver", Color::rgb(192, 192, 192)),
+            ("teal", Color::rgb(0, 128, 128)),
+            ("white", Color::rgb(255, 255, 255)),
+            ("yellow", Color::rgb(255, 255, 0)),
+        ] {
+            assert_eq!(parse_color(name), Some(expected), "{name}");
+        }
+
+        assert_eq!(parse_color("FUCHSIA"), Some(Color::rgb(255, 0, 255)));
+        assert_eq!(parse_color("GREY"), Some(Color::rgb(128, 128, 128)));
+        assert_eq!(parse_color("orange"), None);
+        assert_eq!(
+            parse_declarations("color: fuchsia; background-color: lime; border-color: teal;"),
+            [
+                Property::Color(Color::rgb(255, 0, 255)),
+                Property::BackgroundColor(Color::rgb(0, 255, 0)),
+                Property::BorderColor(Some(Color::rgb(0, 128, 128))),
+            ]
         );
     }
 
