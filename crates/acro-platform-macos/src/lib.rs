@@ -31,6 +31,10 @@ mod macos {
     pub trait MacWindowHandler: AcroApplicationHandler {
         fn window_created(&mut self, window: Arc<Window>);
 
+        fn set_event_loop_waker(&mut self, _waker: Arc<dyn Fn() + Send + Sync>) {}
+
+        fn user_wakeup(&mut self) {}
+
         fn pointer_diagnostics_enabled(&self) -> bool {
             false
         }
@@ -304,9 +308,25 @@ mod macos {
                 event_loop.exit();
             }
         }
+
+        fn user_event(&mut self, event_loop: &ActiveEventLoop, _event: ()) {
+            self.dispatch_user_wakeup();
+            if self.handler.should_exit() {
+                self.window.take();
+                event_loop.exit();
+            }
+        }
     }
 
     impl NativeApplication<'_> {
+        fn dispatch_user_wakeup(&mut self) {
+            self.handler.user_wakeup();
+            self.sync_cursor();
+            if let Some(window) = self.window.as_ref() {
+                window.request_redraw();
+            }
+        }
+
         fn sync_cursor(&mut self) {
             let Some(window) = self.window.as_ref() else {
                 return;
@@ -436,6 +456,10 @@ mod macos {
         ) -> Result<(), MacApplicationError> {
             let event_loop = EventLoop::new().map_err(MacApplicationError::EventLoop)?;
             event_loop.set_control_flow(ControlFlow::Wait);
+            let proxy = event_loop.create_proxy();
+            handler.set_event_loop_waker(Arc::new(move || {
+                let _ = proxy.send_event(());
+            }));
             let pointer_diagnostics = handler.pointer_diagnostics_enabled();
             let mut application = NativeApplication {
                 handler,
@@ -479,15 +503,56 @@ mod macos {
     #[cfg(test)]
     mod tests {
         use acro_geometry::Point;
-        use acro_platform::{CursorStyle, KeyboardKey, PointerButton};
+        use acro_platform::{
+            ApplicationHandler as AcroApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent,
+            PointerButton,
+        };
+        use std::sync::Arc;
         use winit::event::MouseButton;
         use winit::event::MouseScrollDelta;
         use winit::keyboard::{KeyCode, PhysicalKey};
 
         use super::{
-            NativePointerPosition, PressedModifiers, cursor_icon, logical_pointer_position,
-            map_button, map_key, map_scroll_delta, repeats_when_held,
+            MacWindowHandler, NativeApplication, NativePointerPosition, PressedModifiers,
+            cursor_icon, logical_pointer_position, map_button, map_key, map_scroll_delta,
+            repeats_when_held,
         };
+
+        #[derive(Default)]
+        struct WakeRecorder {
+            wake_count: usize,
+        }
+
+        impl AcroApplicationHandler for WakeRecorder {
+            fn event(&mut self, _event: PlatformEvent) {}
+        }
+
+        impl MacWindowHandler for WakeRecorder {
+            fn window_created(&mut self, _window: Arc<super::Window>) {}
+
+            fn user_wakeup(&mut self) {
+                self.wake_count += 1;
+            }
+        }
+
+        #[test]
+        fn native_user_wakeup_reaches_the_application_handler() {
+            let mut handler = WakeRecorder::default();
+            let mut application = NativeApplication {
+                handler: &mut handler,
+                window: None,
+                pointer_position: NativePointerPosition::default(),
+                pressed_modifiers: PressedModifiers::default(),
+                cursor_style: CursorStyle::Default,
+                window_error: None,
+                pointer_diagnostics: false,
+            };
+
+            application.dispatch_user_wakeup();
+
+            drop(application);
+            assert_eq!(handler.wake_count, 1);
+        }
 
         #[test]
         fn focus_loss_clears_modifier_state_before_the_next_key_event() {
