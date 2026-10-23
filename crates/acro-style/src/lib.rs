@@ -115,6 +115,7 @@ pub enum Overflow {
     #[default]
     Visible,
     Hidden,
+    Clip,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1064,7 +1065,7 @@ mod tests {
     #[test]
     fn overflow_is_non_inherited_and_defaults_to_visible() {
         let document = parse(
-            "<div id='hidden' style='overflow:hidden'><span id='child'>text</span></div><div id='visible' style='overflow:visible'><span id='visible-child'>text</span></div>",
+            "<div id='hidden' style='overflow:hidden'><span id='child'>text</span></div><div id='clip' style='overflow:clip'><span id='clip-child'>text</span></div><div id='visible' style='overflow:visible'><span id='visible-child'>text</span></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -1081,6 +1082,8 @@ mod tests {
 
         assert_eq!(style_for("hidden").overflow, Overflow::Hidden);
         assert_eq!(style_for("child").overflow, Overflow::Visible);
+        assert_eq!(style_for("clip").overflow, Overflow::Clip);
+        assert_eq!(style_for("clip-child").overflow, Overflow::Visible);
         assert_eq!(style_for("visible").overflow, Overflow::Visible);
         assert_eq!(style_for("visible-child").overflow, Overflow::Visible);
         assert_eq!(ComputedStyle::default().overflow, Overflow::Visible);

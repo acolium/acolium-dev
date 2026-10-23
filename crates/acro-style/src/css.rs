@@ -578,6 +578,7 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             "overflow" => match value.to_ascii_lowercase().as_str() {
                 "visible" => Some(Property::Overflow(Overflow::Visible)),
                 "hidden" => Some(Property::Overflow(Overflow::Hidden)),
+                "clip" => Some(Property::Overflow(Overflow::Clip)),
                 _ => None,
             }
             .into_iter()
@@ -1029,7 +1030,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_visible_and_hidden_overflow_and_ignores_scroll_values() {
+    fn parses_visible_hidden_and_clip_overflow_and_ignores_scroll_values() {
         assert_eq!(
             parse_declarations(
                 "overflow: HIDDEN; overflow: visible; overflow: auto; overflow: scroll; overflow: clip;"
@@ -1037,6 +1038,7 @@ mod tests {
             [
                 Property::Overflow(Overflow::Hidden),
                 Property::Overflow(Overflow::Visible),
+                Property::Overflow(Overflow::Clip),
             ]
         );
     }

@@ -575,7 +575,7 @@ mod tests {
     #[test]
     fn overflow_clip_commands_and_hit_regions_share_the_layout_clip() {
         let document = parse(
-            "<div style='width:30px;height:24px;padding:2px;border-style:solid;border-width:1px;overflow:hidden'><div style='width:40px;height:34px;padding:1px;overflow:hidden'><a href='/target'>linked</a></div></div><p>outside</p>",
+            "<div style='width:30px;height:24px;padding:2px;border-style:solid;border-width:1px;overflow:hidden'><div style='width:40px;height:34px;padding:1px;overflow:clip'><a href='/target'>linked</a></div></div><p>outside</p>",
         )
         .unwrap();
         let styles = compute_styles(&document);

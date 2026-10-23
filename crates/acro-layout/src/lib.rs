@@ -870,7 +870,8 @@ pub fn layout_document_with_images(
                     {
                         let clips_overflow = element.tag_name.as_ref() != "table"
                             && matches!(style.display, Display::Block | Display::Flex)
-                            && style.overflow == Overflow::Hidden;
+                            && matches!(style.overflow, Overflow::Hidden | Overflow::Clip);
+                        let contains_child_margins = style.overflow == Overflow::Hidden;
                         let border_widths = style.border.used_widths();
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
@@ -881,7 +882,7 @@ pub fn layout_document_with_images(
                         let (top_strut, top_collapsed_with_parent, start_y) = flow.begin_block(
                             style.margin_top,
                             element.tag_name.as_ref() != "html"
-                                && !clips_overflow
+                                && !contains_child_margins
                                 && style.padding_top == 0.0
                                 && border_widths[0] == 0.0,
                             &mut output.boxes,
@@ -974,7 +975,7 @@ pub fn layout_document_with_images(
                             top_strut,
                             top_collapsed_with_parent,
                             allows_margin_collapse: style.display != Display::Flex
-                                && !clips_overflow
+                                && !contains_child_margins
                                 && element.tag_name.as_ref() != "html",
                             previous_line_start_x,
                             previous_width,
@@ -6541,6 +6542,33 @@ mod tests {
             layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
 
         assert!(layout.clip_contexts.is_empty());
+    }
+
+    #[test]
+    fn overflow_clip_clips_without_establishing_margin_collapse_boundaries() {
+        let document = parse(
+            "<div id='clip' style='overflow:clip'><div id='child' style='height:10px;margin-top:20px;margin-bottom:30px'></div></div><div id='after' style='height:10px;margin-top:5px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let box_for = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+        };
+        let clip = box_for("clip");
+        let child = box_for("child");
+        let after = box_for("after");
+
+        assert_eq!(layout.clip_contexts.len(), 1);
+        assert_eq!(clip.rect.size.height, 10.0);
+        assert_eq!(child.rect.origin.y, 20.0);
+        assert_eq!(after.rect.origin.y, 60.0);
+        assert_eq!(layout.content_size.height, 70.0);
     }
 
     #[test]
