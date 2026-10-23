@@ -176,6 +176,7 @@ dependencies = [
  "acro-image",
  "acro-interaction",
  "acro-layout",
+ "acro-paint",
  "acro-platform",
  "acro-scene",
  "acro-script",

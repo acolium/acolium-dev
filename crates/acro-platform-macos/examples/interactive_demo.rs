@@ -22,14 +22,15 @@ mod demo {
     use acro_gpu_wgpu::{SystemFont, TextMeasurer, WgpuRenderer};
     use acro_image::ImageResourcesBuilder;
     use acro_interaction::{
-        ContentViewport, ImageSelectionController, LinkInteractionController, NavigationRequest,
-        TextNavigationKey, TextSelectionController,
+        ContentViewport, ElementClickController, ImageSelectionController,
+        LinkInteractionController, NavigationRequest, TextNavigationKey, TextSelectionController,
     };
+    use acro_paint::HitTestItem;
     use acro_platform::{
         ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics,
     };
     use acro_platform_macos::{MacApplication, MacPointerSample, MacWindow, MacWindowHandler};
-    use acro_scene::Scene;
+    use acro_scene::{Scene, SceneHit};
     use acro_script::{ScriptLimits, ScriptRuntime};
 
     const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } a:hover { color: #cc0000; } a:focus { background-color: #ffff00; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; }</style></head><body id=\"fixture-page\">\
@@ -249,6 +250,7 @@ mod demo {
         link_hover_changed: bool,
         link_drag_started: bool,
         link_activated: bool,
+        element_click_drag_started: bool,
         image_targeted: bool,
         image_drag_started: bool,
         image_changed: bool,
@@ -266,6 +268,7 @@ mod demo {
     struct DemoModel {
         scene: Scene,
         links: LinkInteractionController,
+        element_clicks: ElementClickController,
         text: TextSelectionController,
         images: ImageSelectionController,
         hover_target: Option<acro_foundation::NodeId>,
@@ -294,6 +297,7 @@ mod demo {
             Self {
                 scene: Scene::default(),
                 links: LinkInteractionController::default(),
+                element_clicks: ElementClickController::default(),
                 text: TextSelectionController::default(),
                 images: ImageSelectionController::default(),
                 hover_target: None,
@@ -342,9 +346,12 @@ mod demo {
                         let style_changed = self.update_hover_at(position, font)?;
                         let viewport = self.content_viewport(metrics);
                         let hover = self.links.pointer_moved(&self.scene, viewport, position);
+                        let element_click_drag_started =
+                            self.element_clicks.pointer_moved(&self.scene, position);
                         let mut input_outcome = DemoInputOutcome {
                             link_hover_changed: hover.hover_changed,
                             link_drag_started: hover.drag_started,
+                            element_click_drag_started,
                             ..DemoInputOutcome::default()
                         };
                         let selection_changed = if self.images.has_pending_gesture() {
@@ -382,6 +389,12 @@ mod demo {
                         let hover =
                             self.links
                                 .pointer_down(&self.scene, viewport, button, position);
+                        self.element_clicks.pointer_down(
+                            &self.scene,
+                            button,
+                            position,
+                            self.element_click_target(position),
+                        );
                         let focus_changed = self.links.focused_link() != focused_before;
                         let image =
                             self.images
@@ -434,6 +447,12 @@ mod demo {
                         let outcome =
                             self.links
                                 .pointer_up(&self.scene, viewport, button, position);
+                        let clicked_element = self.element_clicks.pointer_up(
+                            &self.scene,
+                            button,
+                            position,
+                            self.element_click_target(position),
+                        );
                         let focus_changed = self.links.focused_link() != focused_before;
                         let link_activated = outcome.activated_link.is_some();
                         let mut input_outcome = DemoInputOutcome {
@@ -476,6 +495,8 @@ mod demo {
                                 effects.redraw = true;
                                 return Ok(effects);
                             }
+                        } else if let Some(target) = clicked_element {
+                            effects.page_task = self.fixture_element_click_task(target);
                         }
                         style_changed |= self.apply_pending_interaction_restyle(font)?;
                         let overlay_changed =
@@ -486,6 +507,7 @@ mod demo {
                 }
                 PlatformEvent::PointerLeft { .. } => {
                     let changed = self.links.pointer_left().hover_changed;
+                    self.element_clicks.pointer_left();
                     self.images.pointer_left();
                     self.text.pointer_left();
                     self.hover_position = None;
@@ -498,6 +520,7 @@ mod demo {
                 }
                 PlatformEvent::FocusChanged { focused, .. } => {
                     self.links.set_active(focused);
+                    self.element_clicks.set_active(focused);
                     self.images.set_active(focused);
                     self.text.set_active(focused);
                     if !focused {
@@ -634,11 +657,15 @@ mod demo {
             let viewport = self.content_viewport(metrics);
             viewport.page_position(position)?;
             let hit = self.scene.hit_test_topmost(position, self.scroll_offset)?;
-            let mut node_id = match hit {
-                acro_scene::SceneHit::Box(node)
-                | acro_scene::SceneHit::Text(node)
-                | acro_scene::SceneHit::Image(node) => node,
-            };
+            self.element_ancestor(match hit {
+                SceneHit::Box(node) | SceneHit::Text(node) | SceneHit::Image(node) => node,
+            })
+        }
+
+        fn element_ancestor(
+            &self,
+            mut node_id: acro_foundation::NodeId,
+        ) -> Option<acro_foundation::NodeId> {
             let (_, document) = self.retained_document.as_ref()?;
             loop {
                 let node = document.node(node_id)?;
@@ -649,8 +676,56 @@ mod demo {
             }
         }
 
+        fn element_click_target(&self, position: Point) -> Option<acro_foundation::NodeId> {
+            if self.navigation.location().page != FixturePage::Index
+                || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
+                || self
+                    .scene
+                    .hit_test_link_region(position, self.scroll_offset)
+                    .is_some()
+            {
+                return None;
+            }
+            self.element_hover_target(position)
+        }
+
+        fn fixture_element_click_task(
+            &self,
+            target: acro_foundation::NodeId,
+        ) -> Option<BrowserTaskEvent> {
+            if self.navigation.location().page != FixturePage::Index
+                || self.rendered_page != Some(FixturePage::Index)
+                || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
+            {
+                return None;
+            }
+            let (_, document) = self.retained_document.as_ref()?;
+            matches!(document.node(target)?.kind(), NodeKind::Element(_))
+                .then_some(BrowserTaskEvent::Click { target })
+        }
+
+        fn scene_has_element_hit(&self, target: acro_foundation::NodeId) -> bool {
+            self.scene.hit_test_items().iter().any(|item| {
+                let node = match *item {
+                    HitTestItem::Box { node, .. } => Some(node),
+                    HitTestItem::Text { region_index, .. } => self
+                        .scene
+                        .text_hit_regions()
+                        .get(region_index)
+                        .map(|region| region.node),
+                    HitTestItem::Image { region_index, .. } => self
+                        .scene
+                        .image_hit_regions()
+                        .get(region_index)
+                        .map(|region| region.node),
+                };
+                node.and_then(|node| self.element_ancestor(node)) == Some(target)
+            })
+        }
+
         fn has_pending_interaction_gesture(&self) -> bool {
             self.links.has_pending_gesture()
+                || self.element_clicks.has_pending_gesture()
                 || self.text.has_pending_gesture()
                 || self.images.has_pending_gesture()
         }
@@ -903,8 +978,32 @@ mod demo {
                     "snapshot revision does not match its document".into(),
                 ));
             }
+            let text_state_unchanged = self
+                .retained_document
+                .as_ref()
+                .filter(|(previous_generation, _)| *previous_generation == generation)
+                .is_some_and(|(_, previous_document)| {
+                    self.text.selection().is_none_or(|selection| {
+                        text_node_data_unchanged(
+                            previous_document,
+                            &document,
+                            selection.anchor.node,
+                        ) && text_node_data_unchanged(
+                            previous_document,
+                            &document,
+                            selection.focus.node,
+                        )
+                    }) && self.text.focused_position().is_none_or(|position| {
+                        text_node_data_unchanged(previous_document, &document, position.node)
+                    })
+                });
+            if !text_state_unchanged {
+                self.text.cancel();
+            }
             let images = fixture_image_resources()?;
             let target_target = target_for_location(&document, self.navigation.location());
+            let focus_target = self.links.focused_link();
+            self.active_target = None;
             let output = render_document_with_linked_stylesheets_and_images_with_interaction_state(
                 document,
                 &[],
@@ -912,15 +1011,22 @@ mod demo {
                 font,
                 &images,
                 acro_style::StyleInteractionState {
+                    hover_target: self.hover_target,
+                    focus_target,
                     target_target,
                     ..acro_style::StyleInteractionState::default()
                 },
             )
             .map_err(|error| DemoError(format!("render snapshot failed: {error:?}")))?;
-            self.install_render_output(output, viewport, generation, false, false, false);
+            self.install_render_output(output, viewport, generation, false, true, false);
+            self.rendered_focus_target = focus_target;
             self.rendered_target_target = target_target;
             if self.navigation.location().fragment.is_some() {
                 self.set_fragment_scroll_offset(viewport.height);
+            }
+            self.update_selection_overlay();
+            if self.links.focused_link() != focus_target {
+                self.apply_pending_interaction_restyle(font)?;
             }
             Ok(SnapshotApplyOutcome::Applied)
         }
@@ -1002,10 +1108,16 @@ mod demo {
             if preserve_interactions {
                 if preserve_pressed_gesture {
                     self.links.scene_restyled_preserving_press(&self.scene);
+                    let click_target = self.element_clicks.pressed_target();
+                    self.element_clicks.scene_restyled_preserving_press(
+                        &self.scene,
+                        click_target.is_some_and(|target| self.scene_has_element_hit(target)),
+                    );
                     self.images.scene_restyled_preserving_press(&self.scene);
                     self.text.scene_restyled_preserving_press(&self.scene);
                 } else {
                     self.links.scene_restyled(&self.scene);
+                    self.element_clicks.scene_restyled(&self.scene);
                     self.images.scene_restyled(&self.scene);
                     self.text.scene_restyled(&self.scene);
                 }
@@ -1021,6 +1133,7 @@ mod demo {
                 self.rendered_target_target = None;
                 self.hover_position = None;
                 self.images.scene_changed(&self.scene);
+                self.element_clicks.scene_changed(&self.scene);
                 self.text.scene_changed(&self.scene);
             }
             self.rendered_page = Some(self.navigation.location().page);
@@ -1115,6 +1228,20 @@ mod demo {
         }) {
             Ok(images) => Ok(Arc::clone(images)),
             Err(error) => Err(DemoError(error.clone())),
+        }
+    }
+
+    fn text_node_data_unchanged(
+        previous: &Document,
+        next: &Document,
+        node_id: acro_foundation::NodeId,
+    ) -> bool {
+        match (previous.node(node_id), next.node(node_id)) {
+            (Some(previous), Some(next)) => match (previous.kind(), next.kind()) {
+                (NodeKind::Text(previous), NodeKind::Text(next)) => previous == next,
+                _ => false,
+            },
+            _ => false,
         }
     }
 
@@ -1656,7 +1783,9 @@ mod demo {
         use acro_geometry::{Point, Rect, Size};
         use acro_interaction::{ContentViewport, NavigationRequest};
         use acro_layout::TextMeasurer;
+        use acro_paint::HitTestItem;
         use acro_platform::{KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics, WindowId};
+        use acro_scene::Scene;
         use acro_script::{ScriptLimits, ScriptValue};
         use std::sync::Arc;
         use std::time::Duration;
@@ -1979,6 +2108,142 @@ mod demo {
         }
 
         #[test]
+        fn non_link_text_and_image_clicks_reach_the_worker_and_keep_valid_interactions() {
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                event_loop_waker: Some(Arc::new(move || {
+                    let _ = wake_sender.try_send(());
+                })),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            let generation = application.model.document_generation().unwrap();
+            let window = WindowId::new(1);
+
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            let target = element_with_id(document, "selection").unwrap();
+            let region = application
+                .model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| application.model.element_ancestor(region.node) == Some(target))
+                .copied()
+                .expect("selection paragraph has a text hit region");
+            let position = Point::new(
+                region.rect.origin.x + region.rect.size.width * 0.5,
+                region.rect.origin.y + region.rect.size.height * 0.5,
+            );
+            application
+                .model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let release = application
+                .model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(release.page_task, Some(BrowserTaskEvent::Click { target }));
+            let caret = application.model.text.focused_position().unwrap();
+            application.submit_page_task(release.page_task.unwrap());
+            apply_next_worker_snapshot(&mut application, &wake_receiver);
+            let retagged_caret = application.model.text.focused_position().unwrap();
+            assert_eq!(retagged_caret.node, caret.node);
+            assert_eq!(retagged_caret.offset, caret.offset);
+            assert_eq!(
+                retagged_caret.scene_generation,
+                application.model.scene.generation()
+            );
+            assert_eq!(application.model.document_generation(), Some(generation));
+
+            let image = *application
+                .model
+                .scene
+                .image_hit_regions()
+                .first()
+                .expect("fixture image has a hit region");
+            let image_y = image.rect.origin.y + image.rect.size.height * 0.5;
+            let viewport_height = application.model.metrics.unwrap().logical_viewport().height;
+            if image_y - application.model.scroll_offset.y > viewport_height {
+                application
+                    .model
+                    .scroll_by(
+                        Point::new(
+                            0.0,
+                            image_y - application.model.scroll_offset.y - viewport_height * 0.5,
+                        ),
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+            }
+            let image_position = Point::new(
+                image.rect.origin.x + image.rect.size.width * 0.5,
+                image_y - application.model.scroll_offset.y,
+            );
+            application
+                .model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: image_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let release = application
+                .model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: image_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                release.page_task,
+                Some(BrowserTaskEvent::Click { target: image.node })
+            );
+            application.submit_page_task(release.page_task.unwrap());
+            apply_next_worker_snapshot(&mut application, &wake_receiver);
+            let selected_image = application
+                .model
+                .images
+                .selected_image(&application.model.scene)
+                .expect("still-visible image selection survives the worker snapshot");
+            assert_eq!(selected_image.node, image.node);
+            assert_eq!(
+                selected_image.scene_generation,
+                application.model.scene.generation()
+            );
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
         fn fixture_click_tasks_require_a_current_same_page_allowlisted_link() {
             let mut model = rendered_model(800.0);
             let link = model
@@ -2017,6 +2282,241 @@ mod demo {
             }));
             model.apply_fragment_location(&TestMeasurer).unwrap();
             assert_eq!(model.fixture_script_task(&request), None);
+        }
+
+        #[test]
+        fn non_link_click_targets_follow_overlap_order_and_resolve_text_and_image_elements() {
+            let mut model = rendered_model(800.0);
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let behind = element_with_id(document, "top").unwrap();
+            let front = element_with_id(document, "selection").unwrap();
+            let overlap = Rect::new(20.0, 20.0, 80.0, 24.0);
+            let mut scene = Scene::default();
+            scene.replace(&acro_paint::DisplayList {
+                hit_test_items: vec![
+                    HitTestItem::Box {
+                        node: behind,
+                        rect: overlap,
+                        clip_rect: None,
+                        cursor: acro_foundation::Cursor::Auto,
+                    },
+                    HitTestItem::Box {
+                        node: front,
+                        rect: overlap,
+                        clip_rect: None,
+                        cursor: acro_foundation::Cursor::Auto,
+                    },
+                ],
+                ..acro_paint::DisplayList::default()
+            });
+            model.scene = scene;
+            let window = WindowId::new(1);
+            let overlap_position = Point::new(32.0, 30.0);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: overlap_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let release = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: overlap_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                release.page_task,
+                Some(BrowserTaskEvent::Click { target: front })
+            );
+
+            let mut model = rendered_model(800.0);
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let paragraph = element_with_id(document, "selection").unwrap();
+            let text_hit = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| model.element_ancestor(region.node) == Some(paragraph))
+                .copied()
+                .expect("selection paragraph has a text hit region");
+            let text_position = Point::new(
+                text_hit.rect.origin.x + text_hit.rect.size.width * 0.5,
+                text_hit.rect.origin.y + text_hit.rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: text_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let release = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: text_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                release.page_task,
+                Some(BrowserTaskEvent::Click { target: paragraph })
+            );
+            assert!(model.text.focused_position().is_some());
+
+            let mut model = rendered_model(800.0);
+            let image = *model
+                .scene
+                .image_hit_regions()
+                .first()
+                .expect("fixture image has a hit region");
+            let image_y = image.rect.origin.y + image.rect.size.height * 0.5;
+            let viewport_height = model.metrics.unwrap().logical_viewport().height;
+            if image_y > viewport_height {
+                model
+                    .scroll_by(
+                        Point::new(0.0, image_y - viewport_height * 0.5),
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+            }
+            let image_position = Point::new(
+                image.rect.origin.x + image.rect.size.width * 0.5,
+                image_y - model.scroll_offset.y,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: image_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let release = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: image_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                release.page_task,
+                Some(BrowserTaskEvent::Click { target: image.node })
+            );
+            assert_eq!(
+                model.images.selection().map(|selection| selection.node),
+                Some(image.node)
+            );
+        }
+
+        #[test]
+        fn non_link_click_cancels_when_release_changes_target_or_drag_starts() {
+            let mut model = rendered_model(800.0);
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let top = element_with_id(document, "top").unwrap();
+            let selection = element_with_id(document, "selection").unwrap();
+            let top_hit = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| model.element_ancestor(region.node) == Some(top))
+                .copied()
+                .unwrap();
+            let selection_hit = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| model.element_ancestor(region.node) == Some(selection))
+                .copied()
+                .unwrap();
+            let center = |rect: Rect| {
+                Point::new(
+                    rect.origin.x + rect.size.width * 0.5,
+                    rect.origin.y + rect.size.height * 0.5,
+                )
+            };
+            let window = WindowId::new(1);
+            let start = center(top_hit.rect);
+            let other_target = center(selection_hit.rect);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: start,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let release = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: other_target,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(release.page_task, None);
+
+            let mut model = rendered_model(800.0);
+            let hit = model.scene.text_hit_regions()[0];
+            let start = center(hit.rect);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: start,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let dragged = Point::new(start.x + 8.0, start.y);
+            model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: dragged,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let release = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: dragged,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(release.page_task, None);
         }
 
         #[test]
@@ -2196,8 +2696,27 @@ mod demo {
             snapshot
         }
 
+        fn apply_next_worker_snapshot(
+            application: &mut InteractiveDemo,
+            wake_receiver: &std::sync::mpsc::Receiver<()>,
+        ) {
+            wake_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("worker snapshot wakes the owner");
+            let snapshot = application
+                .take_page_snapshot()
+                .expect("worker publishes a document snapshot");
+            assert_eq!(
+                application
+                    .model
+                    .apply_snapshot(snapshot, &TestMeasurer)
+                    .unwrap(),
+                SnapshotApplyOutcome::Applied
+            );
+        }
+
         #[test]
-        fn worker_snapshot_rebuilds_scene_and_clears_stale_interaction_state() {
+        fn worker_snapshot_preserves_only_interaction_state_whose_content_remains_valid() {
             let mut model = rendered_model(800.0);
             let generation = model.navigation.generation();
             assert!(model.links.focus_next_link(&model.scene, false));
@@ -2249,8 +2768,8 @@ mod demo {
             }));
             assert!(model.text.selection().is_none());
             assert!(model.text.selection_rects().is_empty());
-            assert!(model.links.focused_link().is_none());
-            assert!(model.scene.selection_rects().is_empty());
+            assert!(model.links.focused_link().is_some());
+            assert!(!model.scene.selection_rects().is_empty());
 
             let mut image_model = rendered_model(800.0);
             let image = image_model.scene.image_hit_regions()[0];
@@ -2292,8 +2811,16 @@ mod demo {
                 image_model.apply_snapshot(snapshot, &TestMeasurer).unwrap(),
                 SnapshotApplyOutcome::Applied
             );
-            assert!(image_model.images.selection().is_none());
-            assert!(image_model.scene.selection_rects().is_empty());
+            let selected_image = image_model
+                .images
+                .selected_image(&image_model.scene)
+                .expect("still-visible image selection survives the snapshot");
+            assert_eq!(selected_image.node, image.node);
+            assert_eq!(
+                selected_image.scene_generation,
+                image_model.scene.generation()
+            );
+            assert_eq!(image_model.scene.selection_rects().len(), 4);
 
             model
                 .rebuild_scene(Size::new(260.0, 800.0), &TestMeasurer, false)
@@ -3132,7 +3659,7 @@ mod demo {
                 1,
                 "narrow active width reflows the paragraph",
             );
-            text_model
+            let release = text_model
                 .event(
                     PlatformEvent::PointerUp {
                         window: WindowId::new(1),
@@ -3142,6 +3669,15 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
+            let click_target =
+                element_with_id(&text_model.retained_document.as_ref().unwrap().1, "target")
+                    .unwrap();
+            assert_eq!(
+                release.page_task,
+                Some(BrowserTaskEvent::Click {
+                    target: click_target
+                })
+            );
             let active_caret = text_model.text.focused_position().unwrap();
             assert_eq!(
                 (active_caret.node, active_caret.source, active_caret.offset),
@@ -3176,6 +3712,56 @@ mod demo {
                 image_model.scene.image_hit_regions()[0].rect.size.width,
                 20.0
             );
+        }
+
+        #[test]
+        fn active_restyle_cancels_a_non_link_click_when_it_removes_the_target() {
+            let html =
+                INDEX_HTML.replace("</style>", "#selection:active { display: none; }</style>");
+            let mut model = rendered_model_with_html(&html, 800.0);
+            let target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "selection").unwrap();
+            let region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| model.element_ancestor(region.node) == Some(target))
+                .copied()
+                .expect("selection paragraph is initially hit-testable");
+            let position = Point::new(
+                region.rect.origin.x + region.rect.size.width * 0.5,
+                region.rect.origin.y + region.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(
+                !model
+                    .scene
+                    .text_hit_regions()
+                    .iter()
+                    .any(|region| { model.element_ancestor(region.node) == Some(target) })
+            );
+            let release = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(release.page_task, None);
         }
 
         #[test]

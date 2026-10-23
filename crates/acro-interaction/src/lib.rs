@@ -90,6 +90,155 @@ struct PressedPointer {
     dragged: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PressedElementClick {
+    position: Point,
+    target_node: NodeId,
+    scene_generation: SceneGeneration,
+    dragged: bool,
+}
+
+/// Owns primary click gestures for element targets resolved by the document adapter.
+#[derive(Debug)]
+pub struct ElementClickController {
+    scene_generation: Option<SceneGeneration>,
+    pressed: Option<PressedElementClick>,
+    active: bool,
+}
+
+impl Default for ElementClickController {
+    fn default() -> Self {
+        Self {
+            scene_generation: None,
+            pressed: None,
+            active: true,
+        }
+    }
+}
+
+impl ElementClickController {
+    #[must_use]
+    pub const fn has_pending_gesture(&self) -> bool {
+        self.pressed.is_some()
+    }
+
+    #[must_use]
+    pub const fn pressed_target(&self) -> Option<NodeId> {
+        match self.pressed {
+            Some(pressed) => Some(pressed.target_node),
+            None => None,
+        }
+    }
+
+    pub fn set_active(&mut self, active: bool) {
+        self.active = active;
+        if !active {
+            self.pressed = None;
+        }
+    }
+
+    pub fn pointer_down(
+        &mut self,
+        scene: &Scene,
+        button: PointerButton,
+        position: Point,
+        target: Option<NodeId>,
+    ) {
+        self.sync_scene(scene);
+        self.pressed = if self.active && button == PointerButton::Primary {
+            target.map(|target_node| PressedElementClick {
+                position,
+                target_node,
+                scene_generation: scene.generation(),
+                dragged: false,
+            })
+        } else {
+            None
+        };
+    }
+
+    pub fn pointer_moved(&mut self, scene: &Scene, position: Point) -> bool {
+        self.sync_scene(scene);
+        if !self.active {
+            return false;
+        }
+        let Some(pressed) = self.pressed.as_mut() else {
+            return false;
+        };
+        if pressed.scene_generation != scene.generation() || pressed.dragged {
+            return false;
+        }
+        if exceeds_drag_threshold(pressed.position, position) {
+            pressed.dragged = true;
+            return true;
+        }
+        false
+    }
+
+    pub fn pointer_up(
+        &mut self,
+        scene: &Scene,
+        button: PointerButton,
+        position: Point,
+        target: Option<NodeId>,
+    ) -> Option<NodeId> {
+        self.sync_scene(scene);
+        if !self.active {
+            return None;
+        }
+        let pressed = self.pressed.take()?;
+        if button != PointerButton::Primary {
+            self.pressed = Some(pressed);
+            return None;
+        }
+        (pressed.scene_generation == scene.generation()
+            && !pressed.dragged
+            && !exceeds_drag_threshold(pressed.position, position)
+            && target == Some(pressed.target_node))
+        .then_some(pressed.target_node)
+    }
+
+    pub fn pointer_left(&mut self) {
+        self.pressed = None;
+    }
+
+    /// Clears a gesture when the full scene is replaced.
+    pub fn scene_changed(&mut self, scene: &Scene) {
+        self.scene_generation = Some(scene.generation());
+        self.pressed = None;
+    }
+
+    /// Retags a gesture only when its element remains hit-testable after a same-document restyle.
+    pub fn scene_restyled_preserving_press(
+        &mut self,
+        scene: &Scene,
+        target_still_hit_testable: bool,
+    ) {
+        self.scene_generation = Some(scene.generation());
+        self.pressed = self.pressed.and_then(|mut pressed| {
+            if target_still_hit_testable {
+                pressed.scene_generation = scene.generation();
+                Some(pressed)
+            } else {
+                None
+            }
+        });
+    }
+
+    /// Clears a press when another same-document scene restyle occurs before release.
+    pub fn scene_restyled(&mut self, scene: &Scene) {
+        self.scene_generation = Some(scene.generation());
+        self.pressed = None;
+    }
+
+    fn sync_scene(&mut self, scene: &Scene) {
+        if self.scene_generation != Some(scene.generation()) {
+            self.scene_generation = Some(scene.generation());
+            self.pressed = None;
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct LinkInteractionController {
     scene_generation: Option<SceneGeneration>,
@@ -2334,6 +2483,7 @@ fn point_is_finite(point: Point) -> bool {
 mod tests {
     use std::sync::Arc;
 
+    use super::ElementClickController;
     use acro_foundation::{Cursor, NodeId};
     use acro_geometry::{Point, Rect};
     use acro_layout::CopyTextNode;
@@ -2479,6 +2629,111 @@ mod tests {
 
     fn viewport() -> ContentViewport {
         ContentViewport::new(Rect::new(0.0, 0.0, 100.0, 100.0), Point::default())
+    }
+
+    #[test]
+    fn element_click_requires_a_primary_press_and_release_on_the_same_target() {
+        let scene = scene_with_text(&[(1, "text", Rect::new(0.0, 0.0, 40.0, 10.0), 0)]);
+        let target = NodeId::from_index(1).unwrap();
+        let position = Point::new(10.0, 5.0);
+        let mut controller = ElementClickController::default();
+
+        controller.pointer_down(&scene, PointerButton::Primary, position, Some(target));
+        assert_eq!(
+            controller.pointer_up(&scene, PointerButton::Primary, position, Some(target)),
+            Some(target)
+        );
+
+        controller.pointer_down(&scene, PointerButton::Primary, position, Some(target));
+        assert_eq!(
+            controller.pointer_up(&scene, PointerButton::Primary, position, None),
+            None
+        );
+
+        controller.pointer_down(&scene, PointerButton::Secondary, position, Some(target));
+        assert_eq!(
+            controller.pointer_up(&scene, PointerButton::Secondary, position, Some(target)),
+            None
+        );
+    }
+
+    #[test]
+    fn element_click_cancels_drag_leave_focus_loss_and_invalid_scene_replacement() {
+        let mut scene = scene_with_text(&[(1, "text", Rect::new(0.0, 0.0, 40.0, 10.0), 0)]);
+        let target = NodeId::from_index(1).unwrap();
+        let start = Point::new(10.0, 5.0);
+        let mut controller = ElementClickController::default();
+
+        controller.pointer_down(&scene, PointerButton::Primary, start, Some(target));
+        assert!(controller.pointer_moved(&scene, Point::new(15.0, 5.0)));
+        assert_eq!(
+            controller.pointer_up(&scene, PointerButton::Primary, start, Some(target)),
+            None
+        );
+
+        controller.pointer_down(&scene, PointerButton::Primary, start, Some(target));
+        controller.pointer_left();
+        assert_eq!(
+            controller.pointer_up(&scene, PointerButton::Primary, start, Some(target)),
+            None
+        );
+
+        controller.pointer_down(&scene, PointerButton::Primary, start, Some(target));
+        controller.set_active(false);
+        controller.set_active(true);
+        assert_eq!(
+            controller.pointer_up(&scene, PointerButton::Primary, start, Some(target)),
+            None
+        );
+
+        controller.pointer_down(&scene, PointerButton::Primary, start, Some(target));
+        let previous_generation = scene.generation();
+        scene.replace(&text_display_list(&[(
+            1,
+            "text",
+            Rect::new(0.0, 0.0, 40.0, 10.0),
+            0,
+        )]));
+        assert_ne!(scene.generation(), previous_generation);
+        controller.scene_changed(&scene);
+        assert_eq!(
+            controller.pointer_up(&scene, PointerButton::Primary, start, Some(target)),
+            None
+        );
+    }
+
+    #[test]
+    fn element_click_retags_only_a_hit_testable_target_across_interaction_restyle() {
+        let mut scene = scene_with_text(&[(1, "text", Rect::new(0.0, 0.0, 40.0, 10.0), 0)]);
+        let target = NodeId::from_index(1).unwrap();
+        let position = Point::new(10.0, 5.0);
+        let mut controller = ElementClickController::default();
+
+        controller.pointer_down(&scene, PointerButton::Primary, position, Some(target));
+        scene.replace(&text_display_list(&[(
+            1,
+            "restyled",
+            Rect::new(0.0, 0.0, 60.0, 10.0),
+            0,
+        )]));
+        controller.scene_restyled_preserving_press(&scene, true);
+        assert_eq!(
+            controller.pointer_up(&scene, PointerButton::Primary, position, Some(target)),
+            Some(target)
+        );
+
+        controller.pointer_down(&scene, PointerButton::Primary, position, Some(target));
+        scene.replace(&text_display_list(&[(
+            2,
+            "other",
+            Rect::new(0.0, 0.0, 60.0, 10.0),
+            0,
+        )]));
+        controller.scene_restyled_preserving_press(&scene, false);
+        assert_eq!(
+            controller.pointer_up(&scene, PointerButton::Primary, position, Some(target)),
+            None
+        );
     }
 
     #[test]
