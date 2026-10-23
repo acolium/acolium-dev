@@ -11,6 +11,7 @@ pub use resources::{
 };
 
 use acro_dom::Document;
+use acro_foundation::NodeId;
 use acro_geometry::Size;
 use acro_html::ParseError;
 use acro_image::ImageResources;
@@ -18,7 +19,7 @@ use acro_layout::{LayoutError, LayoutOutput, TextMeasurer, layout_document_with_
 use acro_paint::{DisplayList, build_display_list_with_images};
 use acro_style::{
     LinkedStylesheetError, LinkedStylesheetSource, MediaViewport, StyleTree,
-    compute_styles_with_linked_stylesheets_for_viewport,
+    compute_styles_with_linked_stylesheets_for_viewport_and_hover_target,
 };
 use std::time::Instant;
 
@@ -144,10 +145,29 @@ pub fn render_html_with_images(
     measurer: &dyn TextMeasurer,
     images: &ImageResources,
 ) -> Result<RenderOutput, RenderError> {
+    render_html_with_images_and_hover_target(source, viewport, measurer, images, None)
+}
+
+/// Renders HTML with decoded images and an optional current hover target.
+pub fn render_html_with_images_and_hover_target(
+    source: &str,
+    viewport: Size,
+    measurer: &dyn TextMeasurer,
+    images: &ImageResources,
+    hover_target: Option<NodeId>,
+) -> Result<RenderOutput, RenderError> {
     let started = Instant::now();
     let document = acro_html::parse(source)?;
     let parse_ns = elapsed_ns(started);
-    render_document_with_stylesheet_sources(document, &[], viewport, measurer, images, parse_ns)
+    render_document_with_stylesheet_sources(
+        document,
+        &[],
+        viewport,
+        measurer,
+        images,
+        parse_ns,
+        hover_target,
+    )
 }
 
 /// Renders a parsed document with available linked stylesheet text and no decoded images.
@@ -174,7 +194,34 @@ pub fn render_document_with_linked_stylesheets_and_images(
     measurer: &dyn TextMeasurer,
     images: &ImageResources,
 ) -> Result<RenderOutput, RenderError> {
-    render_document_with_stylesheet_sources(document, linked_sources, viewport, measurer, images, 0)
+    render_document_with_linked_stylesheets_and_images_with_hover_target(
+        document,
+        linked_sources,
+        viewport,
+        measurer,
+        images,
+        None,
+    )
+}
+
+/// Renders a parsed document with available stylesheets, decoded images and an optional hover target.
+pub fn render_document_with_linked_stylesheets_and_images_with_hover_target(
+    document: Document,
+    linked_sources: &[LinkedStylesheetSource<'_>],
+    viewport: Size,
+    measurer: &dyn TextMeasurer,
+    images: &ImageResources,
+    hover_target: Option<NodeId>,
+) -> Result<RenderOutput, RenderError> {
+    render_document_with_stylesheet_sources(
+        document,
+        linked_sources,
+        viewport,
+        measurer,
+        images,
+        0,
+        hover_target,
+    )
 }
 
 fn render_document_with_stylesheet_sources(
@@ -184,12 +231,14 @@ fn render_document_with_stylesheet_sources(
     measurer: &dyn TextMeasurer,
     images: &ImageResources,
     parse_ns: u64,
+    hover_target: Option<NodeId>,
 ) -> Result<RenderOutput, RenderError> {
     let started = Instant::now();
-    let styles = compute_styles_with_linked_stylesheets_for_viewport(
+    let styles = compute_styles_with_linked_stylesheets_for_viewport_and_hover_target(
         &document,
         linked_sources,
         MediaViewport::new(viewport.width, viewport.height),
+        hover_target,
     )?;
     let style_ns = elapsed_ns(started);
     let started = Instant::now();
@@ -245,7 +294,11 @@ mod tests {
 
     use acro_style::LinkedStylesheetSource;
 
-    use super::{render_document_with_linked_stylesheets, render_html, render_html_with_images};
+    use super::{
+        render_document_with_linked_stylesheets,
+        render_document_with_linked_stylesheets_and_images_with_hover_target, render_html,
+        render_html_with_images,
+    };
 
     struct FixedMeasurer;
 
@@ -653,6 +706,39 @@ mod tests {
             command,
             DisplayCommand::DrawText { source, color, .. }
                 if output.display_list.text_sources.source(*source) == Some("Inherited French")
+                    && *color == expected
+        )));
+    }
+
+    #[test]
+    fn hovered_styles_reach_layout_and_rendered_text_commands() {
+        let document = acro_html::parse(
+            "<style>#target:hover { color: red; }</style><p id='target'>Hovered text</p>",
+        )
+        .unwrap();
+        let target = document
+            .node_ids()
+            .find(|node_id| {
+                matches!(document.node(*node_id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "target"))
+            })
+            .unwrap();
+        let output = render_document_with_linked_stylesheets_and_images_with_hover_target(
+            document,
+            &[],
+            Size::new(320.0, 200.0),
+            &FixedMeasurer,
+            &Default::default(),
+            Some(target),
+        )
+        .unwrap();
+        let expected = acro_style::Color::rgb(255, 0, 0);
+
+        assert_eq!(output.styles.get(target).color, expected);
+        assert!(output.display_list.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawText { source, color, .. }
+                if output.display_list.text_sources.source(*source) == Some("Hovered text")
                     && *color == expected
         )));
     }
