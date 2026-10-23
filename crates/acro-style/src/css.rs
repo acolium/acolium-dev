@@ -4,8 +4,8 @@ use acro_dom::{Document, ElementData, NodeKind};
 use acro_foundation::{Cursor, NodeId};
 
 use crate::{
-    BorderStyle, BoxSizing, Color, Display, LengthPercentage, LineHeight, Position, TextAlign,
-    VerticalAlign,
+    AlignItems, BorderStyle, BoxSizing, Color, Display, JustifyContent, LengthPercentage,
+    LineHeight, Position, TextAlign, VerticalAlign,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -16,6 +16,8 @@ pub(super) enum Property {
     BorderStyle(BorderStyle),
     BorderWidths([f32; 4]),
     Display(Display),
+    JustifyContent(JustifyContent),
+    AlignItems(AlignItems),
     Cursor(Cursor),
     BoxSizing(BoxSizing),
     TextAlign(TextAlign),
@@ -565,6 +567,25 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
                 "none" => Some(Property::Display(Display::None)),
                 "inline" => Some(Property::Display(Display::Inline)),
                 "block" => Some(Property::Display(Display::Block)),
+                "flex" => Some(Property::Display(Display::Flex)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
+            "justify-content" => match value.to_ascii_lowercase().as_str() {
+                "flex-start" | "start" => Some(Property::JustifyContent(JustifyContent::FlexStart)),
+                "center" => Some(Property::JustifyContent(JustifyContent::Center)),
+                "flex-end" | "end" => Some(Property::JustifyContent(JustifyContent::FlexEnd)),
+                "space-between" => Some(Property::JustifyContent(JustifyContent::SpaceBetween)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
+            "align-items" => match value.to_ascii_lowercase().as_str() {
+                "flex-start" | "start" => Some(Property::AlignItems(AlignItems::FlexStart)),
+                "center" => Some(Property::AlignItems(AlignItems::Center)),
+                "flex-end" | "end" => Some(Property::AlignItems(AlignItems::FlexEnd)),
+                "stretch" => Some(Property::AlignItems(AlignItems::Stretch)),
                 _ => None,
             }
             .into_iter()

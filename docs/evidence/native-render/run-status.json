@@ -1,7 +1,7 @@
 {
   "capture_count": 9,
   "error": null,
-  "image_redraw_draw_call_count": 3,
+  "image_redraw_draw_call_count": 5,
   "image_redraw_image_draw_call_count": 2,
   "image_redraw_scene_rebuilt": false,
   "image_redraw_texture_bytes": 4096,
@@ -30,7 +30,7 @@
   "reload_scene_text_source_bytes": 213,
   "reload_scene_text_source_capacity_bytes": 213,
   "reload_shaping_cache_hit_count": 746,
-  "reload_total_cpu_ns": 16179333,
+  "reload_total_cpu_ns": 237281292,
   "reload_vertex_buffer_capacity_bytes": 65536,
   "reload_vertex_buffer_used_bytes": 35856,
   "reload_vertex_scratch_capacity_bytes": 55296,

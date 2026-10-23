@@ -8,10 +8,10 @@ Reproduce the current baselines with `./scripts/native-render-smoke.sh`. The scr
 
 | Frame | Logical viewport | Physical capture | Scene generation | Recorded uploaded bytes | Recorded GPU capacity |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `basic-800x600` | 800×600 | 1600×1200 | 2 | 46,460 | 11,907,184 B |
-| `basic-320x480` | 320×480 | 640×960 | 3 | 19,224 | 6,684,784 B |
-| `basic-1000x600` | 1000×600 | 2000×1200 | 4 | 19,224 | 13,827,184 B |
-| `tall-top-320x480` | 320×480 | 640×960 | 5 | 289,090 | 6,914,160 B |
+| `basic-800x600` | 800×600 | 1600×1200 | 2 | 50,764 | 11,907,184 B |
+| `basic-320x480` | 320×480 | 640×960 | 3 | 22,032 | 6,684,784 B |
+| `basic-1000x600` | 1000×600 | 2000×1200 | 4 | 22,032 | 13,827,184 B |
+| `tall-top-320x480` | 320×480 | 640×960 | 5 | 288,262 | 6,914,160 B |
 | `tall-scrolled-320x480` | 320×480 | 640×960 | 5 | 16 | 6,914,160 B |
 | `lists-400x500` | 400×500 | 800×1000 | 6 | 22,064 | 7,656,560 B |
 | `links-420x520` | 420×520 | 840×1040 | 7 | 33,464 | 7,950,960 B |
@@ -41,6 +41,8 @@ Decoded pixel backing and source-name `Arc<str>` payloads are shared across immu
 ## CSS/layout evidence boundary
 
 The captured author-CSS frame documents the earlier embedded stylesheet/inline-style subset, inheritance, specificity/source order, display, dimensions/padding/margins and canvas-background propagation. Later CPU-only PR #10 additions include solid borders, definite width percentages, sparse table `colspan`, wrapped inline fragments and active-formatting parser recovery. The native images must not be used as proof of those later additions without a fresh run.
+
+The current basic fixture adds two links positioned in a limited single-line row Flexbox layout. Compared with the earlier `basic-800x600` baseline, only that row and the following content change; the visual comparison recorded 9,129 changed pixels out of 1,920,000 (0.4755%) at 1600×1200. The expected row addition moves following text down by 36 CSS pixels. The current native smoke was rerun after that comparison and all nine frames matched their checked-in RGB baselines.
 
 ## Runtime/resource accounting
 

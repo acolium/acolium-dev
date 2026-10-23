@@ -107,6 +107,25 @@ pub enum Display {
     #[default]
     Inline,
     Block,
+    Flex,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum JustifyContent {
+    #[default]
+    FlexStart,
+    Center,
+    FlexEnd,
+    SpaceBetween,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AlignItems {
+    FlexStart,
+    Center,
+    FlexEnd,
+    #[default]
+    Stretch,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -170,6 +189,8 @@ pub enum LineHeight {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ComputedStyle {
     pub display: Display,
+    pub justify_content: JustifyContent,
+    pub align_items: AlignItems,
     pub cursor: Cursor,
     pub box_sizing: BoxSizing,
     pub text_align: TextAlign,
@@ -207,6 +228,8 @@ impl Default for ComputedStyle {
     fn default() -> Self {
         Self {
             display: Display::Inline,
+            justify_content: JustifyContent::FlexStart,
+            align_items: AlignItems::Stretch,
             cursor: Cursor::Auto,
             box_sizing: BoxSizing::ContentBox,
             text_align: TextAlign::Left,
@@ -632,6 +655,8 @@ fn apply_property(
         Property::BorderStyle(value) => style.border.style = value,
         Property::BorderWidths(value) => style.border.widths = value,
         Property::Display(value) => style.display = value,
+        Property::JustifyContent(value) => style.justify_content = value,
+        Property::AlignItems(value) => style.align_items = value,
         Property::Cursor(value) => style.cursor = value,
         Property::BoxSizing(value) => style.box_sizing = value,
         Property::TextAlign(value) => style.text_align = value,
@@ -756,11 +781,55 @@ mod tests {
 
     use super::css;
     use super::{
-        BorderStyle, BoxSizing, CanvasBackground, Color, ComputedStyle, Display, LengthPercentage,
-        LineHeight, Position, TextAlign, VerticalAlign, author_styles, compute_styles,
-        should_build_author_rule_index,
+        AlignItems, BorderStyle, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
+        JustifyContent, LengthPercentage, LineHeight, Position, TextAlign, VerticalAlign,
+        author_styles, compute_styles, should_build_author_rule_index,
     };
     use acro_foundation::Cursor;
+
+    #[test]
+    fn flex_display_and_alignment_properties_cascade() {
+        let document = parse(
+            "<style>.row { display:flex; justify-content:space-between; align-items:center; }</style><div class='row'><div id='item'>x</div></div><div id='aliases' style='display:flex;justify-content:start;align-items:end'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let row = document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "class" && &*attribute.value == "row"))
+            })
+            .unwrap();
+        let item = document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "item"))
+            })
+            .unwrap();
+        let aliases = document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "aliases"))
+            })
+            .unwrap();
+
+        assert_eq!(styles.get(row).display, Display::Flex);
+        assert_eq!(
+            styles.get(row).justify_content,
+            JustifyContent::SpaceBetween
+        );
+        assert_eq!(styles.get(row).align_items, AlignItems::Center);
+        assert_eq!(styles.get(item).justify_content, JustifyContent::FlexStart);
+        assert_eq!(styles.get(item).align_items, AlignItems::Stretch);
+        assert_eq!(
+            styles.get(aliases).justify_content,
+            JustifyContent::FlexStart
+        );
+        assert_eq!(styles.get(aliases).align_items, AlignItems::FlexEnd);
+    }
 
     #[test]
     fn hidden_head_does_not_enter_layout() {

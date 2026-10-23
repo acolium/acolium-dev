@@ -8,8 +8,8 @@ use acro_foundation::{Cursor, NodeId};
 use acro_geometry::{Point, Rect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
-    Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display, LengthPercentage,
-    LineHeight, Position, StyleTree, TextAlign, VerticalAlign,
+    AlignItems, Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display, JustifyContent,
+    LengthPercentage, LineHeight, Position, StyleTree, TextAlign, VerticalAlign,
 };
 use acro_text::{
     LineBreakPlanError, ShapedClusterMetric, ShapedText, ShapedTextId, TextDirection,
@@ -233,6 +233,8 @@ pub struct LayoutOutput {
     pub peak_inline_image_alignment_capacity_bytes: usize,
     /// Capacity of temporary preorder and paint-order buffers, excluding allocator overhead.
     pub peak_node_order_capacity_bytes: usize,
+    /// Peak capacity of active flex-item lists, excluding allocator overhead.
+    pub peak_flex_item_capacity_bytes: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -294,7 +296,8 @@ impl LayoutOutput {
                 .peak_table_grid_capacity_bytes
                 .saturating_add(self.peak_inline_box_context_capacity_bytes)
                 .saturating_add(self.peak_inline_image_alignment_capacity_bytes)
-                .saturating_add(self.peak_node_order_capacity_bytes),
+                .saturating_add(self.peak_node_order_capacity_bytes)
+                .saturating_add(self.peak_flex_item_capacity_bytes),
         }
     }
 }
@@ -315,6 +318,40 @@ enum Event {
     ExitBlock,
     ExitInline,
     ExitTableRow,
+    ExitFlexContainer,
+    ExitFlexItem {
+        item: FlexItem,
+        output_start: FlexItemOutputStart,
+    },
+}
+
+#[derive(Clone, Copy)]
+struct FlexItemOutputStart {
+    boxes: usize,
+    text: usize,
+    images: usize,
+}
+
+#[derive(Clone, Copy)]
+struct FlexItem {
+    node: NodeId,
+    x: f32,
+    y: f32,
+    width: f32,
+    cross_size: f32,
+    align_items: AlignItems,
+    stretch_height: Option<f32>,
+}
+
+struct FlexContext {
+    node: NodeId,
+    content_start_x: f32,
+    content_start_y: f32,
+    content_width: f32,
+    content_height: f32,
+    items: Vec<FlexItem>,
+    next_item: usize,
+    retained_capacity_bytes: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -402,6 +439,18 @@ pub fn layout_document_with_images(
                 let style = styles.get(node_id);
                 if style.display == Display::None {
                     continue;
+                }
+                let flex_item = flow.take_flex_item(node_id, node.parent());
+                if let Some(item) = flex_item {
+                    flow.begin_flex_item(item);
+                    events.push(Event::ExitFlexItem {
+                        item,
+                        output_start: FlexItemOutputStart {
+                            boxes: output.boxes.len(),
+                            text: output.text.len(),
+                            images: output.images.len(),
+                        },
+                    });
                 }
                 let link_target = match node.kind() {
                     NodeKind::Element(element) => {
@@ -537,7 +586,7 @@ pub fn layout_document_with_images(
                     }
                     NodeKind::Element(element)
                         if element.tag_name.as_ref() == "img"
-                            && style.display == Display::Block =>
+                            && (style.display == Display::Block || flex_item.is_some()) =>
                     {
                         let border_widths = style.border.used_widths();
                         let image_info = image_info(element, images);
@@ -711,6 +760,8 @@ pub fn layout_document_with_images(
                     }
                     NodeKind::Element(element)
                         if style.display == Display::Block
+                            || style.display == Display::Flex
+                            || flex_item.is_some()
                             || element.tag_name.as_ref() == "table"
                             || (element.tag_name.as_ref() == "caption" && flow.in_table()) =>
                     {
@@ -815,7 +866,8 @@ pub fn layout_document_with_images(
                             margin_bottom: MarginStrut::from_margin(style.margin_bottom),
                             top_strut,
                             top_collapsed_with_parent,
-                            allows_margin_collapse: element.tag_name.as_ref() != "html",
+                            allows_margin_collapse: style.display != Display::Flex
+                                && element.tag_name.as_ref() != "html",
                             previous_line_start_x,
                             previous_width,
                             previous_text_align,
@@ -837,6 +889,21 @@ pub fn layout_document_with_images(
                         flow.x = flow.line_start_x;
                         flow.width = flow.line_start_x + content_width;
                         flow.text_align = style.text_align;
+                        if style.display == Display::Flex
+                            && !flow.in_table()
+                            && let Some(flex_context) = build_flex_context(
+                                document,
+                                styles,
+                                images,
+                                node_id,
+                                Point::new(flow.line_start_x, content_start_y),
+                                content_width,
+                                style,
+                            )
+                        {
+                            flow.begin_flex_container(flex_context);
+                            events.push(Event::ExitFlexContainer);
+                        }
                         if element.tag_name.as_ref() == "table" {
                             flow.begin_table(
                                 node_id,
@@ -1022,6 +1089,14 @@ pub fn layout_document_with_images(
                 flow.flush_pending_margin();
                 flow.finish_table_row(&mut output.boxes);
             }
+            Event::ExitFlexContainer => flow.finish_flex_container(),
+            Event::ExitFlexItem { item, output_start } => flow.finish_flex_item(
+                item,
+                output_start,
+                &mut output.boxes,
+                &mut output.text,
+                &mut output.images,
+            ),
         }
     }
 
@@ -1061,6 +1136,7 @@ pub fn layout_document_with_images(
     output.peak_inline_box_context_capacity_bytes = flow.peak_inline_box_context_capacity_bytes;
     output.peak_inline_image_alignment_capacity_bytes =
         flow.peak_inline_image_alignment_capacity_bytes;
+    output.peak_flex_item_capacity_bytes = flow.peak_flex_item_capacity_bytes;
     let (paint_order, order_scratch_bytes) = build_paint_order(
         &output.boxes,
         &output.images,
@@ -1305,6 +1381,211 @@ fn image_size(
             constrain_dimension(size.1, min_height, max_height),
         ),
     }
+}
+
+fn build_flex_context(
+    document: &Document,
+    styles: &StyleTree,
+    images: &ImageResources,
+    node_id: NodeId,
+    content_start: Point,
+    content_width: f32,
+    style: ComputedStyle,
+) -> Option<FlexContext> {
+    if style.display != Display::Flex || style.height_auto || style.height.is_none() {
+        return None;
+    }
+    if !content_start.x.is_finite()
+        || !content_start.y.is_finite()
+        || !content_width.is_finite()
+        || content_width < 0.0
+    {
+        return None;
+    }
+
+    let vertical_edges = style.padding_top
+        + style.padding_bottom
+        + style.border.used_widths()[0]
+        + style.border.used_widths()[2];
+    if !vertical_edges.is_finite() {
+        return None;
+    }
+    let content_height = constrain_dimension(
+        content_box_size(style.height?, style.box_sizing, vertical_edges),
+        content_box_size(style.min_height, style.box_sizing, vertical_edges).max(0.0),
+        style
+            .max_height
+            .map(|height| content_box_size(height, style.box_sizing, vertical_edges)),
+    );
+    if !content_height.is_finite() || content_height < 0.0 {
+        return None;
+    }
+
+    let mut items = Vec::new();
+    let mut total_width = 0.0_f32;
+    let mut child = document.node(node_id)?.first_child();
+    while let Some(child_id) = child {
+        let child_node = document.node(child_id)?;
+        let child_style = styles.get(child_id);
+        child = child_node.next_sibling();
+
+        if child_style.display == Display::None {
+            continue;
+        }
+        let NodeKind::Element(element) = child_node.kind() else {
+            match child_node.kind() {
+                NodeKind::Text(text) if text.chars().all(is_collapsible_whitespace) => continue,
+                _ => return None,
+            }
+        };
+
+        if child_style.margin_left != 0.0
+            || child_style.margin_right != 0.0
+            || child_style.margin_top != 0.0
+            || child_style.margin_bottom != 0.0
+            || child_style.position != Position::Static
+        {
+            return None;
+        }
+
+        let is_image = element.tag_name.as_ref() == "img";
+        if !is_image
+            && matches!(
+                element.tag_name.as_ref(),
+                "br" | "caption"
+                    | "li"
+                    | "ol"
+                    | "table"
+                    | "tbody"
+                    | "td"
+                    | "tfoot"
+                    | "th"
+                    | "thead"
+                    | "tr"
+                    | "ul"
+            )
+        {
+            return None;
+        }
+
+        let border_widths = child_style.border.used_widths();
+        let horizontal_edges = child_style.padding_left
+            + child_style.padding_right
+            + border_widths[1]
+            + border_widths[3];
+        let vertical_edges = child_style.padding_top
+            + child_style.padding_bottom
+            + border_widths[0]
+            + border_widths[2];
+        if !horizontal_edges.is_finite() || !vertical_edges.is_finite() {
+            return None;
+        }
+        let width = if is_image {
+            let info = image_info(element, images);
+            image_size(element, child_style, info, Some(content_width)).0 + horizontal_edges
+        } else {
+            let width = child_style
+                .width
+                .and_then(|width| resolve_width_value(width, Some(content_width)))?;
+            let tentative = content_box_size(width, child_style.box_sizing, horizontal_edges);
+            let min_width = resolve_width_value(child_style.min_width, Some(content_width))
+                .map(|width| content_box_size(width, child_style.box_sizing, horizontal_edges))
+                .unwrap_or(0.0)
+                .max(0.0);
+            let max_width = child_style
+                .max_width
+                .and_then(|width| resolve_width_value(width, Some(content_width)))
+                .map(|width| content_box_size(width, child_style.box_sizing, horizontal_edges));
+            if child_style.width_auto || child_style.width.is_none() {
+                return None;
+            }
+            constrain_dimension(tentative, min_width, max_width) + horizontal_edges
+        };
+        if !width.is_finite() || width < 0.0 {
+            return None;
+        }
+        total_width += width;
+        if !total_width.is_finite() {
+            return None;
+        }
+        let stretch_height = if style.align_items == AlignItems::Stretch
+            && !is_image
+            && child_style.height.is_none()
+        {
+            let min_height = content_box_size(
+                child_style.min_height,
+                child_style.box_sizing,
+                vertical_edges,
+            )
+            .max(0.0);
+            let max_height = child_style
+                .max_height
+                .map(|height| content_box_size(height, child_style.box_sizing, vertical_edges));
+            Some(
+                constrain_dimension(
+                    (content_height - vertical_edges).max(0.0),
+                    min_height,
+                    max_height,
+                ) + vertical_edges,
+            )
+        } else {
+            None
+        };
+        items.push(FlexItem {
+            node: child_id,
+            x: 0.0,
+            y: content_start.y,
+            width,
+            cross_size: content_height,
+            align_items: style.align_items,
+            stretch_height,
+        });
+    }
+
+    let free_space = content_width - total_width;
+    let initial_offset = if free_space < 0.0 {
+        0.0
+    } else {
+        match style.justify_content {
+            JustifyContent::FlexStart | JustifyContent::SpaceBetween => 0.0,
+            JustifyContent::Center => free_space / 2.0,
+            JustifyContent::FlexEnd => free_space,
+        }
+    };
+    let between_space = if free_space > 0.0
+        && style.justify_content == JustifyContent::SpaceBetween
+        && items.len() > 1
+    {
+        free_space / (items.len() - 1) as f32
+    } else {
+        0.0
+    };
+
+    let mut cursor_x = content_start.x + initial_offset;
+    if !cursor_x.is_finite() {
+        return None;
+    }
+    for item in &mut items {
+        item.x = cursor_x;
+        cursor_x += item.width + between_space;
+        if !cursor_x.is_finite() {
+            return None;
+        }
+    }
+
+    let retained_capacity_bytes = items
+        .capacity()
+        .saturating_mul(std::mem::size_of::<FlexItem>());
+    Some(FlexContext {
+        node: node_id,
+        content_start_x: content_start.x,
+        content_start_y: content_start.y,
+        content_width,
+        content_height,
+        items,
+        next_item: 0,
+        retained_capacity_bytes,
+    })
 }
 
 fn constrain_replaced_intrinsic_size(
@@ -2492,6 +2773,9 @@ struct Flow {
     peak_inline_box_context_capacity_bytes: usize,
     inline_image_alignments: Vec<InlineImageAlignment>,
     peak_inline_image_alignment_capacity_bytes: usize,
+    flex_containers: Vec<FlexContext>,
+    active_flex_item_capacity_bytes: usize,
+    peak_flex_item_capacity_bytes: usize,
 }
 
 fn inline_style_affects_layout(style: ComputedStyle) -> bool {
@@ -2547,7 +2831,10 @@ fn closing_inline_edge_width(
                 }
                 break;
             }
-            Event::ExitBlock | Event::ExitTableRow => break,
+            Event::ExitBlock
+            | Event::ExitTableRow
+            | Event::ExitFlexContainer
+            | Event::ExitFlexItem { .. } => break,
         }
     }
 
@@ -2630,11 +2917,131 @@ impl Flow {
             peak_inline_box_context_capacity_bytes: 0,
             inline_image_alignments: Vec::new(),
             peak_inline_image_alignment_capacity_bytes: 0,
+            flex_containers: Vec::new(),
+            active_flex_item_capacity_bytes: 0,
+            peak_flex_item_capacity_bytes: 0,
         }
     }
 
     fn in_table(&self) -> bool {
         !self.tables.is_empty()
+    }
+
+    fn begin_flex_container(&mut self, context: FlexContext) {
+        self.active_flex_item_capacity_bytes = self
+            .active_flex_item_capacity_bytes
+            .saturating_add(context.retained_capacity_bytes);
+        self.peak_flex_item_capacity_bytes = self
+            .peak_flex_item_capacity_bytes
+            .max(self.active_flex_item_capacity_bytes);
+        self.flex_containers.push(context);
+    }
+
+    fn take_flex_item(&mut self, node: NodeId, parent: Option<NodeId>) -> Option<FlexItem> {
+        let context = self.flex_containers.last_mut()?;
+        if parent != Some(context.node) {
+            return None;
+        }
+        let item = *context.items.get(context.next_item)?;
+        if item.node != node {
+            return None;
+        }
+        context.next_item += 1;
+        Some(item)
+    }
+
+    fn begin_flex_item(&mut self, item: FlexItem) {
+        if let Some(context) = self.flex_containers.last() {
+            self.y = item.y;
+            self.line_start_x = item.x;
+            self.x = item.x;
+            self.width = context.content_start_x + context.content_width;
+            self.pending_space = false;
+            self.line_height = 0.0;
+            self.line_box = None;
+            self.line_text_start = None;
+            self.line_image_start = None;
+            self.line_box_start = None;
+        }
+    }
+
+    fn finish_flex_item(
+        &mut self,
+        item: FlexItem,
+        output_start: FlexItemOutputStart,
+        boxes: &mut [BoxFragment],
+        text: &mut [TextFragment],
+        images: &mut [ImageFragment],
+    ) {
+        let root_box_index = boxes
+            .get(output_start.boxes..)
+            .and_then(|fragments| {
+                fragments
+                    .iter()
+                    .position(|fragment| fragment.node == item.node)
+            })
+            .map(|index| output_start.boxes + index);
+        let mut item_height = root_box_index
+            .and_then(|index| boxes.get(index))
+            .map_or(0.0, |fragment| fragment.rect.size.height);
+
+        if let (Some(height), Some(index)) = (item.stretch_height, root_box_index) {
+            if let Some(fragment) = boxes.get_mut(index) {
+                fragment.rect.size.height = height;
+                item_height = height;
+            }
+        }
+
+        let offset_y = match item.align_items {
+            AlignItems::FlexStart | AlignItems::Stretch => 0.0,
+            AlignItems::Center => (item.cross_size - item_height) / 2.0,
+            AlignItems::FlexEnd => item.cross_size - item_height,
+        };
+        if offset_y != 0.0 {
+            for fragment in boxes.get_mut(output_start.boxes..).unwrap_or_default() {
+                offset_rect(&mut fragment.rect, 0.0, offset_y);
+            }
+            for fragment in text.get_mut(output_start.text..).unwrap_or_default() {
+                offset_rect(&mut fragment.rect, 0.0, offset_y);
+                fragment.baseline_y = offset_coordinate(fragment.baseline_y, offset_y);
+            }
+            for fragment in images.get_mut(output_start.images..).unwrap_or_default() {
+                offset_rect(&mut fragment.rect, 0.0, offset_y);
+            }
+        }
+
+        if let Some(context) = self.flex_containers.last() {
+            self.y = item.y;
+            self.line_start_x = context.content_start_x;
+            self.x = context.content_start_x;
+            self.width = context.content_start_x + context.content_width;
+            self.pending_space = false;
+            self.line_height = 0.0;
+            self.line_box = None;
+            self.line_text_start = None;
+            self.line_image_start = None;
+            self.line_box_start = None;
+            self.pending_block_margin = None;
+        }
+    }
+
+    fn finish_flex_container(&mut self) {
+        let Some(context) = self.flex_containers.pop() else {
+            return;
+        };
+        self.active_flex_item_capacity_bytes = self
+            .active_flex_item_capacity_bytes
+            .saturating_sub(context.retained_capacity_bytes);
+        self.y = context.content_start_y + context.content_height;
+        self.line_start_x = context.content_start_x;
+        self.x = context.content_start_x;
+        self.width = context.content_start_x + context.content_width;
+        self.pending_space = false;
+        self.line_height = 0.0;
+        self.line_box = None;
+        self.line_text_start = None;
+        self.line_image_start = None;
+        self.line_box_start = None;
     }
 
     fn current_table_row_node(&self) -> Option<NodeId> {
@@ -3444,7 +3851,8 @@ mod tests {
 
     use super::MarginStrut;
     use acro_dom::NodeKind;
-    use acro_geometry::Size;
+    use acro_foundation::NodeId;
+    use acro_geometry::{Rect, Size};
     use acro_html::parse;
     use acro_style::{Display, TextAlign, compute_styles};
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
@@ -3454,6 +3862,219 @@ mod tests {
         layout_document, layout_document_with_images, line_box_metrics,
     };
     use acro_image::ImageResourcesBuilder;
+
+    fn node_with_id(document: &acro_dom::Document, id: &str) -> NodeId {
+        document
+            .node_ids()
+            .find(|node_id| {
+                matches!(document.node(*node_id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == id))
+            })
+            .unwrap_or_else(|| panic!("missing node id {id}"))
+    }
+
+    #[test]
+    fn single_line_flex_positions_fixed_items_and_centers_cross_axis() {
+        let document = parse(
+            "<div id='row' style='display:flex;width:100px;height:40px;justify-content:space-between;align-items:center'><div id='first' style='width:20px;height:10px;background-color:red'></div><div id='second' style='width:30px;height:20px;background-color:blue'></div></div><div id='after' style='height:5px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("row"), Rect::new(0.0, 0.0, 100.0, 40.0));
+        assert_eq!(rect("first"), Rect::new(0.0, 15.0, 20.0, 10.0));
+        assert_eq!(rect("second"), Rect::new(70.0, 10.0, 30.0, 20.0));
+        assert_eq!(rect("after"), Rect::new(0.0, 40.0, 200.0, 5.0));
+        assert!(layout.peak_flex_item_capacity_bytes >= 2 * std::mem::size_of::<super::FlexItem>());
+        assert_eq!(
+            layout.memory_stats().peak_pass_scratch_capacity_bytes,
+            layout
+                .peak_table_grid_capacity_bytes
+                .saturating_add(layout.peak_inline_box_context_capacity_bytes)
+                .saturating_add(layout.peak_inline_image_alignment_capacity_bytes)
+                .saturating_add(layout.peak_node_order_capacity_bytes)
+                .saturating_add(layout.peak_flex_item_capacity_bytes)
+        );
+    }
+
+    #[test]
+    fn flex_item_border_box_constraints_determine_main_axis_placement() {
+        let document = parse(
+            "<div style='display:flex;width:100px;height:30px;justify-content:space-between'><div id='first' style='box-sizing:border-box;width:50px;min-width:30px;max-width:40px;padding:2px;border:1px solid'></div><div id='second' style='width:10px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 60.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("first").size.width, 40.0);
+        assert_eq!(rect("second"), Rect::new(90.0, 0.0, 10.0, 10.0));
+    }
+
+    #[test]
+    fn flex_align_items_supports_start_end_and_default_stretch() {
+        for (align, expected_y) in [("flex-start", 0.0), ("center", 10.0), ("flex-end", 20.0)] {
+            let source = format!(
+                "<div style='display:flex;width:40px;height:30px;align-items:{align}'><div id='item' style='width:10px;height:10px'></div></div>"
+            );
+            let document = parse(&source).unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(80.0, 60.0), &FixedMeasurer).unwrap();
+            let item = layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, "item"))
+                .unwrap();
+            assert_eq!(item.rect.origin.y, expected_y, "{align}");
+        }
+
+        let document = parse(
+            "<div style='display:flex;width:40px;height:30px'><div id='item' style='width:10px;background-color:red'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(80.0, 60.0), &FixedMeasurer).unwrap();
+        let item = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document, "item"))
+            .unwrap();
+        assert_eq!(item.rect.size.height, 30.0);
+    }
+
+    #[test]
+    fn single_line_flex_justification_handles_negative_free_space_and_centering() {
+        for (justify, expected) in [
+            ("flex-start", [0.0, 20.0]),
+            ("center", [30.0, 50.0]),
+            ("flex-end", [60.0, 80.0]),
+            ("space-between", [0.0, 80.0]),
+        ] {
+            let source = format!(
+                "<div style='display:flex;width:100px;height:30px;justify-content:{justify}'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div></div>"
+            );
+            let document = parse(&source).unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(120.0, 80.0), &FixedMeasurer)
+                    .unwrap();
+            let x = |id| {
+                layout
+                    .boxes
+                    .iter()
+                    .find(|fragment| fragment.node == node_with_id(&document, id))
+                    .unwrap()
+                    .rect
+                    .origin
+                    .x
+            };
+            assert_eq!([x("first"), x("second")], expected, "{justify}");
+        }
+
+        let document = parse(
+            "<div style='display:flex;width:30px;height:20px;justify-content:center'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(25.0, 60.0), &FixedMeasurer).unwrap();
+        let x = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+                .origin
+                .x
+        };
+        assert_eq!([x("first"), x("second")], [0.0, 20.0]);
+        assert_eq!(layout.content_size.width, 40.0);
+    }
+
+    #[test]
+    fn flex_replaced_items_share_row_and_unsupported_text_falls_back_to_block_flow() {
+        let document = parse(
+            "<div id='row' style='display:flex;width:80px;height:30px'><img id='first' width='20' height='10' alt=''><img id='second' width='30' height='20' alt=''></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 60.0), &FixedMeasurer).unwrap();
+        let image_box = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+        assert_eq!(image_box("first"), Rect::new(0.0, 0.0, 20.0, 10.0));
+        assert_eq!(image_box("second"), Rect::new(20.0, 0.0, 30.0, 20.0));
+
+        let document = parse(
+            "<div style='display:flex;width:80px;height:40px'><div id='first' style='width:20px;height:10px'></div>text<div id='second' style='width:20px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 80.0), &FixedMeasurer).unwrap();
+        let y = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+                .origin
+                .y
+        };
+        assert_eq!([y("first"), y("second")], [0.0, 26.0]);
+        assert_eq!(layout.peak_flex_item_capacity_bytes, 0);
+    }
+
+    #[test]
+    fn flex_without_definite_container_height_falls_back_to_block_flow() {
+        let document = parse(
+            "<div style='display:flex;width:80px'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 80.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("first"), Rect::new(0.0, 0.0, 20.0, 10.0));
+        assert_eq!(rect("second"), Rect::new(0.0, 10.0, 20.0, 10.0));
+        assert_eq!(layout.peak_flex_item_capacity_bytes, 0);
+    }
 
     struct FixedMeasurer;
 

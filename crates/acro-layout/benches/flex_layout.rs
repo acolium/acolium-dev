@@ -1,0 +1,78 @@
+use std::hint::black_box;
+use std::time::{Duration, Instant};
+
+use acro_geometry::Size;
+use acro_html::parse;
+use acro_layout::{TextMeasurer, layout_document};
+use acro_style::compute_styles;
+
+struct FixedMeasurer;
+
+impl TextMeasurer for FixedMeasurer {
+    fn measure(&self, text: &str, font_size: f32) -> Size {
+        Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+    }
+}
+
+fn median(mut samples: Vec<Duration>) -> Duration {
+    samples.sort_unstable();
+    samples[samples.len() / 2]
+}
+
+fn run_case(display: &str, item_count: usize) {
+    let mut source = format!(
+        "<div style='display:{display};width:400px;height:40px;justify-content:space-between'>"
+    );
+    for _ in 0..item_count {
+        source.push_str("<div style='width:12px;height:8px'></div>");
+    }
+    source.push_str("</div>");
+    let source_bytes = source.len();
+    let document = parse(&source).unwrap();
+    let styles = compute_styles(&document);
+    let measurer = FixedMeasurer;
+    let iterations = match item_count {
+        0..=16 => 20,
+        17..=64 => 8,
+        _ => 2,
+    };
+
+    for _ in 0..2 {
+        black_box(
+            layout_document(&document, &styles, Size::new(800.0, 20_000.0), &measurer).unwrap(),
+        );
+    }
+
+    let mut samples = Vec::with_capacity(7);
+    let mut box_count = 0;
+    let mut flex_item_capacity_bytes = 0;
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            let layout =
+                layout_document(&document, &styles, Size::new(800.0, 20_000.0), &measurer).unwrap();
+            box_count = layout.boxes.len();
+            flex_item_capacity_bytes = layout.peak_flex_item_capacity_bytes;
+            let checksum = layout.boxes.iter().fold(0_u64, |sum, fragment| {
+                sum.wrapping_add(u64::from(fragment.rect.origin.x.to_bits()))
+                    .wrapping_add(u64::from(fragment.rect.origin.y.to_bits()))
+            });
+            black_box((layout.content_size, box_count, checksum));
+        }
+        samples.push(started.elapsed() / iterations);
+    }
+    println!(
+        "{display},{item_count},{source_bytes},{box_count},{flex_item_capacity_bytes},{:.3}",
+        median(samples).as_secs_f64() * 1_000_000.0,
+    );
+}
+
+fn main() {
+    println!(
+        "display,item_count,source_bytes,box_count,flex_item_capacity_bytes,median_microseconds_per_layout"
+    );
+    for item_count in [8, 32, 128] {
+        run_case("block", item_count);
+        run_case("flex", item_count);
+    }
+}
