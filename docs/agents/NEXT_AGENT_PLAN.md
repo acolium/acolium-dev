@@ -350,14 +350,36 @@ The prior handover at `571b4a9` recorded the completed resumable `acro-script` j
 
 **Stop reason and next target:** the bounded engine-only report is reproducible and reviewed. Continue with native macOS acceptance for the existing interactive demo before designing new script/page plumbing. The product-readiness goal remains active.
 
-## Next bounded target — native macOS interaction acceptance
+## Completed bounded work — native macOS interaction acceptance attempt
 
-**Target:** launch `interactive_demo` in a functioning macOS GUI session with `--verify-interactions` and observe native mouse/touchpad click-versus-drag, link/image hit precedence, scroll, keyboard focus, text selection/copy and blur/refocus. Compare trace output with the current synthetic replay expectations. User authorization permits running the app; this target must still distinguish automation-generated mouse input from a physical touchpad gesture.
+**Target and scope:** launch the interactive demo with `--verify-interactions` and try to inspect and exercise its native window. The launch used checkout HEAD `2fb1019828d4168dc134d34908c6935ee53de3d1`; the demo example's last source change was `df8274f0be5fcbb495c6fee5001ca1284bfc8608`. `CARGO_NET_OFFLINE=true cargo run -p acro-platform-macos --example interactive_demo -- --verify-interactions` built and launched successfully on macOS 14.7.1 / Apple M1 Pro arm64. The terminal reported the logical target map, initial `SceneGeneration(1)`, resize and focus changes. No pointer or key event was observed. Later attachment attempts were made after the docs-only handover correction commit `2c8253c0f1556186440e74c6f7a8d48d0050c0e5`; application sources were unchanged.
 
-**First command and scope:** `CARGO_NET_OFFLINE=true cargo run -p acro-platform-macos --example interactive_demo -- --verify-interactions`. If UI automation is available, exercise primary press/release, tap-to-click, drag selection, image/link click, wheel and PageUp/PageDown, copy, blur/refocus and scale change. If any mismatch is reproducible, trace only its owning adapter/controller path and add a narrow regression before changing behavior.
+**Before/after and verification:** the live native path was unverified before and remains unverified. CUA listed two app bundles sharing `dev.acrolium.interactive-demo`; bundle-ID selection was ambiguous, display-name selection was invalid, and binding `/Users/cyfung/Documents/GitHub/acolium-dev/target/AcroliumInteractive.app` timed out after 30 seconds. A second prior binding attempt for `AcroliumInteractiveDemo.app` also timed out. The launched process was stopped with Ctrl-C after the bridge failed. No native click, drag, keyboard, copy, scroll or touchpad gesture was exercised, and no app test was run as part of this observation. A successful build/launch is not input acceptance.
 
-**Invariants:** do not regenerate pixel baselines to hide unexplained output; do not treat CPU replay or successful app launch as native input proof; do not claim physical touchpad behavior from synthesized input; preserve existing link/caret/selection identity and no per-event history retention. A CUA timeout leaves that gesture unverified and does not block safe platform-neutral CSS/JavaScript work. Keep external-page scripts disabled and hosted CI absent.
+**Stop reason and limitations:** the available UI automation bridge cannot bind either duplicate app bundle. This isolates the live observation limitation; it does not establish that Acrolium input works or fails and does not block safe platform-neutral work. Keep Stage 0 acceptance unresolved until a functioning native UI path is available.
 
-**Evidence and stop condition:** record exact app commit, macOS/hardware, input source, gestures observed, trace fields, and checks actually run. Stop the acceptance slice when the accessible gestures pass or a tooling/environment limit is isolated and documented; continue the broader CSS/ES2026/interactivity work afterward.
+## Completed bounded work — exercise selected ES2026 additions through the runtime API
+
+**Target and scope:** add one deterministic `acro-script` test that calls selected additions through the pinned Rust wrapper and returns only copied primitive values. The coverage includes `Math.sumPrecise`, `Iterator.concat`, `Array.fromAsync`, `Error.isError`, `Map` and `WeakMap` defaulting retrieval, `Uint8Array` hexadecimal/Base64 conversion, the `JSON.parse` reviver source context, and `JSON.rawJSON`. `Array.fromAsync` settles through a bounded `pump_jobs` call. Runtime evidence and the architecture, testing and roadmap summaries now distinguish wrapper-path smoke coverage from the upstream C-runner report.
+
+**Before/after:** before this slice, the named additions had passed only through the pinned QuickJS-NG C runner; `ScriptRuntime` tests covered selected engine fixes but not the 2026 APIs. The new test observes all named APIs through `ScriptRuntime` and confirms its finite `Array.fromAsync` work drains with no pending jobs.
+
+**Invariants:** this is selected wrapper-path smoke evidence, not full ECMAScript 2026 conformance or browser-page integration. The runtime remains single-thread-owned; no DOM/Web APIs, page events or external execution were added. The scoped C-runner results remain separate.
+
+**Verification:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-script --locked` passed all 14 tests. `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed workspace checks, tests, strict Clippy, formatting and the no-hosted-CI guard. `cargo fmt --all -- --check`, `./scripts/assert-no-ci.sh` and `git diff --check` passed. No rendering or native interaction checks were needed for this runtime-test/documentation slice.
+
+**Known limitations and stop reason:** the selected APIs have one representative wrapper smoke test, not full individual Test262 coverage. The runtime still has no DOM/page integration, and external-page scripts remain disabled. Native click/selection acceptance remains unresolved because the UI bridge cannot bind either duplicate app bundle. This bounded verification slice is complete; the broader product-readiness goal remains active.
+
+## Next bounded target — add a bounded DOM text-mutation contract
+
+**Target:** add a document-owned way to replace the contents of an existing text node and expose a monotonically increasing document mutation revision for later style/layout invalidation and script bindings.
+
+**Scope:** cap replacement UTF-8 bytes per call; advance the revision only after successful effective mutations; cover text replacement, element-attribute replacement and connected-tree insertion while preserving the existing parser APIs. Keep `NodeId` stable. No JavaScript binding, `textContent` element replacement, browser task scheduling, page script execution or incremental renderer cache is part of this slice.
+
+**Invariants:** no `unsafe`; invalid IDs/types and oversized text fail without changing the node or revision; repeated equal text/attribute updates do not advance the revision; insertion validation stays mutation-atomic; no recursive tree traversal or unbounded scratch is introduced. External page scripts and hosted CI remain disabled.
+
+**Acceptance:** deterministic `acro-dom` tests pin the revision transitions, no-op behavior, invalid-operation atomicity and text byte cap. The full workspace suite, strict Clippy, format, no-CI and diff checks pass. The DOM architecture and testing contract state that this revision is an invalidation signal, not proof of incremental rendering.
+
+**Stop condition:** the bounded document mutation API and revision semantics are tested and documented. Then design element-level `textContent` replacement and its detached-node retention bound before exposing any DOM object to JavaScript.
 
 Hosted CI remains prohibited. Do not create or publish a PR without explicit human instruction. Continue recording exact local evidence; do not claim native interaction or broad CSS/ECMAScript coverage without it.

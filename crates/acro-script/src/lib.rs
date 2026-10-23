@@ -637,6 +637,68 @@ mod tests {
     }
 
     #[test]
+    fn runs_selected_es2026_intrinsics_through_the_runtime_api() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+
+        assert_eq!(
+            runtime.evaluate("Math.sumPrecise([1e20, 0.1, -1e20])"),
+            Ok(ScriptValue::Number(0.1))
+        );
+        assert_eq!(
+            runtime.evaluate("Array.from(Iterator.concat([1, 2], [3])).join(',')"),
+            Ok(ScriptValue::String("1,2,3".into()))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.__acroliumFromAsync = 'pending'; Array.fromAsync([1, 2, 3]).then(values => { globalThis.__acroliumFromAsync = values.join(','); }); 1"
+            ),
+            Ok(ScriptValue::Number(1.0))
+        );
+        let from_async_jobs = runtime
+            .pump_jobs(MAX_JOBS_PER_PUMP)
+            .expect("finite Array.fromAsync jobs pump");
+        assert!(from_async_jobs.jobs_attempted > 0);
+        assert!(!from_async_jobs.has_pending_jobs);
+        assert_eq!(from_async_jobs.stop_reason, JobPumpStopReason::QueueEmpty);
+        assert_eq!(
+            runtime.evaluate("globalThis.__acroliumFromAsync"),
+            Ok(ScriptValue::String("1,2,3".into()))
+        );
+        assert_eq!(
+            runtime.evaluate("Error.isError(new Error()) + '|' + Error.isError({})"),
+            Ok(ScriptValue::String("true|false".into()))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const m = new Map([['known', 1]]); let calls = 0; const a = m.getOrInsert('known', 2); const b = m.getOrInsertComputed('new', () => ++calls); return a + '|' + b + '|' + calls; })()"
+            ),
+            Ok(ScriptValue::String("1|1|1".into()))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const key = {}; const m = new WeakMap([[key, 1]]); let calls = 0; const a = m.getOrInsert(key, 2); const b = m.getOrInsertComputed({}, () => ++calls); return a + '|' + b + '|' + calls; })()"
+            ),
+            Ok(ScriptValue::String("1|1|1".into()))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "Uint8Array.fromHex('00ff').toHex() + '|' + new Uint8Array([0, 255]).toBase64() + '|' + Uint8Array.fromBase64('AP8=').toHex()"
+            ),
+            Ok(ScriptValue::String("00ff|AP8=|00ff".into()))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "JSON.parse('{\"value\":17}', (key, value, context) => key === 'value' ? context.source : value).value"
+            ),
+            Ok(ScriptValue::String("17".into()))
+        );
+        assert_eq!(
+            runtime.evaluate("JSON.stringify({ value: JSON.rawJSON('1.20') })"),
+            Ok(ScriptValue::String("{\"value\":1.20}".into()))
+        );
+    }
+
+    #[test]
     fn dropping_runtime_releases_fixture_state() {
         let mut first = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         assert_eq!(
