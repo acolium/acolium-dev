@@ -70,10 +70,10 @@ verify that winning adjacent and structural pseudo-class colors reach rendered t
 cascade regression checks that a malformed nth-child member discards its valid sibling selector
 and declaration too.
 
-The `compute_styles` API continues to compute the same properties and cascade order. This change
-only extends which author selector entries can contribute rules. The basic trace fixture does not
-change; the separate selector engine fixtures check computed style through layout and paint-command
-generation.
+The `compute_styles` API continues to compute the same properties and cascade order. These selector
+changes add the documented structural matching support and discard a whole rule when any member of
+its selector group is invalid. The basic trace fixture does not change; the separate selector engine
+fixtures check computed style through layout and paint-command generation.
 
 ## Depth benchmark
 
