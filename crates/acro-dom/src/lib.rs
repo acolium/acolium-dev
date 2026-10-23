@@ -3,6 +3,9 @@
 
 use acro_foundation::NodeId;
 
+/// Maximum UTF-8 payload accepted by one text-node replacement.
+pub const MAX_TEXT_NODE_DATA_BYTES: usize = 1024 * 1024;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Attribute {
     pub name: Box<str>,
@@ -66,15 +69,18 @@ impl Node {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DomError {
     NodeCapacityExceeded,
+    MutationRevisionExhausted,
     AlreadyParented,
     InvalidParent,
     InvalidNode,
+    TextDataTooLarge,
 }
 
 #[derive(Clone, Debug)]
 pub struct Document {
     nodes: Vec<Node>,
     root: NodeId,
+    mutation_revision: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -114,12 +120,19 @@ impl Document {
                 next_sibling: None,
             }],
             root,
+            mutation_revision: 0,
         }
     }
 
     #[must_use]
     pub const fn root(&self) -> NodeId {
         self.root
+    }
+
+    /// Returns the revision of effective document-owned mutations.
+    #[must_use]
+    pub const fn mutation_revision(&self) -> u64 {
+        self.mutation_revision
     }
 
     #[must_use]
@@ -189,19 +202,51 @@ impl Document {
         id: NodeId,
         attributes: Vec<Attribute>,
     ) -> Result<(), DomError> {
-        let node = self
-            .nodes
-            .get_mut(id.index())
-            .ok_or(DomError::InvalidNode)?;
-        let NodeKind::Element(element) = &mut node.kind else {
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
             return Err(DomError::InvalidNode);
         };
+        if element.attributes == attributes {
+            return Ok(());
+        }
+
+        let next_revision = self.next_mutation_revision()?;
+        let node = &mut self.nodes[id.index()];
+        let NodeKind::Element(element) = &mut node.kind else {
+            unreachable!("element kind was checked before mutation");
+        };
         element.attributes = attributes;
+        self.mutation_revision = next_revision;
+        Ok(())
+    }
+
+    /// Replaces a text node's UTF-8 data if it fits the per-call byte limit.
+    pub fn set_text_node_data(&mut self, id: NodeId, text: &str) -> Result<(), DomError> {
+        if text.len() > MAX_TEXT_NODE_DATA_BYTES {
+            return Err(DomError::TextDataTooLarge);
+        }
+
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Text(previous_text) = &node.kind else {
+            return Err(DomError::InvalidNode);
+        };
+        if &**previous_text == text {
+            return Ok(());
+        }
+
+        let next_revision = self.next_mutation_revision()?;
+        let node = &mut self.nodes[id.index()];
+        let NodeKind::Text(previous_text) = &mut node.kind else {
+            unreachable!("text kind was checked before mutation");
+        };
+        *previous_text = text.into();
+        self.mutation_revision = next_revision;
         Ok(())
     }
 
     fn push_node(&mut self, kind: NodeKind) -> Result<NodeId, DomError> {
         let id = NodeId::from_index(self.nodes.len()).ok_or(DomError::NodeCapacityExceeded)?;
+        let next_revision = self.next_mutation_revision()?;
         self.nodes.push(Node {
             kind,
             parent: None,
@@ -209,7 +254,14 @@ impl Document {
             last_child: None,
             next_sibling: None,
         });
+        self.mutation_revision = next_revision;
         Ok(id)
+    }
+
+    fn next_mutation_revision(&self) -> Result<u64, DomError> {
+        self.mutation_revision
+            .checked_add(1)
+            .ok_or(DomError::MutationRevisionExhausted)
     }
 
     pub fn append_child(&mut self, parent: NodeId, child: NodeId) -> Result<(), DomError> {
@@ -226,6 +278,7 @@ impl Document {
             return Err(DomError::InvalidParent);
         }
 
+        let next_revision = self.next_mutation_revision()?;
         let previous_last = self.nodes[parent.index()].last_child;
         self.nodes[child.index()].parent = Some(parent);
         if let Some(last) = previous_last {
@@ -234,6 +287,7 @@ impl Document {
             self.nodes[parent.index()].first_child = Some(child);
         }
         self.nodes[parent.index()].last_child = Some(child);
+        self.mutation_revision = next_revision;
         Ok(())
     }
 
@@ -252,7 +306,9 @@ impl Document {
             current = current.and_then(|id| self.nodes[id.index()].next_sibling);
         }
 
+        let next_revision = self.next_mutation_revision()?;
         self.link_before(parent, reference, previous, child);
+        self.mutation_revision = next_revision;
         Ok(())
     }
 
@@ -277,7 +333,9 @@ impl Document {
             return Err(DomError::InvalidParent);
         }
 
+        let next_revision = self.next_mutation_revision()?;
         self.link_before(parent, reference, previous, child);
+        self.mutation_revision = next_revision;
         Ok(())
     }
 
@@ -375,7 +433,7 @@ impl Iterator for Children<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Attribute, Document, DomError, NodeKind};
+    use super::{Attribute, Document, DomError, MAX_TEXT_NODE_DATA_BYTES, NodeKind};
 
     #[test]
     fn append_preserves_child_order_without_child_vectors() {
@@ -390,6 +448,113 @@ mod tests {
             vec![a, b]
         );
         assert!(matches!(document.node(b).unwrap().kind(), NodeKind::Text(text) if &**text == "b"));
+    }
+
+    #[test]
+    fn mutation_revision_tracks_effective_changes_and_ignores_noops() {
+        let mut document = Document::new();
+        assert_eq!(document.mutation_revision(), 0);
+
+        let element = document.create_element("div", vec![]).unwrap();
+        assert_eq!(document.mutation_revision(), 1);
+        let text = document.create_text("before").unwrap();
+        assert_eq!(document.mutation_revision(), 2);
+
+        let attributes = vec![Attribute::new("class", "ready")];
+        document
+            .set_element_attributes(element, attributes.clone())
+            .unwrap();
+        assert_eq!(document.mutation_revision(), 3);
+        document
+            .set_element_attributes(element, attributes)
+            .unwrap();
+        assert_eq!(document.mutation_revision(), 3);
+
+        document.set_text_node_data(text, "after").unwrap();
+        assert_eq!(document.mutation_revision(), 4);
+        document.set_text_node_data(text, "after").unwrap();
+        assert_eq!(document.mutation_revision(), 4);
+
+        document.append_child(document.root(), element).unwrap();
+        assert_eq!(document.mutation_revision(), 5);
+        document.append_child(element, text).unwrap();
+        assert_eq!(document.mutation_revision(), 6);
+    }
+
+    #[test]
+    fn text_replacement_enforces_utf8_byte_limit_atomically() {
+        let mut document = Document::new();
+        let text = document.create_text("kept").unwrap();
+        let before_revision = document.mutation_revision();
+        let accepted = "é".repeat(MAX_TEXT_NODE_DATA_BYTES / "é".len());
+        document.set_text_node_data(text, &accepted).unwrap();
+        assert_eq!(
+            document.mutation_revision(),
+            before_revision + 1,
+            "the configured limit is measured in UTF-8 bytes"
+        );
+
+        let oversized = "x".repeat(MAX_TEXT_NODE_DATA_BYTES + 1);
+        let before_revision = document.mutation_revision();
+        assert_eq!(
+            document.set_text_node_data(text, &oversized),
+            Err(DomError::TextDataTooLarge)
+        );
+        assert_eq!(document.mutation_revision(), before_revision);
+        assert!(
+            matches!(document.node(text).unwrap().kind(), NodeKind::Text(value) if value.as_ref() == accepted)
+        );
+    }
+
+    #[test]
+    fn invalid_mutations_leave_revision_and_nodes_unchanged() {
+        let mut document = Document::new();
+        let text = document.create_text("kept").unwrap();
+        let child = document.create_element("child", vec![]).unwrap();
+        let before_revision = document.mutation_revision();
+
+        assert_eq!(
+            document.set_text_node_data(document.root(), "wrong node kind"),
+            Err(DomError::InvalidNode)
+        );
+        assert_eq!(document.mutation_revision(), before_revision);
+        assert!(
+            matches!(document.node(text).unwrap().kind(), NodeKind::Text(value) if &**value == "kept")
+        );
+
+        assert_eq!(
+            document.insert_before(document.root(), text, child),
+            Err(DomError::InvalidParent)
+        );
+        assert_eq!(document.mutation_revision(), before_revision);
+        assert_eq!(document.node(child).unwrap().parent(), None);
+    }
+
+    #[test]
+    fn revision_exhaustion_rejects_effective_mutations_atomically() {
+        let mut document = Document::new();
+        let text = document.create_text("kept").unwrap();
+        let child = document.create_element("child", vec![]).unwrap();
+        let node_count = document.len();
+        document.mutation_revision = u64::MAX;
+
+        assert_eq!(
+            document.set_text_node_data(text, "changed"),
+            Err(DomError::MutationRevisionExhausted)
+        );
+        assert_eq!(
+            document.append_child(document.root(), child),
+            Err(DomError::MutationRevisionExhausted)
+        );
+        assert_eq!(
+            document.create_element("blocked", vec![]),
+            Err(DomError::MutationRevisionExhausted)
+        );
+        assert_eq!(document.len(), node_count);
+        assert_eq!(document.node(child).unwrap().parent(), None);
+        assert!(
+            matches!(document.node(text).unwrap().kind(), NodeKind::Text(value) if &**value == "kept")
+        );
     }
 
     #[test]
@@ -454,7 +619,9 @@ mod tests {
         document.append_child(parent, first).unwrap();
         document.append_child(parent, last).unwrap();
 
+        let before_revision = document.mutation_revision();
         document.insert_before(parent, last, inserted).unwrap();
+        assert_eq!(document.mutation_revision(), before_revision + 1);
         assert_eq!(
             document.children(parent).collect::<Vec<_>>(),
             vec![first, inserted, last]
@@ -477,23 +644,29 @@ mod tests {
         document.append_child(parent, first).unwrap();
         document.append_child(parent, reference).unwrap();
 
+        let before_revision = document.mutation_revision();
         assert_eq!(
             document.insert_before_with_predecessor(parent, reference, None, stale),
             Err(DomError::InvalidParent)
         );
+        assert_eq!(document.mutation_revision(), before_revision);
         assert_eq!(document.node(stale).unwrap().parent(), None);
+        let before_revision = document.mutation_revision();
         document
             .insert_before_with_predecessor(parent, reference, Some(first), inserted)
             .unwrap();
+        assert_eq!(document.mutation_revision(), before_revision + 1);
         assert_eq!(
             document.children(parent).collect::<Vec<_>>(),
             vec![first, inserted, reference]
         );
 
         let after_first = document.create_element("after-first", vec![]).unwrap();
+        let before_revision = document.mutation_revision();
         document
             .insert_before_with_predecessor(parent, first, None, after_first)
             .unwrap();
+        assert_eq!(document.mutation_revision(), before_revision + 1);
         assert_eq!(
             document.children(parent).collect::<Vec<_>>(),
             vec![after_first, first, inserted, reference]

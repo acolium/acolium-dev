@@ -4,6 +4,8 @@ Acrolium treats speed and memory usage as product features.
 
 `NavigationUrl` caps its raw input and canonical serialized URL at 8 KiB. With the default 16-entry history, canonical URL payload is bounded to 128 KiB; parsed-object, vector and allocator overhead are not included. `NavigationController<Location>` remains generic, so callers must supply a bounded location type to claim this payload cap. See [bounded HTTPS navigation URL evidence](../evidence/browser-navigation-url.md).
 
+`Document::set_text_node_data` accepts at most 1 MiB of UTF-8 text per replacement. This is a per-call payload bound, not a total DOM-text or parser-input bound. The document mutation revision adds one scalar and is not yet wired to style/layout cache invalidation.
+
 ## Baseline rules
 - No unbounded cache without an eviction/ownership policy.
 - No hidden per-frame allocation in renderer hot paths when reuse is practical.
