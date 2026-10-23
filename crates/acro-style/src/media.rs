@@ -9,6 +9,10 @@ pub(crate) fn matches_link_media(media: Option<&str>, viewport: MediaViewport) -
     let Some(media) = media else {
         return true;
     };
+    matches_media_query_list(media, Some(viewport))
+}
+
+pub(crate) fn matches_media_query_list(media: &str, viewport: Option<MediaViewport>) -> bool {
     if media.len() > MAX_LINK_MEDIA_QUERY_BYTES {
         return false;
     }
@@ -56,11 +60,11 @@ pub(crate) fn matches_link_media(media: Option<&str>, viewport: MediaViewport) -
     matches || (query_is_valid && query_matches(&media[query_start..], viewport))
 }
 
-fn query_matches(query: &str, viewport: MediaViewport) -> bool {
+fn query_matches(query: &str, viewport: Option<MediaViewport>) -> bool {
     parse_query(query, viewport).unwrap_or(false)
 }
 
-fn parse_query(query: &str, viewport: MediaViewport) -> Result<bool, ()> {
+fn parse_query(query: &str, viewport: Option<MediaViewport>) -> Result<bool, ()> {
     let query = trim_css_whitespace(query);
     if query.is_empty() || !query.is_ascii() {
         return Err(());
@@ -167,7 +171,7 @@ impl<'a> QueryParser<'a> {
         self.position - start
     }
 
-    fn read_feature(&mut self, viewport: MediaViewport) -> Result<bool, ()> {
+    fn read_feature(&mut self, viewport: Option<MediaViewport>) -> Result<bool, ()> {
         if self.peek_byte() != Some(b'(') {
             return Err(());
         }
@@ -188,8 +192,9 @@ impl<'a> QueryParser<'a> {
     }
 }
 
-fn evaluate_feature(feature: &str, viewport: MediaViewport) -> Result<bool, ()> {
+fn evaluate_feature(feature: &str, viewport: Option<MediaViewport>) -> Result<bool, ()> {
     let (name, value) = feature.split_once(':').ok_or(())?;
+    let viewport = viewport.ok_or(())?;
     let name = trim_css_whitespace(name);
     if name.eq_ignore_ascii_case("orientation") {
         if !viewport.width_px.is_finite()
@@ -279,7 +284,9 @@ fn is_word_byte(byte: u8) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_LINK_MEDIA_QUERY_BYTES, MediaViewport, matches_link_media};
+    use super::{
+        MAX_LINK_MEDIA_QUERY_BYTES, MediaViewport, matches_link_media, matches_media_query_list,
+    };
 
     fn viewport(width_px: f32, height_px: f32) -> MediaViewport {
         MediaViewport::new(width_px, height_px)
@@ -296,6 +303,14 @@ mod tests {
         assert!(matches_link_media(Some("screen, print"), viewport));
         assert!(!matches_link_media(Some("print"), viewport));
         assert!(!matches_link_media(Some("not screen"), viewport));
+    }
+
+    #[test]
+    fn media_types_can_match_without_a_viewport_but_features_cannot() {
+        assert!(matches_media_query_list("all", None));
+        assert!(matches_media_query_list("screen", None));
+        assert!(!matches_media_query_list("print", None));
+        assert!(!matches_media_query_list("(min-width: 320px)", None));
     }
 
     #[test]

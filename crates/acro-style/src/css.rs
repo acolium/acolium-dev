@@ -5,8 +5,12 @@ use acro_foundation::{Cursor, NodeId};
 
 use crate::{
     AlignItems, BorderStyle, BoxSizing, Color, Display, JustifyContent, LengthPercentage,
-    LineHeight, Overflow, Position, TextAlign, VerticalAlign, Visibility,
+    LineHeight, MediaViewport, Overflow, Position, TextAlign, VerticalAlign, Visibility,
 };
+
+pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
+const MAX_AUTHOR_RULES: usize = 4_096;
+const MAX_MEDIA_NESTING: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Property {
@@ -354,21 +358,83 @@ fn push_index<'rules>(
     }
 }
 
+#[cfg(test)]
 pub(super) fn parse_stylesheet(source: &str, first_source_order: usize) -> Vec<Rule> {
+    parse_stylesheet_for_viewport(source, first_source_order, None)
+}
+
+pub(super) fn parse_stylesheet_for_viewport(
+    source: &str,
+    first_source_order: usize,
+    viewport: Option<MediaViewport>,
+) -> Vec<Rule> {
+    if source.len() > MAX_STYLESHEET_BYTES || first_source_order >= MAX_AUTHOR_RULES {
+        return Vec::new();
+    }
     let source = strip_comments(source);
     let mut rules = Vec::new();
-    let mut cursor = 0;
+    parse_rule_list(
+        &source,
+        0,
+        source.len(),
+        first_source_order,
+        viewport,
+        0,
+        &mut rules,
+    );
+    rules
+}
 
-    while cursor < source.len() {
-        let Some(relative_open) = source[cursor..].find('{') else {
+fn parse_rule_list(
+    source: &str,
+    mut cursor: usize,
+    end: usize,
+    first_source_order: usize,
+    viewport: Option<MediaViewport>,
+    media_depth: usize,
+    rules: &mut Vec<Rule>,
+) {
+    while cursor < end && first_source_order.saturating_add(rules.len()) < MAX_AUTHOR_RULES {
+        let Some(relative_open) = source[cursor..end].find('{') else {
             break;
         };
         let open = cursor + relative_open;
-        let Some(relative_close) = source[open + 1..].find('}') else {
+        let prelude = &source[cursor..open];
+
+        if let Some(query) = media_query_from_prelude(prelude) {
+            let Some(close) = matching_block_end(source, open, end) else {
+                break;
+            };
+            if media_depth < MAX_MEDIA_NESTING
+                && super::media::matches_media_query_list(query, viewport)
+            {
+                parse_rule_list(
+                    source,
+                    open + 1,
+                    close,
+                    first_source_order,
+                    viewport,
+                    media_depth + 1,
+                    rules,
+                );
+            }
+            cursor = close + 1;
+            continue;
+        }
+
+        if trim_css_whitespace(prelude).starts_with('@') {
+            let Some(close) = matching_block_end(source, open, end) else {
+                break;
+            };
+            cursor = close + 1;
+            continue;
+        }
+
+        let Some(relative_close) = source[open + 1..end].find('}') else {
             break;
         };
         let close = open + 1 + relative_close;
-        let selectors = source[cursor..open]
+        let selectors = prelude
             .split(',')
             .filter_map(parse_selector)
             .collect::<Vec<_>>();
@@ -382,8 +448,53 @@ pub(super) fn parse_stylesheet(source: &str, first_source_order: usize) -> Vec<R
         }
         cursor = close + 1;
     }
+}
 
-    rules
+fn media_query_from_prelude(prelude: &str) -> Option<&str> {
+    let prelude = trim_css_whitespace(prelude);
+    let media = prelude.get(.."@media".len())?;
+    if !media.eq_ignore_ascii_case("@media") {
+        return None;
+    }
+    let query = &prelude["@media".len()..];
+    if query
+        .as_bytes()
+        .first()
+        .is_some_and(|byte| !matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | b'\x0c'))
+    {
+        return None;
+    }
+    Some(trim_css_whitespace(query))
+}
+
+fn matching_block_end(source: &str, open: usize, end: usize) -> Option<usize> {
+    let mut depth = 0_usize;
+    let mut quote = None;
+    let mut escaped = false;
+    for (relative_index, byte) in source.as_bytes()[open..end].iter().copied().enumerate() {
+        if let Some(quote_byte) = quote {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == quote_byte {
+                quote = None;
+            }
+            continue;
+        }
+        match byte {
+            b'\'' | b'"' => quote = Some(byte),
+            b'{' => depth += 1,
+            b'}' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(open + relative_index);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 fn strip_comments(source: &str) -> String {
@@ -1410,11 +1521,11 @@ fn hex_digit(byte: u8) -> Option<u8> {
 mod tests {
     use super::{
         CSS_COLOR_3_NAMED_COLORS, Combinator, Property, RuleIndex, parse_color, parse_declarations,
-        parse_length, parse_selector, parse_stylesheet,
+        parse_length, parse_selector, parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
-        BorderStyle, BoxSizing, Color, Cursor, LengthPercentage, LineHeight, Overflow, Position,
-        TextAlign, VerticalAlign, Visibility,
+        BorderStyle, BoxSizing, Color, Cursor, LengthPercentage, LineHeight, MediaViewport,
+        Overflow, Position, TextAlign, VerticalAlign, Visibility,
     };
 
     #[test]
@@ -1959,6 +2070,76 @@ mod tests {
                 Property::Width(Some(LengthPercentage::Length(120.0))),
             ]
         );
+    }
+
+    #[test]
+    fn parses_matching_flat_and_nested_media_groups_in_source_order() {
+        let source = "#target { color: black; } @media screen and (min-width: 320px) { #target { color: red; } @media (orientation: landscape) { #target { color: blue; } } } #target { color: green; }";
+        let rules =
+            parse_stylesheet_for_viewport(source, 10, Some(MediaViewport::new(400.0, 300.0)));
+
+        assert_eq!(rules.len(), 4);
+        assert_eq!(
+            rules
+                .iter()
+                .map(|rule| rule.source_order)
+                .collect::<Vec<_>>(),
+            [10, 11, 12, 13]
+        );
+        assert_eq!(
+            rules
+                .iter()
+                .map(|rule| rule.declarations[0])
+                .collect::<Vec<_>>(),
+            [
+                Property::Color(Color::BLACK),
+                Property::Color(Color::rgb(255, 0, 0)),
+                Property::Color(Color::rgb(0, 0, 255)),
+                Property::Color(Color::rgb(0, 128, 0)),
+            ]
+        );
+
+        let portrait =
+            parse_stylesheet_for_viewport(source, 0, Some(MediaViewport::new(400.0, 500.0)));
+        assert_eq!(portrait.len(), 3);
+        assert_eq!(
+            portrait.last().unwrap().declarations[0],
+            Property::Color(Color::rgb(0, 128, 0))
+        );
+    }
+
+    #[test]
+    fn malformed_media_groups_recover_at_the_following_rule_and_nesting_is_bounded() {
+        let recovered = parse_stylesheet_for_viewport(
+            "@media screen and (min-width: 320px { #target { color: red; } } #target { color: blue; }",
+            0,
+            Some(MediaViewport::new(400.0, 300.0)),
+        );
+        assert_eq!(recovered.len(), 1);
+        assert_eq!(
+            recovered[0].declarations[0],
+            Property::Color(Color::rgb(0, 0, 255))
+        );
+
+        let mut nested = String::new();
+        for _ in 0..=super::MAX_MEDIA_NESTING {
+            nested.push_str("@media screen {");
+        }
+        nested.push_str("#target { color: red; }");
+        for _ in 0..=super::MAX_MEDIA_NESTING {
+            nested.push('}');
+        }
+        assert!(
+            parse_stylesheet_for_viewport(&nested, 0, Some(MediaViewport::new(400.0, 300.0)),)
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn stylesheet_input_and_author_rule_counts_are_bounded() {
+        assert!(parse_stylesheet(&" ".repeat(super::MAX_STYLESHEET_BYTES + 1), 0).is_empty());
+        let source = "#target { color: red; }".repeat(super::MAX_AUTHOR_RULES + 1);
+        assert_eq!(parse_stylesheet(&source, 0).len(), super::MAX_AUTHOR_RULES);
     }
 
     #[test]

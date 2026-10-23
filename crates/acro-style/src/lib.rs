@@ -446,8 +446,10 @@ pub fn compute_styles(document: &Document) -> StyleTree {
 ///
 /// Sources are attached to their `<link>` node, so stylesheet order follows DOM tree order even
 /// when source text becomes available in a different order. This function does not fetch text or
-/// evaluate `media` or select an alternate stylesheet set. Disabled and alternate links are
-/// rejected. Callers must supply only the active sources for the current document generation.
+/// evaluate linked `media` attributes or select an alternate stylesheet set. CSS `@media` groups
+/// can match media types, but viewport features require the viewport-aware entry point. Disabled
+/// and alternate links are rejected. Callers must supply only the active sources for the current
+/// document generation.
 pub fn compute_styles_with_linked_stylesheets(
     document: &Document,
     linked_sources: &[LinkedStylesheetSource<'_>],
@@ -458,10 +460,10 @@ pub fn compute_styles_with_linked_stylesheets(
 /// Computes styles using linked stylesheet media queries against the current CSS-pixel viewport.
 ///
 /// The linked-source order still follows each source's `<link>` node in the DOM. Link `media`
-/// supports `all`, `screen`, and `print` types, comma-separated query lists, `not`/`only`, and
-/// pixel `width`/`height` features with `min-` and `max-` bounds, plus `orientation: portrait` or
-/// `orientation: landscape`. Unsupported or invalid queries do not activate their source. This
-/// does not evaluate `media` on `<style>` elements or CSS `@media` rules.
+/// attributes and CSS `@media` groups support `all`, `screen`, and `print` types, comma-separated
+/// query lists, `not`/`only`, and pixel `width`/`height` features with `min-` and `max-` bounds,
+/// plus `orientation: portrait` or `orientation: landscape`. Unsupported or invalid queries do
+/// not match. This does not evaluate the `media` attribute on `<style>` elements.
 pub fn compute_styles_with_linked_stylesheets_for_viewport(
     document: &Document,
     linked_sources: &[LinkedStylesheetSource<'_>],
@@ -598,12 +600,27 @@ fn author_styles_with_linked_sources(
         element_count += 1;
         if element.tag_name.eq_ignore_ascii_case("style") {
             let mut source = String::new();
+            let mut source_is_bounded = true;
             for child in document.children(node_id) {
                 if let Some(NodeKind::Text(text)) = document.node(child).map(|node| node.kind()) {
+                    if source
+                        .len()
+                        .checked_add(text.len())
+                        .is_none_or(|length| length > css::MAX_STYLESHEET_BYTES)
+                    {
+                        source_is_bounded = false;
+                        break;
+                    }
                     source.push_str(text);
                 }
             }
-            rules.extend(css::parse_stylesheet(&source, rules.len()));
+            if source_is_bounded {
+                rules.extend(css::parse_stylesheet_for_viewport(
+                    &source,
+                    rules.len(),
+                    media_viewport,
+                ));
+            }
         } else if element.tag_name.eq_ignore_ascii_case("link")
             && let Some(source) = linked_sources.get(&node_id)
             && media_viewport.is_none_or(|viewport| {
@@ -615,7 +632,11 @@ fn author_styles_with_linked_sources(
                 media::matches_link_media(media, viewport)
             })
         {
-            rules.extend(css::parse_stylesheet(source, rules.len()));
+            rules.extend(css::parse_stylesheet_for_viewport(
+                source,
+                rules.len(),
+                media_viewport,
+            ));
         }
         current = next;
     }
@@ -1171,6 +1192,61 @@ mod tests {
         )
         .unwrap();
         assert_eq!(narrow.get(target).color, Color::rgb(0, 0, 255));
+    }
+
+    #[test]
+    fn media_groups_preserve_order_across_embedded_and_linked_stylesheets() {
+        let document = parse(
+            "<head><style>#target { color: black; } @media screen and (min-width: 320px) { #target { color: red; } }</style><link id='linked' rel='stylesheet' href='linked.css'></head><body><p id='target'>viewport</p></body>",
+        )
+        .unwrap();
+        let target = node_with_id(&document, "target");
+        let linked_source = LinkedStylesheetSource {
+            link_node: node_with_id(&document, "linked"),
+            source: "@media (orientation: landscape) { #target { color: green; } }",
+        };
+
+        let landscape = compute_styles_with_linked_stylesheets_for_viewport(
+            &document,
+            &[linked_source],
+            MediaViewport::new(400.0, 300.0),
+        )
+        .unwrap();
+        assert_eq!(landscape.get(target).color, Color::rgb(0, 128, 0));
+
+        let portrait = compute_styles_with_linked_stylesheets_for_viewport(
+            &document,
+            &[linked_source],
+            MediaViewport::new(400.0, 500.0),
+        )
+        .unwrap();
+        assert_eq!(portrait.get(target).color, Color::rgb(255, 0, 0));
+
+        let narrow = compute_styles_with_linked_stylesheets_for_viewport(
+            &document,
+            &[linked_source],
+            MediaViewport::new(319.0, 400.0),
+        )
+        .unwrap();
+        assert_eq!(narrow.get(target).color, Color::BLACK);
+    }
+
+    #[test]
+    fn oversized_embedded_stylesheet_is_skipped_before_later_sources() {
+        let oversized = format!(
+            "<style>#target {{ color: red; }}{}</style>",
+            " ".repeat(css::MAX_STYLESHEET_BYTES)
+        );
+        let html = format!(
+            "{oversized}<style>#target {{ color: blue; }}</style><p id='target'>bounded</p>"
+        );
+        let document = parse(&html).unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(
+            styles.get(node_with_id(&document, "target")).color,
+            Color::rgb(0, 0, 255)
+        );
     }
 
     #[test]
