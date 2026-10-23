@@ -989,8 +989,8 @@ fn parse_rgb_color(arguments: &str) -> Option<Color> {
 fn parse_rgb_component(source: &str) -> Option<(u8, bool)> {
     let source = source.trim();
     if let Some(percentage) = source.strip_suffix('%') {
-        let percentage = percentage.parse::<f32>().ok()?;
-        if !percentage.is_finite() {
+        let percentage = parse_css_number(percentage)?;
+        if percentage.is_nan() {
             return None;
         }
         return Some((
@@ -1016,6 +1016,48 @@ fn parse_rgb_component(source: &str) -> Option<(u8, bool)> {
         (value * 10 + u16::from(*digit - b'0')).min(255)
     });
     Some((value as u8, false))
+}
+
+fn parse_css_number(source: &str) -> Option<f64> {
+    let bytes = source.as_bytes();
+    let mut index = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let integer_start = index;
+    while bytes.get(index).is_some_and(u8::is_ascii_digit) {
+        index += 1;
+    }
+    let has_integer = index > integer_start;
+
+    let mut has_fraction = false;
+    if bytes.get(index) == Some(&b'.') {
+        index += 1;
+        let fraction_start = index;
+        while bytes.get(index).is_some_and(u8::is_ascii_digit) {
+            index += 1;
+        }
+        has_fraction = index > fraction_start;
+    }
+    if !has_integer && !has_fraction {
+        return None;
+    }
+
+    if matches!(bytes.get(index), Some(b'e' | b'E')) {
+        index += 1;
+        if matches!(bytes.get(index), Some(b'+' | b'-')) {
+            index += 1;
+        }
+        let exponent_start = index;
+        while bytes.get(index).is_some_and(u8::is_ascii_digit) {
+            index += 1;
+        }
+        if index == exponent_start {
+            return None;
+        }
+    }
+    if index != bytes.len() {
+        return None;
+    }
+
+    source.parse().ok()
 }
 
 fn hex_pair(bytes: &[u8]) -> Option<u8> {
@@ -1060,6 +1102,18 @@ mod tests {
             parse_color("rgb(-10%, 50.0%, 110%)"),
             Some(Color::rgb(0, 128, 255))
         );
+        assert_eq!(
+            parse_color("rgb(100000000000000000000000000000000000000%, 0%, 0%)"),
+            Some(Color::rgb(255, 0, 0))
+        );
+        assert_eq!(
+            parse_color("rgb(-100000000000000000000000000000000000000%, 0%, 0%)"),
+            Some(Color::rgb(0, 0, 0))
+        );
+        assert_eq!(
+            parse_declarations("color: rgb(1e10000%, -1e10000%, 0%);"),
+            [Property::Color(Color::rgb(255, 0, 0))]
+        );
     }
 
     #[test]
@@ -1071,6 +1125,8 @@ mod tests {
             "rgb(1, 2%, 3)",
             "rgb(1.5, 2, 3)",
             "rgb(NaN%, 2%, 3%)",
+            "rgb(inf%, 2%, 3%)",
+            "rgb(1e+%, 2%, 3%)",
             "rgb(1 2 3)",
             "rgb(1, 2, 3) trailing",
             "rgba(1, 2, 3, 0.5)",
