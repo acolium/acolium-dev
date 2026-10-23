@@ -536,10 +536,11 @@ impl Document {
         Ok(true)
     }
 
-    /// Toggles one bounded HTML attribute and returns whether it is present afterward.
+    /// Toggles one bounded HTML attribute using the DOM return semantics.
     ///
     /// `force` selects whether the attribute should be present; `None` toggles its current state.
-    /// Names use the same bounded ASCII subset as [`Self::set_element_attribute`].
+    /// Names use the same bounded ASCII subset as [`Self::set_element_attribute`]. When duplicate
+    /// names exist, removal deletes the first match and returns `false`, even if another remains.
     pub fn toggle_element_attribute(
         &mut self,
         id: NodeId,
@@ -1467,6 +1468,52 @@ mod tests {
             document.toggle_element_attribute(element, "bad name", Some(true)),
             Err(DomError::InvalidAttributeName)
         );
+    }
+
+    #[test]
+    fn attribute_toggle_removes_only_first_duplicate_and_returns_dom_result() {
+        let mut document = Document::new();
+        let forced = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("disabled", "first"),
+                    Attribute::new("DISABLED", "second"),
+                ],
+            )
+            .unwrap();
+        let unforced = document
+            .create_element(
+                "div",
+                vec![
+                    Attribute::new("aria-hidden", "first"),
+                    Attribute::new("ARIA-HIDDEN", "second"),
+                ],
+            )
+            .unwrap();
+
+        assert_eq!(
+            document.toggle_element_attribute(forced, "disabled", Some(false)),
+            Ok(false)
+        );
+        assert_eq!(document.has_element_attribute(forced, "disabled"), Ok(true));
+        assert_eq!(
+            document.get_element_attribute_value(forced, "disabled"),
+            Ok(Some("second".to_owned()))
+        );
+        assert_eq!(
+            document.toggle_element_attribute(unforced, "aria-hidden", None),
+            Ok(false)
+        );
+        assert_eq!(
+            document.has_element_attribute(unforced, "aria-hidden"),
+            Ok(true)
+        );
+        assert!(matches!(
+            document.node(unforced).unwrap().kind(),
+            NodeKind::Element(data)
+                if data.attributes == [Attribute::new("ARIA-HIDDEN", "second")]
+        ));
     }
 
     #[test]
