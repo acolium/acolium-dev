@@ -695,9 +695,11 @@ pub fn layout_document_with_images(
                         );
                         let text_baseline_from_outer_top =
                             text_top_from_outer_top + measurement.text_metrics.ascent;
+                        let text_baseline_y = outer_origin_y + text_baseline_from_outer_top;
                         if !text_alignment_offset.is_finite()
                             || !text_top_from_outer_top.is_finite()
                             || !text_baseline_from_outer_top.is_finite()
+                            || !text_baseline_y.is_finite()
                             || !text_rect.origin.x.is_finite()
                             || !text_rect.origin.y.is_finite()
                             || !(text_rect.origin.x + text_rect.size.width).is_finite()
@@ -726,7 +728,7 @@ pub fn layout_document_with_images(
                             TextInputFragmentGeometry {
                                 rect: text_rect,
                                 clip_rect: content_rect,
-                                baseline_y: outer_origin_y + text_baseline_from_outer_top,
+                                baseline_y: text_baseline_y,
                             },
                             &mut text_sources,
                             &mut output.text,
@@ -4971,6 +4973,7 @@ mod tests {
     }
 
     struct FixedMeasurer;
+    struct OverflowBaselineMeasurer;
 
     #[test]
     fn intrinsic_replaced_size_obeys_each_min_max_constraint_case() {
@@ -5319,6 +5322,52 @@ mod tests {
     impl TextMeasurer for FixedMeasurer {
         fn measure(&self, text: &str, font_size: f32) -> Size {
             Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+        }
+    }
+
+    impl TextMeasurer for OverflowBaselineMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            Size::new(text.chars().count() as f32 * 8.0, font_size)
+        }
+
+        fn shape_styled(
+            &self,
+            text: &str,
+            _font_size: f32,
+            _font_weight: u16,
+            _italic: bool,
+            direction: TextDirection,
+        ) -> Option<Arc<ShapedText>> {
+            let (ascent, line_height) = if text == "a" {
+                (2.0e38, 2.0e38)
+            } else {
+                (3.0e38, 16.0)
+            };
+            let range = TextRange {
+                start: 0,
+                len: u32::try_from(text.len()).ok()?,
+            };
+            Some(Arc::new(ShapedText {
+                runs: vec![ShapedRun {
+                    font_face: FontFaceId::new(1)?,
+                    direction,
+                    source_range: range,
+                    glyphs: vec![ShapedGlyph {
+                        glyph_id: 1,
+                        cluster: range,
+                        x_advance: 8.0,
+                        y_advance: 0.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    }],
+                }],
+                advance: 8.0,
+                line_height,
+                ascent,
+                descent: 0.0,
+                primary_ascent: ascent,
+                primary_descent: 0.0,
+            }))
         }
     }
 
@@ -6460,6 +6509,25 @@ mod tests {
 
         assert_eq!(
             layout_document(&document, &styles, Size::new(800.0, 100.0), &FixedMeasurer),
+            Err(LayoutError::InvalidTextMetrics)
+        );
+    }
+
+    #[test]
+    fn text_input_layout_rejects_non_finite_baselines() {
+        let document = parse(
+            "<span style='font-size:2e38px'>a</span><input value='x' style='font-size:16px;line-height:16px;height:16px'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(
+            layout_document(
+                &document,
+                &styles,
+                Size::new(800.0, 100.0),
+                &OverflowBaselineMeasurer,
+            ),
             Err(LayoutError::InvalidTextMetrics)
         );
     }
