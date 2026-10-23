@@ -460,9 +460,10 @@ pub fn compute_styles_with_linked_stylesheets(
 /// Computes styles using stylesheet media queries against the current CSS-pixel viewport.
 ///
 /// Linked-source order still follows each source's `<link>` node in the DOM. Link and embedded
-/// `<style>` `media` attributes and CSS `@media` groups support `all`, `screen`, and `print` types,
-/// comma-separated query lists, `not`/`only`, and pixel `width`/`height` features with `min-` and
-/// `max-` bounds, plus `orientation: portrait` or `orientation: landscape`. A missing media
+/// `<style>` `media` attributes and CSS `@media` groups use a screen environment: `all` and
+/// `screen` match, while a positive `print` query does not. The evaluator also supports
+/// comma-separated query lists, `not`/`only`, pixel `width`/`height` features with `min-` and
+/// `max-` bounds, and `orientation: portrait` or `orientation: landscape`. A missing media
 /// attribute applies unconditionally; an explicitly empty `<style media>` value does not match.
 /// Unsupported or invalid queries do not match.
 pub fn compute_styles_with_linked_stylesheets_for_viewport(
