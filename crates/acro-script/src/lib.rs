@@ -158,6 +158,22 @@ pub enum ScriptError {
     EvaluationFailed,
 }
 
+/// Result of dispatching one cancelable click through the trusted-fixture listeners.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScriptClickDispatchOutcome {
+    /// Whether any registered listener on the target's ancestor path was invoked.
+    pub listeners_invoked: bool,
+    /// Whether a click listener called `preventDefault()`.
+    pub default_prevented: bool,
+    /// Whether one or more listeners threw while dispatching.
+    pub listener_error: bool,
+}
+
+// Keep these bits aligned with the private click outcome encoding in DOM_BOOTSTRAP.
+const CLICK_DISPATCH_LISTENERS_INVOKED: u32 = 1;
+const CLICK_DISPATCH_DEFAULT_PREVENTED: u32 = 2;
+const CLICK_DISPATCH_LISTENER_ERROR: u32 = 4;
+
 /// Why a bounded pending-job batch stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JobPumpStopReason {
@@ -321,11 +337,28 @@ impl ScriptRuntime {
     /// Dispatches one click on an existing element and bubbles through its ancestors.
     ///
     /// Only registered trusted-fixture click listeners run. Capture, listener options and other
-    /// event types are outside this runtime subset.
+    /// event types are outside this runtime subset. Listener errors remain reported as
+    /// [`ScriptError::EvaluationFailed`].
     pub fn dispatch_click(&mut self, target: NodeId) -> Result<bool, ScriptError> {
+        let outcome = self.dispatch_click_with_outcome(target)?;
+        if outcome.listener_error {
+            return Err(ScriptError::EvaluationFailed);
+        }
+        Ok(outcome.listeners_invoked)
+    }
+
+    /// Dispatches one cancelable click and returns listener, cancellation and error outcomes.
+    ///
+    /// The runtime runs all listeners allowed by propagation even when one throws, so this
+    /// method reports callback errors in the outcome while [`Self::dispatch_click`] preserves
+    /// the legacy error result.
+    pub fn dispatch_click_with_outcome(
+        &mut self,
+        target: NodeId,
+    ) -> Result<ScriptClickDispatchOutcome, ScriptError> {
         let Some((runtime, generation, node)) = self.dom_binding.event_dispatch_target(target)
         else {
-            return Ok(false);
+            return Ok(ScriptClickDispatchOutcome::default());
         };
         self.interrupt_state.set(InterruptState {
             remaining_checks: self.limits.max_interrupt_checks,
@@ -338,12 +371,20 @@ impl ScriptRuntime {
         if result.is_err() {
             self.clear_active_dispatch_after_error();
         }
-        result.map_err(|_| {
+        let outcome = result.map_err(|_| {
             if interrupted {
                 ScriptError::Interrupted
             } else {
                 ScriptError::EvaluationFailed
             }
+        })?;
+        if interrupted {
+            return Err(ScriptError::Interrupted);
+        }
+        Ok(ScriptClickDispatchOutcome {
+            listeners_invoked: outcome & CLICK_DISPATCH_LISTENERS_INVOKED != 0,
+            default_prevented: outcome & CLICK_DISPATCH_DEFAULT_PREVENTED != 0,
+            listener_error: outcome & CLICK_DISPATCH_LISTENER_ERROR != 0,
         })
     }
 
@@ -377,7 +418,7 @@ impl ScriptRuntime {
         if result.is_err() {
             self.clear_active_dispatch_after_error();
         }
-        result.map_err(|_| {
+        result.map(|outcome| outcome != 0).map_err(|_| {
             if interrupted {
                 ScriptError::Interrupted
             } else {
@@ -417,7 +458,7 @@ impl ScriptRuntime {
         if result.is_err() {
             self.clear_active_dispatch_after_error();
         }
-        result.map_err(|_| {
+        result.map(|outcome| outcome != 0).map_err(|_| {
             if interrupted {
                 ScriptError::Interrupted
             } else {
@@ -466,7 +507,7 @@ impl ScriptRuntime {
         if result.is_err() {
             self.clear_active_dispatch_after_error();
         }
-        result.map_err(|_| {
+        result.map(|outcome| outcome != 0).map_err(|_| {
             if interrupted {
                 ScriptError::Interrupted
             } else {
@@ -660,7 +701,8 @@ fn copy_primitive(value: Value<'_>, max_result_bytes: usize) -> Result<ScriptVal
 mod tests {
     use super::{
         JobPumpStopReason, MAX_CLICK_LISTENERS, MAX_EVENT_LISTENERS_PER_DOCUMENT,
-        MAX_JOBS_PER_PUMP, ScriptError, ScriptKey, ScriptLimits, ScriptRuntime, ScriptValue,
+        MAX_JOBS_PER_PUMP, ScriptClickDispatchOutcome, ScriptError, ScriptKey, ScriptLimits,
+        ScriptRuntime, ScriptValue,
     };
     use acro_dom::{Attribute, Document, DocumentLimits};
     use acro_foundation::NodeId;
@@ -1439,20 +1481,27 @@ mod tests {
         runtime.bind_document(document).expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.action = document.getElementById('action'); globalThis.clickCount = 0; action.addEventListener('click', function(event) { clickCount++; document.getElementById('status').firstChild.data = event.type + ':' + (event.target === action) + ':' + (event.currentTarget === action) + ':' + (this === action); }); true"
+                "globalThis.action = document.getElementById('action'); globalThis.lastClick = null; globalThis.clickBefore = null; globalThis.clickCount = 0; action.addEventListener('click', function(event) { lastClick = event; clickBefore = event.cancelable + ':' + event.defaultPrevented + ':' + Object.isFrozen(event); event.preventDefault(); clickCount++; document.getElementById('status').firstChild.data = event.type + ':' + (event.target === action) + ':' + (event.currentTarget === action) + ':' + (this === action); }); true"
             ),
             Ok(ScriptValue::Boolean(true))
         );
 
-        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.dispatch_click_with_outcome(action),
+            Ok(ScriptClickDispatchOutcome {
+                listeners_invoked: true,
+                default_prevented: true,
+                listener_error: false,
+            })
+        );
         assert_eq!(runtime.dispatch_click(action), Ok(true));
         assert_eq!(
-            runtime.evaluate("document.getElementById('status').textContent + ':' + clickCount"),
-            Ok(ScriptValue::String("click:true:true:true:2".into()))
+            runtime.evaluate("document.getElementById('status').textContent + ':' + clickCount + ':' + clickBefore + ':' + lastClick.defaultPrevented + ':' + (lastClick.currentTarget === null)"),
+            Ok(ScriptValue::String("click:true:true:true:2:true:false:true:true:true".into()))
         );
         assert_eq!(
-            runtime.dispatch_click(NodeId::from_index(3).unwrap()),
-            Ok(false)
+            runtime.dispatch_click_with_outcome(NodeId::from_index(3).unwrap()),
+            Ok(ScriptClickDispatchOutcome::default())
         );
     }
 
@@ -1504,7 +1553,7 @@ mod tests {
         runtime.bind_document(document).expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.trace = []; globalThis.checkbox = document.getElementById('checkbox'); const parent = document.getElementById('parent'); globalThis.lastInput = null; globalThis.lastChange = null; checkbox.addEventListener('input', function(event) { lastInput = event; trace.push(['input', event.type, event.target === checkbox, event.currentTarget === checkbox, this === checkbox, event.bubbles, event.composed, event.cancelable, Object.isFrozen(event)].join(':')); }); parent.addEventListener('input', function(event) { trace.push(['input-parent', event.target === checkbox, event.currentTarget === parent, this === parent].join(':')); }); checkbox.addEventListener('change', function(event) { lastChange = event; trace.push(['change', event.type, event.target === checkbox, event.currentTarget === checkbox, this === checkbox, event.bubbles, event.composed, event.cancelable, Object.isFrozen(event)].join(':')); }); parent.addEventListener('change', function(event) { trace.push(['change-parent', event.target === checkbox, event.currentTarget === parent, this === parent].join(':')); }); checkbox.checked = false; trace.length"
+                "globalThis.trace = []; globalThis.checkbox = document.getElementById('checkbox'); const parent = document.getElementById('parent'); globalThis.lastInput = null; globalThis.lastChange = null; checkbox.addEventListener('input', function(event) { lastInput = event; event.preventDefault(); trace.push(['input', event.type, event.target === checkbox, event.currentTarget === checkbox, this === checkbox, event.bubbles, event.composed, event.cancelable, event.defaultPrevented, Object.isFrozen(event)].join(':')); }); parent.addEventListener('input', function(event) { trace.push(['input-parent', event.target === checkbox, event.currentTarget === parent, this === parent].join(':')); }); checkbox.addEventListener('change', function(event) { lastChange = event; event.preventDefault(); trace.push(['change', event.type, event.target === checkbox, event.currentTarget === checkbox, this === checkbox, event.bubbles, event.composed, event.cancelable, event.defaultPrevented, Object.isFrozen(event)].join(':')); }); parent.addEventListener('change', function(event) { trace.push(['change-parent', event.target === checkbox, event.currentTarget === parent, this === parent].join(':')); }); checkbox.checked = false; trace.length"
             ),
             Ok(ScriptValue::Number(0.0)),
             "programmatic checkedness changes do not synthesize user input events"
@@ -1517,7 +1566,7 @@ mod tests {
                 "trace.join('|') + '|' + (lastInput.currentTarget === null) + ':' + (lastChange.currentTarget === null)"
             ),
             Ok(ScriptValue::String(
-                "input:input:true:true:true:true:true:false:true|input-parent:true:true:true|change:change:true:true:true:true:false:false:true|change-parent:true:true:true|true:true"
+                "input:input:true:true:true:true:true:false:false:true|input-parent:true:true:true|change:change:true:true:true:true:false:false:false:true|change-parent:true:true:true|true:true"
                     .into()
             ))
         );
@@ -1882,18 +1931,26 @@ mod tests {
         runtime.bind_document(document).expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.listenerCalls = []; const action = document.getElementById('action'); action.addEventListener('click', () => { listenerCalls.push('first'); throw new Error('listener failure'); }); action.addEventListener('click', () => listenerCalls.push('second'))"
+                "globalThis.listenerCalls = []; const action = document.getElementById('action'); action.addEventListener('click', event => { event.preventDefault(); listenerCalls.push('first'); throw new Error('listener failure'); }); action.addEventListener('click', () => listenerCalls.push('second'))"
             ),
             Ok(ScriptValue::Undefined)
         );
 
+        assert_eq!(
+            runtime.dispatch_click_with_outcome(action),
+            Ok(ScriptClickDispatchOutcome {
+                listeners_invoked: true,
+                default_prevented: true,
+                listener_error: true,
+            })
+        );
         assert_eq!(
             runtime.dispatch_click(action),
             Err(ScriptError::EvaluationFailed)
         );
         assert_eq!(
             runtime.evaluate("listenerCalls.join(',')"),
-            Ok(ScriptValue::String("first,second".into()))
+            Ok(ScriptValue::String("first,second,first,second".into()))
         );
     }
 

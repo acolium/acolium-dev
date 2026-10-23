@@ -71,6 +71,7 @@ const DOM_BOOTSTRAP: &str = r#"
     wrapperGeneration = null;
   };
   const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey) => {
+    const isClick = type === "click";
     clearDocument(false);
     const runtime = stringify(runtimeId);
     const generation = stringify(generationId);
@@ -80,7 +81,7 @@ const DOM_BOOTSTRAP: &str = r#"
       wrapperGeneration = generation;
     }
     const listeners = listenersFor(runtime, generation, type, false);
-    if (listeners === undefined) return false;
+    if (listeners === undefined) return 0;
 
     let hasListeners = false;
     let cursor = node;
@@ -94,12 +95,13 @@ const DOM_BOOTSTRAP: &str = r#"
       }
       cursor = parentNodeId(runtimeId, generationId, cursor);
     }
-    if (!hasListeners) return false;
+    if (!hasListeners) return 0;
 
     const target = wrap(eventTarget(runtimeId, generationId, node));
-    if (target === null) return false;
+    if (target === null) return 0;
     const dispatchState = {
-      currentTarget: target
+      currentTarget: target,
+      defaultPrevented: false
     };
     activeDispatch = dispatchState;
     let propagationStopped = false;
@@ -107,7 +109,12 @@ const DOM_BOOTSTRAP: &str = r#"
       type,
       target,
       get currentTarget() { return dispatchState.currentTarget; },
+      get defaultPrevented() { return dispatchState.defaultPrevented; },
       bubbles: true,
+      cancelable: isClick,
+      preventDefault() {
+        if (eventInit.cancelable) dispatchState.defaultPrevented = true;
+      },
       stopPropagation() { propagationStopped = true; }
     };
     if (type === "input" || type === "change") {
@@ -169,8 +176,13 @@ const DOM_BOOTSTRAP: &str = r#"
     }
     dispatchState.currentTarget = null;
     activeDispatch = null;
-    if (failed) throw firstError;
-    return true;
+    if (failed && !isClick) throw firstError;
+    if (isClick) {
+      return 1
+        | (dispatchState.defaultPrevented ? 2 : 0)
+        | (failed ? 4 : 0);
+    }
+    return 1;
   };
   const dispatchClick = (runtimeId, generationId, node) =>
     dispatchEvent("click", runtimeId, generationId, node, "", false);
@@ -353,7 +365,7 @@ impl DomBindingControls {
         runtime_id: u64,
         generation_id: u64,
         node_id: usize,
-    ) -> JsResult<bool> {
+    ) -> JsResult<u32> {
         context.with(|ctx| {
             self.dispatch_click
                 .clone()
@@ -369,7 +381,7 @@ impl DomBindingControls {
         runtime_id: u64,
         generation_id: u64,
         node_id: usize,
-    ) -> JsResult<bool> {
+    ) -> JsResult<u32> {
         context.with(|ctx| {
             self.dispatch_event.clone().restore(&ctx)?.call((
                 event_type,
@@ -390,7 +402,7 @@ impl DomBindingControls {
         node_id: usize,
         key: &'static str,
         shift_key: bool,
-    ) -> JsResult<bool> {
+    ) -> JsResult<u32> {
         context.with(|ctx| {
             self.dispatch_event.clone().restore(&ctx)?.call((
                 "keydown",
@@ -411,7 +423,7 @@ impl DomBindingControls {
         node_id: usize,
         key: &'static str,
         shift_key: bool,
-    ) -> JsResult<bool> {
+    ) -> JsResult<u32> {
         context.with(|ctx| {
             self.dispatch_event.clone().restore(&ctx)?.call((
                 "keyup",
