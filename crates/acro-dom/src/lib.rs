@@ -383,6 +383,83 @@ impl Document {
         Ok(())
     }
 
+    /// Adds or removes one HTML boolean attribute while preserving the order of other attributes.
+    ///
+    /// Attribute names compare ASCII-case-insensitively. Failed updates leave the element and
+    /// document accounting unchanged.
+    pub fn set_element_boolean_attribute(
+        &mut self,
+        id: NodeId,
+        name: &str,
+        present: bool,
+    ) -> Result<(), DomError> {
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
+            return Err(DomError::InvalidNode);
+        };
+        let matching_attributes = element
+            .attributes
+            .iter()
+            .filter(|attribute| attribute.name.eq_ignore_ascii_case(name));
+        let mut matching_count = 0usize;
+        let mut matching_string_bytes = 0usize;
+        for attribute in matching_attributes {
+            matching_count = matching_count
+                .checked_add(1)
+                .ok_or(DomError::AttributeLimitExceeded)?;
+            matching_string_bytes = matching_string_bytes
+                .checked_add(attribute.name.len())
+                .and_then(|bytes| bytes.checked_add(attribute.value.len()))
+                .ok_or(DomError::StringPayloadLimitExceeded)?;
+        }
+        if present == (matching_count > 0) {
+            return Ok(());
+        }
+
+        if present {
+            let next_attribute_count = self
+                .attribute_count
+                .checked_add(1)
+                .filter(|&count| count <= self.limits.max_attributes)
+                .ok_or(DomError::AttributeLimitExceeded)?;
+            let next_string_payload_bytes = self
+                .string_payload_bytes
+                .checked_add(name.len())
+                .filter(|&bytes| bytes <= self.limits.max_string_payload_bytes)
+                .ok_or(DomError::StringPayloadLimitExceeded)?;
+            let next_revision = self.next_mutation_revision()?;
+            let node = &mut self.nodes[id.index()];
+            let NodeKind::Element(element) = &mut node.kind else {
+                unreachable!("element kind was checked before mutation");
+            };
+            element.attributes.push(Attribute::new(name, ""));
+            self.attribute_count = next_attribute_count;
+            self.string_payload_bytes = next_string_payload_bytes;
+            self.mutation_revision = next_revision;
+        } else {
+            let next_attribute_count = self
+                .attribute_count
+                .checked_sub(matching_count)
+                .ok_or(DomError::AttributeLimitExceeded)?;
+            let next_string_payload_bytes = self
+                .string_payload_bytes
+                .checked_sub(matching_string_bytes)
+                .ok_or(DomError::StringPayloadLimitExceeded)?;
+            let next_revision = self.next_mutation_revision()?;
+            let node = &mut self.nodes[id.index()];
+            let NodeKind::Element(element) = &mut node.kind else {
+                unreachable!("element kind was checked before mutation");
+            };
+            element
+                .attributes
+                .retain(|attribute| !attribute.name.eq_ignore_ascii_case(name));
+            self.attribute_count = next_attribute_count;
+            self.string_payload_bytes = next_string_payload_bytes;
+            self.mutation_revision = next_revision;
+        }
+        Ok(())
+    }
+
     /// Replaces a text node's UTF-8 data if it fits the per-call byte limit.
     pub fn set_text_node_data(&mut self, id: NodeId, text: &str) -> Result<(), DomError> {
         if text.len() > MAX_TEXT_NODE_DATA_BYTES {
@@ -1005,6 +1082,96 @@ mod tests {
             .set_element_attribute_value(element, "class", "active")
             .unwrap();
         assert_eq!(document.mutation_revision(), before_noop_revision);
+    }
+
+    #[test]
+    fn boolean_attribute_updates_preserve_order_and_ignore_noops() {
+        let mut document = Document::new();
+        let element = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "choice"),
+                    Attribute::new("DISABLED", "false"),
+                    Attribute::new("type", "checkbox"),
+                ],
+            )
+            .unwrap();
+        let before_revision = document.mutation_revision();
+        let before_bytes = document.memory_stats().string_payload_bytes;
+
+        document
+            .set_element_boolean_attribute(element, "disabled", true)
+            .unwrap();
+        assert_eq!(document.mutation_revision(), before_revision);
+
+        document
+            .set_element_boolean_attribute(element, "disabled", false)
+            .unwrap();
+        assert_eq!(document.mutation_revision(), before_revision + 1);
+        assert_eq!(
+            document.memory_stats().string_payload_bytes,
+            before_bytes - "DISABLEDfalse".len()
+        );
+        assert!(matches!(
+            document.node(element).unwrap().kind(),
+            NodeKind::Element(data)
+                if data.attributes == [
+                    Attribute::new("id", "choice"),
+                    Attribute::new("type", "checkbox"),
+                ]
+        ));
+
+        document
+            .set_element_boolean_attribute(element, "disabled", true)
+            .unwrap();
+        assert_eq!(document.mutation_revision(), before_revision + 2);
+        assert!(matches!(
+            document.node(element).unwrap().kind(),
+            NodeKind::Element(data)
+                if data.attributes == [
+                    Attribute::new("id", "choice"),
+                    Attribute::new("type", "checkbox"),
+                    Attribute::new("disabled", ""),
+                ]
+        ));
+        document
+            .set_element_boolean_attribute(element, "disabled", true)
+            .unwrap();
+        assert_eq!(document.mutation_revision(), before_revision + 2);
+    }
+
+    #[test]
+    fn boolean_attribute_updates_enforce_document_budgets_atomically() {
+        let mut attribute_limited = Document::with_limits(limits(2, 1, 32)).unwrap();
+        let element = attribute_limited
+            .create_element("input", vec![Attribute::new("id", "x")])
+            .unwrap();
+        let before_stats = attribute_limited.memory_stats();
+        let before_revision = attribute_limited.mutation_revision();
+        assert_eq!(
+            attribute_limited.set_element_boolean_attribute(element, "disabled", true),
+            Err(DomError::AttributeLimitExceeded)
+        );
+        assert_eq!(attribute_limited.memory_stats(), before_stats);
+        assert_eq!(attribute_limited.mutation_revision(), before_revision);
+
+        let mut string_limited = Document::with_limits(limits(2, 2, 10)).unwrap();
+        let element = string_limited
+            .create_element("input", vec![Attribute::new("id", "x")])
+            .unwrap();
+        let before_stats = string_limited.memory_stats();
+        let before_revision = string_limited.mutation_revision();
+        assert_eq!(
+            string_limited.set_element_boolean_attribute(element, "disabled", true),
+            Err(DomError::StringPayloadLimitExceeded)
+        );
+        assert_eq!(string_limited.memory_stats(), before_stats);
+        assert_eq!(string_limited.mutation_revision(), before_revision);
+        assert_eq!(
+            string_limited.set_element_boolean_attribute(string_limited.root(), "disabled", true),
+            Err(DomError::InvalidNode)
+        );
     }
 
     #[test]

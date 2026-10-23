@@ -1410,6 +1410,141 @@ mod tests {
     }
 
     #[test]
+    fn disabled_property_reflects_boolean_attribute_on_supported_controls() {
+        let (document, checkbox, radio) = document_with_checkbox();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.checkbox = document.getElementById('checkbox'); checkbox.disabled"
+            ),
+            Ok(ScriptValue::Boolean(false))
+        );
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+
+        assert_eq!(
+            runtime.evaluate("checkbox.disabled = 'false'; checkbox.disabled"),
+            Ok(ScriptValue::Boolean(true)),
+            "nonempty strings use JavaScript Boolean conversion"
+        );
+        let disabled_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(disabled_revision, initial_revision + 1);
+        assert_eq!(
+            runtime.with_document(|document| document.checkbox_is_disabled(checkbox)),
+            Ok(Some(true))
+        );
+        assert!(runtime
+            .with_document(|document| matches!(
+                document.node(checkbox).map(acro_dom::Node::kind),
+                Some(acro_dom::NodeKind::Element(element))
+                    if element.attributes.last().is_some_and(|attribute| attribute.name.as_ref() == "disabled")
+            ))
+            .expect("document remains bound"));
+
+        assert_eq!(
+            runtime.evaluate("checkbox.disabled = 0; checkbox.disabled"),
+            Ok(ScriptValue::Boolean(false))
+        );
+        let enabled_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(enabled_revision, disabled_revision + 1);
+        assert_eq!(
+            runtime.with_document(|document| document.checkbox_is_disabled(checkbox)),
+            Ok(Some(false))
+        );
+
+        assert_eq!(
+            runtime.evaluate("checkbox.disabled = Symbol('disabled'); checkbox.disabled"),
+            Ok(ScriptValue::Boolean(true)),
+            "Boolean conversion accepts Symbols"
+        );
+        let symbol_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(symbol_revision, enabled_revision + 1);
+        assert_eq!(
+            runtime.evaluate("checkbox.disabled = 1; checkbox.disabled"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(symbol_revision),
+            "repeated presence writes are no-ops"
+        );
+
+        assert_eq!(
+            runtime.evaluate("document.getElementById('radio').disabled = true"),
+            Ok(ScriptValue::Boolean(true)),
+            "disabled is reflected for radio inputs even though radio activation is unsupported"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.node(radio).map(|node| matches!(
+                node.kind(),
+                acro_dom::NodeKind::Element(element)
+                    if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "disabled")
+            ))),
+            Ok(Some(true))
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('missing')"),
+            Ok(ScriptValue::Null)
+        );
+        runtime
+            .with_document_mut(|document| {
+                let text = document.create_text("child")?;
+                document.append_child(radio, text)?;
+                Ok::<_, acro_dom::DomError>(())
+            })
+            .expect("document remains bound")
+            .expect("text node fits the document");
+        assert_eq!(
+            runtime.evaluate("document.getElementById('radio').firstChild.disabled"),
+            Err(ScriptError::EvaluationFailed),
+            "text nodes do not expose the form-control property"
+        );
+    }
+
+    #[test]
+    fn disabled_property_reports_own_attribute_not_fieldset_inheritance() {
+        let mut document = Document::new();
+        let fieldset = document
+            .create_element("fieldset", vec![Attribute::new("disabled", "")])
+            .expect("fieldset fits default document limits");
+        let checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "checkbox"),
+                    Attribute::new("type", "checkbox"),
+                ],
+            )
+            .expect("checkbox fits default document limits");
+        document
+            .append_child(document.root(), fieldset)
+            .expect("fieldset is detached");
+        document
+            .append_child(fieldset, checkbox)
+            .expect("checkbox is detached");
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate("document.getElementById('checkbox').disabled"),
+            Ok(ScriptValue::Boolean(false))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.checkbox_is_disabled(checkbox)),
+            Ok(Some(true)),
+            "the fieldset affects effective disabled state without changing the reflected property"
+        );
+    }
+
+    #[test]
     fn class_name_updates_obey_attribute_and_string_payload_limits() {
         let mut attribute_limited = Document::with_limits(DocumentLimits {
             max_nodes: 2,
