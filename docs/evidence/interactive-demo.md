@@ -8,12 +8,12 @@ Run the opt-in macOS example with:
 CARGO_NET_OFFLINE=true cargo run -p acro-platform-macos --example interactive_demo
 ```
 
-The window remains open until the user closes it. Its two HTML pages and one image are compiled-in fixtures. One explicit trusted-fixture link executes a fixed host callback on the page worker and updates visible status text through a changed DOM snapshot. The demo has no general page event listeners, parser-discovered scripts, network loader, external-browser launch, file access or system URL handler.
+The window remains open until the user closes it. Its two HTML pages and one image are compiled-in fixtures. The worker installs one fixed trusted-fixture click listener for the explicit action link; it updates visible status text through a changed DOM snapshot. The demo does not execute parser-discovered scripts or external scripts and has no network loader, external-browser launch, file access or system URL handler. The `acro-script` listener subset accepts only direct click listeners on elements, caps all registrations at 64 per document generation, and does not implement bubbling or listener removal.
 
 Controls:
 
 - Move over a link to show its outline and link cursor.
-- Click a local link, or focus it with Tab/Shift+Tab and activate it with Enter. The `Run the trusted JavaScript fixture` link increments its visible count on the page worker; it is a host-mapped fixture action, not an inline page handler.
+- Click a local link, or focus it with Tab/Shift+Tab and activate it with Enter. The `Run the trusted JavaScript fixture` link registers and dispatches a fixed trusted-fixture JavaScript click listener on the page worker, incrementing its visible count.
 - Press Command+[ to go Back through the in-memory history.
 - Drag across text to select it; Command+C copies the selected text.
 - Click an unlinked image to select it. A short click on the linked image follows its allowlisted fixture route, while dragging either image selects it; Command+C copies its alt text when present. This does not copy image pixels.

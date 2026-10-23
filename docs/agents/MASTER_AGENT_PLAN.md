@@ -746,6 +746,7 @@ Target:
 - exceptions/prototypes/functions/closures/modules as staged;
 - browser task/microtask model;
 - DOM bindings;
+- bounded trusted-fixture event callbacks as a staged precursor to general event dispatch;
 - WebIDL conversion/binding generation strategy;
 - staged essential Web APIs.
 
@@ -758,7 +759,8 @@ Exit evidence:
 - semantic suites;
 - GC stress/reachability tests;
 - deterministic microtask/task ordering;
-- DOM binding lifetime correctness.
+- DOM binding lifetime correctness;
+- event-listener generation, cap and dispatch behavior.
 
 ### Phase 8 — incremental style/layout/paint and compositor work
 

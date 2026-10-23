@@ -17,6 +17,7 @@ use rquickjs::{
 
 const BRIDGE_GLOBAL: &str = "__acrolium_dom_bridge";
 static NEXT_RUNTIME_ID: AtomicU64 = AtomicU64::new(1);
+pub const MAX_CLICK_LISTENERS: usize = 64;
 
 const DOM_BOOTSTRAP: &str = r#"
 (() => {
@@ -25,13 +26,49 @@ const DOM_BOOTSTRAP: &str = r#"
 
   const handles = new WeakMap();
   const wrappers = new Map();
+  const clickListeners = new Map();
   const weakRef = WeakRef;
   const weakRefDeref = WeakRef.prototype.deref;
   const cacheGet = Map.prototype.get;
   const cacheSet = Map.prototype.set;
   const cacheClear = Map.prototype.clear;
+  const arrayIncludes = Array.prototype.includes;
+  const arrayPush = Array.prototype.push;
   const apply = Reflect.apply;
+  const stringify = String;
+  const freeze = Object.freeze;
+  const TypeErrorCtor = TypeError;
+  const RangeErrorCtor = RangeError;
+  const maxClickListeners = bridge.maxClickListeners;
+  let clickListenerCount = 0;
+  let wrapperRuntime = null;
   let wrapperGeneration = null;
+  const generationKey = (runtime, generation, node) => `${runtime}:${generation}:${node}`;
+  const dispatchClick = (runtimeId, generationId, node) => {
+    const runtime = stringify(runtimeId);
+    const generation = stringify(generationId);
+    if (wrapperRuntime !== runtime || wrapperGeneration !== generation) {
+      apply(cacheClear, wrappers, []);
+      apply(cacheClear, clickListeners, []);
+      clickListenerCount = 0;
+      wrapperRuntime = runtime;
+      wrapperGeneration = generation;
+    }
+    const entry = apply(cacheGet, clickListeners, [generationKey(runtime, generation, node)]);
+    if (entry === undefined) return false;
+
+    const event = apply(freeze, null, [{ type: "click", target: entry.target, currentTarget: entry.target }]);
+    const length = entry.callbacks.length;
+    for (let index = 0; index < length; index++) {
+      apply(entry.callbacks[index], entry.target, [event]);
+    }
+    return true;
+  };
+  Object.defineProperty(globalThis, "__acrolium_dispatch_click", {
+    value: dispatchClick,
+    writable: false,
+    configurable: false
+  });
   const nodePrototype = Object.create(null);
   const handleFor = node => {
     const handle = handles.get(node);
@@ -40,8 +77,11 @@ const DOM_BOOTSTRAP: &str = r#"
   };
   const wrap = handle => {
     if (handle == null) return null;
-    if (wrapperGeneration !== handle.generation) {
+    if (wrapperRuntime !== handle.runtime || wrapperGeneration !== handle.generation) {
       apply(cacheClear, wrappers, []);
+      apply(cacheClear, clickListeners, []);
+      clickListenerCount = 0;
+      wrapperRuntime = handle.runtime;
       wrapperGeneration = handle.generation;
     }
     const cachedRef = apply(cacheGet, wrappers, [handle.node]);
@@ -59,6 +99,25 @@ const DOM_BOOTSTRAP: &str = r#"
     nodeName: { get() { return bridge.nodeName(handleFor(this)); } },
     firstChild: { get() { return wrap(bridge.firstChild(handleFor(this))); } },
     nextSibling: { get() { return wrap(bridge.nextSibling(handleFor(this))); } },
+    addEventListener: { value(type, callback) {
+      if (type !== "click") throw new TypeErrorCtor("Only click listeners are supported");
+      if (typeof callback !== "function") throw new TypeErrorCtor("Click listener must be a function");
+      const handle = handleFor(this);
+      if (bridge.nodeType(handle) !== 1) throw new TypeErrorCtor("Click listeners require an element");
+
+      const key = generationKey(handle.runtime, handle.generation, handle.node);
+      let entry = apply(cacheGet, clickListeners, [key]);
+      if (entry !== undefined && apply(arrayIncludes, entry.callbacks, [callback])) return;
+      if (clickListenerCount >= maxClickListeners) {
+        throw new RangeErrorCtor("click listener limit exceeded");
+      }
+      if (entry === undefined) {
+        entry = { target: this, callbacks: [] };
+        apply(cacheSet, clickListeners, [key, entry]);
+      }
+      apply(arrayPush, entry.callbacks, [callback]);
+      clickListenerCount++;
+    } },
     textContent: {
       get() { return bridge.textContent(handleFor(this)); },
       set(value) { bridge.setData(handleFor(this), String(value)); }
@@ -137,6 +196,7 @@ impl DomBinding {
     pub(crate) fn install(&self, context: &Context) -> JsResult<()> {
         context.with(|ctx| {
             let bridge = Object::new(ctx.clone())?;
+            bridge.set("maxClickListeners", MAX_CLICK_LISTENERS)?;
             self.install_functions(&ctx, &bridge)?;
             ctx.globals()
                 .prop(BRIDGE_GLOBAL, Property::from(bridge).configurable())?;
@@ -165,6 +225,19 @@ impl DomBinding {
 
     pub(crate) fn generation(&self) -> Option<DocumentGeneration> {
         self.state.borrow().generation
+    }
+
+    pub(crate) fn click_dispatch_target(&self, node_id: NodeId) -> Option<(u64, u64, usize)> {
+        let state = self.state.borrow();
+        let generation = state.generation?;
+        let document = state.document.as_ref()?;
+        if !matches!(
+            document.node(node_id).map(Node::kind),
+            Some(NodeKind::Element(_))
+        ) {
+            return None;
+        }
+        Some((generation.runtime_id, generation.sequence, node_id.index()))
     }
 
     pub(crate) fn take_document(&mut self) -> Result<Document, DocumentBindingError> {

@@ -875,18 +875,27 @@ mod demo {
         event_loop_waker: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<PageWorker, DemoError> {
         let action_node = element_with_id(&document, "run-script");
+        let mut listener_registration_attempted = false;
         PageWorker::spawn_with_snapshot_wakeup(
             generation,
             document,
             ScriptLimits::default(),
             DocumentSnapshotLimits::default(),
             move |task, runtime: &mut ScriptRuntime| {
-                if matches!(task.event(), BrowserTaskEvent::Click { target } if Some(target) == action_node)
-                {
-                    let _ = runtime.evaluate(
-                        "globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; document.getElementById('script-status').firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; void 0;",
-                    );
+                let BrowserTaskEvent::Click { target } = task.event() else {
+                    return;
+                };
+                if Some(target) != action_node {
+                    return;
                 }
+
+                if !listener_registration_attempted {
+                    let registration_result = runtime.evaluate(
+                        "document.getElementById('run-script').addEventListener('click', function() { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; document.getElementById('script-status').firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; });",
+                    );
+                    listener_registration_attempted = registration_result.is_ok();
+                }
+                let _ = runtime.dispatch_click(target);
             },
             move || event_loop_waker(),
         )

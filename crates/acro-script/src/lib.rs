@@ -2,12 +2,13 @@
 
 mod dom_binding;
 
-pub use dom_binding::{DocumentBindingError, DocumentGeneration, NodeHandle};
+pub use dom_binding::{DocumentBindingError, DocumentGeneration, MAX_CLICK_LISTENERS, NodeHandle};
 
 use std::{cell::Cell, marker::PhantomData, rc::Rc};
 
 use acro_dom::Document;
-use rquickjs::{CString, Context, Runtime, Type, Value};
+use acro_foundation::NodeId;
+use rquickjs::{CString, Context, Function, Runtime, Type, Value};
 
 const MIN_MEMORY_LIMIT_BYTES: usize = 1024 * 1024;
 const MAX_MEMORY_LIMIT_BYTES: usize = 128 * 1024 * 1024;
@@ -270,6 +271,35 @@ impl ScriptRuntime {
         self.dom_binding.set_text_node_data(handle, text)
     }
 
+    /// Dispatches one direct click on an existing element in the bound document.
+    ///
+    /// Only registered trusted-fixture click listeners run; bubbling and other event types are
+    /// outside this runtime subset.
+    pub fn dispatch_click(&mut self, target: NodeId) -> Result<bool, ScriptError> {
+        let Some((runtime, generation, node)) = self.dom_binding.click_dispatch_target(target)
+        else {
+            return Ok(false);
+        };
+        self.interrupt_state.set(InterruptState {
+            remaining_checks: self.limits.max_interrupt_checks,
+            tripped: false,
+        });
+        let interrupt_state = Rc::clone(&self.interrupt_state);
+        self.context.with(|ctx| {
+            let dispatch: Function = ctx
+                .globals()
+                .get("__acrolium_dispatch_click")
+                .map_err(|_| ScriptError::EvaluationFailed)?;
+            dispatch.call((runtime, generation, node)).map_err(|_| {
+                if interrupt_state.get().tripped {
+                    ScriptError::Interrupted
+                } else {
+                    ScriptError::EvaluationFailed
+                }
+            })
+        })
+    }
+
     /// Runs a synchronous read while the document remains borrowed on this runtime's owner thread.
     pub fn with_document<R>(
         &self,
@@ -434,9 +464,11 @@ fn copy_primitive(value: Value<'_>, max_result_bytes: usize) -> Result<ScriptVal
 #[cfg(test)]
 mod tests {
     use super::{
-        JobPumpStopReason, MAX_JOBS_PER_PUMP, ScriptError, ScriptLimits, ScriptRuntime, ScriptValue,
+        JobPumpStopReason, MAX_CLICK_LISTENERS, MAX_JOBS_PER_PUMP, ScriptError, ScriptLimits,
+        ScriptRuntime, ScriptValue,
     };
     use acro_dom::{Attribute, Document, DocumentLimits};
+    use acro_foundation::NodeId;
     use rquickjs::Function;
 
     fn document_with_status(text: &str) -> Document {
@@ -454,6 +486,35 @@ mod tests {
             .append_child(element, text_node)
             .expect("text node is detached");
         document
+    }
+
+    fn document_with_click_target() -> (Document, NodeId) {
+        let mut document = Document::new();
+        let action = document
+            .create_element("button", vec![Attribute::new("id", "action")])
+            .expect("action element fits default document limits");
+        let action_text = document
+            .create_text("Run")
+            .expect("action text fits default document limits");
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("status element fits default document limits");
+        let status_text = document
+            .create_text("Ready")
+            .expect("status text fits default document limits");
+        document
+            .append_child(document.root(), action)
+            .expect("action is detached");
+        document
+            .append_child(action, action_text)
+            .expect("action text is detached");
+        document
+            .append_child(document.root(), status)
+            .expect("status is detached");
+        document
+            .append_child(status, status_text)
+            .expect("status text is detached");
+        (document, action)
     }
 
     fn limits(
@@ -874,6 +935,136 @@ mod tests {
             runtime.with_document(|document| document.mutation_revision()),
             Ok(changed_revision)
         );
+    }
+
+    #[test]
+    fn registered_click_listener_receives_direct_target_and_mutates_the_bound_document() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.action = document.getElementById('action'); globalThis.clickCount = 0; action.addEventListener('click', function(event) { clickCount++; document.getElementById('status').firstChild.data = event.type + ':' + (event.target === action) + ':' + (event.currentTarget === action) + ':' + (this === action); }); true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("document.getElementById('status').textContent + ':' + clickCount"),
+            Ok(ScriptValue::String("click:true:true:true:2".into()))
+        );
+        assert_eq!(
+            runtime.dispatch_click(NodeId::from_index(3).unwrap()),
+            Ok(false)
+        );
+    }
+
+    #[test]
+    fn click_listener_registration_rejects_unsupported_types_and_non_functions() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "document.getElementById('action').addEventListener('mouseover', () => {})"
+            ),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('action').addEventListener('click', 1)"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "document.getElementById('status').firstChild.addEventListener('click', () => {})"
+            ),
+            Err(ScriptError::EvaluationFailed)
+        );
+    }
+
+    #[test]
+    fn click_dispatch_uses_captured_intrinsics_after_page_code_mutates_globals() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.clickCount = 0; globalThis.action = document.getElementById('action'); action.addEventListener('click', event => { if (event.type === 'click' && event.target === action && event.currentTarget === action) clickCount++; }); globalThis.String = () => 'wrong'; Object.freeze = () => {}; true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(runtime.evaluate("clickCount"), Ok(ScriptValue::Number(1.0)));
+    }
+
+    #[test]
+    fn click_listener_execution_uses_the_runtime_interrupt_budget() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "document.getElementById('action').addEventListener('click', () => { while (true) {} })"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(
+            runtime.dispatch_click(action),
+            Err(ScriptError::Interrupted)
+        );
+        assert_eq!(runtime.evaluate("6 * 7"), Ok(ScriptValue::Number(42.0)));
+    }
+
+    #[test]
+    fn click_listeners_are_capped_and_duplicate_callbacks_are_ignored() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        let source = format!(
+            "globalThis.clickCount = 0; const action = document.getElementById('action'); const listener = () => clickCount++; action.addEventListener('click', listener); action.addEventListener('click', listener); for (let index = 1; index < {MAX_CLICK_LISTENERS}; index++) action.addEventListener('click', () => clickCount++); try {{ action.addEventListener('click', () => clickCount++); false; }} catch (error) {{ error instanceof RangeError; }}"
+        );
+
+        assert_eq!(runtime.evaluate(&source), Ok(ScriptValue::Boolean(true)));
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("clickCount"),
+            Ok(ScriptValue::Number(MAX_CLICK_LISTENERS as f64))
+        );
+    }
+
+    #[test]
+    fn rebinding_a_document_retires_its_click_listeners() {
+        let (first_document, action) = document_with_click_target();
+        let (second_document, second_action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(first_document)
+            .expect("first document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.clickCount = 0; document.getElementById('action').addEventListener('click', () => clickCount++)"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+        runtime
+            .bind_document(second_document)
+            .expect("replacement document binds");
+
+        assert_eq!(runtime.dispatch_click(action), Ok(false));
+        assert_eq!(runtime.evaluate("clickCount"), Ok(ScriptValue::Number(0.0)));
+        assert_eq!(
+            runtime.evaluate(
+                "document.getElementById('action').addEventListener('click', () => clickCount++)"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+        assert_eq!(runtime.dispatch_click(second_action), Ok(true));
+        assert_eq!(runtime.evaluate("clickCount"), Ok(ScriptValue::Number(1.0)));
     }
 
     #[test]
