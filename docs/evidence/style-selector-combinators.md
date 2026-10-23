@@ -376,3 +376,21 @@ At 2,048 parents, the added class-keyed root selector-list member measured 13.2�
 The style tests cover the first element child of `Document`, a later direct element child, non-root matches, preceding text, `:not(:root)`, repeated specificity, invalid pseudo spellings, universal and tag-index candidates, and empty selector scratch. The engine fixture [selector-root.html](../../tests/fixtures/selector-root.html) applies `:root` before a later lower-specificity `html` rule and checks that `body:root` is excluded while `body:not(:root)` reaches rendered text.
 
 **Verification:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style -p acro-engine` passed 97 style tests and 30 engine tests. `CARGO_NET_OFFLINE=true cargo +1.87.0 bench --locked -p acro-style --bench style_matching` was run twice for the measurements above. The full workspace gate and render/native pixel smokes for this source revision are recorded in the current handover.
+
+## Selectors Level 3 `:lang()`
+
+`:lang(C)` follows [Selectors Level 3, §6.6.3](https://www.w3.org/TR/selectors-3/#lang-pseudo) over the nearest HTML `lang` attribute on the element or its ancestors, using the [HTML language inheritance rules](https://html.spec.whatwg.org/multipage/dom.html#the-lang-and-xml:lang-attributes). A present empty value is explicitly unknown and blocks inherited values; `xml:lang`, pragma/default language and protocol language are outside this HTML-only implementation. The identifier `C` may be any supported unescaped CSS 2.1 identifier; it need not be a valid BCP 47 tag. Matching is ASCII case-insensitive, for exact equality or when the value begins with `C` followed immediately by `-`. The selector contributes one pseudo-class specificity point per occurrence and works as the one simple-selector argument to `:not()`.
+
+A pass-local memo stores the nearest language-source `NodeId` for each node reached by a language selector, including a readiness bitset to distinguish a cached “no language” result. It fills each uncached path once, so repeated candidates share ancestor results without retaining data in the DOM or re-scanning a deep chain for every element. On the measured target, the maximum logical payload at the 65,536-node document limit is 256 KiB for the source map plus 8 KiB for the readiness bitset. Allocator metadata and vector spare capacity are excluded.
+
+Correctness coverage includes inherited language, nearest-ancestor override, empty override and descendant inheritance, no language, HTML `xml:lang` exclusion, unknown-code exact matching rules, ASCII case-insensitivity, exact and hyphen-prefix matching, rejection of a non-boundary prefix, class-indexed candidate selection, repeated style passes after `lang` mutation, parser rejection cases, specificity/cascade, negation, and text color reaching an engine paint command. Focused tests were run before implementation and failed because `:lang()` was unsupported; after implementation, all targeted style and engine regressions passed.
+
+The optimized benchmark compares `.target:lang(en)` with `.target` on identical nested target documents, including stylesheet parsing, candidate indexing, matching and cascade. Two optimized runs on macOS 14.7.1 (23H222), Apple M1 Pro arm64, Rust 1.87.0, with nine samples per case measured these medians:
+
+| Targets | Class only (µs/pass) | Class + `:lang()` (µs/pass) | Added time | Language scratch payload |
+| ---: | ---: | ---: | ---: | ---: |
+| 64 | 15.309 / 15.294 | 16.484 / 16.486 | 7.7–7.8% | 828 bytes |
+| 512 | 116.956 / 115.671 | 124.626 / 122.943 | 6.3–6.6% | 6,372 bytes |
+| 2,048 | 459.664 / 461.990 | 492.363 / 492.495 | 6.6–7.1% | 25,380 bytes |
+
+These are full style-pass synthetic measurements, not isolated selector latency, allocation counts, RSS, or representative-site bounds. No speed improvement is claimed; the observation records the cost of language matching and its temporary state.

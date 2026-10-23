@@ -19,6 +19,10 @@ enum SelectorPattern {
 }
 
 fn main() {
+    if std::env::args().any(|argument| argument == "--language-only") {
+        print_language_selector_cases();
+        return;
+    }
     println!(
         "pattern,rules,elements,text_nodes,selector_checks_per_pass,legacy_document_work_estimate,iterations,median_us_per_pass"
     );
@@ -42,6 +46,7 @@ fn main() {
     print_negation_selector_cases();
     print_only_child_selector_cases();
     print_root_selector_cases();
+    print_language_selector_cases();
 }
 
 fn measure(document: &acro_dom::Document, iterations: usize) -> Duration {
@@ -650,6 +655,54 @@ fn print_root_selector_cases() {
             samples.sort_by(f64::total_cmp);
             println!(
                 "{pattern},{parent_count},{element_count},{iterations},{:.3}",
+                samples[SAMPLE_COUNT / 2] / 1_000.0
+            );
+        }
+    }
+}
+
+fn print_language_selector_cases() {
+    println!(
+        "pattern,target_count,elements,iterations,median_us_per_pass,language_source_bytes,language_ready_bytes"
+    );
+    for target_count in [64, 512, 2_048] {
+        for (selector, pattern) in [
+            (".target", "class-only"),
+            (".target:lang(en)", "class-lang"),
+        ] {
+            let mut html = format!("<style>{selector} {{ color: red; }}</style><main lang='en'>");
+            for _ in 0..target_count {
+                html.push_str("<div><span class='target'>x</span></div>");
+            }
+            html.push_str("</main>");
+            let document = parse(&html).expect("generated language-selector fixture parses");
+            let element_count = document
+                .node_ids()
+                .filter(|id| {
+                    matches!(
+                        document.node(*id).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    )
+                })
+                .count();
+            let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / element_count).clamp(1, 64);
+            black_box(compute_styles(&document));
+            let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+            for _ in 0..SAMPLE_COUNT {
+                let elapsed = measure(&document, iterations);
+                samples.push(elapsed.as_nanos() as f64 / iterations as f64);
+            }
+            samples.sort_by(f64::total_cmp);
+            let (language_source_bytes, language_ready_bytes) = if pattern == "class-lang" {
+                (
+                    document.len() * std::mem::size_of::<Option<NodeId>>(),
+                    document.len().div_ceil(64) * std::mem::size_of::<u64>(),
+                )
+            } else {
+                (0, 0)
+            };
+            println!(
+                "{pattern},{target_count},{element_count},{iterations},{:.3},{language_source_bytes},{language_ready_bytes}",
                 samples[SAMPLE_COUNT / 2] / 1_000.0
             );
         }

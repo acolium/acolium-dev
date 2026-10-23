@@ -11,6 +11,7 @@ use crate::{
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
 const MAX_AUTHOR_RULES: usize = 4_096;
 const MAX_MEDIA_NESTING: usize = 8;
+const LANGUAGE_SOURCE_READY_BITS: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Property {
@@ -78,6 +79,7 @@ struct CompoundSelector {
     empty_count: u16,
     nth_children: Vec<NthChild>,
     nth_last_children: Vec<NthChild>,
+    language_tags: Vec<Box<str>>,
     attribute_selectors: Vec<AttributeSelector>,
     not_selectors: Box<[SimpleSelector]>,
 }
@@ -96,6 +98,7 @@ enum SimpleSelector {
     Empty,
     NthChild(NthChild),
     NthLastChild(NthChild),
+    Lang(Box<str>),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -211,6 +214,7 @@ enum Combinator {
     AdjacentSibling,
 }
 
+// A scratch value is used with one immutable document during a style pass.
 #[derive(Default)]
 pub(super) struct SelectorMatchScratch {
     ancestors: Vec<NodeId>,
@@ -225,9 +229,100 @@ pub(super) struct SelectorMatchScratch {
     element_child_positions_ready: bool,
     element_child_positions_from_end: Vec<u16>,
     element_child_positions_from_end_ready: bool,
+    language_sources: Vec<Option<NodeId>>,
+    language_source_ready: Vec<u64>,
 }
 
 impl SelectorMatchScratch {
+    fn language_source(&mut self, document: &Document, node_id: NodeId) -> Option<NodeId> {
+        if self.language_sources.len() != document.len() {
+            self.language_sources.clear();
+            self.language_sources.resize(document.len(), None);
+            self.language_source_ready.clear();
+            self.language_source_ready
+                .resize(document.len().div_ceil(LANGUAGE_SOURCE_READY_BITS), 0);
+        }
+
+        let mut current = Some(node_id);
+        let mut source = None;
+        let mut boundary = None;
+        let mut boundary_is_cached = false;
+        while let Some(ancestor_id) = current {
+            let index = ancestor_id.index();
+            if self.language_source_is_ready(index) {
+                source = self.language_sources[index];
+                boundary = Some(ancestor_id);
+                boundary_is_cached = true;
+                break;
+            }
+            if document.node(ancestor_id).is_some_and(|node| {
+                matches!(node.kind(), NodeKind::Element(element)
+                    if element.attributes.iter().any(|attribute| attribute.name.eq_ignore_ascii_case("lang")))
+            }) {
+                source = Some(ancestor_id);
+                boundary = Some(ancestor_id);
+                break;
+            }
+            current = document.node(ancestor_id).and_then(|node| node.parent());
+        }
+
+        let mut current = Some(node_id);
+        while let Some(ancestor_id) = current {
+            if Some(ancestor_id) == boundary && boundary_is_cached {
+                break;
+            }
+            let index = ancestor_id.index();
+            if !self.language_source_is_ready(index) {
+                self.language_sources[index] = source;
+                self.mark_language_source_ready(index);
+            }
+            if Some(ancestor_id) == boundary {
+                break;
+            }
+            current = document.node(ancestor_id).and_then(|node| node.parent());
+        }
+        source
+    }
+
+    fn language_source_is_ready(&self, node_index: usize) -> bool {
+        self.language_source_ready
+            .get(node_index / LANGUAGE_SOURCE_READY_BITS)
+            .is_some_and(|bits| bits & (1_u64 << (node_index % LANGUAGE_SOURCE_READY_BITS)) != 0)
+    }
+
+    fn mark_language_source_ready(&mut self, node_index: usize) {
+        if let Some(bits) = self
+            .language_source_ready
+            .get_mut(node_index / LANGUAGE_SOURCE_READY_BITS)
+        {
+            *bits |= 1_u64 << (node_index % LANGUAGE_SOURCE_READY_BITS);
+        }
+    }
+
+    fn matches_language(&mut self, document: &Document, node_id: NodeId, expected: &str) -> bool {
+        let Some(source_id) = self.language_source(document, node_id) else {
+            return false;
+        };
+        let Some(NodeKind::Element(element)) = document.node(source_id).map(|node| node.kind())
+        else {
+            return false;
+        };
+        let Some(language) = element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("lang"))
+            .map(|attribute| attribute.value.as_ref())
+        else {
+            return false;
+        };
+        !language.is_empty()
+            && (language.eq_ignore_ascii_case(expected)
+                || language.get(..expected.len()).is_some_and(|prefix| {
+                    prefix.eq_ignore_ascii_case(expected)
+                        && language.as_bytes().get(expected.len()) == Some(&b'-')
+                }))
+    }
+
     fn previous_element_sibling(&mut self, document: &Document, node_id: NodeId) -> Option<NodeId> {
         if !self.previous_element_siblings_ready {
             self.previous_element_siblings.clear();
@@ -535,6 +630,7 @@ impl CompoundSelector {
                 .saturating_add(self.empty_count)
                 .saturating_add(u16::try_from(self.nth_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.nth_last_children.len()).unwrap_or(u16::MAX))
+                .saturating_add(u16::try_from(self.language_tags.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.attribute_selectors.len()).unwrap_or(u16::MAX)),
             u16::from(self.tag_name.is_some()),
         );
@@ -559,6 +655,7 @@ impl CompoundSelector {
             .saturating_add(usize::from(self.empty_count))
             .saturating_add(self.nth_children.len())
             .saturating_add(self.nth_last_children.len())
+            .saturating_add(self.language_tags.len())
             .saturating_add(self.attribute_selectors.len())
     }
 
@@ -627,6 +724,10 @@ impl CompoundSelector {
                 .iter()
                 .all(|&nth_child| scratch.nth_last_child_matches(document, node_id, nth_child))
             && self
+                .language_tags
+                .iter()
+                .all(|language| scratch.matches_language(document, node_id, language))
+            && self
                 .not_selectors
                 .iter()
                 .all(|selector| !selector.matches(document, node_id, element, scratch))
@@ -665,7 +766,8 @@ impl SimpleSelector {
             | Self::Root
             | Self::Empty
             | Self::NthChild(_)
-            | Self::NthLastChild(_) => Specificity(0, 1, 0),
+            | Self::NthLastChild(_)
+            | Self::Lang(_) => Specificity(0, 1, 0),
             Self::Universal => Specificity::default(),
         }
     }
@@ -713,6 +815,7 @@ impl SimpleSelector {
             Self::NthLastChild(nth_child) => {
                 scratch.nth_last_child_matches(document, node_id, *nth_child)
             }
+            Self::Lang(language) => scratch.matches_language(document, node_id, language),
         }
     }
 }
@@ -1202,6 +1305,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
     let mut empty_count = 0_u16;
     let mut nth_children = Vec::new();
     let mut nth_last_children = Vec::new();
+    let mut language_tags = Vec::new();
     let mut attribute_selectors = Vec::new();
     let mut not_selectors = Vec::new();
 
@@ -1251,6 +1355,19 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
                 nth_last_children.push(parse_nth_child(source.get(end + 1..argument_end)?)?);
                 cursor = argument_end + 1;
                 continue;
+            } else if source[start..end].eq_ignore_ascii_case("lang") {
+                if bytes.get(end) != Some(&b'(') {
+                    return None;
+                }
+                let argument_end = functional_selector_close(source, end)?;
+                let argument = trim_css_whitespace(source.get(end + 1..argument_end)?);
+                let identifier_end = consume_css21_identifier(argument)?;
+                if identifier_end != argument.len() {
+                    return None;
+                }
+                language_tags.push(argument.into());
+                cursor = argument_end + 1;
+                continue;
             } else if source[start..end].eq_ignore_ascii_case("not") {
                 if !allow_not || bytes.get(end) != Some(&b'(') {
                     return None;
@@ -1290,6 +1407,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         && empty_count == 0
         && nth_children.is_empty()
         && nth_last_children.is_empty()
+        && language_tags.is_empty()
         && attribute_selectors.is_empty()
         && !universal
         && not_selectors.is_empty()
@@ -1309,6 +1427,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         empty_count,
         nth_children,
         nth_last_children,
+        language_tags,
         attribute_selectors,
         not_selectors: not_selectors.into_boxed_slice(),
     })
@@ -1355,7 +1474,47 @@ fn parse_simple_selector(source: &str) -> Option<SimpleSelector> {
     if let Some(&nth_child) = compound.nth_last_children.first() {
         return Some(SimpleSelector::NthLastChild(nth_child));
     }
+    if let Some(language) = compound.language_tags.into_iter().next() {
+        return Some(SimpleSelector::Lang(language));
+    }
     None
+}
+
+fn consume_css21_identifier(source: &str) -> Option<usize> {
+    let mut chars = source.char_indices();
+    let (first_index, first) = chars.next()?;
+    if first_index != 0 {
+        return None;
+    }
+
+    let start = if first == '-' {
+        let (next_index, next) = chars.next()?;
+        if next_index != 1 || !is_css21_name_start(next) {
+            return None;
+        }
+        next_index + next.len_utf8()
+    } else if is_css21_name_start(first) {
+        first.len_utf8()
+    } else {
+        return None;
+    };
+
+    let mut end = start;
+    for (index, character) in chars {
+        if !is_css21_name_character(character) {
+            break;
+        }
+        end = index + character.len_utf8();
+    }
+    Some(end)
+}
+
+fn is_css21_name_start(character: char) -> bool {
+    character.is_ascii_alphabetic() || character == '_' || character >= '\u{00a0}'
+}
+
+fn is_css21_name_character(character: char) -> bool {
+    is_css21_name_start(character) || character.is_ascii_digit() || character == '-'
 }
 
 fn functional_selector_close(source: &str, open: usize) -> Option<usize> {
@@ -3335,6 +3494,48 @@ mod tests {
         assert!(parse_stylesheet(".valid, .target:not(.a.b) { color: red; }", 0).is_empty());
         assert!(parse_stylesheet(".valid, .target:only-childing { color: red; }", 0).is_empty());
         assert!(parse_stylesheet(".valid, .target:rooting { color: red; }", 0).is_empty());
+    }
+
+    #[test]
+    fn language_selector_parser_preserves_specificity_and_rejects_invalid_arguments() {
+        for (source, specificity) in [
+            (":lang(en)", super::Specificity(0, 1, 0)),
+            ("p:LANG( en-US )", super::Specificity(0, 1, 1)),
+            (":lang(en):lang(fr)", super::Specificity(0, 2, 0)),
+            (":not(:lang(en))", super::Specificity(0, 1, 0)),
+        ] {
+            assert_eq!(
+                parse_selector(source).unwrap().specificity(),
+                specificity,
+                "{source}"
+            );
+        }
+        assert_eq!(
+            parse_selector(":lang(日本語)").unwrap().specificity(),
+            super::Specificity(0, 1, 0)
+        );
+        assert_eq!(
+            parse_selector(":lang(\u{00a0})").unwrap().specificity(),
+            super::Specificity(0, 1, 0)
+        );
+
+        for source in [
+            ":lang",
+            ":lang()",
+            ":lang('en')",
+            ":lang(\"en\")",
+            ":lang(2en)",
+            ":lang(-)",
+            ":lang(--en)",
+            ":lang(en US)",
+            ":lang(en,fr)",
+            ":lang(en\\-US)",
+            ":lang(\u{0080})",
+            ":lang(en",
+            ":lang(en))",
+        ] {
+            assert!(parse_selector(source).is_none(), "accepted {source:?}");
+        }
     }
 
     #[test]

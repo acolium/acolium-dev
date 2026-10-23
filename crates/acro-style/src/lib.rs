@@ -2341,6 +2341,114 @@ mod tests {
     }
 
     #[test]
+    fn language_pseudo_matches_html_inheritance_and_subtag_boundaries() {
+        let document = parse(include_str!(
+            "../../../tests/fixtures/selector-language.html"
+        ))
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        assert_eq!(style_for("inherited").color, super::Color::rgb(255, 0, 0));
+        assert_eq!(style_for("override").color, super::Color::rgb(0, 0, 255));
+        assert_eq!(style_for("hyphen").font_weight, 700);
+        assert_eq!(style_for("exact").font_weight, 700);
+        assert_eq!(style_for("specificity").color, super::Color::rgb(0, 0, 255));
+        assert_ne!(style_for("boundary").color, super::Color::rgb(255, 0, 0));
+        for target in ["empty", "empty-descendant", "missing", "xml"] {
+            assert_ne!(
+                style_for(target).color,
+                super::Color::rgb(255, 0, 0),
+                "unexpected language match for {target}"
+            );
+        }
+        assert_eq!(
+            style_for("unknown-code").color,
+            super::Color::rgb(255, 165, 0)
+        );
+        assert_eq!(style_for("not-en").color, super::Color::rgb(0, 128, 0));
+        assert_ne!(
+            style_for("english-not-en").color,
+            super::Color::rgb(128, 0, 128)
+        );
+    }
+
+    #[test]
+    fn indexed_language_selectors_match_class_candidates() {
+        let mut source = String::from("<style>.target:lang(en) { color: red; }");
+        for index in 0..256 {
+            source.push_str(&format!(".unused{index} {{ color: blue; }}"));
+        }
+        source.push_str("</style><main lang='en'><span class='target' id='indexed'></span>");
+        for _ in 0..256 {
+            source.push_str("<i></i>");
+        }
+        source.push_str("</main>");
+
+        let document = parse(&source).unwrap();
+        let (rules, element_count) = author_styles(&document);
+        assert!(should_build_author_rule_index(rules.len(), element_count));
+        assert!(css::RuleIndex::new(&rules).is_selective());
+        let styles = compute_styles(&document);
+        let target = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "indexed"))
+            })
+            .unwrap();
+        assert_eq!(styles.get(target).color, super::Color::rgb(255, 0, 0));
+    }
+
+    #[test]
+    fn language_attribute_mutations_are_seen_by_the_next_style_pass() {
+        let mut document = parse(
+            "<style>.target:lang(en) { color: red; }</style><div id='language'><p class='target' id='target'></p></div>",
+        )
+        .unwrap();
+        let node_with_id = |document: &Document, target: &str| {
+            document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+        let language_node = node_with_id(&document, "language");
+        let target_node = node_with_id(&document, "target");
+        assert_eq!(
+            compute_styles(&document).get(target_node).color,
+            super::Color::BLACK
+        );
+
+        document
+            .set_element_attribute_value(language_node, "lang", "en")
+            .unwrap();
+        assert_eq!(
+            compute_styles(&document).get(target_node).color,
+            super::Color::rgb(255, 0, 0)
+        );
+
+        document
+            .set_element_attribute_value(language_node, "lang", "")
+            .unwrap();
+        assert_eq!(
+            compute_styles(&document).get(target_node).color,
+            super::Color::BLACK
+        );
+    }
+
+    #[test]
     fn invalid_selector_invalidates_its_entire_selector_group() {
         let document = parse(
             "<style>#target { color: green; } #target, .item:nth-child(n +) { color: red; }</style><div id='target'></div><div class='item'></div>",
