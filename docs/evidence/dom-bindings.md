@@ -12,7 +12,7 @@ Text-node writes call `Document::set_text_node_data`, preserving the existing 1 
 
 ## Before and after
 
-Before this change, `acro-script` did not depend on the DOM and exposed no document or node references. Trusted fixture scripts can now locate an existing element, read nested text, traverse existing child/sibling links, update existing text-node data and register bounded click listeners with ancestor bubbling. The demo uses one fixed trusted-fixture listener for its action link. This does not enable parser-discovered page scripts, a general browser event system or incremental style/layout/paint.
+Before this change, `acro-script` did not depend on the DOM and exposed no document or node references. Trusted fixture scripts can now locate an existing element, read nested text, traverse existing child/sibling links, update existing text-node data and register bounded click listeners with ancestor bubbling. The demo delegates one fixed trusted-fixture listener to the body and gates its action on the `#run-script` target and body `currentTarget`. This does not enable parser-discovered page scripts, a general browser event system or incremental style/layout/paint.
 
 ## Bounds and performance
 

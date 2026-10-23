@@ -30,7 +30,7 @@ mod demo {
     use acro_scene::Scene;
     use acro_script::{ScriptLimits, ScriptRuntime};
 
-    const INDEX_HTML: &str = "<!doctype html><html><body>\
+    const INDEX_HTML: &str = "<!doctype html><html><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, or drag across an image.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
@@ -891,7 +891,7 @@ mod demo {
 
                 if !listener_registration_attempted {
                     let registration_result = runtime.evaluate(
-                        "document.getElementById('run-script').addEventListener('click', function() { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; document.getElementById('script-status').firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; });",
+                        "document.getElementById('fixture-page').addEventListener('click', function(event) { if (event.target !== document.getElementById('run-script') || event.currentTarget !== document.getElementById('fixture-page')) return; globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; document.getElementById('script-status').firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; });",
                     );
                     listener_registration_attempted = registration_result.is_ok();
                 }
@@ -1402,7 +1402,7 @@ mod demo {
         }
 
         #[test]
-        fn retained_fixture_document_starts_a_worker_that_wakes_and_updates_the_scene() {
+        fn retained_fixture_document_starts_a_worker_that_wakes_and_runs_delegated_action() {
             let mut application = InteractiveDemo {
                 model: rendered_model(800.0),
                 ..InteractiveDemo::default()
