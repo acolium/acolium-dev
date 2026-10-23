@@ -1,0 +1,749 @@
+use std::{
+    cell::RefCell,
+    marker::PhantomData,
+    rc::Rc,
+    string::String,
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+use acro_dom::{
+    DEFAULT_MAX_DOCUMENT_STRING_BYTES, Document, DomError, MAX_TEXT_NODE_DATA_BYTES, Node, NodeKind,
+};
+use acro_foundation::NodeId;
+use rquickjs::{
+    Context, Ctx, Exception, Function, Object, Result as JsResult, String as JsString,
+    object::Property,
+};
+
+const BRIDGE_GLOBAL: &str = "__acrolium_dom_bridge";
+static NEXT_RUNTIME_ID: AtomicU64 = AtomicU64::new(1);
+
+const DOM_BOOTSTRAP: &str = r#"
+(() => {
+  const bridge = globalThis.__acrolium_dom_bridge;
+  delete globalThis.__acrolium_dom_bridge;
+
+  const handles = new WeakMap();
+  const nodePrototype = Object.create(null);
+  const handleFor = node => {
+    const handle = handles.get(node);
+    if (handle === undefined) throw new TypeError("Invalid DOM node receiver");
+    return handle;
+  };
+  const wrap = handle => {
+    if (handle == null) return null;
+    const node = Object.create(nodePrototype);
+    handles.set(node, handle);
+    return node;
+  };
+
+  Object.defineProperties(nodePrototype, {
+    nodeType: { get() { return bridge.nodeType(handleFor(this)); } },
+    nodeName: { get() { return bridge.nodeName(handleFor(this)); } },
+    firstChild: { get() { return wrap(bridge.firstChild(handleFor(this))); } },
+    nextSibling: { get() { return wrap(bridge.nextSibling(handleFor(this))); } },
+    textContent: {
+      get() { return bridge.textContent(handleFor(this)); },
+      set(value) { bridge.setData(handleFor(this), String(value)); }
+    },
+    data: {
+      get() { return bridge.data(handleFor(this)); },
+      set(value) { bridge.setData(handleFor(this), String(value)); }
+    }
+  });
+  Object.freeze(nodePrototype);
+
+  const document = Object.freeze({
+    getElementById(id) { return wrap(bridge.getElementById(String(id))); }
+  });
+  Object.defineProperty(globalThis, "document", {
+    value: document,
+    writable: false
+  });
+})();
+"#;
+
+/// Identifies one document generation owned by one script runtime.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DocumentGeneration {
+    runtime_id: u64,
+    sequence: u64,
+}
+
+/// Opaque node identity scoped to one runtime and document generation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NodeHandle {
+    generation: DocumentGeneration,
+    node_id: NodeId,
+    _owner_thread_bound: PhantomData<Rc<()>>,
+}
+
+/// A rejected document or node operation at the script boundary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DocumentBindingError {
+    NoDocument,
+    StaleHandle,
+    InvalidNode,
+    WrongNodeKind,
+    GenerationExhausted,
+    Dom(DomError),
+}
+
+struct BindingState {
+    runtime_id: u64,
+    next_generation: u64,
+    generation: Option<DocumentGeneration>,
+    document: Option<Document>,
+}
+
+pub(crate) struct DomBinding {
+    state: Rc<RefCell<BindingState>>,
+}
+
+impl DomBinding {
+    pub(crate) fn new() -> Option<Self> {
+        let runtime_id = NEXT_RUNTIME_ID
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+                value.checked_add(1)
+            })
+            .ok()?;
+        Some(Self {
+            state: Rc::new(RefCell::new(BindingState {
+                runtime_id,
+                next_generation: 0,
+                generation: None,
+                document: None,
+            })),
+        })
+    }
+
+    pub(crate) fn install(&self, context: &Context) -> JsResult<()> {
+        context.with(|ctx| {
+            let bridge = Object::new(ctx.clone())?;
+            self.install_functions(&ctx, &bridge)?;
+            ctx.globals()
+                .prop(BRIDGE_GLOBAL, Property::from(bridge).configurable())?;
+            ctx.eval::<(), _>(DOM_BOOTSTRAP)
+        })
+    }
+
+    pub(crate) fn bind_document(
+        &mut self,
+        document: Document,
+    ) -> Result<DocumentGeneration, DocumentBindingError> {
+        let mut state = self.state.borrow_mut();
+        let sequence = state
+            .next_generation
+            .checked_add(1)
+            .ok_or(DocumentBindingError::GenerationExhausted)?;
+        let generation = DocumentGeneration {
+            runtime_id: state.runtime_id,
+            sequence,
+        };
+        state.next_generation = sequence;
+        state.generation = Some(generation);
+        state.document = Some(document);
+        Ok(generation)
+    }
+
+    pub(crate) fn generation(&self) -> Option<DocumentGeneration> {
+        self.state.borrow().generation
+    }
+
+    pub(crate) fn lookup_element_by_id(
+        &self,
+        id: &str,
+    ) -> Result<Option<NodeHandle>, DocumentBindingError> {
+        lookup_element_by_id(&self.state, id)
+    }
+
+    pub(crate) fn first_child(
+        &self,
+        handle: NodeHandle,
+    ) -> Result<Option<NodeHandle>, DocumentBindingError> {
+        first_child(&self.state, handle)
+    }
+
+    pub(crate) fn next_sibling(
+        &self,
+        handle: NodeHandle,
+    ) -> Result<Option<NodeHandle>, DocumentBindingError> {
+        next_sibling(&self.state, handle)
+    }
+
+    pub(crate) fn read_text_content(
+        &self,
+        handle: NodeHandle,
+    ) -> Result<String, DocumentBindingError> {
+        read_text_content(&self.state, handle)
+    }
+
+    pub(crate) fn set_text_node_data(
+        &mut self,
+        handle: NodeHandle,
+        text: &str,
+    ) -> Result<(), DocumentBindingError> {
+        let mut state = self.state.borrow_mut();
+        let document = checked_document_mut(&mut state, handle)?;
+        document
+            .set_text_node_data(handle.node_id, text)
+            .map_err(|error| match error {
+                DomError::InvalidNode => DocumentBindingError::WrongNodeKind,
+                other => DocumentBindingError::Dom(other),
+            })
+    }
+
+    pub(crate) fn with_document<R>(
+        &self,
+        operation: impl FnOnce(&Document) -> R,
+    ) -> Result<R, DocumentBindingError> {
+        let state = self.state.borrow();
+        Ok(operation(bound_document(&state)?))
+    }
+
+    pub(crate) fn with_document_mut<R>(
+        &mut self,
+        operation: impl FnOnce(&mut Document) -> R,
+    ) -> Result<R, DocumentBindingError> {
+        let mut state = self.state.borrow_mut();
+        Ok(operation(bound_document_mut(&mut state)?))
+    }
+
+    fn install_functions<'js>(&self, ctx: &Ctx<'js>, bridge: &Object<'js>) -> JsResult<()> {
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "getElementById",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, id: JsString<'js>| {
+                let id = id.to_cstring()?;
+                if id.len() > DEFAULT_MAX_DOCUMENT_STRING_BYTES {
+                    return Ok(None::<Object<'js>>);
+                }
+                let result = lookup_element_by_id(&state, id.as_str())
+                    .map_err(|error| throw_binding_error(&ctx, error))?;
+                result
+                    .map(|handle| make_token(ctx.clone(), handle))
+                    .transpose()
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "firstChild",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                let child = first_child(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))?;
+                child
+                    .map(|handle| make_token(ctx.clone(), handle))
+                    .transpose()
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "nextSibling",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                let sibling = next_sibling(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))?;
+                sibling
+                    .map(|handle| make_token(ctx.clone(), handle))
+                    .transpose()
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "nodeType",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                node_type(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "nodeName",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                node_name(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "textContent",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                read_text_content(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "data",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                read_text_data(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "setData",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, text: JsString<'js>| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let text = text.to_cstring()?;
+                    if text.len() > MAX_TEXT_NODE_DATA_BYTES {
+                        return Err(Exception::throw_message(
+                            &ctx,
+                            "text node data exceeds the per-call byte limit",
+                        ));
+                    }
+                    set_text_node_data(&state, handle, text.as_str())
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        Ok(())
+    }
+}
+
+fn lookup_element_by_id(
+    state: &Rc<RefCell<BindingState>>,
+    id: &str,
+) -> Result<Option<NodeHandle>, DocumentBindingError> {
+    let state = state.borrow();
+    let document = bound_document(&state)?;
+    let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
+    let mut cursor = Some(document.root());
+    while let Some(node_id) = cursor {
+        if let Some(NodeKind::Element(element)) = document.node(node_id).map(Node::kind) {
+            if element
+                .attributes
+                .iter()
+                .any(|attribute| &*attribute.name == "id" && &*attribute.value == id)
+            {
+                return Ok(Some(NodeHandle {
+                    generation,
+                    node_id,
+                    _owner_thread_bound: PhantomData,
+                }));
+            }
+        }
+        cursor = preorder_next(document, node_id, document.root());
+    }
+    Ok(None)
+}
+
+fn first_child(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<Option<NodeHandle>, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    Ok(document
+        .node(handle.node_id)
+        .and_then(Node::first_child)
+        .map(|node_id| NodeHandle {
+            generation: handle.generation,
+            node_id,
+            _owner_thread_bound: PhantomData,
+        }))
+}
+
+fn next_sibling(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<Option<NodeHandle>, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    Ok(document
+        .node(handle.node_id)
+        .and_then(Node::next_sibling)
+        .map(|node_id| NodeHandle {
+            generation: handle.generation,
+            node_id,
+            _owner_thread_bound: PhantomData,
+        }))
+}
+
+fn node_type(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<u8, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let node = document
+        .node(handle.node_id)
+        .ok_or(DocumentBindingError::InvalidNode)?;
+    Ok(match node.kind() {
+        NodeKind::Document => 9,
+        NodeKind::Element(_) => 1,
+        NodeKind::Text(_) => 3,
+    })
+}
+
+fn node_name(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<String, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let node = document
+        .node(handle.node_id)
+        .ok_or(DocumentBindingError::InvalidNode)?;
+    Ok(match node.kind() {
+        NodeKind::Document => "#document".to_owned(),
+        NodeKind::Element(element) => element.tag_name.to_ascii_uppercase(),
+        NodeKind::Text(_) => "#text".to_owned(),
+    })
+}
+
+fn read_text_content(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<String, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    copy_text_content(document, handle.node_id)
+}
+
+fn read_text_data(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<String, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    match document
+        .node(handle.node_id)
+        .ok_or(DocumentBindingError::InvalidNode)?
+        .kind()
+    {
+        NodeKind::Text(text) => Ok(text.to_string()),
+        _ => Err(DocumentBindingError::WrongNodeKind),
+    }
+}
+
+fn set_text_node_data(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    text: &str,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    checked_document_mut(&mut state, handle)?
+        .set_text_node_data(handle.node_id, text)
+        .map_err(|error| match error {
+            DomError::InvalidNode => DocumentBindingError::WrongNodeKind,
+            other => DocumentBindingError::Dom(other),
+        })
+}
+
+fn copy_text_content(document: &Document, root: NodeId) -> Result<String, DocumentBindingError> {
+    let node = document
+        .node(root)
+        .ok_or(DocumentBindingError::InvalidNode)?;
+    if let NodeKind::Text(text) = node.kind() {
+        return Ok(text.to_string());
+    }
+
+    let mut output = String::new();
+    let mut cursor = preorder_next(document, root, root);
+    while let Some(node_id) = cursor {
+        let node = document
+            .node(node_id)
+            .ok_or(DocumentBindingError::InvalidNode)?;
+        if let NodeKind::Text(text) = node.kind() {
+            output.push_str(text);
+        }
+        cursor = preorder_next(document, node_id, root);
+    }
+    Ok(output)
+}
+
+fn preorder_next(document: &Document, current: NodeId, boundary: NodeId) -> Option<NodeId> {
+    if let Some(child) = document.node(current).and_then(Node::first_child) {
+        return Some(child);
+    }
+
+    let mut cursor = current;
+    loop {
+        if cursor == boundary {
+            return None;
+        }
+        let node = document.node(cursor)?;
+        if let Some(sibling) = node.next_sibling() {
+            return Some(sibling);
+        }
+        cursor = node.parent()?;
+    }
+}
+
+fn bound_document(state: &BindingState) -> Result<&Document, DocumentBindingError> {
+    state
+        .document
+        .as_ref()
+        .ok_or(DocumentBindingError::NoDocument)
+}
+
+fn bound_document_mut(state: &mut BindingState) -> Result<&mut Document, DocumentBindingError> {
+    state
+        .document
+        .as_mut()
+        .ok_or(DocumentBindingError::NoDocument)
+}
+
+fn checked_document(
+    state: &BindingState,
+    handle: NodeHandle,
+) -> Result<&Document, DocumentBindingError> {
+    if state.generation != Some(handle.generation) {
+        return Err(DocumentBindingError::StaleHandle);
+    }
+    let document = bound_document(state)?;
+    if document.node(handle.node_id).is_none() {
+        return Err(DocumentBindingError::InvalidNode);
+    }
+    Ok(document)
+}
+
+fn checked_document_mut(
+    state: &mut BindingState,
+    handle: NodeHandle,
+) -> Result<&mut Document, DocumentBindingError> {
+    if state.generation != Some(handle.generation) {
+        return Err(DocumentBindingError::StaleHandle);
+    }
+    let document = bound_document_mut(state)?;
+    if document.node(handle.node_id).is_none() {
+        return Err(DocumentBindingError::InvalidNode);
+    }
+    Ok(document)
+}
+
+fn parse_token(token: &Object<'_>) -> Result<NodeHandle, DocumentBindingError> {
+    let runtime_id = token
+        .get::<_, String>("runtime")
+        .map_err(|_| DocumentBindingError::InvalidNode)?
+        .parse()
+        .map_err(|_| DocumentBindingError::InvalidNode)?;
+    let sequence = token
+        .get::<_, String>("generation")
+        .map_err(|_| DocumentBindingError::InvalidNode)?
+        .parse()
+        .map_err(|_| DocumentBindingError::InvalidNode)?;
+    let index = token
+        .get::<_, usize>("node")
+        .map_err(|_| DocumentBindingError::InvalidNode)?;
+    let node_id = NodeId::from_index(index).ok_or(DocumentBindingError::InvalidNode)?;
+    Ok(NodeHandle {
+        generation: DocumentGeneration {
+            runtime_id,
+            sequence,
+        },
+        node_id,
+        _owner_thread_bound: PhantomData,
+    })
+}
+
+fn make_token<'js>(ctx: Ctx<'js>, handle: NodeHandle) -> JsResult<Object<'js>> {
+    let token = Object::new(ctx)?;
+    token.set("runtime", handle.generation.runtime_id.to_string())?;
+    token.set("generation", handle.generation.sequence.to_string())?;
+    token.set("node", handle.node_id.index())?;
+    Ok(token)
+}
+
+fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::Error {
+    let message = match error {
+        DocumentBindingError::NoDocument => "no document is bound",
+        DocumentBindingError::StaleHandle => {
+            "DOM node handle belongs to a stale document generation"
+        }
+        DocumentBindingError::InvalidNode => "invalid DOM node handle",
+        DocumentBindingError::WrongNodeKind => "operation requires a text node",
+        DocumentBindingError::GenerationExhausted => "document generation counter exhausted",
+        DocumentBindingError::Dom(DomError::TextDataTooLarge) => {
+            "text node data exceeds the per-call byte limit"
+        }
+        DocumentBindingError::Dom(DomError::StringPayloadLimitExceeded) => {
+            "text update exceeds the document string-payload limit"
+        }
+        DocumentBindingError::Dom(_) => "DOM mutation was rejected",
+    };
+    Exception::throw_type(ctx, message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DocumentBindingError, DomBinding, NodeHandle};
+    use acro_dom::{Attribute, Document, DocumentLimits, DomError};
+
+    fn document_with_text(text: &str) -> (DomBinding, NodeHandle, NodeHandle) {
+        let mut document = Document::new();
+        let element = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("element is within default limits");
+        let text_node = document
+            .create_text(text)
+            .expect("text is within default limits");
+        document
+            .append_child(document.root(), element)
+            .expect("element is detached");
+        document
+            .append_child(element, text_node)
+            .expect("text is detached");
+        let mut binding = DomBinding::new().expect("runtime identity is available");
+        binding.bind_document(document).expect("generation starts");
+        let element_handle = binding
+            .lookup_element_by_id("status")
+            .expect("lookup works")
+            .expect("element exists");
+        let child = binding
+            .first_child(element_handle)
+            .expect("child lookup works")
+            .expect("text exists");
+        (binding, element_handle, child)
+    }
+
+    #[test]
+    fn tree_reads_are_copied_and_text_updates_use_document_limits() {
+        let (mut binding, element, text) = document_with_text("Ready");
+        assert_eq!(binding.read_text_content(element), Ok("Ready".into()));
+        assert_eq!(binding.read_text_content(text), Ok("Ready".into()));
+        assert_eq!(binding.set_text_node_data(text, "Working"), Ok(()));
+        assert_eq!(binding.read_text_content(element), Ok("Working".into()));
+        assert_eq!(binding.set_text_node_data(text, "Working"), Ok(()));
+        assert_eq!(binding.with_document(|doc| doc.mutation_revision()), Ok(5));
+    }
+
+    #[test]
+    fn lookup_and_text_content_follow_tree_order_with_nested_nodes() {
+        let mut document = Document::new();
+        let outer = document
+            .create_element("div", vec![Attribute::new("id", "target")])
+            .unwrap();
+        let inner = document
+            .create_element("span", vec![Attribute::new("id", "target")])
+            .unwrap();
+        let first_text = document.create_text("A").unwrap();
+        let second_text = document.create_text("B").unwrap();
+        document.append_child(document.root(), outer).unwrap();
+        document.append_child(outer, inner).unwrap();
+        document.append_child(inner, first_text).unwrap();
+        document.append_child(outer, second_text).unwrap();
+
+        let mut binding = DomBinding::new().unwrap();
+        binding.bind_document(document).unwrap();
+        let outer = binding.lookup_element_by_id("target").unwrap().unwrap();
+        let inner = binding.first_child(outer).unwrap().unwrap();
+        let first_text = binding.first_child(inner).unwrap().unwrap();
+        let second_text = binding.next_sibling(inner).unwrap().unwrap();
+
+        assert_eq!(binding.read_text_content(outer), Ok("AB".into()));
+        assert_eq!(binding.read_text_content(inner), Ok("A".into()));
+        assert_eq!(binding.read_text_content(first_text), Ok("A".into()));
+        assert_eq!(binding.read_text_content(second_text), Ok("B".into()));
+    }
+
+    #[test]
+    fn unknown_and_wrong_kind_nodes_are_rejected() {
+        let (mut binding, element, text) = document_with_text("Ready");
+        assert_eq!(binding.lookup_element_by_id("missing"), Ok(None));
+        assert_eq!(
+            binding.set_text_node_data(element, "invalid"),
+            Err(DocumentBindingError::WrongNodeKind)
+        );
+        assert_eq!(binding.set_text_node_data(text, "Done"), Ok(()));
+    }
+
+    #[test]
+    fn replacing_document_rejects_old_generation_handles() {
+        let (mut binding, element, text) = document_with_text("Ready");
+        let previous = binding.generation().expect("document is bound");
+        let mut replacement = Document::new();
+        replacement
+            .create_text("new")
+            .expect("text is within default limits");
+        let next = binding
+            .bind_document(replacement)
+            .expect("next generation fits");
+        assert_ne!(previous, next);
+        assert_eq!(
+            binding.read_text_content(element),
+            Err(DocumentBindingError::StaleHandle)
+        );
+        assert_eq!(
+            binding.set_text_node_data(text, "stale"),
+            Err(DocumentBindingError::StaleHandle)
+        );
+    }
+
+    #[test]
+    fn runtime_and_document_identity_reject_cross_binding_handles() {
+        let (binding, _, text) = document_with_text("Ready");
+        let mut other = DomBinding::new().expect("runtime identity is available");
+        other
+            .bind_document(Document::new())
+            .expect("generation starts");
+        assert_eq!(
+            other.read_text_content(text),
+            Err(DocumentBindingError::StaleHandle)
+        );
+        drop(binding);
+    }
+
+    #[test]
+    fn per_call_and_aggregate_text_limits_leave_document_unchanged() {
+        let limits = DocumentLimits {
+            max_nodes: 3,
+            max_attributes: 1,
+            max_string_payload_bytes: 12,
+        };
+        let mut document = Document::with_limits(limits).expect("limits fit maxima");
+        let element = document
+            .create_element("div", vec![Attribute::new("id", "x")])
+            .expect("element uses six bytes");
+        let text = document.create_text("abc").expect("payload totals nine");
+        document
+            .append_child(document.root(), element)
+            .expect("append succeeds");
+        document
+            .append_child(element, text)
+            .expect("append succeeds");
+        let mut binding = DomBinding::new().expect("runtime identity is available");
+        binding.bind_document(document).expect("generation starts");
+        let handle = binding
+            .first_child(binding.lookup_element_by_id("x").unwrap().unwrap())
+            .unwrap()
+            .unwrap();
+        let revision = binding
+            .with_document(|doc| doc.mutation_revision())
+            .unwrap();
+        assert_eq!(
+            binding.set_text_node_data(handle, "1234567"),
+            Err(DocumentBindingError::Dom(
+                DomError::StringPayloadLimitExceeded
+            ))
+        );
+        assert_eq!(
+            binding.set_text_node_data(handle, &"x".repeat(1024 * 1024 + 1)),
+            Err(DocumentBindingError::Dom(DomError::TextDataTooLarge))
+        );
+        assert_eq!(binding.read_text_content(handle), Ok("abc".into()));
+        assert_eq!(
+            binding.with_document(|doc| doc.mutation_revision()),
+            Ok(revision)
+        );
+    }
+}

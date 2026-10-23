@@ -1,7 +1,12 @@
 #![forbid(unsafe_code)]
 
+mod dom_binding;
+
+pub use dom_binding::{DocumentBindingError, DocumentGeneration, NodeHandle};
+
 use std::{cell::Cell, marker::PhantomData, rc::Rc};
 
+use acro_dom::Document;
 use rquickjs::{CString, Context, Runtime, Type, Value};
 
 const MIN_MEMORY_LIMIT_BYTES: usize = 1024 * 1024;
@@ -144,9 +149,9 @@ struct InterruptState {
 
 /// A single-thread-owned runtime for deterministic, trusted JavaScript fixtures.
 ///
-/// This prototype exposes ECMAScript intrinsics only. It does not bind the DOM,
-/// network, filesystem, operating system, or native modules, and is not an
-/// isolation boundary for code from external pages.
+/// This prototype binds a small existing-node DOM surface for trusted fixtures.
+/// It does not bind network, filesystem, operating system, or native modules,
+/// and is not an isolation boundary for code from external pages.
 ///
 /// Construct it near the top of a dedicated thread with at least a 2 MiB native
 /// stack. The runtime does not create or verify that thread, so do not run it on
@@ -156,6 +161,7 @@ pub struct ScriptRuntime {
     runtime: Runtime,
     limits: ScriptLimits,
     interrupt_state: Rc<Cell<InterruptState>>,
+    dom_binding: dom_binding::DomBinding,
     _thread_bound: PhantomData<Rc<()>>,
 }
 
@@ -181,12 +187,23 @@ impl ScriptRuntime {
         })));
 
         let context = Context::full(&runtime).map_err(|_| ScriptError::RuntimeInitialization)?;
+        let dom_binding =
+            dom_binding::DomBinding::new().ok_or(ScriptError::RuntimeInitialization)?;
+        interrupt_state.set(InterruptState {
+            remaining_checks: limits.max_interrupt_checks,
+            tripped: false,
+        });
+        dom_binding
+            .install(&context)
+            .map_err(|_| ScriptError::RuntimeInitialization)?;
+        interrupt_state.set(InterruptState::default());
 
         Ok(Self {
             context,
             runtime,
             limits,
             interrupt_state,
+            dom_binding,
             _thread_bound: PhantomData,
         })
     }
@@ -194,6 +211,74 @@ impl ScriptRuntime {
     #[must_use]
     pub const fn limits(&self) -> ScriptLimits {
         self.limits
+    }
+
+    /// Replaces the active document and invalidates every previously returned node handle.
+    pub fn bind_document(
+        &mut self,
+        document: Document,
+    ) -> Result<DocumentGeneration, DocumentBindingError> {
+        self.dom_binding.bind_document(document)
+    }
+
+    /// Returns the generation of the currently bound document, if any.
+    #[must_use]
+    pub fn document_generation(&self) -> Option<DocumentGeneration> {
+        self.dom_binding.generation()
+    }
+
+    /// Looks up the first element with the exact `id` value in document tree order.
+    pub fn lookup_element_by_id(
+        &self,
+        id: &str,
+    ) -> Result<Option<NodeHandle>, DocumentBindingError> {
+        self.dom_binding.lookup_element_by_id(id)
+    }
+
+    /// Returns the first child of a live node handle, if present.
+    pub fn first_child(
+        &self,
+        handle: NodeHandle,
+    ) -> Result<Option<NodeHandle>, DocumentBindingError> {
+        self.dom_binding.first_child(handle)
+    }
+
+    /// Returns the next sibling of a live node handle, if present.
+    pub fn next_sibling(
+        &self,
+        handle: NodeHandle,
+    ) -> Result<Option<NodeHandle>, DocumentBindingError> {
+        self.dom_binding.next_sibling(handle)
+    }
+
+    /// Copies text content from a live element or text-node handle.
+    pub fn read_text_content(&self, handle: NodeHandle) -> Result<String, DocumentBindingError> {
+        self.dom_binding.read_text_content(handle)
+    }
+
+    /// Replaces the data of a live text-node handle under the document's shared limits.
+    pub fn set_text_node_data(
+        &mut self,
+        handle: NodeHandle,
+        text: &str,
+    ) -> Result<(), DocumentBindingError> {
+        self.dom_binding.set_text_node_data(handle, text)
+    }
+
+    /// Runs a synchronous read while the document remains borrowed on this runtime's owner thread.
+    pub fn with_document<R>(
+        &self,
+        operation: impl FnOnce(&Document) -> R,
+    ) -> Result<R, DocumentBindingError> {
+        self.dom_binding.with_document(operation)
+    }
+
+    /// Runs a synchronous mutation while the document remains borrowed on this runtime's owner thread.
+    pub fn with_document_mut<R>(
+        &mut self,
+        operation: impl FnOnce(&mut Document) -> R,
+    ) -> Result<R, DocumentBindingError> {
+        self.dom_binding.with_document_mut(operation)
     }
 
     /// Evaluates one synchronous script and returns only copied primitive values.
@@ -346,7 +431,25 @@ mod tests {
     use super::{
         JobPumpStopReason, MAX_JOBS_PER_PUMP, ScriptError, ScriptLimits, ScriptRuntime, ScriptValue,
     };
+    use acro_dom::{Attribute, Document, DocumentLimits};
     use rquickjs::Function;
+
+    fn document_with_status(text: &str) -> Document {
+        let mut document = Document::new();
+        let element = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("fixture element fits default document limits");
+        let text_node = document
+            .create_text(text)
+            .expect("fixture text fits default document limits");
+        document
+            .append_child(document.root(), element)
+            .expect("element is detached");
+        document
+            .append_child(element, text_node)
+            .expect("text node is detached");
+        document
+    }
 
     fn limits(
         memory_limit_bytes: usize,
@@ -713,5 +816,138 @@ mod tests {
             second.evaluate("typeof fixtureState"),
             Ok(ScriptValue::String("undefined".into()))
         );
+    }
+
+    #[test]
+    fn bound_document_supports_copied_reads_and_bounded_text_updates() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.status = document.getElementById('status'); [status.nodeType, status.nodeName, status.textContent].join('|')"
+            ),
+            Ok(ScriptValue::String("1|DIV|Ready".into()))
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('missing') === null"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('status').data"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('status')"),
+            Err(ScriptError::UnsupportedResult)
+        );
+
+        let revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runtime.evaluate("status.firstChild.textContent = 'Working'; status.textContent"),
+            Ok(ScriptValue::String("Working".into()))
+        );
+        let changed_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(changed_revision, revision + 1);
+        assert_eq!(
+            runtime.evaluate("status.firstChild.data = 'Working'; status.textContent"),
+            Ok(ScriptValue::String("Working".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(changed_revision)
+        );
+    }
+
+    #[test]
+    fn javascript_wrappers_and_rust_handles_expire_after_document_replacement() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Before"))
+            .expect("first document binds");
+        let old_element = runtime
+            .lookup_element_by_id("status")
+            .expect("lookup succeeds")
+            .expect("element exists");
+        let old_text = runtime
+            .first_child(old_element)
+            .expect("child lookup succeeds")
+            .expect("text exists");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.retainedNode = document.getElementById('status').firstChild; retainedNode.data"
+            ),
+            Ok(ScriptValue::String("Before".into()))
+        );
+
+        runtime
+            .bind_document(document_with_status("After"))
+            .expect("replacement document binds");
+        assert_eq!(
+            runtime.evaluate("retainedNode.data"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.read_text_content(old_text),
+            Err(super::DocumentBindingError::StaleHandle)
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('status').textContent"),
+            Ok(ScriptValue::String("After".into()))
+        );
+    }
+
+    #[test]
+    fn javascript_text_update_obeys_custom_aggregate_document_limit() {
+        let mut document = Document::with_limits(DocumentLimits {
+            max_nodes: 3,
+            max_attributes: 1,
+            max_string_payload_bytes: 12,
+        })
+        .expect("custom limits are valid");
+        let element = document
+            .create_element("div", vec![Attribute::new("id", "x")])
+            .expect("element uses six bytes");
+        let text = document.create_text("abc").expect("total payload is nine");
+        document
+            .append_child(document.root(), element)
+            .expect("element is detached");
+        document
+            .append_child(element, text)
+            .expect("text is detached");
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        let revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runtime.evaluate("document.getElementById('x').firstChild.data = '1234567'"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('x').firstChild.data = 'x'.repeat(1048577)"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('x').textContent"),
+            Ok(ScriptValue::String("abc".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision)
+        );
+    }
+
+    #[test]
+    fn minimum_runtime_limits_still_allow_bounded_host_bindings() {
+        let runtime = ScriptRuntime::new(limits(1024 * 1024, 32 * 1024, 128, 128, 256));
+        assert!(runtime.is_ok());
     }
 }

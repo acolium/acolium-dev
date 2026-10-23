@@ -204,6 +204,8 @@ dependencies = [
 name = "acro-script"
 version = "0.0.1"
 dependencies = [
+ "acro-dom",
+ "acro-foundation",
  "rquickjs",
 ]
 
