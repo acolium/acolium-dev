@@ -31,18 +31,31 @@ const DOM_BOOTSTRAP: &str = r#"
   const eventListeners = new Map();
   const weakRef = WeakRef;
   const weakRefDeref = WeakRef.prototype.deref;
+  const weakMapGet = WeakMap.prototype.get;
+  const weakMapSet = WeakMap.prototype.set;
+  const objectCreate = Object.create;
+  const objectDefineProperties = Object.defineProperties;
   const MapCtor = Map;
+  const SetCtor = Set;
   const cacheGet = Map.prototype.get;
   const cacheSet = Map.prototype.set;
   const cacheClear = Map.prototype.clear;
   const cacheDelete = Map.prototype.delete;
+  const setHas = Set.prototype.has;
+  const setAdd = Set.prototype.add;
   const arrayPush = Array.prototype.push;
   const arraySplice = Array.prototype.splice;
+  const arrayJoin = Array.prototype.join;
   const apply = Reflect.apply;
   const stringify = String;
+  const stringCharCodeAt = String.prototype.charCodeAt;
+  const stringSlice = String.prototype.slice;
   const freeze = Object.freeze;
+  const ErrorCtor = Error;
   const TypeErrorCtor = TypeError;
   const RangeErrorCtor = RangeError;
+  const maxClassListArguments = 64;
+  const maxClassListTokens = 4096;
   const toDOMString = value => {
     if (typeof value === "symbol") throw new TypeErrorCtor("Cannot convert a Symbol value to a string");
     return stringify(value);
@@ -55,6 +68,169 @@ const DOM_BOOTSTRAP: &str = r#"
   let wrapperGeneration = null;
   let activeDispatch = null;
   const generationKey = (runtime, generation, type) => `${runtime}:${generation}:${type}`;
+  const buildClassListApi = () => {
+    const classLists = new WeakMap();
+    const classListOwners = new WeakMap();
+    const singleArgument = [undefined];
+    const pairArguments = [undefined, undefined];
+    const applyWithOne = (fn, receiver, argument) => {
+      singleArgument[0] = argument;
+      return apply(fn, receiver, singleArgument);
+    };
+    const applyWithTwo = (fn, receiver, first, second) => {
+      pairArguments[0] = first;
+      pairArguments[1] = second;
+      return apply(fn, receiver, pairArguments);
+    };
+    const asciiWhitespace = code =>
+      code === 9 || code === 10 || code === 12 || code === 13 || code === 32;
+    const classListError = (name, message) => {
+      const error = new ErrorCtor(message);
+      error.name = name;
+      return error;
+    };
+    const validateClassToken = token => {
+      if (token.length === 0) throw classListError("SyntaxError", "The token must not be empty");
+      for (let index = 0; index < token.length; index++) {
+        if (asciiWhitespace(applyWithOne(stringCharCodeAt, token, index))) {
+          throw classListError("InvalidCharacterError", "The token must not contain ASCII whitespace");
+        }
+      }
+    };
+    const classTokenState = handle => {
+      const value = bridge.className(handle);
+      const tokens = [];
+      const seen = new SetCtor();
+      let start = -1;
+      for (let index = 0; index <= value.length; index++) {
+        const atEnd = index === value.length;
+        const code = atEnd ? 0 : applyWithOne(stringCharCodeAt, value, index);
+        if (atEnd || asciiWhitespace(code)) {
+          if (start === -1) continue;
+          const token = applyWithTwo(stringSlice, value, start, index);
+          if (!applyWithOne(setHas, seen, token)) {
+            if (tokens.length >= maxClassListTokens) {
+              throw new RangeErrorCtor("classList token limit exceeded");
+            }
+            applyWithOne(arrayPush, tokens, token);
+            applyWithOne(setAdd, seen, token);
+          }
+          start = -1;
+        } else if (start === -1) {
+          start = index;
+        }
+      }
+      return { tokens, seen };
+    };
+    const classListHandle = receiver => {
+      const owner = apply(weakMapGet, classListOwners, [receiver]);
+      if (owner === undefined) throw new TypeErrorCtor("Invalid DOMTokenList receiver");
+      return handleFor(owner);
+    };
+    const classListArguments = values => {
+      if (values.length > maxClassListArguments) {
+        throw new RangeErrorCtor("classList argument limit exceeded");
+      }
+      const tokens = [];
+      for (let index = 0; index < values.length; index++) {
+        const token = toDOMString(values[index]);
+        validateClassToken(token);
+        applyWithOne(arrayPush, tokens, token);
+      }
+      return tokens;
+    };
+    const writeClassTokens = (handle, tokens) => {
+      if (tokens.length === 0 && !bridge.hasAttribute(handle, "class")) return;
+      bridge.setClassName(handle, apply(arrayJoin, tokens, [" "]));
+    };
+    const classListPrototype = objectCreate(null);
+    objectDefineProperties(classListPrototype, {
+      value: {
+        get() { return bridge.className(classListHandle(this)); },
+        set(value) { bridge.setClassName(classListHandle(this), toDOMString(value)); }
+      },
+      contains: { value(token) {
+        if (arguments.length === 0) throw new TypeErrorCtor("classList.contains requires a token");
+        const name = toDOMString(token);
+        validateClassToken(name);
+        return applyWithOne(setHas, classTokenState(classListHandle(this)).seen, name);
+      } },
+      add: { value(...values) {
+        const additions = classListArguments(values);
+        const handle = classListHandle(this);
+        const state = classTokenState(handle);
+        for (let index = 0; index < additions.length; index++) {
+          const token = additions[index];
+          if (applyWithOne(setHas, state.seen, token)) continue;
+          if (state.tokens.length >= maxClassListTokens) {
+            throw new RangeErrorCtor("classList token limit exceeded");
+          }
+          applyWithOne(arrayPush, state.tokens, token);
+          applyWithOne(setAdd, state.seen, token);
+        }
+        writeClassTokens(handle, state.tokens);
+      } },
+      remove: { value(...values) {
+        const removals = classListArguments(values);
+        const handle = classListHandle(this);
+        const state = classTokenState(handle);
+        const removeSet = new SetCtor();
+        for (let index = 0; index < removals.length; index++) {
+          applyWithOne(setAdd, removeSet, removals[index]);
+        }
+        const retained = [];
+        for (let index = 0; index < state.tokens.length; index++) {
+          const token = state.tokens[index];
+          if (applyWithOne(setHas, removeSet, token)) continue;
+          else applyWithOne(arrayPush, retained, token);
+        }
+        writeClassTokens(handle, retained);
+      } },
+      toggle: { value(token, force) {
+        if (arguments.length === 0) throw new TypeErrorCtor("classList.toggle requires a token");
+        const name = toDOMString(token);
+        validateClassToken(name);
+        const handle = classListHandle(this);
+        const state = classTokenState(handle);
+        const present = applyWithOne(setHas, state.seen, name);
+        const shouldAdd = arguments.length > 1 ? !!force : !present;
+        if (shouldAdd === present) return present;
+        if (shouldAdd) {
+          if (state.tokens.length >= maxClassListTokens) {
+            throw new RangeErrorCtor("classList token limit exceeded");
+          }
+          applyWithOne(arrayPush, state.tokens, name);
+          writeClassTokens(handle, state.tokens);
+          return true;
+        }
+        const retained = [];
+        for (let index = 0; index < state.tokens.length; index++) {
+          if (state.tokens[index] !== name) applyWithOne(arrayPush, retained, state.tokens[index]);
+        }
+        writeClassTokens(handle, retained);
+        return false;
+      } },
+      toString: { value() { return bridge.className(classListHandle(this)); } }
+    });
+    freeze(classListPrototype);
+    return element => {
+      const handle = handleFor(element);
+      if (bridge.nodeType(handle) !== 1) throw new TypeErrorCtor("classList requires an element");
+      let list = apply(weakMapGet, classLists, [element]);
+      if (list === undefined) {
+        list = objectCreate(classListPrototype);
+        apply(weakMapSet, classLists, [element, list]);
+        apply(weakMapSet, classListOwners, [list, element]);
+        freeze(list);
+      }
+      return list;
+    };
+  };
+  let classListApi;
+  const classListFor = element => {
+    if (classListApi === undefined) classListApi = buildClassListApi();
+    return classListApi(element);
+  };
   const listenersFor = (runtime, generation, type, create) => {
     const key = generationKey(runtime, generation, type);
     let listeners = apply(cacheGet, eventListeners, [key]);
@@ -275,6 +451,7 @@ const DOM_BOOTSTRAP: &str = r#"
         return;
       }
     } },
+    classList: { get() { return classListFor(this); } },
     className: {
       get() { return bridge.className(handleFor(this)); },
       set(value) {

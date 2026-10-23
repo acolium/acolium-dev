@@ -16,6 +16,7 @@ use rquickjs::{Context, Runtime, Type, Value};
 const MIN_MEMORY_LIMIT_BYTES: usize = 1024 * 1024;
 const MAX_MEMORY_LIMIT_BYTES: usize = 128 * 1024 * 1024;
 const MAX_STACK_LIMIT_BYTES: usize = 256 * 1024;
+const DOM_BOOTSTRAP_STACK_LIMIT_BYTES: usize = 64 * 1024;
 const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 const MAX_RESULT_BYTES: usize = 1024 * 1024;
 const MAX_INTERRUPT_CHECKS: usize = 1_000_000;
@@ -228,7 +229,12 @@ impl ScriptRuntime {
     pub fn new(limits: ScriptLimits) -> Result<Self, ScriptError> {
         let runtime = Runtime::new().map_err(|_| ScriptError::RuntimeInitialization)?;
         runtime.set_memory_limit(limits.memory_limit_bytes);
-        runtime.set_max_stack_size(limits.stack_limit_bytes);
+        // Keep host binding setup bounded while giving its static bootstrap enough stack.
+        runtime.set_max_stack_size(
+            limits
+                .stack_limit_bytes
+                .max(DOM_BOOTSTRAP_STACK_LIMIT_BYTES),
+        );
 
         let interrupt_state = Rc::new(Cell::new(InterruptState::default()));
         let callback_state = Rc::clone(&interrupt_state);
@@ -254,6 +260,8 @@ impl ScriptRuntime {
         });
         let dom_controls = dom_binding::DomBindingControls::install(&context, &dom_binding)
             .map_err(|_| ScriptError::RuntimeInitialization)?;
+        // Fixture code uses the stack limit requested for this runtime.
+        runtime.set_max_stack_size(limits.stack_limit_bytes);
         interrupt_state.set(InterruptState::default());
 
         Ok(Self {
@@ -1448,6 +1456,272 @@ mod tests {
         assert_eq!(
             runtime.with_document(|document| document.mutation_revision()),
             Ok(latest_revision)
+        );
+    }
+
+    #[test]
+    fn class_list_is_stable_and_mutates_ordered_class_tokens() {
+        let mut document = Document::new();
+        let element = document
+            .create_element(
+                "div",
+                vec![
+                    Attribute::new("id", "status"),
+                    Attribute::new("class", " ready\tbusy ready "),
+                    Attribute::new("title", "status"),
+                ],
+            )
+            .expect("element fits default document limits");
+        document
+            .append_child(document.root(), element)
+            .expect("element is detached");
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.statusElement = document.getElementById('status'); globalThis.classTokens = statusElement.classList; classTokens === statusElement.classList"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.evaluate("classTokens.value + ':' + classTokens.toString()"),
+            Ok(ScriptValue::String(
+                " ready\tbusy ready : ready\tbusy ready ".into()
+            ))
+        );
+        assert_eq!(
+            runtime.evaluate("classTokens.contains('busy') && !classTokens.contains('missing')"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+
+        assert_eq!(
+            runtime.evaluate("classTokens.add(); statusElement.className"),
+            Ok(ScriptValue::String("ready busy".into()))
+        );
+        let normalized_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(normalized_revision, initial_revision + 1);
+        assert_eq!(
+            runtime.evaluate("classTokens.add('selected', 'busy', 'new'); statusElement.className"),
+            Ok(ScriptValue::String("ready busy selected new".into()))
+        );
+        let add_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(add_revision, normalized_revision + 1);
+        assert_eq!(
+            runtime.evaluate("classTokens.add('selected'); classTokens.value"),
+            Ok(ScriptValue::String("ready busy selected new".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(add_revision)
+        );
+        assert_eq!(
+            runtime.evaluate("classTokens.remove('ready', 'missing'); statusElement.className"),
+            Ok(ScriptValue::String("busy selected new".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(add_revision + 1)
+        );
+        assert_eq!(
+            runtime.evaluate("classTokens.toggle('busy') + ':' + statusElement.className"),
+            Ok(ScriptValue::String("false:selected new".into()))
+        );
+        assert_eq!(
+            runtime.evaluate("classTokens.toggle('active', undefined)"),
+            Ok(ScriptValue::Boolean(false))
+        );
+        assert_eq!(
+            runtime.evaluate("classTokens.toggle('active', {}) + ':' + statusElement.className"),
+            Ok(ScriptValue::String("true:selected new active".into()))
+        );
+        let toggle_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(toggle_revision, add_revision + 3);
+        assert_eq!(
+            runtime.evaluate("classTokens.toggle('active', 1)"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.evaluate("classTokens.toggle('active', 0) + ':' + statusElement.className"),
+            Ok(ScriptValue::String("false:selected new".into()))
+        );
+        assert_eq!(
+            runtime.evaluate("classTokens.value = ' raw\\tvalue '; classTokens.toString()"),
+            Ok(ScriptValue::String(" raw\tvalue ".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(toggle_revision + 2)
+        );
+        assert_eq!(
+            runtime.with_document(|document| {
+                matches!(
+                    document.node(element).unwrap().kind(),
+                    acro_dom::NodeKind::Element(data)
+                        if data.attributes == [
+                    Attribute::new("id", "status"),
+                    Attribute::new("class", " raw\tvalue "),
+                    Attribute::new("title", "status"),
+                        ]
+                )
+            }),
+            Ok(true)
+        );
+    }
+
+    #[test]
+    fn class_list_rejects_invalid_and_over_limit_operations_atomically() {
+        let mut document = Document::new();
+        let element = document
+            .create_element(
+                "div",
+                vec![
+                    Attribute::new("id", "status"),
+                    Attribute::new("class", "initial"),
+                ],
+            )
+            .expect("element fits default document limits");
+        document
+            .append_child(document.root(), element)
+            .expect("element is detached");
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+
+        for (source, expected_name) in [
+            (
+                "try { classTokens.add('new', 'bad token'); 'missed' } catch (error) { error.name }",
+                "InvalidCharacterError",
+            ),
+            (
+                "try { classTokens.add('', 'new'); 'missed' } catch (error) { error.name }",
+                "SyntaxError",
+            ),
+            (
+                "try { classTokens.contains(Symbol()); 'missed' } catch (error) { error.name }",
+                "TypeError",
+            ),
+            (
+                "try { classTokens.toggle(); 'missed' } catch (error) { error.name }",
+                "TypeError",
+            ),
+            (
+                "try { classTokens.value = Symbol(); 'missed' } catch (error) { error.name }",
+                "TypeError",
+            ),
+            (
+                "try { classTokens.add(...Array(65).fill('extra')); 'missed' } catch (error) { error.name }",
+                "RangeError",
+            ),
+        ] {
+            assert_eq!(
+                runtime.evaluate(&format!(
+                    "globalThis.statusElement = document.getElementById('status'); globalThis.classTokens = statusElement.classList; {source}"
+                )),
+                Ok(ScriptValue::String(expected_name.into())),
+                "classList should reject {source}"
+            );
+            assert_eq!(
+                runtime.evaluate("statusElement.className"),
+                Ok(ScriptValue::String("initial".into()))
+            );
+            assert_eq!(
+                runtime.with_document(|document| document.mutation_revision()),
+                Ok(initial_revision)
+            );
+        }
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.String = () => 'overridden'; classTokens.add(17); statusElement.className"
+            ),
+            Ok(ScriptValue::String("initial 17".into()))
+        );
+    }
+
+    #[test]
+    fn class_list_tokenization_is_bounded() {
+        let class_value = (0..=4096)
+            .map(|index| format!("token{index}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let mut document = Document::new();
+        let element = document
+            .create_element(
+                "div",
+                vec![
+                    Attribute::new("id", "status"),
+                    Attribute::new("class", class_value),
+                ],
+            )
+            .expect("element fits default document limits");
+        document
+            .append_child(document.root(), element)
+            .expect("element is detached");
+        let runtime_limits = limits(16 * 1024 * 1024, 256 * 1024, 256 * 1024, 64 * 1024, 100_000);
+        let mut runtime = ScriptRuntime::new(runtime_limits).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.statusElement = document.getElementById('status'); try { statusElement.classList.contains('token0'); 'missed' } catch (error) { error.name }"
+            ),
+            Ok(ScriptValue::String("RangeError".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(initial_revision)
+        );
+    }
+
+    #[test]
+    fn class_list_updates_obey_document_string_budgets_atomically() {
+        let mut document = Document::with_limits(DocumentLimits {
+            max_nodes: 2,
+            max_attributes: 2,
+            max_string_payload_bytes: 20,
+        })
+        .expect("custom limits are valid");
+        let element = document
+            .create_element(
+                "div",
+                vec![Attribute::new("id", "status"), Attribute::new("class", "x")],
+            )
+            .expect("element fits custom limits");
+        document
+            .append_child(document.root(), element)
+            .expect("element is detached");
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+
+        assert_eq!(
+            runtime.evaluate("document.getElementById('status').classList.add('long')"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('status').className"),
+            Ok(ScriptValue::String("x".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(initial_revision)
         );
     }
 
