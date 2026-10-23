@@ -4,7 +4,7 @@ Acrolium grows one permanent rendering pipeline instead of replacing prototypes:
 
 `bytes → HTML tokenizer/tree builder → DOM → computed style → layout fragments → display list → retained scene → GPU backend → surface`
 
-Browser application state (tabs, history, bookmarks, navigation) sits above the document engine. Platform window/event integration and GPU backends sit below it. Text shaping, images, networking, JavaScript/Web APIs, accessibility, storage, and devtools attach through narrow contracts rather than cross-layer knowledge.
+Browser application state (tabs, history, bookmarks, navigation) sits above the document engine. `acro-browser::NavigationUrl` provides a length-bounded, credential-free HTTPS value and standards-based relative resolution; network access still requires a separate request policy and loader. See [bounded HTTPS navigation URL evidence](../evidence/browser-navigation-url.md). Platform window/event integration and GPU backends sit below it. Text shaping, images, networking, JavaScript/Web APIs, accessibility, storage, and devtools attach through narrow contracts rather than cross-layer knowledge.
 
 `acro-profile` provides a deterministic memory-accounting ledger for page lifecycle states. It consumes caller-measured per-tab resource snapshots and keeps shared font CPU, caller-accounted non-font renderer CPU, and renderer-accounted GPU bytes at profile scope. It does not own browser tabs or perform suspension/eviction; the application layer remains responsible for dropping the resources represented by a lifecycle transition. A zero renderer-CPU input means “not measured here,” not “the renderer owns no CPU memory.”
 
