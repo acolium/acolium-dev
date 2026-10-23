@@ -6,6 +6,8 @@ Date: 2026-10-23
 
 - Repository: `acolium/acolium-dev`.
 - Branch: `codex/product-readiness-css-js-2026-10-23`, based on merged `main` at `774aab3`.
+- Commit `2ed02e3` (`demo: delegate trusted fixture click`) adds a fixture-body click delegate guarded by the explicit `#run-script` target and body `currentTarget`. A fresh GPT-6 Luna High review found no implementation issues and one P2 stale handover target; this handover update records the completed integration and continuation. The reviewer did not run tests.
+- Handover correction `ed593ac` (`docs: clarify delegated click target`) received a fresh GPT-6 Luna High review with no actionable findings. The reviewer confirmed that `#run-script` is the clickable link and `#script-action` its fragment destination; `git diff --check ed593ac^ ed593ac` passed. The reviewer did not run tests.
 - Handover commit `de2fcb7` (`docs: record click listener review outcome`) received a fresh GPT-6 Luna High review with no actionable findings; `git diff --check d50db72 de2fcb7` passed. The reviewer did not run tests.
 - Commit `97e3b9f` (`script: support click listener removal`) received a fresh GPT-6 Luna High source review. It found a P2 dispatch-iteration bug when a callback removes an earlier registration and itself, which could skip later eligible listeners, and a P2 stale handover statement that said the commit was still pending. The reviewer did not run tests. Commit `7881205` (`script: preserve pending click listeners`) fixes the iterator and adds the regression; its fresh GPT-6 Luna High review confirmed the implementation and test, found no implementation findings, and flagged one stale handover status. The reviewer did not run tests; `git diff --check 7881205^ 7881205` passed. This documentation follow-up corrects that status before work continues.
 - Commit `1696083` (`docs: record click listener iterator review`) received a fresh GPT-6 Luna High review with no actionable findings. The reviewer confirmed that the handover accurately distinguishes the reviews, test evidence and unresolved native input; `git diff --check 1696083^ 1696083` passed. The reviewer did not run tests or the app.
@@ -36,7 +38,21 @@ Move Acrolium toward a usable browser with growing CSS capability, an ES2026-ali
 
 **Commit and fresh review:** `7cf8588` (`script: bubble trusted fixture clicks`) is committed. A fresh GPT-6 Luna High source review found no implementation issue and one P2 handover finding: this section still described the implementation as awaiting commit and review. Commit `8cadcd9` records that result; its fresh GPT-6 Luna High review found one P2 planning typo because the next target named the fragment destination as the clicked anchor. The reviewer found no other issues, confirmed this section's review/test and verification claims, and passed `git diff --check 8cadcd9^ 8cadcd9`. Neither reviewer ran tests. This documentation follow-up identifies the actual clickable node before demo integration.
 
-**Next bounded target:** exercise bubbling in the interactive demo with a delegated trusted-fixture listener on the fixture body. The explicit `#run-script` anchor links to the `#script-action` fragment; add a worker regression proving the link element remains `event.target`, the body is `currentTarget`, and the visible status snapshot still updates. Keep the existing explicit route allowlist; do not forward arbitrary native clicks or enable external scripts.
+**Next bounded target:** the delegated interactive-demo integration is completed below. Next, expose bounded `className` reads and writes for existing element wrappers. Use the document's existing attribute-budgeted mutation path so class changes advance the document revision; add worker/render evidence that a trusted click changes a class-based CSS result and publishes the changed snapshot. Do not create/remove nodes, forward untrusted native targets, or enable external scripts.
+
+## Completed bounded work — delegated trusted-fixture click
+
+**Target and scope:** exercise the event bubbling path in the live demo's trusted worker by registering the fixed click listener on the fixture body. Keep task submission restricted to activation of the explicit `#run-script` link whose destination is `#script-action`.
+
+**Before/after:** the worker previously registered its listener directly on the action link. It now delegates to the body, and the callback runs only when `event.target` is the action link and `event.currentTarget` is the body. The visible status text still changes through the worker snapshot path; the same document generation retains its action count across fragment navigation.
+
+**Invariants:** preserve the explicit native route and node allowlist, owner-thread runtime and snapshot handoff, bounded worker ingress and full UI-owner style/layout/paint rebuild. The callback ignores other bubbled targets. No general native event forwarding, parser-discovered scripts or external scripts are enabled.
+
+**Verification performed:** the focused delegated-worker test passed; all 25 `interactive_demo` tests passed; `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed workspace checks/tests, strict Clippy, formatting and the no-hosted-CI policy gate. `git diff --check` passed. These CPU tests prove the worker callback sees the required target/currentTarget because the status update is gated on both identities. No native input was observed in this turn; the earlier GUI binding attempt remains inconclusive.
+
+**Commit and fresh review:** `2ed02e3` (`demo: delegate trusted fixture click`) is committed. A fresh GPT-6 Luna High review found no implementation issues and one P2 stale handover target, recorded above. The reviewer confirmed the event guard, allowlist, worker lifecycle and regression, and passed `git diff --check 2ed02e3^ 2ed02e3`; it did not run tests. Commits remain local; do not create a PR without explicit instruction.
+
+**Next bounded target:** expose `Element.className` on existing wrappers and route writes through the document's bounded `set_element_attributes` mutation. Preserve other attributes and attribute order, enforce aggregate attribute/string budgets atomically, keep stale/wrong-kind handle checks, and prove that a trusted click changes a supported class selector result through the worker snapshot and full render path. This is a trusted-fixture mutation only; no node creation/removal, external scripts or incremental renderer claim.
 
 ## Completed bounded work — trusted-fixture click listener removal
 
@@ -50,7 +66,7 @@ Move Acrolium toward a usable browser with growing CSS capability, an ES2026-ali
 
 **Commit and fresh review:** `97e3b9f` received the two findings recorded above. `7881205` contains the dispatch-iteration fix and regression; its fresh GPT-6 Luna High review confirmed both, found no implementation findings, and identified the stale status corrected by `1696083`. The reviewer did not run tests. `1696083` corrected the handover and passed a fresh GPT-6 Luna High review with no actionable findings; the reviewer did not run tests.
 
-**Next bounded target:** the click-bubbling implementation is recorded above. The next code target is the interactive-demo integration described there.
+**Next bounded target:** click bubbling and its interactive-demo integration are recorded above. Continue with the bounded class mutation target described there.
 
 ## Completed bounded work — correct trusted-fixture click dispatch
 

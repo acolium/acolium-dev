@@ -13,7 +13,7 @@ The window remains open until the user closes it. Its two HTML pages and one ima
 Controls:
 
 - Move over a link to show its outline and link cursor.
-- Click a local link, or focus it with Tab/Shift+Tab and activate it with Enter. The `Run the trusted JavaScript fixture` link registers and dispatches a fixed trusted-fixture JavaScript click listener on the page worker, incrementing its visible count.
+- Click a local link, or focus it with Tab/Shift+Tab and activate it with Enter. Activating the `Run the trusted JavaScript fixture` link dispatches a click through the page worker to its delegated body listener, incrementing the visible count.
 - Press Command+[ to go Back through the in-memory history.
 - Drag across text to select it; Command+C copies the selected text.
 - Click an unlinked image to select it. A short click on the linked image follows its allowlisted fixture route, while dragging either image selects it; Command+C copies its alt text when present. This does not copy image pixels.
