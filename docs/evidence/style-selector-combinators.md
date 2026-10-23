@@ -1,4 +1,4 @@
-# Descendant, child and adjacent-sibling selector evidence
+# CSS selector combinator and structural pseudo-class evidence
 
 ## Scope and behavior
 
@@ -6,28 +6,34 @@ Before the original ancestry change, each selector-list entry could contain only
 compound. The current matcher supports chains joined by whitespace for a descendant relationship or
 `>` for a direct-child relationship, followed optionally by one final `+` adjacent-sibling
 relationship. Existing descendant/child chains may precede `+`; a selector with a later combinator
-is rejected as unsupported. Optional whitespace around `>` and `+` is accepted. Specificity sums the
-IDs, classes and type selectors across all compounds. The selector index continues to key each
-selector by its rightmost compound, while every indexed candidate is checked against the complete
-selector before declarations are applied.
+is rejected as unsupported. The only supported pseudo-class is structural `:first-child`, which may
+appear in any compound. Optional whitespace around `>` and `+` is accepted. Specificity sums IDs,
+classes, pseudo-classes and type selectors across all compounds; repeated `:first-child` occurrences
+each increase the pseudo-class component. The selector index continues to key each selector by its
+rightmost type/class/id, while every indexed candidate is checked against the complete selector
+before declarations are applied.
 
 Matching first checks the rightmost compound. Single-compound selectors return at that point and do
 not walk the DOM ancestry. For a chain, the matcher iteratively collects element ancestors and uses
 top-down dynamic-programming state for child and descendant relationships. For a final `+`, the
-rightmost target uses the immediately preceding element sibling (non-element nodes are ignored),
-then the existing ancestry matcher checks the left-hand prefix against that sibling. The adjacent
-lookup is a pass-scoped vector keyed by arena `NodeId`, lazily built at most once when a rightmost
-candidate reaches the adjacent relation. It does not add ancestry fields to `ElementData`. The
-document's 65,536-node maximum bounds this index to `document.len() * size_of::<Option<NodeId>>()`;
+rightmost target uses the immediately preceding element sibling, then the existing ancestry matcher
+checks the left-hand prefix against that sibling. `:first-child` matches when its parent is an
+element and that same previous-element lookup is empty; the document root element does not match.
+Text and comment nodes do not affect either result, per [W3C
+Selectors Level 3, structural pseudo-classes and specificity](https://www.w3.org/TR/selectors-3/#first-child).
+The lookup is a pass-scoped vector keyed by arena `NodeId`, lazily built at most once when a
+candidate reaches either predicate. It does not add ancestry fields to `ElementData`. The document's
+65,536-node maximum bounds this index to `document.len() * size_of::<Option<NodeId>>()`;
 `Option<NodeId>` measured 4 bytes on macOS arm64 with Rust 1.87.0, so the maximum payload there is
 256 KiB. All pass scratch is dropped after style computation.
 
 The implemented syntax is intentionally bounded: `+` is supported only as the selector's final
-combinator; `~`, pseudo selectors, attribute selectors, namespaces, escaped identifiers and full
-CSS tokenization remain unsupported. The relationship semantics follow [W3C Selectors Level 3,
-§8.3.1](https://www.w3.org/TR/selectors-3/#adjacent-sibling-combinators): the two elements share a
-parent, the left element immediately precedes the right, and text/comment nodes do not affect
-element adjacency. Descendant and child meaning follows the same specification.
+combinator; `~`, other pseudo-classes, pseudo-elements, attribute selectors, namespaces, escaped
+identifiers and full CSS tokenization remain unsupported. Adjacent-sibling semantics follow [W3C
+Selectors Level 3, §8.3.1](https://www.w3.org/TR/selectors-3/#adjacent-sibling-combinators): the two
+elements share a parent and the left element immediately precedes the right. `:first-child` follows
+§6.6.5.6 and counts only element siblings. Descendant and child meaning follows the same
+specification.
 
 ## Correctness evidence
 
@@ -36,10 +42,12 @@ parsing and malformed-chain rejection; descendant matching through multiple leve
 exclusion of grandchildren; specificity; mixed child/descendant chains with nested repeated classes;
 adjacent matching across text and comments; exclusion of intervening elements, first children and
 different parents; equal-specificity source order and higher-specificity precedence; and the
-selective rule-index path. The index test asserts that its rule index is selective before computing
-styles, so it exercises matching after rightmost-compound candidate selection rather than only the
-direct scan. The engine fixture verifies that the winning computed color reaches a rendered text
-command.
+selective rule-index path. Structural pseudo-class cases cover case-insensitive parsing, repeated
+pseudo-class specificity, rejection of unsupported pseudo syntax, document-root exclusion,
+text/comment skipping, matching in rightmost and ancestor compounds, and exclusion of later siblings. The index test asserts that its
+rule index is selective before computing styles, so it exercises matching after rightmost-compound
+candidate selection rather than only the direct scan. The engine fixtures verify that winning
+adjacent and first-child colors reach rendered text commands.
 
 The `compute_styles` API continues to compute the same properties and cascade order. This change
 only extends which author selector entries can contribute rules. The basic trace fixture does not
@@ -94,13 +102,31 @@ page-performance estimate. The full 65,536-node document limit bounds the vector
 on the measured target; allocator metadata and style-pass latency on larger/deeper real pages were
 not measured.
 
+## First-child pseudo-class cost
+
+This fixture compares `.target` with `.target:first-child` on the same tree. Every target is the
+first element child of a distinct parent, with text and a comment before it. Each sample runs 64 style
+passes and each row is the median of nine samples. Two benchmark executions on macOS 14.7.1 arm64
+with Rust 1.87.0 measured:
+
+| Parent count | Elements | Class-only run 1 µs/pass | `:first-child` run 1 µs/pass | Class-only run 2 µs/pass | `:first-child` run 2 µs/pass | Sibling-map bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | 196 | 22.641 | 24.167 | 22.095 | 23.275 | 1,304 |
+| 512 | 1,540 | 172.332 | 184.962 | 171.970 | 184.788 | 10,264 |
+| 2,048 | 6,148 | 693.912 | 752.786 | 690.389 | 750.682 | 40,984 |
+
+This adds about 5–9% on the measured synthetic workload, including the lazy sibling-map build and
+element-parent check.
+The class-only baseline does not build the map. This is one host and fixture, not a broad page
+estimate; the full document limit bounds the map payload to 256 KiB on the measured target.
+
 ## Verification and limits
 
 - `cargo fmt --all -- --check` — passed after the implementation edits.
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style -p acro-engine` — 78 style tests and 21 engine tests passed, including the new selector and render-command regressions.
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 bench --locked -p acro-style --bench style_matching` — two after-change runs and one baseline run completed; the tables above summarize the measured rows.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style -p acro-engine` — 80 style tests and 22 engine tests passed, including adjacent and `:first-child` selector and render-command regressions.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 bench --locked -p acro-style --bench style_matching` — two after-change executions measured the adjacent and first-child workloads with the element-parent check; one detached baseline execution measured the ancestor workload. The tables above summarize those runs.
 - `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` — passed workspace tests, strict Clippy, formatting and the no-hosted-CI gate.
 - `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` — passed; the existing render trace matched its fixture.
-- `git diff --check` and `./scripts/assert-no-ci.sh` — passed on the implementation diff. The adjacent-selector CSS fixture also passes the bundled strict lexical scanner (`lexical_status=OK`, `grammar_status=UNKNOWN`, 18 nonempty tokens, no nesting errors).
+- `git diff --check` and `./scripts/assert-no-ci.sh` — passed on the implementation diff. Both selector fixtures pass the bundled strict lexical scanner; lexical status is `OK`, grammar status is `UNKNOWN`, and neither has nesting errors.
 - No native pixel or interaction result is claimed for this CPU-side selector slice.
 - Hosted CI remains prohibited by the repository contract.

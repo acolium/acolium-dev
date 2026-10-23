@@ -1,0 +1,9 @@
+<style>
+#scope > .candidate:first-child { color: blue; }
+#scope .candidate:first-child { color: green; }
+.candidate:first-child { color: red; }
+#outer > .group:first-child > .nested:first-child { background-color: blue; }
+#outer > .group > .nested:first-child { font-style: italic; }
+</style>
+<div id="scope">leading text <!-- ignored comment --> <span id="first" class="candidate">First child</span><span id="not-first" class="candidate">Not first</span></div>
+<div id="outer">leading text <!-- ignored comment --> <div id="group" class="group"><span id="nested" class="nested">Nested first</span><span id="nested-not-first" class="nested">Nested not first</span></div></div>

@@ -33,6 +33,7 @@ fn main() {
     print_duplicate_candidate_case();
     print_combinator_depth_cases();
     print_adjacent_sibling_cases();
+    print_first_child_cases();
 }
 
 fn measure(document: &acro_dom::Document, iterations: usize) -> Duration {
@@ -169,6 +170,63 @@ fn adjacent_sibling_fixture(sibling_pairs: usize, adjacent: bool) -> Document {
     }
     html.push_str("</div>");
     parse(&html).expect("generated adjacent-sibling fixture parses")
+}
+
+fn print_first_child_cases() {
+    println!("pattern,parent_count,elements,iterations,median_us_per_pass,sibling_map_bytes");
+    for parent_count in [64, 512, 2_048] {
+        for first_child in [false, true] {
+            let document = first_child_fixture(parent_count, first_child);
+            let element_count = document
+                .node_ids()
+                .filter(|id| {
+                    matches!(
+                        document.node(*id).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    )
+                })
+                .count();
+            let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / element_count).clamp(1, 64);
+            black_box(compute_styles(&document));
+            let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+            for _ in 0..SAMPLE_COUNT {
+                let elapsed = measure(&document, iterations);
+                samples.push(elapsed.as_nanos() as f64 / iterations as f64);
+            }
+            samples.sort_by(f64::total_cmp);
+            let sibling_map_bytes = if first_child {
+                document
+                    .len()
+                    .saturating_mul(std::mem::size_of::<Option<NodeId>>())
+            } else {
+                0
+            };
+            println!(
+                "{},{parent_count},{element_count},{iterations},{:.3},{sibling_map_bytes}",
+                if first_child {
+                    "class-first-child"
+                } else {
+                    "class-only"
+                },
+                samples[SAMPLE_COUNT / 2] / 1_000.0
+            );
+        }
+    }
+}
+
+fn first_child_fixture(parent_count: usize, first_child: bool) -> Document {
+    let selector = if first_child {
+        ".target:first-child"
+    } else {
+        ".target"
+    };
+    let mut html = format!("<style>{selector} {{ color: red; }}</style>");
+    for _ in 0..parent_count {
+        html.push_str(
+            "<div>leading text <!-- ignored comment --><span class='target'>x</span><i></i></div>",
+        );
+    }
+    parse(&html).expect("generated first-child fixture parses")
 }
 
 fn print_measurement(pattern: &str, rule_count: usize, document: &acro_dom::Document) {

@@ -2084,9 +2084,38 @@ mod tests {
     }
 
     #[test]
-    fn indexed_selector_candidates_still_match_ancestor_and_adjacent_combinators() {
+    fn first_child_pseudo_matches_element_order_and_selector_compounds() {
+        let document = parse(include_str!(
+            "../../../tests/fixtures/selector-first-child.html"
+        ))
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        assert_eq!(style_for("first").color, super::Color::rgb(0, 128, 0));
+        assert_ne!(style_for("not-first").color, super::Color::rgb(255, 0, 0));
+        assert_eq!(style_for("nested").background, super::Color::rgb(0, 0, 255));
+        assert!(style_for("nested").italic);
+        assert_ne!(
+            style_for("nested-not-first").background,
+            super::Color::rgb(0, 0, 255)
+        );
+        assert!(!style_for("nested-not-first").italic);
+    }
+
+    #[test]
+    fn indexed_selector_candidates_still_match_ancestor_adjacent_and_pseudo_selectors() {
         let mut source = String::from(
-            "<style>#root .target { color: red; } #root > .target { font-weight: 700; } #root > .previous + .target { font-style: italic; }",
+            "<style>#root .target { color: red; } #root > .target { font-weight: 700; } #root > .previous + .target { font-style: italic; } #indexed-root > .first:first-child { font-style: italic; }",
         );
         for index in 0..256 {
             source.push_str(&format!(".unused{index} {{ color: #000000; }}"));
@@ -2095,7 +2124,7 @@ mod tests {
         for _ in 0..256 {
             source.push_str("<i></i>");
         }
-        source.push_str("</div>");
+        source.push_str("</div><div id='indexed-root'><span id='indexed-first' class='first'></span><span id='indexed-second' class='first'></span></div>");
 
         let document = parse(&source).unwrap();
         let (rules, element_count) = author_styles(&document);
@@ -2118,6 +2147,8 @@ mod tests {
         assert!(!style_for("deep").italic);
         assert_eq!(style_for("direct").font_weight, 700);
         assert!(style_for("direct").italic);
+        assert!(style_for("indexed-first").italic);
+        assert!(!style_for("indexed-second").italic);
     }
 
     #[test]

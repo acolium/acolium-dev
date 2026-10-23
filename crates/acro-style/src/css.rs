@@ -70,6 +70,7 @@ struct CompoundSelector {
     tag_name: Option<Box<str>>,
     ids: Vec<Box<str>>,
     classes: Vec<Box<str>>,
+    first_child_count: u16,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -140,7 +141,7 @@ impl Selector {
         else {
             return false;
         };
-        if !self.compounds[last_compound].matches_element(element) {
+        if !self.compounds[last_compound].matches_element_at(document, node_id, element, scratch) {
             return false;
         }
         if last_compound == 0 {
@@ -156,7 +157,12 @@ impl Selector {
                 return false;
             };
             let prefix_last_compound = last_compound - 1;
-            if !self.compounds[prefix_last_compound].matches_element(element) {
+            if !self.compounds[prefix_last_compound].matches_element_at(
+                document,
+                previous_sibling,
+                element,
+                scratch,
+            ) {
                 return false;
             }
             if prefix_last_compound == 0 {
@@ -202,14 +208,20 @@ impl Selector {
         scratch.previous.fill(false);
         scratch.current.fill(false);
 
-        for &ancestor_id in scratch.ancestors.iter().rev() {
+        for ancestor_index in (0..scratch.ancestors.len()).rev() {
+            let ancestor_id = scratch.ancestors[ancestor_index];
             let Some(NodeKind::Element(element)) =
                 document.node(ancestor_id).map(|node| node.kind())
             else {
                 continue;
             };
             for compound_index in 0..compound_count {
-                if !self.compounds[compound_index].matches_element(element) {
+                if !self.compounds[compound_index].matches_element_at(
+                    document,
+                    ancestor_id,
+                    element,
+                    scratch,
+                ) {
                     scratch.current[compound_index] = false;
                     continue;
                 }
@@ -278,6 +290,25 @@ impl CompoundSelector {
                         .any(|token| token == &**class)
             })
         })
+    }
+
+    fn matches_element_at(
+        &self,
+        document: &Document,
+        node_id: NodeId,
+        element: &ElementData,
+        scratch: &mut SelectorMatchScratch,
+    ) -> bool {
+        self.matches_element(element)
+            && (self.first_child_count == 0
+                || document
+                    .node(node_id)
+                    .and_then(|node| node.parent())
+                    .and_then(|parent_id| document.node(parent_id))
+                    .is_some_and(|parent| matches!(parent.kind(), NodeKind::Element(_)))
+                    && scratch
+                        .previous_element_sibling(document, node_id)
+                        .is_none())
     }
 }
 
@@ -662,9 +693,11 @@ fn parse_selector(source: &str) -> Option<Selector> {
                 specificity
                     .0
                     .saturating_add(u16::try_from(compound.ids.len()).unwrap_or(u16::MAX)),
-                specificity
-                    .1
-                    .saturating_add(u16::try_from(compound.classes.len()).unwrap_or(u16::MAX)),
+                specificity.1.saturating_add(
+                    u16::try_from(compound.classes.len())
+                        .unwrap_or(u16::MAX)
+                        .saturating_add(compound.first_child_count),
+                ),
                 specificity
                     .2
                     .saturating_add(u16::from(compound.tag_name.is_some())),
@@ -683,6 +716,7 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
     let mut tag_name = None;
     let mut ids = Vec::new();
     let mut classes = Vec::new();
+    let mut first_child_count = 0_u16;
 
     if bytes.first() == Some(&b'*') {
         cursor = 1;
@@ -694,6 +728,16 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
 
     while cursor < bytes.len() {
         let marker = bytes[cursor];
+        if marker == b':' {
+            let start = cursor + 1;
+            let end = consume_identifier(bytes, start)?;
+            if !source[start..end].eq_ignore_ascii_case("first-child") {
+                return None;
+            }
+            first_child_count = first_child_count.saturating_add(1);
+            cursor = end;
+            continue;
+        }
         if marker != b'.' && marker != b'#' {
             return None;
         }
@@ -708,7 +752,12 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
         cursor = end;
     }
 
-    if tag_name.is_none() && ids.is_empty() && classes.is_empty() && source != "*" {
+    if tag_name.is_none()
+        && ids.is_empty()
+        && classes.is_empty()
+        && first_child_count == 0
+        && source != "*"
+    {
         return None;
     }
 
@@ -716,6 +765,7 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
         tag_name,
         ids,
         classes,
+        first_child_count,
     })
 }
 
@@ -1612,13 +1662,15 @@ fn hex_digit(byte: u8) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::{
-        CSS_COLOR_3_NAMED_COLORS, Combinator, Property, RuleIndex, parse_color, parse_declarations,
-        parse_length, parse_selector, parse_stylesheet, parse_stylesheet_for_viewport,
+        CSS_COLOR_3_NAMED_COLORS, Combinator, Property, RuleIndex, SelectorMatchScratch,
+        parse_color, parse_declarations, parse_length, parse_selector, parse_stylesheet,
+        parse_stylesheet_for_viewport,
     };
     use crate::{
         BorderStyle, BoxSizing, Color, Cursor, LengthPercentage, LineHeight, MediaViewport,
         Overflow, Position, TextAlign, VerticalAlign, Visibility,
     };
+    use acro_dom::Document;
 
     #[test]
     fn parses_css_color_3_rgb_integer_and_percentage_functions() {
@@ -2246,7 +2298,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_ancestor_and_final_adjacent_selector_chains() {
+    fn parses_ancestor_adjacent_and_first_child_selector_chains() {
         let selector = parse_selector(" main .card > span#focus ").unwrap();
 
         assert_eq!(selector.compounds.len(), 3);
@@ -2272,6 +2324,19 @@ mod tests {
             [Combinator::AdjacentSibling]
         );
 
+        let first_child =
+            parse_selector("main .card:FIRST-CHILD > span#focus:first-child").unwrap();
+        assert_eq!(first_child.compounds.len(), 3);
+        assert_eq!(first_child.specificity(), super::Specificity(1, 3, 2));
+        assert_eq!(first_child.compounds[1].first_child_count, 1);
+        assert_eq!(first_child.compounds[2].first_child_count, 1);
+        assert_eq!(
+            parse_selector(":first-child:first-child")
+                .unwrap()
+                .specificity(),
+            super::Specificity(0, 2, 0)
+        );
+
         for source in [
             " > div",
             "div >",
@@ -2283,10 +2348,33 @@ mod tests {
             "div + span p",
             "div + span > p",
             "div + span + em",
+            "div:hover",
+            "div:last-child",
+            "div::first-child",
+            "div:first-child()",
+            "div:first-childing",
         ] {
             assert!(parse_selector(source).is_none(), "accepted {source:?}");
         }
         assert!(parse_selector("\u{00a0}main").is_none());
+    }
+
+    #[test]
+    fn first_child_requires_an_element_parent() {
+        let mut document = Document::new();
+        let root = document.create_element("html", Vec::new()).unwrap();
+        document.append_child(document.root(), root).unwrap();
+        let parent = document.create_element("div", Vec::new()).unwrap();
+        document.append_child(root, parent).unwrap();
+        let child = document.create_element("span", Vec::new()).unwrap();
+        document.append_child(parent, child).unwrap();
+
+        let root_selector = parse_selector("html:first-child").unwrap();
+        let child_selector = parse_selector("span:first-child").unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+
+        assert!(!root_selector.matches(&document, root, &mut scratch));
+        assert!(child_selector.matches(&document, child, &mut scratch));
     }
 
     #[test]
