@@ -1579,6 +1579,99 @@ mod tests {
     }
 
     #[test]
+    fn class_list_exposes_bounded_indexing_and_ordered_replace() {
+        let mut document = Document::new();
+        let element = document
+            .create_element(
+                "div",
+                vec![
+                    Attribute::new("id", "status"),
+                    Attribute::new("class", "alpha beta gamma"),
+                ],
+            )
+            .expect("element fits default document limits");
+        document
+            .append_child(document.root(), element)
+            .expect("element is detached");
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.statusElement = document.getElementById('status'); globalThis.classTokens = statusElement.classList; classTokens.length"
+            ),
+            Ok(ScriptValue::Number(3.0))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "classTokens.item(0) + ':' + classTokens.item('1.9') + ':' + classTokens.item(3) + ':' + classTokens.item(-1)"
+            ),
+            Ok(ScriptValue::String("alpha:beta:null:null".into()))
+        );
+        assert_eq!(
+            runtime.evaluate("classTokens.item(null)"),
+            Ok(ScriptValue::String("alpha".into()))
+        );
+        assert_eq!(
+            runtime.evaluate("try { classTokens.item(); 'missed' } catch (error) { error.name }"),
+            Ok(ScriptValue::String("TypeError".into()))
+        );
+        assert_eq!(
+            runtime.evaluate("try { classTokens.item(1n); 'missed' } catch (error) { error.name }"),
+            Ok(ScriptValue::String("TypeError".into()))
+        );
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+
+        assert_eq!(
+            runtime
+                .evaluate("classTokens.replace('beta', 'delta') + ':' + statusElement.className"),
+            Ok(ScriptValue::String("true:alpha delta gamma".into()))
+        );
+        assert_eq!(
+            runtime
+                .evaluate("classTokens.replace('alpha', 'gamma') + ':' + statusElement.className"),
+            Ok(ScriptValue::String("true:gamma delta".into()))
+        );
+        assert_eq!(
+            runtime
+                .evaluate("classTokens.replace('delta', 'gamma') + ':' + statusElement.className"),
+            Ok(ScriptValue::String("true:gamma".into()))
+        );
+        assert_eq!(
+            runtime
+                .evaluate("classTokens.replace('missing', 'new') + ':' + statusElement.className"),
+            Ok(ScriptValue::String("false:gamma".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(initial_revision + 3)
+        );
+        assert_eq!(
+            runtime.evaluate("classTokens.replace('gamma', 'gamma') + ':' + classTokens.length"),
+            Ok(ScriptValue::String("true:1".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(initial_revision + 3)
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.convertedReplacement = 0; try { classTokens.replace('bad token', { toString() { convertedReplacement++; return 'valid'; } }); 'missed' } catch (error) { error.name + ':' + convertedReplacement }"
+            ),
+            Ok(ScriptValue::String("InvalidCharacterError:1".into()))
+        );
+        assert_eq!(
+            runtime.evaluate("statusElement.className"),
+            Ok(ScriptValue::String("gamma".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(initial_revision + 3)
+        );
+    }
+
+    #[test]
     fn class_list_rejects_invalid_and_over_limit_operations_atomically() {
         let mut document = Document::new();
         let element = document

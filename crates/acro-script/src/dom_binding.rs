@@ -140,16 +140,24 @@ const DOM_BOOTSTRAP: &str = r#"
       }
       return tokens;
     };
+    const toUnsignedLong = value => value >>> 0;
     const writeClassTokens = (handle, tokens) => {
       if (tokens.length === 0 && !bridge.hasAttribute(handle, "class")) return;
       bridge.setClassName(handle, apply(arrayJoin, tokens, [" "]));
     };
     const classListPrototype = objectCreate(null);
     objectDefineProperties(classListPrototype, {
+      length: { get() { return classTokenState(classListHandle(this)).tokens.length; } },
       value: {
         get() { return bridge.className(classListHandle(this)); },
         set(value) { bridge.setClassName(classListHandle(this), toDOMString(value)); }
       },
+      item: { value(index) {
+        if (arguments.length === 0) throw new TypeErrorCtor("classList.item requires an index");
+        const tokenIndex = toUnsignedLong(index);
+        const tokens = classTokenState(classListHandle(this)).tokens;
+        return tokenIndex >= tokens.length ? null : tokens[tokenIndex];
+      } },
       contains: { value(token) {
         if (arguments.length === 0) throw new TypeErrorCtor("classList.contains requires a token");
         const name = toDOMString(token);
@@ -210,6 +218,38 @@ const DOM_BOOTSTRAP: &str = r#"
         }
         writeClassTokens(handle, retained);
         return false;
+      } },
+      replace: { value(token, newToken) {
+        if (arguments.length < 2) throw new TypeErrorCtor("classList.replace requires two tokens");
+        const name = toDOMString(token);
+        const replacement = toDOMString(newToken);
+        validateClassToken(name);
+        validateClassToken(replacement);
+        const handle = classListHandle(this);
+        const tokens = classTokenState(handle).tokens;
+        let oldPresent = false;
+        for (let index = 0; index < tokens.length; index++) {
+          if (tokens[index] === name) {
+            oldPresent = true;
+            break;
+          }
+        }
+        if (!oldPresent) return false;
+        const replaced = [];
+        let inserted = false;
+        for (let index = 0; index < tokens.length; index++) {
+          const current = tokens[index];
+          if (current === name || current === replacement) {
+            if (!inserted) {
+              applyWithOne(arrayPush, replaced, replacement);
+              inserted = true;
+            }
+          } else {
+            applyWithOne(arrayPush, replaced, current);
+          }
+        }
+        writeClassTokens(handle, replaced);
+        return true;
       } },
       toString: { value() { return bridge.className(classListHandle(this)); } }
     });
