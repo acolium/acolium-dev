@@ -4,8 +4,9 @@ Date: 2026-10-23
 
 ## Current handover
 
-- Latest committed head at the start of this slice: `6806d18` (`docs: record delegated fixture click`) on `codex/product-readiness-css-js-2026-10-23`.
-- The current bounded target adds budgeted `Element.className` reads and writes to existing wrappers, then proves a trusted worker click changes the DOM snapshot and computed CSS color. The implementation, deterministic tests and synchronized evidence are complete in the prepared `script: support bounded className mutation` change; focused suites and the full local gate pass. Commit and fresh GPT-6 Luna High review are pending.
+- This slice started at `6806d18` (`docs: record delegated fixture click`) on `codex/product-readiness-css-js-2026-10-23`. Commit `7a07b95` (`script: support bounded className mutation`) is now HEAD.
+- A fresh GPT-6 Luna High review of `7a07b95` found a P1 Rust-safety bug: `JsString::to_cstring().as_str()` can construct an unchecked `&str` from a QuickJS lone-surrogate string. It also found the just-committed handover still said the commit was pending. The reviewer inspected the exact commit and passed `git show --check`; it did not run tests.
+- The current corrective target replaces all JavaScript-string-to-Rust-string `to_cstring().as_str()` boundaries in `acro-script` with the dependency's UTF-8-validating conversion, including DOM lookup, DOM writes and primitive result copying. Lone-surrogate regressions now cover all four boundaries and confirm rejected DOM mutations leave state unchanged. The 47-test script suite, `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` all pass.
 - Keep the scope to an existing `class` attribute, exact attribute order, document budgets/revision, and a full render pass. Do not add node creation/removal, arbitrary native target forwarding, external scripts or incremental rendering claims.
 - Next target after this slice: add one CSS Selectors Level 3 sibling combinator to the existing bounded selector parser/matcher, with deterministic style and render evidence. Preserve selector/work bounds and existing descendant/child behavior. Revisit the unobserved native-input path when a usable UI observation route is available.
 - This is a continuing product-readiness goal, not a claim of full CSS Level 3, ES2026, Web APIs, native input or production-browser readiness. Keep hosted CI disabled and do not create a PR without explicit human instruction.
@@ -20,9 +21,23 @@ Date: 2026-10-23
 
 **Verification performed:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-dom` passed 20 tests; `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script` passed 47; the focused worker/render test passed; `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed workspace checks/tests, strict Clippy, formatting and the no-hosted-CI policy gate; `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. The tests establish CPU-side snapshot and computed-style behavior, not native presentation. App inventory showed two demo bundles with the same identifier; binding by bundle ID was ambiguous, and binding the exact app path timed out after 30 seconds. No native click or selection was observed.
 
-**Commit and review:** the coherent implementation/evidence change is prepared for `script: support bounded className mutation`. Its commit hash and fresh reviewer result will be recorded at the next handover update.
+**Commit and review:** `7a07b95` (`script: support bounded className mutation`) is committed and was reviewed by a fresh GPT-6 Luna High subagent. It found the P1 invalid-UTF-8 conversion bug and this stale handover status; the source fix and status correction are the current work in progress. No later commit exists yet.
 
 **Next bounded target:** implement the CSS Selectors Level 3 adjacent-sibling combinator in the existing bounded selector parser/matcher, with deterministic cascade and render coverage. Preserve existing descendant/child behavior and selector/work bounds. Revisit native interaction observation when the app UI bridge is usable.
+
+### Review correction in progress — validate JavaScript UTF-8 boundaries
+
+**Target and scope:** close the P1 in `7a07b95` by using `JsString::to_string()` at every JavaScript-to-Rust string boundary in `acro-script`, including element lookup, class/text mutation and primitive string results. Reject strings containing unpaired surrogates safely because DOM and public result strings currently use Rust UTF-8 `String`.
+
+**Before/after:** the pinned `to_cstring().as_str()` path relied on QuickJS's invalid UTF-8 CESU-8 representation for unmatched UTF-16 surrogates and rquickjs's unchecked `from_utf8_unchecked`. The current fix uses rquickjs's UTF-8-validating `to_string()` and reports conversion errors through existing script evaluation failure paths. Tests cover an unpaired surrogate for lookup, `className`, text-node data and returned primitive strings; rejected DOM writes preserve attributes, text and mutation revision.
+
+**Invariants:** no unsafe Rust; keep document byte caps after validated conversion; normal Unicode strings preserve existing outputs; no external scripts or API broadening.
+
+**Verification performed:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script` passed all 47 tests after the fix. `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed the full workspace, strict Clippy, formatting and no-hosted-CI gate. Final `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` also passed.
+
+**Commit and review:** corrective commit `script: reject invalid UTF-8 from JavaScript strings` is prepared in the working tree; it has not been committed or reviewed yet. Commit it only after the final checks, then request a fresh GPT-6 Luna High review before any subsequent commit.
+
+**Next bounded target:** after the correction is committed and reviewed, continue with CSS Selectors Level 3 adjacent-sibling matching as specified above. Preserve the bounded selector model and add evidence for specificity, malformed chains, cascade order and full render output.
 
 ## Repository state at preceding handover
 

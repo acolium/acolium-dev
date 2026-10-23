@@ -8,7 +8,7 @@ use std::{cell::Cell, marker::PhantomData, rc::Rc};
 
 use acro_dom::Document;
 use acro_foundation::NodeId;
-use rquickjs::{CString, Context, Runtime, Type, Value};
+use rquickjs::{Context, Runtime, Type, Value};
 
 const MIN_MEMORY_LIMIT_BYTES: usize = 1024 * 1024;
 const MAX_MEMORY_LIMIT_BYTES: usize = 128 * 1024 * 1024;
@@ -462,13 +462,13 @@ fn copy_primitive(value: Value<'_>, max_result_bytes: usize) -> Result<ScriptVal
             .ok_or(ScriptError::UnsupportedResult),
         Type::String => {
             let string = value.into_string().ok_or(ScriptError::UnsupportedResult)?;
-            let c_string: CString<'_> = string
-                .to_cstring()
+            let string = string
+                .to_string()
                 .map_err(|_| ScriptError::EvaluationFailed)?;
-            if c_string.len() > max_result_bytes {
+            if string.len() > max_result_bytes {
                 return Err(ScriptError::ResultTooLarge);
             }
-            Ok(ScriptValue::String(c_string.as_str().to_owned()))
+            Ok(ScriptValue::String(string))
         }
         _ => Err(ScriptError::UnsupportedResult),
     }
@@ -598,6 +598,10 @@ mod tests {
         assert_eq!(
             runtime.evaluate("'ready'"),
             Ok(ScriptValue::String("ready".to_owned()))
+        );
+        assert_eq!(
+            runtime.evaluate("'\\uD800'"),
+            Err(ScriptError::EvaluationFailed)
         );
         assert_eq!(
             runtime.evaluate("() => 1"),
@@ -1003,6 +1007,26 @@ mod tests {
             .with_document(|document| document.mutation_revision())
             .expect("document remains bound");
         assert_eq!(changed_revision, initial_revision + 1);
+
+        for source in [
+            "document.getElementById('\\uD800')",
+            "statusElement.className = '\\uD800'",
+            "statusElement.firstChild.data = '\\uD800'",
+        ] {
+            assert_eq!(
+                runtime.evaluate(source),
+                Err(ScriptError::EvaluationFailed),
+                "rejected invalid UTF-8 conversion for {source:?}"
+            );
+        }
+        assert_eq!(
+            runtime.evaluate("statusElement.className + ':' + statusElement.textContent"),
+            Ok(ScriptValue::String("17:Ready".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(changed_revision)
+        );
 
         assert_eq!(
             runtime.evaluate(

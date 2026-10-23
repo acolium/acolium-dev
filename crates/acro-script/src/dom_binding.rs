@@ -469,11 +469,11 @@ impl DomBinding {
         bridge.set(
             "getElementById",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, id: JsString<'js>| {
-                let id = id.to_cstring()?;
+                let id = id.to_string()?;
                 if id.len() > DEFAULT_MAX_DOCUMENT_STRING_BYTES {
                     return Ok(None::<Object<'js>>);
                 }
-                let result = lookup_element_by_id(&state, id.as_str())
+                let result = lookup_element_by_id(&state, &id)
                     .map_err(|error| throw_binding_error(&ctx, error))?;
                 result
                     .map(|handle| make_token(ctx.clone(), handle))
@@ -572,14 +572,14 @@ impl DomBinding {
                 move |ctx: Ctx<'js>, token: Object<'js>, value: JsString<'js>| {
                     let handle =
                         parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
-                    let value = value.to_cstring()?;
+                    let value = value.to_string()?;
                     if value.len() > DEFAULT_MAX_DOCUMENT_STRING_BYTES {
                         return Err(Exception::throw_message(
                             &ctx,
                             "className exceeds the document string-payload limit",
                         ));
                     }
-                    set_class_name(&state, handle, value.as_str())
+                    set_class_name(&state, handle, &value)
                         .map_err(|error| throw_binding_error(&ctx, error))
                 },
             )?,
@@ -613,14 +613,14 @@ impl DomBinding {
                 move |ctx: Ctx<'js>, token: Object<'js>, text: JsString<'js>| {
                     let handle =
                         parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
-                    let text = text.to_cstring()?;
+                    let text = text.to_string()?;
                     if text.len() > MAX_TEXT_NODE_DATA_BYTES {
                         return Err(Exception::throw_message(
                             &ctx,
                             "text node data exceeds the per-call byte limit",
                         ));
                     }
-                    set_text_node_data(&state, handle, text.as_str())
+                    set_text_node_data(&state, handle, &text)
                         .map_err(|error| throw_binding_error(&ctx, error))
                 },
             )?,
