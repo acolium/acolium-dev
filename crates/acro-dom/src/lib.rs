@@ -429,7 +429,7 @@ impl Document {
         name: &str,
         value: &str,
     ) -> Result<(), DomError> {
-        if name == "type" {
+        if name.eq_ignore_ascii_case("type") {
             return self.set_element_attribute(id, name, value);
         }
         let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
@@ -2535,6 +2535,50 @@ mod tests {
             limited.text_input_value(limited_input).as_deref(),
             Some("live")
         );
+    }
+
+    #[test]
+    fn exact_type_attribute_updates_follow_html_case_insensitive_lifecycle() {
+        for stored_type_name in ["type", "TYPE"] {
+            let mut document = Document::new();
+            let input = document
+                .create_element(
+                    "input",
+                    vec![
+                        Attribute::new(stored_type_name, "text"),
+                        Attribute::new("value", "default"),
+                    ],
+                )
+                .unwrap();
+            assert_eq!(document.set_text_input_value(input, "live"), Ok(true));
+
+            let attributes_before = document.memory_stats().attribute_count;
+            document
+                .set_element_attribute_value(input, "TYPE", "checkbox")
+                .unwrap();
+            assert_eq!(document.memory_stats().attribute_count, attributes_before);
+            assert_eq!(
+                document.get_element_attribute_value(input, "type"),
+                Ok(Some("checkbox".to_owned()))
+            );
+            assert_eq!(document.text_input_value(input), None);
+            assert_eq!(
+                document.get_element_attribute_value(input, "value"),
+                Ok(Some("live".to_owned()))
+            );
+
+            document
+                .set_element_attribute_value(input, "TYPE", "text")
+                .unwrap();
+            document
+                .set_element_attribute(input, "value", "updated default")
+                .unwrap();
+            assert_eq!(
+                document.text_input_value(input).as_deref(),
+                Some("updated default"),
+                "returning to text mode must not reveal the previous dirty sidecar"
+            );
+        }
     }
 
     #[test]
