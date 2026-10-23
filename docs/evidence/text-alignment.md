@@ -14,10 +14,10 @@ At line completion, layout computes the remaining content width and shifts the l
 and image fragments in place. It does not alter fragment widths, line metrics, cursor progression or
 source ranges. Wrapping happens before alignment, so each wrapped line is aligned independently.
 Nested block containers inherit their computed value; inline descendants stay on their containing
-block's active alignment. Left alignment adds no fragment scan or scratch allocation. Center/right
-alignment scans the current line's text and image fragment ranges, with no new heap storage. When a
-line has no positive free width, layout leaves its fragments at the content start so visible
-overflow remains left-anchored.
+block's active alignment. Left/start alignment adds no fragment scan or scratch allocation.
+Center/right/end alignment scans the current line's text and image fragment ranges, with no new heap
+storage. When a line has no positive free width, layout leaves its fragments at the content start so
+visible overflow remains left-anchored.
 
 `ComputedStyle` remains 100 bytes on the measured arm64 target: the enum occupies existing padding.
 This is a target observation, not a cross-platform Rust layout guarantee.

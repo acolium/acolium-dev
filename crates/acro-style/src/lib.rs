@@ -2107,7 +2107,7 @@ mod tests {
     #[test]
     fn text_alignment_inherits_and_inline_declarations_override_rules() {
         let document = parse(
-            "<style>#parent { text-align: center; } #right { text-align: right; } #end { text-align: end; } #invalid { text-align: justify; }</style><div id='parent'><div id='child'></div><div id='right' style='text-align:START'></div><div id='end'></div><span id='invalid'></span></div>",
+            "<style>#parent { text-align: center; } #right { text-align: right; } #end-parent { text-align: end; } #invalid { text-align: justify; }</style><div id='parent'><div id='child'></div><div id='right' style='text-align:START'></div><div id='end-parent'><div id='end'></div></div><span id='invalid'></span></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);

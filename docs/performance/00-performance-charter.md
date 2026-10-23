@@ -2,7 +2,7 @@
 
 Acrolium treats speed and memory usage as product features.
 
-Logical `text-align: start|end` values use the existing computed-style enum and line-fragment alignment path; they add no per-node field or scratch buffer. No separate performance benchmark is claimed.
+Logical `text-align: start|end` values use the existing computed-style enum and line-fragment alignment path; they add no per-node field or scratch buffer. `start` uses the existing left-alignment path, and `end` uses the right-alignment path. No separate performance benchmark is claimed.
 
 CSS color values retain the existing RGBA `Color` representation. Three/four/six/eight-digit hexadecimal decoding uses scalar lookups and adds no scratch buffer or retained data structure; no parser-throughput benchmark is claimed.
 
