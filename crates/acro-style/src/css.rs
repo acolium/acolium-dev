@@ -83,6 +83,7 @@ struct CompoundSelector {
     empty_count: u16,
     hover_count: u16,
     focus_count: u16,
+    focus_within_count: u16,
     active_count: u16,
     target_count: u16,
     link_count: u16,
@@ -113,6 +114,7 @@ enum SimpleSelector {
     Lang(Box<str>),
     Hover,
     Focus,
+    FocusWithin,
     Active,
     Target,
     Link,
@@ -291,7 +293,9 @@ pub(super) struct SelectorMatchScratch {
     language_sources: Vec<Option<NodeId>>,
     language_source_ready: Vec<u64>,
     hovered_elements: Vec<u64>,
-    focused_elements: Vec<u64>,
+    focus_target: Option<NodeId>,
+    focus_within_elements: Vec<u64>,
+    focus_within_elements_ready: bool,
     active_target: Option<NodeId>,
     active_elements: Vec<u64>,
     active_elements_ready: bool,
@@ -367,25 +371,47 @@ impl SelectorMatchScratch {
     }
 
     fn set_focus_target(&mut self, document: &Document, target: Option<NodeId>) {
-        let Some(target) = target.filter(|node_id| {
+        self.focus_target = target.filter(|node_id| {
             document
                 .node(*node_id)
                 .is_some_and(|node| matches!(node.kind(), NodeKind::Element(_)))
-        }) else {
-            self.focused_elements.clear();
-            return;
-        };
-        self.focused_elements
-            .resize(document.len().div_ceil(HOVERED_NODE_BITS), 0);
-        self.focused_elements.fill(0);
-        let index = target.index();
-        if let Some(bits) = self.focused_elements.get_mut(index / HOVERED_NODE_BITS) {
-            *bits |= 1_u64 << (index % HOVERED_NODE_BITS);
+        });
+        self.focus_within_elements_ready = false;
+        if self.focus_target.is_none() {
+            self.focus_within_elements.clear();
         }
     }
 
     fn is_focused(&self, node_id: NodeId) -> bool {
-        self.focused_elements
+        self.focus_target == Some(node_id)
+    }
+
+    fn is_focus_within(&mut self, document: &Document, node_id: NodeId) -> bool {
+        if !self.focus_within_elements_ready {
+            self.focus_within_elements.clear();
+            if let Some(mut current) = self.focus_target {
+                self.focus_within_elements
+                    .resize(document.len().div_ceil(HOVERED_NODE_BITS), 0);
+                self.focus_within_elements.fill(0);
+                while let Some(node) = document.node(current) {
+                    if matches!(node.kind(), NodeKind::Element(_)) {
+                        let index = current.index();
+                        if let Some(bits) = self
+                            .focus_within_elements
+                            .get_mut(index / HOVERED_NODE_BITS)
+                        {
+                            *bits |= 1_u64 << (index % HOVERED_NODE_BITS);
+                        }
+                    }
+                    let Some(parent) = node.parent() else {
+                        break;
+                    };
+                    current = parent;
+                }
+            }
+            self.focus_within_elements_ready = true;
+        }
+        self.focus_within_elements
             .get(node_id.index() / HOVERED_NODE_BITS)
             .is_some_and(|bits| bits & (1_u64 << (node_id.index() % HOVERED_NODE_BITS)) != 0)
     }
@@ -954,6 +980,7 @@ impl CompoundSelector {
                 .saturating_add(self.empty_count)
                 .saturating_add(self.hover_count)
                 .saturating_add(self.focus_count)
+                .saturating_add(self.focus_within_count)
                 .saturating_add(self.active_count)
                 .saturating_add(self.target_count)
                 .saturating_add(self.link_count)
@@ -986,6 +1013,7 @@ impl CompoundSelector {
             .saturating_add(usize::from(self.empty_count))
             .saturating_add(usize::from(self.hover_count))
             .saturating_add(usize::from(self.focus_count))
+            .saturating_add(usize::from(self.focus_within_count))
             .saturating_add(usize::from(self.active_count))
             .saturating_add(usize::from(self.target_count))
             .saturating_add(usize::from(self.link_count))
@@ -1045,6 +1073,7 @@ impl CompoundSelector {
             && (self.root_count == 0 || is_document_element(document, node_id))
             && (self.hover_count == 0 || scratch.is_hovered(node_id))
             && (self.focus_count == 0 || scratch.is_focused(node_id))
+            && (self.focus_within_count == 0 || scratch.is_focus_within(document, node_id))
             && (self.active_count == 0 || scratch.is_active(document, node_id))
             && (self.target_count == 0 || scratch.is_target(node_id))
             && (self.link_count == 0 || is_unvisited_link(element))
@@ -1127,6 +1156,7 @@ impl SimpleSelector {
             | Self::Lang(_)
             | Self::Hover
             | Self::Focus
+            | Self::FocusWithin
             | Self::Active
             | Self::Target
             | Self::Link
@@ -1182,6 +1212,7 @@ impl SimpleSelector {
             Self::Lang(language) => scratch.matches_language(document, node_id, language),
             Self::Hover => scratch.is_hovered(node_id),
             Self::Focus => scratch.is_focused(node_id),
+            Self::FocusWithin => scratch.is_focus_within(document, node_id),
             Self::Active => scratch.is_active(document, node_id),
             Self::Target => scratch.is_target(node_id),
             Self::Link => is_unvisited_link(element),
@@ -1843,6 +1874,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
     let mut empty_count = 0_u16;
     let mut hover_count = 0_u16;
     let mut focus_count = 0_u16;
+    let mut focus_within_count = 0_u16;
     let mut active_count = 0_u16;
     let mut target_count = 0_u16;
     let mut link_count = 0_u16;
@@ -1888,6 +1920,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
                 hover_count = hover_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("focus") {
                 focus_count = focus_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("focus-within") {
+                focus_within_count = focus_within_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("active") {
                 active_count = active_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("target") {
@@ -1990,6 +2024,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         && empty_count == 0
         && hover_count == 0
         && focus_count == 0
+        && focus_within_count == 0
         && active_count == 0
         && target_count == 0
         && link_count == 0
@@ -2017,6 +2052,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         empty_count,
         hover_count,
         focus_count,
+        focus_within_count,
         active_count,
         target_count,
         link_count,
@@ -2082,6 +2118,9 @@ fn parse_simple_selector(source: &str) -> Option<SimpleSelector> {
     }
     if compound.focus_count == 1 {
         return Some(SimpleSelector::Focus);
+    }
+    if compound.focus_within_count == 1 {
+        return Some(SimpleSelector::FocusWithin);
     }
     if compound.active_count == 1 {
         return Some(SimpleSelector::Active);
@@ -4292,6 +4331,27 @@ mod tests {
     }
 
     #[test]
+    fn focus_within_selector_parser_preserves_specificity_and_negation() {
+        for (source, specificity) in [
+            (":focus-within", super::Specificity(0, 1, 0)),
+            ("button:FOCUS-WITHIN", super::Specificity(0, 1, 1)),
+            (
+                ".target:focus-within:focus-within",
+                super::Specificity(0, 3, 0),
+            ),
+            (":not(:focus-within)", super::Specificity(0, 1, 0)),
+        ] {
+            assert_eq!(
+                parse_selector(source).unwrap().specificity(),
+                specificity,
+                "{source}"
+            );
+        }
+        assert!(parse_selector(":focus-within()").is_none());
+        assert!(parse_selector(":focus-within-parent").is_none());
+    }
+
+    #[test]
     fn active_selector_parser_preserves_specificity_and_negation() {
         for (source, specificity) in [
             (":active", super::Specificity(0, 1, 0)),
@@ -4562,6 +4622,48 @@ mod tests {
         scratch.set_interaction_targets(&document, crate::StyleInteractionState::default());
         assert!(!selector.matches(&document, target, &mut scratch));
         assert!(scratch.active_elements.is_empty());
+    }
+
+    #[test]
+    fn focus_within_ancestor_bits_are_lazy_until_the_pseudo_is_matched() {
+        let document =
+            acro_html::parse("<main id='ancestor'><span class='target'></span></main>").unwrap();
+        let target = document
+            .node_ids()
+            .find(|node_id| {
+                matches!(document.node(*node_id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "class" && &*attribute.value == "target"))
+            })
+            .unwrap();
+        let ancestor = document
+            .node_ids()
+            .find(|node_id| {
+                matches!(document.node(*node_id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "ancestor"))
+            })
+            .unwrap();
+        let focused = parse_selector(".target:focus").unwrap();
+        let focus_within = parse_selector("main:focus-within").unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+        scratch.set_interaction_targets(&document, crate::StyleInteractionState::default());
+        assert!(!focus_within.matches(&document, ancestor, &mut scratch));
+        assert!(scratch.focus_within_elements.is_empty());
+
+        scratch.set_interaction_targets(
+            &document,
+            crate::StyleInteractionState {
+                focus_target: Some(target),
+                ..crate::StyleInteractionState::default()
+            },
+        );
+
+        assert!(focused.matches(&document, target, &mut scratch));
+        assert!(scratch.focus_within_elements.is_empty());
+        assert!(focus_within.matches(&document, ancestor, &mut scratch));
+        assert_eq!(
+            scratch.focus_within_elements.len(),
+            document.len().div_ceil(super::HOVERED_NODE_BITS)
+        );
     }
 
     #[test]

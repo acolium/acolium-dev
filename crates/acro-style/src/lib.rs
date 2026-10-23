@@ -2654,6 +2654,42 @@ mod tests {
     }
 
     #[test]
+    fn indexed_focus_within_selector_matches_ancestor_candidates() {
+        let mut source = String::from(
+            "<style>#ancestor:focus-within { background-color: red; } #other:not(:focus-within) { color: blue; }",
+        );
+        for index in 0..256 {
+            source.push_str(&format!(".unused{index} {{ color: black; }}"));
+        }
+        source.push_str("</style><main id='ancestor'><section><span id='target'></span></section></main><p id='other'></p>");
+        for _ in 0..256 {
+            source.push_str("<i></i>");
+        }
+
+        let document = parse(&source).unwrap();
+        let (rules, element_count) = author_styles(&document);
+        assert!(should_build_author_rule_index(rules.len(), element_count));
+        assert!(css::RuleIndex::new(&rules).is_selective());
+
+        let target = node_with_id(&document, "target");
+        let ancestor = node_with_id(&document, "ancestor");
+        let other = node_with_id(&document, "other");
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(target),
+                ..StyleInteractionState::default()
+            },
+        );
+
+        assert_eq!(
+            styles.get(ancestor).background,
+            super::Color::rgb(255, 0, 0)
+        );
+        assert_eq!(styles.get(other).color, super::Color::rgb(0, 0, 255));
+    }
+
+    #[test]
     fn hover_selectors_match_target_ancestors_and_negation_without_retained_state() {
         let document = parse(
             "<style>#target:hover { color: red; } #ancestor:hover { background-color: blue; } #other:not(:hover) { color: green; }</style><main id='ancestor'><span id='target'>text</span></main><p id='other'></p>",
@@ -2716,6 +2752,69 @@ mod tests {
             },
         );
         assert_eq!(other_focused.get(other).color, super::Color::BLACK);
+    }
+
+    #[test]
+    fn focus_within_matches_the_focused_element_and_its_element_ancestors() {
+        let document = parse(
+            "<style>#target { color: blue; } #target:focus-within { color: red; } #ancestor:focus-within { background-color: blue; } #container:focus-within { background-color: green; } #target:not(:focus-within) { background-color: green; } #other:not(:focus-within) { font-weight: 700; } #other:focus-within { color: purple; }</style><main id='ancestor'><section id='container'><span id='target'>text</span></section></main><p id='other'></p>",
+        )
+        .unwrap();
+        let target = node_with_id(&document, "target");
+        let ancestor = node_with_id(&document, "ancestor");
+        let container = node_with_id(&document, "container");
+        let other = node_with_id(&document, "other");
+
+        let focused = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(target),
+                ..StyleInteractionState::default()
+            },
+        );
+        assert_eq!(focused.get(target).color, super::Color::rgb(255, 0, 0));
+        assert_ne!(focused.get(target).background, super::Color::rgb(0, 128, 0));
+        assert_eq!(
+            focused.get(ancestor).background,
+            super::Color::rgb(0, 0, 255)
+        );
+        assert_eq!(
+            focused.get(container).background,
+            super::Color::rgb(0, 128, 0)
+        );
+        assert_eq!(focused.get(other).font_weight, 700);
+        assert_ne!(focused.get(other).color, super::Color::rgb(128, 0, 128));
+
+        let unfocused =
+            compute_styles_with_interaction_state(&document, StyleInteractionState::default());
+        assert_eq!(unfocused.get(target).color, super::Color::rgb(0, 0, 255));
+        assert_eq!(
+            unfocused.get(target).background,
+            super::Color::rgb(0, 128, 0)
+        );
+        assert_ne!(
+            unfocused.get(ancestor).background,
+            super::Color::rgb(0, 0, 255)
+        );
+        assert_ne!(
+            unfocused.get(container).background,
+            super::Color::rgb(0, 128, 0)
+        );
+        assert_eq!(unfocused.get(other).font_weight, 700);
+
+        let focus_moved = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(other),
+                ..StyleInteractionState::default()
+            },
+        );
+        assert_ne!(
+            focus_moved.get(ancestor).background,
+            super::Color::rgb(0, 0, 255)
+        );
+        assert_eq!(focus_moved.get(other).color, super::Color::rgb(128, 0, 128));
+        assert_ne!(focus_moved.get(other).font_weight, 700);
     }
 
     #[test]

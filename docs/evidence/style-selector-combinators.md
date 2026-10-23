@@ -75,6 +75,29 @@ and child meaning follows the same specification. `:empty` follows [Selectors Le
 §6.6.5.12](https://www.w3.org/TR/selectors-3/#empty-pseudo): element children and non-empty text
 content prevent a match, while comments and zero-length text do not.
 
+## Focus-within pseudo-class evidence
+
+Selectors Level 4 defines `:focus-within` for an element that has focus or has a descendant in the
+flat tree that has focus ([Selectors Level 4, §9.5](https://www.w3.org/TR/selectors/#the-focus-within-pseudo)).
+Acrolium currently supplies one explicit focused `NodeId` to each style pass. The selector matches
+that validated element and its DOM element ancestors, including the document element when present;
+non-element nodes are skipped. `:focus` continues to match only the explicit target. Shadow DOM,
+flat-tree ancestry and the rules for which elements can acquire focus remain outside this slice.
+
+The parser accepts the ASCII-case-insensitive `:focus-within` pseudo-class and one
+`:not(:focus-within)` argument, with one pseudo-class specificity for each occurrence. A lazy,
+pass-local bitset marks the focused target and its element ancestors only when a candidate reaches a
+`:focus-within` check. The bitset uses `ceil(document.len()/64) * 8` bytes of logical payload, at most
+8 KiB at the 65,536-node document limit, and is dropped with the style pass. A page that uses only
+`:focus` does not allocate the additional ancestor bitset.
+
+Parser tests cover case handling, repeated pseudo-class specificity, negation specificity and
+unsupported functional/extended names. Interaction tests cover the focused element, nested element
+ancestors, focus movement, cleared focus and `:not()` behavior. A selective rule-index test confirms
+an ancestor selector still matches after rightmost-compound indexing. An engine test verifies the
+ancestor's inherited text color reaches a full draw-text command. These CPU tests do not establish
+native focus delivery or flat-tree conformance.
+
 ## Correctness evidence
 
 The original descendant/child slice passed 27 `acro-style` unit tests. Current coverage checks
