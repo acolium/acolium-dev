@@ -31,7 +31,7 @@ mod demo {
     use acro_scene::Scene;
     use acro_script::{ScriptLimits, ScriptRuntime};
 
-    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } a:hover { color: #cc0000; }</style></head><body id=\"fixture-page\">\
+    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } a:hover { color: #cc0000; } #hide-before-selection:hover { display: none; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, or drag across an image.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
@@ -39,6 +39,8 @@ mod demo {
         <p><a id=\"run-script\" href=\"#script-action\">Run the trusted JavaScript fixture</a>.</p>\
         <p id=\"script-status\">The trusted JavaScript fixture has not run.</p>\
         <h2 id=\"script-action\">Trusted JavaScript fixture</h2>\
+        <p><a id=\"stable-hover\" href=\"#top\" style=\"color: #cc0000\">Scroll with the pointer over this link</a></p>\
+        <p><a id=\"hide-before-selection\" href=\"#top\">Hide this earlier text on hover</a></p>\
         <p id=\"selection\">Drag across this sentence to select and copy its text.</p>\
         <p>This offline fixture stays in the demo and never loads a network resource.</p>\
         <p>Scroll keeps the retained page scene and only changes the document transform.</p>\
@@ -571,10 +573,9 @@ mod demo {
             }
             if let Some(position) = self.hover_position {
                 self.update_hover_at(position, font)?;
-            } else {
-                self.links
-                    .refresh_hover(&self.scene, self.content_viewport(metrics));
             }
+            self.links
+                .refresh_hover(&self.scene, self.content_viewport(metrics));
             self.update_selection_overlay();
             Ok(true)
         }
@@ -761,10 +762,10 @@ mod demo {
             let style_changed = if let Some(position) = self.hover_position {
                 self.update_hover_at(position, font)?
             } else {
-                self.links
-                    .refresh_hover(&self.scene, self.content_viewport(metrics));
                 false
             };
+            self.links
+                .refresh_hover(&self.scene, self.content_viewport(metrics));
             let overlay_changed = self.update_selection_overlay();
             Ok(self.scroll_offset.y != previous || style_changed || overlay_changed)
         }
@@ -2486,6 +2487,170 @@ mod demo {
             );
             assert!(!model.text.selection_rects().is_empty());
             assert!(!model.scene.selection_rects().is_empty());
+        }
+
+        #[test]
+        fn hover_display_none_preserves_selection_when_text_sources_are_renumbered() {
+            let mut model = rendered_model(800.0);
+            let region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| {
+                    model
+                        .scene
+                        .text_source(region.source)
+                        .is_some_and(|source| source.contains("Drag across this sentence"))
+                })
+                .copied()
+                .expect("selection sentence has a text region");
+            let y = region.rect.origin.y + region.rect.size.height * 0.5;
+            let start = Point::new(region.rect.origin.x + 1.0, y);
+            let end = Point::new(region.rect.origin.x + region.rect.size.width - 1.0, y);
+            let window = WindowId::new(1);
+            for event in [
+                PlatformEvent::PointerDown {
+                    window,
+                    button: PointerButton::Primary,
+                    position: start,
+                    shift: false,
+                },
+                PlatformEvent::PointerMoved {
+                    window,
+                    position: end,
+                },
+                PlatformEvent::PointerUp {
+                    window,
+                    button: PointerButton::Primary,
+                    position: end,
+                },
+            ] {
+                model.event(event, &TestMeasurer).unwrap();
+            }
+            let selected_text = model
+                .text
+                .copy_selection(&model.scene)
+                .expect("drag selected text");
+            let old_source = model.text.selection().unwrap().anchor.source;
+
+            let hidden_link = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| {
+                    model
+                        .retained_document
+                        .as_ref()
+                        .is_some_and(|(_, document)| {
+                            element_with_id(document, "hide-before-selection")
+                                == Some(region.target_node)
+                        })
+                })
+                .expect("hover target before the selection renders as a link")
+                .clone();
+            let position = Point::new(
+                hidden_link.rect.origin.x + hidden_link.rect.size.width * 0.5,
+                hidden_link.rect.origin.y + hidden_link.rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerMoved { window, position },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            let selection = model.text.selection().expect("selection is retained");
+            assert_ne!(selection.anchor.source, old_source);
+            assert_eq!(
+                model.text.copy_selection(&model.scene).as_deref(),
+                Some(selected_text.as_str())
+            );
+            assert!(!model.text.selection_rects().is_empty());
+            assert!(!model.scene.selection_rects().is_empty());
+        }
+
+        #[test]
+        fn scroll_and_fragment_changes_refresh_link_hover_under_stationary_pointer() {
+            let mut model = rendered_model(260.0);
+            let stable_link_node =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "stable-hover")
+                    .unwrap();
+            let link = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target_node == stable_link_node)
+                .unwrap()
+                .clone();
+            let position = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+            let assert_hover_matches_scene = |model: &DemoModel| {
+                let (expected_link, cursor) = model
+                    .scene
+                    .hit_test_link_and_cursor(position, model.scroll_offset);
+                assert_eq!(
+                    model.links.hovered_link(),
+                    expected_link.map(|region| region.target_node)
+                );
+                assert_eq!(
+                    model.links.hovered_link_outline(&model.scene).is_some(),
+                    expected_link.is_some()
+                );
+                let expected_cursor = match cursor {
+                    acro_foundation::Cursor::Pointer => super::CursorStyle::Link,
+                    acro_foundation::Cursor::Text => super::CursorStyle::Text,
+                    acro_foundation::Cursor::Auto | acro_foundation::Cursor::Default => {
+                        super::CursorStyle::Default
+                    }
+                };
+                assert_eq!(model.links.cursor_style(), expected_cursor);
+            };
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PointerMoved { window, position },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_hover_matches_scene(&model);
+            assert_eq!(model.pipeline_rebuild_count, 1);
+
+            let scroll_distance = (1..=(model.content_height - 260.0).ceil() as usize)
+                .find(|distance| {
+                    model
+                        .scene
+                        .hit_test_link_region(position, Point::new(0.0, *distance as f32))
+                        .is_none()
+                })
+                .expect("scrolling can move a non-link under the pointer");
+            model
+                .event(
+                    PlatformEvent::Scroll {
+                        window,
+                        delta: Point::new(0.0, scroll_distance as f32),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_hover_matches_scene(&model);
+            assert_eq!(model.links.hovered_link(), None);
+            assert_eq!(model.pipeline_rebuild_count, 1);
+
+            model
+                .scroll_by(Point::new(0.0, -model.scroll_offset.y), &TestMeasurer)
+                .unwrap();
+            assert_hover_matches_scene(&model);
+            assert_eq!(model.pipeline_rebuild_count, 1);
+            assert!(model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Index,
+                fragment: Some("script-action".into()),
+            }));
+            model.apply_fragment_location(&TestMeasurer).unwrap();
+            assert_hover_matches_scene(&model);
+            assert_eq!(model.links.hovered_link(), None);
+            assert_eq!(model.pipeline_rebuild_count, 1);
         }
 
         #[test]

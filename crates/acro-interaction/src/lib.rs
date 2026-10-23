@@ -2110,14 +2110,18 @@ fn build_selection_rects(
 }
 
 fn retag_text_position(scene: &Scene, position: TextPosition) -> Option<TextPosition> {
-    scene
+    let region = scene
         .text_hit_regions()
         .iter()
-        .any(|region| region.node == position.node && region.source == position.source)
-        .then_some(TextPosition {
-            scene_generation: scene.generation(),
-            ..position
-        })
+        .find(|region| region.node == position.node)?;
+    let source = scene.text_source(region.source)?;
+    let offset = position.offset as usize;
+    source.get(offset..offset)?;
+    Some(TextPosition {
+        source: region.source,
+        scene_generation: scene.generation(),
+        ..position
+    })
 }
 
 fn selection_rect_for_region(
