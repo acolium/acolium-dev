@@ -599,27 +599,35 @@ fn author_styles_with_linked_sources(
         };
         element_count += 1;
         if element.tag_name.eq_ignore_ascii_case("style") {
-            let mut source = String::new();
-            let mut source_is_bounded = true;
-            for child in document.children(node_id) {
-                if let Some(NodeKind::Text(text)) = document.node(child).map(|node| node.kind()) {
-                    if source
-                        .len()
-                        .checked_add(text.len())
-                        .is_none_or(|length| length > css::MAX_STYLESHEET_BYTES)
+            let media_attribute = element
+                .attributes
+                .iter()
+                .find(|attribute| attribute.name.eq_ignore_ascii_case("media"))
+                .map(|attribute| attribute.value.as_ref());
+            if media::matches_style_element_media(media_attribute, media_viewport) {
+                let mut source = String::new();
+                let mut source_is_bounded = true;
+                for child in document.children(node_id) {
+                    if let Some(NodeKind::Text(text)) = document.node(child).map(|node| node.kind())
                     {
-                        source_is_bounded = false;
-                        break;
+                        if source
+                            .len()
+                            .checked_add(text.len())
+                            .is_none_or(|length| length > css::MAX_STYLESHEET_BYTES)
+                        {
+                            source_is_bounded = false;
+                            break;
+                        }
+                        source.push_str(text);
                     }
-                    source.push_str(text);
                 }
-            }
-            if source_is_bounded {
-                rules.extend(css::parse_stylesheet_for_viewport(
-                    &source,
-                    rules.len(),
-                    media_viewport,
-                ));
+                if source_is_bounded {
+                    rules.extend(css::parse_stylesheet_for_viewport(
+                        &source,
+                        rules.len(),
+                        media_viewport,
+                    ));
+                }
             }
         } else if element.tag_name.eq_ignore_ascii_case("link")
             && let Some(source) = linked_sources.get(&node_id)
@@ -1229,6 +1237,36 @@ mod tests {
         )
         .unwrap();
         assert_eq!(narrow.get(target).color, Color::BLACK);
+    }
+
+    #[test]
+    fn style_element_media_uses_viewport_and_keeps_active_sheet_order() {
+        let document = parse(
+            "<head><style>#target { color: black; }</style><style media='screen'>#target { color: red; }</style><style media='screen and (min-width: 300px)'>#target { color: blue; }</style><style media='screen and (min-width: 320px)'>#target { color: green; }</style><style media='screen and (max-width: 319px)'>#target { color: yellow; }</style><style media=''>#target { color: white; }</style></head><body><p id='target'>viewport</p></body>",
+        )
+        .unwrap();
+        let target = node_with_id(&document, "target");
+
+        assert_eq!(
+            compute_styles(&document).get(target).color,
+            Color::rgb(255, 0, 0)
+        );
+
+        let wide = compute_styles_with_linked_stylesheets_for_viewport(
+            &document,
+            &[],
+            MediaViewport::new(320.0, 200.0),
+        )
+        .unwrap();
+        assert_eq!(wide.get(target).color, Color::rgb(0, 128, 0));
+
+        let narrow = compute_styles_with_linked_stylesheets_for_viewport(
+            &document,
+            &[],
+            MediaViewport::new(319.0, 200.0),
+        )
+        .unwrap();
+        assert_eq!(narrow.get(target).color, Color::rgb(255, 255, 0));
     }
 
     #[test]

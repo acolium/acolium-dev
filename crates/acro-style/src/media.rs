@@ -12,6 +12,19 @@ pub(crate) fn matches_link_media(media: Option<&str>, viewport: MediaViewport) -
     matches_media_query_list(media, Some(viewport))
 }
 
+pub(crate) fn matches_style_element_media(
+    media: Option<&str>,
+    viewport: Option<MediaViewport>,
+) -> bool {
+    let Some(media) = media else {
+        return true;
+    };
+    if media.len() > MAX_LINK_MEDIA_QUERY_BYTES || trim_css_whitespace(media).is_empty() {
+        return false;
+    }
+    matches_media_query_list(media, viewport)
+}
+
 pub(crate) fn matches_media_query_list(media: &str, viewport: Option<MediaViewport>) -> bool {
     if media.len() > MAX_LINK_MEDIA_QUERY_BYTES {
         return false;
@@ -286,6 +299,7 @@ fn is_word_byte(byte: u8) -> bool {
 mod tests {
     use super::{
         MAX_LINK_MEDIA_QUERY_BYTES, MediaViewport, matches_link_media, matches_media_query_list,
+        matches_style_element_media,
     };
 
     fn viewport(width_px: f32, height_px: f32) -> MediaViewport {
@@ -311,6 +325,45 @@ mod tests {
         assert!(matches_media_query_list("screen", None));
         assert!(!matches_media_query_list("print", None));
         assert!(!matches_media_query_list("(min-width: 320px)", None));
+    }
+
+    #[test]
+    fn style_element_media_defaults_only_when_the_attribute_is_missing() {
+        assert!(matches_style_element_media(None, None));
+        assert!(!matches_style_element_media(
+            Some(""),
+            Some(viewport(320.0, 200.0))
+        ));
+        assert!(!matches_style_element_media(
+            Some(" \t\n "),
+            Some(viewport(320.0, 200.0))
+        ));
+        assert!(matches_style_element_media(Some("screen"), None));
+        assert!(!matches_style_element_media(Some("print"), None));
+        assert!(!matches_style_element_media(
+            Some("(min-width: 320px)"),
+            None
+        ));
+        assert!(matches_style_element_media(
+            Some("(min-width: 320px)"),
+            Some(viewport(320.0, 200.0))
+        ));
+        assert!(!matches_style_element_media(
+            Some("(min-width: 320px)"),
+            Some(viewport(319.0, 200.0))
+        ));
+        assert!(!matches_style_element_media(
+            Some("(width >= 320px)"),
+            Some(viewport(320.0, 200.0))
+        ));
+        assert!(!matches_style_element_media(
+            Some(&"x".repeat(MAX_LINK_MEDIA_QUERY_BYTES + 1)),
+            Some(viewport(320.0, 200.0))
+        ));
+        assert!(!matches_style_element_media(
+            Some(&" ".repeat(MAX_LINK_MEDIA_QUERY_BYTES + 1)),
+            Some(viewport(320.0, 200.0))
+        ));
     }
 
     #[test]

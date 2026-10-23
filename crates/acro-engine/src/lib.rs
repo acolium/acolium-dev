@@ -353,7 +353,7 @@ mod tests {
     fn stylesheet_media_groups_track_the_render_viewport() {
         fn assert_stylesheet_state(width: f32, should_hide: bool) {
             let document = acro_html::parse(
-                "<html><head><style>@media screen and (min-width: 320px) { #embedded { display: none; } }</style><link rel='stylesheet' href='wide.css' media='screen and (min-width: 320px)'></head><body><p id='target'>viewport</p><p id='embedded'>embedded media</p></body></html>",
+                "<html><head><style media='screen and (min-width: 320px)'>#attributed { display: none; }</style><style>@media screen and (min-width: 320px) { #embedded { display: none; } }</style><link rel='stylesheet' href='wide.css' media='screen and (min-width: 320px)'></head><body><p id='target'>viewport</p><p id='embedded'>embedded media</p><p id='attributed'>style media</p></body></html>",
             )
             .unwrap();
             let link = document
@@ -377,6 +377,13 @@ mod tests {
                         Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "embedded"))
                 })
                 .unwrap();
+            let attributed = document
+                .node_ids()
+                .find(|id| {
+                    matches!(document.node(*id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "attributed"))
+                })
+                .unwrap();
             let output = render_document_with_linked_stylesheets(
                 document,
                 &[LinkedStylesheetSource {
@@ -394,6 +401,10 @@ mod tests {
             );
             assert_eq!(
                 output.styles.get(embedded).display == acro_style::Display::None,
+                should_hide
+            );
+            assert_eq!(
+                output.styles.get(attributed).display == acro_style::Display::None,
                 should_hide
             );
         }
