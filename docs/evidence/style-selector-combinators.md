@@ -425,10 +425,25 @@ The optimized benchmark compares `.target:lang(en)` with `.target` on identical 
 
 These are full style-pass synthetic measurements, not isolated selector latency, allocation counts, RSS, or representative-site bounds. No speed improvement is claimed; the observation records the cost of language matching and its temporary state.
 
-## Selectors Level 3 active state
+## Selectors active state
 
-`:active` matches only the explicit element target supplied through `StyleInteractionState`. The
-style pass stores that single `NodeId` directly, so it adds no per-document scratch allocation or
-retained DOM state. The interactive demo has not yet connected pointer-press events to this style
-state. Parser specificity, negation, direct-target matching and a rendered text command are covered
-by deterministic style and engine tests.
+`:active` matches the explicit element target and its element ancestors. Ancestor propagation follows
+the Selectors Level 4 flat-tree rule; Selectors Level 3 leaves parent behavior undefined ([Selectors
+Level 3](https://www.w3.org/TR/selectors-3/#useraction-pseudos), [Selectors Level
+4](https://www.w3.org/TR/selectors/#active-pseudo)). The style pass builds an ancestor bitset lazily
+only when an active selector is evaluated. At the 65,536-node document limit, the bitset has at most
+8 KiB of logical payload; allocator metadata and vector spare capacity are excluded. No active state
+is retained in the DOM. The interactive demo has not yet connected pointer-press events to this style
+state. Parser specificity, negation, target-and-ancestor matching and a rendered text command are
+covered by deterministic style and engine tests. The opt-in synthetic benchmark compares full style
+passes on identical sibling fixtures with a shared `.target` rule and an extra conditional color
+rule: the control uses an absent `.placeholder:active` class, while the measured case uses
+`.target:active`. It does not represent isolated selector latency or real-page performance.
+
+Two optimized runs on macOS 14.7.1 / Apple M1 Pro arm64 / Rust 1.87.0 measured 11.933–11.943 µs
+versus 12.445–12.803 µs per pass for 64 targets, 81.421–85.248 µs versus 85.796–87.911 µs for
+512 targets, and 321.359–327.503 µs versus 337.424–347.533 µs for 2,048 targets (control versus
+`:active`). The observed added full-pass time was 4.2–7.3%, 3.1–5.4% and 5.0–6.1% respectively.
+The active bitset's logical payload was 24, 136 and 520 bytes for those fixtures. These two-run
+synthetic observations establish neither real-page latency nor a general performance guarantee;
+allocator metadata and vector spare capacity are excluded.

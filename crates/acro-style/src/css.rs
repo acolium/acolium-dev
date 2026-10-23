@@ -274,7 +274,9 @@ pub(super) struct SelectorMatchScratch {
     language_source_ready: Vec<u64>,
     hovered_elements: Vec<u64>,
     focused_elements: Vec<u64>,
-    active_element: Option<NodeId>,
+    active_target: Option<NodeId>,
+    active_elements: Vec<u64>,
+    active_elements_ready: bool,
 }
 
 impl SelectorMatchScratch {
@@ -285,11 +287,12 @@ impl SelectorMatchScratch {
     ) {
         self.set_hover_target(document, targets.hover_target);
         self.set_focus_target(document, targets.focus_target);
-        self.active_element = targets.active_target.filter(|node_id| {
+        self.active_target = targets.active_target.filter(|node_id| {
             document
                 .node(*node_id)
                 .is_some_and(|node| matches!(node.kind(), NodeKind::Element(_)))
         });
+        self.active_elements_ready = false;
     }
 
     pub(super) fn set_hover_target(&mut self, document: &Document, target: Option<NodeId>) {
@@ -345,8 +348,32 @@ impl SelectorMatchScratch {
             .is_some_and(|bits| bits & (1_u64 << (node_id.index() % HOVERED_NODE_BITS)) != 0)
     }
 
-    fn is_active(&self, node_id: NodeId) -> bool {
-        self.active_element == Some(node_id)
+    fn is_active(&mut self, document: &Document, node_id: NodeId) -> bool {
+        if !self.active_elements_ready {
+            self.active_elements.clear();
+            if let Some(mut current) = self.active_target {
+                self.active_elements
+                    .resize(document.len().div_ceil(HOVERED_NODE_BITS), 0);
+                self.active_elements.fill(0);
+                while let Some(node) = document.node(current) {
+                    if matches!(node.kind(), NodeKind::Element(_)) {
+                        let index = current.index();
+                        if let Some(bits) = self.active_elements.get_mut(index / HOVERED_NODE_BITS)
+                        {
+                            *bits |= 1_u64 << (index % HOVERED_NODE_BITS);
+                        }
+                    }
+                    let Some(parent) = node.parent() else {
+                        break;
+                    };
+                    current = parent;
+                }
+            }
+            self.active_elements_ready = true;
+        }
+        self.active_elements
+            .get(node_id.index() / HOVERED_NODE_BITS)
+            .is_some_and(|bits| bits & (1_u64 << (node_id.index() % HOVERED_NODE_BITS)) != 0)
     }
 
     fn language_source(&mut self, document: &Document, node_id: NodeId) -> Option<NodeId> {
@@ -928,7 +955,7 @@ impl CompoundSelector {
             && (self.root_count == 0 || is_document_element(document, node_id))
             && (self.hover_count == 0 || scratch.is_hovered(node_id))
             && (self.focus_count == 0 || scratch.is_focused(node_id))
-            && (self.active_count == 0 || scratch.is_active(node_id))
+            && (self.active_count == 0 || scratch.is_active(document, node_id))
             && (self.empty_count == 0
                 || !document.children(node_id).any(|child_id| {
                     document
@@ -1051,7 +1078,7 @@ impl SimpleSelector {
             Self::Lang(language) => scratch.matches_language(document, node_id, language),
             Self::Hover => scratch.is_hovered(node_id),
             Self::Focus => scratch.is_focused(node_id),
-            Self::Active => scratch.is_active(node_id),
+            Self::Active => scratch.is_active(document, node_id),
         }
     }
 }
@@ -3993,6 +4020,7 @@ mod tests {
         assert!(scratch.element_child_positions_from_end.is_empty());
         assert!(scratch.element_type_positions.is_empty());
         assert!(scratch.element_type_positions_from_end.is_empty());
+        assert!(scratch.active_elements.is_empty());
 
         let mut source = String::from(":root { color: red; }");
         for index in 0..15 {
@@ -4012,6 +4040,27 @@ mod tests {
         let tagged_rules = parse_stylesheet("html:root { color: red; }", 0);
         let tagged_index = RuleIndex::new(&tagged_rules);
         assert_eq!(tagged_index.by_tag.get("html").unwrap(), &[0]);
+    }
+
+    #[test]
+    fn active_selector_without_target_does_not_allocate_ancestor_bits() {
+        let document = acro_html::parse(
+            "<style>.target:active { color: red; }</style><span class='target'></span>",
+        )
+        .unwrap();
+        let target = document
+            .node_ids()
+            .find(|node_id| {
+                matches!(document.node(*node_id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "class" && &*attribute.value == "target"))
+            })
+            .unwrap();
+        let selector = parse_selector(".target:active").unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+
+        scratch.set_interaction_targets(&document, crate::StyleInteractionState::default());
+        assert!(!selector.matches(&document, target, &mut scratch));
+        assert!(scratch.active_elements.is_empty());
     }
 
     #[test]

@@ -39,6 +39,7 @@ impl MediaViewport {
 }
 
 /// Current pointer-hover, keyboard-focus, and press targets supplied for one style computation.
+/// The active target and its element ancestors match `:active`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StyleInteractionState {
     pub hover_target: Option<NodeId>,
@@ -468,7 +469,7 @@ pub fn compute_styles_with_hover_target(
     )
 }
 
-/// Computes styles with explicit hover and focus targets for interactive content.
+/// Computes styles with explicit hover, focus, and active targets for interactive content.
 #[must_use]
 pub fn compute_styles_with_interaction_state(
     document: &Document,
@@ -541,7 +542,7 @@ pub fn compute_styles_with_linked_stylesheets_for_viewport_and_hover_target(
     )
 }
 
-/// Computes viewport-aware styles with explicit CSS hover and focus targets.
+/// Computes viewport-aware styles with explicit CSS hover, focus, and active targets.
 pub fn compute_styles_with_linked_stylesheets_for_viewport_and_interaction_state(
     document: &Document,
     linked_sources: &[LinkedStylesheetSource<'_>],
@@ -2580,7 +2581,7 @@ mod tests {
     }
 
     #[test]
-    fn active_selectors_match_only_the_explicit_element_and_support_negation() {
+    fn active_selectors_match_target_and_ancestors_and_support_negation() {
         let document = parse(
             "<style>#target { color: blue; } #target:active { color: red; } #ancestor:active { background-color: blue; } #other:not(:active) { color: green; }</style><main id='ancestor'><span id='target'>text</span></main><p id='other'></p>",
         )
@@ -2597,7 +2598,7 @@ mod tests {
             },
         );
         assert_eq!(active.get(target).color, super::Color::rgb(255, 0, 0));
-        assert_ne!(
+        assert_eq!(
             active.get(ancestor).background,
             super::Color::rgb(0, 0, 255)
         );

@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use acro_dom::{Attribute, Document, NodeKind};
 use acro_foundation::NodeId;
 use acro_html::parse;
-use acro_style::compute_styles;
+use acro_style::{StyleInteractionState, compute_styles, compute_styles_with_interaction_state};
 
 const RULE_COUNTS: [usize; 4] = [16, 64, 256, 512];
 const ELEMENT_COUNTS: [usize; 4] = [128, 512, 2_048, 4_096];
@@ -25,6 +25,10 @@ fn main() {
     }
     if std::env::args().any(|argument| argument == "--of-type-only") {
         print_of_type_selector_cases();
+        return;
+    }
+    if std::env::args().any(|argument| argument == "--active-only") {
+        print_active_selector_cases();
         return;
     }
     println!(
@@ -453,6 +457,84 @@ fn print_of_type_selector_cases() {
             );
         }
     }
+}
+
+fn print_active_selector_cases() {
+    println!("pattern,target_elements,elements,iterations,median_us_per_pass,active_bitset_bytes");
+    for target_elements in [64, 512, 2_048] {
+        for (pattern, conditional_class, active) in [
+            ("class-only", "placeholder", false),
+            ("active", "target", true),
+        ] {
+            let (document, target) = active_selector_fixture(target_elements, conditional_class);
+            let element_count = document
+                .node_ids()
+                .filter(|id| {
+                    matches!(
+                        document.node(*id).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    )
+                })
+                .count();
+            let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / element_count).clamp(1, 64);
+            black_box(compute_styles_with_interaction_state(
+                &document,
+                StyleInteractionState {
+                    active_target: active.then_some(target),
+                    ..StyleInteractionState::default()
+                },
+            ));
+            let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+            for _ in 0..SAMPLE_COUNT {
+                let start = Instant::now();
+                for _ in 0..iterations {
+                    black_box(compute_styles_with_interaction_state(
+                        black_box(&document),
+                        StyleInteractionState {
+                            active_target: active.then_some(target),
+                            ..StyleInteractionState::default()
+                        },
+                    ));
+                }
+                samples.push(start.elapsed().as_nanos() as f64 / iterations as f64);
+            }
+            samples.sort_by(f64::total_cmp);
+            let active_bitset_bytes = if active {
+                document
+                    .len()
+                    .div_ceil(std::mem::size_of::<u64>() * u8::BITS as usize)
+                    .saturating_mul(std::mem::size_of::<u64>())
+            } else {
+                0
+            };
+            println!(
+                "{pattern},{target_elements},{element_count},{iterations},{:.3},{active_bitset_bytes}",
+                samples[SAMPLE_COUNT / 2] / 1_000.0
+            );
+        }
+    }
+}
+
+fn active_selector_fixture(target_elements: usize, conditional_class: &str) -> (Document, NodeId) {
+    let mut html = format!(
+        "<style>.target {{ color: red; }} .{conditional_class}:active {{ color: blue; }}</style><main>"
+    );
+    for _ in 0..target_elements {
+        html.push_str("<button class='target'>x</button>");
+    }
+    html.push_str("</main>");
+    let document = parse(&html).expect("generated active-selector fixture parses");
+    let target = document
+        .node_ids()
+        .find(|node_id| {
+            matches!(
+                document.node(*node_id).map(|node| node.kind()),
+                Some(NodeKind::Element(element))
+                    if element.attributes.iter().any(|attribute| &*attribute.name == "class" && &*attribute.value == "target")
+            )
+        })
+        .expect("active-selector fixture has a target");
+    (document, target)
 }
 
 fn of_type_selector_fixture(sibling_groups: usize, selector: &str) -> Document {
