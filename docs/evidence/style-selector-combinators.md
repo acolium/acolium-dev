@@ -433,8 +433,8 @@ Level 3](https://www.w3.org/TR/selectors-3/#useraction-pseudos), [Selectors Leve
 4](https://www.w3.org/TR/selectors/#active-pseudo)). The style pass builds an ancestor bitset lazily
 only when an active selector is evaluated. At the 65,536-node document limit, the bitset has at most
 8 KiB of logical payload; allocator metadata and vector spare capacity are excluded. No active state
-is retained in the DOM. The interactive demo has not yet connected pointer-press events to this style
-state. Parser specificity, negation, target-and-ancestor matching and a rendered text command are
+is retained in the DOM. The interactive demo captures primary pointer-down before the active-style rerender and preserves its same-document gesture state; text and image anchors are retagged only when their original target survives, preventing reflow from redirecting the initial press. It clears active state on release, pointer leave,
+window deactivation and full scene replacement; deterministic model tests cover those transitions. Parser specificity, negation, target-and-ancestor matching and a rendered text command are
 covered by deterministic style and engine tests. The opt-in synthetic benchmark compares full style
 passes on identical sibling fixtures with a shared `.target` rule and an extra conditional color
 rule: the control uses an absent `.placeholder:active` class, while the measured case uses

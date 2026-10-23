@@ -294,8 +294,23 @@ impl LinkInteractionController {
 
     /// Keeps link state when a new scene was rendered from the same document.
     pub fn scene_restyled(&mut self, scene: &Scene) {
+        self.scene_restyled_with_press(scene, false);
+    }
+
+    /// Retains the current press while retagging it for a same-document interaction restyle.
+    pub fn scene_restyled_preserving_press(&mut self, scene: &Scene) {
+        self.scene_restyled_with_press(scene, true);
+    }
+
+    fn scene_restyled_with_press(&mut self, scene: &Scene, preserve_press: bool) {
         self.scene_generation = Some(scene.generation());
-        self.pressed_pointer = None;
+        if preserve_press {
+            if let Some(pressed) = self.pressed_pointer.as_mut() {
+                pressed.scene_generation = scene.generation();
+            }
+        } else {
+            self.pressed_pointer = None;
+        }
         if self.hovered_link.is_some_and(|node| {
             !scene
                 .link_hit_regions()
@@ -475,8 +490,24 @@ impl TextSelectionController {
 
     /// Retags stable text positions after layout changed within the same document.
     pub fn scene_restyled(&mut self, scene: &Scene) {
+        self.scene_restyled_with_press(scene, false);
+    }
+
+    /// Retains a press when its text position still exists after an interaction restyle.
+    pub fn scene_restyled_preserving_press(&mut self, scene: &Scene) {
+        self.scene_restyled_with_press(scene, true);
+    }
+
+    fn scene_restyled_with_press(&mut self, scene: &Scene, preserve_press: bool) {
         self.scene_generation = Some(scene.generation());
-        self.pressed = None;
+        self.pressed = if preserve_press {
+            self.pressed.and_then(|mut press| {
+                press.anchor = retag_text_position(scene, press.anchor)?;
+                Some(press)
+            })
+        } else {
+            None
+        };
         self.caret_line_y = None;
         self.caret_region_order.clear();
         self.caret_index_generation = None;
@@ -942,8 +973,35 @@ impl ImageSelectionController {
 
     /// Retargets a selected image after layout changed within the same document.
     pub fn scene_restyled(&mut self, scene: &Scene) {
+        self.scene_restyled_with_press(scene, false);
+    }
+
+    /// Retains an image press when the same image still has a hit region after a restyle.
+    pub fn scene_restyled_preserving_press(&mut self, scene: &Scene) {
+        self.scene_restyled_with_press(scene, true);
+    }
+
+    fn scene_restyled_with_press(&mut self, scene: &Scene, preserve_press: bool) {
         self.scene_generation = Some(scene.generation());
-        self.pressed = None;
+        self.pressed = if preserve_press {
+            self.pressed.and_then(|mut press| {
+                let region = scene
+                    .image_hit_regions()
+                    .iter()
+                    .find(|region| region.node == press.selection.node)?;
+                press.selection = ImageSelection {
+                    node: region.node,
+                    resource: region.resource,
+                    alt_text: region.alt_text,
+                    rect: region.rect,
+                    clip_rect: region.clip_rect,
+                    scene_generation: scene.generation(),
+                };
+                Some(press)
+            })
+        } else {
+            None
+        };
         let Some(selection) = self.selection else {
             self.selection_rects.clear();
             return;

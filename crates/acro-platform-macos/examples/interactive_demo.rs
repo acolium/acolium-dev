@@ -31,7 +31,7 @@ mod demo {
     use acro_scene::Scene;
     use acro_script::{ScriptLimits, ScriptRuntime};
 
-    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } a:hover { color: #cc0000; } a:focus { background-color: #ffff00; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; }</style></head><body id=\"fixture-page\">\
+    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } a:hover { color: #cc0000; } a:focus { background-color: #ffff00; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, or drag across an image.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
@@ -270,6 +270,8 @@ mod demo {
         hover_target: Option<acro_foundation::NodeId>,
         rendered_hover_target: Option<acro_foundation::NodeId>,
         rendered_focus_target: Option<acro_foundation::NodeId>,
+        active_target: Option<acro_foundation::NodeId>,
+        rendered_active_target: Option<acro_foundation::NodeId>,
         hover_position: Option<Point>,
         styles: Option<acro_style::StyleTree>,
         navigation: FixtureNavigator,
@@ -295,6 +297,8 @@ mod demo {
                 hover_target: None,
                 rendered_hover_target: None,
                 rendered_focus_target: None,
+                active_target: None,
+                rendered_active_target: None,
                 hover_position: None,
                 styles: None,
                 navigation: FixtureNavigator::new(),
@@ -369,7 +373,7 @@ mod demo {
                     ..
                 } => {
                     if let Some(metrics) = self.metrics {
-                        let style_changed = self.update_hover_at(position, font)?;
+                        let mut style_changed = self.update_hover_at(position, font)?;
                         let focused_before = self.links.focused_link();
                         let viewport = self.content_viewport(metrics);
                         let hover =
@@ -402,6 +406,11 @@ mod demo {
                         };
                         input_outcome.text_changed = text_changed;
                         effects.input_outcome = Some(input_outcome);
+                        if button == PointerButton::Primary {
+                            self.active_target = self.hover_target;
+                            style_changed |=
+                                self.apply_pending_interaction_restyle_preserving_press(font)?;
+                        }
                         let overlay_changed = (style_changed
                             || focus_changed
                             || hover.hover_changed
@@ -455,6 +464,9 @@ mod demo {
                             text.changed
                         };
                         effects.input_outcome = Some(input_outcome);
+                        if button == PointerButton::Primary {
+                            self.active_target = None;
+                        }
                         if let Some(request) = outcome.activated_link {
                             effects.page_task = self.fixture_script_task(&request);
                             if self.navigate_request(request, font)? {
@@ -475,6 +487,7 @@ mod demo {
                     self.text.pointer_left();
                     self.hover_position = None;
                     self.hover_target = None;
+                    self.active_target = None;
                     let style_changed = self.apply_pending_interaction_restyle(font)?;
                     let overlay_changed =
                         (style_changed || changed) && self.update_selection_overlay();
@@ -484,6 +497,9 @@ mod demo {
                     self.links.set_active(focused);
                     self.images.set_active(focused);
                     self.text.set_active(focused);
+                    if !focused {
+                        self.active_target = None;
+                    }
                     let style_changed = self.apply_pending_interaction_restyle(font)?;
                     let overlay_changed = self.update_selection_overlay();
                     effects.redraw = style_changed || overlay_changed;
@@ -640,10 +656,26 @@ mod demo {
             &mut self,
             font: &dyn TextMeasurer,
         ) -> Result<bool, DemoError> {
+            self.apply_pending_interaction_restyle_with_press(font, false)
+        }
+
+        fn apply_pending_interaction_restyle_preserving_press(
+            &mut self,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            self.apply_pending_interaction_restyle_with_press(font, true)
+        }
+
+        fn apply_pending_interaction_restyle_with_press(
+            &mut self,
+            font: &dyn TextMeasurer,
+            preserve_pressed_gesture: bool,
+        ) -> Result<bool, DemoError> {
             let focus_target = self.links.focused_link();
             if (self.hover_target == self.rendered_hover_target
-                && focus_target == self.rendered_focus_target)
-                || self.has_pending_interaction_gesture()
+                && focus_target == self.rendered_focus_target
+                && self.active_target == self.rendered_active_target)
+                || (!preserve_pressed_gesture && self.has_pending_interaction_gesture())
             {
                 return Ok(false);
             }
@@ -673,7 +705,7 @@ mod demo {
                 acro_style::StyleInteractionState {
                     hover_target: self.hover_target,
                     focus_target,
-                    active_target: None,
+                    active_target: self.active_target,
                 },
                 current_styles,
             )
@@ -681,9 +713,17 @@ mod demo {
             let Some(output) = output else {
                 self.rendered_hover_target = self.hover_target;
                 self.rendered_focus_target = focus_target;
+                self.rendered_active_target = self.active_target;
                 return Ok(false);
             };
-            self.install_render_output(output, viewport, generation, false, true);
+            self.install_render_output(
+                output,
+                viewport,
+                generation,
+                false,
+                true,
+                preserve_pressed_gesture,
+            );
             self.rendered_focus_target = focus_target;
             if self.links.focused_link() != focus_target {
                 self.apply_pending_interaction_restyle(font)?;
@@ -849,7 +889,7 @@ mod demo {
                 &images,
             )
             .map_err(|error| DemoError(format!("render snapshot failed: {error:?}")))?;
-            self.install_render_output(output, viewport, generation, false, false);
+            self.install_render_output(output, viewport, generation, false, false, false);
             Ok(SnapshotApplyOutcome::Applied)
         }
 
@@ -900,7 +940,7 @@ mod demo {
                 )
                 .map_err(|error| DemoError(format!("render fixture failed: {error:?}")))?
             };
-            self.install_render_output(output, viewport, generation, seek_fragment, false);
+            self.install_render_output(output, viewport, generation, seek_fragment, false, false);
             Ok(())
         }
 
@@ -911,6 +951,7 @@ mod demo {
             generation: NavigationGeneration,
             seek_fragment: bool,
             preserve_interactions: bool,
+            preserve_pressed_gesture: bool,
         ) {
             let revision = output.document.mutation_revision();
             self.content_height = output.layout.content_size.height;
@@ -918,15 +959,24 @@ mod demo {
             self.pipeline_metrics = output.metrics;
             self.scene.replace(&output.display_list);
             if preserve_interactions {
-                self.links.scene_restyled(&self.scene);
-                self.images.scene_restyled(&self.scene);
-                self.text.scene_restyled(&self.scene);
+                if preserve_pressed_gesture {
+                    self.links.scene_restyled_preserving_press(&self.scene);
+                    self.images.scene_restyled_preserving_press(&self.scene);
+                    self.text.scene_restyled_preserving_press(&self.scene);
+                } else {
+                    self.links.scene_restyled(&self.scene);
+                    self.images.scene_restyled(&self.scene);
+                    self.text.scene_restyled(&self.scene);
+                }
                 self.rendered_hover_target = self.hover_target;
+                self.rendered_active_target = self.active_target;
             } else {
                 self.links.pointer_left();
                 self.hover_target = None;
                 self.rendered_hover_target = None;
                 self.rendered_focus_target = None;
+                self.active_target = None;
+                self.rendered_active_target = None;
                 self.hover_position = None;
                 self.images.scene_changed(&self.scene);
                 self.text.scene_changed(&self.scene);
@@ -1271,7 +1321,7 @@ mod demo {
                     )
                 });
                 eprintln!(
-                    "verify #{:04} {} pointer_button={:?} pointer_position={:?} native_pointer={:?} content_viewport={:?} topmost_hit={:?} controller={:?} counts={{move:{},down:{},up:{},left:{},scroll:{},key:{},focus:{},resize:{}}} route={} redraw={} clipboard_bytes={} hover={:?} focus_link={:?} text={:?} image={:?} overlay_rects={} overlay_revision={} scene={:?} rebuilds={} scroll_y={:.1}",
+                    "verify #{:04} {} pointer_button={:?} pointer_position={:?} native_pointer={:?} content_viewport={:?} topmost_hit={:?} controller={:?} counts={{move:{},down:{},up:{},left:{},scroll:{},key:{},focus:{},resize:{}}} route={} redraw={} clipboard_bytes={} hover={:?} focus_link={:?} active={:?} rendered_active={:?} text={:?} image={:?} overlay_rects={} overlay_revision={} scene={:?} rebuilds={} scroll_y={:.1}",
                     self.verification_counters.total,
                     event_kind(event),
                     pointer_button,
@@ -1293,6 +1343,8 @@ mod demo {
                     effects.clipboard_text.as_ref().map_or(0, String::len),
                     self.model.links.hovered_link(),
                     self.model.links.focused_link(),
+                    self.model.active_target,
+                    self.model.rendered_active_target,
                     text_selection,
                     self.model
                         .images
@@ -1535,8 +1587,8 @@ mod demo {
             DemoInputOutcome, DemoModel, FixtureLocation, FixtureNavigationError, FixtureNavigator,
             FixturePage, INDEX_HTML, InteractiveDemo, SnapshotApplyOutcome, VerificationCounters,
             element_with_id, event_kind, fixture_image_resources,
-            render_document_with_linked_stylesheets_and_images, resolve_fixture_href,
-            verification_pointer_details, verification_targets_changed,
+            render_document_with_linked_stylesheets_and_images, render_html_with_images,
+            resolve_fixture_href, verification_pointer_details, verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -1565,6 +1617,24 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
+            model
+        }
+
+        fn rendered_model_with_html(html: &str, height: f32) -> DemoModel {
+            let mut model = DemoModel::default();
+            let surface_metrics = metrics(height);
+            let viewport = surface_metrics.logical_viewport();
+            let generation = model.navigation.generation();
+            model.metrics = Some(surface_metrics);
+            model.document_generation = Some(generation);
+            let output = render_html_with_images(
+                html,
+                viewport,
+                &TestMeasurer,
+                &fixture_image_resources().unwrap(),
+            )
+            .unwrap();
+            model.install_render_output(output, viewport, generation, false, false, false);
             model
         }
 
@@ -2452,6 +2522,331 @@ mod demo {
         }
 
         #[test]
+        fn primary_press_applies_active_style_until_release() {
+            let mut model = rendered_model(800.0);
+            let target = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "script-status",
+            )
+            .unwrap();
+            let base_background = model.styles.as_ref().unwrap().get(target).background;
+            let region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| {
+                    model
+                        .scene
+                        .text_source(region.source)
+                        .is_some_and(|source| source.contains("fixture has not run"))
+                })
+                .copied()
+                .expect("active target has a text region");
+            let position = Point::new(
+                region.rect.origin.x + region.rect.size.width * 0.5,
+                region.rect.origin.y + region.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+
+            let pressed = model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(pressed.redraw);
+            assert_eq!(model.active_target, Some(target));
+            assert_eq!(model.rendered_active_target, Some(target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                acro_style::Color::rgb(255, 224, 224)
+            );
+
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.active_target, None);
+            assert_eq!(model.rendered_active_target, None);
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                base_background
+            );
+        }
+
+        #[test]
+        fn active_target_survives_pointer_motion_and_clears_on_exit_or_focus_loss() {
+            let mut model = rendered_model(800.0);
+            let target = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "script-status",
+            )
+            .unwrap();
+            let region_position = |needle: &str, model: &DemoModel| {
+                let region = model
+                    .scene
+                    .text_hit_regions()
+                    .iter()
+                    .find(|region| {
+                        model
+                            .scene
+                            .text_source(region.source)
+                            .is_some_and(|source| source.contains(needle))
+                    })
+                    .copied()
+                    .unwrap();
+                Point::new(
+                    region.rect.origin.x + region.rect.size.width * 0.5,
+                    region.rect.origin.y + region.rect.size.height * 0.5,
+                )
+            };
+            let target_position = region_position("fixture has not run", &model);
+            let other_position = region_position("Move over a link", &model);
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: target_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.active_target, Some(target));
+
+            model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: other_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.active_target, Some(target));
+            assert_eq!(model.rendered_active_target, Some(target));
+
+            model
+                .event(PlatformEvent::PointerLeft { window }, &TestMeasurer)
+                .unwrap();
+            assert_eq!(model.active_target, None);
+            assert_eq!(model.rendered_active_target, None);
+
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: target_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.active_target, Some(target));
+            model
+                .event(
+                    PlatformEvent::FocusChanged {
+                        window,
+                        focused: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.active_target, None);
+            assert_eq!(model.rendered_active_target, None);
+
+            model
+                .event(
+                    PlatformEvent::FocusChanged {
+                        window,
+                        focused: true,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: target_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.active_target, Some(target));
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window,
+                        metrics: metrics(760.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.active_target, None);
+            assert_eq!(model.rendered_active_target, None);
+        }
+
+        #[test]
+        fn secondary_pointer_press_does_not_set_active_target() {
+            let mut model = rendered_model(800.0);
+            let region = model.scene.text_hit_regions()[0];
+            let position = Point::new(
+                region.rect.origin.x + region.rect.size.width * 0.5,
+                region.rect.origin.y + region.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Secondary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.active_target, None);
+            assert_eq!(model.rendered_active_target, None);
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Secondary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.active_target, None);
+        }
+
+        #[test]
+        fn active_restyle_does_not_retarget_a_press_to_reflowed_text() {
+            let html =
+                INDEX_HTML.replace("</style>", "#run-script:active { display: none; }</style>");
+            let mut model = rendered_model_with_html(&html, 800.0);
+            let target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "run-script")
+                    .unwrap();
+            let link = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target_node == target)
+                .unwrap();
+            let position = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.active_target, Some(target));
+            assert!(model.links.has_pending_gesture());
+            assert!(
+                model
+                    .scene
+                    .link_hit_regions()
+                    .iter()
+                    .all(|region| { region.target_node != target })
+            );
+
+            let released = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!released.input_outcome.unwrap().link_activated);
+            assert_eq!(model.text.selection(), None);
+        }
+
+        #[test]
+        fn active_restyle_retags_pending_text_and_image_gestures() {
+            let text_html = "<!doctype html><html><head><style>p:active { width: 80px; }</style></head><body><p id='target'>A long line of text whose hit regions change when the paragraph becomes narrow.</p></body></html>";
+            let mut text_model = rendered_model_with_html(text_html, 800.0);
+            let text_region = text_model.scene.text_hit_regions()[0];
+            let text_position = Point::new(
+                text_region.rect.origin.x + text_region.rect.size.width * 0.5,
+                text_region.rect.origin.y + text_region.rect.size.height * 0.5,
+            );
+            text_model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: text_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(text_model.text.has_pending_gesture());
+            assert_ne!(
+                text_model.scene.text_hit_regions().len(),
+                1,
+                "narrow active width reflows the paragraph",
+            );
+
+            let image_html = "<!doctype html><html><head><style>img:active { width: 20px; }</style></head><body><img id='target' src='explicit.png' width='80' height='36' alt='specimen'></body></html>";
+            let mut image_model = rendered_model_with_html(image_html, 800.0);
+            let image_region = image_model.scene.image_hit_regions()[0];
+            let image_position = Point::new(
+                image_region.rect.origin.x + 1.0,
+                image_region.rect.origin.y + 1.0,
+            );
+            image_model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: image_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(image_model.images.has_pending_gesture());
+            assert_eq!(
+                image_model.scene.image_hit_regions()[0].rect.size.width,
+                20.0
+            );
+        }
+
+        #[test]
         fn focus_styles_follow_tab_shift_tab_and_window_focus_loss() {
             let mut model = rendered_model(800.0);
             let links = model.scene.link_hit_regions().to_vec();
@@ -2602,7 +2997,7 @@ mod demo {
                 &images,
             )
             .unwrap();
-            model.install_render_output(output, viewport, generation, false, false);
+            model.install_render_output(output, viewport, generation, false, false, false);
             let target = model.scene.link_hit_regions()[0].target_node;
             assert!(model.links.focus_next_link(&model.scene, false));
 
