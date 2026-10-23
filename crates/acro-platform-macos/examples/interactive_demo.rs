@@ -34,7 +34,7 @@ mod demo {
     use acro_scene::{Scene, SceneHit};
     use acro_script::{ScriptLimits, ScriptRuntime};
 
-    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } a:focus, #fixture-button:focus { background-color: #ffff00; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; }</style></head><body id=\"fixture-page\">\
+    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } a:focus, #fixture-button:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active { background-color: #dbeafe; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, or drag across an image.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
@@ -1892,7 +1892,7 @@ mod demo {
         use acro_geometry::{Point, Rect, Size};
         use acro_interaction::{ContentViewport, NavigationRequest};
         use acro_layout::TextMeasurer;
-        use acro_paint::HitTestItem;
+        use acro_paint::{DisplayCommand, HitTestItem};
         use acro_platform::{KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics, WindowId};
         use acro_scene::Scene;
         use acro_script::{ScriptLimits, ScriptValue};
@@ -2490,6 +2490,83 @@ mod demo {
                     .page_task,
                 Some(BrowserTaskEvent::Click { target })
             );
+        }
+
+        #[test]
+        fn fixture_button_has_pointer_cursor_and_painted_pressed_feedback() {
+            let mut model = rendered_model(800.0);
+            let target = model.fixture_keyboard_button().unwrap();
+            let region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| model.element_ancestor(region.node) == Some(target))
+                .copied()
+                .expect("the fixture button label has a text hit region");
+            let position = Point::new(
+                region.rect.origin.x + region.rect.size.width * 0.5,
+                region.rect.origin.y + region.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            let pressed_color = acro_style::Color::rgb(219, 234, 254);
+            let focused_color = acro_style::Color::rgb(255, 255, 0);
+
+            model
+                .event(
+                    PlatformEvent::PointerMoved { window, position },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).cursor,
+                acro_foundation::Cursor::Pointer
+            );
+            assert_eq!(model.links.cursor_style(), acro_platform::CursorStyle::Link);
+
+            let press = model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(press.redraw);
+            assert_eq!(model.active_target, Some(target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                pressed_color
+            );
+            assert!(model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::FillRect { color, .. } if *color == pressed_color
+            )));
+
+            let release = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(release.page_task, Some(BrowserTaskEvent::Click { target }));
+            assert!(release.redraw);
+            assert_eq!(model.active_target, None);
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                focused_color
+            );
+            assert!(!model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::FillRect { color, .. } if *color == pressed_color
+            )));
+            assert_eq!(model.keyboard.focused_target(), Some(target));
         }
 
         #[test]
