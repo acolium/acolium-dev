@@ -90,6 +90,7 @@ struct CompoundSelector {
     visited_count: u16,
     enabled_count: u16,
     disabled_count: u16,
+    checked_count: u16,
     nth_children: Vec<NthChild>,
     nth_last_children: Vec<NthChild>,
     of_type_selectors: Vec<OfTypeSelector>,
@@ -123,6 +124,7 @@ enum SimpleSelector {
     Visited,
     Enabled,
     Disabled,
+    Checked,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1123,6 +1125,7 @@ impl CompoundSelector {
                 .saturating_add(self.visited_count)
                 .saturating_add(self.enabled_count)
                 .saturating_add(self.disabled_count)
+                .saturating_add(self.checked_count)
                 .saturating_add(u16::try_from(self.nth_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.nth_last_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.of_type_selectors.len()).unwrap_or(u16::MAX))
@@ -1158,6 +1161,7 @@ impl CompoundSelector {
             .saturating_add(usize::from(self.visited_count))
             .saturating_add(usize::from(self.enabled_count))
             .saturating_add(usize::from(self.disabled_count))
+            .saturating_add(usize::from(self.checked_count))
             .saturating_add(self.nth_children.len())
             .saturating_add(self.nth_last_children.len())
             .saturating_add(self.of_type_selectors.len())
@@ -1222,6 +1226,7 @@ impl CompoundSelector {
                 || scratch.matches_enabled_state(document, node_id, element, true))
             && (self.disabled_count == 0
                 || scratch.matches_enabled_state(document, node_id, element, false))
+            && (self.checked_count == 0 || is_checked_input(element))
             && (self.empty_count == 0
                 || !document.children(node_id).any(|child_id| {
                     document
@@ -1269,6 +1274,28 @@ fn is_enableable_element(element: &ElementData) -> bool {
     ]
     .iter()
     .any(|tag| element.tag_name.eq_ignore_ascii_case(tag))
+}
+
+fn is_checked_input(element: &ElementData) -> bool {
+    if !element.tag_name.eq_ignore_ascii_case("input") {
+        return false;
+    }
+
+    let input_type = element
+        .attributes
+        .iter()
+        .find(|attribute| attribute.name.eq_ignore_ascii_case("type"));
+    if !input_type.is_some_and(|attribute| {
+        attribute.value.eq_ignore_ascii_case("checkbox")
+            || attribute.value.eq_ignore_ascii_case("radio")
+    }) {
+        return false;
+    }
+
+    element
+        .attributes
+        .iter()
+        .any(|attribute| attribute.name.eq_ignore_ascii_case("checked"))
 }
 
 fn has_disabled_attribute(element: &ElementData) -> bool {
@@ -1338,7 +1365,8 @@ impl SimpleSelector {
             | Self::Link
             | Self::Visited
             | Self::Enabled
-            | Self::Disabled => Specificity(0, 1, 0),
+            | Self::Disabled
+            | Self::Checked => Specificity(0, 1, 0),
             Self::Universal => Specificity::default(),
         }
     }
@@ -1397,6 +1425,7 @@ impl SimpleSelector {
             Self::Visited => false,
             Self::Enabled => scratch.matches_enabled_state(document, node_id, element, true),
             Self::Disabled => scratch.matches_enabled_state(document, node_id, element, false),
+            Self::Checked => is_checked_input(element),
         }
     }
 }
@@ -2061,6 +2090,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
     let mut visited_count = 0_u16;
     let mut enabled_count = 0_u16;
     let mut disabled_count = 0_u16;
+    let mut checked_count = 0_u16;
     let mut nth_children = Vec::new();
     let mut nth_last_children = Vec::new();
     let mut of_type_selectors = Vec::new();
@@ -2116,6 +2146,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
                 enabled_count = enabled_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("disabled") {
                 disabled_count = disabled_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("checked") {
+                checked_count = checked_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("nth-child") {
                 if bytes.get(end) != Some(&b'(') {
                     return None;
@@ -2217,6 +2249,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         && visited_count == 0
         && enabled_count == 0
         && disabled_count == 0
+        && checked_count == 0
         && nth_children.is_empty()
         && nth_last_children.is_empty()
         && of_type_selectors.is_empty()
@@ -2247,6 +2280,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         visited_count,
         enabled_count,
         disabled_count,
+        checked_count,
         nth_children,
         nth_last_children,
         of_type_selectors,
@@ -2329,6 +2363,9 @@ fn parse_simple_selector(source: &str) -> Option<SimpleSelector> {
     }
     if compound.disabled_count == 1 {
         return Some(SimpleSelector::Disabled);
+    }
+    if compound.checked_count == 1 {
+        return Some(SimpleSelector::Checked);
     }
     None
 }
@@ -4616,6 +4653,88 @@ mod tests {
         ] {
             assert!(parse_selector(source).is_none(), "accepted {source:?}");
         }
+    }
+
+    #[test]
+    fn checked_selector_parser_preserves_specificity_and_negation() {
+        for (source, specificity) in [
+            (":checked", super::Specificity(0, 1, 0)),
+            ("input:CHECKED", super::Specificity(0, 1, 1)),
+            (".target:checked:CHECKED", super::Specificity(0, 3, 0)),
+            ("input:not(:checked)", super::Specificity(0, 1, 1)),
+            (":not(:checked)", super::Specificity(0, 1, 0)),
+        ] {
+            assert_eq!(
+                parse_selector(source).unwrap().specificity(),
+                specificity,
+                "{source}"
+            );
+        }
+        for source in [":checked()", ":checkeding", ":not(:checked:checked)"] {
+            assert!(parse_selector(source).is_none(), "accepted {source:?}");
+        }
+    }
+
+    #[test]
+    fn checked_matches_checkbox_and_radio_checked_attributes() {
+        let document = acro_html::parse(
+            "<form><input id='default-text-checked' checked='false'><input id='checkbox-unchecked' type='checkbox'><input id='checkbox-checked' TYPE='CHECKBOX' CHECKED='false'><input id='radio-checked' type='radio' checked><input id='other-type-checked' type='button' checked><button id='button-checked' checked><div id='non-control-checked' checked></div><select><option id='selected-option' selected>Selected</option></select><input id='disabled-checked' type='checkbox' checked disabled></form>",
+        )
+        .unwrap();
+        let find = |id: &str| {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.eq_ignore_ascii_case("id") && attribute.value.as_ref() == id))
+                })
+                .unwrap()
+        };
+        let checked = parse_selector(":checked").unwrap();
+        let not_checked = parse_selector(":not(:checked)").unwrap();
+        let expected_checked = ["checkbox-checked", "radio-checked", "disabled-checked"];
+        let expected_unchecked = [
+            "default-text-checked",
+            "checkbox-unchecked",
+            "other-type-checked",
+            "button-checked",
+            "non-control-checked",
+            "selected-option",
+        ];
+        let mut scratch = SelectorMatchScratch::default();
+
+        for id in expected_checked {
+            let node_id = find(id);
+            assert!(checked.matches(&document, node_id, &mut scratch), "{id}");
+            assert!(
+                !not_checked.matches(&document, node_id, &mut scratch),
+                "{id}"
+            );
+        }
+        for id in expected_unchecked {
+            let node_id = find(id);
+            assert!(!checked.matches(&document, node_id, &mut scratch), "{id}");
+            assert!(
+                not_checked.matches(&document, node_id, &mut scratch),
+                "{id}"
+            );
+        }
+
+        let mut stylesheet = String::from("input:checked { color: red; }");
+        for unused in 0..16 {
+            stylesheet.push_str(&format!(".unused{unused} {{ color: blue; }}"));
+        }
+        let rules = parse_stylesheet(&stylesheet, 0);
+        let index = RuleIndex::new(&rules);
+        let checked_input = find("checkbox-checked");
+        let Some(NodeKind::Element(element)) = document.node(checked_input).map(|node| node.kind())
+        else {
+            unreachable!();
+        };
+        let mut candidates = Vec::new();
+        assert!(index.candidate_rules(element, &mut candidates));
+        assert_eq!(candidates, [0]);
+        assert!(rules[0].selectors[0].matches(&document, checked_input, &mut scratch));
     }
 
     #[test]

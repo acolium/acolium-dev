@@ -1058,6 +1058,37 @@ mod tests {
     }
 
     #[test]
+    fn checked_checkbox_selector_reaches_rendered_adjacent_label_text() {
+        let document = acro_html::parse(
+            "<style>input:checked + label { color: red; }</style><input type='checkbox' checked><label id='target'>Checked option</label>",
+        )
+        .unwrap();
+        let target = document
+            .node_ids()
+            .find(|node_id| {
+                matches!(document.node(*node_id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "target"))
+            })
+            .unwrap();
+        let output = render_document_with_linked_stylesheets(
+            document,
+            &[],
+            Size::new(320.0, 200.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let expected = acro_style::Color::rgb(255, 0, 0);
+
+        assert_eq!(output.styles.get(target).color, expected);
+        assert!(output.display_list.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawText { source, color, .. }
+                if output.display_list.text_sources.source(*source) == Some("Checked option")
+                    && *color == expected
+        )));
+    }
+
+    #[test]
     fn active_styles_reach_rendered_text_commands() {
         let document = acro_html::parse(
             "<style>#target:active { color: red; }</style><p id='target'>Active text</p><p>Plain text</p>",
