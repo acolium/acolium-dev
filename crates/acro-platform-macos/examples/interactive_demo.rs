@@ -362,6 +362,7 @@ mod demo {
         clipboard_text: Option<String>,
         input_outcome: Option<DemoInputOutcome>,
         page_keydown_task: Option<BrowserTaskEvent>,
+        page_keyup_task: Option<BrowserTaskEvent>,
         page_task: Option<BrowserTaskEvent>,
     }
 
@@ -475,6 +476,11 @@ mod demo {
             if let PlatformEvent::KeyDown { key, shift, .. } = event {
                 if let Some(target) = self.focus_target() {
                     effects.page_keydown_task = self.fixture_keydown_task(target, key, shift);
+                }
+            }
+            if let PlatformEvent::KeyUp { key, shift, .. } = event {
+                if let Some(target) = self.focus_target() {
+                    effects.page_keyup_task = self.fixture_keyup_task(target, key, shift);
                 }
             }
             match event {
@@ -1262,6 +1268,32 @@ mod demo {
                 return None;
             }
             Some(BrowserTaskEvent::KeyDown {
+                target,
+                key: browser_key(key)?,
+                shift,
+            })
+        }
+
+        fn fixture_keyup_task(
+            &self,
+            target: acro_foundation::NodeId,
+            key: KeyboardKey,
+            shift: bool,
+        ) -> Option<BrowserTaskEvent> {
+            if self.chrome_focus.is_some()
+                || self.navigation.location().page != FixturePage::Index
+                || self.rendered_page != Some(FixturePage::Index)
+                || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
+            {
+                return None;
+            }
+            let (_, document) = self.retained_document.as_ref()?;
+            if !matches!(document.node(target)?.kind(), NodeKind::Element(_))
+                || !self.scene_has_element_hit_in_document(target, document)
+            {
+                return None;
+            }
+            Some(BrowserTaskEvent::KeyUp {
                 target,
                 key: browser_key(key)?,
                 shift,
@@ -2165,6 +2197,7 @@ mod demo {
             self.submit_page_effects(
                 input_generation,
                 effects.page_keydown_task,
+                effects.page_keyup_task,
                 effects.page_task,
             );
             if self.verify_interactions {
@@ -2342,9 +2375,13 @@ mod demo {
             &self,
             input_generation: Option<NavigationGeneration>,
             keydown: Option<BrowserTaskEvent>,
+            keyup: Option<BrowserTaskEvent>,
             page_task: Option<BrowserTaskEvent>,
         ) {
             if let (Some(generation), Some(event)) = (input_generation, keydown) {
+                let _ = self.submit_page_task_for_generation(generation, event);
+            }
+            if let (Some(generation), Some(event)) = (input_generation, keyup) {
                 let _ = self.submit_page_task_for_generation(generation, event);
             }
             if let Some(event) = page_task {
@@ -2963,6 +3000,17 @@ mod demo {
                 )
                 .unwrap();
             assert_eq!(effects.page_keydown_task, None);
+            let effects = model
+                .event(
+                    PlatformEvent::KeyUp {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Space,
+                        shift: true,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(effects.page_keyup_task, None);
 
             for key in [
                 KeyboardKey::Back,
@@ -2976,7 +3024,7 @@ mod demo {
         }
 
         #[test]
-        fn space_keeps_keydown_and_click_on_their_existing_phases() {
+        fn space_keeps_keydown_keyup_and_click_on_their_existing_phases() {
             let mut model = rendered_model(800.0);
             let target = focus_fixture_keyboard_button(&mut model);
             let keydown = model
@@ -3004,11 +3052,20 @@ mod demo {
                     PlatformEvent::KeyUp {
                         window: WindowId::new(1),
                         key: KeyboardKey::Space,
+                        shift: true,
                     },
                     &TestMeasurer,
                 )
                 .unwrap();
             assert_eq!(keyup.page_keydown_task, None);
+            assert_eq!(
+                keyup.page_keyup_task,
+                Some(BrowserTaskEvent::KeyUp {
+                    target,
+                    key: BrowserKey::Space,
+                    shift: true,
+                })
+            );
             assert_eq!(keyup.page_task, Some(BrowserTaskEvent::Click { target }));
         }
 
@@ -3048,6 +3105,7 @@ mod demo {
             application.submit_page_effects(
                 Some(generation),
                 effects.page_keydown_task,
+                effects.page_keyup_task,
                 effects.page_task,
             );
 
@@ -3072,7 +3130,99 @@ mod demo {
         }
 
         #[test]
-        fn cross_page_enter_drops_keydown_captured_for_the_old_generation() {
+        fn space_submits_keyup_before_its_default_click() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            application.sync_page_worker().unwrap();
+            let target = focus_fixture_keyboard_button(&mut application.model);
+            let generation = application.model.document_generation().unwrap();
+            let initial_revision = application
+                .model
+                .worker_document()
+                .unwrap()
+                .mutation_revision();
+
+            let down = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            application.submit_page_effects(
+                Some(generation),
+                down.page_keydown_task,
+                down.page_keyup_task,
+                down.page_task,
+            );
+
+            let up = application
+                .model
+                .event(
+                    PlatformEvent::KeyUp {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Space,
+                        shift: true,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                up.page_keyup_task,
+                Some(BrowserTaskEvent::KeyUp {
+                    target,
+                    key: BrowserKey::Space,
+                    shift: true,
+                })
+            );
+            assert_eq!(up.page_task, Some(BrowserTaskEvent::Click { target }));
+            application.submit_page_effects(
+                Some(generation),
+                up.page_keydown_task,
+                up.page_keyup_task,
+                up.page_task,
+            );
+
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while fixture_status_text(&application.model) != "Keyboard button activated." {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("keyup and its default click publish their ordered final snapshot");
+                if let Some(snapshot) = application.take_page_snapshot() {
+                    application.apply_page_snapshot(snapshot, &TestMeasurer);
+                }
+            }
+
+            let final_revision = application
+                .model
+                .retained_document
+                .as_ref()
+                .unwrap()
+                .1
+                .mutation_revision();
+            assert!(final_revision >= initial_revision + 4);
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn cross_page_navigation_drops_keyboard_tasks_captured_for_the_old_generation() {
             let mut application = InteractiveDemo {
                 model: rendered_model(800.0),
                 ..InteractiveDemo::default()
@@ -3083,6 +3233,28 @@ mod demo {
             }));
             application.sync_page_worker().unwrap();
             let old_generation = application.model.document_generation().unwrap();
+            let keyup_target = focus_fixture_keyboard_button(&mut application.model);
+            let stale_keyup = application
+                .model
+                .event(
+                    PlatformEvent::KeyUp {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::ArrowUp,
+                        shift: true,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_keyup_task
+                .expect("visible focused fixture target produces a keyup task");
+            assert!(matches!(
+                stale_keyup,
+                BrowserTaskEvent::KeyUp {
+                    target,
+                    key: BrowserKey::ArrowUp,
+                    shift: true,
+                } if target == keyup_target
+            ));
             let details_link = application
                 .model
                 .scene
@@ -3128,6 +3300,10 @@ mod demo {
             );
             assert_eq!(
                 application.submit_page_task_for_generation(old_generation, stale_keydown),
+                None
+            );
+            assert_eq!(
+                application.submit_page_task_for_generation(old_generation, stale_keyup),
                 None
             );
             assert!(wake_receiver.try_recv().is_err());
@@ -3503,6 +3679,7 @@ mod demo {
                     PlatformEvent::KeyUp {
                         window,
                         key: KeyboardKey::Space,
+                        shift: false,
                     },
                     &TestMeasurer,
                 )
@@ -3544,6 +3721,7 @@ mod demo {
                     PlatformEvent::KeyUp {
                         window,
                         key: KeyboardKey::Space,
+                        shift: false,
                     },
                     &TestMeasurer,
                 )
@@ -3652,6 +3830,7 @@ mod demo {
                     PlatformEvent::KeyUp {
                         window,
                         key: KeyboardKey::Space,
+                        shift: false,
                     },
                     &TestMeasurer,
                 )
@@ -3670,6 +3849,7 @@ mod demo {
                     PlatformEvent::KeyUp {
                         window,
                         key: KeyboardKey::Space,
+                        shift: false,
                     },
                     &TestMeasurer,
                 )
@@ -3704,6 +3884,7 @@ mod demo {
                     PlatformEvent::KeyUp {
                         window,
                         key: KeyboardKey::Space,
+                        shift: false,
                     },
                     &TestMeasurer,
                 )
@@ -4825,6 +5006,7 @@ mod demo {
             counters.observe(PlatformEvent::KeyUp {
                 window,
                 key: KeyboardKey::Space,
+                shift: false,
             });
             counters.observe(PlatformEvent::RedrawRequested { window });
 
@@ -4838,6 +5020,7 @@ mod demo {
                 event_kind(PlatformEvent::KeyUp {
                     window,
                     key: KeyboardKey::Space,
+                    shift: false,
                 }),
                 "key-up"
             );

@@ -296,10 +296,8 @@ mod macos {
                         event.physical_key,
                         self.pressed_modifiers.command_or_control,
                     ) {
-                        self.handler.event(PlatformEvent::KeyUp {
-                            window: acro_window,
-                            key,
-                        });
+                        self.handler
+                            .event(key_up_event(acro_window, key, self.pressed_modifiers));
                     }
                 }
                 WindowEvent::MouseWheel { delta, .. } => {
@@ -417,6 +415,18 @@ mod macos {
         }
     }
 
+    fn key_up_event(
+        window: WindowId,
+        key: KeyboardKey,
+        pressed_modifiers: PressedModifiers,
+    ) -> PlatformEvent {
+        PlatformEvent::KeyUp {
+            window,
+            key,
+            shift: pressed_modifiers.shift,
+        }
+    }
+
     fn repeats_when_held(key: KeyboardKey) -> bool {
         matches!(
             key,
@@ -519,7 +529,7 @@ mod macos {
         use acro_geometry::Point;
         use acro_platform::{
             ApplicationHandler as AcroApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent,
-            PointerButton,
+            PointerButton, WindowId,
         };
         use std::sync::Arc;
         use winit::event::MouseButton;
@@ -528,8 +538,8 @@ mod macos {
 
         use super::{
             MacWindowHandler, NativeApplication, NativePointerPosition, PressedModifiers,
-            cursor_icon, logical_pointer_position, map_button, map_key, map_scroll_delta,
-            repeats_when_held,
+            cursor_icon, key_up_event, logical_pointer_position, map_button, map_key,
+            map_scroll_delta, repeats_when_held,
         };
 
         #[derive(Default)]
@@ -601,6 +611,21 @@ mod macos {
                 ),
                 Some(KeyboardKey::Copy)
             );
+        }
+
+        #[test]
+        fn key_up_event_snapshots_current_shift_state() {
+            let window = WindowId::new(1);
+            let key = KeyboardKey::ArrowUp;
+            let mut modifiers = PressedModifiers::default();
+
+            for shift in [false, true] {
+                modifiers.update(shift, false);
+                assert_eq!(
+                    key_up_event(window, key, modifiers),
+                    PlatformEvent::KeyUp { window, key, shift }
+                );
+            }
         }
 
         #[test]

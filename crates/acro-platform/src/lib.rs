@@ -199,6 +199,7 @@ pub enum PlatformEvent {
     KeyUp {
         window: WindowId,
         key: KeyboardKey,
+        shift: bool,
     },
     /// Scroll distance in logical pixels. Positive values reveal content farther right/down.
     Scroll {
