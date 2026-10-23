@@ -186,6 +186,33 @@ fn svg_base_named_elements_do_not_override_the_html_document_base() {
 }
 
 #[test]
+fn base_inserted_outside_head_is_ignored_by_the_current_static_resolver() {
+    let mut document = Document::new();
+    let html = document.create_element("html", Vec::new()).unwrap();
+    let head = document.create_element("head", Vec::new()).unwrap();
+    let body = document.create_element("body", Vec::new()).unwrap();
+    let inserted_base = document
+        .create_element(
+            "base",
+            vec![
+                Attribute::new("itemprop", "url"),
+                Attribute::new("href", "https://body.example/override/"),
+            ],
+        )
+        .unwrap();
+    document.append_child(document.root(), html).unwrap();
+    document.append_child(html, head).unwrap();
+    document.append_child(html, body).unwrap();
+    document.append_child(body, inserted_base).unwrap();
+
+    let page = NavigationUrl::parse("https://example.test/pages/index.html").unwrap();
+    assert_eq!(
+        page.document_base_url(&document).as_str(),
+        "https://example.test/pages/index.html"
+    );
+}
+
+#[test]
 fn parsed_svg_base_named_element_does_not_change_page_base() {
     let document = acro_html::parse(
         "<!doctype html><html><head></head><body><svg><base href='https://svg.example/override/'></svg></body></html>",
