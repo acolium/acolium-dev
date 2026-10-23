@@ -133,9 +133,10 @@ const DOM_BOOTSTRAP: &str = r#"
       }
       const tokens = [];
       for (let index = 0; index < values.length; index++) {
-        const token = toDOMString(values[index]);
-        validateClassToken(token);
-        applyWithOne(arrayPush, tokens, token);
+        applyWithOne(arrayPush, tokens, toDOMString(values[index]));
+      }
+      for (let index = 0; index < tokens.length; index++) {
+        validateClassToken(tokens[index]);
       }
       return tokens;
     };

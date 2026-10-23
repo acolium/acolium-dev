@@ -1609,6 +1609,10 @@ mod tests {
                 "SyntaxError",
             ),
             (
+                "globalThis.conversions = 0; try { classTokens.add('bad token', { toString() { conversions++; return 'later'; } }); 'missed' } catch (error) { error.name + ':' + conversions }",
+                "InvalidCharacterError:1",
+            ),
+            (
                 "try { classTokens.contains(Symbol()); 'missed' } catch (error) { error.name }",
                 "TypeError",
             ),
