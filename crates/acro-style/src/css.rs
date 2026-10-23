@@ -614,17 +614,19 @@ fn parse_rule_list(
             break;
         };
         let close = open + 1 + relative_close;
-        let selectors = prelude
+        if let Some(selectors) = prelude
             .split(',')
-            .filter_map(parse_selector)
-            .collect::<Vec<_>>();
-        let declarations = parse_declarations(&source[open + 1..close]);
-        if !selectors.is_empty() && !declarations.is_empty() {
-            rules.push(Rule {
-                selectors,
-                declarations,
-                source_order: first_source_order.saturating_add(rules.len()),
-            });
+            .map(parse_selector)
+            .collect::<Option<Vec<_>>>()
+        {
+            let declarations = parse_declarations(&source[open + 1..close]);
+            if !declarations.is_empty() {
+                rules.push(Rule {
+                    selectors,
+                    declarations,
+                    source_order: first_source_order.saturating_add(rules.len()),
+                });
+            }
         }
         cursor = close + 1;
     }

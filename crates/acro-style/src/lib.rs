@@ -2203,6 +2203,24 @@ mod tests {
     }
 
     #[test]
+    fn invalid_selector_invalidates_its_entire_selector_group() {
+        let document = parse(
+            "<style>#target { color: green; } #target, .item:nth-child(n +) { color: red; }</style><div id='target'></div><div class='item'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let target = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "target"))
+            })
+            .unwrap();
+
+        assert_eq!(styles.get(target).color, super::Color::rgb(0, 128, 0));
+    }
+
+    #[test]
     fn indexed_selector_candidates_still_match_ancestor_adjacent_and_pseudo_selectors() {
         let mut source = String::from(
             "<style>#root .target { color: red; } #root > .target { font-weight: 700; } #root > .previous + .target { font-style: italic; } #indexed-root > .first:first-child { font-style: italic; } #indexed-root > .last:last-child { color: purple; } #indexed-root > .nth:nth-child(2n + 1) { color: red; }",

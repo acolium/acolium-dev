@@ -13,6 +13,10 @@ each repeated pseudo-class occurrence increases the pseudo-class component. The 
 key each selector by its rightmost type/class/id, while every indexed candidate is checked against
 the complete selector before declarations are applied.
 
+Comma-separated selector groups are parsed atomically: if any member is malformed or unsupported,
+the entire CSS rule is discarded, as required by [Selectors Level 3, §5](https://www.w3.org/TR/selectors-3/#grouping)
+and [§12](https://www.w3.org/TR/selectors-3/#conformance).
+
 Matching first checks the rightmost compound. Single-compound selectors return at that point and do
 not walk the DOM ancestry. For a chain, the matcher iteratively collects element ancestors and uses
 top-down dynamic-programming state for child and descendant relationships. For a final `+`, the
@@ -62,7 +66,9 @@ zero coefficients; separator whitespace; malformed and out-of-range arguments; r
 element positions; repeated pseudo-class specificity; and a selective indexed candidate. The index
 test asserts that its rule index is selective before computing styles, so it exercises matching
 after rightmost-compound candidate selection rather than only the direct scan. Engine fixtures
-verify that winning adjacent and structural pseudo-class colors reach rendered text commands.
+verify that winning adjacent and structural pseudo-class colors reach rendered text commands. A
+cascade regression checks that a malformed nth-child member discards its valid sibling selector
+and declaration too.
 
 The `compute_styles` API continues to compute the same properties and cascade order. This change
 only extends which author selector entries can contribute rules. The basic trace fixture does not
