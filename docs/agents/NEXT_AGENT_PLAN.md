@@ -2,7 +2,29 @@
 
 Date: 2026-10-23
 
-## Current repository state
+## Current handover
+
+- Latest committed head at the start of this slice: `6806d18` (`docs: record delegated fixture click`) on `codex/product-readiness-css-js-2026-10-23`.
+- The current bounded target adds budgeted `Element.className` reads and writes to existing wrappers, then proves a trusted worker click changes the DOM snapshot and computed CSS color. The implementation, deterministic tests and synchronized evidence are complete in the prepared `script: support bounded className mutation` change; focused suites and the full local gate pass. Commit and fresh GPT-6 Luna High review are pending.
+- Keep the scope to an existing `class` attribute, exact attribute order, document budgets/revision, and a full render pass. Do not add node creation/removal, arbitrary native target forwarding, external scripts or incremental rendering claims.
+- Next target after this slice: add one CSS Selectors Level 3 sibling combinator to the existing bounded selector parser/matcher, with deterministic style and render evidence. Preserve selector/work bounds and existing descendant/child behavior. Revisit the unobserved native-input path when a usable UI observation route is available.
+- This is a continuing product-readiness goal, not a claim of full CSS Level 3, ES2026, Web APIs, native input or production-browser readiness. Keep hosted CI disabled and do not create a PR without explicit human instruction.
+
+### Completed bounded work — budgeted `className` mutation
+
+**Target and scope:** expose existing-element `className` reads and writes in the trusted-fixture bridge. Preserve other attributes/order and enforce per-document attribute and aggregate-string limits atomically. Prove that a trusted worker click publishes the class change and that the supported class rule changes computed style through the full render pass.
+
+**Before/after:** the binding previously exposed existing text-node mutation but no class mutation, so JavaScript could not change a class-based style. It now supports `element.className`; equal writes are no-ops, direct Symbol values are rejected, other values use the captured `String` intrinsic, and changed writes update the document revision. The demo's delegated action adds `script-ran`; the worker snapshot contains it and a full fixture render computes CSS green `(0, 128, 0)` for the status text.
+
+**Invariants:** no node creation/removal, exact lowercase `class` attribute updates, stable unrelated attribute order, existing generation/wrong-kind checks, atomic document budgets, no incremental renderer claim, external scripts disabled.
+
+**Verification performed:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-dom` passed 20 tests; `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script` passed 47; the focused worker/render test passed; `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed workspace checks/tests, strict Clippy, formatting and the no-hosted-CI policy gate; `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. The tests establish CPU-side snapshot and computed-style behavior, not native presentation. App inventory showed two demo bundles with the same identifier; binding by bundle ID was ambiguous, and binding the exact app path timed out after 30 seconds. No native click or selection was observed.
+
+**Commit and review:** the coherent implementation/evidence change is prepared for `script: support bounded className mutation`. Its commit hash and fresh reviewer result will be recorded at the next handover update.
+
+**Next bounded target:** implement the CSS Selectors Level 3 adjacent-sibling combinator in the existing bounded selector parser/matcher, with deterministic cascade and render coverage. Preserve existing descendant/child behavior and selector/work bounds. Revisit native interaction observation when the app UI bridge is usable.
+
+## Repository state at preceding handover
 
 - Repository: `acolium/acolium-dev`.
 - Branch: `codex/product-readiness-css-js-2026-10-23`, based on merged `main` at `774aab3`.
@@ -38,7 +60,7 @@ Move Acrolium toward a usable browser with growing CSS capability, an ES2026-ali
 
 **Commit and fresh review:** `7cf8588` (`script: bubble trusted fixture clicks`) is committed. A fresh GPT-6 Luna High source review found no implementation issue and one P2 handover finding: this section still described the implementation as awaiting commit and review. Commit `8cadcd9` records that result; its fresh GPT-6 Luna High review found one P2 planning typo because the next target named the fragment destination as the clicked anchor. The reviewer found no other issues, confirmed this section's review/test and verification claims, and passed `git diff --check 8cadcd9^ 8cadcd9`. Neither reviewer ran tests. This documentation follow-up identifies the actual clickable node before demo integration.
 
-**Next bounded target:** the delegated interactive-demo integration is completed below. Next, expose bounded `className` reads and writes for existing element wrappers. Use the document's existing attribute-budgeted mutation path so class changes advance the document revision; add worker/render evidence that a trusted click changes a class-based CSS result and publishes the changed snapshot. Do not create/remove nodes, forward untrusted native targets, or enable external scripts.
+**Continuation recorded at that handover:** the delegated interactive-demo integration is completed below. The bounded `className` target described in the current handover is its successor.
 
 ## Completed bounded work — delegated trusted-fixture click
 
@@ -52,7 +74,7 @@ Move Acrolium toward a usable browser with growing CSS capability, an ES2026-ali
 
 **Commit and fresh review:** `2ed02e3` (`demo: delegate trusted fixture click`) is committed. A fresh GPT-6 Luna High review found no implementation issues and one P2 stale handover target, recorded above. The reviewer confirmed the event guard, allowlist, worker lifecycle and regression, and passed `git diff --check 2ed02e3^ 2ed02e3`; it did not run tests. Commits remain local; do not create a PR without explicit instruction.
 
-**Next bounded target:** expose `Element.className` on existing wrappers and route writes through the document's bounded `set_element_attributes` mutation. Preserve other attributes and attribute order, enforce aggregate attribute/string budgets atomically, keep stale/wrong-kind handle checks, and prove that a trusted click changes a supported class selector result through the worker snapshot and full render path. This is a trusted-fixture mutation only; no node creation/removal, external scripts or incremental renderer claim.
+**Continuation recorded at that handover:** expose `Element.className` on existing wrappers and route writes through the document's bounded attribute mutation. This target is the implementation being completed in the current handover; its succeeding target is listed above.
 
 ## Completed bounded work — trusted-fixture click listener removal
 

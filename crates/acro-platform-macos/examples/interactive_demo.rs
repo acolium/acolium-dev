@@ -30,7 +30,7 @@ mod demo {
     use acro_scene::Scene;
     use acro_script::{ScriptLimits, ScriptRuntime};
 
-    const INDEX_HTML: &str = "<!doctype html><html><body id=\"fixture-page\">\
+    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, or drag across an image.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
@@ -891,7 +891,7 @@ mod demo {
 
                 if !listener_registration_attempted {
                     let registration_result = runtime.evaluate(
-                        "document.getElementById('fixture-page').addEventListener('click', function(event) { if (event.target !== document.getElementById('run-script') || event.currentTarget !== document.getElementById('fixture-page')) return; globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; document.getElementById('script-status').firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; });",
+                        "document.getElementById('fixture-page').addEventListener('click', function(event) { if (event.target !== document.getElementById('run-script') || event.currentTarget !== document.getElementById('fixture-page')) return; globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; document.getElementById('script-status').className = 'script-ran'; document.getElementById('script-status').firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; });",
                     );
                     listener_registration_attempted = registration_result.is_ok();
                 }
@@ -1368,8 +1368,9 @@ mod demo {
         use super::{
             DemoInputOutcome, DemoModel, FixtureLocation, FixtureNavigationError, FixtureNavigator,
             FixturePage, INDEX_HTML, InteractiveDemo, SnapshotApplyOutcome, VerificationCounters,
-            element_with_id, event_kind, resolve_fixture_href, verification_pointer_details,
-            verification_targets_changed,
+            element_with_id, event_kind, fixture_image_resources,
+            render_document_with_linked_stylesheets_and_images, resolve_fixture_href,
+            verification_pointer_details, verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -1482,6 +1483,31 @@ mod demo {
                 })
                 .expect("script action leaves its visible status text");
             assert_eq!(status_text, "Trusted fixture JavaScript ran 1 time(s).");
+            let status_class = document
+                .node(status)
+                .and_then(|node| match node.kind() {
+                    acro_dom::NodeKind::Element(element) => Some(
+                        element
+                            .attributes
+                            .iter()
+                            .find(|attribute| attribute.name.as_ref() == "class")
+                            .map(|attribute| attribute.value.as_ref()),
+                    ),
+                    _ => None,
+                })
+                .flatten()
+                .expect("className mutation is present in the snapshot");
+            assert_eq!(status_class, "script-ran");
+            let rendered = render_document_with_linked_stylesheets_and_images(
+                document.clone(),
+                &[],
+                metrics(800.0).logical_viewport(),
+                &TestMeasurer,
+                &fixture_image_resources().expect("fixture resources are available"),
+            )
+            .expect("mutated fixture renders");
+            let color = rendered.styles.get(status).color;
+            assert_eq!((color.r, color.g, color.b), (0, 128, 0));
             assert!(application.model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Index,
                 fragment: Some("picture".into()),

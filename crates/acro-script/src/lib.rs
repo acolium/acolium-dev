@@ -980,6 +980,124 @@ mod tests {
     }
 
     #[test]
+    fn class_name_reads_and_updates_existing_elements_with_string_conversion() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate("document.getElementById('status').className"),
+            Ok(ScriptValue::String(String::new()))
+        );
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.statusElement = document.getElementById('status'); statusElement.className = 17; statusElement.className"
+            ),
+            Ok(ScriptValue::String("17".into()))
+        );
+        let changed_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(changed_revision, initial_revision + 1);
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.String = () => 'overridden'; statusElement.className = 24; statusElement.className"
+            ),
+            Ok(ScriptValue::String("24".into()))
+        );
+        let latest_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(latest_revision, changed_revision + 1);
+        assert_eq!(
+            runtime.evaluate("statusElement.firstChild.className"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate("statusElement.className = Symbol('class')"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate("statusElement.className = '24'; statusElement.className"),
+            Ok(ScriptValue::String("24".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(latest_revision)
+        );
+    }
+
+    #[test]
+    fn class_name_updates_obey_attribute_and_string_payload_limits() {
+        let mut attribute_limited = Document::with_limits(DocumentLimits {
+            max_nodes: 2,
+            max_attributes: 1,
+            max_string_payload_bytes: 32,
+        })
+        .expect("custom limits are valid");
+        let element = attribute_limited
+            .create_element("div", vec![Attribute::new("id", "x")])
+            .expect("element fits custom limits");
+        attribute_limited
+            .append_child(attribute_limited.root(), element)
+            .expect("element is detached");
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(attribute_limited)
+            .expect("document binds");
+        let before_attribute_failure = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runtime.evaluate("document.getElementById('x').className = 'active'"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_attribute_failure)
+        );
+
+        let mut string_limited = Document::with_limits(DocumentLimits {
+            max_nodes: 2,
+            max_attributes: 2,
+            max_string_payload_bytes: 10,
+        })
+        .expect("custom limits are valid");
+        let element = string_limited
+            .create_element(
+                "p",
+                vec![Attribute::new("id", "x"), Attribute::new("class", "x")],
+            )
+            .expect("element exactly fits the string limit");
+        string_limited
+            .append_child(string_limited.root(), element)
+            .expect("element is detached");
+        runtime
+            .bind_document(string_limited)
+            .expect("second document binds");
+        let before_string_failure = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runtime.evaluate("document.getElementById('x').className = 'long'"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('x').className"),
+            Ok(ScriptValue::String("x".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_string_failure)
+        );
+    }
+
+    #[test]
     fn registered_click_listener_receives_direct_target_and_mutates_the_bound_document() {
         let (document, action) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");

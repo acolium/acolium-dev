@@ -226,6 +226,15 @@ const DOM_BOOTSTRAP: &str = r#"
         return;
       }
     } },
+    className: {
+      get() { return bridge.className(handleFor(this)); },
+      set(value) {
+        if (typeof value === "symbol") {
+          throw new TypeErrorCtor("Cannot convert a Symbol value to a string");
+        }
+        bridge.setClassName(handleFor(this), stringify(value));
+      }
+    },
     textContent: {
       get() { return bridge.textContent(handleFor(this)); },
       set(value) { bridge.setData(handleFor(this), String(value)); }
@@ -547,6 +556,37 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "className",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                read_class_name(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "setClassName",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, value: JsString<'js>| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let value = value.to_cstring()?;
+                    if value.len() > DEFAULT_MAX_DOCUMENT_STRING_BYTES {
+                        return Err(Exception::throw_message(
+                            &ctx,
+                            "className exceeds the document string-payload limit",
+                        ));
+                    }
+                    set_class_name(&state, handle, value.as_str())
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "textContent",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -615,6 +655,39 @@ fn lookup_element_by_id(
         cursor = preorder_next(document, node_id, document.root());
     }
     Ok(None)
+}
+
+fn read_class_name(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<String, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
+        return Err(DocumentBindingError::WrongNodeKind);
+    };
+    Ok(element
+        .attributes
+        .iter()
+        .find(|attribute| &*attribute.name == "class")
+        .map(|attribute| attribute.value.as_ref())
+        .unwrap_or_default()
+        .to_owned())
+}
+
+fn set_class_name(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    value: &str,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, handle)?;
+    document
+        .set_element_attribute_value(handle.node_id, "class", value)
+        .map_err(|error| match error {
+            DomError::InvalidNode => DocumentBindingError::WrongNodeKind,
+            other => DocumentBindingError::Dom(other),
+        })
 }
 
 fn dispatch_click_target(
@@ -898,7 +971,7 @@ fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::
             "DOM node handle belongs to a stale document generation"
         }
         DocumentBindingError::InvalidNode => "invalid DOM node handle",
-        DocumentBindingError::WrongNodeKind => "operation requires a text node",
+        DocumentBindingError::WrongNodeKind => "operation is not supported for this node type",
         DocumentBindingError::GenerationExhausted => "document generation counter exhausted",
         DocumentBindingError::ListenerRegistryResetFailed => {
             "click listener registry could not be reset"
@@ -907,7 +980,7 @@ fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::
             "text node data exceeds the per-call byte limit"
         }
         DocumentBindingError::Dom(DomError::StringPayloadLimitExceeded) => {
-            "text update exceeds the document string-payload limit"
+            "DOM string payload exceeds the document limit"
         }
         DocumentBindingError::Dom(_) => "DOM mutation was rejected",
     };
