@@ -18,6 +18,7 @@ members = [
     "crates/acro-gpu",
     "crates/acro-gpu-wgpu",
     "crates/acro-engine",
+    "crates/acro-script",
     "crates/acro-profile",
 ]
 

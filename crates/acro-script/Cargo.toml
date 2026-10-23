@@ -1,0 +1,16 @@
+[package]
+name = "acro-script"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+rquickjs = { git = "https://github.com/DelSkayn/rquickjs.git", rev = "c0bef90967bd91fbe12ce882b81d280db94843d0", default-features = false, features = ["std"] }
+
+[[bench]]
+name = "evaluation"
+harness = false
+
+[lints]
+workspace = true

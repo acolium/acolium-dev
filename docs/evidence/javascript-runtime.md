@@ -1,0 +1,25 @@
+# Trusted-fixture JavaScript runtime evidence
+
+## Revision and dependency boundary
+
+`acro-script` uses upstream `rquickjs` commit `c0bef90967bd91fbe12ce882b81d280db94843d0`. Cargo.lock pins that wrapper Git revision. Its tree records `sys/quickjs` as a submodule gitlink to QuickJS-NG commit `6d46d07d04041b40f4f49eaa7fdebe44c314c699` (0.17.0); the engine revision is not a separate Cargo.lock dependency. The wrapper source declares Rust 1.87.
+
+The crate selects only the `std` feature with default features disabled. The observed feature tree has no `parallel`, `loader`, `dyn-load` or `rust-alloc` feature. The implementation forbids unsafe Rust and calls the wrapper's safe `Runtime`, `Context` and `Ctx::eval` APIs. The API returns copied primitive values; JavaScript object and function handles do not escape the runtime.
+
+## Runtime contract
+
+`ScriptLimits::default()` caps the QuickJS allocator at 16 MiB, JavaScript stack at 256 KiB, source at 256 KiB, copied string results at 64 KiB, and interrupt callback checks at 256 per evaluation. Validated custom limits cap these at 128 MiB of engine allocator usage, 16 MiB of stack, 1 MiB of source, 1 MiB of copied output, and one million callback checks. Zero memory, stack or interrupt limits are rejected because QuickJS interprets those values as unlimited or disabled.
+
+The memory limit uses QuickJS-NG's default C allocator; the Rust allocator feature is not enabled. Tests confirm that an oversized typed-array allocation fails and that QuickJS's tracked `malloc_size` remains within the configured limit. This does not bound allocations made by the Rust wrapper, native stack memory, process RSS, driver memory or any future host binding. The interrupt count is not a wall-clock deadline. A worker thread is not process isolation.
+
+The crate binds no DOM, Web APIs, network, filesystem, OS or native modules. A test checks that `process`, `require`, `fetch`, `std` and `os` globals are undefined. It supports synchronous fixture evaluation only. Async disposal is exercised in one finite engine regression test; no public event loop or page microtask pump exists. External-page scripts remain disabled.
+
+## Verification
+
+Nine deterministic unit tests cover primitive results, unsupported values, source/result caps, rejected unbounded limits, loop interruption and post-interruption reuse, allocator and stack caps, host-global absence, fresh-runtime teardown, and selected fixed 0.17.0 regressions. The asynchronous disposal test uses a finite promise fixture. The `JS_NewTypedArray` out-of-bounds fix is not exercised through its raw embedder API; `acro-script` exposes no such API. No Test262 suite or conformance report has been run.
+
+`CARGO_NET_OFFLINE=true cargo +1.87.0 check --workspace --all-targets --locked`, `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-script --locked` and `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed. The local suite includes workspace tests, strict Clippy, formatting and the no-hosted-CI guard. `cargo fmt --all -- --check`, `./scripts/assert-no-ci.sh` and `git diff --check` also passed before commit.
+
+## Evaluation microbenchmark
+
+The `evaluation` benchmark warms a single runtime and measures 4,096 evaluations of a fixed IIFE that sums 64 integers. Two `cargo bench -p acro-script --bench evaluation --locked` runs on Apple M1 Pro, arm64, macOS 14.7.1 and Rust 1.95.0 measured 9,066 ns and 8,977 ns per evaluation. These are local synthetic workload observations; they do not measure page startup, async task scheduling, DOM calls, allocation count, RSS or native input latency, and they support no comparative speed claim.

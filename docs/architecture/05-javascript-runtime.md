@@ -1,6 +1,6 @@
 # JavaScript runtime decision
 
-Status reviewed 2026-10-23: JavaScript execution is not integrated. The latest published `rquickjs` crate still bundles QuickJS-NG 0.16.2, but its upstream Git source pins QuickJS-NG 0.17.0. A disposable consumer pinned to that upstream commit builds with a locked dependency graph on Rust 1.87 and 1.95, and Cargo fetched the required C-engine submodule. Acrolium's locked workspace passed on Rust 1.85 and 1.87 after replacing unstable let-chain syntax; its declared floor is now Rust 1.87 to honor the selected runtime wrapper. The upstream source remains a trusted-fixture prototype candidate, not an approved external-script engine or a basis for claiming complete ECMAScript 2026 conformance.
+Status reviewed 2026-10-23: a trusted-fixture `acro-script` prototype now embeds the selected upstream `rquickjs` source and passes its tests on Rust 1.87 and 1.95. Its API evaluates synchronous source, copies primitive results and applies source/result byte caps, an engine allocator limit, a JavaScript stack limit and an interrupt-callback budget. It does not run page scripts, expose DOM/WebIDL, schedule page tasks or load modules. The latest published `rquickjs` release still bundles QuickJS-NG 0.16.2; the pinned upstream source uses 0.17.0. The project has not run Test262 and makes no complete ECMAScript 2026 conformance claim. The workspace floor is Rust 1.87.
 
 ## Target and constraints
 
@@ -34,4 +34,4 @@ The Test262 repository describes tests for the latest drafts or most recently pu
 
 ## Next implementation slice
 
-With the workspace floor set to Rust 1.87, pin the exact wrapper and engine revisions, audit all exposed embedder API calls, and add the smallest trusted-fixture-only `acro-script` vertical slice with tests for evaluation, loop interruption, stack and memory limits, teardown and the fixed upstream regressions. Use a pinned Test262 snapshot for a per-feature language report. Do not connect scripts to navigation or external pages in that slice.
+Pin a Test262 snapshot and add a bounded per-feature language report, including the named ECMAScript 2026 additions. Add an owner-thread microtask/job pump with explicit per-evaluation work limits so asynchronous built-ins can be evaluated without unbounded queue draining. Keep DOM/WebIDL bindings, page task scheduling and page integration outside that slice; do not enable scripts from navigation or external pages.
