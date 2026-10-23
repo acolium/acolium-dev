@@ -143,6 +143,13 @@ pub fn discover_stylesheet_references(
             continue;
         }
         discovery.link_references_considered += 1;
+        if element
+            .attributes
+            .iter()
+            .any(|attribute| attribute.name.eq_ignore_ascii_case("disabled"))
+        {
+            continue;
+        }
         hrefs.push((node_id, href));
     }
 

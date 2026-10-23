@@ -112,6 +112,33 @@ fn ignores_non_stylesheet_links_missing_urls_and_empty_urls() {
 }
 
 #[test]
+fn disabled_stylesheets_are_not_discovered_for_fetching() {
+    let (mut document, head) = document_with_head();
+    document
+        .create_element(
+            "link",
+            vec![
+                Attribute::new("rel", "stylesheet"),
+                Attribute::new("href", "disabled.css"),
+                Attribute::new("DISABLED", "false"),
+            ],
+        )
+        .and_then(|link| document.append_child(head, link))
+        .unwrap();
+    let enabled = append_link(&mut document, head, "stylesheet", "enabled.css");
+    let page = NavigationUrl::parse("https://example.test/index.html").unwrap();
+
+    let discovery = discover_stylesheet_references(&page, &document);
+    assert_eq!(discovery.references().len(), 1);
+    assert_eq!(discovery.references()[0].link_node, enabled);
+    assert_eq!(
+        discovery.references()[0].url.as_str(),
+        "https://example.test/enabled.css"
+    );
+    assert_eq!(discovery.link_references_considered(), 2);
+}
+
+#[test]
 fn invalid_or_unsupported_urls_are_skipped_and_later_references_continue() {
     let (mut document, head) = document_with_head();
     append_link(
