@@ -2,7 +2,7 @@
 //! Retained-scene boundary between document paint and GPU backends.
 
 use acro_foundation::{Cursor, NodeId};
-use acro_geometry::Point;
+use acro_geometry::{Point, Rect};
 use acro_image::{DecodedImage, ImageResourceId, ImageResourceStats, ImageResources};
 use acro_layout::CopyTextNode;
 use acro_paint::{
@@ -44,6 +44,8 @@ pub struct SceneResourceStats {
     pub copy_text_node_capacity: usize,
     pub selection_rect_count: usize,
     pub selection_rect_capacity: usize,
+    pub viewport_feedback_rect_count: usize,
+    pub viewport_feedback_rect_capacity: usize,
     pub text_resource_count: usize,
     pub text_source_bytes: usize,
     pub text_source_capacity_bytes: usize,
@@ -66,7 +68,11 @@ pub struct Scene {
     copy_text_nodes: Vec<CopyTextNode>,
     selection_rects: Vec<acro_geometry::Rect>,
     selection_overlay_revision: u64,
+    viewport_feedback_rects: Vec<(Rect, Color)>,
+    viewport_feedback_revision: u64,
 }
+
+pub const MAX_VIEWPORT_FEEDBACK_RECTS: usize = 16;
 
 impl Scene {
     #[must_use]
@@ -145,6 +151,53 @@ impl Scene {
     #[must_use]
     pub const fn selection_overlay_revision(&self) -> u64 {
         self.selection_overlay_revision
+    }
+
+    #[must_use]
+    pub const fn viewport_feedback_revision(&self) -> u64 {
+        self.viewport_feedback_revision
+    }
+
+    #[must_use]
+    pub fn viewport_feedback_rects(&self) -> &[(Rect, Color)] {
+        &self.viewport_feedback_rects
+    }
+
+    /// Replaces bounded viewport-space control feedback without rebuilding page content.
+    pub fn set_viewport_feedback_rects(&mut self, rects: &[(Rect, Color)]) -> bool {
+        let is_drawable = |(rect, _): &&(Rect, Color)| {
+            rect.origin.x.is_finite()
+                && rect.origin.y.is_finite()
+                && rect.size.width.is_finite()
+                && rect.size.height.is_finite()
+                && rect.size.width > 0.0
+                && rect.size.height > 0.0
+        };
+        let mut current = self.viewport_feedback_rects.iter();
+        let mut next = rects
+            .iter()
+            .filter(is_drawable)
+            .take(MAX_VIEWPORT_FEEDBACK_RECTS);
+        let same = loop {
+            match (current.next(), next.next()) {
+                (Some(current), Some(next)) if current == next => {}
+                (None, None) => break true,
+                _ => break false,
+            }
+        };
+        if same {
+            return false;
+        }
+        self.viewport_feedback_rects.clear();
+        self.viewport_feedback_rects.extend(
+            rects
+                .iter()
+                .filter(is_drawable)
+                .take(MAX_VIEWPORT_FEEDBACK_RECTS)
+                .copied(),
+        );
+        self.viewport_feedback_revision = self.viewport_feedback_revision.wrapping_add(1);
+        true
     }
 
     /// Replaces the transient selection overlay without invalidating retained page content.
@@ -391,6 +444,8 @@ impl Scene {
             copy_text_node_capacity: self.copy_text_nodes.capacity(),
             selection_rect_count: self.selection_rects.len(),
             selection_rect_capacity: self.selection_rects.capacity(),
+            viewport_feedback_rect_count: self.viewport_feedback_rects.len(),
+            viewport_feedback_rect_capacity: self.viewport_feedback_rects.capacity(),
             text_resource_count: text.resource_count,
             text_source_bytes: text.source_bytes,
             text_source_capacity_bytes: text.source_capacity_bytes,
@@ -434,6 +489,10 @@ impl Scene {
                 .selection_rects
                 .capacity()
                 .saturating_mul(std::mem::size_of::<acro_geometry::Rect>()),
+            viewport_feedback_capacity_bytes: self
+                .viewport_feedback_rects
+                .capacity()
+                .saturating_mul(std::mem::size_of::<(Rect, Color)>()),
         }
     }
 
@@ -475,6 +534,10 @@ impl Scene {
             self.selection_rects.clear();
             self.selection_overlay_revision = self.selection_overlay_revision.wrapping_add(1);
         }
+        if !self.viewport_feedback_rects.is_empty() {
+            self.viewport_feedback_rects.clear();
+            self.viewport_feedback_revision = self.viewport_feedback_revision.wrapping_add(1);
+        }
         self.generation.0 = self.generation.0.wrapping_add(1);
         self.generation
     }
@@ -488,6 +551,7 @@ impl Scene {
         self.hit_test_items.shrink_to_fit();
         self.copy_text_nodes.shrink_to_fit();
         self.selection_rects.shrink_to_fit();
+        self.viewport_feedback_rects.shrink_to_fit();
     }
 }
 
@@ -500,6 +564,7 @@ pub struct SceneMemoryStats {
     pub hit_test_item_capacity_bytes: usize,
     pub copy_text_node_capacity_bytes: usize,
     pub selection_rect_capacity_bytes: usize,
+    pub viewport_feedback_capacity_bytes: usize,
 }
 
 impl SceneMemoryStats {
@@ -512,6 +577,7 @@ impl SceneMemoryStats {
             .saturating_add(self.hit_test_item_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
             .saturating_add(self.selection_rect_capacity_bytes)
+            .saturating_add(self.viewport_feedback_capacity_bytes)
     }
 }
 
@@ -544,7 +610,7 @@ mod tests {
     };
     use acro_style::{Color, compute_styles};
 
-    use super::{Scene, SceneHit};
+    use super::{MAX_VIEWPORT_FEEDBACK_RECTS, Scene, SceneHit};
 
     struct FixedMeasurer;
 
@@ -769,6 +835,37 @@ mod tests {
         assert!(scene.selection_rects().is_empty());
         assert_eq!(scene.generation().get(), generation.get() + 1);
         assert_eq!(scene.selection_overlay_revision(), revision + 2);
+    }
+
+    #[test]
+    fn viewport_feedback_is_bounded_and_does_not_rebuild_page_content() {
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList::default());
+        let generation = scene.generation();
+        let revision = scene.viewport_feedback_revision();
+        let feedback = [(Rect::new(2.0, 3.0, 12.0, 16.0), Color::rgba(4, 8, 12, 128))];
+
+        assert!(scene.set_viewport_feedback_rects(&feedback));
+        assert_eq!(scene.generation(), generation);
+        assert_eq!(scene.viewport_feedback_revision(), revision + 1);
+        assert_eq!(scene.viewport_feedback_rects(), feedback);
+        assert!(!scene.set_viewport_feedback_rects(&feedback));
+
+        let oversized = vec![feedback[0]; MAX_VIEWPORT_FEEDBACK_RECTS + 1];
+        assert!(scene.set_viewport_feedback_rects(&oversized));
+        assert_eq!(
+            scene.viewport_feedback_rects().len(),
+            MAX_VIEWPORT_FEEDBACK_RECTS
+        );
+        assert_eq!(
+            scene.memory_stats().viewport_feedback_capacity_bytes,
+            scene.resource_stats().viewport_feedback_rect_capacity
+                * std::mem::size_of::<(Rect, Color)>()
+        );
+
+        scene.replace(&DisplayList::default());
+        assert!(scene.viewport_feedback_rects().is_empty());
+        assert_eq!(scene.viewport_feedback_revision(), revision + 3);
     }
 
     #[test]

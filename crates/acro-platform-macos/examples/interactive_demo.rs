@@ -26,13 +26,14 @@ mod demo {
         ImageSelectionController, LinkInteractionController, NavigationRequest, TextNavigationKey,
         TextSelectionController,
     };
-    use acro_paint::HitTestItem;
+    use acro_paint::{DisplayCommand, HitTestItem};
     use acro_platform::{
         ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics,
     };
     use acro_platform_macos::{MacApplication, MacPointerSample, MacWindow, MacWindowHandler};
     use acro_scene::{Scene, SceneHit};
     use acro_script::{ScriptLimits, ScriptRuntime};
+    use acro_style::Color;
 
     const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active { background-color: #dbeafe; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
@@ -67,6 +68,38 @@ mod demo {
 
     const MAX_HREF_BYTES: usize = 512;
     const MAX_FRAGMENT_BYTES: usize = 128;
+    const CHROME_HEIGHT: f32 = 48.0;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    enum ChromeControl {
+        Back,
+        Forward,
+        Reload,
+    }
+
+    const CHROME_CONTROLS: [ChromeControl; 3] = [
+        ChromeControl::Back,
+        ChromeControl::Forward,
+        ChromeControl::Reload,
+    ];
+
+    impl ChromeControl {
+        const fn bounds(self) -> Rect {
+            match self {
+                Self::Back => Rect::new(8.0, 8.0, 48.0, 32.0),
+                Self::Forward => Rect::new(60.0, 8.0, 58.0, 32.0),
+                Self::Reload => Rect::new(124.0, 8.0, 62.0, 32.0),
+            }
+        }
+
+        const fn label(self) -> &'static str {
+            match self {
+                Self::Back => "Back",
+                Self::Forward => "Forward",
+                Self::Reload => "Reload",
+            }
+        }
+    }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     enum FixturePage {
@@ -132,6 +165,14 @@ mod demo {
             self.history.current_generation()
         }
 
+        fn can_go_back(&self) -> bool {
+            self.history.can_go_back()
+        }
+
+        fn can_go_forward(&self) -> bool {
+            self.history.can_go_forward()
+        }
+
         fn resolve(&self, href: &str) -> Result<FixtureLocation, FixtureNavigationError> {
             resolve_fixture_href(self.location(), href)
         }
@@ -169,6 +210,82 @@ mod demo {
         #[cfg(test)]
         fn history_len(&self) -> usize {
             self.history.history_len()
+        }
+    }
+
+    fn fixture_chrome_commands(width: f32, route: &str) -> Vec<DisplayCommand> {
+        let mut commands = Vec::with_capacity(8);
+        commands.push(DisplayCommand::FillRect {
+            rect: Rect::new(0.0, 0.0, width.max(0.0), CHROME_HEIGHT),
+            color: Color::rgb(32, 36, 44),
+        });
+        for control in CHROME_CONTROLS {
+            commands.push(DisplayCommand::FillRect {
+                rect: control.bounds(),
+                color: Color::rgb(57, 64, 76),
+            });
+            commands.push(DisplayCommand::DrawViewportText {
+                text: Arc::from(control.label()),
+                origin: Point::new(control.bounds().origin.x + 8.0, 0.0),
+                baseline_y: 28.0,
+                color: Color::rgb(244, 246, 250),
+                font_size: 13.0,
+                font_weight: 400,
+                italic: false,
+            });
+        }
+        commands.push(DisplayCommand::DrawViewportText {
+            text: Arc::from(route),
+            origin: Point::new(204.0, 0.0),
+            baseline_y: 28.0,
+            color: Color::rgb(220, 224, 232),
+            font_size: 13.0,
+            font_weight: 400,
+            italic: false,
+        });
+        commands
+    }
+
+    fn content_viewport_height(viewport_height: f32) -> f32 {
+        (viewport_height - CHROME_HEIGHT).max(0.0)
+    }
+
+    fn is_chrome_position(position: Point) -> bool {
+        position.y.is_finite() && (0.0..CHROME_HEIGHT).contains(&position.y)
+    }
+
+    #[cfg(test)]
+    fn page_coordinates_to_window_event(event: PlatformEvent) -> PlatformEvent {
+        let to_window_position = |mut position: Point| {
+            position.y += CHROME_HEIGHT;
+            position
+        };
+        match event {
+            PlatformEvent::PointerMoved { window, position } => PlatformEvent::PointerMoved {
+                window,
+                position: to_window_position(position),
+            },
+            PlatformEvent::PointerDown {
+                window,
+                button,
+                position,
+                shift,
+            } => PlatformEvent::PointerDown {
+                window,
+                button,
+                position: to_window_position(position),
+                shift,
+            },
+            PlatformEvent::PointerUp {
+                window,
+                button,
+                position,
+            } => PlatformEvent::PointerUp {
+                window,
+                button,
+                position: to_window_position(position),
+            },
+            event => event,
         }
     }
 
@@ -287,12 +404,19 @@ mod demo {
         document_generation: Option<NavigationGeneration>,
         content_height: f32,
         scroll_offset: Point,
+        chrome_hover: Option<ChromeControl>,
+        chrome_focus: Option<ChromeControl>,
+        chrome_pressed_pointer: Option<ChromeControl>,
+        chrome_pressed_space: Option<ChromeControl>,
+        chrome_pointer_over: bool,
         anchor_offsets: HashMap<String, f32>,
         rendered_page: Option<FixturePage>,
         rendered_document_revision: Option<(NavigationGeneration, u64)>,
         retained_document: Option<(NavigationGeneration, Document)>,
         pipeline_metrics: PipelineMetrics,
         pipeline_rebuild_count: usize,
+        #[cfg(test)]
+        test_page_coordinates: bool,
     }
 
     impl Default for DemoModel {
@@ -317,12 +441,19 @@ mod demo {
                 document_generation: None,
                 content_height: 0.0,
                 scroll_offset: Point::default(),
+                chrome_hover: None,
+                chrome_focus: None,
+                chrome_pressed_pointer: None,
+                chrome_pressed_space: None,
+                chrome_pointer_over: false,
                 anchor_offsets: HashMap::new(),
                 rendered_page: None,
                 rendered_document_revision: None,
                 retained_document: None,
                 pipeline_metrics: PipelineMetrics::default(),
                 pipeline_rebuild_count: 0,
+                #[cfg(test)]
+                test_page_coordinates: true,
             }
         }
     }
@@ -333,6 +464,12 @@ mod demo {
             event: PlatformEvent,
             font: &dyn TextMeasurer,
         ) -> Result<DemoEffects, DemoError> {
+            #[cfg(test)]
+            let event = if self.test_page_coordinates {
+                page_coordinates_to_window_event(event)
+            } else {
+                event
+            };
             let mut effects = DemoEffects::default();
             match event {
                 PlatformEvent::Resized { metrics, .. } => {
@@ -346,6 +483,19 @@ mod demo {
                 }
                 PlatformEvent::RedrawRequested { .. } | PlatformEvent::CloseRequested { .. } => {}
                 PlatformEvent::PointerMoved { position, .. } => {
+                    if is_chrome_position(position) {
+                        self.chrome_pointer_over = true;
+                        self.chrome_hover = self
+                            .chrome_control_at(position)
+                            .filter(|control| self.chrome_control_enabled(*control));
+                        let page_changed = self.clear_page_pointer_state(font)?;
+                        let feedback_changed = self.update_chrome_feedback();
+                        effects.redraw = page_changed || feedback_changed;
+                        return Ok(effects);
+                    }
+                    self.chrome_pointer_over = false;
+                    self.chrome_hover = None;
+                    let chrome_changed = self.update_chrome_feedback();
                     if let Some(metrics) = self.metrics {
                         let style_changed = self.update_hover_at(position, font)?;
                         let viewport = self.content_viewport(metrics);
@@ -377,7 +527,9 @@ mod demo {
                         let overlay_changed =
                             (style_changed || hover.hover_changed || selection_changed)
                                 && self.update_selection_overlay();
-                        effects.redraw = style_changed || overlay_changed;
+                        effects.redraw = chrome_changed || style_changed || overlay_changed;
+                    } else {
+                        effects.redraw = chrome_changed;
                     }
                 }
                 PlatformEvent::PointerDown {
@@ -386,6 +538,16 @@ mod demo {
                     shift,
                     ..
                 } => {
+                    if is_chrome_position(position) {
+                        effects.redraw = self.chrome_pointer_down(button, position, font)?;
+                        return Ok(effects);
+                    }
+                    self.chrome_pointer_over = false;
+                    self.chrome_hover = None;
+                    self.chrome_pressed_pointer = None;
+                    self.chrome_pressed_space = None;
+                    self.chrome_focus = None;
+                    let chrome_changed = self.update_chrome_feedback();
                     if let Some(metrics) = self.metrics {
                         let mut style_changed = self.update_hover_at(position, font)?;
                         let focused_before = self.focus_target();
@@ -438,12 +600,22 @@ mod demo {
                             || image.changed
                             || text_changed)
                             && self.update_selection_overlay();
-                        effects.redraw = style_changed || overlay_changed;
+                        effects.redraw = chrome_changed || style_changed || overlay_changed;
+                    } else {
+                        effects.redraw = chrome_changed;
                     }
                 }
                 PlatformEvent::PointerUp {
                     button, position, ..
                 } => {
+                    if is_chrome_position(position) {
+                        effects.redraw = self.chrome_pointer_up(button, position, font)?;
+                        return Ok(effects);
+                    }
+                    self.chrome_pointer_over = false;
+                    self.chrome_hover = None;
+                    self.chrome_pressed_pointer = None;
+                    let chrome_changed = self.update_chrome_feedback();
                     if let Some(metrics) = self.metrics {
                         let mut style_changed = self.update_hover_at(position, font)?;
                         let focused_before = self.focus_target();
@@ -513,10 +685,15 @@ mod demo {
                         let overlay_changed =
                             (style_changed || focus_changed || changed || outcome.hover_changed)
                                 && self.update_selection_overlay();
-                        effects.redraw = style_changed || overlay_changed;
+                        effects.redraw = chrome_changed || style_changed || overlay_changed;
+                    } else {
+                        effects.redraw = chrome_changed;
                     }
                 }
                 PlatformEvent::PointerLeft { .. } => {
+                    self.chrome_pointer_over = false;
+                    self.chrome_hover = None;
+                    self.chrome_pressed_pointer = None;
                     let changed = self.links.pointer_left().hover_changed;
                     self.element_clicks.pointer_left();
                     self.images.pointer_left();
@@ -527,7 +704,8 @@ mod demo {
                     let style_changed = self.apply_pending_interaction_restyle(font)?;
                     let overlay_changed =
                         (style_changed || changed) && self.update_selection_overlay();
-                    effects.redraw = style_changed || overlay_changed;
+                    let feedback_changed = self.update_chrome_feedback();
+                    effects.redraw = style_changed || overlay_changed || feedback_changed;
                 }
                 PlatformEvent::FocusChanged { focused, .. } => {
                     self.links.set_active(focused);
@@ -536,25 +714,42 @@ mod demo {
                     self.images.set_active(focused);
                     self.text.set_active(focused);
                     if !focused {
+                        self.chrome_pointer_over = false;
+                        self.chrome_hover = None;
+                        self.chrome_focus = None;
+                        self.chrome_pressed_pointer = None;
+                        self.chrome_pressed_space = None;
                         self.active_target = None;
                     }
                     let style_changed = self.apply_pending_interaction_restyle(font)?;
                     let overlay_changed = self.update_selection_overlay();
-                    effects.redraw = style_changed || overlay_changed;
+                    let feedback_changed = self.update_chrome_feedback();
+                    effects.redraw = style_changed || overlay_changed || feedback_changed;
                 }
                 PlatformEvent::Scroll { delta, .. } => {
-                    effects.redraw = self.scroll_by(delta, font)?;
+                    if !self.chrome_pointer_over {
+                        effects.redraw = self.scroll_by(delta, font)?;
+                    }
                 }
                 PlatformEvent::KeyDown { key, shift, .. } => match key {
                     KeyboardKey::Tab => {
-                        if self.focus_next_keyboard_target(shift) {
-                            let style_changed = self.apply_pending_interaction_restyle(font)?;
+                        let focused_before = self.focus_target();
+                        let focus_changed = self.focus_next_keyboard_target(shift);
+                        if focus_changed {
+                            let style_changed = if self.focus_target() != focused_before {
+                                self.apply_pending_interaction_restyle(font)?
+                            } else {
+                                false
+                            };
                             let overlay_changed = self.update_selection_overlay();
-                            effects.redraw = style_changed || overlay_changed;
+                            effects.redraw = style_changed || overlay_changed || focus_changed;
                         }
                     }
                     KeyboardKey::Enter => {
-                        if let Some(request) = self.links.activate_focused_link(&self.scene) {
+                        if let Some(control) = self.chrome_focus {
+                            effects.redraw = self.activate_chrome_control(control, font)?;
+                        } else if let Some(request) = self.links.activate_focused_link(&self.scene)
+                        {
                             effects.page_task = self.fixture_script_task(&request);
                             effects.redraw = self.navigate_request(request, font)?;
                         } else if let Some(target) = self.keyboard.activate_enter(&self.scene) {
@@ -562,10 +757,17 @@ mod demo {
                         }
                     }
                     KeyboardKey::Space => {
-                        let active_before = self.active_style_target();
-                        self.keyboard.space_key_down(&self.scene);
-                        if self.active_style_target() != active_before {
-                            effects.redraw = self.apply_pending_interaction_restyle(font)?;
+                        if let Some(control) = self.chrome_focus {
+                            if self.chrome_control_enabled(control) {
+                                self.chrome_pressed_space = Some(control);
+                                effects.redraw = self.update_chrome_feedback();
+                            }
+                        } else {
+                            let active_before = self.active_style_target();
+                            self.keyboard.space_key_down(&self.scene);
+                            if self.active_style_target() != active_before {
+                                effects.redraw = self.apply_pending_interaction_restyle(font)?;
+                            }
                         }
                     }
                     KeyboardKey::Back => effects.redraw = self.go_back(font)?,
@@ -623,12 +825,21 @@ mod demo {
                 },
                 PlatformEvent::KeyUp { key, .. } => {
                     if key == KeyboardKey::Space {
-                        let active_before = self.active_style_target();
-                        if let Some(target) = self.keyboard.space_key_up(&self.scene) {
-                            effects.page_task = self.fixture_element_click_task(target);
-                        }
-                        if self.active_style_target() != active_before {
-                            effects.redraw = self.apply_pending_interaction_restyle(font)?;
+                        if let Some(control) = self.chrome_pressed_space.take() {
+                            let activated = self.chrome_focus == Some(control)
+                                && self.chrome_control_enabled(control)
+                                && self.activate_chrome_control(control, font)?;
+                            self.normalize_chrome_interaction_state();
+                            let feedback_changed = self.update_chrome_feedback();
+                            effects.redraw = activated || feedback_changed;
+                        } else {
+                            let active_before = self.active_style_target();
+                            if let Some(target) = self.keyboard.space_key_up(&self.scene) {
+                                effects.page_task = self.fixture_element_click_task(target);
+                            }
+                            if self.active_style_target() != active_before {
+                                effects.redraw = self.apply_pending_interaction_restyle(font)?;
+                            }
                         }
                     }
                 }
@@ -645,7 +856,10 @@ mod demo {
                 return Ok(false);
             };
             self.scroll_by(
-                Point::new(0.0, direction * metrics.logical_viewport().height),
+                Point::new(
+                    0.0,
+                    direction * content_viewport_height(metrics.logical_viewport().height),
+                ),
                 font,
             )
         }
@@ -656,8 +870,12 @@ mod demo {
             };
             let viewport = metrics.logical_viewport();
             let previous = self.scroll_offset.y;
-            self.scroll_offset.y =
-                bounded_scroll_y(previous, delta.y, self.content_height, viewport.height);
+            self.scroll_offset.y = bounded_scroll_y(
+                previous,
+                delta.y,
+                self.content_height,
+                content_viewport_height(viewport.height),
+            );
             if self.scroll_offset.y == previous {
                 return Ok(false);
             }
@@ -686,9 +904,10 @@ mod demo {
 
         fn element_hover_target(&self, position: Point) -> Option<acro_foundation::NodeId> {
             let metrics = self.metrics?;
-            let viewport = self.content_viewport(metrics);
-            viewport.page_position(position)?;
-            let hit = self.scene.hit_test_topmost(position, self.scroll_offset)?;
+            let page_position = self.content_pointer_position(metrics, position)?;
+            let hit = self
+                .scene
+                .hit_test_topmost(page_position, self.scroll_offset)?;
             self.element_ancestor(match hit {
                 SceneHit::Box(node) | SceneHit::Text(node) | SceneHit::Image(node) => node,
             })
@@ -730,22 +949,71 @@ mod demo {
         }
 
         fn focus_next_keyboard_target(&mut self, backwards: bool) -> bool {
-            let current = self.focus_target();
             let button = self.fixture_keyboard_button();
-            let candidates = self
-                .scene
-                .link_hit_regions()
-                .iter()
-                .map(|region| region.target_node)
-                .chain(button);
-            let target = if backwards {
-                candidates
-                    .filter(|node| current.is_none_or(|focused| *node < focused))
-                    .max()
+            let page_candidates = || {
+                self.scene
+                    .link_hit_regions()
+                    .iter()
+                    .map(|region| region.target_node)
+                    .chain(button)
+            };
+            let enabled_controls = || {
+                CHROME_CONTROLS
+                    .into_iter()
+                    .filter(|control| self.chrome_control_enabled(*control))
+            };
+            let (chrome_target, target) = if let Some(current) = self.chrome_focus {
+                if backwards {
+                    (
+                        enabled_controls()
+                            .filter(|control| *control < current)
+                            .max(),
+                        None,
+                    )
+                } else {
+                    let next_control = enabled_controls()
+                        .filter(|control| *control > current)
+                        .min();
+                    (
+                        next_control,
+                        next_control
+                            .is_none()
+                            .then(|| page_candidates().min())
+                            .flatten(),
+                    )
+                }
+            } else if let Some(current) = self.focus_target() {
+                if backwards {
+                    let previous_page_target =
+                        page_candidates().filter(|node| *node < current).max();
+                    (
+                        previous_page_target
+                            .is_none()
+                            .then(|| enabled_controls().max())
+                            .flatten(),
+                        previous_page_target,
+                    )
+                } else {
+                    (None, page_candidates().filter(|node| *node > current).min())
+                }
+            } else if backwards {
+                let last_page_target = page_candidates().max();
+                (
+                    last_page_target
+                        .is_none()
+                        .then(|| enabled_controls().max())
+                        .flatten(),
+                    last_page_target,
+                )
             } else {
-                candidates
-                    .filter(|node| current.is_none_or(|focused| *node > focused))
-                    .min()
+                let first_control = enabled_controls().min();
+                (
+                    first_control,
+                    first_control
+                        .is_none()
+                        .then(|| page_candidates().min())
+                        .flatten(),
+                )
             };
             let link_target = target.filter(|node| {
                 self.scene
@@ -754,9 +1022,162 @@ mod demo {
                     .any(|region| region.target_node == *node)
             });
             let button_target = (target == button).then_some(target).flatten();
+            let previous_chrome = self.chrome_focus;
+            let previous_page = self.focus_target();
+            self.chrome_focus = chrome_target;
+            if chrome_target != previous_chrome {
+                self.chrome_pressed_space = None;
+            }
             let button_changed = self.keyboard.set_focused_target(&self.scene, button_target);
             let link_changed = self.links.set_focused_link(&self.scene, link_target);
-            button_changed || link_changed
+            let page_changed = previous_page != self.focus_target();
+            let chrome_changed = previous_chrome != self.chrome_focus;
+            let feedback_changed = self.update_chrome_feedback();
+            button_changed || link_changed || page_changed || chrome_changed || feedback_changed
+        }
+
+        fn chrome_control_enabled(&self, control: ChromeControl) -> bool {
+            match control {
+                ChromeControl::Back => self.navigation.can_go_back(),
+                ChromeControl::Forward => self.navigation.can_go_forward(),
+                ChromeControl::Reload => true,
+            }
+        }
+
+        fn chrome_control_at(&self, position: Point) -> Option<ChromeControl> {
+            CHROME_CONTROLS
+                .into_iter()
+                .find(|control| control.bounds().contains(position))
+        }
+
+        fn normalize_chrome_interaction_state(&mut self) {
+            if self
+                .chrome_focus
+                .is_some_and(|control| !self.chrome_control_enabled(control))
+            {
+                self.chrome_focus = None;
+            }
+            if self
+                .chrome_hover
+                .is_some_and(|control| !self.chrome_control_enabled(control))
+            {
+                self.chrome_hover = None;
+            }
+            if self
+                .chrome_pressed_pointer
+                .is_some_and(|control| !self.chrome_control_enabled(control))
+            {
+                self.chrome_pressed_pointer = None;
+            }
+            if self.chrome_pressed_space != self.chrome_focus {
+                self.chrome_pressed_space = None;
+            }
+        }
+
+        fn update_chrome_feedback(&mut self) -> bool {
+            let mut rects = [(Rect::default(), Color::WHITE); CHROME_CONTROLS.len()];
+            let mut len = 0;
+            for control in CHROME_CONTROLS {
+                let enabled = self.chrome_control_enabled(control);
+                let color = if !enabled {
+                    Color::rgba(0, 0, 0, 104)
+                } else if self.chrome_pressed_pointer == Some(control)
+                    || self.chrome_pressed_space == Some(control)
+                {
+                    Color::rgba(16, 20, 28, 88)
+                } else if self.chrome_focus == Some(control) {
+                    Color::rgba(80, 142, 236, 88)
+                } else if self.chrome_hover == Some(control) {
+                    Color::rgba(255, 255, 255, 44)
+                } else {
+                    continue;
+                };
+                rects[len] = (control.bounds(), color);
+                len += 1;
+            }
+            self.scene.set_viewport_feedback_rects(&rects[..len])
+        }
+
+        fn clear_page_pointer_state(&mut self, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
+            self.links.pointer_left();
+            self.element_clicks.pointer_left();
+            self.images.pointer_left();
+            self.text.pointer_left();
+            self.hover_position = None;
+            self.hover_target = None;
+            self.active_target = None;
+            let style_changed = self.apply_pending_interaction_restyle(font)?;
+            let overlay_changed = self.update_selection_overlay();
+            Ok(style_changed || overlay_changed)
+        }
+
+        fn chrome_pointer_down(
+            &mut self,
+            button: PointerButton,
+            position: Point,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            self.chrome_pointer_over = true;
+            let control = self
+                .chrome_control_at(position)
+                .filter(|control| self.chrome_control_enabled(*control));
+            self.chrome_hover = control;
+            self.chrome_pressed_pointer = (button == PointerButton::Primary)
+                .then_some(control)
+                .flatten();
+            let page_focus_before = self.focus_target();
+            let mut redraw = self.clear_page_pointer_state(font)?;
+            if button == PointerButton::Primary {
+                self.keyboard.set_focused_target(&self.scene, None);
+                self.links.set_focused_link(&self.scene, None);
+                self.chrome_focus = control;
+                self.chrome_pressed_space = None;
+            }
+            if self.focus_target() != page_focus_before {
+                redraw |= self.apply_pending_interaction_restyle(font)?;
+                redraw |= self.update_selection_overlay();
+            }
+            self.normalize_chrome_interaction_state();
+            redraw |= self.update_chrome_feedback();
+            Ok(redraw)
+        }
+
+        fn chrome_pointer_up(
+            &mut self,
+            button: PointerButton,
+            position: Point,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            self.chrome_pointer_over = true;
+            let control = self
+                .chrome_control_at(position)
+                .filter(|control| self.chrome_control_enabled(*control));
+            let pressed = self.chrome_pressed_pointer.take();
+            let mut redraw = self.clear_page_pointer_state(font)?;
+            if button == PointerButton::Primary && pressed == control {
+                if let Some(control) = pressed {
+                    redraw |= self.activate_chrome_control(control, font)?;
+                }
+            }
+            self.chrome_hover = control;
+            self.normalize_chrome_interaction_state();
+            redraw |= self.update_chrome_feedback();
+            Ok(redraw)
+        }
+
+        fn activate_chrome_control(
+            &mut self,
+            control: ChromeControl,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            let changed = match control {
+                ChromeControl::Back => self.go_back(font)?,
+                ChromeControl::Forward => self.go_forward(font)?,
+                ChromeControl::Reload => self.reload(font)?,
+            };
+            self.normalize_chrome_interaction_state();
+            let feedback_changed = self.update_chrome_feedback();
+            Ok(changed || feedback_changed)
         }
 
         fn scene_has_element_hit_in_document(
@@ -806,11 +1227,12 @@ mod demo {
         }
 
         fn element_click_target(&self, position: Point) -> Option<acro_foundation::NodeId> {
+            let page_position = self.content_pointer_position(self.metrics?, position)?;
             if self.navigation.location().page != FixturePage::Index
                 || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
                 || self
                     .scene
-                    .hit_test_link_region(position, self.scroll_offset)
+                    .hit_test_link_region(page_position, self.scroll_offset)
                     .is_some()
             {
                 return None;
@@ -1023,18 +1445,27 @@ mod demo {
                 return Ok(false);
             };
             let previous = self.scroll_offset.y;
-            self.set_fragment_scroll_offset(metrics.logical_viewport().height);
+            self.set_fragment_scroll_offset(content_viewport_height(
+                metrics.logical_viewport().height,
+            ));
             let mut style_changed = if let Some(position) = self.hover_position {
                 self.update_hover_at(position, font)?
             } else {
                 false
             };
             style_changed |= self.apply_pending_interaction_restyle(font)?;
-            self.set_fragment_scroll_offset(metrics.logical_viewport().height);
+            self.set_fragment_scroll_offset(content_viewport_height(
+                metrics.logical_viewport().height,
+            ));
             self.links
                 .refresh_hover(&self.scene, self.content_viewport(metrics));
             let overlay_changed = self.update_selection_overlay();
-            Ok(self.scroll_offset.y != previous || style_changed || overlay_changed)
+            self.normalize_chrome_interaction_state();
+            let feedback_changed = self.update_chrome_feedback();
+            Ok(self.scroll_offset.y != previous
+                || style_changed
+                || overlay_changed
+                || feedback_changed)
         }
 
         fn current_target_target(&self) -> Option<acro_foundation::NodeId> {
@@ -1134,7 +1565,7 @@ mod demo {
             self.rendered_focus_target = focus_target;
             self.rendered_target_target = target_target;
             if self.navigation.location().fragment.is_some() {
-                self.set_fragment_scroll_offset(viewport.height);
+                self.set_fragment_scroll_offset(content_viewport_height(viewport.height));
             }
             self.update_selection_overlay();
             if current_focus_target != focus_target {
@@ -1205,7 +1636,7 @@ mod demo {
 
         fn install_render_output(
             &mut self,
-            output: RenderOutput,
+            mut output: RenderOutput,
             viewport: Size,
             generation: NavigationGeneration,
             seek_fragment: bool,
@@ -1217,6 +1648,12 @@ mod demo {
             self.content_height = output.layout.content_size.height;
             self.anchor_offsets = collect_anchor_offsets(&output);
             self.pipeline_metrics = output.metrics;
+            let chrome =
+                fixture_chrome_commands(viewport.width, self.navigation.location().page.route());
+            output
+                .display_list
+                .append_viewport_overlay(&chrome)
+                .expect("fixture chrome uses bounded supported viewport commands");
             self.scene.replace(&output.display_list);
             if preserve_interactions {
                 self.keyboard.scene_restyled_preserving_focus(
@@ -1276,23 +1713,20 @@ mod demo {
                 self.pipeline_metrics.image_fragments,
             );
             if seek_fragment {
-                self.set_fragment_scroll_offset(viewport.height);
+                self.set_fragment_scroll_offset(content_viewport_height(viewport.height));
             } else {
                 self.scroll_offset.y = bounded_scroll_y(
                     self.scroll_offset.y,
                     0.0,
                     self.content_height,
-                    viewport.height,
+                    content_viewport_height(viewport.height),
                 );
             }
-            self.links.refresh_hover(
-                &self.scene,
-                ContentViewport::new(
-                    Rect::new(0.0, 0.0, viewport.width, viewport.height),
-                    self.scroll_offset,
-                ),
-            );
+            self.normalize_chrome_interaction_state();
+            self.links
+                .refresh_hover(&self.scene, self.content_viewport_for_size(viewport));
             self.update_selection_overlay();
+            self.update_chrome_feedback();
         }
 
         fn worker_document(&self) -> Option<Document> {
@@ -1311,11 +1745,31 @@ mod demo {
         }
 
         fn content_viewport(&self, metrics: SurfaceMetrics) -> ContentViewport {
-            let viewport = metrics.logical_viewport();
+            self.content_viewport_for_size(metrics.logical_viewport())
+        }
+
+        fn content_viewport_for_size(&self, viewport: Size) -> ContentViewport {
             ContentViewport::new(
-                Rect::new(0.0, 0.0, viewport.width, viewport.height),
+                Rect::new(
+                    0.0,
+                    CHROME_HEIGHT,
+                    viewport.width,
+                    content_viewport_height(viewport.height),
+                ),
                 self.scroll_offset,
             )
+        }
+
+        fn content_pointer_position(
+            &self,
+            metrics: SurfaceMetrics,
+            position: Point,
+        ) -> Option<Point> {
+            let content = self.content_viewport(metrics).content_rect;
+            content.contains(position).then_some(Point::new(
+                position.x - content.origin.x,
+                position.y - content.origin.y,
+            ))
         }
 
         fn update_selection_overlay(&mut self) -> bool {
@@ -1612,9 +2066,11 @@ mod demo {
                     .metrics
                     .map(|metrics| self.model.content_viewport(metrics));
                 let topmost_hit = pointer_position.and_then(|position| {
+                    let metrics = self.model.metrics?;
+                    let page_position = self.model.content_pointer_position(metrics, position)?;
                     self.model
                         .scene
-                        .hit_test_topmost(position, self.model.scroll_offset)
+                        .hit_test_topmost(page_position, self.model.scroll_offset)
                 });
                 let native_pointer_sample = pointer_position.and(self.native_pointer_sample);
                 (content_viewport, topmost_hit, native_pointer_sample)
@@ -1712,6 +2168,7 @@ mod demo {
                 };
                 let mut frame = FrameDescriptor::for_scene(metrics, &self.model.scene);
                 frame.scroll_offset = self.model.scroll_offset;
+                frame.document_origin = Point::new(0.0, CHROME_HEIGHT);
                 if let Err(error) = renderer.render(&self.model.scene, frame) {
                     self.error = Some(error.to_string());
                     return;
@@ -1725,7 +2182,11 @@ mod demo {
         }
 
         fn cursor_style(&self) -> CursorStyle {
-            self.model.links.cursor_style()
+            if self.model.chrome_hover.is_some() {
+                CursorStyle::Link
+            } else {
+                self.model.links.cursor_style()
+            }
         }
     }
 
@@ -1857,21 +2318,21 @@ mod demo {
                     "verify target link[{index}] href={:?} x={:.1} y={:.1}",
                     region.target,
                     region.rect.origin.x + region.rect.size.width * 0.5,
-                    region.rect.origin.y + region.rect.size.height * 0.5 - scroll_y,
+                    region.rect.origin.y + region.rect.size.height * 0.5 - scroll_y + CHROME_HEIGHT,
                 );
             }
             if let Some(region) = self.model.scene.image_hit_regions().first() {
                 eprintln!(
                     "verify target image x={:.1} y={:.1}",
                     region.rect.origin.x + region.rect.size.width * 0.5,
-                    region.rect.origin.y + region.rect.size.height * 0.5 - scroll_y,
+                    region.rect.origin.y + region.rect.size.height * 0.5 - scroll_y + CHROME_HEIGHT,
                 );
             }
             if let Some(region) = self.model.scene.text_hit_regions().first() {
                 eprintln!(
                     "verify target text x={:.1} y={:.1}",
                     region.rect.origin.x + region.rect.size.width * 0.5,
-                    region.rect.origin.y + region.rect.size.height * 0.5 - scroll_y,
+                    region.rect.origin.y + region.rect.size.height * 0.5 - scroll_y + CHROME_HEIGHT,
                 );
             }
         }
@@ -1907,7 +2368,7 @@ mod demo {
         };
         use acro_foundation::NodeId;
         use acro_geometry::{Point, Rect, Size};
-        use acro_interaction::{ContentViewport, NavigationRequest};
+        use acro_interaction::NavigationRequest;
         use acro_layout::TextMeasurer;
         use acro_paint::{DisplayCommand, HitTestItem};
         use acro_platform::{KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics, WindowId};
@@ -1917,9 +2378,10 @@ mod demo {
         use std::time::Duration;
 
         use super::{
-            DemoInputOutcome, DemoModel, FixtureLocation, FixtureNavigationError, FixtureNavigator,
-            FixturePage, INDEX_HTML, InteractiveDemo, SnapshotApplyOutcome, VerificationCounters,
-            element_with_id, event_kind, fixture_image_resources, resolve_fixture_href,
+            CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl, DemoInputOutcome, DemoModel,
+            FixtureLocation, FixtureNavigationError, FixtureNavigator, FixturePage, INDEX_HTML,
+            InteractiveDemo, SnapshotApplyOutcome, VerificationCounters, element_with_id,
+            event_kind, fixture_image_resources, resolve_fixture_href,
             verification_pointer_details, verification_targets_changed,
         };
 
@@ -1967,6 +2429,31 @@ mod demo {
             model
         }
 
+        fn rendered_model_with_bidirectional_history(height: f32) -> DemoModel {
+            let mut model = DemoModel::default();
+            assert!(model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Index,
+                fragment: Some("picture".into()),
+            }));
+            assert!(model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Details,
+                fragment: None,
+            }));
+            assert!(model.navigation.back());
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window: WindowId::new(1),
+                        metrics: metrics(height),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.navigation.can_go_back());
+            assert!(model.navigation.can_go_forward());
+            model
+        }
+
         fn rendered_model_with_html(html: &str, height: f32) -> DemoModel {
             let mut model = DemoModel::default();
             let surface_metrics = metrics(height);
@@ -1990,7 +2477,7 @@ mod demo {
                 .fixture_keyboard_button()
                 .expect("the keyboard fixture button is visible");
             let window = WindowId::new(1);
-            for _ in 0..=model.scene.link_hit_regions().len() {
+            for _ in 0..=model.scene.link_hit_regions().len() + CHROME_CONTROLS.len() {
                 if model.keyboard.focused_target() == Some(target) {
                     break;
                 }
@@ -2270,6 +2757,22 @@ mod demo {
                 .collect::<Vec<_>>();
             expected.sort_unstable();
 
+            for control in [ChromeControl::Reload] {
+                model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window: WindowId::new(1),
+                            key: KeyboardKey::Tab,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert_eq!(model.chrome_focus, Some(control));
+                assert_eq!(model.focus_target(), None);
+                assert_eq!(model.rendered_focus_target, None);
+            }
+
             for target in expected.iter().copied() {
                 model
                     .event(
@@ -2281,15 +2784,16 @@ mod demo {
                         &TestMeasurer,
                     )
                     .unwrap();
+                assert_eq!(model.chrome_focus, None);
                 assert_eq!(model.focus_target(), Some(target));
                 assert_eq!(model.rendered_focus_target, Some(target));
             }
 
-            for (shift, expected_focus) in [
-                (false, None),
-                (false, expected.first().copied()),
-                (true, None),
-                (true, expected.last().copied()),
+            for (shift, expected_focus, expected_chrome_focus) in [
+                (false, None, None),
+                (false, None, Some(ChromeControl::Reload)),
+                (true, None, None),
+                (true, expected.last().copied(), None),
             ] {
                 model
                     .event(
@@ -2302,7 +2806,306 @@ mod demo {
                     )
                     .unwrap();
                 assert_eq!(model.focus_target(), expected_focus);
+                assert_eq!(model.chrome_focus, expected_chrome_focus);
                 assert_eq!(model.rendered_focus_target, expected_focus);
+            }
+        }
+
+        #[test]
+        fn navigation_chrome_stays_in_viewport_and_uses_a_reduced_scroll_range() {
+            let mut model = rendered_model(180.0);
+            let generation = model.scene.generation();
+            let rebuilds = model.pipeline_rebuild_count;
+            let content_height_before = model.content_height;
+            let viewport = model.content_viewport(metrics(180.0));
+
+            assert_eq!(viewport.content_rect.origin.y, CHROME_HEIGHT);
+            assert_eq!(viewport.content_rect.size.height, 180.0 - CHROME_HEIGHT);
+            assert!(
+                viewport
+                    .page_position(Point::new(200.0, CHROME_HEIGHT - 0.1))
+                    .is_none()
+            );
+            assert!(
+                viewport
+                    .page_position(Point::new(200.0, CHROME_HEIGHT + 0.1))
+                    .is_some()
+            );
+            assert!(model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::FillRect { rect, color }
+                    if *rect == Rect::new(0.0, 0.0, 420.0, CHROME_HEIGHT)
+                        && *color == acro_style::Color::rgb(32, 36, 44)
+            )));
+            assert!(model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::DrawViewportText { text, .. } if text.as_ref() == "index.html"
+            )));
+            assert_eq!(
+                model
+                    .scene
+                    .commands()
+                    .iter()
+                    .filter(|command| matches!(command, DisplayCommand::BeginViewportOverlay))
+                    .count(),
+                1
+            );
+
+            let maximum_scroll =
+                (content_height_before - viewport.content_rect.size.height).max(0.0);
+            assert!(
+                model
+                    .scroll_by(Point::new(0.0, 100_000.0), &TestMeasurer)
+                    .unwrap()
+            );
+            assert_eq!(model.scroll_offset.y, maximum_scroll);
+            assert_eq!(model.content_height, content_height_before);
+            assert_eq!(model.scene.generation(), generation);
+            assert_eq!(model.pipeline_rebuild_count, rebuilds);
+        }
+
+        #[test]
+        fn toolbar_blocks_the_full_strip_and_uses_fixture_history_actions() {
+            let mut model = rendered_model(800.0);
+            model.test_page_coordinates = false;
+            let window = WindowId::new(1);
+            let initial_location = model.navigation.location().clone();
+            let initial_generation = model.navigation.generation();
+            assert!(
+                model
+                    .scene
+                    .hit_test_topmost(Point::new(20.0, 20.0), model.scroll_offset)
+                    .is_some()
+            );
+
+            for position in [
+                Point::new(32.0, 24.0),
+                Point::new(88.0, 24.0),
+                Point::new(230.0, 24.0),
+                Point::new(350.0, 24.0),
+            ] {
+                for event in [
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                ] {
+                    let effects = model.event(event, &TestMeasurer).unwrap();
+                    assert_eq!(effects.input_outcome, None);
+                    assert_eq!(effects.page_task, None);
+                }
+            }
+            assert_eq!(model.navigation.location(), &initial_location);
+            assert_eq!(model.navigation.generation(), initial_generation);
+            assert!(!model.navigation.can_go_back());
+            assert!(!model.navigation.can_go_forward());
+
+            let reload_position = Point::new(155.0, 24.0);
+            let down = model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: reload_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(down.redraw);
+            assert_eq!(model.chrome_pressed_pointer, Some(ChromeControl::Reload));
+            let reload_generation = model.navigation.generation();
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: reload_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_ne!(model.navigation.generation(), reload_generation);
+            assert_eq!(model.navigation.location().page, FixturePage::Index);
+
+            click_link(&mut model, "details.html#destination", 800.0);
+            assert_eq!(model.navigation.location().page, FixturePage::Details);
+            assert!(model.navigation.can_go_back());
+            assert!(model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::DrawViewportText { text, .. } if text.as_ref() == "details.html"
+            )));
+
+            let back_position = Point::new(32.0, 24.0);
+            for event in [
+                PlatformEvent::PointerDown {
+                    window,
+                    button: PointerButton::Primary,
+                    position: back_position,
+                    shift: false,
+                },
+                PlatformEvent::PointerUp {
+                    window,
+                    button: PointerButton::Primary,
+                    position: back_position,
+                },
+            ] {
+                model.event(event, &TestMeasurer).unwrap();
+            }
+            assert_eq!(model.navigation.location().page, FixturePage::Index);
+            assert!(model.navigation.can_go_forward());
+            assert!(model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::DrawViewportText { text, .. } if text.as_ref() == "index.html"
+            )));
+        }
+
+        #[test]
+        fn toolbar_keyboard_order_skips_disabled_controls_and_activates_on_keyup_for_space() {
+            let mut model = rendered_model(800.0);
+            let window = WindowId::new(1);
+            assert!(!model.navigation.can_go_back());
+            assert!(!model.navigation.can_go_forward());
+
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Tab,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.chrome_focus, Some(ChromeControl::Reload));
+            let before_space = model.navigation.generation();
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.chrome_pressed_space, Some(ChromeControl::Reload));
+            assert_eq!(model.navigation.generation(), before_space);
+
+            model
+                .event(
+                    PlatformEvent::FocusChanged {
+                        window,
+                        focused: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::KeyUp {
+                        window,
+                        key: KeyboardKey::Space,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.navigation.generation(), before_space);
+
+            model
+                .event(
+                    PlatformEvent::FocusChanged {
+                        window,
+                        focused: true,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Tab,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.navigation.generation(), before_space);
+            model
+                .event(
+                    PlatformEvent::KeyUp {
+                        window,
+                        key: KeyboardKey::Space,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_ne!(model.navigation.generation(), before_space);
+
+            let mut history_model = rendered_model_with_bidirectional_history(800.0);
+            for control in [
+                ChromeControl::Back,
+                ChromeControl::Forward,
+                ChromeControl::Reload,
+            ] {
+                history_model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window,
+                            key: KeyboardKey::Tab,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert_eq!(history_model.chrome_focus, Some(control));
+            }
+            history_model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Tab,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(history_model.chrome_focus, None);
+            assert!(history_model.focus_target().is_some());
+            for control in [
+                ChromeControl::Reload,
+                ChromeControl::Forward,
+                ChromeControl::Back,
+            ] {
+                history_model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window,
+                            key: KeyboardKey::Tab,
+                            shift: true,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert_eq!(history_model.chrome_focus, Some(control));
             }
         }
 
@@ -3368,10 +4171,10 @@ mod demo {
                 .expect("selection fixture text has a hit region");
             let viewport = model.content_viewport(model.metrics.expect("model has metrics"));
             let y = target_region.rect.origin.y + target_region.rect.size.height * 0.5;
-            let start = Point::new(target_region.rect.origin.x + 1.0, y);
+            let start = Point::new(target_region.rect.origin.x + 1.0, y + CHROME_HEIGHT);
             let end = Point::new(
                 target_region.rect.origin.x + target_region.rect.size.width - 1.0,
-                y,
+                y + CHROME_HEIGHT,
             );
             model
                 .text
@@ -3686,7 +4489,8 @@ mod demo {
             let mut model = rendered_model(viewport_height);
             let initial_generation = model.scene.generation();
             let initial_rebuilds = model.pipeline_rebuild_count;
-            let maximum_scroll = (model.content_height - viewport_height).max(0.0);
+            let content_height = viewport_height - CHROME_HEIGHT;
+            let maximum_scroll = (model.content_height - content_height).max(0.0);
             assert!(maximum_scroll > 0.0);
 
             let page_down = model
@@ -3700,7 +4504,7 @@ mod demo {
                 )
                 .unwrap();
             assert!(page_down.redraw);
-            assert_eq!(model.scroll_offset.y, viewport_height.min(maximum_scroll));
+            assert_eq!(model.scroll_offset.y, content_height.min(maximum_scroll));
             assert_eq!(model.scene.generation(), initial_generation);
             assert_eq!(model.pipeline_rebuild_count, initial_rebuilds);
 
@@ -3774,10 +4578,12 @@ mod demo {
                 link.rect.origin.x + link.rect.size.width * 0.5,
                 link.rect.origin.y + link.rect.size.height * 0.5 - model.scroll_offset.y,
             );
-            let viewport =
-                ContentViewport::new(Rect::new(0.0, 0.0, 420.0, height), model.scroll_offset);
-            assert!(viewport.page_position(position).is_some());
+            let window_position = Point::new(position.x, position.y + CHROME_HEIGHT);
+            let viewport = model.content_viewport(metrics(height));
+            assert!(viewport.page_position(window_position).is_some());
             let window = WindowId::new(1);
+            let previous_test_page_coordinates = model.test_page_coordinates;
+            model.test_page_coordinates = true;
             model
                 .event(
                     PlatformEvent::PointerDown {
@@ -3799,6 +4605,7 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
+            model.test_page_coordinates = previous_test_page_coordinates;
         }
 
         fn linked_image_index(model: &DemoModel, href: &str) -> usize {
@@ -4419,10 +5226,11 @@ mod demo {
             let focus_background = acro_style::Color::rgb(255, 255, 0);
             let window = WindowId::new(1);
 
-            for (shift, expected_focus, unfocused) in [
-                (false, Some(first), None),
-                (false, Some(second), Some(first)),
-                (true, Some(first), Some(second)),
+            for (shift, expected_focus, expected_chrome_focus, unfocused) in [
+                (false, None, Some(ChromeControl::Reload), None),
+                (false, Some(first), None, None),
+                (false, Some(second), None, Some(first)),
+                (true, Some(first), None, Some(second)),
             ] {
                 let outcome = model
                     .event(
@@ -4435,18 +5243,19 @@ mod demo {
                     )
                     .unwrap();
                 assert!(outcome.redraw);
+                assert_eq!(model.chrome_focus, expected_chrome_focus);
                 assert_eq!(model.links.focused_link(), expected_focus);
                 assert_eq!(model.rendered_focus_target, expected_focus);
-                assert!(!model.scene.selection_rects().is_empty());
-                assert_eq!(
-                    model
-                        .styles
-                        .as_ref()
-                        .unwrap()
-                        .get(expected_focus.unwrap())
-                        .background,
-                    focus_background
-                );
+                if let Some(focused) = expected_focus {
+                    assert!(!model.scene.selection_rects().is_empty());
+                    assert_eq!(
+                        model.styles.as_ref().unwrap().get(focused).background,
+                        focus_background
+                    );
+                } else {
+                    assert!(model.scene.selection_rects().is_empty());
+                    assert_eq!(model.scene.viewport_feedback_rects().len(), 3);
+                }
                 if let Some(unfocused) = unfocused {
                     assert_eq!(
                         model.styles.as_ref().unwrap().get(unfocused).background,
@@ -4492,6 +5301,16 @@ mod demo {
         fn hover_style_rebuild_preserves_focused_link_outline() {
             let mut model = rendered_model(800.0);
             let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Tab,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
             model
                 .event(
                     PlatformEvent::KeyDown {
@@ -4734,7 +5553,8 @@ mod demo {
 
         #[test]
         fn scroll_and_fragment_changes_refresh_link_hover_under_stationary_pointer() {
-            let mut model = rendered_model(260.0);
+            let viewport_height = 400.0;
+            let mut model = rendered_model(viewport_height);
             let stable_link_node =
                 element_with_id(&model.retained_document.as_ref().unwrap().1, "stable-hover")
                     .unwrap();
@@ -4780,7 +5600,8 @@ mod demo {
             assert_hover_matches_scene(&model);
             assert_eq!(model.pipeline_rebuild_count, 1);
 
-            let scroll_distance = (1..=(model.content_height - 260.0).ceil() as usize)
+            let scroll_distance = (1..=(model.content_height - (viewport_height - CHROME_HEIGHT))
+                .ceil() as usize)
                 .find(|distance| {
                     model
                         .scene
@@ -5074,6 +5895,16 @@ mod demo {
         fn keyboard_focus_enter_and_back_use_the_same_fixture_navigation_boundary() {
             let mut model = rendered_model(260.0);
             let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Tab,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
             model
                 .event(
                     PlatformEvent::KeyDown {

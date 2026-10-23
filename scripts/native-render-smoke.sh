@@ -106,7 +106,7 @@ assert status["image_restore_texture_upload_bytes"] == 4096, status
 assert status["steady_redraw_frame_target_bytes"] == 0, status
 assert status["steady_redraw_draw_call_count"] == 1, status
 assert status["scroll_frame_target_bytes"] == 0, status
-assert status["scroll_draw_call_count"] == 2, status
+assert status["scroll_draw_call_count"] == 3, status
 assert status["reload_frame_target_bytes"] == 0, status
 assert status["reload_draw_call_count"] == 3, status
 for prefix in ("steady_redraw", "scroll"):
@@ -191,9 +191,13 @@ for name in names:
         metadata["renderer_glyph_atlas_dirty_bytes"] > 0
     ), (name, metadata)
     overlay_command_count = 3 if name.startswith("tall-") else 0
+    feedback_rect_count = 1 if name.startswith("tall-") else 0
     assert metadata["scene_command_count"] == (
         metadata["pipeline_paint_commands"] + overlay_command_count
     ), (name, metadata)
+    assert metadata["scene_viewport_feedback_rect_count"] == feedback_rect_count, (name, metadata)
+    assert metadata["renderer_viewport_feedback_rect_count"] == feedback_rect_count, (name, metadata)
+    assert metadata["renderer_viewport_feedback_draw_call_count"] == feedback_rect_count, (name, metadata)
     assert metadata["scene_text_resource_count"] == metadata["pipeline_text_resource_count"], (name, metadata)
     assert metadata["scene_text_source_bytes"] <= metadata["scene_text_source_capacity_bytes"], (name, metadata)
     assert metadata["renderer_text_source_bytes"] <= metadata["renderer_text_source_capacity_bytes"], (name, metadata)
@@ -218,6 +222,7 @@ for name in names:
         + 32
         + status["reload_blit_buffer_bytes"]
         + metadata["renderer_vertex_buffer_capacity_bytes"]
+        + metadata["renderer_viewport_feedback_vertex_buffer_capacity_bytes"]
         + metadata["renderer_image_texture_bytes"]
     ), (name, metadata)
     assert metadata["submission_count"] == 1, (name, metadata)
@@ -226,7 +231,7 @@ for name in names:
         if name == "images-440x540"
         else 4
         if name == "author-css-500x520"
-        else 3
+        else 4
         if name.startswith("tall-")
         else 2
     )
@@ -276,6 +281,7 @@ assert scrolled["uploaded_bytes"] == 16, scrolled
 assert scrolled["renderer_scene_rebuilt"] is False, scrolled
 assert scrolled["renderer_text_commands_processed"] == 0, scrolled
 assert scrolled["renderer_glyph_rasterization_count"] == 0, scrolled
+assert scrolled["renderer_viewport_feedback_rebuilt"] is False, scrolled
 
 def ppm_pixels(name):
     lines = (directory / f"{name}.ppm").read_bytes().split(b"\n", 3)
