@@ -459,9 +459,9 @@ pub fn compute_styles_with_linked_stylesheets(
 ///
 /// The linked-source order still follows each source's `<link>` node in the DOM. Link `media`
 /// supports `all`, `screen`, and `print` types, comma-separated query lists, `not`/`only`, and
-/// pixel `width`/`height` features with `min-` and `max-` bounds. Unsupported or invalid queries
-/// do not activate their source. This does not evaluate `media` on `<style>` elements or CSS
-/// `@media` rules.
+/// pixel `width`/`height` features with `min-` and `max-` bounds, plus `orientation: portrait` or
+/// `orientation: landscape`. Unsupported or invalid queries do not activate their source. This
+/// does not evaluate `media` on `<style>` elements or CSS `@media` rules.
 pub fn compute_styles_with_linked_stylesheets_for_viewport(
     document: &Document,
     linked_sources: &[LinkedStylesheetSource<'_>],
@@ -1137,7 +1137,7 @@ mod tests {
     #[test]
     fn linked_stylesheet_media_uses_viewport_and_preserves_matching_cascade_order() {
         let document = parse(
-            "<head><link id='wide' rel='stylesheet' href='wide.css' media='print, screen and (min-width: 320px) and (max-height: 200px)'><link id='narrow' rel='stylesheet' href='narrow.css' media='screen and (max-width: 319px)'><link id='unsupported' rel='stylesheet' href='unsupported.css' media='screen and (orientation: landscape)'></head><body><p id='target'>viewport</p></body>",
+            "<head><link id='wide' rel='stylesheet' href='wide.css' media='print, screen and (min-width: 320px) and (max-height: 200px)'><link id='narrow' rel='stylesheet' href='narrow.css' media='screen and (max-width: 319px)'><link id='unsupported' rel='stylesheet' href='unsupported.css' media='screen and (orientation: sideways)'></head><body><p id='target'>viewport</p></body>",
         )
         .unwrap();
         let target = node_with_id(&document, "target");

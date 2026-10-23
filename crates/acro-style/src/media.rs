@@ -191,6 +191,29 @@ impl<'a> QueryParser<'a> {
 fn evaluate_feature(feature: &str, viewport: MediaViewport) -> Result<bool, ()> {
     let (name, value) = feature.split_once(':').ok_or(())?;
     let name = trim_css_whitespace(name);
+    if name.eq_ignore_ascii_case("orientation") {
+        if !viewport.width_px.is_finite()
+            || viewport.width_px < 0.0
+            || !viewport.height_px.is_finite()
+            || viewport.height_px < 0.0
+        {
+            return Err(());
+        }
+        let orientation = if viewport.height_px >= viewport.width_px {
+            "portrait"
+        } else {
+            "landscape"
+        };
+        let value = trim_css_whitespace(value);
+        return if orientation.eq_ignore_ascii_case(value) {
+            Ok(true)
+        } else if value.eq_ignore_ascii_case("portrait") || value.eq_ignore_ascii_case("landscape")
+        {
+            Ok(false)
+        } else {
+            Err(())
+        };
+    }
     let expected = parse_nonnegative_px(value)?;
     let (actual, comparison) = if name.eq_ignore_ascii_case("width") {
         (viewport.width_px, Comparison::Equal)
@@ -294,10 +317,34 @@ mod tests {
     }
 
     #[test]
+    fn orientation_matches_viewport_axes_and_includes_square_as_portrait() {
+        assert!(matches_link_media(
+            Some("screen and (orientation: LANDSCAPE)"),
+            viewport(320.0, 200.0)
+        ));
+        assert!(matches_link_media(
+            Some("screen and (orientation: portrait)"),
+            viewport(200.0, 320.0)
+        ));
+        assert!(matches_link_media(
+            Some("screen and (orientation: portrait)"),
+            viewport(200.0, 200.0)
+        ));
+        assert!(!matches_link_media(
+            Some("screen and (orientation: landscape)"),
+            viewport(200.0, 200.0)
+        ));
+        assert!(!matches_link_media(
+            Some("screen and (orientation: portrait)"),
+            viewport(f32::NAN, 200.0)
+        ));
+    }
+
+    #[test]
     fn unsupported_malformed_and_over_budget_queries_do_not_match() {
         let viewport = viewport(320.0, 200.0);
         for query in [
-            "screen and (orientation: landscape)",
+            "screen and (orientation: sideways)",
             "screen and (min-width: 20em)",
             "screen and (min-width: -1px)",
             "screen and (min-width: NaNpx)",
