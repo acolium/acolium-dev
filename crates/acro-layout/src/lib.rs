@@ -1383,6 +1383,21 @@ fn image_size(
     }
 }
 
+fn definite_flex_block_item_height(style: ComputedStyle, vertical_edges: f32) -> Option<f32> {
+    let specified_height = style.height.filter(|_| !style.height_auto)?;
+    let minimum = content_box_size(style.min_height, style.box_sizing, vertical_edges).max(0.0);
+    let maximum = style
+        .max_height
+        .map(|height| content_box_size(height, style.box_sizing, vertical_edges));
+    let height = constrain_dimension(
+        content_box_size(specified_height, style.box_sizing, vertical_edges),
+        minimum,
+        maximum,
+    );
+    let used_height = height + vertical_edges;
+    (used_height.is_finite() && used_height >= 0.0).then_some(used_height)
+}
+
 fn build_flex_context(
     document: &Document,
     styles: &StyleTree,
@@ -1392,7 +1407,7 @@ fn build_flex_context(
     content_width: f32,
     style: ComputedStyle,
 ) -> Option<FlexContext> {
-    if style.display != Display::Flex || style.height_auto || style.height.is_none() {
+    if style.display != Display::Flex {
         return None;
     }
     if !content_start.x.is_finite()
@@ -1410,19 +1425,26 @@ fn build_flex_context(
     if !vertical_edges.is_finite() {
         return None;
     }
-    let content_height = constrain_dimension(
-        content_box_size(style.height?, style.box_sizing, vertical_edges),
-        content_box_size(style.min_height, style.box_sizing, vertical_edges).max(0.0),
-        style
-            .max_height
-            .map(|height| content_box_size(height, style.box_sizing, vertical_edges)),
-    );
-    if !content_height.is_finite() || content_height < 0.0 {
+    let minimum_content_height =
+        content_box_size(style.min_height, style.box_sizing, vertical_edges).max(0.0);
+    let maximum_content_height = style
+        .max_height
+        .map(|height| content_box_size(height, style.box_sizing, vertical_edges));
+    let definite_content_height = style.height.filter(|_| !style.height_auto).map(|height| {
+        constrain_dimension(
+            content_box_size(height, style.box_sizing, vertical_edges),
+            minimum_content_height,
+            maximum_content_height,
+        )
+    });
+    if definite_content_height.is_some_and(|height| !height.is_finite() || height < 0.0) {
         return None;
     }
+    let height_is_auto = definite_content_height.is_none();
 
     let mut items = Vec::new();
     let mut total_width = 0.0_f32;
+    let mut tallest_item_height = 0.0_f32;
     let mut child = document.node(node_id)?.first_child();
     while let Some(child_id) = child {
         let child_node = document.node(child_id)?;
@@ -1480,9 +1502,23 @@ fn build_flex_context(
         if !horizontal_edges.is_finite() || !vertical_edges.is_finite() {
             return None;
         }
-        let width = if is_image {
-            let info = image_info(element, images);
-            image_size(element, child_style, info, Some(content_width)).0 + horizontal_edges
+        let item_image_info = if is_image {
+            image_info(element, images)
+        } else {
+            None
+        };
+        let image_dimensions = if is_image {
+            Some(image_size(
+                element,
+                child_style,
+                item_image_info,
+                Some(content_width),
+            ))
+        } else {
+            None
+        };
+        let width = if let Some((image_width, _)) = image_dimensions {
+            image_width + horizontal_edges
         } else {
             let width = child_style
                 .width
@@ -1504,14 +1540,32 @@ fn build_flex_context(
         if !width.is_finite() || width < 0.0 {
             return None;
         }
+        if height_is_auto {
+            let item_height = if is_image {
+                let has_known_size = item_image_info.is_some()
+                    || (!child_style.height_auto
+                        && (child_style.height.is_some()
+                            || image_dimension(element, "height").is_some()));
+                if !has_known_size {
+                    return None;
+                }
+                let used_height = image_dimensions?.1 + vertical_edges;
+                (used_height.is_finite() && used_height >= 0.0).then_some(used_height)?
+            } else {
+                definite_flex_block_item_height(child_style, vertical_edges)?
+            };
+            tallest_item_height = tallest_item_height.max(item_height);
+        }
         total_width += width;
         if !total_width.is_finite() {
             return None;
         }
-        let stretch_height = if style.align_items == AlignItems::Stretch
+        let stretch_height = if !height_is_auto
+            && style.align_items == AlignItems::Stretch
             && !is_image
             && child_style.height.is_none()
         {
+            let content_height = definite_content_height?;
             let min_height = content_box_size(
                 child_style.min_height,
                 child_style.box_sizing,
@@ -1536,10 +1590,24 @@ fn build_flex_context(
             x: 0.0,
             y: content_start.y,
             width,
-            cross_size: content_height,
+            cross_size: definite_content_height.unwrap_or(tallest_item_height),
             align_items: style.align_items,
             stretch_height,
         });
+    }
+
+    let content_height = definite_content_height.unwrap_or_else(|| {
+        constrain_dimension(
+            tallest_item_height,
+            minimum_content_height,
+            maximum_content_height,
+        )
+    });
+    if !content_height.is_finite() || content_height < 0.0 {
+        return None;
+    }
+    for item in &mut items {
+        item.cross_size = content_height;
     }
 
     let free_space = content_width - total_width;
@@ -3911,6 +3979,92 @@ mod tests {
     }
 
     #[test]
+    fn flex_auto_height_uses_constrained_item_heights_and_places_following_content() {
+        let document = parse(
+            "<div id='row' style='display:flex;width:100px;height:auto;align-items:center;min-height:40px;padding:2px 0;border-style:solid;border-width:1px'><div id='first' style='box-sizing:border-box;width:30px;height:22px;min-height:18px;max-height:20px;padding:2px;border-style:solid;border-width:1px'></div><div id='second' style='width:30px;height:30px'></div></div><div id='after' style='height:5px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("row"), Rect::new(0.0, 0.0, 102.0, 46.0));
+        assert_eq!(rect("first"), Rect::new(1.0, 13.0, 30.0, 20.0));
+        assert_eq!(rect("second"), Rect::new(31.0, 8.0, 30.0, 30.0));
+        assert_eq!(rect("after"), Rect::new(0.0, 46.0, 200.0, 5.0));
+    }
+
+    #[test]
+    fn flex_auto_height_uses_intrinsic_replaced_item_height() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:flex-intrinsic.jpg",
+                include_bytes!("../../../tests/fixtures/intrinsic.jpg"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<div id='row' style='display:flex;width:120px;align-items:center'><div id='first' style='width:20px;height:10px'></div><img id='image' src='memory:flex-intrinsic.jpg' width='32' alt=''></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("row").size.height, 16.0);
+        assert_eq!(rect("first"), Rect::new(0.0, 3.0, 20.0, 10.0));
+        assert_eq!(rect("image"), Rect::new(20.0, 0.0, 32.0, 16.0));
+        assert_eq!(layout.images[0].rect.size, Size::new(32.0, 16.0));
+    }
+
+    #[test]
+    fn flex_auto_height_clamps_container_and_keeps_item_overflow_in_page_extent() {
+        let document = parse(
+            "<div id='row' style='display:flex;width:50px;max-height:20px;align-items:flex-start'><div id='item' style='width:10px;height:30px'></div></div><div id='after' style='height:5px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 80.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("row").size.height, 20.0);
+        assert_eq!(rect("item").size.height, 30.0);
+        assert_eq!(rect("after").origin.y, 20.0);
+        assert_eq!(layout.content_size.height, 30.0);
+    }
+
+    #[test]
     fn flex_item_border_box_constraints_determine_main_axis_placement() {
         let document = parse(
             "<div style='display:flex;width:100px;height:30px;justify-content:space-between'><div id='first' style='box-sizing:border-box;width:50px;min-width:30px;max-width:40px;padding:2px;border:1px solid'></div><div id='second' style='width:10px;height:10px'></div></div>",
@@ -4081,9 +4235,9 @@ mod tests {
     }
 
     #[test]
-    fn flex_without_definite_container_height_falls_back_to_block_flow() {
+    fn flex_auto_height_falls_back_when_item_heights_are_indefinite() {
         let document = parse(
-            "<div style='display:flex;width:80px'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div></div>",
+            "<div style='display:flex;width:80px'><div id='first' style='width:20px;height:auto'>a</div><div id='second' style='width:20px;height:auto'>b</div></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -4098,8 +4252,8 @@ mod tests {
                 .rect
         };
 
-        assert_eq!(rect("first"), Rect::new(0.0, 0.0, 20.0, 10.0));
-        assert_eq!(rect("second"), Rect::new(0.0, 10.0, 20.0, 10.0));
+        assert_eq!(rect("first"), Rect::new(0.0, 0.0, 20.0, 16.0));
+        assert_eq!(rect("second"), Rect::new(0.0, 16.0, 20.0, 16.0));
         assert_eq!(layout.peak_flex_item_capacity_bytes, 0);
     }
 

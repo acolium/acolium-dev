@@ -19,9 +19,10 @@ fn median(mut samples: Vec<Duration>) -> Duration {
     samples[samples.len() / 2]
 }
 
-fn run_case(display: &str, item_count: usize) {
+fn run_case(case: &str, display: &str, definite_height: bool, item_count: usize) {
+    let height = if definite_height { "height:40px;" } else { "" };
     let mut source = format!(
-        "<div style='display:{display};width:400px;height:40px;justify-content:space-between'>"
+        "<div style='display:{display};width:400px;{height}justify-content:space-between'>"
     );
     for _ in 0..item_count {
         source.push_str("<div style='width:12px;height:8px'></div>");
@@ -62,17 +63,18 @@ fn run_case(display: &str, item_count: usize) {
         samples.push(started.elapsed() / iterations);
     }
     println!(
-        "{display},{item_count},{source_bytes},{box_count},{flex_item_capacity_bytes},{:.3}",
+        "{case},{item_count},{source_bytes},{box_count},{flex_item_capacity_bytes},{:.3}",
         median(samples).as_secs_f64() * 1_000_000.0,
     );
 }
 
 fn main() {
     println!(
-        "display,item_count,source_bytes,box_count,flex_item_capacity_bytes,median_microseconds_per_layout"
+        "case,item_count,source_bytes,box_count,flex_item_capacity_bytes,median_microseconds_per_layout"
     );
     for item_count in [8, 32, 128] {
-        run_case("block", item_count);
-        run_case("flex", item_count);
+        run_case("block", "block", true, item_count);
+        run_case("flex-definite", "flex", true, item_count);
+        run_case("flex-auto", "flex", false, item_count);
     }
 }

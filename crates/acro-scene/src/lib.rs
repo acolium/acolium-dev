@@ -777,9 +777,9 @@ mod tests {
     }
 
     #[test]
-    fn flex_positioned_links_remain_clickable_in_their_painted_locations() {
+    fn auto_height_flex_links_remain_clickable_in_their_painted_locations() {
         let document = parse(
-            "<nav style='display:flex;width:220px;height:36px;justify-content:space-between;align-items:center'><a href='/first' style='width:80px;height:32px'>First</a><a href='/second' style='width:80px;height:32px'>Second</a></nav>",
+            "<nav style='display:flex;width:220px;justify-content:space-between;align-items:center'><a href='/first' style='width:80px;height:32px'>First</a><a href='/second' style='width:80px;height:32px'>Second</a></nav>",
         )
         .unwrap();
         let styles = compute_styles(&document);
