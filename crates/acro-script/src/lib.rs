@@ -221,6 +221,11 @@ impl ScriptRuntime {
         self.dom_binding.bind_document(document)
     }
 
+    /// Removes the bound document and invalidates all handles while preserving the document value.
+    pub fn take_document(&mut self) -> Result<Document, DocumentBindingError> {
+        self.dom_binding.take_document()
+    }
+
     /// Returns the generation of the currently bound document, if any.
     #[must_use]
     pub fn document_generation(&self) -> Option<DocumentGeneration> {
@@ -913,6 +918,40 @@ mod tests {
             ),
             Ok(ScriptValue::Boolean(true))
         );
+    }
+
+    #[test]
+    fn taking_a_document_invalidates_handles_and_preserves_the_document_value() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.retainedNode = document.getElementById('status').firstChild; retainedNode.data"
+            ),
+            Ok(ScriptValue::String("Ready".to_owned()))
+        );
+        let handle = runtime
+            .lookup_element_by_id("status")
+            .expect("lookup succeeds")
+            .expect("element exists");
+
+        let document = runtime.take_document().expect("document is returned");
+
+        assert_eq!(
+            runtime.read_text_content(handle),
+            Err(super::DocumentBindingError::StaleHandle)
+        );
+        assert_eq!(
+            runtime.evaluate("retainedNode.data"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Err(super::DocumentBindingError::NoDocument)
+        );
+        assert_eq!(document.memory_stats().node_count, 3);
     }
 
     #[test]

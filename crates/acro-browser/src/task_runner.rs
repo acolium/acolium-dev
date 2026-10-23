@@ -1,0 +1,628 @@
+use acro_dom::Document;
+use acro_script::{
+    DocumentBindingError, JobPumpStopReason, MAX_JOBS_PER_PUMP, ScriptError, ScriptLimits,
+    ScriptRuntime,
+};
+
+use crate::{
+    BrowserTask, BrowserTaskPopOutcome, BrowserTaskPushOutcome, BrowserTaskQueue,
+    NavigationGeneration,
+};
+
+/// Maximum microtasks allowed in one browser-task checkpoint.
+pub const MAX_MICROTASKS_PER_CHECKPOINT: usize = 4_096;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct TaskCheckpoint {
+    task: BrowserTask,
+    jobs_attempted: usize,
+}
+
+/// Failure while creating the trusted-fixture runtime for a page task runner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageTaskRunnerInitError {
+    /// The bounded JavaScript runtime could not be created.
+    Runtime(ScriptError),
+    /// The initial document could not be bound to the runtime.
+    Document(DocumentBindingError),
+}
+
+/// Result of adding a task to a page runner.
+#[must_use]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageTaskEnqueueOutcome {
+    /// The queue accepted or coalesced the task.
+    Queued(BrowserTaskPushOutcome),
+    /// The script runtime has retired and cannot receive more page work.
+    RuntimeRetired,
+}
+
+/// Why a page's script runtime was retired after a task checkpoint.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TaskRuntimeRetirementReason {
+    /// A pending JavaScript job threw an exception.
+    JobException,
+    /// A pending JavaScript job exhausted its interrupt-check budget.
+    Interrupted,
+    /// Pending microtasks remained after the checkpoint reached 4,096 jobs.
+    CheckpointLimit,
+    /// The bounded script job pump rejected its request.
+    PumpError(ScriptError),
+}
+
+/// Observable result of advancing one page task or its microtask checkpoint.
+#[must_use]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PageTaskRunOutcome {
+    /// No task was available and no checkpoint is active.
+    Idle,
+    /// The current task's checkpoint still has jobs and must resume before another task.
+    MicrotasksPending {
+        task: BrowserTask,
+        /// Total jobs attempted for this task across all slices.
+        jobs_attempted: usize,
+    },
+    /// The current task and its microtask checkpoint have completed.
+    CheckpointComplete {
+        task: BrowserTask,
+        /// Total jobs attempted for this task across all slices.
+        jobs_attempted: usize,
+    },
+    /// Script execution stopped and queued page work was discarded.
+    RuntimeRetired {
+        task: BrowserTask,
+        reason: TaskRuntimeRetirementReason,
+        /// Total jobs attempted for this task across all slices.
+        jobs_attempted: usize,
+        discarded_tasks: usize,
+        document_preserved: bool,
+    },
+    /// The page generation changed; queued and in-flight work was discarded.
+    StaleGeneration {
+        discarded_tasks: usize,
+        document_preserved: bool,
+    },
+    /// The runtime was retired by an earlier turn and no longer accepts tasks.
+    Retired,
+}
+
+/// Owner-thread runner that completes each task's bounded microtask checkpoint before advancing.
+///
+/// The caller must keep this runner on a dedicated thread with at least a 2 MiB native stack.
+/// This type is a scheduler primitive; it does not create a worker, connect native input, or
+/// install page event listeners.
+pub struct PageTaskRunner {
+    generation: NavigationGeneration,
+    queue: BrowserTaskQueue,
+    runtime: Option<ScriptRuntime>,
+    retired_document: Option<Document>,
+    checkpoint: Option<TaskCheckpoint>,
+}
+
+impl PageTaskRunner {
+    /// Creates a page-scoped runner and binds its initial document to a trusted-fixture runtime.
+    pub fn new(
+        generation: NavigationGeneration,
+        document: Document,
+        limits: ScriptLimits,
+    ) -> Result<Self, PageTaskRunnerInitError> {
+        let mut runtime = ScriptRuntime::new(limits).map_err(PageTaskRunnerInitError::Runtime)?;
+        runtime
+            .bind_document(document)
+            .map_err(PageTaskRunnerInitError::Document)?;
+        Ok(Self {
+            generation,
+            queue: BrowserTaskQueue::new(generation),
+            runtime: Some(runtime),
+            retired_document: None,
+            checkpoint: None,
+        })
+    }
+
+    /// Enqueues one input task for this page generation.
+    pub fn enqueue(&mut self, task: BrowserTask) -> PageTaskEnqueueOutcome {
+        if self.runtime.is_none() {
+            return PageTaskEnqueueOutcome::RuntimeRetired;
+        }
+        PageTaskEnqueueOutcome::Queued(self.queue.push(task))
+    }
+
+    /// Advances one synchronous task or one bounded slice of its microtask checkpoint.
+    ///
+    /// `dispatch` runs once for each dequeued task. While a checkpoint remains pending, later
+    /// calls pump that checkpoint without dequeuing or dispatching another task.
+    pub fn run_next(
+        &mut self,
+        current_generation: NavigationGeneration,
+        mut dispatch: impl FnMut(BrowserTask, &mut ScriptRuntime),
+    ) -> PageTaskRunOutcome {
+        if current_generation != self.generation {
+            let active_task = self.checkpoint.take().is_some();
+            let discarded_tasks = self.queue.retire() + usize::from(active_task);
+            let document_preserved = self.retire_runtime();
+            return PageTaskRunOutcome::StaleGeneration {
+                discarded_tasks,
+                document_preserved,
+            };
+        }
+
+        if self.runtime.is_none() {
+            return PageTaskRunOutcome::Retired;
+        }
+
+        if self.checkpoint.is_none() {
+            let task = match self.queue.pop(current_generation) {
+                BrowserTaskPopOutcome::Task(task) => task,
+                BrowserTaskPopOutcome::Empty => return PageTaskRunOutcome::Idle,
+                BrowserTaskPopOutcome::StaleGeneration { discarded_tasks } => {
+                    let document_preserved = self.retire_runtime();
+                    return PageTaskRunOutcome::StaleGeneration {
+                        discarded_tasks,
+                        document_preserved,
+                    };
+                }
+            };
+            dispatch(
+                task,
+                self.runtime
+                    .as_mut()
+                    .expect("an active runner owns a script runtime"),
+            );
+            self.checkpoint = Some(TaskCheckpoint {
+                task,
+                jobs_attempted: 0,
+            });
+        }
+
+        self.pump_checkpoint_slice()
+    }
+
+    /// Runs a read while the active or preserved page document stays on this owner thread.
+    pub fn with_document<R>(
+        &self,
+        operation: impl FnOnce(&Document) -> R,
+    ) -> Result<R, DocumentBindingError> {
+        if let Some(document) = self.retired_document.as_ref() {
+            Ok(operation(document))
+        } else if let Some(runtime) = self.runtime.as_ref() {
+            runtime.with_document(operation)
+        } else {
+            Err(DocumentBindingError::NoDocument)
+        }
+    }
+
+    /// Runs a mutation while the active or preserved page document stays on this owner thread.
+    pub fn with_document_mut<R>(
+        &mut self,
+        operation: impl FnOnce(&mut Document) -> R,
+    ) -> Result<R, DocumentBindingError> {
+        if let Some(document) = self.retired_document.as_mut() {
+            Ok(operation(document))
+        } else if let Some(runtime) = self.runtime.as_mut() {
+            runtime.with_document_mut(operation)
+        } else {
+            Err(DocumentBindingError::NoDocument)
+        }
+    }
+
+    /// Returns whether this runner still owns an active JavaScript runtime.
+    #[must_use]
+    pub const fn runtime_is_active(&self) -> bool {
+        self.runtime.is_some()
+    }
+
+    fn pump_checkpoint_slice(&mut self) -> PageTaskRunOutcome {
+        let checkpoint = self
+            .checkpoint
+            .expect("a checkpoint exists before its jobs are pumped");
+        let remaining = MAX_MICROTASKS_PER_CHECKPOINT - checkpoint.jobs_attempted;
+        let slice_limit = remaining.min(MAX_JOBS_PER_PUMP);
+        let pump_result = self
+            .runtime
+            .as_mut()
+            .expect("an active checkpoint owns a script runtime")
+            .pump_jobs(slice_limit);
+
+        let result = match pump_result {
+            Ok(result) => result,
+            Err(error) => {
+                return self.retire_for_task_failure(
+                    checkpoint.task,
+                    checkpoint.jobs_attempted,
+                    TaskRuntimeRetirementReason::PumpError(error),
+                );
+            }
+        };
+
+        let jobs_attempted = checkpoint.jobs_attempted + result.jobs_attempted;
+        match result.stop_reason {
+            JobPumpStopReason::QueueEmpty => {
+                self.checkpoint = None;
+                PageTaskRunOutcome::CheckpointComplete {
+                    task: checkpoint.task,
+                    jobs_attempted,
+                }
+            }
+            JobPumpStopReason::BatchLimit if result.has_pending_jobs => {
+                if jobs_attempted >= MAX_MICROTASKS_PER_CHECKPOINT {
+                    self.retire_for_task_failure(
+                        checkpoint.task,
+                        jobs_attempted,
+                        TaskRuntimeRetirementReason::CheckpointLimit,
+                    )
+                } else {
+                    self.checkpoint = Some(TaskCheckpoint {
+                        task: checkpoint.task,
+                        jobs_attempted,
+                    });
+                    PageTaskRunOutcome::MicrotasksPending {
+                        task: checkpoint.task,
+                        jobs_attempted,
+                    }
+                }
+            }
+            JobPumpStopReason::JobException => self.retire_for_task_failure(
+                checkpoint.task,
+                jobs_attempted,
+                TaskRuntimeRetirementReason::JobException,
+            ),
+            JobPumpStopReason::Interrupted => self.retire_for_task_failure(
+                checkpoint.task,
+                jobs_attempted,
+                TaskRuntimeRetirementReason::Interrupted,
+            ),
+            JobPumpStopReason::BatchLimit => {
+                self.checkpoint = None;
+                PageTaskRunOutcome::CheckpointComplete {
+                    task: checkpoint.task,
+                    jobs_attempted,
+                }
+            }
+        }
+    }
+
+    fn retire_for_task_failure(
+        &mut self,
+        task: BrowserTask,
+        jobs_attempted: usize,
+        reason: TaskRuntimeRetirementReason,
+    ) -> PageTaskRunOutcome {
+        self.checkpoint = None;
+        let discarded_tasks = self.queue.retire();
+        let document_preserved = self.retire_runtime();
+        PageTaskRunOutcome::RuntimeRetired {
+            task,
+            reason,
+            jobs_attempted,
+            discarded_tasks,
+            document_preserved,
+        }
+    }
+
+    fn retire_runtime(&mut self) -> bool {
+        let Some(mut runtime) = self.runtime.take() else {
+            return self.retired_document.is_some();
+        };
+        match runtime.take_document() {
+            Ok(document) => {
+                self.retired_document = Some(document);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use acro_dom::Document;
+    use acro_foundation::NodeId;
+    use acro_script::{ScriptLimits, ScriptValue};
+
+    use crate::{
+        BrowserTask, BrowserTaskEvent, NavigationController, PageTaskEnqueueOutcome,
+        PageTaskRunOutcome, PageTaskRunner, TaskRuntimeRetirementReason,
+    };
+
+    fn generation() -> crate::NavigationGeneration {
+        NavigationController::new("fixture://local/one.html").current_generation()
+    }
+
+    fn click(generation: crate::NavigationGeneration, index: usize) -> BrowserTask {
+        BrowserTask::new(
+            generation,
+            BrowserTaskEvent::Click {
+                target: NodeId::from_index(index).expect("test node ID fits"),
+            },
+        )
+    }
+
+    fn document() -> Document {
+        Document::new()
+    }
+
+    fn runner(generation: crate::NavigationGeneration) -> PageTaskRunner {
+        PageTaskRunner::new(generation, document(), ScriptLimits::default())
+            .expect("page task runner starts")
+    }
+
+    fn enqueue(runner: &mut PageTaskRunner, task: BrowserTask) {
+        assert_eq!(
+            runner.enqueue(task),
+            PageTaskEnqueueOutcome::Queued(crate::BrowserTaskPushOutcome::Queued)
+        );
+    }
+
+    #[test]
+    fn one_task_finishes_its_microtasks_before_the_next_task_dispatches() {
+        let generation = generation();
+        let first = click(generation, 1);
+        let second = click(generation, 2);
+        let mut runner = runner(generation);
+        enqueue(&mut runner, first);
+        enqueue(&mut runner, second);
+
+        let first_turn = runner.run_next(generation, |task, runtime| {
+            assert_eq!(task, first);
+            assert_eq!(
+                runtime.evaluate(
+                    "globalThis.order = []; Promise.resolve().then(() => order.push('microtask')); void 0;"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+        });
+        assert_eq!(
+            first_turn,
+            PageTaskRunOutcome::CheckpointComplete {
+                task: first,
+                jobs_attempted: 1
+            }
+        );
+
+        let second_turn = runner.run_next(generation, |task, runtime| {
+            assert_eq!(task, second);
+            assert_eq!(
+                runtime.evaluate("order.join(',')"),
+                Ok(ScriptValue::String("microtask".to_owned()))
+            );
+        });
+        assert_eq!(
+            second_turn,
+            PageTaskRunOutcome::CheckpointComplete {
+                task: second,
+                jobs_attempted: 0
+            }
+        );
+        assert_eq!(
+            runner.run_next(generation, |_, _| panic!("no task remains")),
+            PageTaskRunOutcome::Idle
+        );
+    }
+
+    #[test]
+    fn a_checkpoint_resumes_in_256_job_slices_before_later_tasks() {
+        let generation = generation();
+        let first = click(generation, 1);
+        let second = click(generation, 2);
+        let mut runner = runner(generation);
+        enqueue(&mut runner, first);
+        enqueue(&mut runner, second);
+
+        let first_slice = runner.run_next(generation, |task, runtime| {
+            assert_eq!(task, first);
+            assert_eq!(
+                runtime.evaluate(
+                    "globalThis.count = 0; const tick = () => { count++; if (count < 300) Promise.resolve().then(tick); }; Promise.resolve().then(tick); void 0;"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+        });
+        assert_eq!(
+            first_slice,
+            PageTaskRunOutcome::MicrotasksPending {
+                task: first,
+                jobs_attempted: 256
+            }
+        );
+
+        let second_slice = runner.run_next(generation, |_, _| panic!("later task overtook jobs"));
+        assert_eq!(
+            second_slice,
+            PageTaskRunOutcome::CheckpointComplete {
+                task: first,
+                jobs_attempted: 300
+            }
+        );
+
+        let later_task = runner.run_next(generation, |task, runtime| {
+            assert_eq!(task, second);
+            assert_eq!(runtime.evaluate("count"), Ok(ScriptValue::Number(300.0)));
+        });
+        assert_eq!(
+            later_task,
+            PageTaskRunOutcome::CheckpointComplete {
+                task: second,
+                jobs_attempted: 0
+            }
+        );
+    }
+
+    #[test]
+    fn a_runaway_checkpoint_retires_runtime_after_4096_jobs_and_preserves_document() {
+        let generation = generation();
+        let task = click(generation, 1);
+        let later = click(generation, 2);
+        let mut runner = runner(generation);
+        enqueue(&mut runner, task);
+        enqueue(&mut runner, later);
+
+        let mut outcome = runner.run_next(generation, |_, runtime| {
+            assert_eq!(
+                runtime.evaluate(
+                    "const tick = () => Promise.resolve().then(tick); Promise.resolve().then(tick); void 0;"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+        });
+        for _ in 1..16 {
+            if matches!(outcome, PageTaskRunOutcome::RuntimeRetired { .. }) {
+                break;
+            }
+            outcome = runner.run_next(generation, |_, _| {
+                panic!("checkpoint task dispatched twice")
+            });
+        }
+
+        assert_eq!(
+            outcome,
+            PageTaskRunOutcome::RuntimeRetired {
+                task,
+                reason: TaskRuntimeRetirementReason::CheckpointLimit,
+                jobs_attempted: 4_096,
+                discarded_tasks: 1,
+                document_preserved: true,
+            }
+        );
+        assert!(!runner.runtime_is_active());
+        assert!(
+            runner
+                .with_document(|document| document.mutation_revision())
+                .is_ok()
+        );
+        assert_eq!(
+            runner.run_next(generation, |_, _| panic!(
+                "retired runtime dispatched a task"
+            )),
+            PageTaskRunOutcome::Retired
+        );
+    }
+
+    #[test]
+    fn a_rejected_promise_finishes_its_checkpoint_before_later_tasks() {
+        let generation = generation();
+        let task = click(generation, 1);
+        let later = click(generation, 2);
+        let mut runner = runner(generation);
+        enqueue(&mut runner, task);
+        enqueue(&mut runner, later);
+
+        let outcome = runner.run_next(generation, |_, runtime| {
+            assert_eq!(
+                runtime.evaluate(
+                    "globalThis.recovered = false; Promise.resolve().then(() => { throw new Error('fixture'); }).catch(() => { recovered = true; }); void 0;"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+        });
+        assert_eq!(
+            outcome,
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 2,
+            }
+        );
+        let later_outcome = runner.run_next(generation, |dispatched, runtime| {
+            assert_eq!(dispatched, later);
+            assert_eq!(
+                runtime.evaluate("recovered"),
+                Ok(ScriptValue::Boolean(true))
+            );
+        });
+        assert_eq!(
+            later_outcome,
+            PageTaskRunOutcome::CheckpointComplete {
+                task: later,
+                jobs_attempted: 0,
+            }
+        );
+    }
+
+    #[test]
+    fn an_interrupted_microtask_retires_runtime_and_discards_stale_generation_work() {
+        let mut navigation = NavigationController::new("fixture://local/one.html");
+        let generation = navigation.current_generation();
+        let task = click(generation, 1);
+        let mut runner = runner(generation);
+        enqueue(&mut runner, task);
+
+        let outcome = runner.run_next(generation, |_, runtime| {
+            assert_eq!(
+                runtime.evaluate("Promise.resolve().then(() => { while (true) {} }); void 0;"),
+                Ok(ScriptValue::Undefined)
+            );
+        });
+        assert_eq!(
+            outcome,
+            PageTaskRunOutcome::RuntimeRetired {
+                task,
+                reason: TaskRuntimeRetirementReason::Interrupted,
+                jobs_attempted: 1,
+                discarded_tasks: 0,
+                document_preserved: true,
+            }
+        );
+
+        let current = navigation.navigate("fixture://local/two.html");
+        assert_eq!(
+            runner.run_next(current, |_, _| panic!("stale runtime dispatched a task")),
+            PageTaskRunOutcome::StaleGeneration {
+                discarded_tasks: 0,
+                document_preserved: true,
+            }
+        );
+    }
+
+    #[test]
+    fn a_navigation_change_discards_an_in_flight_checkpoint_and_queued_tasks() {
+        let mut navigation = NavigationController::new("fixture://local/one.html");
+        let generation = navigation.current_generation();
+        let task = click(generation, 1);
+        let later = click(generation, 2);
+        let mut runner = runner(generation);
+        enqueue(&mut runner, task);
+        enqueue(&mut runner, later);
+
+        assert_eq!(
+            runner.run_next(generation, |_, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const tick = () => Promise.resolve().then(tick); Promise.resolve().then(tick); void 0;"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+            }),
+            PageTaskRunOutcome::MicrotasksPending {
+                task,
+                jobs_attempted: 256,
+            }
+        );
+
+        let next_generation = navigation.navigate("fixture://local/two.html");
+        assert_eq!(
+            runner.run_next(next_generation, |_, _| panic!("stale work was dispatched")),
+            PageTaskRunOutcome::StaleGeneration {
+                discarded_tasks: 2,
+                document_preserved: true,
+            }
+        );
+        assert!(!runner.runtime_is_active());
+        assert!(
+            runner
+                .with_document(|document| document.mutation_revision())
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn stale_enqueued_tasks_are_rejected_by_the_runner_queue() {
+        let generation = generation();
+        let mut navigation = NavigationController::new("fixture://local/two.html");
+        let stale_task = click(navigation.current_generation(), 1);
+        let mut runner = runner(generation);
+        assert_eq!(
+            runner.enqueue(stale_task),
+            PageTaskEnqueueOutcome::Queued(crate::BrowserTaskPushOutcome::StaleGeneration)
+        );
+        navigation.navigate("fixture://local/three.html");
+    }
+}

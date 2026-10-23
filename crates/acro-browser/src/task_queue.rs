@@ -143,11 +143,7 @@ impl BrowserTaskQueue {
     /// Pops one task for the current page, retiring and clearing stale queues.
     pub fn pop(&mut self, current_generation: NavigationGeneration) -> BrowserTaskPopOutcome {
         if self.retired || current_generation != self.generation {
-            let discarded_tasks = self.len;
-            self.entries.fill(None);
-            self.head = 0;
-            self.len = 0;
-            self.retired = true;
+            let discarded_tasks = self.retire();
             return BrowserTaskPopOutcome::StaleGeneration { discarded_tasks };
         }
         if self.len == 0 {
@@ -160,6 +156,16 @@ impl BrowserTaskQueue {
         self.head = (self.head + 1) % BROWSER_TASK_QUEUE_CAPACITY;
         self.len -= 1;
         BrowserTaskPopOutcome::Task(task)
+    }
+
+    /// Clears pending work and permanently prevents this queue from accepting tasks.
+    pub fn retire(&mut self) -> usize {
+        let discarded_tasks = self.len;
+        self.entries.fill(None);
+        self.head = 0;
+        self.len = 0;
+        self.retired = true;
+        discarded_tasks
     }
 
     /// Returns the number of retained tasks.
@@ -381,5 +387,21 @@ mod tests {
             BrowserTaskPushOutcome::InvalidPointerPosition
         );
         assert!(queue.is_empty());
+    }
+
+    #[test]
+    fn retiring_a_queue_discards_pending_tasks_and_rejects_future_work() {
+        let generation = generation();
+        let mut queue = BrowserTaskQueue::new(generation);
+        let pending = click(generation, 1);
+        assert_eq!(queue.push(pending), BrowserTaskPushOutcome::Queued);
+
+        assert_eq!(queue.retire(), 1);
+        assert!(queue.is_empty());
+        assert_eq!(queue.push(pending), BrowserTaskPushOutcome::StaleGeneration);
+        assert_eq!(
+            queue.pop(generation),
+            BrowserTaskPopOutcome::StaleGeneration { discarded_tasks: 0 }
+        );
     }
 }

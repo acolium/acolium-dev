@@ -9,6 +9,7 @@ repository.workspace = true
 acro-foundation = { path = "../acro-foundation" }
 acro-dom = { path = "../acro-dom" }
 acro-geometry = { path = "../acro-geometry" }
+acro-script = { path = "../acro-script" }
 url = "=2.5.4"
 
 [dev-dependencies]

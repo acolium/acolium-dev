@@ -167,6 +167,15 @@ impl DomBinding {
         self.state.borrow().generation
     }
 
+    pub(crate) fn take_document(&mut self) -> Result<Document, DocumentBindingError> {
+        let mut state = self.state.borrow_mut();
+        state.generation = None;
+        state
+            .document
+            .take()
+            .ok_or(DocumentBindingError::NoDocument)
+    }
+
     pub(crate) fn lookup_element_by_id(
         &self,
         id: &str,
