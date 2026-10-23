@@ -2469,6 +2469,7 @@ mod demo {
                 .unwrap();
 
             assert_eq!(release.page_task, Some(BrowserTaskEvent::Click { target }));
+            assert!(release.redraw);
             assert_eq!(model.keyboard.focused_target(), Some(target));
             assert_eq!(model.rendered_focus_target, Some(target));
             assert_eq!(
