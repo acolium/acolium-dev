@@ -426,6 +426,55 @@ impl ScriptRuntime {
         })
     }
 
+    /// Dispatches one trusted-fixture `input` event synchronously on an existing element.
+    ///
+    /// The event bubbles, is composed and is not cancelable. User activation dispatch is owned by
+    /// `PageTaskRunner`; this method is a low-level host dispatch hook for deterministic tests.
+    pub fn dispatch_input(&mut self, target: NodeId) -> Result<bool, ScriptError> {
+        self.dispatch_simple_event(target, "input")
+    }
+
+    /// Dispatches one trusted-fixture `change` event synchronously on an existing element.
+    ///
+    /// The event bubbles, is not composed or cancelable. User activation dispatch is owned by
+    /// `PageTaskRunner`; this method is a low-level host dispatch hook for deterministic tests.
+    pub fn dispatch_change(&mut self, target: NodeId) -> Result<bool, ScriptError> {
+        self.dispatch_simple_event(target, "change")
+    }
+
+    fn dispatch_simple_event(
+        &mut self,
+        target: NodeId,
+        event_type: &'static str,
+    ) -> Result<bool, ScriptError> {
+        let Some((runtime, generation, node)) = self.dom_binding.event_dispatch_target(target)
+        else {
+            return Ok(false);
+        };
+        self.interrupt_state.set(InterruptState {
+            remaining_checks: self.limits.max_interrupt_checks,
+            tripped: false,
+        });
+        let result = self.dom_controls.dispatch_simple_event(
+            &self.context,
+            event_type,
+            runtime,
+            generation,
+            node,
+        );
+        let interrupted = self.interrupt_state.get().tripped;
+        if result.is_err() {
+            self.clear_active_dispatch_after_error();
+        }
+        result.map_err(|_| {
+            if interrupted {
+                ScriptError::Interrupted
+            } else {
+                ScriptError::EvaluationFailed
+            }
+        })
+    }
+
     /// Runs a synchronous read while the document remains borrowed on this runtime's owner thread.
     pub fn with_document<R>(
         &self,
@@ -1430,6 +1479,51 @@ mod tests {
     }
 
     #[test]
+    fn input_and_change_bubble_with_html_event_fields() {
+        let mut document = Document::new();
+        let parent = document
+            .create_element("div", vec![Attribute::new("id", "parent")])
+            .expect("parent fits default document limits");
+        let checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "checkbox"),
+                    Attribute::new("type", "checkbox"),
+                ],
+            )
+            .expect("checkbox fits default document limits");
+        document
+            .append_child(document.root(), parent)
+            .expect("parent is detached");
+        document
+            .append_child(parent, checkbox)
+            .expect("checkbox is detached");
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.trace = []; globalThis.checkbox = document.getElementById('checkbox'); const parent = document.getElementById('parent'); globalThis.lastInput = null; globalThis.lastChange = null; checkbox.addEventListener('input', function(event) { lastInput = event; trace.push(['input', event.type, event.target === checkbox, event.currentTarget === checkbox, this === checkbox, event.bubbles, event.composed, event.cancelable, Object.isFrozen(event)].join(':')); }); parent.addEventListener('input', function(event) { trace.push(['input-parent', event.target === checkbox, event.currentTarget === parent, this === parent].join(':')); }); checkbox.addEventListener('change', function(event) { lastChange = event; trace.push(['change', event.type, event.target === checkbox, event.currentTarget === checkbox, this === checkbox, event.bubbles, event.composed, event.cancelable, Object.isFrozen(event)].join(':')); }); parent.addEventListener('change', function(event) { trace.push(['change-parent', event.target === checkbox, event.currentTarget === parent, this === parent].join(':')); }); checkbox.checked = false; trace.length"
+            ),
+            Ok(ScriptValue::Number(0.0)),
+            "programmatic checkedness changes do not synthesize user input events"
+        );
+
+        assert_eq!(runtime.dispatch_input(checkbox), Ok(true));
+        assert_eq!(runtime.dispatch_change(checkbox), Ok(true));
+        assert_eq!(
+            runtime.evaluate(
+                "trace.join('|') + '|' + (lastInput.currentTarget === null) + ':' + (lastChange.currentTarget === null)"
+            ),
+            Ok(ScriptValue::String(
+                "input:input:true:true:true:true:true:false:true|input-parent:true:true:true|change:change:true:true:true:true:false:false:true|change-parent:true:true:true|true:true"
+                    .into()
+            ))
+        );
+    }
+
+    #[test]
     fn keydown_bubbles_with_frozen_key_fields_and_stable_targets() {
         let (document, action) = document_with_nested_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
@@ -1506,12 +1600,12 @@ mod tests {
     }
 
     #[test]
-    fn click_keydown_and_keyup_share_the_listener_cap_and_removal_slots() {
+    fn click_input_change_keydown_and_keyup_share_listener_cap_and_removal_slots() {
         let (document, action) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
         let source = format!(
-            "globalThis.calls = 0; const action = document.getElementById('action'); const duplicate = () => calls++; action.addEventListener('click', duplicate); action.addEventListener('click', duplicate); for (let index = 1; index < {}; index++) action.addEventListener('click', () => calls++); action.addEventListener('keydown', duplicate); action.addEventListener('keydown', duplicate); action.addEventListener('keyup', duplicate); action.addEventListener('keyup', duplicate); const keyListener = event => {{ calls++; globalThis.lastKey = event.key; }}; action.addEventListener('keyup', keyListener); let limited = false; try {{ action.addEventListener('keydown', () => calls++); }} catch (error) {{ limited = error instanceof RangeError; }} action.removeEventListener('click', duplicate); action.addEventListener('keyup', () => calls++); limited",
+            "globalThis.calls = 0; const action = document.getElementById('action'); const duplicate = () => calls++; action.addEventListener('click', duplicate); action.addEventListener('click', duplicate); for (let index = 1; index < {}; index++) action.addEventListener('click', () => calls++); action.addEventListener('keydown', duplicate); action.addEventListener('keydown', duplicate); action.addEventListener('keyup', duplicate); action.addEventListener('keyup', duplicate); const keyListener = event => {{ calls++; globalThis.lastKey = event.key; }}; action.addEventListener('keyup', keyListener); let limited = false; try {{ action.addEventListener('input', () => calls++); }} catch (error) {{ limited = error instanceof RangeError; }} action.removeEventListener('click', duplicate); action.addEventListener('change', () => calls++); limited",
             MAX_EVENT_LISTENERS_PER_DOCUMENT - 3
         );
 
@@ -1520,11 +1614,13 @@ mod tests {
             runtime.dispatch_key_up(action, ScriptKey::Space, false),
             Ok(true)
         );
-        assert_eq!(runtime.evaluate("calls"), Ok(ScriptValue::Number(3.0)));
+        assert_eq!(runtime.evaluate("calls"), Ok(ScriptValue::Number(2.0)));
         assert_eq!(
             runtime.evaluate("lastKey === ' '"),
             Ok(ScriptValue::Boolean(true))
         );
+        assert_eq!(runtime.dispatch_change(action), Ok(true));
+        assert_eq!(runtime.evaluate("calls"), Ok(ScriptValue::Number(3.0)));
     }
 
     #[test]

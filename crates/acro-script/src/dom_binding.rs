@@ -110,6 +110,10 @@ const DOM_BOOTSTRAP: &str = r#"
       bubbles: true,
       stopPropagation() { propagationStopped = true; }
     };
+    if (type === "input" || type === "change") {
+      eventInit.cancelable = false;
+      eventInit.composed = type === "input";
+    }
     if (type === "keydown" || type === "keyup") {
       eventInit.key = key;
       eventInit.shiftKey = shiftKey;
@@ -170,7 +174,7 @@ const DOM_BOOTSTRAP: &str = r#"
   };
   const dispatchClick = (runtimeId, generationId, node) =>
     dispatchEvent("click", runtimeId, generationId, node, "", false);
-  const dispatchKeyEvent = (type, runtimeId, generationId, node, key, shiftKey) =>
+  const dispatchFixtureEvent = (type, runtimeId, generationId, node, key, shiftKey) =>
     dispatchEvent(type, runtimeId, generationId, node, key, shiftKey);
   const nodePrototype = Object.create(null);
   const handleFor = node => {
@@ -201,8 +205,8 @@ const DOM_BOOTSTRAP: &str = r#"
     firstChild: { get() { return wrap(bridge.firstChild(handleFor(this))); } },
     nextSibling: { get() { return wrap(bridge.nextSibling(handleFor(this))); } },
     addEventListener: { value(type, callback) {
-      if (type !== "click" && type !== "keydown" && type !== "keyup") {
-        throw new TypeErrorCtor("Only click, keydown and keyup listeners are supported");
+      if (type !== "click" && type !== "input" && type !== "change" && type !== "keydown" && type !== "keyup") {
+        throw new TypeErrorCtor("Only click, input, change, keydown and keyup listeners are supported");
       }
       if (typeof callback !== "function") throw new TypeErrorCtor("Event listener must be a function");
       const handle = handleFor(this);
@@ -231,8 +235,8 @@ const DOM_BOOTSTRAP: &str = r#"
       eventListenerCount++;
     } },
     removeEventListener: { value(type, callback) {
-      if (type !== "click" && type !== "keydown" && type !== "keyup") {
-        throw new TypeErrorCtor("Only click, keydown and keyup listeners are supported");
+      if (type !== "click" && type !== "input" && type !== "change" && type !== "keydown" && type !== "keyup") {
+        throw new TypeErrorCtor("Only click, input, change, keydown and keyup listeners are supported");
       }
       if (typeof callback !== "function") throw new TypeErrorCtor("Event listener must be a function");
       const handle = handleFor(this);
@@ -286,7 +290,7 @@ const DOM_BOOTSTRAP: &str = r#"
     value: document,
     writable: false
   });
-  return freeze({ dispatchClick, dispatchKeyEvent, clearDocument });
+  return freeze({ dispatchClick, dispatchFixtureEvent, clearDocument });
 })();
 "#;
 
@@ -319,7 +323,7 @@ pub enum DocumentBindingError {
 
 pub(crate) struct DomBindingControls {
     dispatch_click: Persistent<Function<'static>>,
-    dispatch_key_event: Persistent<Function<'static>>,
+    dispatch_event: Persistent<Function<'static>>,
     clear_document: Persistent<Function<'static>>,
 }
 
@@ -333,11 +337,11 @@ impl DomBindingControls {
                 .prop(BRIDGE_GLOBAL, Property::from(bridge).configurable())?;
             let controls: Object = ctx.eval(DOM_BOOTSTRAP)?;
             let dispatch_click: Function = controls.get("dispatchClick")?;
-            let dispatch_key_event: Function = controls.get("dispatchKeyEvent")?;
+            let dispatch_event: Function = controls.get("dispatchFixtureEvent")?;
             let clear_document: Function = controls.get("clearDocument")?;
             Ok(Self {
                 dispatch_click: Persistent::save(&ctx, dispatch_click),
-                dispatch_key_event: Persistent::save(&ctx, dispatch_key_event),
+                dispatch_event: Persistent::save(&ctx, dispatch_event),
                 clear_document: Persistent::save(&ctx, clear_document),
             })
         })
@@ -358,6 +362,26 @@ impl DomBindingControls {
         })
     }
 
+    pub(crate) fn dispatch_simple_event(
+        &self,
+        context: &Context,
+        event_type: &'static str,
+        runtime_id: u64,
+        generation_id: u64,
+        node_id: usize,
+    ) -> JsResult<bool> {
+        context.with(|ctx| {
+            self.dispatch_event.clone().restore(&ctx)?.call((
+                event_type,
+                runtime_id,
+                generation_id,
+                node_id,
+                "",
+                false,
+            ))
+        })
+    }
+
     pub(crate) fn dispatch_key_down(
         &self,
         context: &Context,
@@ -368,7 +392,7 @@ impl DomBindingControls {
         shift_key: bool,
     ) -> JsResult<bool> {
         context.with(|ctx| {
-            self.dispatch_key_event.clone().restore(&ctx)?.call((
+            self.dispatch_event.clone().restore(&ctx)?.call((
                 "keydown",
                 runtime_id,
                 generation_id,
@@ -389,7 +413,7 @@ impl DomBindingControls {
         shift_key: bool,
     ) -> JsResult<bool> {
         context.with(|ctx| {
-            self.dispatch_key_event.clone().restore(&ctx)?.call((
+            self.dispatch_event.clone().restore(&ctx)?.call((
                 "keyup",
                 runtime_id,
                 generation_id,

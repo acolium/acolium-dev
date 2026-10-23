@@ -838,7 +838,7 @@ mod tests {
                 assert_eq!(task.event(), BrowserTaskEvent::Click { target });
                 assert_eq!(
                     runtime.evaluate(
-                        "document.getElementById('checkbox').addEventListener('click', function(event) { globalThis.listenerSawChecked = event.target.checked; event.target.checked = false; });"
+                        "globalThis.eventTrace = []; globalThis.checkboxElement = document.getElementById('checkbox'); globalThis.statusElement = document.getElementById('status'); checkboxElement.addEventListener('click', function(event) { globalThis.listenerSawChecked = event.target.checked; eventTrace.push('click:' + event.target.checked); event.target.checked = false; Promise.resolve().then(function() { eventTrace.push('microtask'); statusElement.firstChild.data = eventTrace.join('>'); }); statusElement.firstChild.data = eventTrace.join('>'); }); checkboxElement.addEventListener('input', function(event) { eventTrace.push('input:' + event.target.checked + ':' + event.composed); statusElement.firstChild.data = eventTrace.join('>'); }); checkboxElement.addEventListener('change', function(event) { eventTrace.push('change:' + event.target.checked + ':' + event.composed); statusElement.firstChild.data = eventTrace.join('>'); });"
                     ),
                     Ok(ScriptValue::Undefined)
                 );
@@ -871,6 +871,16 @@ mod tests {
             snapshot.document().input_checkedness(target),
             Some(false),
             "the JavaScript property setter is preserved in the worker snapshot"
+        );
+        assert!(
+            snapshot.document().node_ids().any(|node_id| {
+                matches!(
+                    snapshot.document().node(node_id).map(acro_dom::Node::kind),
+                    Some(NodeKind::Text(text))
+                        if text.as_ref() == "click:true>input:false:true>change:false:false>microtask"
+                )
+            }),
+            "the snapshot includes click, input, change, then the microtask checkpoint"
         );
         assert!(matches!(
             snapshot.document().node(target).map(acro_dom::Node::kind),

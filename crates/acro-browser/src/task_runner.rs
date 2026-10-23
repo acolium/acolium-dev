@@ -166,11 +166,23 @@ impl PageTaskRunner {
                 .runtime
                 .as_mut()
                 .expect("an active runner owns a script runtime");
-            if let BrowserTaskEvent::Click { target } = task.event() {
-                let _ = runtime
-                    .with_document_mut(|document| document.toggle_checkbox_checkedness(target));
-            }
+            let activated_checkbox = if let BrowserTaskEvent::Click { target } = task.event() {
+                matches!(
+                    runtime.with_document_mut(|document| {
+                        document.toggle_checkbox_checkedness(target)
+                    }),
+                    Ok(Ok(true))
+                )
+            } else {
+                false
+            };
             dispatch(task, runtime);
+            if let BrowserTaskEvent::Click { target } = task.event() {
+                if activated_checkbox {
+                    let _ = runtime.dispatch_input(target);
+                    let _ = runtime.dispatch_change(target);
+                }
+            }
             self.checkpoint = Some(TaskCheckpoint {
                 task,
                 jobs_attempted: 0,
@@ -375,6 +387,41 @@ mod tests {
     fn runner(generation: crate::NavigationGeneration) -> PageTaskRunner {
         PageTaskRunner::new(generation, document(), ScriptLimits::default())
             .expect("page task runner starts")
+    }
+
+    #[test]
+    fn non_checkbox_click_does_not_dispatch_input_or_change() {
+        let generation = generation();
+        let (document, status_text) = document_with_status("Ready");
+        let target = NodeId::from_index(1).expect("first document element has a node ID");
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        enqueue(&mut runner, click(generation, target.index()));
+
+        let outcome = runner.run_next(generation, |task, runtime| {
+            assert_eq!(task.event(), BrowserTaskEvent::Click { target });
+            assert_eq!(
+                runtime.evaluate(
+                    "const status = document.getElementById('status'); status.addEventListener('input', () => { status.firstChild.data = 'input'; }); status.addEventListener('change', () => { status.firstChild.data = 'change'; });"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+            let _ = runtime.dispatch_click(target);
+        });
+
+        assert!(matches!(
+            outcome,
+            PageTaskRunOutcome::CheckpointComplete { .. }
+        ));
+        assert_eq!(
+            runner.with_document(|document| {
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            }),
+            Ok(Some("Ready".to_owned()))
+        );
     }
 
     fn enqueue(runner: &mut PageTaskRunner, task: BrowserTask) {
