@@ -29,6 +29,7 @@ const DOM_BOOTSTRAP: &str = r#"
   const clickListeners = new Map();
   const weakRef = WeakRef;
   const weakRefDeref = WeakRef.prototype.deref;
+  const MapCtor = Map;
   const cacheGet = Map.prototype.get;
   const cacheSet = Map.prototype.set;
   const cacheClear = Map.prototype.clear;
@@ -41,10 +42,21 @@ const DOM_BOOTSTRAP: &str = r#"
   const TypeErrorCtor = TypeError;
   const RangeErrorCtor = RangeError;
   const maxClickListeners = bridge.maxClickListeners;
+  const clickTarget = bridge.clickTarget;
+  const parentNodeId = bridge.parentNodeId;
   let clickListenerCount = 0;
   let wrapperRuntime = null;
   let wrapperGeneration = null;
-  const generationKey = (runtime, generation, node) => `${runtime}:${generation}:${node}`;
+  const generationKey = (runtime, generation) => `${runtime}:${generation}`;
+  const listenersFor = (runtime, generation, create) => {
+    const key = generationKey(runtime, generation);
+    let listeners = apply(cacheGet, clickListeners, [key]);
+    if (listeners === undefined && create) {
+      listeners = new MapCtor();
+      apply(cacheSet, clickListeners, [key, listeners]);
+    }
+    return listeners;
+  };
   const clearDocument = () => {
     apply(cacheClear, wrappers, []);
     apply(cacheClear, clickListeners, []);
@@ -60,39 +72,83 @@ const DOM_BOOTSTRAP: &str = r#"
       wrapperRuntime = runtime;
       wrapperGeneration = generation;
     }
-    const entry = apply(cacheGet, clickListeners, [generationKey(runtime, generation, node)]);
-    if (entry === undefined) return false;
+    const listeners = listenersFor(runtime, generation, false);
+    if (listeners === undefined) return false;
 
-    const event = apply(freeze, null, [{ type: "click", target: entry.target, currentTarget: entry.target }]);
-    const length = entry.callbacks.length;
-    for (let index = 0; index < length; index++) {
-      entry.callbacks[index].dispatchEligible = true;
+    let hasListeners = false;
+    let cursor = node;
+    while (cursor >= 0) {
+      const entry = apply(cacheGet, listeners, [cursor]);
+      if (entry !== undefined && entry.callbacks.length > 0) {
+        hasListeners = true;
+        for (let index = 0; index < entry.callbacks.length; index++) {
+          entry.callbacks[index].dispatchEligible = true;
+        }
+      }
+      cursor = parentNodeId(runtimeId, generationId, cursor);
     }
+    if (!hasListeners) return false;
+
+    const target = wrap(clickTarget(runtimeId, generationId, node));
+    if (target === null) return false;
+    let currentTarget = target;
+    let propagationStopped = false;
+    const event = apply(freeze, null, [{
+      type: "click",
+      target,
+      get currentTarget() { return currentTarget; },
+      bubbles: true,
+      stopPropagation() { propagationStopped = true; }
+    }]);
     let failed = false;
     let firstError;
-    for (;;) {
-      let next = -1;
-      for (let index = 0; index < entry.callbacks.length; index++) {
-        if (entry.callbacks[index].dispatchEligible) {
-          next = index;
-          break;
+    cursor = node;
+    while (cursor >= 0) {
+      const entry = apply(cacheGet, listeners, [cursor]);
+      if (entry !== undefined) {
+        currentTarget = entry.target;
+        for (;;) {
+          let next = -1;
+          for (let index = 0; index < entry.callbacks.length; index++) {
+            if (entry.callbacks[index].dispatchEligible) {
+              next = index;
+              break;
+            }
+          }
+          if (next === -1) break;
+          const record = entry.callbacks[next];
+          record.dispatchEligible = false;
+          try {
+            apply(record.callback, entry.target, [event]);
+          } catch (error) {
+            if (!failed) {
+              failed = true;
+              firstError = error;
+            }
+          }
+        }
+        for (let index = 0; index < entry.callbacks.length; index++) {
+          entry.callbacks[index].dispatchEligible = false;
         }
       }
-      if (next === -1) break;
-      const record = entry.callbacks[next];
-      record.dispatchEligible = false;
-      try {
-        apply(record.callback, entry.target, [event]);
-      } catch (error) {
-        if (!failed) {
-          failed = true;
-          firstError = error;
+
+      const parent = parentNodeId(runtimeId, generationId, cursor);
+      if (propagationStopped) {
+        cursor = parent;
+        while (cursor >= 0) {
+          const ancestor = apply(cacheGet, listeners, [cursor]);
+          if (ancestor !== undefined) {
+            for (let index = 0; index < ancestor.callbacks.length; index++) {
+              ancestor.callbacks[index].dispatchEligible = false;
+            }
+          }
+          cursor = parentNodeId(runtimeId, generationId, cursor);
         }
+        break;
       }
+      cursor = parent;
     }
-    for (let index = 0; index < entry.callbacks.length; index++) {
-      entry.callbacks[index].dispatchEligible = false;
-    }
+    currentTarget = null;
     if (failed) throw firstError;
     return true;
   };
@@ -130,8 +186,10 @@ const DOM_BOOTSTRAP: &str = r#"
       const handle = handleFor(this);
       if (bridge.nodeType(handle) !== 1) throw new TypeErrorCtor("Click listeners require an element");
 
-      const key = generationKey(handle.runtime, handle.generation, handle.node);
-      let entry = apply(cacheGet, clickListeners, [key]);
+      let listeners = listenersFor(handle.runtime, handle.generation, false);
+      let entry = listeners === undefined
+        ? undefined
+        : apply(cacheGet, listeners, [handle.node]);
       if (entry !== undefined) {
         for (let index = 0; index < entry.callbacks.length; index++) {
           if (entry.callbacks[index].callback === callback) return;
@@ -140,9 +198,12 @@ const DOM_BOOTSTRAP: &str = r#"
       if (clickListenerCount >= maxClickListeners) {
         throw new RangeErrorCtor("click listener limit exceeded");
       }
+      if (listeners === undefined) {
+        listeners = listenersFor(handle.runtime, handle.generation, true);
+      }
       if (entry === undefined) {
         entry = { target: this, callbacks: [] };
-        apply(cacheSet, clickListeners, [key, entry]);
+        apply(cacheSet, listeners, [handle.node, entry]);
       }
       apply(arrayPush, entry.callbacks, [{ callback, dispatchEligible: false }]);
       clickListenerCount++;
@@ -153,14 +214,15 @@ const DOM_BOOTSTRAP: &str = r#"
       const handle = handleFor(this);
       if (bridge.nodeType(handle) !== 1) throw new TypeErrorCtor("Click listeners require an element");
 
-      const key = generationKey(handle.runtime, handle.generation, handle.node);
-      const entry = apply(cacheGet, clickListeners, [key]);
+      const listeners = listenersFor(handle.runtime, handle.generation, false);
+      if (listeners === undefined) return;
+      const entry = apply(cacheGet, listeners, [handle.node]);
       if (entry === undefined) return;
       for (let index = 0; index < entry.callbacks.length; index++) {
         if (entry.callbacks[index].callback !== callback) continue;
         apply(arraySplice, entry.callbacks, [index, 1]);
         clickListenerCount--;
-        if (entry.callbacks.length === 0) apply(cacheDelete, clickListeners, [key]);
+        if (entry.callbacks.length === 0) apply(cacheDelete, listeners, [handle.node]);
         return;
       }
     } },
@@ -412,6 +474,31 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "clickTarget",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, runtime: u64, generation: u64, node: usize| {
+                    let handle = dispatch_click_target(&state, runtime, generation, node)
+                        .map_err(|error| throw_binding_error(&ctx, error))?;
+                    make_token(ctx, handle)
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "parentNodeId",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, runtime: u64, generation: u64, node: usize| {
+                    parent_node_index(&state, runtime, generation, node)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "firstChild",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -528,6 +615,62 @@ fn lookup_element_by_id(
         cursor = preorder_next(document, node_id, document.root());
     }
     Ok(None)
+}
+
+fn dispatch_click_target(
+    state: &Rc<RefCell<BindingState>>,
+    runtime_id: u64,
+    generation_id: u64,
+    node_index: usize,
+) -> Result<NodeHandle, DocumentBindingError> {
+    let handle = dispatch_node_handle(state, runtime_id, generation_id, node_index)?;
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    if !matches!(
+        document.node(handle.node_id).map(Node::kind),
+        Some(NodeKind::Element(_))
+    ) {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    Ok(handle)
+}
+
+fn parent_node_index(
+    state: &Rc<RefCell<BindingState>>,
+    runtime_id: u64,
+    generation_id: u64,
+    node_index: usize,
+) -> Result<i32, DocumentBindingError> {
+    let handle = dispatch_node_handle(state, runtime_id, generation_id, node_index)?;
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let Some(parent) = document.node(handle.node_id).and_then(Node::parent) else {
+        return Ok(-1);
+    };
+    i32::try_from(parent.index()).map_err(|_| DocumentBindingError::InvalidNode)
+}
+
+fn dispatch_node_handle(
+    state: &Rc<RefCell<BindingState>>,
+    runtime_id: u64,
+    generation_id: u64,
+    node_index: usize,
+) -> Result<NodeHandle, DocumentBindingError> {
+    let state = state.borrow();
+    let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
+    if generation.runtime_id != runtime_id || generation.sequence != generation_id {
+        return Err(DocumentBindingError::StaleHandle);
+    }
+    let node_id = NodeId::from_index(node_index).ok_or(DocumentBindingError::InvalidNode)?;
+    let document = bound_document(&state)?;
+    if document.node(node_id).is_none() {
+        return Err(DocumentBindingError::InvalidNode);
+    }
+    Ok(NodeHandle {
+        generation,
+        node_id,
+        _owner_thread_bound: PhantomData,
+    })
 }
 
 fn first_child(

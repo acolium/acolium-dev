@@ -277,10 +277,10 @@ impl ScriptRuntime {
         self.dom_binding.set_text_node_data(handle, text)
     }
 
-    /// Dispatches one direct click on an existing element in the bound document.
+    /// Dispatches one click on an existing element and bubbles through its ancestors.
     ///
-    /// Only registered trusted-fixture click listeners run; bubbling and other event types are
-    /// outside this runtime subset.
+    /// Only registered trusted-fixture click listeners run. Capture, listener options and other
+    /// event types are outside this runtime subset.
     pub fn dispatch_click(&mut self, target: NodeId) -> Result<bool, ScriptError> {
         let Some((runtime, generation, node)) = self.dom_binding.click_dispatch_target(target)
         else {
@@ -527,6 +527,35 @@ mod tests {
         document
             .append_child(status, status_text)
             .expect("status text is detached");
+        (document, action)
+    }
+
+    fn document_with_nested_click_target() -> (Document, NodeId) {
+        let mut document = Document::new();
+        let outer = document
+            .create_element("div", vec![Attribute::new("id", "outer")])
+            .expect("outer element fits default document limits");
+        let middle = document
+            .create_element("section", vec![Attribute::new("id", "middle")])
+            .expect("middle element fits default document limits");
+        let action = document
+            .create_element("button", vec![Attribute::new("id", "action")])
+            .expect("action element fits default document limits");
+        let action_text = document
+            .create_text("Run")
+            .expect("action text fits default document limits");
+        document
+            .append_child(document.root(), outer)
+            .expect("outer is detached");
+        document
+            .append_child(outer, middle)
+            .expect("middle is detached");
+        document
+            .append_child(middle, action)
+            .expect("action is detached");
+        document
+            .append_child(action, action_text)
+            .expect("action text is detached");
         (document, action)
     }
 
@@ -971,6 +1000,92 @@ mod tests {
         assert_eq!(
             runtime.dispatch_click(NodeId::from_index(3).unwrap()),
             Ok(false)
+        );
+    }
+
+    #[test]
+    fn click_bubbles_target_to_root_with_stable_event_fields() {
+        let (document, action) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.trace = []; globalThis.action = document.getElementById('action'); const middle = document.getElementById('middle'); const outer = document.getElementById('outer'); globalThis.lastClickEvent = null; action.addEventListener('click', function(event) { lastClickEvent = event; trace.push(['action', event.type, event.target === action, event.currentTarget === action, this === action, event.bubbles].join(':')); }); middle.addEventListener('click', function(event) { trace.push(['middle', event.target === action, event.currentTarget === middle, this === middle].join(':')); }); outer.addEventListener('click', function(event) { trace.push(['outer', event.target === action, event.currentTarget === outer, this === outer].join(':')); })"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("trace.join('|') + '|' + (lastClickEvent.currentTarget === null)"),
+            Ok(ScriptValue::String(
+                "action:click:true:true:true:true|middle:true:true:true|outer:true:true:true|true"
+                    .into()
+            ))
+        );
+    }
+
+    #[test]
+    fn click_reaches_ancestor_listener_when_target_has_no_listener() {
+        let (document, action) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.action = document.getElementById('action'); const outer = document.getElementById('outer'); globalThis.received = false; outer.addEventListener('click', function(event) { received = event.target === action && event.currentTarget === outer && this === outer; })"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(runtime.evaluate("received"), Ok(ScriptValue::Boolean(true)));
+    }
+
+    #[test]
+    fn stop_propagation_finishes_current_target_listeners_before_stopping() {
+        let (document, action) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.calls = []; const action = document.getElementById('action'); const middle = document.getElementById('middle'); action.addEventListener('click', event => { calls.push('first'); event.stopPropagation(); }); action.addEventListener('click', () => calls.push('second')); middle.addEventListener('click', () => calls.push('middle'))"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("calls.join(',')"),
+            Ok(ScriptValue::String("first,second".into()))
+        );
+    }
+
+    #[test]
+    fn bubbling_snapshots_ancestors_and_continues_after_listener_errors() {
+        let (document, action) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.calls = []; globalThis.action = document.getElementById('action'); const outer = document.getElementById('outer'); const removed = () => calls.push('removed'); const late = () => calls.push('late'); const survivor = () => calls.push('outer'); const mutator = function(event) { calls.push('target'); action.removeEventListener('click', mutator); outer.removeEventListener('click', removed); outer.addEventListener('click', late); globalThis.savedEvent = event; throw new Error('listener failure'); }; action.addEventListener('click', mutator); action.addEventListener('click', () => calls.push('target-next')); outer.addEventListener('click', removed); outer.addEventListener('click', survivor)"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(
+            runtime.dispatch_click(action),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate("calls.join(',') + ':' + (savedEvent.currentTarget === null)"),
+            Ok(ScriptValue::String("target,target-next,outer:true".into()))
+        );
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("calls.join(',')"),
+            Ok(ScriptValue::String(
+                "target,target-next,outer,target-next,outer,late".into()
+            ))
         );
     }
 
