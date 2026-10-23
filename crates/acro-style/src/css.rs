@@ -68,6 +68,7 @@ pub(super) struct Selector {
 #[derive(Clone, Debug)]
 struct CompoundSelector {
     tag_name: Option<Box<str>>,
+    universal: bool,
     ids: Vec<Box<str>>,
     classes: Vec<Box<str>>,
     first_child_count: u16,
@@ -76,6 +77,21 @@ struct CompoundSelector {
     nth_children: Vec<NthChild>,
     nth_last_children: Vec<NthChild>,
     attribute_selectors: Vec<AttributeSelector>,
+    not_selectors: Box<[SimpleSelector]>,
+}
+
+#[derive(Clone, Debug)]
+enum SimpleSelector {
+    Type(Box<str>),
+    Universal,
+    Id(Box<str>),
+    Class(Box<str>),
+    Attribute(AttributeSelector),
+    FirstChild,
+    LastChild,
+    Empty,
+    NthChild(NthChild),
+    NthLastChild(NthChild),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -493,6 +509,41 @@ impl Selector {
 }
 
 impl CompoundSelector {
+    fn specificity(&self) -> Specificity {
+        let mut specificity = Specificity(
+            u16::try_from(self.ids.len()).unwrap_or(u16::MAX),
+            u16::try_from(self.classes.len())
+                .unwrap_or(u16::MAX)
+                .saturating_add(self.first_child_count)
+                .saturating_add(self.last_child_count)
+                .saturating_add(self.empty_count)
+                .saturating_add(u16::try_from(self.nth_children.len()).unwrap_or(u16::MAX))
+                .saturating_add(u16::try_from(self.nth_last_children.len()).unwrap_or(u16::MAX))
+                .saturating_add(u16::try_from(self.attribute_selectors.len()).unwrap_or(u16::MAX)),
+            u16::from(self.tag_name.is_some()),
+        );
+        for argument in &self.not_selectors {
+            let argument_specificity = argument.specificity();
+            specificity.0 = specificity.0.saturating_add(argument_specificity.0);
+            specificity.1 = specificity.1.saturating_add(argument_specificity.1);
+            specificity.2 = specificity.2.saturating_add(argument_specificity.2);
+        }
+        specificity
+    }
+
+    fn simple_selector_count(&self) -> usize {
+        usize::from(self.tag_name.is_some())
+            .saturating_add(usize::from(self.universal))
+            .saturating_add(self.ids.len())
+            .saturating_add(self.classes.len())
+            .saturating_add(usize::from(self.first_child_count))
+            .saturating_add(usize::from(self.last_child_count))
+            .saturating_add(usize::from(self.empty_count))
+            .saturating_add(self.nth_children.len())
+            .saturating_add(self.nth_last_children.len())
+            .saturating_add(self.attribute_selectors.len())
+    }
+
     fn matches_element(&self, element: &ElementData) -> bool {
         if self
             .tag_name
@@ -555,6 +606,71 @@ impl CompoundSelector {
                 .nth_last_children
                 .iter()
                 .all(|&nth_child| scratch.nth_last_child_matches(document, node_id, nth_child))
+            && self
+                .not_selectors
+                .iter()
+                .all(|selector| !selector.matches(document, node_id, element, scratch))
+    }
+}
+
+impl SimpleSelector {
+    fn specificity(&self) -> Specificity {
+        match self {
+            Self::Type(_) => Specificity(0, 0, 1),
+            Self::Id(_) => Specificity(1, 0, 0),
+            Self::Class(_)
+            | Self::Attribute(_)
+            | Self::FirstChild
+            | Self::LastChild
+            | Self::Empty
+            | Self::NthChild(_)
+            | Self::NthLastChild(_) => Specificity(0, 1, 0),
+            Self::Universal => Specificity::default(),
+        }
+    }
+
+    fn matches(
+        &self,
+        document: &Document,
+        node_id: NodeId,
+        element: &ElementData,
+        scratch: &mut SelectorMatchScratch,
+    ) -> bool {
+        match self {
+            Self::Type(tag_name) => element.tag_name.eq_ignore_ascii_case(tag_name),
+            Self::Universal => true,
+            Self::Id(id) => element.attributes.iter().any(|attribute| {
+                attribute.name.as_ref() == "id" && attribute.value.as_ref() == id.as_ref()
+            }),
+            Self::Class(class) => element.attributes.iter().any(|attribute| {
+                attribute.name.as_ref() == "class"
+                    && attribute
+                        .value
+                        .split_ascii_whitespace()
+                        .any(|token| token == &**class)
+            }),
+            Self::Attribute(selector) => element
+                .attributes
+                .iter()
+                .any(|attribute| selector.matches(attribute)),
+            Self::FirstChild => scratch
+                .previous_element_sibling(document, node_id)
+                .is_none(),
+            Self::LastChild => scratch.is_last_element_child(document, node_id),
+            Self::Empty => !document.children(node_id).any(|child_id| {
+                document
+                    .node(child_id)
+                    .is_some_and(|node| match node.kind() {
+                        NodeKind::Element(_) => true,
+                        NodeKind::Text(text) => !text.is_empty(),
+                        NodeKind::Document => false,
+                    })
+            }),
+            Self::NthChild(nth_child) => scratch.nth_child_matches(document, node_id, *nth_child),
+            Self::NthLastChild(nth_child) => {
+                scratch.nth_last_child_matches(document, node_id, *nth_child)
+            }
+        }
     }
 }
 
@@ -965,17 +1081,7 @@ fn parse_selector(source: &str) -> Option<Selector> {
                     cursor = attribute_selector_close(source, cursor)?.saturating_add(1);
                 }
                 b'(' => {
-                    cursor += 1;
-                    while cursor < bytes.len() && bytes[cursor] != b')' {
-                        if bytes[cursor] == b'(' {
-                            return None;
-                        }
-                        cursor += 1;
-                    }
-                    if cursor == bytes.len() {
-                        return None;
-                    }
-                    cursor += 1;
+                    cursor = functional_selector_close(source, cursor)?.saturating_add(1);
                 }
                 b')' => return None,
                 b'>' | b'+' => break,
@@ -983,7 +1089,7 @@ fn parse_selector(source: &str) -> Option<Selector> {
                 _ => cursor += 1,
             }
         }
-        compounds.push(parse_compound_selector(source.get(start..cursor)?)?);
+        compounds.push(parse_compound_selector(source.get(start..cursor)?, true)?);
 
         let whitespace_start = cursor;
         while cursor < bytes.len() && is_css_whitespace_byte(bytes[cursor]) {
@@ -1025,31 +1131,12 @@ fn parse_selector(source: &str) -> Option<Selector> {
     }
     let specificity = compounds
         .iter()
-        .fold(Specificity::default(), |specificity, compound| {
-            Specificity(
-                specificity
-                    .0
-                    .saturating_add(u16::try_from(compound.ids.len()).unwrap_or(u16::MAX)),
-                specificity.1.saturating_add(
-                    u16::try_from(compound.classes.len())
-                        .unwrap_or(u16::MAX)
-                        .saturating_add(compound.first_child_count)
-                        .saturating_add(compound.last_child_count)
-                        .saturating_add(compound.empty_count)
-                        .saturating_add(
-                            u16::try_from(compound.nth_children.len()).unwrap_or(u16::MAX),
-                        )
-                        .saturating_add(
-                            u16::try_from(compound.nth_last_children.len()).unwrap_or(u16::MAX),
-                        )
-                        .saturating_add(
-                            u16::try_from(compound.attribute_selectors.len()).unwrap_or(u16::MAX),
-                        ),
-                ),
-                specificity
-                    .2
-                    .saturating_add(u16::from(compound.tag_name.is_some())),
-            )
+        .fold(Specificity::default(), |mut specificity, compound| {
+            let compound_specificity = compound.specificity();
+            specificity.0 = specificity.0.saturating_add(compound_specificity.0);
+            specificity.1 = specificity.1.saturating_add(compound_specificity.1);
+            specificity.2 = specificity.2.saturating_add(compound_specificity.2);
+            specificity
         });
     Some(Selector {
         compounds,
@@ -1058,10 +1145,11 @@ fn parse_selector(source: &str) -> Option<Selector> {
     })
 }
 
-fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
+fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSelector> {
     let bytes = source.as_bytes();
     let mut cursor = 0;
     let mut tag_name = None;
+    let mut universal = false;
     let mut ids = Vec::new();
     let mut classes = Vec::new();
     let mut first_child_count = 0_u16;
@@ -1070,8 +1158,10 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
     let mut nth_children = Vec::new();
     let mut nth_last_children = Vec::new();
     let mut attribute_selectors = Vec::new();
+    let mut not_selectors = Vec::new();
 
     if bytes.first() == Some(&b'*') {
+        universal = true;
         cursor = 1;
     } else if bytes.first().copied().is_some_and(is_ident_start) {
         let end = consume_identifier(bytes, 0)?;
@@ -1100,30 +1190,25 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
                 if bytes.get(end) != Some(&b'(') {
                     return None;
                 }
-                let argument_start = end + 1;
-                let argument_end = bytes[argument_start..]
-                    .iter()
-                    .position(|&byte| byte == b')')?
-                    .saturating_add(argument_start);
-                if bytes[argument_start..argument_end].contains(&b'(') {
-                    return None;
-                }
-                nth_children.push(parse_nth_child(source.get(argument_start..argument_end)?)?);
+                let argument_end = functional_selector_close(source, end)?;
+                nth_children.push(parse_nth_child(source.get(end + 1..argument_end)?)?);
                 cursor = argument_end + 1;
                 continue;
             } else if source[start..end].eq_ignore_ascii_case("nth-last-child") {
                 if bytes.get(end) != Some(&b'(') {
                     return None;
                 }
-                let argument_start = end + 1;
-                let argument_end = bytes[argument_start..]
-                    .iter()
-                    .position(|&byte| byte == b')')?
-                    .saturating_add(argument_start);
-                if bytes[argument_start..argument_end].contains(&b'(') {
+                let argument_end = functional_selector_close(source, end)?;
+                nth_last_children.push(parse_nth_child(source.get(end + 1..argument_end)?)?);
+                cursor = argument_end + 1;
+                continue;
+            } else if source[start..end].eq_ignore_ascii_case("not") {
+                if !allow_not || bytes.get(end) != Some(&b'(') {
                     return None;
                 }
-                nth_last_children.push(parse_nth_child(source.get(argument_start..argument_end)?)?);
+                let argument_end = functional_selector_close(source, end)?;
+                let argument_source = trim_css_whitespace(source.get(end + 1..argument_end)?);
+                not_selectors.push(parse_simple_selector(argument_source)?);
                 cursor = argument_end + 1;
                 continue;
             } else {
@@ -1155,13 +1240,15 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
         && nth_children.is_empty()
         && nth_last_children.is_empty()
         && attribute_selectors.is_empty()
-        && source != "*"
+        && !universal
+        && not_selectors.is_empty()
     {
         return None;
     }
 
     Some(CompoundSelector {
         tag_name,
+        universal,
         ids,
         classes,
         first_child_count,
@@ -1170,7 +1257,73 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
         nth_children,
         nth_last_children,
         attribute_selectors,
+        not_selectors: not_selectors.into_boxed_slice(),
     })
+}
+
+fn parse_simple_selector(source: &str) -> Option<SimpleSelector> {
+    let compound = parse_compound_selector(source, false)?;
+    if compound.simple_selector_count() != 1 {
+        return None;
+    }
+    if let Some(tag_name) = compound.tag_name {
+        return Some(SimpleSelector::Type(tag_name));
+    }
+    if compound.universal {
+        return Some(SimpleSelector::Universal);
+    }
+    if let Some(id) = compound.ids.into_iter().next() {
+        return Some(SimpleSelector::Id(id));
+    }
+    if let Some(class) = compound.classes.into_iter().next() {
+        return Some(SimpleSelector::Class(class));
+    }
+    if let Some(attribute) = compound.attribute_selectors.into_iter().next() {
+        return Some(SimpleSelector::Attribute(attribute));
+    }
+    if compound.first_child_count == 1 {
+        return Some(SimpleSelector::FirstChild);
+    }
+    if compound.last_child_count == 1 {
+        return Some(SimpleSelector::LastChild);
+    }
+    if compound.empty_count == 1 {
+        return Some(SimpleSelector::Empty);
+    }
+    if let Some(&nth_child) = compound.nth_children.first() {
+        return Some(SimpleSelector::NthChild(nth_child));
+    }
+    if let Some(&nth_child) = compound.nth_last_children.first() {
+        return Some(SimpleSelector::NthLastChild(nth_child));
+    }
+    None
+}
+
+fn functional_selector_close(source: &str, open: usize) -> Option<usize> {
+    let bytes = source.as_bytes();
+    if bytes.get(open) != Some(&b'(') {
+        return None;
+    }
+    let mut depth = 0_usize;
+    let mut cursor = open;
+    while cursor < bytes.len() {
+        match bytes[cursor] {
+            b'[' => cursor = attribute_selector_close(source, cursor)?.saturating_add(1),
+            b'(' => {
+                depth = depth.checked_add(1)?;
+                cursor += 1;
+            }
+            b')' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(cursor);
+                }
+                cursor += 1;
+            }
+            _ => cursor += 1,
+        }
+    }
+    None
 }
 
 fn parse_attribute_selector(source: &str, open: usize) -> Option<(AttributeSelector, usize)> {
@@ -2296,7 +2449,7 @@ mod tests {
         BorderStyle, BoxSizing, Color, Cursor, LengthPercentage, LineHeight, MediaViewport,
         Overflow, Position, TextAlign, VerticalAlign, Visibility,
     };
-    use acro_dom::Document;
+    use acro_dom::{Document, NodeKind};
 
     #[test]
     fn parses_css_color_3_rgb_integer_and_percentage_functions() {
@@ -3059,6 +3212,127 @@ mod tests {
         ] {
             assert!(parse_selector(source).is_none(), "accepted {source:?}");
         }
+    }
+
+    #[test]
+    fn negation_selector_parser_preserves_argument_specificity_and_rejects_complex_arguments() {
+        for (source, specificity) in [
+            ("div:not(.disabled)", super::Specificity(0, 1, 1)),
+            ("#target:not(:nth-child(2))", super::Specificity(1, 1, 0)),
+            (":not(#target):not([hidden])", super::Specificity(1, 1, 0)),
+            (":not(*)", super::Specificity(0, 0, 0)),
+            (":NOT( .disabled )", super::Specificity(0, 1, 0)),
+            ("div:not([data-label='a)b,c'])", super::Specificity(0, 1, 1)),
+            ("div:not(:first-child)", super::Specificity(0, 1, 1)),
+        ] {
+            assert_eq!(
+                parse_selector(source).unwrap().specificity(),
+                specificity,
+                "{source}"
+            );
+        }
+        assert_eq!(
+            parse_stylesheet(":not([data-label='a,b']) { color: red; }", 0).len(),
+            1
+        );
+
+        for source in [
+            ":not()",
+            ":not(.a.b)",
+            ":not(div.foo)",
+            ":not(*.foo)",
+            ":not(.a, .b)",
+            ":not(.a .b)",
+            ":not(.a > .b)",
+            ":not(:not(.a))",
+            ":not(::before)",
+            ":not(:hover)",
+            ":not(:nth-child(2",
+            ":not([data-label='unterminated])",
+        ] {
+            assert!(parse_selector(source).is_none(), "accepted {source:?}");
+        }
+
+        assert!(parse_stylesheet(".valid, .target:not(.a.b) { color: red; }", 0).is_empty());
+    }
+
+    #[test]
+    fn negation_selector_matches_supported_simple_selectors_and_keeps_index_candidates() {
+        let document = acro_html::parse(
+            "<main><div id='first' class='card enabled' data-kind='report' data-label='a)b,c'>text</div><div id='second' class='card disabled' data-kind='draft'></div></main>",
+        )
+        .unwrap();
+        let find = |id: &str| {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == id))
+                })
+                .unwrap()
+        };
+        let first = find("first");
+        let second = find("second");
+        let mut scratch = SelectorMatchScratch::default();
+        let matches = |source: &str, node_id, scratch: &mut SelectorMatchScratch| {
+            parse_selector(source)
+                .unwrap()
+                .matches(&document, node_id, scratch)
+        };
+
+        for source in [
+            "div:not(.disabled)",
+            "div:not( .disabled )",
+            "div:not(#second)",
+            "div:not([data-kind=draft])",
+            "div:not(:empty)",
+            "div:not(:last-child)",
+            "div:not(:nth-child(2))",
+            "div:not([data-label='missing'])",
+            "div:not(span)",
+            "main > div:not(.disabled)",
+            "main:not(.disabled) > div",
+        ] {
+            assert!(
+                matches(source, first, &mut scratch),
+                "did not match {source:?}"
+            );
+        }
+        for source in [
+            "div:not(.enabled)",
+            "div:not(#first)",
+            "div:not([data-kind=report])",
+            "div:not(:first-child)",
+            "div:not(:nth-child(1))",
+            "div:not([data-label='a)b,c'])",
+            "div:not(div)",
+            "div:not(*)",
+        ] {
+            assert!(!matches(source, first, &mut scratch), "matched {source:?}");
+        }
+        assert!(matches("div:not(.enabled)", second, &mut scratch));
+        assert!(!matches("div:not(.disabled)", second, &mut scratch));
+        assert!(matches("div:not(:nth-last-child(1))", first, &mut scratch));
+        assert!(!matches("div:not(:nth-last-child(2))", first, &mut scratch));
+        assert!(matches("div:not(:nth-last-child(2))", second, &mut scratch));
+        assert!(!matches("div:not(:empty)", second, &mut scratch));
+        assert!(matches(":not(.disabled)", first, &mut scratch));
+        assert!(!matches(":not(.disabled)", second, &mut scratch));
+
+        let mut source = String::from(":not(.disabled) { color: red; }");
+        for index in 0..15 {
+            source.push_str(&format!(".unused{index} {{ color: blue; }}"));
+        }
+        let rules = parse_stylesheet(&source, 0);
+        let index = RuleIndex::new(&rules);
+        let mut candidates = Vec::new();
+        let element = match document.node(first).map(|node| node.kind()) {
+            Some(NodeKind::Element(element)) => element,
+            _ => unreachable!(),
+        };
+        assert!(index.candidate_rules(element, &mut candidates));
+        assert!(candidates.contains(&0));
+        assert_eq!(index.universal, [0]);
     }
 
     #[test]

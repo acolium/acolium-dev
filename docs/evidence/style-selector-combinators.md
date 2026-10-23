@@ -299,4 +299,35 @@ The hit path was about 4.6–6.7% slower than the class-only path in this synthe
 results stayed within run-to-run variation. These measurements do not establish real-page latency,
 allocator totals or a general performance bound.
 
+
+## Negation pseudo-class matching
+
+Selectors Level 3 `:not()` accepts one simple-selector argument. This implementation supports type,
+universal, class, ID, attribute and already-supported structural pseudo-class arguments. The argument
+must contain exactly one simple selector: compounds, selector lists, combinators, nested `:not()` and
+pseudo-elements are rejected. `:not()` contributes the argument's specificity and no additional
+pseudo-class point. `:not()` itself adds no DOM field or pass-scoped storage; positional arguments use the existing
+lazy sibling-position indices. Parsing owns a boxed argument slice with compact simple-selector records. Rightmost indexing uses positive type/class/ID keys only, so a selector with
+no positive key stays in the universal bucket. See [Selectors Level 3, §6.6.7](https://www.w3.org/TR/2011/REC-css3-selectors-20110929/#negation).
+
+The benchmark compares `.target` with `.target:not(.disabled)` on identical parent/target trees at
+64, 512 and 2,048 parents. The hit case gives all targets class `target`; the miss case gives all
+targets class `target disabled`. Each row is the median of nine samples, each sample runs up to 64
+complete style passes, and the reported times include stylesheet parsing, candidate indexing,
+matching and cascade. Two runs on macOS 14.7.1 arm64 with Rust 1.87.0 measured:
+
+| Parent count | Elements | Class-only run 1 µs/pass | Negation hit run 1 µs/pass | Negation miss run 1 µs/pass | Class-only run 2 µs/pass | Negation hit run 2 µs/pass | Negation miss run 2 µs/pass |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | 132 | 12.301 | 12.734 | 13.154 | 12.585 | 12.740 | 13.264 |
+| 512 | 1,028 | 90.589 | 93.616 | 97.911 | 90.574 | 94.068 | 98.355 |
+| 2,048 | 4,100 | 356.977 | 370.442 | 381.795 | 356.823 | 369.555 | 383.538 |
+
+The hit path was about 1–4% slower and the miss path about 5–9% slower in this synthetic workload.
+Parsing owns compact selector argument records; matching adds no scratch for class arguments. These measurements
+do not establish real-page latency, allocator totals or a general performance bound. Structural
+arguments can use the existing lazily built sibling-position scratch, which this class-only benchmark
+does not measure.
+
+**Verification:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style -p acro-engine` passed 94 style tests and 28 engine tests. The engine fixture verifies that a negation match and its argument-derived specificity affect rendered text colors. The benchmark ran twice using `CARGO_NET_OFFLINE=true cargo +1.87.0 bench --locked -p acro-style --bench style_matching`.
+
 **Verification:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style -p acro-engine` passed 92 style tests and 27 engine tests. `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, `./scripts/render-smoke.sh` and `./scripts/native-render-smoke.sh` passed; the native smoke matched nine visual baselines and left tracked evidence unchanged. `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. No live pointer, keyboard, scroll or selection result is established by this slice.
