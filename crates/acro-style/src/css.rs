@@ -542,7 +542,7 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             continue;
         };
         let name = name.trim();
-        let value = value.trim();
+        let value = trim_css_whitespace(value);
         let parsed = match name.to_ascii_lowercase().as_str() {
             "color" => parse_color(value)
                 .map(Property::Color)
@@ -1424,6 +1424,13 @@ mod tests {
         ] {
             assert_eq!(parse_color(source), None, "{source}");
         }
+
+        assert_eq!(
+            parse_declarations(
+                "color: \u{00a0}hsl(0, 100%, 50%)\u{00a0}; color: hsl(120, 100%, 50%);"
+            ),
+            [Property::Color(Color::rgb(0, 255, 0))]
+        );
     }
 
     #[test]
