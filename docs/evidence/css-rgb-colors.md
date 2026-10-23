@@ -1,0 +1,7 @@
+# CSS Color 3 `rgb()` values
+
+The shared `color`, `background-color` and `border-color` parser accepts the CSS Color 3 comma-separated `rgb()` form with three integer channels or three percentage channels. Function names are ASCII case-insensitive; channel values outside 0–255 or 0–100% are clipped. Percentage channels are converted to the nearest 8-bit value. Mixed integer/percentage channels, fractional integer channels, unsupported space-separated syntax and malformed functions are rejected, so an invalid declaration does not replace an earlier valid declaration.
+
+The style parser tests cover integer and percentage conversion, sign handling, clipping, function-name case, unsupported/malformed forms and atomic declaration omission. The native `author-css` fixture expresses inherited text color with integer channels and a solid border color with percentage channels; both values retain their exact prior RGB output. After the fixture change, `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` passed with all nine existing visual baselines matched and tracked evidence unchanged. `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` also matched the deterministic trace.
+
+This does not add `rgba()`, HSL, the full CSS Color 3 keyword set, CSS Color 4 syntax or the `opacity` property. The implementation follows the [CSS Color Module Level 3 RGB value definition](https://www.w3.org/TR/css-color-3/#rgb-color).

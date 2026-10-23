@@ -929,6 +929,9 @@ fn parse_line_height(source: &str) -> Option<LineHeight> {
 
 fn parse_color(source: &str) -> Option<Color> {
     let source = source.trim();
+    if let Some(arguments) = color_function_arguments(source, "rgb") {
+        return parse_rgb_color(arguments);
+    }
     if let Some(hex) = source.strip_prefix('#') {
         let bytes = hex.as_bytes();
         let (r, g, b) = match hex.len() {
@@ -961,6 +964,60 @@ fn parse_color(source: &str) -> Option<Color> {
     }
 }
 
+fn color_function_arguments<'a>(source: &'a str, name: &str) -> Option<&'a str> {
+    let open = source.find('(')?;
+    if !source[..open].eq_ignore_ascii_case(name) {
+        return None;
+    }
+    source[open + 1..].strip_suffix(')')
+}
+
+fn parse_rgb_color(arguments: &str) -> Option<Color> {
+    let mut components = arguments.split(',');
+    let (red, percentage) = parse_rgb_component(components.next()?)?;
+    let (green, green_percentage) = parse_rgb_component(components.next()?)?;
+    let (blue, blue_percentage) = parse_rgb_component(components.next()?)?;
+    if components.next().is_some()
+        || percentage != green_percentage
+        || percentage != blue_percentage
+    {
+        return None;
+    }
+    Some(Color::rgb(red, green, blue))
+}
+
+fn parse_rgb_component(source: &str) -> Option<(u8, bool)> {
+    let source = source.trim();
+    if let Some(percentage) = source.strip_suffix('%') {
+        let percentage = percentage.parse::<f32>().ok()?;
+        if !percentage.is_finite() {
+            return None;
+        }
+        return Some((
+            (percentage.clamp(0.0, 100.0) * 255.0 / 100.0).round() as u8,
+            true,
+        ));
+    }
+
+    let bytes = source.as_bytes();
+    let (negative, digits) = match bytes.first()? {
+        b'-' => (true, &bytes[1..]),
+        b'+' => (false, &bytes[1..]),
+        _ => (false, bytes),
+    };
+    if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    if negative {
+        return Some((0, false));
+    }
+
+    let value = digits.iter().fold(0_u16, |value, digit| {
+        (value * 10 + u16::from(*digit - b'0')).min(255)
+    });
+    Some((value as u8, false))
+}
+
 fn hex_pair(bytes: &[u8]) -> Option<u8> {
     Some(hex_digit(*bytes.first()?)? * 16 + hex_digit(*bytes.get(1)?)?)
 }
@@ -977,13 +1034,55 @@ fn hex_digit(byte: u8) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Combinator, Property, RuleIndex, parse_declarations, parse_length, parse_selector,
-        parse_stylesheet,
+        Combinator, Property, RuleIndex, parse_color, parse_declarations, parse_length,
+        parse_selector, parse_stylesheet,
     };
     use crate::{
-        BorderStyle, BoxSizing, Cursor, LengthPercentage, LineHeight, Overflow, Position,
+        BorderStyle, BoxSizing, Color, Cursor, LengthPercentage, LineHeight, Overflow, Position,
         TextAlign, VerticalAlign, Visibility,
     };
+
+    #[test]
+    fn parses_css_color_3_rgb_integer_and_percentage_functions() {
+        assert_eq!(
+            parse_color("RGB( 12, 34, 56 )"),
+            Some(Color::rgb(12, 34, 56))
+        );
+        assert_eq!(
+            parse_color("rgb(100%, 50%, 0%)"),
+            Some(Color::rgb(255, 128, 0))
+        );
+        assert_eq!(
+            parse_color("rgb(-1, +256, 300)"),
+            Some(Color::rgb(0, 255, 255))
+        );
+        assert_eq!(
+            parse_color("rgb(-10%, 50.0%, 110%)"),
+            Some(Color::rgb(0, 128, 255))
+        );
+    }
+
+    #[test]
+    fn ignores_malformed_or_unsupported_rgb_color_functions_atomically() {
+        for source in [
+            "rgb()",
+            "rgb(1, 2)",
+            "rgb(1, 2, 3, 4)",
+            "rgb(1, 2%, 3)",
+            "rgb(1.5, 2, 3)",
+            "rgb(NaN%, 2%, 3%)",
+            "rgb(1 2 3)",
+            "rgb(1, 2, 3) trailing",
+            "rgba(1, 2, 3, 0.5)",
+        ] {
+            assert_eq!(parse_color(source), None, "{source}");
+        }
+
+        assert_eq!(
+            parse_declarations("color: rgb(1, 2%, 3); background-color: rgb(1, 2, 3);"),
+            [Property::BackgroundColor(Color::rgb(1, 2, 3))]
+        );
+    }
 
     #[test]
     fn parses_zero_without_a_unit_and_nonzero_ascii_case_insensitive_pixels() {
@@ -1372,6 +1471,4 @@ mod tests {
 
         assert!(!RuleIndex::new(&rules).is_selective());
     }
-
-    use crate::Color;
 }
