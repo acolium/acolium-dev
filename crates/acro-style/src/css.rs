@@ -405,7 +405,8 @@ fn parse_rule_list(
             let Some(close) = matching_block_end(source, open, end) else {
                 break;
             };
-            if media_depth < MAX_MEDIA_NESTING
+            if !query.is_empty()
+                && media_depth < MAX_MEDIA_NESTING
                 && super::media::matches_media_query_list(query, viewport)
             {
                 parse_rule_list(
@@ -2110,6 +2111,17 @@ mod tests {
 
     #[test]
     fn malformed_media_groups_recover_at_the_following_rule_and_nesting_is_bounded() {
+        let empty_condition = parse_stylesheet_for_viewport(
+            "@media { #target { color: red; } } #target { color: blue; }",
+            0,
+            Some(MediaViewport::new(400.0, 300.0)),
+        );
+        assert_eq!(empty_condition.len(), 1);
+        assert_eq!(
+            empty_condition[0].declarations[0],
+            Property::Color(Color::rgb(0, 0, 255))
+        );
+
         let recovered = parse_stylesheet_for_viewport(
             "@media screen and (min-width: 320px { #target { color: red; } } #target { color: blue; }",
             0,
