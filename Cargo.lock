@@ -167,14 +167,17 @@ dependencies = [
  "acro-browser",
  "acro-dom",
  "acro-engine",
+ "acro-foundation",
  "acro-geometry",
  "acro-gpu",
  "acro-gpu-wgpu",
+ "acro-html",
  "acro-image",
  "acro-interaction",
  "acro-layout",
  "acro-platform",
  "acro-scene",
+ "acro-script",
  "winit",
 ]
 

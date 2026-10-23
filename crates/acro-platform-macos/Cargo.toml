@@ -22,5 +22,10 @@ acro-layout = { path = "../acro-layout" }
 acro-scene = { path = "../acro-scene" }
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
 
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+acro-foundation = { path = "../acro-foundation" }
+acro-html = { path = "../acro-html" }
+acro-script = { path = "../acro-script" }
+
 [lints]
 workspace = true

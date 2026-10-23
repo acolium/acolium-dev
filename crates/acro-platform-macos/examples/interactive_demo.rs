@@ -5,9 +5,12 @@ mod demo {
     use std::fmt;
     use std::sync::Arc;
 
-    use acro_browser::NavigationController;
-    use acro_dom::NodeKind;
-    use acro_engine::{PipelineMetrics, RenderOutput, render_html_with_images};
+    use acro_browser::{DocumentSnapshot, NavigationController, NavigationGeneration};
+    use acro_dom::{Document, NodeKind};
+    use acro_engine::{
+        PipelineMetrics, RenderOutput, render_document_with_linked_stylesheets_and_images,
+        render_html_with_images,
+    };
     use acro_geometry::{Point, Rect, Size};
     use acro_gpu::{FrameDescriptor, GpuRenderer};
     use acro_gpu_wgpu::{SystemFont, TextMeasurer, WgpuRenderer};
@@ -108,6 +111,10 @@ mod demo {
 
         fn location(&self) -> &FixtureLocation {
             self.history.current_location()
+        }
+
+        fn generation(&self) -> NavigationGeneration {
+            self.history.current_generation()
         }
 
         fn resolve(&self, href: &str) -> Result<FixtureLocation, FixtureNavigationError> {
@@ -236,6 +243,14 @@ mod demo {
         text_changed: bool,
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum SnapshotApplyOutcome {
+        Applied,
+        StaleGeneration,
+        StaleRevision,
+    }
+
     struct DemoModel {
         scene: Scene,
         links: LinkInteractionController,
@@ -247,6 +262,8 @@ mod demo {
         scroll_offset: Point,
         anchor_offsets: HashMap<String, f32>,
         rendered_page: Option<FixturePage>,
+        rendered_document_revision: Option<(NavigationGeneration, u64)>,
+        snapshot_document: Option<(NavigationGeneration, Document)>,
         pipeline_metrics: PipelineMetrics,
         pipeline_rebuild_count: usize,
     }
@@ -264,6 +281,8 @@ mod demo {
                 scroll_offset: Point::default(),
                 anchor_offsets: HashMap::new(),
                 rendered_page: None,
+                rendered_document_revision: None,
+                snapshot_document: None,
                 pipeline_metrics: PipelineMetrics::default(),
                 pipeline_rebuild_count: 0,
             }
@@ -603,6 +622,7 @@ mod demo {
             let Some(metrics) = self.metrics else {
                 return false;
             };
+            self.retag_document_generation();
             let previous = self.scroll_offset.y;
             self.scroll_offset.y = self
                 .navigation
@@ -624,40 +644,113 @@ mod demo {
             self.scroll_offset.y != previous || overlay_changed
         }
 
+        #[cfg_attr(not(test), allow(dead_code))]
+        fn apply_snapshot(
+            &mut self,
+            snapshot: DocumentSnapshot,
+            font: &dyn TextMeasurer,
+        ) -> Result<SnapshotApplyOutcome, DemoError> {
+            let generation = self.navigation.generation();
+            if snapshot.generation() != generation {
+                return Ok(SnapshotApplyOutcome::StaleGeneration);
+            }
+            if self
+                .rendered_document_revision
+                .is_some_and(|(rendered_generation, revision)| {
+                    rendered_generation == generation && snapshot.revision() <= revision
+                })
+            {
+                return Ok(SnapshotApplyOutcome::StaleRevision);
+            }
+            let Some(metrics) = self.metrics else {
+                return Err(DemoError("window metrics are not available".into()));
+            };
+            let viewport = metrics.logical_viewport();
+            let revision = snapshot.revision();
+            let document = snapshot.into_document();
+            if document.mutation_revision() != revision {
+                return Err(DemoError(
+                    "snapshot revision does not match its document".into(),
+                ));
+            }
+            let images = fixture_image_resources()?;
+            let output = render_document_with_linked_stylesheets_and_images(
+                document,
+                &[],
+                viewport,
+                font,
+                &images,
+            )
+            .map_err(|error| DemoError(format!("render snapshot failed: {error:?}")))?;
+            self.install_render_output(output, viewport, generation, false, true);
+            Ok(SnapshotApplyOutcome::Applied)
+        }
+
         fn rebuild_scene(
             &mut self,
             viewport: Size,
             font: &dyn TextMeasurer,
             seek_fragment: bool,
         ) -> Result<(), DemoError> {
-            let mut images = ImageResourcesBuilder::default();
-            images
-                .push_encoded(
-                    "explicit.png",
-                    include_bytes!("../../../tests/fixtures/explicit.png"),
+            let generation = self.navigation.generation();
+            let cached_document =
+                self.snapshot_document
+                    .take()
+                    .and_then(|(document_generation, document)| {
+                        (document_generation == generation).then_some(document)
+                    });
+            let retain_document = cached_document.is_some();
+            let images = fixture_image_resources()?;
+            let output = if let Some(document) = cached_document {
+                render_document_with_linked_stylesheets_and_images(
+                    document,
+                    &[],
+                    viewport,
+                    font,
+                    &images,
                 )
-                .map_err(|error| DemoError(error.to_string()))?;
-            let output = render_html_with_images(
-                self.navigation.location().page.source(),
+                .map_err(|error| DemoError(format!("render snapshot failed: {error:?}")))?
+            } else {
+                render_html_with_images(
+                    self.navigation.location().page.source(),
+                    viewport,
+                    font,
+                    &images,
+                )
+                .map_err(|error| DemoError(format!("render fixture failed: {error:?}")))?
+            };
+            self.install_render_output(
+                output,
                 viewport,
-                font,
-                &images.finish(),
-            )
-            .map_err(|error| DemoError(format!("render fixture failed: {error:?}")))?;
+                generation,
+                seek_fragment,
+                retain_document,
+            );
+            Ok(())
+        }
+
+        fn install_render_output(
+            &mut self,
+            output: RenderOutput,
+            viewport: Size,
+            generation: NavigationGeneration,
+            seek_fragment: bool,
+            retain_document: bool,
+        ) {
+            let revision = output.document.mutation_revision();
             self.content_height = output.layout.content_size.height;
             self.anchor_offsets = collect_anchor_offsets(&output);
             self.pipeline_metrics = output.metrics;
             self.scene.replace(&output.display_list);
-            self.links.refresh_hover(
-                &self.scene,
-                ContentViewport::new(
-                    Rect::new(0.0, 0.0, viewport.width, viewport.height),
-                    self.scroll_offset,
-                ),
-            );
             self.images.scene_changed(&self.scene);
             self.text.scene_changed(&self.scene);
             self.rendered_page = Some(self.navigation.location().page);
+            self.rendered_document_revision = Some((generation, revision));
+            if retain_document {
+                self.snapshot_document = Some((generation, output.document));
+            } else {
+                self.snapshot_document = None;
+            }
             self.pipeline_rebuild_count += 1;
             eprintln!(
                 "interactive demo: route={} rebuild={} parse_ns={} style_ns={} layout_ns={} paint_ns={} nodes={} text_fragments={} image_fragments={}",
@@ -681,8 +774,24 @@ mod demo {
                     viewport.height,
                 );
             }
+            self.links.refresh_hover(
+                &self.scene,
+                ContentViewport::new(
+                    Rect::new(0.0, 0.0, viewport.width, viewport.height),
+                    self.scroll_offset,
+                ),
+            );
             self.update_selection_overlay();
-            Ok(())
+        }
+
+        fn retag_document_generation(&mut self) {
+            let generation = self.navigation.generation();
+            if let Some((_, revision)) = self.rendered_document_revision {
+                self.rendered_document_revision = Some((generation, revision));
+            }
+            if let Some((_, document)) = self.snapshot_document.take() {
+                self.snapshot_document = Some((generation, document));
+            }
         }
 
         fn content_viewport(&self, metrics: SurfaceMetrics) -> ContentViewport {
@@ -709,6 +818,17 @@ mod demo {
             self.scene
                 .set_selection_rects(outline.as_ref().map_or(&[], |rects| rects.as_slice()))
         }
+    }
+
+    fn fixture_image_resources() -> Result<acro_image::ImageResources, DemoError> {
+        let mut images = ImageResourcesBuilder::default();
+        images
+            .push_encoded(
+                "explicit.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .map_err(|error| DemoError(error.to_string()))?;
+        Ok(images.finish())
     }
 
     fn collect_anchor_offsets(output: &RenderOutput) -> HashMap<String, f32> {
@@ -1064,16 +1184,23 @@ mod demo {
 
     #[cfg(test)]
     mod tests {
+        use acro_browser::{
+            BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits, PageWorker,
+            PageWorkerExit, PageWorkerSnapshotWaitOutcome, PageWorkerSubmitOutcome,
+        };
+        use acro_foundation::NodeId;
         use acro_geometry::{Point, Rect, Size};
         use acro_interaction::{ContentViewport, NavigationRequest};
         use acro_layout::TextMeasurer;
         use acro_platform::{KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics, WindowId};
+        use acro_script::{ScriptLimits, ScriptValue};
         use std::sync::Arc;
+        use std::time::Duration;
 
         use super::{
             DemoInputOutcome, DemoModel, FixtureLocation, FixtureNavigationError, FixtureNavigator,
-            FixturePage, VerificationCounters, event_kind, resolve_fixture_href,
-            verification_pointer_details, verification_targets_changed,
+            FixturePage, INDEX_HTML, SnapshotApplyOutcome, VerificationCounters, event_kind,
+            resolve_fixture_href, verification_pointer_details, verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -1103,6 +1230,201 @@ mod demo {
                 )
                 .unwrap();
             model
+        }
+
+        fn worker_snapshot(
+            generation: acro_browser::NavigationGeneration,
+            text: &str,
+        ) -> DocumentSnapshot {
+            let document = acro_html::parse(INDEX_HTML).expect("fixture parses");
+            let script =
+                format!("document.getElementById('selection').firstChild.data = '{text}'; void 0;");
+            let worker = PageWorker::spawn(
+                generation,
+                document,
+                ScriptLimits::default(),
+                DocumentSnapshotLimits::default(),
+                move |_, runtime| {
+                    assert_eq!(runtime.evaluate(&script), Ok(ScriptValue::Undefined));
+                },
+            )
+            .expect("worker runtime starts");
+            assert_eq!(
+                worker.submit(BrowserTask::new(
+                    generation,
+                    BrowserTaskEvent::Click {
+                        target: NodeId::from_index(1).expect("test node ID fits"),
+                    },
+                )),
+                PageWorkerSubmitOutcome::Queued
+            );
+            let snapshot = match worker.wait_for_snapshot(generation, Duration::from_secs(5)) {
+                PageWorkerSnapshotWaitOutcome::Snapshot(snapshot) => snapshot,
+                outcome => panic!("expected a worker snapshot, got {outcome:?}"),
+            };
+            assert!(matches!(
+                worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+            snapshot
+        }
+
+        #[test]
+        fn worker_snapshot_rebuilds_scene_and_clears_stale_interaction_state() {
+            let mut model = rendered_model(800.0);
+            let generation = model.navigation.generation();
+            assert!(model.links.focus_next_link(&model.scene, false));
+            assert!(model.links.focused_link().is_some());
+            let target_region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| {
+                    model
+                        .scene
+                        .text_source(region.source)
+                        .is_some_and(|source| source.contains("Drag across this sentence"))
+                })
+                .copied()
+                .expect("selection fixture text has a hit region");
+            let viewport = model.content_viewport(model.metrics.expect("model has metrics"));
+            let y = target_region.rect.origin.y + target_region.rect.size.height * 0.5;
+            let start = Point::new(target_region.rect.origin.x + 1.0, y);
+            let end = Point::new(
+                target_region.rect.origin.x + target_region.rect.size.width - 1.0,
+                y,
+            );
+            model
+                .text
+                .pointer_down(&model.scene, viewport, PointerButton::Primary, start, false);
+            model.text.pointer_moved(&model.scene, viewport, end);
+            model
+                .text
+                .pointer_up(&model.scene, viewport, PointerButton::Primary, end, false);
+            assert!(model.text.selection().is_some());
+
+            let original_scene_generation = model.scene.generation();
+            let original_hit_region_count = model.scene.text_hit_regions().len();
+            let updated_text = "The worker changed this paragraph into a longer visible line sequence that creates new text hit targets in the rebuilt document scene.";
+            let snapshot = worker_snapshot(generation, updated_text);
+            assert_eq!(
+                model.apply_snapshot(snapshot, &TestMeasurer).unwrap(),
+                SnapshotApplyOutcome::Applied
+            );
+
+            assert_ne!(model.scene.generation(), original_scene_generation);
+            assert!(model.scene.text_hit_regions().len() > original_hit_region_count);
+            assert!(model.scene.text_hit_regions().iter().any(|region| {
+                model
+                    .scene
+                    .text_source(region.source)
+                    .is_some_and(|source| source == updated_text)
+            }));
+            assert!(model.text.selection().is_none());
+            assert!(model.text.selection_rects().is_empty());
+            assert!(model.links.focused_link().is_none());
+            assert!(model.scene.selection_rects().is_empty());
+
+            let mut image_model = rendered_model(800.0);
+            let image = image_model.scene.image_hit_regions()[0];
+            let image_start = Point::new(
+                image.rect.origin.x + image.rect.size.width * 0.5,
+                image.rect.origin.y + image.rect.size.height * 0.5,
+            );
+            let image_end = Point::new(image_start.x + 8.0, image_start.y);
+            let window = WindowId::new(1);
+            image_model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: image_start,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            image_model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: image_end,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(image_model.images.selection().is_some());
+            assert_eq!(image_model.scene.selection_rects().len(), 4);
+
+            let image_generation = image_model.navigation.generation();
+            let snapshot = worker_snapshot(
+                image_generation,
+                "A worker snapshot replaced the image scene.",
+            );
+            assert_eq!(
+                image_model.apply_snapshot(snapshot, &TestMeasurer).unwrap(),
+                SnapshotApplyOutcome::Applied
+            );
+            assert!(image_model.images.selection().is_none());
+            assert!(image_model.scene.selection_rects().is_empty());
+
+            model
+                .rebuild_scene(Size::new(260.0, 800.0), &TestMeasurer, false)
+                .unwrap();
+            assert!(model.scene.text_hit_regions().iter().any(|region| {
+                model
+                    .scene
+                    .text_source(region.source)
+                    .is_some_and(|source| source == updated_text)
+            }));
+        }
+
+        #[test]
+        fn snapshot_consumer_rejects_stale_revisions_and_generations_before_rendering() {
+            let mut model = rendered_model(800.0);
+            let generation = model.navigation.generation();
+            let first = worker_snapshot(
+                generation,
+                "First worker revision for the selection paragraph.",
+            );
+            let duplicate_revision = worker_snapshot(
+                generation,
+                "Different content with the same single-mutation revision number.",
+            );
+            assert_eq!(first.revision(), duplicate_revision.revision());
+            let late_generation =
+                worker_snapshot(generation, "Late content from the old page generation.");
+
+            assert_eq!(
+                model.apply_snapshot(first, &TestMeasurer).unwrap(),
+                SnapshotApplyOutcome::Applied
+            );
+            let rebuild_count = model.pipeline_rebuild_count;
+            let scene_generation = model.scene.generation();
+            assert_eq!(
+                model
+                    .apply_snapshot(duplicate_revision, &TestMeasurer)
+                    .unwrap(),
+                SnapshotApplyOutcome::StaleRevision
+            );
+            assert_eq!(model.pipeline_rebuild_count, rebuild_count);
+            assert_eq!(model.scene.generation(), scene_generation);
+
+            assert!(model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Details,
+                fragment: None,
+            }));
+            assert_eq!(
+                model
+                    .apply_snapshot(late_generation, &TestMeasurer)
+                    .unwrap(),
+                SnapshotApplyOutcome::StaleGeneration
+            );
+            assert_eq!(model.pipeline_rebuild_count, rebuild_count);
+            assert_eq!(model.scene.generation(), scene_generation);
         }
 
         #[test]
