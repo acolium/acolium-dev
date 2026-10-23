@@ -37,6 +37,7 @@ fn main() {
     print_last_child_cases();
     print_nth_child_cases();
     print_nth_last_child_cases();
+    print_empty_pseudo_cases();
 }
 
 fn measure(document: &acro_dom::Document, iterations: usize) -> Duration {
@@ -391,6 +392,52 @@ fn nth_last_child_fixture(parent_count: usize, selector: &str) -> Document {
         html.push_str("<div><span class='target'>x</span><i></i></div>");
     }
     parse(&html).expect("generated nth-last-child fixture parses")
+}
+
+fn print_empty_pseudo_cases() {
+    println!("pattern,parent_count,elements,iterations,median_us_per_pass,extra_scratch_bytes");
+    for parent_count in [64, 512, 2_048] {
+        for (content, content_name) in [("", "empty"), ("x", "text")] {
+            for empty_pseudo in [false, true] {
+                let selector = if empty_pseudo {
+                    ".target:empty"
+                } else {
+                    ".target"
+                };
+                let mut html = format!("<style>{selector} {{ color: red; }}</style>");
+                for _ in 0..parent_count {
+                    html.push_str(&format!("<div><span class='target'>{content}</span></div>"));
+                }
+                let document = parse(&html).expect("generated empty-pseudo fixture parses");
+                let element_count = document
+                    .node_ids()
+                    .filter(|id| {
+                        matches!(
+                            document.node(*id).map(|node| node.kind()),
+                            Some(NodeKind::Element(_))
+                        )
+                    })
+                    .count();
+                let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / element_count).clamp(1, 64);
+                black_box(compute_styles(&document));
+                let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+                for _ in 0..SAMPLE_COUNT {
+                    let elapsed = measure(&document, iterations);
+                    samples.push(elapsed.as_nanos() as f64 / iterations as f64);
+                }
+                samples.sort_by(f64::total_cmp);
+                println!(
+                    "{}-{content_name},{parent_count},{element_count},{iterations},{:.3},0",
+                    if empty_pseudo {
+                        "empty-pseudo"
+                    } else {
+                        "class-only"
+                    },
+                    samples[SAMPLE_COUNT / 2] / 1_000.0
+                );
+            }
+        }
+    }
 }
 
 fn print_measurement(pattern: &str, rule_count: usize, document: &acro_dom::Document) {

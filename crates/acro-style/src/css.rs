@@ -72,6 +72,7 @@ struct CompoundSelector {
     classes: Vec<Box<str>>,
     first_child_count: u16,
     last_child_count: u16,
+    empty_count: u16,
     nth_children: Vec<NthChild>,
     nth_last_children: Vec<NthChild>,
 }
@@ -440,6 +441,16 @@ impl CompoundSelector {
                 .previous_element_sibling(document, node_id)
                 .is_none())
             && (self.last_child_count == 0 || scratch.is_last_element_child(document, node_id))
+            && (self.empty_count == 0
+                || !document.children(node_id).any(|child_id| {
+                    document
+                        .node(child_id)
+                        .is_some_and(|node| match node.kind() {
+                            NodeKind::Element(_) => true,
+                            NodeKind::Text(text) => !text.is_empty(),
+                            NodeKind::Document => false,
+                        })
+                }))
             && self
                 .nth_children
                 .iter()
@@ -843,6 +854,7 @@ fn parse_selector(source: &str) -> Option<Selector> {
                         .unwrap_or(u16::MAX)
                         .saturating_add(compound.first_child_count)
                         .saturating_add(compound.last_child_count)
+                        .saturating_add(compound.empty_count)
                         .saturating_add(
                             u16::try_from(compound.nth_children.len()).unwrap_or(u16::MAX),
                         )
@@ -870,6 +882,7 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
     let mut classes = Vec::new();
     let mut first_child_count = 0_u16;
     let mut last_child_count = 0_u16;
+    let mut empty_count = 0_u16;
     let mut nth_children = Vec::new();
     let mut nth_last_children = Vec::new();
 
@@ -890,6 +903,8 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
                 first_child_count = first_child_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("last-child") {
                 last_child_count = last_child_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("empty") {
+                empty_count = empty_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("nth-child") {
                 if bytes.get(end) != Some(&b'(') {
                     return None;
@@ -945,6 +960,7 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
         && classes.is_empty()
         && first_child_count == 0
         && last_child_count == 0
+        && empty_count == 0
         && nth_children.is_empty()
         && nth_last_children.is_empty()
         && source != "*"
@@ -958,6 +974,7 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
         classes,
         first_child_count,
         last_child_count,
+        empty_count,
         nth_children,
         nth_last_children,
     })
@@ -2616,12 +2633,20 @@ mod tests {
         assert_eq!(last_child.specificity(), super::Specificity(1, 3, 2));
         assert_eq!(last_child.compounds[1].last_child_count, 1);
         assert_eq!(last_child.compounds[2].last_child_count, 1);
+        let empty = parse_selector("main .card:EMPTY > span#focus:empty").unwrap();
+        assert_eq!(empty.compounds.len(), 3);
+        assert_eq!(empty.specificity(), super::Specificity(1, 3, 2));
+        assert_eq!(empty.compounds[1].empty_count, 1);
+        assert_eq!(empty.compounds[2].empty_count, 1);
         assert_eq!(
             parse_selector(":first-child:last-child:last-child")
                 .unwrap()
                 .specificity(),
             super::Specificity(0, 3, 0)
         );
+        let repeated_empty = parse_selector("#target:empty:EMPTY").unwrap();
+        assert_eq!(repeated_empty.compounds[0].empty_count, 2);
+        assert_eq!(repeated_empty.specificity(), super::Specificity(1, 2, 0));
 
         for source in [
             " > div",
@@ -2635,6 +2660,8 @@ mod tests {
             "div + span > p",
             "div + span + em",
             "div:hover",
+            "div:empty()",
+            "div:emptying",
             "div:nth-child()",
             "div:nth-child(3 n)",
             "div:nth-child(+ 2n)",
@@ -2659,6 +2686,38 @@ mod tests {
         }
         assert!(parse_selector("\u{00a0}main").is_none());
         assert!(parse_selector("\u{000b}main").is_none());
+    }
+
+    #[test]
+    fn empty_pseudo_ignores_empty_text_but_rejects_nonempty_content() {
+        let mut document = Document::new();
+        let empty = document.create_element("div", Vec::new()).unwrap();
+        document.append_child(document.root(), empty).unwrap();
+        let empty_text = document.create_element("div", Vec::new()).unwrap();
+        document.append_child(document.root(), empty_text).unwrap();
+        let empty_text_node = document.create_text("").unwrap();
+        document.append_child(empty_text, empty_text_node).unwrap();
+        let whitespace_text = document.create_element("div", Vec::new()).unwrap();
+        document
+            .append_child(document.root(), whitespace_text)
+            .unwrap();
+        let whitespace = document.create_text(" ").unwrap();
+        document.append_child(whitespace_text, whitespace).unwrap();
+        let element_child = document.create_element("div", Vec::new()).unwrap();
+        document
+            .append_child(document.root(), element_child)
+            .unwrap();
+        let nested_element = document.create_element("span", Vec::new()).unwrap();
+        document
+            .append_child(element_child, nested_element)
+            .unwrap();
+
+        let selector = parse_selector("div:empty").unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+        assert!(selector.matches(&document, empty, &mut scratch));
+        assert!(selector.matches(&document, empty_text, &mut scratch));
+        assert!(!selector.matches(&document, whitespace_text, &mut scratch));
+        assert!(!selector.matches(&document, element_child, &mut scratch));
     }
 
     #[test]

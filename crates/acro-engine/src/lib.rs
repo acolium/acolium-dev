@@ -443,6 +443,38 @@ mod tests {
     }
 
     #[test]
+    fn empty_pseudo_background_reaches_rendered_box_commands() {
+        let output = render_html(
+            include_str!("../../../tests/fixtures/selector-empty.html"),
+            Size::new(320.0, 300.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let target = output
+            .document
+            .node_ids()
+            .find(|id| {
+                matches!(output.document.node(*id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "empty-painted"))
+            })
+            .unwrap();
+        let expected = acro_style::Color::rgb(18, 52, 86);
+        let target_box = output
+            .layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == target)
+            .unwrap();
+
+        assert_eq!(output.styles.get(target).background, expected);
+        assert!(output.display_list.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::FillRect { rect, color }
+                if *rect == target_box.rect && *color == expected
+        )));
+    }
+
+    #[test]
     fn supplied_linked_stylesheet_text_reaches_layout_and_paint() {
         let document = acro_html::parse(
             "<html><head><link rel='stylesheet' href='site.css'></head><body><p id='target'>hidden by linked CSS</p></body></html>",

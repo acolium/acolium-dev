@@ -2249,6 +2249,54 @@ mod tests {
     }
 
     #[test]
+    fn empty_pseudo_matches_only_elements_without_element_or_text_content() {
+        let document = parse(include_str!("../../../tests/fixtures/selector-empty.html")).unwrap();
+        let styles = compute_styles(&document);
+        let element_with_id = |target: &str| {
+            document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+
+        assert_eq!(
+            styles.get(element_with_id("empty")).color,
+            super::Color::rgb(0, 128, 0)
+        );
+        assert_eq!(
+            styles.get(element_with_id("comment-only")).background,
+            super::Color::rgb(255, 255, 0)
+        );
+        assert_eq!(
+            styles.get(element_with_id("whitespace")).color,
+            super::Color::rgb(128, 0, 128)
+        );
+        assert_eq!(
+            styles.get(element_with_id("element-child")).color,
+            super::Color::rgb(128, 0, 128)
+        );
+        assert_eq!(
+            styles.get(element_with_id("nested-empty")).background,
+            super::Color::rgb(0, 0, 255)
+        );
+        assert_eq!(
+            styles.get(element_with_id("descendant")).color,
+            super::Color::rgb(128, 0, 128)
+        );
+        assert_eq!(
+            styles.get(element_with_id("specificity")).color,
+            super::Color::rgb(0, 0, 255)
+        );
+        assert_eq!(
+            styles.get(element_with_id("invalid-target")).color,
+            super::Color::rgb(0, 128, 0)
+        );
+    }
+
+    #[test]
     fn invalid_selector_invalidates_its_entire_selector_group() {
         let document = parse(
             "<style>#target { color: green; } #target, .item:nth-child(n +) { color: red; }</style><div id='target'></div><div class='item'></div>",
@@ -2269,7 +2317,7 @@ mod tests {
     #[test]
     fn indexed_selector_candidates_still_match_ancestor_adjacent_and_pseudo_selectors() {
         let mut source = String::from(
-            "<style>#root .target { color: red; } #root > .target { font-weight: 700; } #root > .previous + .target { font-style: italic; } #indexed-root > .first:first-child { font-style: italic; } #indexed-root > .last:last-child { color: purple; } #indexed-root > .nth:nth-child(2n + 1) { color: red; } #indexed-root > .last:nth-last-child(odd) { font-size: 21px; }",
+            "<style>#root .target { color: red; } #root > .target { font-weight: 700; } #root > .previous + .target { font-style: italic; } #indexed-root > .first:first-child { font-style: italic; } #indexed-root > .last:last-child { color: purple; } #indexed-root > .nth:nth-child(2n + 1) { color: red; } #indexed-root > .last:nth-last-child(odd) { font-size: 21px; } #indexed-root > .empty:empty { font-size: 22px; }",
         );
         for index in 0..256 {
             source.push_str(&format!(".unused{index} {{ color: #000000; }}"));
@@ -2278,7 +2326,7 @@ mod tests {
         for _ in 0..256 {
             source.push_str("<i></i>");
         }
-        source.push_str("</div><div id='indexed-root'><span id='indexed-first' class='first nth'></span><span id='indexed-second' class='first nth'></span><span id='indexed-penultimate' class='last'></span><span id='indexed-last' class='last'></span></div>");
+        source.push_str("</div><div id='indexed-root'><span id='indexed-first' class='first nth'></span><span id='indexed-second' class='first nth'></span><span id='indexed-empty' class='empty'></span><span id='indexed-nonempty' class='empty'>x</span><span id='indexed-penultimate' class='last'></span><span id='indexed-last' class='last'></span></div>");
 
         let document = parse(&source).unwrap();
         let (rules, element_count) = author_styles(&document);
@@ -2321,6 +2369,8 @@ mod tests {
         );
         assert_eq!(style_for("indexed-last").font_size, 21.0);
         assert_ne!(style_for("indexed-penultimate").font_size, 21.0);
+        assert_eq!(style_for("indexed-empty").font_size, 22.0);
+        assert_ne!(style_for("indexed-nonempty").font_size, 22.0);
     }
 
     #[test]

@@ -7,7 +7,7 @@ compound. The current matcher supports chains joined by whitespace for a descend
 `>` for a direct-child relationship, followed optionally by one final `+` adjacent-sibling
 relationship. Existing descendant/child chains may precede `+`; a selector with a later combinator
 is rejected as unsupported. The supported structural pseudo-classes are `:first-child`, `:last-child`,
-`:nth-child()` and `:nth-last-child()`; each may appear in any compound. Optional CSS whitespace
+`:nth-child()`, `:nth-last-child()` and `:empty`; each may appear in any compound. Optional CSS whitespace
 around `>` and `+` is accepted. Specificity sums IDs, classes, pseudo-classes and type selectors
 across all compounds; each repeated pseudo-class occurrence increases the pseudo-class component.
 The selector index continues to key each selector by its rightmost type/class/id, while every
@@ -25,15 +25,18 @@ checks the left-hand prefix against that sibling. `:first-child` matches when th
 lookup is empty, including for the document root element. `:last-child` matches when the
 pass-scoped bitset marks the element as its parent's last element child; `:nth-child()` matches when
 the one-based element-child ordinal satisfies its parsed An+B expression, and `:nth-last-child()`
-uses the one-based ordinal counted from the end. The document node is also
+uses the one-based ordinal counted from the end. `:empty` matches when no element child or non-empty
+text child exists; zero-length text and comments do not make an element non-empty. The HTML parser
+discards comments before style matching. The document node is also
 scanned as a possible parent. Text and comment nodes do not affect these results, per [W3C
 Selectors Level 3, structural pseudo-classes and specificity](https://www.w3.org/TR/selectors-3/#structural-pseudos).
 The previous-element index is a pass-scoped vector keyed by arena `NodeId`, lazily built at most once
 when a candidate reaches an adjacent or first-child predicate. The last-element-child index is a
 pass-scoped bitset built at most once when a candidate reaches a last-child predicate. The
 element-child-ordinal and reverse-ordinal indices are pass-scoped `Vec<u16>` values built at most
-once when a candidate reaches `:nth-child()` or `:nth-last-child()`, respectively. None of these
-indices add ancestry fields to `ElementData`. The document's
+once when a candidate reaches `:nth-child()` or `:nth-last-child()`, respectively. `:empty` checks
+direct children with short-circuiting and adds no pass scratch. None of these indices add ancestry
+fields to `ElementData`. The document's
 65,536-node maximum bounds the previous-element
 vector to `document.len() * size_of::<Option<NodeId>>()`; `Option<NodeId>` measured 4 bytes on macOS
 arm64 with Rust 1.87.0, for a maximum of 256 KiB. The last-child bitset is at most
@@ -53,7 +56,9 @@ elements share a parent and the left element immediately precedes the right. `:f
 §6.6.5.6, and `:last-child` follows §6.6.5.7; both count element siblings and can match an element
 without a parent. `:nth-child()` follows §6.6.5.2; `:nth-last-child()` follows §6.6.5.3 and counts
 one-based element-sibling ordinals from the end. Both use the same bounded An+B forms. Descendant
-and child meaning follows the same specification.
+and child meaning follows the same specification. `:empty` follows [Selectors Level 3,
+§6.6.5.12](https://www.w3.org/TR/selectors-3/#empty-pseudo): element children and non-empty text
+content prevent a match, while comments and zero-length text do not.
 
 ## Correctness evidence
 
@@ -70,12 +75,15 @@ zero coefficients; separator whitespace; malformed and out-of-range arguments; r
 element positions; repeated pseudo-class specificity; and a selective indexed candidate. The
 nth-last-child cases cover the same formula forms and limits, positions counted from the end, root
 matching, element-only ordering, simultaneous forward/reverse predicates, ancestor compounds and a
-selective indexed candidate. The index
+selective indexed candidate. The `:empty` cases cover case-insensitive parsing, specificity,
+malformed function syntax, empty versus non-empty text, element children, comments, ancestor and
+rightmost compounds, atomic selector-group rejection, selective indexed candidates and rendered
+box paint. The index
 test asserts that its rule index is selective before computing styles, so it exercises matching
 after rightmost-compound candidate selection rather than only the direct scan. Engine fixtures
-verify that winning adjacent and structural pseudo-class colors reach rendered text commands. A
-cascade regression checks that a malformed nth-child member discards its valid sibling selector
-and declaration too.
+verify that winning adjacent and structural pseudo-class colors reach rendered text commands, and
+that `:empty` background color reaches the rendered box command. Cascade regressions check that a
+malformed selector-group member discards its valid sibling selector and declaration too.
 
 The `compute_styles` API continues to compute the same properties and cascade order. These selector
 changes add the documented structural matching support and discard a whole rule when any member of
@@ -225,11 +233,36 @@ ordinal vectors add at most 256 KiB. Together with the previous-element vector a
 bitset, all four selector-position indices add at most 520 KiB of payload on the measured target;
 allocator metadata and vector spare capacity are excluded.
 
+## Empty pseudo-class matching cost
+
+This fixture compares `.target` and `.target:empty` on one target per parent. The first variant has
+no children; the second has one non-empty text child. Each sample runs 64 style passes, each row is
+the median of nine samples, and two executions were recorded on macOS 14.7.1 arm64 with Rust
+1.87.0. Matching scans direct children and stops at the first element or non-empty text child; it
+adds no per-pass storage.
+
+| Parent count | Elements | Empty class run 1 µs/pass | Empty pseudo run 1 µs/pass | Empty class run 2 µs/pass | Empty pseudo run 2 µs/pass |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | 132 | 12.333 | 12.349 | 12.293 | 11.917 |
+| 512 | 1,028 | 89.324 | 89.508 | 88.301 | 88.275 |
+| 2,048 | 4,100 | 354.640 | 353.019 | 353.197 | 354.479 |
+
+The non-empty-text targets produced these observations:
+
+| Parent count | Elements | Text class run 1 µs/pass | Rejected empty pseudo run 1 µs/pass | Text class run 2 µs/pass | Rejected empty pseudo run 2 µs/pass |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | 132 | 14.850 | 14.432 | 15.360 | 14.929 |
+| 512 | 1,028 | 112.609 | 110.089 | 113.825 | 109.448 |
+| 2,048 | 4,100 | 450.466 | 440.732 | 450.441 | 438.453 |
+
+The runs show no consistent timing delta above measurement variation and do not establish broad
+page performance. The matcher adds no scratch bytes or retained document state.
+
 ## Verification and limits
 
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style -p acro-engine` — 86 style tests and 25 engine tests passed, including nth-child and nth-last-child parsing, position, root, indexed-candidate, simultaneous-predicate and rendered-text-command regressions.
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 bench --locked -p acro-style --bench style_matching` — two current executions measured nth-child, nth-last-child, both position predicates together, first/last-child, adjacent-sibling and general selector workloads; one detached run at `eeca08c` provided the earlier class-only baseline.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style -p acro-engine` — 88 style tests and 26 engine tests passed, including empty-pseudo parsing, matching, specificity, indexed candidates, atomic group rejection and rendered box paint.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 bench --locked -p acro-style --bench style_matching` — two current executions measured nth-child, nth-last-child, both position predicates together, empty and non-empty `:empty` targets, first/last-child, adjacent-sibling and general selector workloads; one detached run at `eeca08c` provided the earlier class-only baseline.
 - The full workspace local gate, render smoke and formatting check are recorded in the branch's agent handover.
-- The strict CSS lexical scanner was not run on either structural-selector fixture; the deterministic parser, style, engine render-command, workspace and render-smoke checks are the recorded evidence.
+- The strict CSS lexical scanner result for `selector-empty.html` is recorded with this slice; it is a lexical sanity check, not a selector grammar oracle. The strict scanner was not run on the nth-child fixtures.
 - No native pixel or interaction result is claimed for this CPU-side selector slice.
 - Hosted CI remains prohibited by the repository contract.
