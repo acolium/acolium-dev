@@ -307,6 +307,9 @@ pub(super) struct SelectorMatchScratch {
     nearest_disabled_optgroup_ancestors: Vec<u64>,
     disabled_state_ready: bool,
     disabled_state_stack: Vec<NodeId>,
+    checked_options: Vec<u64>,
+    checked_options_ready: bool,
+    option_list_stack: Vec<(NodeId, bool, bool)>,
     active_target: Option<NodeId>,
     active_elements: Vec<u64>,
     active_elements_ready: bool,
@@ -451,6 +454,117 @@ impl SelectorMatchScratch {
             selector_bit_is_set(&self.disabled_fieldset_ancestors, node_id)
         };
         is_disabled != enabled
+    }
+
+    fn matches_checked_state(
+        &mut self,
+        document: &Document,
+        node_id: NodeId,
+        element: &ElementData,
+    ) -> bool {
+        if element.tag_name.eq_ignore_ascii_case("input") {
+            return is_checked_input(element);
+        }
+        if !element.tag_name.eq_ignore_ascii_case("option") {
+            return false;
+        }
+
+        self.ensure_checked_options(document);
+        selector_bit_is_set(&self.checked_options, node_id)
+    }
+
+    fn ensure_checked_options(&mut self, document: &Document) {
+        if self.checked_options_ready {
+            return;
+        }
+
+        self.checked_options.clear();
+        self.checked_options
+            .resize(document.len().div_ceil(HOVERED_NODE_BITS), 0);
+        for node_id in document.node_ids() {
+            if document.node(node_id).is_some_and(|node| {
+                matches!(node.kind(), NodeKind::Element(element)
+                    if element.tag_name.eq_ignore_ascii_case("option")
+                        && has_selected_attribute(element))
+            }) {
+                set_selector_bit(&mut self.checked_options, node_id, true);
+            }
+        }
+
+        for select_id in document.node_ids() {
+            let Some(NodeKind::Element(select)) = document.node(select_id).map(|node| node.kind())
+            else {
+                continue;
+            };
+            if !select.tag_name.eq_ignore_ascii_case("select") || has_multiple_attribute(select) {
+                continue;
+            }
+
+            let mut last_selected = None;
+            let mut first_enabled = None;
+            self.option_list_stack.clear();
+            if let Some(first_child) = document.node(select_id).and_then(|node| node.first_child())
+            {
+                self.option_list_stack.push((first_child, false, false));
+            }
+
+            while let Some((node_id, inside_optgroup, disabled_optgroup)) =
+                self.option_list_stack.pop()
+            {
+                let Some(node) = document.node(node_id) else {
+                    continue;
+                };
+                if let Some(next_sibling) = node.next_sibling() {
+                    self.option_list_stack
+                        .push((next_sibling, inside_optgroup, disabled_optgroup));
+                }
+                let NodeKind::Element(element) = node.kind() else {
+                    continue;
+                };
+
+                let is_option = element.tag_name.eq_ignore_ascii_case("option");
+                let is_optgroup = element.tag_name.eq_ignore_ascii_case("optgroup");
+                if is_option {
+                    if has_selected_attribute(element) {
+                        if let Some(previous) = last_selected {
+                            set_selector_bit(&mut self.checked_options, previous, false);
+                        }
+                        last_selected = Some(node_id);
+                    }
+                    if first_enabled.is_none()
+                        && !has_disabled_attribute(element)
+                        && !disabled_optgroup
+                    {
+                        first_enabled = Some(node_id);
+                    }
+                    continue;
+                }
+
+                if element.tag_name.eq_ignore_ascii_case("select")
+                    || element.tag_name.eq_ignore_ascii_case("hr")
+                    || element.tag_name.eq_ignore_ascii_case("datalist")
+                    || (is_optgroup && inside_optgroup)
+                {
+                    continue;
+                }
+
+                if let Some(first_child) = node.first_child() {
+                    self.option_list_stack.push((
+                        first_child,
+                        inside_optgroup || is_optgroup,
+                        disabled_optgroup || (is_optgroup && has_disabled_attribute(element)),
+                    ));
+                }
+            }
+
+            if last_selected.is_none() && select_display_size_is_one(select) {
+                if let Some(first_enabled) = first_enabled {
+                    set_selector_bit(&mut self.checked_options, first_enabled, true);
+                }
+            }
+        }
+
+        self.checked_options_ready = true;
     }
 
     fn ensure_disabled_state(&mut self, document: &Document) {
@@ -1226,7 +1340,8 @@ impl CompoundSelector {
                 || scratch.matches_enabled_state(document, node_id, element, true))
             && (self.disabled_count == 0
                 || scratch.matches_enabled_state(document, node_id, element, false))
-            && (self.checked_count == 0 || is_checked_input(element))
+            && (self.checked_count == 0
+                || scratch.matches_checked_state(document, node_id, element))
             && (self.empty_count == 0
                 || !document.children(node_id).any(|child_id| {
                     document
@@ -1296,6 +1411,65 @@ fn is_checked_input(element: &ElementData) -> bool {
         .attributes
         .iter()
         .any(|attribute| attribute.name.eq_ignore_ascii_case("checked"))
+}
+
+fn has_selected_attribute(element: &ElementData) -> bool {
+    element
+        .attributes
+        .iter()
+        .any(|attribute| attribute.name.eq_ignore_ascii_case("selected"))
+}
+
+fn has_multiple_attribute(element: &ElementData) -> bool {
+    element
+        .attributes
+        .iter()
+        .any(|attribute| attribute.name.eq_ignore_ascii_case("multiple"))
+}
+
+fn select_display_size_is_one(element: &ElementData) -> bool {
+    let Some(size) = element
+        .attributes
+        .iter()
+        .find(|attribute| attribute.name.eq_ignore_ascii_case("size"))
+    else {
+        return true;
+    };
+    parse_nonnegative_integer_is_one(&size.value).unwrap_or(true)
+}
+
+fn parse_nonnegative_integer_is_one(source: &str) -> Option<bool> {
+    let bytes = source.as_bytes();
+    let mut position = 0;
+    while bytes
+        .get(position)
+        .copied()
+        .is_some_and(is_css_whitespace_byte)
+    {
+        position += 1;
+    }
+
+    let negative = match bytes.get(position) {
+        Some(b'-') => {
+            position += 1;
+            true
+        }
+        Some(b'+') => {
+            position += 1;
+            false
+        }
+        _ => false,
+    };
+    let digit_start = position;
+    let mut value = 0_u8;
+    while let Some(digit @ b'0'..=b'9') = bytes.get(position).copied() {
+        value = value.saturating_mul(10).saturating_add(digit - b'0').min(2);
+        position += 1;
+    }
+    if position == digit_start || (negative && value != 0) {
+        return None;
+    }
+    Some(value == 1)
 }
 
 fn has_disabled_attribute(element: &ElementData) -> bool {
@@ -1425,7 +1599,7 @@ impl SimpleSelector {
             Self::Visited => false,
             Self::Enabled => scratch.matches_enabled_state(document, node_id, element, true),
             Self::Disabled => scratch.matches_enabled_state(document, node_id, element, false),
-            Self::Checked => is_checked_input(element),
+            Self::Checked => scratch.matches_checked_state(document, node_id, element),
         }
     }
 }
@@ -3569,7 +3743,7 @@ mod tests {
         BorderStyle, BoxSizing, Color, Cursor, LengthPercentage, LineHeight, MediaViewport,
         Overflow, Position, TextAlign, VerticalAlign, Visibility,
     };
-    use acro_dom::{Document, NodeKind};
+    use acro_dom::{Attribute, Document, NodeKind};
 
     #[test]
     fn parses_css_color_3_rgb_integer_and_percentage_functions() {
@@ -4688,19 +4862,27 @@ mod tests {
                     matches!(document.node(*node_id).map(|node| node.kind()),
                         Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.eq_ignore_ascii_case("id") && attribute.value.as_ref() == id))
                 })
-                .unwrap()
+                .unwrap_or_else(|| panic!("missing element #{id}"))
         };
         let checked = parse_selector(":checked").unwrap();
         let not_checked = parse_selector(":not(:checked)").unwrap();
-        let expected_checked = ["checkbox-checked", "radio-checked", "disabled-checked"];
+        let expected_checked = [
+            "checkbox-checked",
+            "radio-checked",
+            "selected-option",
+            "disabled-checked",
+        ];
         let expected_unchecked = [
             "default-text-checked",
             "checkbox-unchecked",
             "other-type-checked",
             "button-checked",
             "non-control-checked",
-            "selected-option",
         ];
+        let mut input_scratch = SelectorMatchScratch::default();
+        assert!(checked.matches(&document, find("checkbox-checked"), &mut input_scratch));
+        assert!(!input_scratch.checked_options_ready);
+        assert!(input_scratch.checked_options.is_empty());
         let mut scratch = SelectorMatchScratch::default();
 
         for id in expected_checked {
@@ -4735,6 +4917,193 @@ mod tests {
         assert!(index.candidate_rules(element, &mut candidates));
         assert_eq!(candidates, [0]);
         assert!(rules[0].selectors[0].matches(&document, checked_input, &mut scratch));
+    }
+
+    #[test]
+    fn checked_option_state_follows_initial_select_rules() {
+        let document = acro_html::parse(
+            "<select id='single-last'><option id='single-earlier' selected>Earlier</option><option id='single-explicit-last' selected>Last</option></select><select id='multiple' multiple><option id='multi-first' selected>First</option><option id='multi-second' selected='false'>Second</option><option id='multi-none'>None</option></select><select id='default'><option id='direct-disabled' disabled>Disabled</option><optgroup disabled><option id='group-disabled'>Group disabled</option></optgroup><optgroup><option id='default-enabled'>Enabled</option></optgroup></select><select><option id='omitted-size-option'>Default size</option></select><select size='1'><option id='size-one-option'>Size one</option></select><select size='2'><option id='size-two-option'>Size two</option></select><select size='0'><option id='size-zero-option'>Size zero</option></select><select size='invalid'><option id='size-invalid-option'>Invalid size falls back</option></select><select disabled><option id='disabled-select-option'>Disabled select</option></select><datalist><option id='datalist-selected' selected>Datalist</option></datalist><option id='orphan-selected' selected>Orphan</option>",
+        )
+        .unwrap();
+        let find = |id: &str| {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.eq_ignore_ascii_case("id") && attribute.value.as_ref() == id))
+                })
+                .unwrap()
+        };
+        let checked = parse_selector(":checked").unwrap();
+        let not_checked = parse_selector(":not(:checked)").unwrap();
+        let expected_checked = [
+            "single-explicit-last",
+            "multi-first",
+            "multi-second",
+            "default-enabled",
+            "omitted-size-option",
+            "size-one-option",
+            "size-invalid-option",
+            "disabled-select-option",
+            "datalist-selected",
+            "orphan-selected",
+        ];
+        let expected_unchecked = [
+            "single-earlier",
+            "multi-none",
+            "direct-disabled",
+            "group-disabled",
+            "size-two-option",
+            "size-zero-option",
+        ];
+        let mut scratch = SelectorMatchScratch::default();
+
+        for id in expected_checked {
+            let node_id = find(id);
+            assert!(checked.matches(&document, node_id, &mut scratch), "{id}");
+            assert!(
+                !not_checked.matches(&document, node_id, &mut scratch),
+                "{id}"
+            );
+        }
+        for id in expected_unchecked {
+            let node_id = find(id);
+            assert!(!checked.matches(&document, node_id, &mut scratch), "{id}");
+            assert!(
+                not_checked.matches(&document, node_id, &mut scratch),
+                "{id}"
+            );
+        }
+
+        let mut stylesheet = String::from("option:checked { color: red; }");
+        for unused in 0..16 {
+            stylesheet.push_str(&format!(".unused{unused} {{ color: blue; }}"));
+        }
+        let rules = parse_stylesheet(&stylesheet, 0);
+        let index = RuleIndex::new(&rules);
+        let selected_option = find("single-explicit-last");
+        let Some(NodeKind::Element(element)) =
+            document.node(selected_option).map(|node| node.kind())
+        else {
+            unreachable!();
+        };
+        let mut candidates = Vec::new();
+        assert!(index.candidate_rules(element, &mut candidates));
+        assert_eq!(candidates, [0]);
+        assert!(rules[0].selectors[0].matches(&document, selected_option, &mut scratch));
+    }
+
+    #[test]
+    fn checked_option_lists_skip_malformed_nested_subtrees() {
+        let mut document = Document::new();
+        let outer_select = document
+            .create_element("select", vec![Attribute::new("size", "1")])
+            .unwrap();
+        document
+            .append_child(document.root(), outer_select)
+            .unwrap();
+        let outer_default = document
+            .create_element("option", vec![Attribute::new("id", "outer-default")])
+            .unwrap();
+        document.append_child(outer_select, outer_default).unwrap();
+
+        let nested_select = document.create_element("select", Vec::new()).unwrap();
+        document.append_child(outer_select, nested_select).unwrap();
+        let nested_selected = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "nested-select-option"),
+                    Attribute::new("selected", ""),
+                ],
+            )
+            .unwrap();
+        document
+            .append_child(nested_select, nested_selected)
+            .unwrap();
+
+        let datalist = document.create_element("datalist", Vec::new()).unwrap();
+        document.append_child(outer_select, datalist).unwrap();
+        let datalist_selected = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "datalist-option"),
+                    Attribute::new("selected", ""),
+                ],
+            )
+            .unwrap();
+        document.append_child(datalist, datalist_selected).unwrap();
+
+        let horizontal_rule = document.create_element("hr", Vec::new()).unwrap();
+        document
+            .append_child(outer_select, horizontal_rule)
+            .unwrap();
+        let horizontal_rule_selected = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "hr-option"),
+                    Attribute::new("selected", ""),
+                ],
+            )
+            .unwrap();
+        document
+            .append_child(horizontal_rule, horizontal_rule_selected)
+            .unwrap();
+
+        let outer_group = document.create_element("optgroup", Vec::new()).unwrap();
+        document.append_child(outer_select, outer_group).unwrap();
+        let wrapper = document.create_element("div", Vec::new()).unwrap();
+        document.append_child(outer_group, wrapper).unwrap();
+        let nested_group = document.create_element("optgroup", Vec::new()).unwrap();
+        document.append_child(wrapper, nested_group).unwrap();
+        let nested_group_selected = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "nested-group-option"),
+                    Attribute::new("selected", ""),
+                ],
+            )
+            .unwrap();
+        document
+            .append_child(nested_group, nested_group_selected)
+            .unwrap();
+
+        let containing_option = document.create_element("option", Vec::new()).unwrap();
+        document
+            .append_child(outer_select, containing_option)
+            .unwrap();
+        let nested_option_selected = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "nested-option"),
+                    Attribute::new("selected", ""),
+                ],
+            )
+            .unwrap();
+        document
+            .append_child(containing_option, nested_option_selected)
+            .unwrap();
+        let outer_last = document
+            .create_element("option", vec![Attribute::new("id", "outer-last")])
+            .unwrap();
+        document.append_child(outer_select, outer_last).unwrap();
+
+        let checked = parse_selector(":checked").unwrap();
+        let matches = |node_id, scratch: &mut SelectorMatchScratch| {
+            checked.matches(&document, node_id, scratch)
+        };
+        let mut scratch = SelectorMatchScratch::default();
+        assert!(matches(outer_default, &mut scratch));
+        assert!(!matches(outer_last, &mut scratch));
+        assert!(matches(nested_selected, &mut scratch));
+        assert!(matches(datalist_selected, &mut scratch));
+        assert!(matches(horizontal_rule_selected, &mut scratch));
+        assert!(matches(nested_group_selected, &mut scratch));
+        assert!(matches(nested_option_selected, &mut scratch));
     }
 
     #[test]

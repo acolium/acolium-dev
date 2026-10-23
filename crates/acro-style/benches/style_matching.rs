@@ -23,6 +23,10 @@ fn main() {
         print_language_selector_cases();
         return;
     }
+    if std::env::args().any(|argument| argument == "--checked-only") {
+        print_checked_option_cases();
+        return;
+    }
     if std::env::args().any(|argument| argument == "--of-type-only") {
         print_of_type_selector_cases();
         return;
@@ -906,6 +910,66 @@ fn print_language_selector_cases() {
                 "{pattern},{target_count},{element_count},{iterations},{:.3},{language_source_bytes},{language_ready_bytes}",
                 samples[SAMPLE_COUNT / 2] / 1_000.0
             );
+        }
+    }
+}
+
+fn print_checked_option_cases() {
+    println!(
+        "pattern,option_count,elements,iterations,median_us_per_pass,checked_bitset_bytes,option_list_stack_upper_bound_bytes"
+    );
+    for option_count in [64, 512, 2_048, 4_096] {
+        for (state, select_attributes, selected_index) in [
+            ("implicit-default", "", None),
+            ("explicit-selected", " size='2'", Some(option_count - 1)),
+            ("no-selection", " size='2'", None),
+        ] {
+            for (pattern, selector) in [("option", "option"), ("option-checked", "option:checked")]
+            {
+                let mut html = format!(
+                    "<style>{selector} {{ color: red; }}</style><select{select_attributes}>"
+                );
+                for index in 0..option_count {
+                    if Some(index) == selected_index {
+                        html.push_str("<option selected>Option</option>");
+                    } else {
+                        html.push_str("<option>Option</option>");
+                    }
+                }
+                html.push_str("</select>");
+                let document = parse(&html).expect("generated checked-option fixture parses");
+                let element_count = document
+                    .node_ids()
+                    .filter(|id| {
+                        matches!(
+                            document.node(*id).map(|node| node.kind()),
+                            Some(NodeKind::Element(_))
+                        )
+                    })
+                    .count();
+                let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / element_count).clamp(1, 64);
+                black_box(compute_styles(&document));
+                let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+                for _ in 0..SAMPLE_COUNT {
+                    let elapsed = measure(&document, iterations);
+                    samples.push(elapsed.as_nanos() as f64 / iterations as f64);
+                }
+                samples.sort_by(f64::total_cmp);
+                let checked_bitset_bytes = if pattern == "option-checked" {
+                    document.len().div_ceil(64) * std::mem::size_of::<u64>()
+                } else {
+                    0
+                };
+                let option_list_stack_upper_bound_bytes = if pattern == "option-checked" {
+                    document.len() * std::mem::size_of::<(NodeId, bool, bool)>()
+                } else {
+                    0
+                };
+                println!(
+                    "{state}-{pattern},{option_count},{element_count},{iterations},{:.3},{checked_bitset_bytes},{option_list_stack_upper_bound_bytes}",
+                    samples[SAMPLE_COUNT / 2] / 1_000.0
+                );
+            }
         }
     }
 }
