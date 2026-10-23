@@ -758,11 +758,15 @@ mod demo {
         }
 
         fn fixture_script_task(&self, request: &NavigationRequest) -> Option<BrowserTaskEvent> {
-            (request.scene_generation == self.scene.generation()
-                && request.href.as_ref() == "#script-action")
-                .then_some(BrowserTaskEvent::Click {
-                    target: request.source_node,
-                })
+            if request.scene_generation != self.scene.generation()
+                || self.navigation.location().page != FixturePage::Index
+            {
+                return None;
+            }
+            let location = self.navigation.resolve(&request.href).ok()?;
+            (location.page == self.navigation.location().page).then_some(BrowserTaskEvent::Click {
+                target: request.source_node,
+            })
         }
 
         fn go_back(&mut self, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
@@ -1166,7 +1170,6 @@ mod demo {
         document: Document,
         event_loop_waker: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<PageWorker, DemoError> {
-        let action_node = element_with_id(&document, "run-script");
         let mut listener_registration_attempted = false;
         PageWorker::spawn_with_snapshot_wakeup(
             generation,
@@ -1177,13 +1180,9 @@ mod demo {
                 let BrowserTaskEvent::Click { target } = task.event() else {
                     return;
                 };
-                if Some(target) != action_node {
-                    return;
-                }
-
                 if !listener_registration_attempted {
                     let registration_result = runtime.evaluate(
-                        "document.getElementById('fixture-page').addEventListener('click', function(event) { if (event.target !== document.getElementById('run-script') || event.currentTarget !== document.getElementById('fixture-page')) return; globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; document.getElementById('script-status').className = 'script-ran'; document.getElementById('script-status').firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; });",
+                        "document.getElementById('fixture-page').addEventListener('click', function(event) { if (event.currentTarget !== document.getElementById('fixture-page')) return; var status = document.getElementById('script-status'); if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } });",
                     );
                     listener_registration_attempted = registration_result.is_ok();
                 }
@@ -1845,15 +1844,64 @@ mod demo {
                 .model
                 .apply_fragment_location(&TestMeasurer)
                 .unwrap();
-            assert!(application.model.navigation.navigate(FixtureLocation {
-                page: FixturePage::Index,
-                fragment: Some("script-action".into()),
-            }));
+            assert_eq!(application.model.document_generation(), Some(generation));
             application
                 .model
-                .apply_fragment_location(&TestMeasurer)
+                .scroll_by(
+                    Point::new(0.0, -application.model.scroll_offset.y),
+                    &TestMeasurer,
+                )
                 .unwrap();
-            assert_eq!(application.model.document_generation(), Some(generation));
+            let link = application
+                .model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target.as_ref() == "#picture")
+                .expect("same-document image link remains in the scene")
+                .clone();
+            let position = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+            let activation = application
+                .model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(activation.page_task.is_none());
+            let activation = application
+                .model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let task = activation
+                .page_task
+                .expect("a same-document link activation becomes a worker task");
+            assert_eq!(
+                task,
+                BrowserTaskEvent::Click {
+                    target: link.target_node
+                }
+            );
+            application.sync_page_worker().unwrap();
+            assert_eq!(
+                application.page_worker.as_ref().unwrap().generation,
+                generation
+            );
             application.submit_page_task(task);
             wake_receiver
                 .recv_timeout(Duration::from_secs(5))
@@ -1863,18 +1911,15 @@ mod demo {
                 .expect("the owner can take the second published snapshot");
             application.apply_page_snapshot(snapshot, &TestMeasurer);
             let document = &application.model.retained_document.as_ref().unwrap().1;
-            let script_action = element_with_id(document, "script-action").unwrap();
-            assert_eq!(
-                application.model.rendered_target_target,
-                Some(script_action)
-            );
+            let picture = element_with_id(document, "picture").unwrap();
+            assert_eq!(application.model.rendered_target_target, Some(picture));
             assert_eq!(
                 application
                     .model
                     .styles
                     .as_ref()
                     .unwrap()
-                    .get(script_action)
+                    .get(picture)
                     .background,
                 acro_style::Color::rgb(232, 240, 255)
             );
@@ -1887,8 +1932,8 @@ mod demo {
                     acro_dom::NodeKind::Text(text) => Some(text.as_ref()),
                     _ => None,
                 })
-                .expect("script action updates the visible status after navigation");
-            assert_eq!(status_text, "Trusted fixture JavaScript ran 2 time(s).");
+                .expect("the delegated click updates the visible status after navigation");
+            assert_eq!(status_text, "Trusted fixture received click 1.");
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
                 Ok(PageWorkerExit::Shutdown {
@@ -1931,6 +1976,133 @@ mod demo {
                 )
                 .unwrap();
             assert_eq!(effects.page_task, Some(BrowserTaskEvent::Click { target }));
+        }
+
+        #[test]
+        fn fixture_click_tasks_require_a_current_same_page_allowlisted_link() {
+            let mut model = rendered_model(800.0);
+            let link = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target.as_ref() == "#picture")
+                .expect("same-page link renders")
+                .clone();
+            let request = NavigationRequest {
+                href: Arc::clone(&link.target),
+                source_node: link.target_node,
+                scene_generation: model.scene.generation(),
+            };
+            assert_eq!(
+                model.fixture_script_task(&request),
+                Some(BrowserTaskEvent::Click {
+                    target: link.target_node
+                })
+            );
+
+            let cross_page_request = NavigationRequest {
+                href: Arc::from("details.html#destination"),
+                ..request.clone()
+            };
+            assert_eq!(model.fixture_script_task(&cross_page_request), None);
+            let unsupported_request = NavigationRequest {
+                href: Arc::from("https://example.invalid/"),
+                ..request.clone()
+            };
+            assert_eq!(model.fixture_script_task(&unsupported_request), None);
+
+            assert!(model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Index,
+                fragment: Some("picture".into()),
+            }));
+            model.apply_fragment_location(&TestMeasurer).unwrap();
+            assert_eq!(model.fixture_script_task(&request), None);
+        }
+
+        #[test]
+        fn cancelled_and_dragged_same_page_link_gestures_do_not_enqueue_clicks() {
+            let mut model = rendered_model(800.0);
+            let window = WindowId::new(1);
+            let link = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target.as_ref() == "#picture")
+                .unwrap()
+                .clone();
+            let start = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: start,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let dragged = Point::new(start.x + 10.0, start.y);
+            model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: dragged,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let release = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: dragged,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(release.page_task, None);
+
+            let mut model = rendered_model(800.0);
+            let link = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target.as_ref() == "#picture")
+                .unwrap();
+            let position = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(PlatformEvent::PointerLeft { window }, &TestMeasurer)
+                .unwrap();
+            let release = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(release.page_task, None);
         }
 
         #[test]
@@ -4244,6 +4416,7 @@ mod demo {
                 )
                 .unwrap();
             assert!(stale_release.redraw);
+            assert_eq!(stale_release.page_task, None);
             assert_eq!(model.navigation.location().page, FixturePage::Index);
             assert_eq!(model.pipeline_rebuild_count, 4);
 
