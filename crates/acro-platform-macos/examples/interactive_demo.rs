@@ -657,6 +657,7 @@ mod demo {
                         {
                             self.keyboard
                                 .set_focused_target(&self.scene, clicked_element);
+                            self.links.set_focused_link(&self.scene, None);
                         }
                         let focus_changed = self.focus_target() != focused_before;
                         let link_activated = outcome.activated_link.is_some();
@@ -3804,6 +3805,81 @@ mod demo {
                 model.styles.as_ref().unwrap().get(target).background,
                 base_background
             );
+        }
+
+        #[test]
+        fn pointer_focusing_text_input_clears_tab_focused_link_before_enter() {
+            let mut model = rendered_model(800.0);
+            let window = WindowId::new(1);
+            for _ in 0..2 {
+                model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window,
+                            key: KeyboardKey::Tab,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+            }
+            let previously_focused_link = model
+                .links
+                .focused_link()
+                .expect("the second Tab focuses the first page link");
+            assert_eq!(model.keyboard.focused_target(), None);
+
+            let target = model.fixture_keyboard_text_input().unwrap();
+            let rect = fixture_text_input_rect(&model);
+            let position = Point::new(
+                rect.origin.x + rect.size.width * 0.5,
+                rect.origin.y + rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(model.keyboard.focused_target(), Some(target));
+            assert_eq!(model.links.focused_link(), None);
+            assert_ne!(previously_focused_link, target);
+            let generation = model.navigation.generation();
+            let enter = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(enter.page_task, None);
+            assert!(matches!(
+                enter.page_keydown_task,
+                Some(BrowserTaskEvent::KeyDown { target: event_target, key: BrowserKey::Enter, .. })
+                    if event_target == target
+            ));
+            assert_eq!(model.navigation.generation(), generation);
+            assert_eq!(model.navigation.location().page, FixturePage::Index);
         }
 
         #[test]
