@@ -73,10 +73,10 @@ impl StylesheetDiscovery {
 /// Collects bounded stylesheet link references in HTML-head tree order without fetching them.
 ///
 /// Only direct `<link>` children of the HTML `<head>` are considered. The returned `NodeId`s
-/// preserve each enabled link's place in the document for later stylesheet ordering. Links with
-/// the boolean `disabled` attribute are excluded. Media, MIME type and alternate-sheet selection
-/// are not evaluated here. Locating the HTML head and scanning its children each have explicit
-/// sibling-count bounds.
+/// preserve each enabled non-alternate link's place in the document for later stylesheet ordering.
+/// Links with the boolean `disabled` attribute and alternate stylesheet links are excluded because
+/// this API has no stylesheet-set selection state. Media and MIME type are not evaluated here.
+/// Locating the HTML head and scanning its children each have explicit sibling-count bounds.
 #[must_use]
 pub fn discover_stylesheet_references(
     page_url: &NavigationUrl,
@@ -148,6 +148,7 @@ pub fn discover_stylesheet_references(
             .attributes
             .iter()
             .any(|attribute| attribute.name.eq_ignore_ascii_case("disabled"))
+            || contains_rel_token(rel, "alternate")
         {
             continue;
         }

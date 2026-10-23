@@ -29,7 +29,7 @@ fn append_link(document: &mut Document, head: NodeId, rel: &str, href: &str) -> 
 }
 
 #[test]
-fn resolves_stylesheet_links_against_base_in_head_order() {
+fn resolves_default_stylesheet_links_against_base_in_head_order() {
     let document = acro_html::parse(
         "<!doctype html><html><head><link rel='icon\nStYleShEeT' href='first.css'><base href='https://cdn.example/assets/'><style></style><link rel='alternate stylesheet' href='../alternate.css'></head><body><link rel='stylesheet' href='body.css'></body></html>",
     )
@@ -43,13 +43,11 @@ fn resolves_stylesheet_links_against_base_in_head_order() {
             .iter()
             .map(|reference| reference.url.as_str())
             .collect::<Vec<_>>(),
-        [
-            "https://cdn.example/assets/first.css",
-            "https://cdn.example/alternate.css"
-        ]
+        ["https://cdn.example/assets/first.css"]
     );
     assert_eq!(discovery.rejected_url_count(), 0);
     assert_eq!(discovery.limit(), None);
+    assert_eq!(discovery.link_references_considered(), 2);
 }
 
 #[test]

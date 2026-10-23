@@ -25,6 +25,7 @@ pub enum LinkedStylesheetError {
     SourceBytesExceeded,
     InvalidLinkNode,
     DisabledLinkNode,
+    AlternateStylesheetNode,
     DuplicateLinkNode,
 }
 
@@ -39,6 +40,9 @@ impl fmt::Display for LinkedStylesheetError {
                 "linked stylesheet source does not identify a head stylesheet link"
             }
             Self::DisabledLinkNode => "linked stylesheet source identifies a disabled link",
+            Self::AlternateStylesheetNode => {
+                "linked stylesheet source identifies an unselected alternate stylesheet"
+            }
             Self::DuplicateLinkNode => "linked stylesheet source repeats a link node",
         };
         formatter.write_str(message)
@@ -423,8 +427,8 @@ pub fn compute_styles(document: &Document) -> StyleTree {
 ///
 /// Sources are attached to their `<link>` node, so stylesheet order follows DOM tree order even
 /// when source text becomes available in a different order. This function does not fetch text or
-/// evaluate `media` or alternate stylesheet selection. Callers must supply only the active sources
-/// for the current document generation.
+/// evaluate `media` or select an alternate stylesheet set. Disabled and alternate links are
+/// rejected. Callers must supply only the active sources for the current document generation.
 pub fn compute_styles_with_linked_stylesheets(
     document: &Document,
     linked_sources: &[LinkedStylesheetSource<'_>],
@@ -633,13 +637,18 @@ fn validate_stylesheet_link(
     {
         return Err(LinkedStylesheetError::DisabledLinkNode);
     }
-    let has_stylesheet_relation = link.attributes.iter().any(|attribute| {
-        attribute.name.eq_ignore_ascii_case("rel")
-            && attribute
-                .value
-                .split(is_html_ascii_whitespace)
-                .any(|token| token.eq_ignore_ascii_case("stylesheet"))
-    });
+    let relation = link
+        .attributes
+        .iter()
+        .find(|attribute| attribute.name.eq_ignore_ascii_case("rel"))
+        .map(|attribute| attribute.value.as_ref())
+        .unwrap_or("");
+    let has_stylesheet_relation = relation
+        .split(is_html_ascii_whitespace)
+        .any(|token| token.eq_ignore_ascii_case("stylesheet"));
+    let has_alternate_relation = relation
+        .split(is_html_ascii_whitespace)
+        .any(|token| token.eq_ignore_ascii_case("alternate"));
     let has_nonempty_href = link.attributes.iter().any(|attribute| {
         attribute.name.eq_ignore_ascii_case("href") && !attribute.value.is_empty()
     });
@@ -657,6 +666,9 @@ fn validate_stylesheet_link(
         });
     if !has_stylesheet_relation || !has_nonempty_href || !direct_head_link {
         return Err(LinkedStylesheetError::InvalidLinkNode);
+    }
+    if has_alternate_relation {
+        return Err(LinkedStylesheetError::AlternateStylesheetNode);
     }
 
     Ok(())
@@ -1073,7 +1085,7 @@ mod tests {
     #[test]
     fn linked_stylesheet_inputs_are_bounded_and_tied_to_active_head_links() {
         let document = parse(
-            "<head><link rel='stylesheet' href='site.css'><link rel='stylesheet' href='disabled.css' disabled></head><body><link id='body-link' rel='stylesheet' href='body.css'></body>",
+            "<head><link rel='stylesheet' href='site.css'><link rel='stylesheet' href='disabled.css' disabled><link id='alternate-link' rel='ALTERNATE stylesheet' href='alternate.css' title='dark'></head><body><link id='body-link' rel='stylesheet' href='body.css'></body>",
         )
         .unwrap();
         let link = stylesheet_link(&document);
@@ -1108,6 +1120,18 @@ mod tests {
                 }]
             ),
             Err(LinkedStylesheetError::DisabledLinkNode)
+        ));
+
+        let alternate_link = node_with_id(&document, "alternate-link");
+        assert!(matches!(
+            compute_styles_with_linked_stylesheets(
+                &document,
+                &[LinkedStylesheetSource {
+                    link_node: alternate_link,
+                    source: "p { color: red; }",
+                }]
+            ),
+            Err(LinkedStylesheetError::AlternateStylesheetNode)
         ));
 
         let body_link = node_with_id(&document, "body-link");
