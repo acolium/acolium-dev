@@ -636,7 +636,7 @@ mod tests {
     use std::sync::mpsc;
     use std::sync::{Arc, Condvar, Mutex};
 
-    use acro_dom::{Document, NodeKind};
+    use acro_dom::{Attribute, Document, NodeKind};
     use acro_foundation::NodeId;
     use acro_geometry::Point;
     use acro_script::{ScriptLimits, ScriptRuntime, ScriptValue};
@@ -668,9 +668,16 @@ mod tests {
         worker: &PageWorker,
         generation: crate::NavigationGeneration,
     ) -> PageWorkerSubmitOutcome {
+        submit_after_transient_contention(worker, click(generation, 1))
+    }
+
+    fn submit_after_transient_contention(
+        worker: &PageWorker,
+        task: BrowserTask,
+    ) -> PageWorkerSubmitOutcome {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
-            let outcome = worker.submit(click(generation, 1));
+            let outcome = worker.submit(task);
             if outcome != PageWorkerSubmitOutcome::Contended
                 || std::time::Instant::now() >= deadline
             {
@@ -717,6 +724,87 @@ mod tests {
             matches!(
                 snapshot.document().node(node_id).map(acro_dom::Node::kind),
                 Some(NodeKind::Text(text)) if text.as_ref() == "Done"
+            )
+        }));
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
+    }
+
+    #[test]
+    fn worker_dispatches_keyup_on_its_owner_thread_and_publishes_the_result() {
+        let generation = generation();
+        let mut document = Document::new();
+        let target = document
+            .create_element("button", vec![Attribute::new("id", "action")])
+            .expect("button fits");
+        let status = document
+            .create_element("p", vec![Attribute::new("id", "status")])
+            .expect("status fits");
+        let status_text = document.create_text("Ready").expect("text fits");
+        document
+            .append_child(document.root(), target)
+            .expect("button is detached");
+        document
+            .append_child(document.root(), status)
+            .expect("status is detached");
+        document
+            .append_child(status, status_text)
+            .expect("text is detached");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyUp {
+                target,
+                key: crate::BrowserKey::Enter,
+                shift: true,
+            },
+        );
+        let worker = PageWorker::spawn(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |task, runtime| {
+                let BrowserTaskEvent::KeyUp {
+                    target: task_target,
+                    key,
+                    shift,
+                } = task.event()
+                else {
+                    panic!("worker receives the queued keyup event");
+                };
+                assert_eq!(task_target, target);
+                assert_eq!(
+                    runtime.evaluate(
+                        "document.getElementById('action').addEventListener('keyup', event => { document.getElementById('status').firstChild.data = event.type + ':' + event.key + ':' + event.shiftKey; })"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                assert_eq!(
+                    runtime.dispatch_key_up(task_target, key.script_key(), shift),
+                    Ok(true)
+                );
+            },
+        )
+        .expect("worker runtime starts");
+
+        assert_eq!(
+            submit_after_transient_contention(&worker, task),
+            PageWorkerSubmitOutcome::Queued
+        );
+        let snapshot = match worker.wait_for_snapshot(generation, std::time::Duration::from_secs(5))
+        {
+            PageWorkerSnapshotWaitOutcome::Snapshot(snapshot) => snapshot,
+            outcome => panic!("expected a keyup document snapshot, got {outcome:?}"),
+        };
+        assert!(snapshot.document().node_ids().any(|node_id| {
+            matches!(
+                snapshot.document().node(node_id).map(acro_dom::Node::kind),
+                Some(NodeKind::Text(text)) if text.as_ref() == "keyup:Enter:true"
             )
         }));
         assert!(matches!(

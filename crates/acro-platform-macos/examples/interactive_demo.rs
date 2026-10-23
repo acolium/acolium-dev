@@ -1924,7 +1924,7 @@ mod demo {
             move |task, runtime: &mut ScriptRuntime| {
                 if !listener_registration_attempted {
                     let registration_result = runtime.evaluate(
-                        "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Keyboard button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; });",
+                        "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Keyboard button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keyup ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; });",
                     );
                     listener_registration_attempted = registration_result.is_ok();
                 }
@@ -1934,6 +1934,9 @@ mod demo {
                     }
                     BrowserTaskEvent::KeyDown { target, key, shift } => {
                         let _ = runtime.dispatch_key_down(target, key.script_key(), shift);
+                    }
+                    BrowserTaskEvent::KeyUp { target, key, shift } => {
+                        let _ = runtime.dispatch_key_up(target, key.script_key(), shift);
                     }
                     BrowserTaskEvent::PointerMove { .. } => {}
                 }
@@ -2856,6 +2859,58 @@ mod demo {
             assert_eq!(
                 status_text,
                 "Trusted fixture received keydown ArrowDown with Shift on fixture-button."
+            );
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn trusted_fixture_worker_dispatches_keyup_to_its_captured_target() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            application.sync_page_worker().unwrap();
+            let document = application.model.worker_document().unwrap();
+            let target = element_with_id(&document, "fixture-button")
+                .expect("the visible fixture button has a stable node ID");
+
+            application.submit_page_task(BrowserTaskEvent::KeyUp {
+                target,
+                key: BrowserKey::ArrowUp,
+                shift: true,
+            });
+            wake_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("the keyup snapshot wakes the owner");
+            let snapshot = application
+                .take_page_snapshot()
+                .expect("the owner can take the keyup snapshot");
+            application.apply_page_snapshot(snapshot, &TestMeasurer);
+
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            let status = element_with_id(document, "script-status").unwrap();
+            let status_text = document
+                .children(status)
+                .next()
+                .and_then(|node| document.node(node))
+                .and_then(|node| match node.kind() {
+                    acro_dom::NodeKind::Text(text) => Some(text.as_ref()),
+                    _ => None,
+                })
+                .expect("keyup listener leaves its visible status text");
+            assert_eq!(
+                status_text,
+                "Trusted fixture received keyup ArrowUp with Shift on fixture-button."
             );
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),

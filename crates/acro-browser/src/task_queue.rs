@@ -7,7 +7,7 @@ use crate::NavigationGeneration;
 /// Maximum number of page tasks retained by one queue.
 pub const BROWSER_TASK_QUEUE_CAPACITY: usize = 64;
 
-/// Platform-independent keys retained by the first page-task slice.
+/// Platform-independent keys retained by the bounded page-task slice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BrowserKey {
     Tab,
@@ -58,6 +58,11 @@ pub enum BrowserTaskEvent {
         target: NodeId,
     },
     KeyDown {
+        target: NodeId,
+        key: BrowserKey,
+        shift: bool,
+    },
+    KeyUp {
         target: NodeId,
         key: BrowserKey,
         shift: bool,
@@ -255,6 +260,24 @@ mod tests {
             BrowserTaskEvent::KeyDown {
                 target,
                 key: BrowserKey::Space,
+                shift: true,
+            },
+        );
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        assert_eq!(queue.push(task), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(task));
+    }
+
+    #[test]
+    fn keyup_queue_record_preserves_focus_target_key_and_shift() {
+        let generation = generation();
+        let target = NodeId::from_index(4).expect("test node ID fits");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyUp {
+                target,
+                key: BrowserKey::Enter,
                 shift: true,
             },
         );
