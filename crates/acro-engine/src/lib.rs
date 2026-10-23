@@ -978,6 +978,55 @@ mod tests {
     }
 
     #[test]
+    fn target_styles_reach_rendered_text_and_background_commands() {
+        let document = acro_html::parse(
+            "<style>#target:target { color: red; background-color: #123456; }</style><p id='target'>Target text</p><p>Other text</p>",
+        )
+        .unwrap();
+        let target = document
+            .node_ids()
+            .find(|node_id| {
+                matches!(document.node(*node_id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "target"))
+            })
+            .unwrap();
+        let output = render_document_with_linked_stylesheets_and_images_with_interaction_state(
+            document,
+            &[],
+            Size::new(320.0, 200.0),
+            &FixedMeasurer,
+            &Default::default(),
+            StyleInteractionState {
+                target_target: Some(target),
+                ..StyleInteractionState::default()
+            },
+        )
+        .unwrap();
+        let expected_text = acro_style::Color::rgb(255, 0, 0);
+        let expected_background = acro_style::Color::rgb(18, 52, 86);
+        let target_box = output
+            .layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == target)
+            .unwrap();
+
+        assert_eq!(output.styles.get(target).color, expected_text);
+        assert_eq!(output.styles.get(target).background, expected_background);
+        assert!(output.display_list.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawText { source, color, .. }
+                if output.display_list.text_sources.source(*source) == Some("Target text")
+                    && *color == expected_text
+        )));
+        assert!(output.display_list.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::FillRect { rect, color }
+                if *rect == target_box.rect && *color == expected_background
+        )));
+    }
+
+    #[test]
     fn hover_preflight_skips_layout_when_computed_styles_are_unchanged() {
         let document = acro_html::parse(
             "<style>#target:hover { color: red; }</style><p id='target'>Hovered</p><p id='other'>Plain</p>",

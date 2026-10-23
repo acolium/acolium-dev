@@ -38,13 +38,14 @@ impl MediaViewport {
     }
 }
 
-/// Current pointer-hover, keyboard-focus, and press targets supplied for one style computation.
-/// The active target and its element ancestors match `:active`.
+/// Current pointer, keyboard, press, and URL-fragment targets for one style computation.
+/// Hover and active state also apply to the target's element ancestors; focus and target state do not.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StyleInteractionState {
     pub hover_target: Option<NodeId>,
     pub focus_target: Option<NodeId>,
     pub active_target: Option<NodeId>,
+    pub target_target: Option<NodeId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2607,6 +2608,60 @@ mod tests {
         let inactive =
             compute_styles_with_interaction_state(&document, StyleInteractionState::default());
         assert_eq!(inactive.get(target).color, super::Color::rgb(0, 0, 255));
+    }
+
+    #[test]
+    fn target_selectors_match_only_explicit_element_and_support_negation() {
+        let document = parse(
+            "<style>.target { color: blue; } :target { color: red; } #ancestor:target { background-color: blue; } #target:not(:target) { background-color: red; } #other:not(:target) { background-color: green; }</style><main id='ancestor'><span class='target' id='target'>text</span></main><p id='other'></p>",
+        )
+        .unwrap();
+        let target = node_with_id(&document, "target");
+        let ancestor = node_with_id(&document, "ancestor");
+        let other = node_with_id(&document, "other");
+        let text = document
+            .node_ids()
+            .find(|&id| matches!(document.node(id).map(|node| node.kind()), Some(NodeKind::Text(value)) if value.as_ref() == "text"))
+            .unwrap();
+
+        let selected = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                target_target: Some(target),
+                ..StyleInteractionState::default()
+            },
+        );
+        assert_eq!(selected.get(target).color, super::Color::rgb(255, 0, 0));
+        assert_ne!(
+            selected.get(ancestor).background,
+            super::Color::rgb(0, 0, 255)
+        );
+        assert_eq!(selected.get(other).background, super::Color::rgb(0, 128, 0));
+        assert_ne!(
+            selected.get(target).background,
+            super::Color::rgb(255, 0, 0)
+        );
+
+        let unselected =
+            compute_styles_with_interaction_state(&document, StyleInteractionState::default());
+        assert_eq!(unselected.get(target).color, super::Color::rgb(0, 0, 255));
+        assert_eq!(
+            unselected.get(target).background,
+            super::Color::rgb(255, 0, 0)
+        );
+        assert_eq!(
+            unselected.get(other).background,
+            super::Color::rgb(0, 128, 0)
+        );
+
+        let text_target = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                target_target: Some(text),
+                ..StyleInteractionState::default()
+            },
+        );
+        assert_eq!(text_target.get(target).color, super::Color::rgb(0, 0, 255));
     }
 
     #[test]

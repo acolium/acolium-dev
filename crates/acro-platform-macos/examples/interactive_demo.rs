@@ -4,6 +4,7 @@ mod demo {
     use std::error::Error;
     use std::fmt;
     use std::sync::{Arc, OnceLock};
+    use std::time::Instant;
 
     use acro_browser::{
         BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
@@ -12,9 +13,9 @@ mod demo {
     };
     use acro_dom::{Document, NodeKind};
     use acro_engine::{
-        PipelineMetrics, RenderOutput, render_document_with_linked_stylesheets_and_images,
+        PipelineMetrics, RenderOutput,
+        render_document_with_linked_stylesheets_and_images_with_interaction_state,
         render_document_with_linked_stylesheets_and_images_with_interaction_state_if_styles_changed,
-        render_html_with_images,
     };
     use acro_geometry::{Point, Rect, Size};
     use acro_gpu::{FrameDescriptor, GpuRenderer};
@@ -31,7 +32,7 @@ mod demo {
     use acro_scene::Scene;
     use acro_script::{ScriptLimits, ScriptRuntime};
 
-    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } a:hover { color: #cc0000; } a:focus { background-color: #ffff00; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; }</style></head><body id=\"fixture-page\">\
+    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } a:hover { color: #cc0000; } a:focus { background-color: #ffff00; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, or drag across an image.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
@@ -272,6 +273,7 @@ mod demo {
         rendered_focus_target: Option<acro_foundation::NodeId>,
         active_target: Option<acro_foundation::NodeId>,
         rendered_active_target: Option<acro_foundation::NodeId>,
+        rendered_target_target: Option<acro_foundation::NodeId>,
         hover_position: Option<Point>,
         styles: Option<acro_style::StyleTree>,
         navigation: FixtureNavigator,
@@ -299,6 +301,7 @@ mod demo {
                 rendered_focus_target: None,
                 active_target: None,
                 rendered_active_target: None,
+                rendered_target_target: None,
                 hover_position: None,
                 styles: None,
                 navigation: FixtureNavigator::new(),
@@ -672,9 +675,11 @@ mod demo {
             preserve_pressed_gesture: bool,
         ) -> Result<bool, DemoError> {
             let focus_target = self.links.focused_link();
+            let target_target = self.current_target_target();
             if (self.hover_target == self.rendered_hover_target
                 && focus_target == self.rendered_focus_target
-                && self.active_target == self.rendered_active_target)
+                && self.active_target == self.rendered_active_target
+                && target_target == self.rendered_target_target)
                 || (!preserve_pressed_gesture && self.has_pending_interaction_gesture())
             {
                 return Ok(false);
@@ -706,6 +711,7 @@ mod demo {
                     hover_target: self.hover_target,
                     focus_target,
                     active_target: self.active_target,
+                    target_target,
                 },
                 current_styles,
             )
@@ -714,6 +720,7 @@ mod demo {
                 self.rendered_hover_target = self.hover_target;
                 self.rendered_focus_target = focus_target;
                 self.rendered_active_target = self.active_target;
+                self.rendered_target_target = target_target;
                 return Ok(false);
             };
             self.install_render_output(
@@ -725,6 +732,7 @@ mod demo {
                 preserve_pressed_gesture,
             );
             self.rendered_focus_target = focus_target;
+            self.rendered_target_target = target_target;
             if self.links.focused_link() != focus_target {
                 self.apply_pending_interaction_restyle(font)?;
             }
@@ -832,10 +840,21 @@ mod demo {
                 false
             };
             style_changed |= self.apply_pending_interaction_restyle(font)?;
+            self.set_fragment_scroll_offset(metrics.logical_viewport().height);
             self.links
                 .refresh_hover(&self.scene, self.content_viewport(metrics));
             let overlay_changed = self.update_selection_overlay();
             Ok(self.scroll_offset.y != previous || style_changed || overlay_changed)
+        }
+
+        fn current_target_target(&self) -> Option<acro_foundation::NodeId> {
+            let (generation, document) = self.retained_document.as_ref()?;
+            if Some(*generation) != self.document_generation
+                || self.rendered_page != Some(self.navigation.location().page)
+            {
+                return None;
+            }
+            target_for_location(document, self.navigation.location())
         }
 
         fn set_fragment_scroll_offset(&mut self, viewport_height: f32) {
@@ -881,15 +900,24 @@ mod demo {
                 ));
             }
             let images = fixture_image_resources()?;
-            let output = render_document_with_linked_stylesheets_and_images(
+            let target_target = target_for_location(&document, self.navigation.location());
+            let output = render_document_with_linked_stylesheets_and_images_with_interaction_state(
                 document,
                 &[],
                 viewport,
                 font,
                 &images,
+                acro_style::StyleInteractionState {
+                    target_target,
+                    ..acro_style::StyleInteractionState::default()
+                },
             )
             .map_err(|error| DemoError(format!("render snapshot failed: {error:?}")))?;
             self.install_render_output(output, viewport, generation, false, false, false);
+            self.rendered_target_target = target_target;
+            if self.navigation.location().fragment.is_some() {
+                self.set_fragment_scroll_offset(viewport.height);
+            }
             Ok(SnapshotApplyOutcome::Applied)
         }
 
@@ -922,25 +950,34 @@ mod demo {
                         (document_generation == generation).then_some(document)
                     });
             let images = fixture_image_resources()?;
-            let output = if let Some(document) = cached_document {
-                render_document_with_linked_stylesheets_and_images(
-                    document,
-                    &[],
-                    viewport,
-                    font,
-                    &images,
-                )
-                .map_err(|error| DemoError(format!("render snapshot failed: {error:?}")))?
+            let (output, target_target) = if let Some(document) = cached_document {
+                let target_target = target_for_location(&document, self.navigation.location());
+                let output =
+                    render_document_with_linked_stylesheets_and_images_with_interaction_state(
+                        document,
+                        &[],
+                        viewport,
+                        font,
+                        &images,
+                        acro_style::StyleInteractionState {
+                            target_target,
+                            ..acro_style::StyleInteractionState::default()
+                        },
+                    )
+                    .map_err(|error| DemoError(format!("render snapshot failed: {error:?}")))?;
+                (output, target_target)
             } else {
-                render_html_with_images(
+                render_fixture_html_with_target(
                     self.navigation.location().page.source(),
                     viewport,
                     font,
                     &images,
+                    self.navigation.location().fragment.as_deref(),
                 )
                 .map_err(|error| DemoError(format!("render fixture failed: {error:?}")))?
             };
             self.install_render_output(output, viewport, generation, seek_fragment, false, false);
+            self.rendered_target_target = target_target;
             Ok(())
         }
 
@@ -977,6 +1014,7 @@ mod demo {
                 self.rendered_focus_target = None;
                 self.active_target = None;
                 self.rendered_active_target = None;
+                self.rendered_target_target = None;
                 self.hover_position = None;
                 self.images.scene_changed(&self.scene);
                 self.text.scene_changed(&self.scene);
@@ -1083,6 +1121,44 @@ mod demo {
                 attribute.name.as_ref() == "id" && attribute.value.as_ref() == expected_id
             }))
         })
+    }
+
+    fn target_for_location(
+        document: &Document,
+        location: &FixtureLocation,
+    ) -> Option<acro_foundation::NodeId> {
+        location
+            .fragment
+            .as_deref()
+            .and_then(|fragment| element_with_id(document, fragment))
+    }
+
+    fn render_fixture_html_with_target(
+        source: &str,
+        viewport: Size,
+        font: &dyn TextMeasurer,
+        images: &acro_image::ImageResources,
+        fragment: Option<&str>,
+    ) -> Result<(RenderOutput, Option<acro_foundation::NodeId>), DemoError> {
+        let started = Instant::now();
+        let document = acro_html::parse(source)
+            .map_err(|error| DemoError(format!("parse fixture failed: {error:?}")))?;
+        let parse_ns = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        let target_target = fragment.and_then(|fragment| element_with_id(&document, fragment));
+        let mut output = render_document_with_linked_stylesheets_and_images_with_interaction_state(
+            document,
+            &[],
+            viewport,
+            font,
+            images,
+            acro_style::StyleInteractionState {
+                target_target,
+                ..acro_style::StyleInteractionState::default()
+            },
+        )
+        .map_err(|error| DemoError(format!("render fixture failed: {error:?}")))?;
+        output.metrics.parse_ns = parse_ns;
+        Ok((output, target_target))
     }
 
     fn spawn_fixture_worker(
@@ -1574,6 +1650,9 @@ mod demo {
             BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits, PageWorker,
             PageWorkerExit, PageWorkerSnapshotWaitOutcome, PageWorkerSubmitOutcome,
         };
+        use acro_engine::{
+            render_document_with_linked_stylesheets_and_images, render_html_with_images,
+        };
         use acro_foundation::NodeId;
         use acro_geometry::{Point, Rect, Size};
         use acro_interaction::{ContentViewport, NavigationRequest};
@@ -1586,9 +1665,8 @@ mod demo {
         use super::{
             DemoInputOutcome, DemoModel, FixtureLocation, FixtureNavigationError, FixtureNavigator,
             FixturePage, INDEX_HTML, InteractiveDemo, SnapshotApplyOutcome, VerificationCounters,
-            element_with_id, event_kind, fixture_image_resources,
-            render_document_with_linked_stylesheets_and_images, render_html_with_images,
-            resolve_fixture_href, verification_pointer_details, verification_targets_changed,
+            element_with_id, event_kind, fixture_image_resources, resolve_fixture_href,
+            verification_pointer_details, verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -1608,6 +1686,21 @@ mod demo {
 
         fn rendered_model(height: f32) -> DemoModel {
             let mut model = DemoModel::default();
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window: WindowId::new(1),
+                        metrics: metrics(height),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+        }
+
+        fn rendered_model_at(location: FixtureLocation, height: f32) -> DemoModel {
+            let mut model = DemoModel::default();
+            assert!(model.navigation.navigate(location));
             model
                 .event(
                     PlatformEvent::Resized {
@@ -1770,6 +1863,21 @@ mod demo {
                 .expect("the owner can take the second published snapshot");
             application.apply_page_snapshot(snapshot, &TestMeasurer);
             let document = &application.model.retained_document.as_ref().unwrap().1;
+            let script_action = element_with_id(document, "script-action").unwrap();
+            assert_eq!(
+                application.model.rendered_target_target,
+                Some(script_action)
+            );
+            assert_eq!(
+                application
+                    .model
+                    .styles
+                    .as_ref()
+                    .unwrap()
+                    .get(script_action)
+                    .background,
+                acro_style::Color::rgb(232, 240, 255)
+            );
             let status = element_with_id(document, "script-status").unwrap();
             let status_text = document
                 .children(status)
@@ -3302,7 +3410,80 @@ mod demo {
             model.apply_fragment_location(&TestMeasurer).unwrap();
             assert_hover_matches_scene(&model);
             assert_eq!(model.links.hovered_link(), None);
-            assert_eq!(model.pipeline_rebuild_count, 1);
+            assert_eq!(model.pipeline_rebuild_count, 2);
+        }
+
+        #[test]
+        fn fragment_targets_style_initial_navigation_and_missing_fragments() {
+            let mut model = rendered_model_at(
+                FixtureLocation {
+                    page: FixturePage::Index,
+                    fragment: Some("script-action".into()),
+                },
+                800.0,
+            );
+            let target_background = acro_style::Color::rgb(232, 240, 255);
+            let target_id = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "script-action",
+            )
+            .unwrap();
+            assert_eq!(model.rendered_target_target, Some(target_id));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target_id).background,
+                target_background
+            );
+            let generation = model.document_generation;
+            let initial_rebuilds = model.pipeline_rebuild_count;
+
+            assert!(model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Index,
+                fragment: Some("picture".into()),
+            }));
+            model.apply_fragment_location(&TestMeasurer).unwrap();
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let picture = element_with_id(document, "picture").unwrap();
+            let script_action = element_with_id(document, "script-action").unwrap();
+            assert_eq!(model.rendered_target_target, Some(picture));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(picture).background,
+                target_background
+            );
+            assert_ne!(
+                model.styles.as_ref().unwrap().get(script_action).background,
+                target_background
+            );
+            assert_eq!(model.document_generation, generation);
+            assert_eq!(model.pipeline_rebuild_count, initial_rebuilds + 1);
+
+            for fragment in [Some("SCRIPT-ACTION"), Some("missing-fragment")] {
+                assert!(model.navigation.navigate(FixtureLocation {
+                    page: FixturePage::Index,
+                    fragment: fragment.map(Into::into),
+                }));
+                model.apply_fragment_location(&TestMeasurer).unwrap();
+                let document = &model.retained_document.as_ref().unwrap().1;
+                let script_action = element_with_id(document, "script-action").unwrap();
+                let picture = element_with_id(document, "picture").unwrap();
+                assert_eq!(model.rendered_target_target, None);
+                assert_ne!(
+                    model.styles.as_ref().unwrap().get(script_action).background,
+                    target_background
+                );
+                assert_ne!(
+                    model.styles.as_ref().unwrap().get(picture).background,
+                    target_background
+                );
+                assert_eq!(model.document_generation, generation);
+            }
+
+            assert!(model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Index,
+                fragment: None,
+            }));
+            model.apply_fragment_location(&TestMeasurer).unwrap();
+            assert_eq!(model.rendered_target_target, None);
+            assert_eq!(model.document_generation, generation);
         }
 
         #[test]
