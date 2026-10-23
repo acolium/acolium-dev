@@ -4,11 +4,11 @@ Date: 2026-10-23
 
 ## Current handover
 
-- This slice started at `6806d18` (`docs: record delegated fixture click`) on `codex/product-readiness-css-js-2026-10-23`. Commit `7a07b95` (`script: support bounded className mutation`) is now HEAD.
-- A fresh GPT-6 Luna High review of `7a07b95` found a P1 Rust-safety bug: `JsString::to_cstring().as_str()` can construct an unchecked `&str` from a QuickJS lone-surrogate string. It also found the just-committed handover still said the commit was pending. The reviewer inspected the exact commit and passed `git show --check`; it did not run tests.
-- The current corrective target replaces all JavaScript-string-to-Rust-string `to_cstring().as_str()` boundaries in `acro-script` with the dependency's UTF-8-validating conversion, including DOM lookup, DOM writes and primitive result copying. Lone-surrogate regressions now cover all four boundaries and confirm rejected DOM mutations leave state unchanged. The 47-test script suite, `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` all pass.
+- This slice started at `6806d18` (`docs: record delegated fixture click`) on `codex/product-readiness-css-js-2026-10-23`. Commit `cce3454` (`script: reject invalid UTF-8 from JavaScript strings`) is now HEAD.
+- A fresh GPT-6 Luna High review of `7a07b95` found a P1 Rust-safety bug: `JsString::to_cstring().as_str()` can construct an unchecked `&str` from a QuickJS lone-surrogate string. It also found stale handover status. Commit `cce3454` replaces those conversions with UTF-8 validation. Its fresh GPT-6 Luna High review confirmed the conversion, byte-cap and mutation behavior and found one P2 stale status sentence in this handover. Both reviewers inspected their exact commits and passed diff checks; neither ran tests.
+- Lone-surrogate regressions cover all four JavaScript-string boundaries and confirm rejected DOM mutations leave state unchanged. After the correction, the 47-test script suite, `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` all pass.
 - Keep the scope to an existing `class` attribute, exact attribute order, document budgets/revision, and a full render pass. Do not add node creation/removal, arbitrary native target forwarding, external scripts or incremental rendering claims.
-- Next target after this slice: add one CSS Selectors Level 3 sibling combinator to the existing bounded selector parser/matcher, with deterministic style and render evidence. Preserve selector/work bounds and existing descendant/child behavior. Revisit the unobserved native-input path when a usable UI observation route is available.
+- Next CSS target: add the Selectors Level 3 adjacent-sibling combinator (`+`) to the existing bounded selector parser/matcher. Require a shared parent and immediate preceding element sibling, ignoring intervening non-element nodes, with deterministic parser, specificity, cascade and render evidence. Preserve selector/work bounds and existing descendant/child behavior. Revisit the unobserved native-input path when a usable UI observation route is available.
 - This is a continuing product-readiness goal, not a claim of full CSS Level 3, ES2026, Web APIs, native input or production-browser readiness. Keep hosted CI disabled and do not create a PR without explicit human instruction.
 
 ### Completed bounded work — budgeted `className` mutation
@@ -21,9 +21,9 @@ Date: 2026-10-23
 
 **Verification performed:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-dom` passed 20 tests; `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script` passed 47; the focused worker/render test passed; `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed workspace checks/tests, strict Clippy, formatting and the no-hosted-CI policy gate; `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. The tests establish CPU-side snapshot and computed-style behavior, not native presentation. App inventory showed two demo bundles with the same identifier; binding by bundle ID was ambiguous, and binding the exact app path timed out after 30 seconds. No native click or selection was observed.
 
-**Commit and review:** `7a07b95` (`script: support bounded className mutation`) is committed and was reviewed by a fresh GPT-6 Luna High subagent. It found the P1 invalid-UTF-8 conversion bug and this stale handover status; the source fix and status correction are the current work in progress. No later commit exists yet.
+**Commit and review:** `7a07b95` (`script: support bounded className mutation`) was reviewed by a fresh GPT-6 Luna High subagent, which found the P1 invalid-UTF-8 conversion bug and a stale handover status. Commit `cce3454` fixes the conversion and is reviewed by a fresh GPT-6 Luna High subagent; that review found the stale status sentence documented below. The UTF-8 correction passed the focused and full local gates listed below.
 
-**Next bounded target:** implement the CSS Selectors Level 3 adjacent-sibling combinator in the existing bounded selector parser/matcher, with deterministic cascade and render coverage. Preserve existing descendant/child behavior and selector/work bounds. Revisit native interaction observation when the app UI bridge is usable.
+**Next bounded target:** implement the CSS Selectors Level 3 adjacent-sibling combinator (`+`) in the existing bounded selector parser/matcher. Match only when the two elements share a parent and the left compound matches the immediately preceding element sibling; ignore text/comments when finding adjacency. Add deterministic parser, specificity, cascade and full render evidence. Preserve existing descendant/child behavior and selector/work bounds. Revisit native interaction observation when the app UI bridge is usable.
 
 ### Review correction in progress — validate JavaScript UTF-8 boundaries
 
@@ -35,9 +35,9 @@ Date: 2026-10-23
 
 **Verification performed:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script` passed all 47 tests after the fix. `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed the full workspace, strict Clippy, formatting and no-hosted-CI gate. Final `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` also passed.
 
-**Commit and review:** corrective commit `script: reject invalid UTF-8 from JavaScript strings` is prepared in the working tree; it has not been committed or reviewed yet. Commit it only after the final checks, then request a fresh GPT-6 Luna High review before any subsequent commit.
+**Commit and review:** corrective commit `cce3454` (`script: reject invalid UTF-8 from JavaScript strings`) is committed and reviewed by a fresh GPT-6 Luna High subagent. The reviewer confirmed the conversion, byte-cap placement and atomic mutation behavior, and found the stale handover sentence that this documentation follow-up corrects. It passed `git diff --check`; the reviewer did not run tests. The author reran the 47-test script suite and full local gate after the code correction.
 
-**Next bounded target:** after the correction is committed and reviewed, continue with CSS Selectors Level 3 adjacent-sibling matching as specified above. Preserve the bounded selector model and add evidence for specificity, malformed chains, cascade order and full render output.
+**Next bounded target:** once this handover correction is committed and reviewed, continue with CSS Selectors Level 3 adjacent-sibling matching as specified above. Preserve the bounded selector model and add evidence for specificity, malformed chains, cascade order and full render output.
 
 ## Repository state at preceding handover
 
