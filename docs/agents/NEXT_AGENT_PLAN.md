@@ -370,16 +370,32 @@ The prior handover at `571b4a9` recorded the completed resumable `acro-script` j
 
 **Known limitations and stop reason:** the selected APIs have one representative wrapper smoke test, not full individual Test262 coverage. The runtime still has no DOM/page integration, and external-page scripts remain disabled. Native click/selection acceptance remains unresolved because the UI bridge cannot bind either duplicate app bundle. This bounded verification slice is complete; the broader product-readiness goal remains active.
 
-## Next bounded target — add a bounded DOM text-mutation contract
+## Completed bounded work — bounded DOM text mutation and revision
 
-**Target:** add a document-owned way to replace the contents of an existing text node and expose a monotonically increasing document mutation revision for later style/layout invalidation and script bindings.
+**Target and scope:** add `Document::set_text_node_data` with a 1 MiB per-call UTF-8 byte cap and a monotonic document mutation revision. Revisions advance on node creation, changed element attributes, changed text data and successful insertion. Equal attribute/text replacements are no-ops. Revision exhaustion and invalid operations fail without partial mutation. `NodeId` remains stable. Updated DOM architecture, performance, testing and roadmap documentation.
 
-**Scope:** cap replacement UTF-8 bytes per call; advance the revision only after successful effective mutations; cover text replacement, element-attribute replacement and connected-tree insertion while preserving the existing parser APIs. Keep `NodeId` stable. No JavaScript binding, `textContent` element replacement, browser task scheduling, page script execution or incremental renderer cache is part of this slice.
+**Before/after:** the DOM had no public text replacement API or mutation revision. It now supports bounded replacement of an existing text node and reports a revision for later invalidation consumers. Parser-created text remains on its existing path, and this revision is not consumed by style/layout.
 
-**Invariants:** no `unsafe`; invalid IDs/types and oversized text fail without changing the node or revision; repeated equal text/attribute updates do not advance the revision; insertion validation stays mutation-atomic; no recursive tree traversal or unbounded scratch is introduced. External page scripts and hosted CI remain disabled.
+**Invariants:** no unsafe code, recursive traversal, unbounded scratch, JavaScript binding, page script execution or renderer cache was added. The 1 MiB bound applies to each call to the new replacement API; it is not a total document-text bound. Failed size/type/insert/revision checks preserve both links/payloads and the revision.
 
-**Acceptance:** deterministic `acro-dom` tests pin the revision transitions, no-op behavior, invalid-operation atomicity and text byte cap. The full workspace suite, strict Clippy, format, no-CI and diff checks pass. The DOM architecture and testing contract state that this revision is an invalidation signal, not proof of incremental rendering.
+**Commit and review:** `61f8ebd1df90f8c3d7e0bd77daeaf7864a3b55a9` (`dom: add bounded text mutation revisions`) received a fresh GPT-6 Luna High review before further commits. The reviewer found no actionable findings and independently ran the targeted DOM tests, workspace all-target check and diff check.
 
-**Stop condition:** the bounded document mutation API and revision semantics are tested and documented. Then design element-level `textContent` replacement and its detached-node retention bound before exposing any DOM object to JavaScript.
+**Verification at the committed source state:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-dom --locked` passed all 11 tests. `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed the workspace checks/tests, strict Clippy, formatting and local policy gates. `cargo fmt --all -- --check`, `./scripts/assert-no-ci.sh` and `git diff --check` passed before commit. The reviewer also passed `CARGO_NET_OFFLINE=true cargo check --workspace --all-targets --locked`. Rendering/native-input checks were not run for this non-rendering DOM API slice.
+
+**Known limitations:** parser-created text has no new per-call cap; total document text is not bounded by this API. Style/layout do not consume the revision and no incremental rendering claim follows. No DOM is exposed to `ScriptRuntime`; external-page scripts remain disabled. Native physical input and broad CSS/ES2026 conformance remain unverified.
+
+**Stop reason:** this bounded DOM foundation is implemented, locally green and reviewed. Continue the active product-readiness goal with the next contract prerequisite below.
+
+## Next bounded target — specify document binding and browser-task contracts
+
+**Target:** define a safe, bounded path for `ScriptRuntime` to interact with a document and for document changes to reach the retained render pipeline, before exposing DOM objects to JavaScript.
+
+**Scope:** inspect the current `acro-script`/`acro-dom`/`acro-engine` ownership boundaries and demo page lifecycle. Record the owner-thread and lifetime model, supported initial host operations, stable-node and detached-node retention semantics, mutation-to-style/layout/scene invalidation flow, and bounded browser-task/microtask yielding. Keep the implementation external-script-disabled and preserve the existing runtime source/result/job budgets. Do not implement a general WebIDL layer, network loading, origins or timers in this design slice.
+
+**Invariants:** no unsafe engine code or JavaScript handles crossing their owner thread; script work must not run on the UI thread; each host operation and job pump remains bounded; DOM changes must not leave stale scene identities or silently claim incremental layout; external-page scripts and hosted CI remain disabled.
+
+**Acceptance:** an architecture decision and staged acceptance checklist make ownership, error mapping, memory limits, scheduling/yield points, invalidation and detached-node behavior explicit. Reconcile the roadmap/runtime/testing docs. Run format, no-CI and diff checks; no behavior tests are needed for a documentation-only design contract. The next implementation slice must include deterministic tests at the lowest layer that can prove the host contract.
+
+**Stop condition:** the bridge contract is reviewable and identifies the smallest implementation slice and its tests. Then implement it behind the trusted-fixture boundary; do not enable external-page JavaScript.
 
 Hosted CI remains prohibited. Do not create or publish a PR without explicit human instruction. Continue recording exact local evidence; do not claim native interaction or broad CSS/ECMAScript coverage without it.
