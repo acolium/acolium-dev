@@ -3,7 +3,7 @@ mod demo {
     use std::collections::HashMap;
     use std::error::Error;
     use std::fmt;
-    use std::sync::Arc;
+    use std::sync::{Arc, OnceLock};
 
     use acro_browser::{
         BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
@@ -13,6 +13,7 @@ mod demo {
     use acro_dom::{Document, NodeKind};
     use acro_engine::{
         PipelineMetrics, RenderOutput, render_document_with_linked_stylesheets_and_images,
+        render_document_with_linked_stylesheets_and_images_with_hover_target_if_styles_changed,
         render_html_with_images,
     };
     use acro_geometry::{Point, Rect, Size};
@@ -30,7 +31,7 @@ mod demo {
     use acro_scene::Scene;
     use acro_script::{ScriptLimits, ScriptRuntime};
 
-    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; }</style></head><body id=\"fixture-page\">\
+    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } a:hover { color: #cc0000; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, or drag across an image.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
@@ -264,6 +265,10 @@ mod demo {
         links: LinkInteractionController,
         text: TextSelectionController,
         images: ImageSelectionController,
+        hover_target: Option<acro_foundation::NodeId>,
+        rendered_hover_target: Option<acro_foundation::NodeId>,
+        hover_position: Option<Point>,
+        styles: Option<acro_style::StyleTree>,
         navigation: FixtureNavigator,
         metrics: Option<SurfaceMetrics>,
         document_generation: Option<NavigationGeneration>,
@@ -284,6 +289,10 @@ mod demo {
                 links: LinkInteractionController::default(),
                 text: TextSelectionController::default(),
                 images: ImageSelectionController::default(),
+                hover_target: None,
+                rendered_hover_target: None,
+                hover_position: None,
+                styles: None,
                 navigation: FixtureNavigator::new(),
                 metrics: None,
                 document_generation: None,
@@ -319,6 +328,7 @@ mod demo {
                 PlatformEvent::RedrawRequested { .. } | PlatformEvent::CloseRequested { .. } => {}
                 PlatformEvent::PointerMoved { position, .. } => {
                     if let Some(metrics) = self.metrics {
+                        let style_changed = self.update_hover_at(position, font)?;
                         let viewport = self.content_viewport(metrics);
                         let hover = self.links.pointer_moved(&self.scene, viewport, position);
                         let mut input_outcome = DemoInputOutcome {
@@ -342,8 +352,9 @@ mod demo {
                             text.changed
                         };
                         effects.input_outcome = Some(input_outcome);
-                        effects.redraw = (hover.hover_changed || selection_changed)
+                        let overlay_changed = (hover.hover_changed || selection_changed)
                             && self.update_selection_overlay();
+                        effects.redraw = style_changed || overlay_changed;
                     }
                 }
                 PlatformEvent::PointerDown {
@@ -353,6 +364,7 @@ mod demo {
                     ..
                 } => {
                     if let Some(metrics) = self.metrics {
+                        let style_changed = self.update_hover_at(position, font)?;
                         let viewport = self.content_viewport(metrics);
                         let hover =
                             self.links
@@ -383,14 +395,17 @@ mod demo {
                         };
                         input_outcome.text_changed = text_changed;
                         effects.input_outcome = Some(input_outcome);
-                        effects.redraw = (hover.hover_changed || image.changed || text_changed)
-                            && self.update_selection_overlay();
+                        let overlay_changed =
+                            (hover.hover_changed || image.changed || text_changed)
+                                && self.update_selection_overlay();
+                        effects.redraw = style_changed || overlay_changed;
                     }
                 }
                 PlatformEvent::PointerUp {
                     button, position, ..
                 } => {
                     if let Some(metrics) = self.metrics {
+                        let mut style_changed = self.update_hover_at(position, font)?;
                         let viewport = self.content_viewport(metrics);
                         let image_gesture = self.images.has_pending_gesture();
                         let outcome =
@@ -435,15 +450,21 @@ mod demo {
                                 return Ok(effects);
                             }
                         }
-                        effects.redraw =
+                        style_changed |= self.apply_pending_hover_restyle(font)?;
+                        let overlay_changed =
                             (changed || outcome.hover_changed) && self.update_selection_overlay();
+                        effects.redraw = style_changed || overlay_changed;
                     }
                 }
                 PlatformEvent::PointerLeft { .. } => {
                     let changed = self.links.pointer_left().hover_changed;
                     self.images.pointer_left();
                     self.text.pointer_left();
-                    effects.redraw = changed && self.update_selection_overlay();
+                    self.hover_position = None;
+                    self.hover_target = None;
+                    let style_changed = self.apply_pending_hover_restyle(font)?;
+                    let overlay_changed = changed && self.update_selection_overlay();
+                    effects.redraw = style_changed || overlay_changed;
                 }
                 PlatformEvent::FocusChanged { focused, .. } => {
                     self.links.set_active(focused);
@@ -452,7 +473,7 @@ mod demo {
                     effects.redraw = self.update_selection_overlay();
                 }
                 PlatformEvent::Scroll { delta, .. } => {
-                    effects.redraw = self.scroll_by(delta);
+                    effects.redraw = self.scroll_by(delta, font)?;
                 }
                 PlatformEvent::KeyDown { key, shift, .. } => match key {
                     KeyboardKey::Tab => {
@@ -515,39 +536,131 @@ mod demo {
                                 .move_caret(&self.scene, TextNavigationKey::End, shift)
                                 && self.update_selection_overlay();
                     }
-                    KeyboardKey::PageUp => effects.redraw = self.scroll_page(-1.0),
-                    KeyboardKey::PageDown => effects.redraw = self.scroll_page(1.0),
+                    KeyboardKey::PageUp => effects.redraw = self.scroll_page(-1.0, font)?,
+                    KeyboardKey::PageDown => effects.redraw = self.scroll_page(1.0, font)?,
                     KeyboardKey::Other => {}
                 },
             }
             Ok(effects)
         }
 
-        fn scroll_page(&mut self, direction: f32) -> bool {
+        fn scroll_page(
+            &mut self,
+            direction: f32,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
             let Some(metrics) = self.metrics else {
-                return false;
+                return Ok(false);
             };
-            self.scroll_by(Point::new(
-                0.0,
-                direction * metrics.logical_viewport().height,
-            ))
+            self.scroll_by(
+                Point::new(0.0, direction * metrics.logical_viewport().height),
+                font,
+            )
         }
 
-        fn scroll_by(&mut self, delta: Point) -> bool {
+        fn scroll_by(&mut self, delta: Point, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
             let Some(metrics) = self.metrics else {
-                return false;
+                return Ok(false);
             };
             let viewport = metrics.logical_viewport();
             let previous = self.scroll_offset.y;
             self.scroll_offset.y =
                 bounded_scroll_y(previous, delta.y, self.content_height, viewport.height);
             if self.scroll_offset.y == previous {
-                return false;
+                return Ok(false);
             }
-            self.links
-                .refresh_hover(&self.scene, self.content_viewport(metrics));
+            if let Some(position) = self.hover_position {
+                self.update_hover_at(position, font)?;
+            } else {
+                self.links
+                    .refresh_hover(&self.scene, self.content_viewport(metrics));
+            }
             self.update_selection_overlay();
-            true
+            Ok(true)
+        }
+
+        fn update_hover_at(
+            &mut self,
+            position: Point,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            self.hover_position = Some(position);
+            let target = self.element_hover_target(position);
+            if self.hover_target == target {
+                return Ok(false);
+            }
+            self.hover_target = target;
+            self.apply_pending_hover_restyle(font)
+        }
+
+        fn element_hover_target(&self, position: Point) -> Option<acro_foundation::NodeId> {
+            let metrics = self.metrics?;
+            let viewport = self.content_viewport(metrics);
+            viewport.page_position(position)?;
+            let hit = self.scene.hit_test_topmost(position, self.scroll_offset)?;
+            let mut node_id = match hit {
+                acro_scene::SceneHit::Box(node)
+                | acro_scene::SceneHit::Text(node)
+                | acro_scene::SceneHit::Image(node) => node,
+            };
+            let (_, document) = self.retained_document.as_ref()?;
+            loop {
+                let node = document.node(node_id)?;
+                if matches!(node.kind(), NodeKind::Element(_)) {
+                    return Some(node_id);
+                }
+                node_id = node.parent()?;
+            }
+        }
+
+        fn has_pending_interaction_gesture(&self) -> bool {
+            self.links.has_pending_gesture()
+                || self.text.has_pending_gesture()
+                || self.images.has_pending_gesture()
+        }
+
+        fn apply_pending_hover_restyle(
+            &mut self,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            if self.hover_target == self.rendered_hover_target
+                || self.has_pending_interaction_gesture()
+            {
+                return Ok(false);
+            }
+            let Some(metrics) = self.metrics else {
+                return Ok(false);
+            };
+            let Some((generation, document)) = self.retained_document.as_ref() else {
+                return Ok(false);
+            };
+            let Some(current_styles) = self.styles.as_ref() else {
+                return Ok(false);
+            };
+            let generation = *generation;
+            if self.document_generation != Some(generation)
+                || self.rendered_page != Some(self.navigation.location().page)
+            {
+                return Ok(false);
+            }
+            let viewport = metrics.logical_viewport();
+            let images = fixture_image_resources()?;
+            let output = render_document_with_linked_stylesheets_and_images_with_hover_target_if_styles_changed(
+                document,
+                &[],
+                viewport,
+                font,
+                &images,
+                self.hover_target,
+                current_styles,
+            )
+            .map_err(|error| DemoError(format!("hover restyle failed: {error:?}")))?;
+            let Some(output) = output else {
+                self.rendered_hover_target = self.hover_target;
+                return Ok(false);
+            };
+            self.install_render_output(output, viewport, generation, false, true);
+            Ok(true)
         }
 
         fn navigate_request(
@@ -589,7 +702,7 @@ mod demo {
                 self.rebuild_scene(viewport, font, true)?;
                 Ok(true)
             } else {
-                Ok(self.apply_fragment_location())
+                self.apply_fragment_location(font)
             }
         }
 
@@ -606,7 +719,7 @@ mod demo {
                 self.rebuild_scene(viewport, font, true)?;
                 Ok(true)
             } else {
-                Ok(self.apply_fragment_location())
+                self.apply_fragment_location(font)
             }
         }
 
@@ -635,15 +748,28 @@ mod demo {
                 self.rebuild_scene(viewport, font, true)?;
                 Ok(true)
             } else {
-                Ok(self.apply_fragment_location())
+                self.apply_fragment_location(font)
             }
         }
 
-        fn apply_fragment_location(&mut self) -> bool {
+        fn apply_fragment_location(&mut self, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
             let Some(metrics) = self.metrics else {
-                return false;
+                return Ok(false);
             };
             let previous = self.scroll_offset.y;
+            self.set_fragment_scroll_offset(metrics.logical_viewport().height);
+            let style_changed = if let Some(position) = self.hover_position {
+                self.update_hover_at(position, font)?
+            } else {
+                self.links
+                    .refresh_hover(&self.scene, self.content_viewport(metrics));
+                false
+            };
+            let overlay_changed = self.update_selection_overlay();
+            Ok(self.scroll_offset.y != previous || style_changed || overlay_changed)
+        }
+
+        fn set_fragment_scroll_offset(&mut self, viewport_height: f32) {
             self.scroll_offset.y = self
                 .navigation
                 .location()
@@ -651,17 +777,8 @@ mod demo {
                 .as_deref()
                 .and_then(|fragment| self.anchor_offsets.get(fragment).copied())
                 .map_or(0.0, |top| {
-                    bounded_scroll_y(
-                        0.0,
-                        top,
-                        self.content_height,
-                        metrics.logical_viewport().height,
-                    )
+                    bounded_scroll_y(0.0, top, self.content_height, viewport_height)
                 });
-            self.links
-                .refresh_hover(&self.scene, self.content_viewport(metrics));
-            let overlay_changed = self.update_selection_overlay();
-            self.scroll_offset.y != previous || overlay_changed
         }
 
         fn apply_snapshot(
@@ -703,7 +820,7 @@ mod demo {
                 &images,
             )
             .map_err(|error| DemoError(format!("render snapshot failed: {error:?}")))?;
-            self.install_render_output(output, viewport, generation, false);
+            self.install_render_output(output, viewport, generation, false, false);
             Ok(SnapshotApplyOutcome::Applied)
         }
 
@@ -754,7 +871,7 @@ mod demo {
                 )
                 .map_err(|error| DemoError(format!("render fixture failed: {error:?}")))?
             };
-            self.install_render_output(output, viewport, generation, seek_fragment);
+            self.install_render_output(output, viewport, generation, seek_fragment, false);
             Ok(())
         }
 
@@ -764,17 +881,30 @@ mod demo {
             viewport: Size,
             generation: NavigationGeneration,
             seek_fragment: bool,
+            preserve_interactions: bool,
         ) {
             let revision = output.document.mutation_revision();
             self.content_height = output.layout.content_size.height;
             self.anchor_offsets = collect_anchor_offsets(&output);
             self.pipeline_metrics = output.metrics;
             self.scene.replace(&output.display_list);
-            self.images.scene_changed(&self.scene);
-            self.text.scene_changed(&self.scene);
+            if preserve_interactions {
+                self.links.scene_restyled(&self.scene);
+                self.images.scene_restyled(&self.scene);
+                self.text.scene_restyled(&self.scene);
+                self.rendered_hover_target = self.hover_target;
+            } else {
+                self.links.pointer_left();
+                self.hover_target = None;
+                self.rendered_hover_target = None;
+                self.hover_position = None;
+                self.images.scene_changed(&self.scene);
+                self.text.scene_changed(&self.scene);
+            }
             self.rendered_page = Some(self.navigation.location().page);
             self.rendered_document_revision = Some((generation, revision));
             self.retained_document = Some((generation, output.document));
+            self.styles = Some(output.styles);
             self.pipeline_rebuild_count += 1;
             eprintln!(
                 "interactive demo: route={} rebuild={} parse_ns={} style_ns={} layout_ns={} paint_ns={} nodes={} text_fragments={} image_fragments={}",
@@ -789,7 +919,7 @@ mod demo {
                 self.pipeline_metrics.image_fragments,
             );
             if seek_fragment {
-                self.apply_fragment_location();
+                self.set_fragment_scroll_offset(viewport.height);
             } else {
                 self.scroll_offset.y = bounded_scroll_y(
                     self.scroll_offset.y,
@@ -849,15 +979,21 @@ mod demo {
         }
     }
 
-    fn fixture_image_resources() -> Result<acro_image::ImageResources, DemoError> {
-        let mut images = ImageResourcesBuilder::default();
-        images
-            .push_encoded(
-                "explicit.png",
-                include_bytes!("../../../tests/fixtures/explicit.png"),
-            )
-            .map_err(|error| DemoError(error.to_string()))?;
-        Ok(images.finish())
+    fn fixture_image_resources() -> Result<Arc<acro_image::ImageResources>, DemoError> {
+        static IMAGES: OnceLock<Result<Arc<acro_image::ImageResources>, String>> = OnceLock::new();
+        match IMAGES.get_or_init(|| {
+            let mut images = ImageResourcesBuilder::default();
+            images
+                .push_encoded(
+                    "explicit.png",
+                    include_bytes!("../../../tests/fixtures/explicit.png"),
+                )
+                .map_err(|error| error.to_string())?;
+            Ok(Arc::new(images.finish()))
+        }) {
+            Ok(images) => Ok(Arc::clone(images)),
+            Err(error) => Err(DemoError(error.clone())),
+        }
     }
 
     fn element_with_id(document: &Document, expected_id: &str) -> Option<acro_foundation::NodeId> {
@@ -1512,12 +1648,18 @@ mod demo {
                 page: FixturePage::Index,
                 fragment: Some("picture".into()),
             }));
-            application.model.apply_fragment_location();
+            application
+                .model
+                .apply_fragment_location(&TestMeasurer)
+                .unwrap();
             assert!(application.model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Index,
                 fragment: Some("script-action".into()),
             }));
-            application.model.apply_fragment_location();
+            application
+                .model
+                .apply_fragment_location(&TestMeasurer)
+                .unwrap();
             assert_eq!(application.model.document_generation(), Some(generation));
             application.submit_page_task(task);
             wake_receiver
@@ -1601,7 +1743,10 @@ mod demo {
                 page: FixturePage::Index,
                 fragment: Some("picture".into()),
             }));
-            application.model.apply_fragment_location();
+            application
+                .model
+                .apply_fragment_location(&TestMeasurer)
+                .unwrap();
             application.sync_page_worker().unwrap();
             let fragment_generation = application.page_worker.as_ref().unwrap().generation;
             assert_eq!(first_generation, fragment_generation);
@@ -2181,6 +2326,237 @@ mod demo {
         }
 
         #[test]
+        fn hover_styles_change_on_matching_elements_and_reset_on_pointer_leave() {
+            let mut model = rendered_model(800.0);
+            let paragraph = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| {
+                    model
+                        .scene
+                        .text_source(region.source)
+                        .is_some_and(|source| source.contains("Move over a link"))
+                })
+                .copied()
+                .expect("hover instructions have a text region");
+            let paragraph_position = Point::new(
+                paragraph.rect.origin.x + paragraph.rect.size.width * 0.5,
+                paragraph.rect.origin.y + paragraph.rect.size.height * 0.5,
+            );
+            let initial_scene = model.scene.generation();
+            model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position: paragraph_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.hover_target.is_some());
+            assert_eq!(model.rendered_hover_target, model.hover_target);
+            assert_eq!(model.pipeline_rebuild_count, 1);
+            assert_eq!(model.scene.generation(), initial_scene);
+
+            let link = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target.as_ref() == "details.html#destination")
+                .cloned()
+                .expect("details link renders");
+            let link_position = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+            let base_color = model.styles.as_ref().unwrap().get(link.target_node).color;
+            let hovered = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position: link_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(hovered.redraw);
+            assert_eq!(model.hover_target, Some(link.target_node));
+            assert_eq!(model.rendered_hover_target, Some(link.target_node));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(link.target_node).color,
+                acro_style::Color::rgb(204, 0, 0)
+            );
+            assert_ne!(model.scene.generation(), initial_scene);
+            assert_eq!(model.pipeline_rebuild_count, 2);
+
+            let hovered_scene = model.scene.generation();
+            let stationary = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position: link_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!stationary.redraw);
+            assert_eq!(model.scene.generation(), hovered_scene);
+            assert_eq!(model.pipeline_rebuild_count, 2);
+
+            model
+                .event(
+                    PlatformEvent::PointerLeft {
+                        window: WindowId::new(1),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.hover_target, None);
+            assert_eq!(model.rendered_hover_target, None);
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(link.target_node).color,
+                base_color
+            );
+            assert_eq!(model.pipeline_rebuild_count, 3);
+        }
+
+        #[test]
+        fn hover_restyle_preserves_text_selection_and_link_focus() {
+            let mut model = rendered_model(800.0);
+            let region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| {
+                    model
+                        .scene
+                        .text_source(region.source)
+                        .is_some_and(|source| source.contains("Drag across this sentence"))
+                })
+                .copied()
+                .expect("selection sentence has a text region");
+            let y = region.rect.origin.y + region.rect.size.height * 0.5;
+            let start = Point::new(region.rect.origin.x + 1.0, y);
+            let end = Point::new(region.rect.origin.x + region.rect.size.width - 1.0, y);
+            let window = WindowId::new(1);
+            for event in [
+                PlatformEvent::PointerDown {
+                    window,
+                    button: PointerButton::Primary,
+                    position: start,
+                    shift: false,
+                },
+                PlatformEvent::PointerMoved {
+                    window,
+                    position: end,
+                },
+                PlatformEvent::PointerUp {
+                    window,
+                    button: PointerButton::Primary,
+                    position: end,
+                },
+            ] {
+                model.event(event, &TestMeasurer).unwrap();
+            }
+            let selected_text = model
+                .text
+                .copy_selection(&model.scene)
+                .expect("drag selected text");
+            let focused = model.scene.link_hit_regions()[0].target_node;
+            assert!(model.links.focus_next_link(&model.scene, false));
+            assert_eq!(model.links.focused_link(), Some(focused));
+
+            let link = model.scene.link_hit_regions()[0].clone();
+            let position = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerMoved { window, position },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(model.links.focused_link(), Some(focused));
+            assert_eq!(
+                model.text.copy_selection(&model.scene).as_deref(),
+                Some(selected_text.as_str())
+            );
+            assert!(!model.text.selection_rects().is_empty());
+            assert!(!model.scene.selection_rects().is_empty());
+        }
+
+        #[test]
+        fn hover_restyle_waits_until_pointer_gesture_finishes() {
+            let mut model = rendered_model(800.0);
+            let text = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| {
+                    model
+                        .scene
+                        .text_source(region.source)
+                        .is_some_and(|source| source.contains("Drag across this sentence"))
+                })
+                .copied()
+                .expect("selection sentence has a text region");
+            let link = model.scene.link_hit_regions()[0].clone();
+            let start = Point::new(
+                text.rect.origin.x + 1.0,
+                text.rect.origin.y + text.rect.size.height * 0.5,
+            );
+            let end = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: start,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let scene_generation = model.scene.generation();
+            model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: end,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.has_pending_interaction_gesture());
+            assert_eq!(model.hover_target, Some(link.target_node));
+            assert_ne!(model.rendered_hover_target, model.hover_target);
+            assert_eq!(model.scene.generation(), scene_generation);
+            assert_eq!(model.pipeline_rebuild_count, 1);
+
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: end,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!model.has_pending_interaction_gesture());
+            assert_eq!(model.rendered_hover_target, model.hover_target);
+            assert_eq!(model.pipeline_rebuild_count, 2);
+            assert_eq!(model.navigation.location().page, FixturePage::Index);
+        }
+
+        #[test]
         fn event_replay_keeps_the_scene_and_exercises_fixture_history_controls() {
             let mut model = rendered_model(260.0);
             let window = WindowId::new(1);
@@ -2202,8 +2578,9 @@ mod demo {
                 .unwrap();
             assert!(hover.redraw);
             assert_eq!(model.links.hovered_link(), Some(first_link.target_node));
-            assert_eq!(model.pipeline_rebuild_count, 1);
-            assert_eq!(model.scene.generation(), initial_generation);
+            assert_eq!(model.pipeline_rebuild_count, 2);
+            assert_ne!(model.scene.generation(), initial_generation);
+            let hovered_generation = model.scene.generation();
             let overlay_capacity = model.scene.resource_stats().selection_rect_capacity;
             let stationary_hover = model
                 .event(
@@ -2215,8 +2592,8 @@ mod demo {
                 )
                 .unwrap();
             assert!(!stationary_hover.redraw);
-            assert_eq!(model.pipeline_rebuild_count, 1);
-            assert_eq!(model.scene.generation(), initial_generation);
+            assert_eq!(model.pipeline_rebuild_count, 2);
+            assert_eq!(model.scene.generation(), hovered_generation);
             assert_eq!(
                 model.scene.resource_stats().selection_rect_capacity,
                 overlay_capacity
@@ -2228,7 +2605,7 @@ mod demo {
                 model.navigation.location().fragment.as_deref(),
                 Some("destination")
             );
-            assert_eq!(model.pipeline_rebuild_count, 2);
+            assert_eq!(model.pipeline_rebuild_count, 3);
             assert!(model.scroll_offset.y > 0.0);
 
             let back = model
@@ -2243,7 +2620,7 @@ mod demo {
                 .unwrap();
             assert!(back.redraw);
             assert_eq!(model.navigation.location().page, FixturePage::Index);
-            assert_eq!(model.pipeline_rebuild_count, 3);
+            assert_eq!(model.pipeline_rebuild_count, 4);
 
             let forward = model
                 .event(
@@ -2257,7 +2634,7 @@ mod demo {
                 .unwrap();
             assert!(forward.redraw);
             assert_eq!(model.navigation.location().page, FixturePage::Details);
-            assert_eq!(model.pipeline_rebuild_count, 4);
+            assert_eq!(model.pipeline_rebuild_count, 5);
 
             let reload = model
                 .event(
@@ -2270,7 +2647,7 @@ mod demo {
                 )
                 .unwrap();
             assert!(reload.redraw);
-            assert_eq!(model.pipeline_rebuild_count, 5);
+            assert_eq!(model.pipeline_rebuild_count, 6);
 
             let back = model
                 .event(
@@ -2284,11 +2661,11 @@ mod demo {
                 .unwrap();
             assert!(back.redraw);
             assert_eq!(model.navigation.location().page, FixturePage::Index);
-            assert_eq!(model.pipeline_rebuild_count, 6);
+            assert_eq!(model.pipeline_rebuild_count, 7);
 
             let before_fragment = model.pipeline_rebuild_count;
             click_link(&mut model, "#picture", 260.0);
-            assert_eq!(model.pipeline_rebuild_count, before_fragment);
+            assert!(model.pipeline_rebuild_count > before_fragment);
             assert!(model.scroll_offset.y > 0.0);
         }
 
@@ -2433,6 +2810,22 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
+            let link = model.scene.link_hit_regions()[0].clone();
+            let hover_position = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: hover_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.images.selection().unwrap().node, image.node);
+            assert_eq!(model.scene.selection_rects().len(), 4);
             let copied = model
                 .event(
                     PlatformEvent::KeyDown {
@@ -2445,7 +2838,7 @@ mod demo {
                 .unwrap();
             assert_eq!(copied.clipboard_text.as_deref(), Some("specimen"));
             assert_eq!(model.navigation.location().page, FixturePage::Index);
-            assert_eq!(model.pipeline_rebuild_count, 1);
+            assert_eq!(model.pipeline_rebuild_count, 2);
         }
 
         #[test]
@@ -2454,7 +2847,7 @@ mod demo {
             let window = WindowId::new(1);
             click_link(&mut model, "#picture", 260.0);
             assert!(model.scroll_offset.y > 0.0);
-            assert_eq!(model.pipeline_rebuild_count, 1);
+            assert_eq!(model.pipeline_rebuild_count, 3);
 
             let image = model.scene.image_hit_regions()
                 [linked_image_index(&model, "details.html#destination")];
@@ -2483,7 +2876,7 @@ mod demo {
                 Some("destination")
             );
             assert_eq!(model.images.selection(), None);
-            assert_eq!(model.pipeline_rebuild_count, 2);
+            assert_eq!(model.pipeline_rebuild_count, 5);
 
             let back = model
                 .event(
@@ -2502,7 +2895,7 @@ mod demo {
                 Some("picture")
             );
             assert!(model.scroll_offset.y > 0.0);
-            assert_eq!(model.pipeline_rebuild_count, 3);
+            assert_eq!(model.pipeline_rebuild_count, 6);
 
             let image = model.scene.image_hit_regions()
                 [linked_image_index(&model, "details.html#destination")];
@@ -2562,7 +2955,7 @@ mod demo {
             assert_eq!(copied.clipboard_text.as_deref(), Some("linked specimen"));
             assert_eq!(model.navigation.location().page, FixturePage::Index);
             assert_eq!(model.scene.selection_overlay_revision(), overlay_revision);
-            assert_eq!(model.pipeline_rebuild_count, 3);
+            assert_eq!(model.pipeline_rebuild_count, 7);
         }
 
         #[test]
@@ -2730,8 +3123,8 @@ mod demo {
             assert_eq!(model.links.hovered_link(), None);
             assert!(model.scene.selection_rects().is_empty());
             assert_eq!(model.scene.selection_overlay_revision(), hover_revision + 1);
-            assert_eq!(model.scene.generation(), generation);
-            assert_eq!(model.pipeline_rebuild_count, 1);
+            assert_ne!(model.scene.generation(), generation);
+            assert_eq!(model.pipeline_rebuild_count, 3);
 
             model
                 .event(
@@ -2806,7 +3199,7 @@ mod demo {
                 back_overlay_revision + 1
             );
             assert_eq!(model.links.hovered_link(), None);
-            assert_eq!(model.pipeline_rebuild_count, 4);
+            assert!(model.pipeline_rebuild_count > 4);
         }
 
         #[test]
@@ -2851,9 +3244,9 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            assert!(!stale_release.redraw);
+            assert!(stale_release.redraw);
             assert_eq!(model.navigation.location().page, FixturePage::Index);
-            assert_eq!(model.pipeline_rebuild_count, 2);
+            assert_eq!(model.pipeline_rebuild_count, 4);
 
             let image = model.scene.image_hit_regions()[0];
             let image_position = Point::new(
@@ -2898,7 +3291,7 @@ mod demo {
             assert!(!stale_image_release.redraw);
             assert_eq!(model.images.selection(), None);
             assert!(model.scene.selection_rects().is_empty());
-            assert_eq!(model.pipeline_rebuild_count, 3);
+            assert_eq!(model.pipeline_rebuild_count, 6);
         }
 
         #[test]
@@ -2996,7 +3389,7 @@ mod demo {
                 .unwrap();
             click_link(&mut model, "details.html#destination", 800.0);
             assert_eq!(model.navigation.location().page, FixturePage::Details);
-            assert_eq!(model.pipeline_rebuild_count, 2);
+            assert_eq!(model.pipeline_rebuild_count, 3);
         }
 
         #[test]
@@ -3037,7 +3430,7 @@ mod demo {
                 .unwrap();
             assert!(hover.redraw);
             assert_eq!(model.links.hovered_link(), Some(link.target_node));
-            assert_eq!(model.pipeline_rebuild_count, 2);
+            assert_eq!(model.pipeline_rebuild_count, 3);
 
             let unchanged_resize = model
                 .event(
@@ -3049,11 +3442,11 @@ mod demo {
                 )
                 .unwrap();
             assert!(!unchanged_resize.redraw);
-            assert_eq!(model.pipeline_rebuild_count, 2);
+            assert_eq!(model.pipeline_rebuild_count, 3);
 
             click_link(&mut model, "details.html#destination", 260.0);
             assert_eq!(model.navigation.location().page, FixturePage::Details);
-            assert_eq!(model.pipeline_rebuild_count, 3);
+            assert_eq!(model.pipeline_rebuild_count, 4);
         }
 
         #[test]

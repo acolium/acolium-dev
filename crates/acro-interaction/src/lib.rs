@@ -135,6 +135,11 @@ impl LinkInteractionController {
         self.focused_link
     }
 
+    #[must_use]
+    pub const fn has_pending_gesture(&self) -> bool {
+        self.pressed_pointer.is_some()
+    }
+
     pub fn set_active(&mut self, active: bool) {
         self.active = active;
         if !active {
@@ -285,6 +290,28 @@ impl LinkInteractionController {
             });
         self.cursor = cursor;
         self.set_hover(target.map(|region| region.target_node))
+    }
+
+    /// Keeps link state when a new scene was rendered from the same document.
+    pub fn scene_restyled(&mut self, scene: &Scene) {
+        self.scene_generation = Some(scene.generation());
+        self.pressed_pointer = None;
+        if self.hovered_link.is_some_and(|node| {
+            !scene
+                .link_hit_regions()
+                .iter()
+                .any(|region| region.target_node == node)
+        }) {
+            self.hovered_link = None;
+        }
+        if self.focused_link.is_some_and(|node| {
+            !scene
+                .link_hit_regions()
+                .iter()
+                .any(|region| region.target_node == node)
+        }) {
+            self.focused_link = None;
+        }
     }
 
     /// Moves link focus in DOM-node order without allocating or reshaping page text.
@@ -446,6 +473,34 @@ impl TextSelectionController {
         self.sync_scene(scene);
     }
 
+    /// Retags stable text positions after layout changed within the same document.
+    pub fn scene_restyled(&mut self, scene: &Scene) {
+        self.scene_generation = Some(scene.generation());
+        self.pressed = None;
+        self.caret_line_y = None;
+        self.caret_region_order.clear();
+        self.caret_index_generation = None;
+
+        self.selection = self.selection.and_then(|selection| {
+            Some(TextSelection {
+                anchor: retag_text_position(scene, selection.anchor)?,
+                focus: retag_text_position(scene, selection.focus)?,
+            })
+        });
+        self.caret_position = self
+            .caret_position
+            .and_then(|position| retag_text_position(scene, position));
+        if self.selection.is_none() && self.caret_position.is_none() {
+            self.selection_rects.clear();
+            return;
+        }
+
+        self.selection_rects.clear();
+        if let Some(selection) = self.selection {
+            build_selection_rects(scene, selection, None, &mut self.selection_rects);
+        }
+    }
+
     #[must_use]
     pub const fn selection(&self) -> Option<TextSelection> {
         self.selection
@@ -454,6 +509,11 @@ impl TextSelectionController {
     #[must_use]
     pub const fn focused_position(&self) -> Option<TextPosition> {
         self.caret_position
+    }
+
+    #[must_use]
+    pub const fn has_pending_gesture(&self) -> bool {
+        self.pressed.is_some()
     }
 
     #[must_use]
@@ -878,6 +938,36 @@ impl ImageSelectionController {
 
     pub fn scene_changed(&mut self, scene: &Scene) {
         self.sync_scene(scene);
+    }
+
+    /// Retargets a selected image after layout changed within the same document.
+    pub fn scene_restyled(&mut self, scene: &Scene) {
+        self.scene_generation = Some(scene.generation());
+        self.pressed = None;
+        let Some(selection) = self.selection else {
+            self.selection_rects.clear();
+            return;
+        };
+        self.selection = scene
+            .image_hit_regions()
+            .iter()
+            .find(|region| region.node == selection.node)
+            .map(|region| ImageSelection {
+                node: region.node,
+                resource: region.resource,
+                alt_text: region.alt_text,
+                rect: region.rect,
+                clip_rect: region.clip_rect,
+                scene_generation: scene.generation(),
+            });
+        self.selection_rects.clear();
+        if let Some(selection) = self.selection {
+            append_image_outline(
+                selection.rect,
+                selection.clip_rect,
+                &mut self.selection_rects,
+            );
+        }
     }
 
     pub fn set_active(&mut self, active: bool) {
@@ -2017,6 +2107,17 @@ fn build_selection_rects(
         rects.push(rect);
         previous_clip = clip_key;
     }
+}
+
+fn retag_text_position(scene: &Scene, position: TextPosition) -> Option<TextPosition> {
+    scene
+        .text_hit_regions()
+        .iter()
+        .any(|region| region.node == position.node && region.source == position.source)
+        .then_some(TextPosition {
+            scene_generation: scene.generation(),
+            ..position
+        })
 }
 
 fn selection_rect_for_region(

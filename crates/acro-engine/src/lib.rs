@@ -224,6 +224,42 @@ pub fn render_document_with_linked_stylesheets_and_images_with_hover_target(
     )
 }
 
+/// Renders a hovered document only when the target changes computed styles.
+///
+/// A `None` result skips layout and paint while allowing callers to update their logical hover
+/// target without replacing the retained scene.
+pub fn render_document_with_linked_stylesheets_and_images_with_hover_target_if_styles_changed(
+    document: &Document,
+    linked_sources: &[LinkedStylesheetSource<'_>],
+    viewport: Size,
+    measurer: &dyn TextMeasurer,
+    images: &ImageResources,
+    hover_target: Option<NodeId>,
+    current_styles: &StyleTree,
+) -> Result<Option<RenderOutput>, RenderError> {
+    let started = Instant::now();
+    let styles = compute_styles_with_linked_stylesheets_for_viewport_and_hover_target(
+        document,
+        linked_sources,
+        MediaViewport::new(viewport.width, viewport.height),
+        hover_target,
+    )?;
+    let style_ns = elapsed_ns(started);
+    if &styles == current_styles {
+        return Ok(None);
+    }
+    render_document_with_computed_styles(
+        document.clone(),
+        styles,
+        viewport,
+        measurer,
+        images,
+        0,
+        style_ns,
+    )
+    .map(Some)
+}
+
 fn render_document_with_stylesheet_sources(
     document: Document,
     linked_sources: &[LinkedStylesheetSource<'_>],
@@ -241,6 +277,20 @@ fn render_document_with_stylesheet_sources(
         hover_target,
     )?;
     let style_ns = elapsed_ns(started);
+    render_document_with_computed_styles(
+        document, styles, viewport, measurer, images, parse_ns, style_ns,
+    )
+}
+
+fn render_document_with_computed_styles(
+    document: Document,
+    styles: StyleTree,
+    viewport: Size,
+    measurer: &dyn TextMeasurer,
+    images: &ImageResources,
+    parse_ns: u64,
+    style_ns: u64,
+) -> Result<RenderOutput, RenderError> {
     let started = Instant::now();
     let layout = layout_document_with_images(&document, &styles, viewport, measurer, images)?;
     let layout_ns = elapsed_ns(started);
@@ -296,8 +346,9 @@ mod tests {
 
     use super::{
         render_document_with_linked_stylesheets,
-        render_document_with_linked_stylesheets_and_images_with_hover_target, render_html,
-        render_html_with_images,
+        render_document_with_linked_stylesheets_and_images_with_hover_target,
+        render_document_with_linked_stylesheets_and_images_with_hover_target_if_styles_changed,
+        render_html, render_html_with_images,
     };
 
     struct FixedMeasurer;
@@ -741,6 +792,66 @@ mod tests {
                 if output.display_list.text_sources.source(*source) == Some("Hovered text")
                     && *color == expected
         )));
+    }
+
+    #[test]
+    fn hover_preflight_skips_layout_when_computed_styles_are_unchanged() {
+        let document = acro_html::parse(
+            "<style>#target:hover { color: red; }</style><p id='target'>Hovered</p><p id='other'>Plain</p>",
+        )
+        .unwrap();
+        let find_id = |expected: &str| {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == expected))
+                })
+                .unwrap()
+        };
+        let target = find_id("target");
+        let other = find_id("other");
+        let viewport = Size::new(320.0, 200.0);
+        let base = render_document_with_linked_stylesheets_and_images_with_hover_target(
+            document.clone(),
+            &[],
+            viewport,
+            &FixedMeasurer,
+            &Default::default(),
+            None,
+        )
+        .unwrap();
+
+        assert!(
+            render_document_with_linked_stylesheets_and_images_with_hover_target_if_styles_changed(
+                &document,
+                &[],
+                viewport,
+                &FixedMeasurer,
+                &Default::default(),
+                Some(other),
+                &base.styles,
+            )
+            .unwrap()
+            .is_none()
+        );
+
+        let hovered =
+            render_document_with_linked_stylesheets_and_images_with_hover_target_if_styles_changed(
+                &document,
+                &[],
+                viewport,
+                &FixedMeasurer,
+                &Default::default(),
+                Some(target),
+                &base.styles,
+            )
+            .unwrap()
+            .expect("hover style changes the computed tree");
+        assert_eq!(
+            hovered.styles.get(target).color,
+            acro_style::Color::rgb(255, 0, 0)
+        );
     }
 
     #[test]

@@ -362,7 +362,7 @@ impl Default for CanvasBackground {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct StyleTree {
     styles: Vec<ComputedStyle>,
 }
