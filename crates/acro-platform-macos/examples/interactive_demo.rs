@@ -2620,7 +2620,26 @@ mod demo {
         #[test]
         fn fixture_button_focus_background_survives_pointer_hover_and_leave() {
             let mut model = rendered_model(800.0);
-            let target = focus_fixture_keyboard_button(&mut model);
+            let target = model.fixture_keyboard_button().unwrap();
+            let window = WindowId::new(1);
+            let mut focus_redraw_requested = false;
+            for _ in 0..=model.scene.link_hit_regions().len() {
+                let focus = model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window,
+                            key: KeyboardKey::Tab,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                if model.keyboard.focused_target() == Some(target) {
+                    focus_redraw_requested = focus.redraw;
+                    break;
+                }
+            }
+            assert!(focus_redraw_requested);
             let region = model
                 .scene
                 .text_hit_regions()
@@ -2632,31 +2651,46 @@ mod demo {
                 region.rect.origin.x + region.rect.size.width * 0.5,
                 region.rect.origin.y + region.rect.size.height * 0.5,
             );
-            let window = WindowId::new(1);
             let focused_color = acro_style::Color::rgb(255, 255, 0);
+            let hover_color = acro_style::Color::rgb(238, 242, 255);
+            let has_fill = |color| {
+                model.scene.commands().iter().any(|command| {
+                    matches!(
+                        command,
+                        DisplayCommand::FillRect { color: painted, .. } if *painted == color
+                    )
+                })
+            };
+            assert!(has_fill(focused_color));
 
-            model
+            let entered = model
                 .event(
                     PlatformEvent::PointerMoved { window, position },
                     &TestMeasurer,
                 )
                 .unwrap();
+            assert!(!entered.redraw);
             assert_eq!(model.hover_target, Some(target));
             assert_eq!(model.keyboard.focused_target(), Some(target));
             assert_eq!(
                 model.styles.as_ref().unwrap().get(target).background,
                 focused_color
             );
+            assert!(has_fill(focused_color));
+            assert!(!has_fill(hover_color));
 
-            model
+            let left = model
                 .event(PlatformEvent::PointerLeft { window }, &TestMeasurer)
                 .unwrap();
+            assert!(!left.redraw);
             assert_eq!(model.hover_target, None);
             assert_eq!(model.keyboard.focused_target(), Some(target));
             assert_eq!(
                 model.styles.as_ref().unwrap().get(target).background,
                 focused_color
             );
+            assert!(has_fill(focused_color));
+            assert!(!has_fill(hover_color));
         }
 
         #[test]
