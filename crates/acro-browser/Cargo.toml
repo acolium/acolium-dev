@@ -10,5 +10,8 @@ acro-foundation = { path = "../acro-foundation" }
 acro-dom = { path = "../acro-dom" }
 url = "=2.5.4"
 
+[dev-dependencies]
+acro-html = { path = "../acro-html" }
+
 [lints]
 workspace = true

@@ -49,16 +49,15 @@ impl NavigationUrl {
         Self::from_url(url, has_raw_userinfo(reference))
     }
 
-    /// Resolves the first document `<base href>` in tree order against this page URL.
+    /// Resolves a direct HTML `<head>` child `<base href>` against this page URL.
     #[must_use]
     pub fn document_base_url(&self, document: &Document) -> Self {
-        let mut next = document
-            .node(document.root())
-            .and_then(|node| node.first_child());
-
-        while let Some(node_id) = next {
+        let Some(head) = html_head(document) else {
+            return self.clone();
+        };
+        for node_id in document.children(head) {
             let Some(node) = document.node(node_id) else {
-                break;
+                continue;
             };
             if let NodeKind::Element(element) = node.kind() {
                 if element.tag_name.eq_ignore_ascii_case("base") {
@@ -71,9 +70,6 @@ impl NavigationUrl {
                     }
                 }
             }
-            next = node
-                .first_child()
-                .or_else(|| next_after_subtree(document, node_id));
         }
 
         self.clone()
@@ -110,19 +106,15 @@ impl NavigationUrl {
     }
 }
 
-fn next_after_subtree(document: &Document, node_id: NodeId) -> Option<NodeId> {
-    let mut current = node_id;
-    loop {
-        let node = document.node(current)?;
-        if let Some(next_sibling) = node.next_sibling() {
-            return Some(next_sibling);
-        }
-        let parent = node.parent()?;
-        if parent == document.root() {
-            return None;
-        }
-        current = parent;
-    }
+fn html_head(document: &Document) -> Option<NodeId> {
+    let html = document.children(document.root()).find(|node_id| {
+        matches!(document.node(*node_id).map(|node| node.kind()),
+            Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("html"))
+    })?;
+    document.children(html).find(|node_id| {
+        matches!(document.node(*node_id).map(|node| node.kind()),
+            Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("head"))
+    })
 }
 
 fn validate_input(input: &str) -> Result<(), NavigationUrlError> {

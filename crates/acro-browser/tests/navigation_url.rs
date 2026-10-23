@@ -133,6 +133,13 @@ fn document_base_resolves_the_first_base_href_in_tree_order() {
 #[test]
 fn invalid_first_document_base_does_not_select_a_later_base() {
     let mut document = Document::new();
+    let html = document.create_element("html", Vec::new()).unwrap();
+    let head = document.create_element("head", Vec::new()).unwrap();
+    let body = document.create_element("body", Vec::new()).unwrap();
+    document.append_child(document.root(), html).unwrap();
+    document.append_child(html, head).unwrap();
+    document.append_child(html, body).unwrap();
+
     let first = document
         .create_element("base", vec![Attribute::new("href", "file:///tmp/site/")])
         .unwrap();
@@ -142,9 +149,48 @@ fn invalid_first_document_base_does_not_select_a_later_base() {
             vec![Attribute::new("href", "https://other.example/site/")],
         )
         .unwrap();
-    document.append_child(document.root(), first).unwrap();
-    document.append_child(document.root(), second).unwrap();
+    document.append_child(head, first).unwrap();
+    document.append_child(head, second).unwrap();
 
+    let page = NavigationUrl::parse("https://example.test/pages/index.html").unwrap();
+    assert_eq!(
+        page.document_base_url(&document).as_str(),
+        "https://example.test/pages/index.html"
+    );
+}
+
+#[test]
+fn svg_base_named_elements_do_not_override_the_html_document_base() {
+    let mut document = Document::new();
+    let html = document.create_element("html", Vec::new()).unwrap();
+    let head = document.create_element("head", Vec::new()).unwrap();
+    let body = document.create_element("body", Vec::new()).unwrap();
+    let svg = document.create_element("svg", Vec::new()).unwrap();
+    let svg_base = document
+        .create_element(
+            "base",
+            vec![Attribute::new("href", "https://svg.example/override/")],
+        )
+        .unwrap();
+    document.append_child(document.root(), html).unwrap();
+    document.append_child(html, head).unwrap();
+    document.append_child(html, body).unwrap();
+    document.append_child(body, svg).unwrap();
+    document.append_child(svg, svg_base).unwrap();
+
+    let page = NavigationUrl::parse("https://example.test/pages/index.html").unwrap();
+    assert_eq!(
+        page.document_base_url(&document).as_str(),
+        "https://example.test/pages/index.html"
+    );
+}
+
+#[test]
+fn parsed_svg_base_named_element_does_not_change_page_base() {
+    let document = acro_html::parse(
+        "<!doctype html><html><head></head><body><svg><base href='https://svg.example/override/'></svg></body></html>",
+    )
+    .unwrap();
     let page = NavigationUrl::parse("https://example.test/pages/index.html").unwrap();
     assert_eq!(
         page.document_base_url(&document).as_str(),
