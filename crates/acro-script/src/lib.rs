@@ -8,7 +8,7 @@ use std::{cell::Cell, marker::PhantomData, rc::Rc};
 
 use acro_dom::Document;
 use acro_foundation::NodeId;
-use rquickjs::{CString, Context, Function, Runtime, Type, Value};
+use rquickjs::{CString, Context, Runtime, Type, Value};
 
 const MIN_MEMORY_LIMIT_BYTES: usize = 1024 * 1024;
 const MAX_MEMORY_LIMIT_BYTES: usize = 128 * 1024 * 1024;
@@ -158,6 +158,7 @@ struct InterruptState {
 /// stack. The runtime does not create or verify that thread, so do not run it on
 /// a UI thread or a thread with a smaller stack.
 pub struct ScriptRuntime {
+    dom_controls: dom_binding::DomBindingControls,
     context: Context,
     runtime: Runtime,
     limits: ScriptLimits,
@@ -194,12 +195,12 @@ impl ScriptRuntime {
             remaining_checks: limits.max_interrupt_checks,
             tripped: false,
         });
-        dom_binding
-            .install(&context)
+        let dom_controls = dom_binding::DomBindingControls::install(&context, &dom_binding)
             .map_err(|_| ScriptError::RuntimeInitialization)?;
         interrupt_state.set(InterruptState::default());
 
         Ok(Self {
+            dom_controls,
             context,
             runtime,
             limits,
@@ -219,11 +220,16 @@ impl ScriptRuntime {
         &mut self,
         document: Document,
     ) -> Result<DocumentGeneration, DocumentBindingError> {
+        self.dom_binding.next_generation()?;
+        self.reset_click_listeners()?;
         self.dom_binding.bind_document(document)
     }
 
     /// Removes the bound document and invalidates all handles while preserving the document value.
     pub fn take_document(&mut self) -> Result<Document, DocumentBindingError> {
+        if self.dom_binding.generation().is_some() {
+            self.reset_click_listeners()?;
+        }
         self.dom_binding.take_document()
     }
 
@@ -284,19 +290,15 @@ impl ScriptRuntime {
             remaining_checks: self.limits.max_interrupt_checks,
             tripped: false,
         });
-        let interrupt_state = Rc::clone(&self.interrupt_state);
-        self.context.with(|ctx| {
-            let dispatch: Function = ctx
-                .globals()
-                .get("__acrolium_dispatch_click")
-                .map_err(|_| ScriptError::EvaluationFailed)?;
-            dispatch.call((runtime, generation, node)).map_err(|_| {
-                if interrupt_state.get().tripped {
-                    ScriptError::Interrupted
-                } else {
-                    ScriptError::EvaluationFailed
-                }
-            })
+        let result = self
+            .dom_controls
+            .dispatch_click(&self.context, runtime, generation, node);
+        result.map_err(|_| {
+            if self.interrupt_state.get().tripped {
+                ScriptError::Interrupted
+            } else {
+                ScriptError::EvaluationFailed
+            }
         })
     }
 
@@ -314,6 +316,17 @@ impl ScriptRuntime {
         operation: impl FnOnce(&mut Document) -> R,
     ) -> Result<R, DocumentBindingError> {
         self.dom_binding.with_document_mut(operation)
+    }
+
+    fn reset_click_listeners(&self) -> Result<(), DocumentBindingError> {
+        // This private cleanup runs no page callbacks and clears maps bounded by the current DOM.
+        self.interrupt_state.set(InterruptState {
+            remaining_checks: usize::MAX,
+            tripped: false,
+        });
+        let result = self.dom_controls.clear_document(&self.context);
+        self.interrupt_state.set(InterruptState::default());
+        result.map_err(|_| DocumentBindingError::ListenerRegistryResetFailed)
     }
 
     /// Evaluates one synchronous script and returns only copied primitive values.
@@ -1021,12 +1034,34 @@ mod tests {
     }
 
     #[test]
+    fn a_throwing_click_listener_does_not_skip_later_listeners() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.listenerCalls = []; const action = document.getElementById('action'); action.addEventListener('click', () => { listenerCalls.push('first'); throw new Error('listener failure'); }); action.addEventListener('click', () => listenerCalls.push('second'))"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(
+            runtime.dispatch_click(action),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate("listenerCalls.join(',')"),
+            Ok(ScriptValue::String("first,second".into()))
+        );
+    }
+
+    #[test]
     fn click_listeners_are_capped_and_duplicate_callbacks_are_ignored() {
         let (document, action) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
         let source = format!(
-            "globalThis.clickCount = 0; const action = document.getElementById('action'); const listener = () => clickCount++; action.addEventListener('click', listener); action.addEventListener('click', listener); for (let index = 1; index < {MAX_CLICK_LISTENERS}; index++) action.addEventListener('click', () => clickCount++); try {{ action.addEventListener('click', () => clickCount++); false; }} catch (error) {{ error instanceof RangeError; }}"
+            "globalThis.clickCount = 0; const action = document.getElementById('action'); const listener = () => clickCount++; action.addEventListener('click', listener); action.addEventListener('click', listener); for (let index = 1; index < {MAX_CLICK_LISTENERS}; index++) action.addEventListener('click', () => clickCount++); globalThis.__acrolium_dispatch_click?.(); try {{ action.addEventListener('click', () => clickCount++); false; }} catch (error) {{ error instanceof RangeError; }}"
         );
 
         assert_eq!(runtime.evaluate(&source), Ok(ScriptValue::Boolean(true)));
@@ -1034,6 +1069,20 @@ mod tests {
         assert_eq!(
             runtime.evaluate("clickCount"),
             Ok(ScriptValue::Number(MAX_CLICK_LISTENERS as f64))
+        );
+    }
+
+    #[test]
+    fn click_dispatch_control_is_not_exposed_to_evaluated_scripts() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "typeof globalThis.__acrolium_dispatch_click + ':' + Object.getOwnPropertyNames(globalThis).includes('__acrolium_dispatch_click')"
+            ),
+            Ok(ScriptValue::String("undefined:false".into()))
         );
     }
 
@@ -1065,6 +1114,32 @@ mod tests {
         );
         assert_eq!(runtime.dispatch_click(second_action), Ok(true));
         assert_eq!(runtime.evaluate("clickCount"), Ok(ScriptValue::Number(1.0)));
+    }
+
+    #[test]
+    fn rebinding_releases_callbacks_from_the_previous_generation_immediately() {
+        let (first_document, _) = document_with_click_target();
+        let (second_document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(first_document)
+            .expect("first document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.action = document.getElementById('action'); globalThis.listenerRef = (() => { const listener = () => {}; action.addEventListener('click', listener); return new WeakRef(listener); })(); listenerRef.deref() !== undefined"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        runtime
+            .bind_document(second_document)
+            .expect("replacement document binds");
+        runtime.runtime.run_gc();
+
+        assert_eq!(
+            runtime.evaluate("listenerRef.deref() === undefined"),
+            Ok(ScriptValue::Boolean(true))
+        );
     }
 
     #[test]

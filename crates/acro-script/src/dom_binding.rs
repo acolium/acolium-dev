@@ -11,7 +11,7 @@ use acro_dom::{
 };
 use acro_foundation::NodeId;
 use rquickjs::{
-    Context, Ctx, Exception, Function, Object, Result as JsResult, String as JsString,
+    Context, Ctx, Exception, Function, Object, Persistent, Result as JsResult, String as JsString,
     object::Property,
 };
 
@@ -44,13 +44,18 @@ const DOM_BOOTSTRAP: &str = r#"
   let wrapperRuntime = null;
   let wrapperGeneration = null;
   const generationKey = (runtime, generation, node) => `${runtime}:${generation}:${node}`;
+  const clearDocument = () => {
+    apply(cacheClear, wrappers, []);
+    apply(cacheClear, clickListeners, []);
+    clickListenerCount = 0;
+    wrapperRuntime = null;
+    wrapperGeneration = null;
+  };
   const dispatchClick = (runtimeId, generationId, node) => {
     const runtime = stringify(runtimeId);
     const generation = stringify(generationId);
     if (wrapperRuntime !== runtime || wrapperGeneration !== generation) {
-      apply(cacheClear, wrappers, []);
-      apply(cacheClear, clickListeners, []);
-      clickListenerCount = 0;
+      clearDocument();
       wrapperRuntime = runtime;
       wrapperGeneration = generation;
     }
@@ -59,16 +64,21 @@ const DOM_BOOTSTRAP: &str = r#"
 
     const event = apply(freeze, null, [{ type: "click", target: entry.target, currentTarget: entry.target }]);
     const length = entry.callbacks.length;
+    let failed = false;
+    let firstError;
     for (let index = 0; index < length; index++) {
-      apply(entry.callbacks[index], entry.target, [event]);
+      try {
+        apply(entry.callbacks[index], entry.target, [event]);
+      } catch (error) {
+        if (!failed) {
+          failed = true;
+          firstError = error;
+        }
+      }
     }
+    if (failed) throw firstError;
     return true;
   };
-  Object.defineProperty(globalThis, "__acrolium_dispatch_click", {
-    value: dispatchClick,
-    writable: false,
-    configurable: false
-  });
   const nodePrototype = Object.create(null);
   const handleFor = node => {
     const handle = handles.get(node);
@@ -78,9 +88,7 @@ const DOM_BOOTSTRAP: &str = r#"
   const wrap = handle => {
     if (handle == null) return null;
     if (wrapperRuntime !== handle.runtime || wrapperGeneration !== handle.generation) {
-      apply(cacheClear, wrappers, []);
-      apply(cacheClear, clickListeners, []);
-      clickListenerCount = 0;
+      clearDocument();
       wrapperRuntime = handle.runtime;
       wrapperGeneration = handle.generation;
     }
@@ -136,6 +144,7 @@ const DOM_BOOTSTRAP: &str = r#"
     value: document,
     writable: false
   });
+  return freeze({ dispatchClick, clearDocument });
 })();
 "#;
 
@@ -162,7 +171,51 @@ pub enum DocumentBindingError {
     InvalidNode,
     WrongNodeKind,
     GenerationExhausted,
+    ListenerRegistryResetFailed,
     Dom(DomError),
+}
+
+pub(crate) struct DomBindingControls {
+    dispatch_click: Persistent<Function<'static>>,
+    clear_document: Persistent<Function<'static>>,
+}
+
+impl DomBindingControls {
+    pub(crate) fn install(context: &Context, binding: &DomBinding) -> JsResult<Self> {
+        context.with(|ctx| {
+            let bridge = Object::new(ctx.clone())?;
+            bridge.set("maxClickListeners", MAX_CLICK_LISTENERS)?;
+            binding.install_functions(&ctx, &bridge)?;
+            ctx.globals()
+                .prop(BRIDGE_GLOBAL, Property::from(bridge).configurable())?;
+            let controls: Object = ctx.eval(DOM_BOOTSTRAP)?;
+            let dispatch_click: Function = controls.get("dispatchClick")?;
+            let clear_document: Function = controls.get("clearDocument")?;
+            Ok(Self {
+                dispatch_click: Persistent::save(&ctx, dispatch_click),
+                clear_document: Persistent::save(&ctx, clear_document),
+            })
+        })
+    }
+
+    pub(crate) fn dispatch_click(
+        &self,
+        context: &Context,
+        runtime_id: u64,
+        generation_id: u64,
+        node_id: usize,
+    ) -> JsResult<bool> {
+        context.with(|ctx| {
+            self.dispatch_click
+                .clone()
+                .restore(&ctx)?
+                .call((runtime_id, generation_id, node_id))
+        })
+    }
+
+    pub(crate) fn clear_document(&self, context: &Context) -> JsResult<()> {
+        context.with(|ctx| self.clear_document.clone().restore(&ctx)?.call(()))
+    }
 }
 
 struct BindingState {
@@ -193,34 +246,28 @@ impl DomBinding {
         })
     }
 
-    pub(crate) fn install(&self, context: &Context) -> JsResult<()> {
-        context.with(|ctx| {
-            let bridge = Object::new(ctx.clone())?;
-            bridge.set("maxClickListeners", MAX_CLICK_LISTENERS)?;
-            self.install_functions(&ctx, &bridge)?;
-            ctx.globals()
-                .prop(BRIDGE_GLOBAL, Property::from(bridge).configurable())?;
-            ctx.eval::<(), _>(DOM_BOOTSTRAP)
-        })
-    }
-
     pub(crate) fn bind_document(
         &mut self,
         document: Document,
     ) -> Result<DocumentGeneration, DocumentBindingError> {
+        let generation = self.next_generation()?;
         let mut state = self.state.borrow_mut();
+        state.next_generation = generation.sequence;
+        state.generation = Some(generation);
+        state.document = Some(document);
+        Ok(generation)
+    }
+
+    pub(crate) fn next_generation(&self) -> Result<DocumentGeneration, DocumentBindingError> {
+        let state = self.state.borrow();
         let sequence = state
             .next_generation
             .checked_add(1)
             .ok_or(DocumentBindingError::GenerationExhausted)?;
-        let generation = DocumentGeneration {
+        Ok(DocumentGeneration {
             runtime_id: state.runtime_id,
             sequence,
-        };
-        state.next_generation = sequence;
-        state.generation = Some(generation);
-        state.document = Some(document);
-        Ok(generation)
+        })
     }
 
     pub(crate) fn generation(&self) -> Option<DocumentGeneration> {
@@ -672,6 +719,9 @@ fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::
         DocumentBindingError::InvalidNode => "invalid DOM node handle",
         DocumentBindingError::WrongNodeKind => "operation requires a text node",
         DocumentBindingError::GenerationExhausted => "document generation counter exhausted",
+        DocumentBindingError::ListenerRegistryResetFailed => {
+            "click listener registry could not be reset"
+        }
         DocumentBindingError::Dom(DomError::TextDataTooLarge) => {
             "text node data exceeds the per-call byte limit"
         }
