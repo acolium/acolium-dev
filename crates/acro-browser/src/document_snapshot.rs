@@ -114,13 +114,15 @@ struct SnapshotState {
     limits: DocumentSnapshotLimits,
     latest_revision: Option<u64>,
     pending: Option<DocumentSnapshot>,
+    capture_in_flight: bool,
     retired: bool,
 }
 
 /// Thread-safe, latest-only mailbox for one page's changed document snapshots.
 ///
 /// DOM inspection and cloning happen before taking the mailbox lock. The lock only protects
-/// revision metadata and moving the single pending snapshot into or out of the slot.
+/// revision metadata, one in-flight capture reservation and moving the pending snapshot into or
+/// out of the slot.
 #[derive(Clone, Debug)]
 pub struct LatestDocumentSnapshot {
     state: Arc<Mutex<SnapshotState>>,
@@ -139,6 +141,8 @@ pub enum DocumentSnapshotCaptureOutcome {
     },
     /// This revision has already been captured.
     Unchanged { revision: u64 },
+    /// Another call is already checking or cloning a document for this mailbox; retry afterward.
+    CaptureInProgress,
     /// The supplied document revision predates a revision already captured.
     StaleRevision { latest_revision: u64, revision: u64 },
     /// The requested generation does not own this mailbox.
@@ -151,6 +155,16 @@ pub enum DocumentSnapshotCaptureOutcome {
     CheckpointPending,
     /// The page runner no longer has a document to capture.
     DocumentUnavailable,
+}
+
+struct SnapshotCaptureReservation<'a> {
+    mailbox: &'a LatestDocumentSnapshot,
+}
+
+impl Drop for SnapshotCaptureReservation<'_> {
+    fn drop(&mut self) {
+        self.mailbox.lock_state().capture_in_flight = false;
+    }
 }
 
 /// Result of taking a snapshot from the mailbox for the current page generation.
@@ -177,6 +191,7 @@ impl LatestDocumentSnapshot {
                 limits,
                 latest_revision: None,
                 pending: None,
+                capture_in_flight: false,
                 retired: false,
             })),
         }
@@ -193,7 +208,7 @@ impl LatestDocumentSnapshot {
     ) -> DocumentSnapshotCaptureOutcome {
         let revision = document.mutation_revision();
         let limits = {
-            let state = self.lock_state();
+            let mut state = self.lock_state();
             if state.retired {
                 return DocumentSnapshotCaptureOutcome::Retired;
             }
@@ -211,8 +226,13 @@ impl LatestDocumentSnapshot {
                     };
                 }
             }
+            if state.capture_in_flight {
+                return DocumentSnapshotCaptureOutcome::CaptureInProgress;
+            }
+            state.capture_in_flight = true;
             state.limits
         };
+        let _reservation = SnapshotCaptureReservation { mailbox: self };
 
         let stats = document.memory_stats();
         if !limits.admits(stats) {
@@ -368,6 +388,10 @@ mod tests {
             mailbox.capture(generation, &document),
             DocumentSnapshotCaptureOutcome::OverLimit { .. }
         ));
+        assert!(matches!(
+            mailbox.capture(generation, &document),
+            DocumentSnapshotCaptureOutcome::OverLimit { .. }
+        ));
 
         let small_mailbox =
             LatestDocumentSnapshot::new(generation, DocumentSnapshotLimits::default());
@@ -462,6 +486,32 @@ mod tests {
                 .join()
                 .expect("consumer thread completes"),
             4
+        );
+    }
+
+    #[test]
+    fn an_in_flight_capture_blocks_a_second_document_clone() {
+        let generation = generation();
+        let mailbox = LatestDocumentSnapshot::new(generation, DocumentSnapshotLimits::default());
+        let (document, _) = document();
+        let reservation = {
+            mailbox.lock_state().capture_in_flight = true;
+            super::SnapshotCaptureReservation { mailbox: &mailbox }
+        };
+
+        assert_eq!(
+            mailbox.capture(generation, &document),
+            DocumentSnapshotCaptureOutcome::CaptureInProgress
+        );
+
+        drop(reservation);
+        assert_eq!(
+            mailbox.capture(generation, &document),
+            DocumentSnapshotCaptureOutcome::Published { revision: 4 }
+        );
+        assert_eq!(
+            mailbox.capture(generation, &document),
+            DocumentSnapshotCaptureOutcome::Unchanged { revision: 4 }
         );
     }
 
