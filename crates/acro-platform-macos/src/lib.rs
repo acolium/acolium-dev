@@ -289,6 +289,19 @@ mod macos {
                         });
                     }
                 }
+                WindowEvent::KeyboardInput { event, .. }
+                    if event.state == ElementState::Released =>
+                {
+                    if let Some(key) = map_key(
+                        event.physical_key,
+                        self.pressed_modifiers.command_or_control,
+                    ) {
+                        self.handler.event(PlatformEvent::KeyUp {
+                            window: acro_window,
+                            key,
+                        });
+                    }
+                }
                 WindowEvent::MouseWheel { delta, .. } => {
                     let scale_factor = self
                         .window
@@ -382,6 +395,7 @@ mod macos {
         match key {
             PhysicalKey::Code(KeyCode::Tab) => Some(KeyboardKey::Tab),
             PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) => Some(KeyboardKey::Enter),
+            PhysicalKey::Code(KeyCode::Space) => Some(KeyboardKey::Space),
             PhysicalKey::Code(KeyCode::Escape) => Some(KeyboardKey::Escape),
             PhysicalKey::Code(KeyCode::KeyC) if command_or_control => Some(KeyboardKey::Copy),
             PhysicalKey::Code(KeyCode::KeyR) if command_or_control => Some(KeyboardKey::Reload),
@@ -690,6 +704,10 @@ mod macos {
                 Some(KeyboardKey::Enter)
             );
             assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::Space), false),
+                Some(KeyboardKey::Space)
+            );
+            assert_eq!(
                 map_key(PhysicalKey::Code(KeyCode::Escape), false),
                 Some(KeyboardKey::Escape)
             );
@@ -739,6 +757,7 @@ mod macos {
             assert!(repeats_when_held(KeyboardKey::PageDown));
             assert!(!repeats_when_held(KeyboardKey::Tab));
             assert!(!repeats_when_held(KeyboardKey::Enter));
+            assert!(!repeats_when_held(KeyboardKey::Space));
             assert!(!repeats_when_held(KeyboardKey::Back));
         }
     }

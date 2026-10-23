@@ -814,6 +814,7 @@ impl ApplicationHandler for RenderApplication {
                         self.record_navigation_request(request);
                     }
                 }
+                KeyboardKey::Space => {}
                 KeyboardKey::Escape => {
                     if self.image_selection.cancel() | self.text_selection.cancel() {
                         self.update_selection_overlay();
@@ -902,6 +903,7 @@ impl ApplicationHandler for RenderApplication {
                 KeyboardKey::Back | KeyboardKey::Forward | KeyboardKey::Reload => {}
                 KeyboardKey::Other => {}
             },
+            PlatformEvent::KeyUp { .. } => {}
         }
     }
 

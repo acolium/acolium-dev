@@ -22,8 +22,9 @@ mod demo {
     use acro_gpu_wgpu::{SystemFont, TextMeasurer, WgpuRenderer};
     use acro_image::ImageResourcesBuilder;
     use acro_interaction::{
-        ContentViewport, ElementClickController, ImageSelectionController,
-        LinkInteractionController, NavigationRequest, TextNavigationKey, TextSelectionController,
+        ContentViewport, ElementClickController, ElementKeyboardController,
+        ImageSelectionController, LinkInteractionController, NavigationRequest, TextNavigationKey,
+        TextSelectionController,
     };
     use acro_paint::HitTestItem;
     use acro_platform::{
@@ -33,12 +34,13 @@ mod demo {
     use acro_scene::{Scene, SceneHit};
     use acro_script::{ScriptLimits, ScriptRuntime};
 
-    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } a:hover { color: #cc0000; } a:focus { background-color: #ffff00; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; }</style></head><body id=\"fixture-page\">\
+    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } a:focus, #fixture-button:focus { background-color: #ffff00; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, or drag across an image.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
         <p><a href=\"#picture\">Jump to the image on this page</a>.</p>\
         <p><a id=\"run-script\" href=\"#script-action\">Run the trusted JavaScript fixture</a>.</p>\
+        <p><button id=\"fixture-button\">Run the fixture from the keyboard</button></p>\
         <p id=\"script-status\">The trusted JavaScript fixture has not run.</p>\
         <h2 id=\"script-action\">Trusted JavaScript fixture</h2>\
         <p><a id=\"stable-hover\" href=\"#top\" style=\"color: #cc0000\">Scroll with the pointer over this link</a></p>\
@@ -269,6 +271,7 @@ mod demo {
         scene: Scene,
         links: LinkInteractionController,
         element_clicks: ElementClickController,
+        keyboard: ElementKeyboardController,
         text: TextSelectionController,
         images: ImageSelectionController,
         hover_target: Option<acro_foundation::NodeId>,
@@ -298,6 +301,7 @@ mod demo {
                 scene: Scene::default(),
                 links: LinkInteractionController::default(),
                 element_clicks: ElementClickController::default(),
+                keyboard: ElementKeyboardController::default(),
                 text: TextSelectionController::default(),
                 images: ImageSelectionController::default(),
                 hover_target: None,
@@ -384,8 +388,9 @@ mod demo {
                 } => {
                     if let Some(metrics) = self.metrics {
                         let mut style_changed = self.update_hover_at(position, font)?;
-                        let focused_before = self.links.focused_link();
+                        let focused_before = self.focus_target();
                         let viewport = self.content_viewport(metrics);
+                        self.keyboard.set_focused_target(&self.scene, None);
                         let hover =
                             self.links
                                 .pointer_down(&self.scene, viewport, button, position);
@@ -395,7 +400,7 @@ mod demo {
                             position,
                             self.element_click_target(position),
                         );
-                        let focus_changed = self.links.focused_link() != focused_before;
+                        let focus_changed = self.focus_target() != focused_before;
                         let image =
                             self.images
                                 .pointer_down(&self.scene, viewport, button, position);
@@ -441,7 +446,7 @@ mod demo {
                 } => {
                     if let Some(metrics) = self.metrics {
                         let mut style_changed = self.update_hover_at(position, font)?;
-                        let focused_before = self.links.focused_link();
+                        let focused_before = self.focus_target();
                         let viewport = self.content_viewport(metrics);
                         let image_gesture = self.images.has_pending_gesture();
                         let outcome =
@@ -453,7 +458,7 @@ mod demo {
                             position,
                             self.element_click_target(position),
                         );
-                        let focus_changed = self.links.focused_link() != focused_before;
+                        let focus_changed = self.focus_target() != focused_before;
                         let link_activated = outcome.activated_link.is_some();
                         let mut input_outcome = DemoInputOutcome {
                             link_hover_changed: outcome.hover_changed,
@@ -521,6 +526,7 @@ mod demo {
                 PlatformEvent::FocusChanged { focused, .. } => {
                     self.links.set_active(focused);
                     self.element_clicks.set_active(focused);
+                    self.keyboard.set_active(focused);
                     self.images.set_active(focused);
                     self.text.set_active(focused);
                     if !focused {
@@ -535,7 +541,7 @@ mod demo {
                 }
                 PlatformEvent::KeyDown { key, shift, .. } => match key {
                     KeyboardKey::Tab => {
-                        if self.links.focus_next_link(&self.scene, shift) {
+                        if self.focus_next_keyboard_target(shift) {
                             let style_changed = self.apply_pending_interaction_restyle(font)?;
                             let overlay_changed = self.update_selection_overlay();
                             effects.redraw = style_changed || overlay_changed;
@@ -545,8 +551,11 @@ mod demo {
                         if let Some(request) = self.links.activate_focused_link(&self.scene) {
                             effects.page_task = self.fixture_script_task(&request);
                             effects.redraw = self.navigate_request(request, font)?;
+                        } else if let Some(target) = self.keyboard.activate_enter(&self.scene) {
+                            effects.page_task = self.fixture_element_click_task(target);
                         }
                     }
+                    KeyboardKey::Space => self.keyboard.space_key_down(&self.scene),
                     KeyboardKey::Back => effects.redraw = self.go_back(font)?,
                     KeyboardKey::Forward => effects.redraw = self.go_forward(font)?,
                     KeyboardKey::Reload => effects.redraw = self.reload(font)?,
@@ -600,6 +609,13 @@ mod demo {
                     KeyboardKey::PageDown => effects.redraw = self.scroll_page(1.0, font)?,
                     KeyboardKey::Other => {}
                 },
+                PlatformEvent::KeyUp { key, .. } => {
+                    if key == KeyboardKey::Space {
+                        if let Some(target) = self.keyboard.space_key_up(&self.scene) {
+                            effects.page_task = self.fixture_element_click_task(target);
+                        }
+                    }
+                }
             }
             Ok(effects)
         }
@@ -664,29 +680,93 @@ mod demo {
 
         fn element_ancestor(
             &self,
-            mut node_id: acro_foundation::NodeId,
+            node_id: acro_foundation::NodeId,
         ) -> Option<acro_foundation::NodeId> {
             let (_, document) = self.retained_document.as_ref()?;
-            loop {
-                let node = document.node(node_id)?;
-                if matches!(node.kind(), NodeKind::Element(_)) {
-                    return Some(node_id);
-                }
-                node_id = node.parent()?;
-            }
+            self.element_ancestor_from_document(document, node_id)
         }
 
-        fn element_click_target(&self, position: Point) -> Option<acro_foundation::NodeId> {
+        fn focus_target(&self) -> Option<acro_foundation::NodeId> {
+            self.keyboard
+                .focused_target()
+                .or_else(|| self.links.focused_link())
+        }
+
+        fn fixture_keyboard_button(&self) -> Option<acro_foundation::NodeId> {
             if self.navigation.location().page != FixturePage::Index
                 || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
-                || self
-                    .scene
-                    .hit_test_link_region(position, self.scroll_offset)
-                    .is_some()
             {
                 return None;
             }
-            self.element_hover_target(position)
+            let (_, document) = self.retained_document.as_ref()?;
+            let target = element_with_id(document, "fixture-button")?;
+            let is_button = matches!(
+                document.node(target)?.kind(),
+                NodeKind::Element(element) if element.tag_name.as_ref() == "button"
+            );
+            (is_button && self.scene_has_element_hit_in_document(target, document))
+                .then_some(target)
+        }
+
+        fn focus_next_keyboard_target(&mut self, backwards: bool) -> bool {
+            let current = self.focus_target();
+            let button = self.fixture_keyboard_button();
+            let candidates = self
+                .scene
+                .link_hit_regions()
+                .iter()
+                .map(|region| region.target_node)
+                .chain(button);
+            let target = if backwards {
+                candidates
+                    .filter(|node| current.is_none_or(|focused| *node < focused))
+                    .max()
+            } else {
+                candidates
+                    .filter(|node| current.is_none_or(|focused| *node > focused))
+                    .min()
+            };
+            let link_target = target.filter(|node| {
+                self.scene
+                    .link_hit_regions()
+                    .iter()
+                    .any(|region| region.target_node == *node)
+            });
+            let button_target = (target == button).then_some(target).flatten();
+            let button_changed = self.keyboard.set_focused_target(&self.scene, button_target);
+            let link_changed = self.links.set_focused_link(&self.scene, link_target);
+            button_changed || link_changed
+        }
+
+        fn scene_has_element_hit_in_document(
+            &self,
+            target: acro_foundation::NodeId,
+            document: &Document,
+        ) -> bool {
+            self.scene.hit_test_items().iter().any(|item| {
+                let node = match *item {
+                    HitTestItem::Box { node, .. } => Some(node),
+                    HitTestItem::Text { region_index, .. } => self
+                        .scene
+                        .text_hit_regions()
+                        .get(region_index)
+                        .map(|region| region.node),
+                    HitTestItem::Image { region_index, .. } => self
+                        .scene
+                        .image_hit_regions()
+                        .get(region_index)
+                        .map(|region| region.node),
+                };
+                node.and_then(|node| self.element_ancestor_from_document(document, node))
+                    == Some(target)
+            })
+        }
+
+        fn scene_has_element_hit(&self, target: acro_foundation::NodeId) -> bool {
+            let Some((_, document)) = self.retained_document.as_ref() else {
+                return false;
+            };
+            self.scene_has_element_hit_in_document(target, document)
         }
 
         fn fixture_element_click_task(
@@ -704,23 +784,31 @@ mod demo {
                 .then_some(BrowserTaskEvent::Click { target })
         }
 
-        fn scene_has_element_hit(&self, target: acro_foundation::NodeId) -> bool {
-            self.scene.hit_test_items().iter().any(|item| {
-                let node = match *item {
-                    HitTestItem::Box { node, .. } => Some(node),
-                    HitTestItem::Text { region_index, .. } => self
-                        .scene
-                        .text_hit_regions()
-                        .get(region_index)
-                        .map(|region| region.node),
-                    HitTestItem::Image { region_index, .. } => self
-                        .scene
-                        .image_hit_regions()
-                        .get(region_index)
-                        .map(|region| region.node),
-                };
-                node.and_then(|node| self.element_ancestor(node)) == Some(target)
-            })
+        fn element_click_target(&self, position: Point) -> Option<acro_foundation::NodeId> {
+            if self.navigation.location().page != FixturePage::Index
+                || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
+                || self
+                    .scene
+                    .hit_test_link_region(position, self.scroll_offset)
+                    .is_some()
+            {
+                return None;
+            }
+            self.element_hover_target(position)
+        }
+
+        fn element_ancestor_from_document(
+            &self,
+            document: &Document,
+            mut node_id: acro_foundation::NodeId,
+        ) -> Option<acro_foundation::NodeId> {
+            loop {
+                let node = document.node(node_id)?;
+                if matches!(node.kind(), NodeKind::Element(_)) {
+                    return Some(node_id);
+                }
+                node_id = node.parent()?;
+            }
         }
 
         fn has_pending_interaction_gesture(&self) -> bool {
@@ -749,7 +837,7 @@ mod demo {
             font: &dyn TextMeasurer,
             preserve_pressed_gesture: bool,
         ) -> Result<bool, DemoError> {
-            let focus_target = self.links.focused_link();
+            let focus_target = self.focus_target();
             let target_target = self.current_target_target();
             if (self.hover_target == self.rendered_hover_target
                 && focus_target == self.rendered_focus_target
@@ -806,9 +894,10 @@ mod demo {
                 true,
                 preserve_pressed_gesture,
             );
+            let current_focus_target = self.focus_target();
             self.rendered_focus_target = focus_target;
             self.rendered_target_target = target_target;
-            if self.links.focused_link() != focus_target {
+            if current_focus_target != focus_target {
                 self.apply_pending_interaction_restyle(font)?;
             }
             Ok(true)
@@ -1002,7 +1091,7 @@ mod demo {
             }
             let images = fixture_image_resources()?;
             let target_target = target_for_location(&document, self.navigation.location());
-            let focus_target = self.links.focused_link();
+            let focus_target = self.focus_target();
             self.active_target = None;
             let output = render_document_with_linked_stylesheets_and_images_with_interaction_state(
                 document,
@@ -1019,13 +1108,14 @@ mod demo {
             )
             .map_err(|error| DemoError(format!("render snapshot failed: {error:?}")))?;
             self.install_render_output(output, viewport, generation, false, true, false);
+            let current_focus_target = self.focus_target();
             self.rendered_focus_target = focus_target;
             self.rendered_target_target = target_target;
             if self.navigation.location().fragment.is_some() {
                 self.set_fragment_scroll_offset(viewport.height);
             }
             self.update_selection_overlay();
-            if self.links.focused_link() != focus_target {
+            if current_focus_target != focus_target {
                 self.apply_pending_interaction_restyle(font)?;
             }
             Ok(SnapshotApplyOutcome::Applied)
@@ -1101,11 +1191,20 @@ mod demo {
             preserve_pressed_gesture: bool,
         ) {
             let revision = output.document.mutation_revision();
+            let keyboard_focus_target = self.keyboard.focused_target();
             self.content_height = output.layout.content_size.height;
             self.anchor_offsets = collect_anchor_offsets(&output);
             self.pipeline_metrics = output.metrics;
             self.scene.replace(&output.display_list);
             if preserve_interactions {
+                self.keyboard.scene_restyled_preserving_focus(
+                    &self.scene,
+                    keyboard_focus_target.is_none_or(|target| {
+                        matches!(output.document.node(target).map(|node| node.kind()),
+                            Some(NodeKind::Element(element)) if element.tag_name.as_ref() == "button")
+                            && self.scene_has_element_hit_in_document(target, &output.document)
+                    }),
+                );
                 if preserve_pressed_gesture {
                     self.links.scene_restyled_preserving_press(&self.scene);
                     let click_target = self.element_clicks.pressed_target();
@@ -1125,6 +1224,7 @@ mod demo {
                 self.rendered_active_target = self.active_target;
             } else {
                 self.links.pointer_left();
+                self.keyboard.scene_changed(&self.scene);
                 self.hover_target = None;
                 self.rendered_hover_target = None;
                 self.rendered_focus_target = None;
@@ -1309,7 +1409,7 @@ mod demo {
                 };
                 if !listener_registration_attempted {
                     let registration_result = runtime.evaluate(
-                        "document.getElementById('fixture-page').addEventListener('click', function(event) { if (event.currentTarget !== document.getElementById('fixture-page')) return; var status = document.getElementById('script-status'); if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } });",
+                        "document.getElementById('fixture-page').addEventListener('click', function(event) { if (event.currentTarget !== document.getElementById('fixture-page')) return; var status = document.getElementById('script-status'); if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Keyboard button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } });",
                     );
                     listener_registration_attempted = registration_result.is_ok();
                 }
@@ -1392,6 +1492,7 @@ mod demo {
         pointer_left: usize,
         scroll: usize,
         key_down: usize,
+        key_up: usize,
         focus_changed: usize,
         resized: usize,
     }
@@ -1406,6 +1507,7 @@ mod demo {
                 PlatformEvent::PointerLeft { .. } => &mut self.pointer_left,
                 PlatformEvent::Scroll { .. } => &mut self.scroll,
                 PlatformEvent::KeyDown { .. } => &mut self.key_down,
+                PlatformEvent::KeyUp { .. } => &mut self.key_up,
                 PlatformEvent::FocusChanged { .. } => &mut self.focus_changed,
                 PlatformEvent::Resized { .. } => &mut self.resized,
                 PlatformEvent::RedrawRequested { .. } | PlatformEvent::CloseRequested { .. } => {
@@ -1438,6 +1540,7 @@ mod demo {
             PlatformEvent::FocusChanged { .. } => "focus-changed",
             PlatformEvent::Scroll { .. } => "scroll",
             PlatformEvent::KeyDown { .. } => "key-down",
+            PlatformEvent::KeyUp { .. } => "key-up",
         }
     }
 
@@ -1859,6 +1962,30 @@ mod demo {
             model
         }
 
+        fn focus_fixture_keyboard_button(model: &mut DemoModel) -> NodeId {
+            let target = model
+                .fixture_keyboard_button()
+                .expect("the keyboard fixture button is visible");
+            let window = WindowId::new(1);
+            for _ in 0..=model.scene.link_hit_regions().len() {
+                if model.keyboard.focused_target() == Some(target) {
+                    break;
+                }
+                model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window,
+                            key: KeyboardKey::Tab,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+            }
+            assert_eq!(model.keyboard.focused_target(), Some(target));
+            target
+        }
+
         #[test]
         fn retained_fixture_document_starts_a_worker_that_wakes_and_runs_delegated_action() {
             let mut application = InteractiveDemo {
@@ -2105,6 +2232,196 @@ mod demo {
                 )
                 .unwrap();
             assert_eq!(effects.page_task, Some(BrowserTaskEvent::Click { target }));
+        }
+
+        #[test]
+        fn tab_and_shift_tab_include_the_fixture_button_in_document_order() {
+            let mut model = rendered_model(800.0);
+            let button = model.fixture_keyboard_button().unwrap();
+            let mut expected = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .map(|region| region.target_node)
+                .chain(Some(button))
+                .collect::<Vec<_>>();
+            expected.sort_unstable();
+
+            for target in expected.iter().copied() {
+                model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window: WindowId::new(1),
+                            key: KeyboardKey::Tab,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert_eq!(model.focus_target(), Some(target));
+                assert_eq!(model.rendered_focus_target, Some(target));
+            }
+
+            for (shift, expected_focus) in [
+                (false, None),
+                (false, expected.first().copied()),
+                (true, None),
+                (true, expected.last().copied()),
+            ] {
+                model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window: WindowId::new(1),
+                            key: KeyboardKey::Tab,
+                            shift,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert_eq!(model.focus_target(), expected_focus);
+                assert_eq!(model.rendered_focus_target, expected_focus);
+            }
+        }
+
+        #[test]
+        fn keyboard_button_activates_on_enter_and_space_release_only() {
+            let mut model = rendered_model(800.0);
+            let target = focus_fixture_keyboard_button(&mut model);
+            let window = WindowId::new(1);
+
+            let enter = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(enter.page_task, Some(BrowserTaskEvent::Click { target }));
+
+            let down = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(down.page_task, None);
+
+            let up = model
+                .event(
+                    PlatformEvent::KeyUp {
+                        window,
+                        key: KeyboardKey::Space,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(up.page_task, Some(BrowserTaskEvent::Click { target }));
+            let repeated_up = model
+                .event(
+                    PlatformEvent::KeyUp {
+                        window,
+                        key: KeyboardKey::Space,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(repeated_up.page_task, None);
+
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::FocusChanged {
+                        window,
+                        focused: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let cancelled = model
+                .event(
+                    PlatformEvent::KeyUp {
+                        window,
+                        key: KeyboardKey::Space,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(cancelled.page_task, None);
+        }
+
+        #[test]
+        fn page_replacement_clears_keyboard_button_focus() {
+            let mut model = rendered_model(800.0);
+            focus_fixture_keyboard_button(&mut model);
+            let previous_page = model.navigation.location().page;
+            assert!(model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Details,
+                fragment: None,
+            }));
+
+            model.apply_location(previous_page, &TestMeasurer).unwrap();
+
+            assert_eq!(model.keyboard.focused_target(), None);
+            assert_eq!(model.rendered_focus_target, None);
+        }
+
+        #[test]
+        fn keyboard_button_click_snapshot_hides_button_and_clears_focus() {
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                event_loop_waker: Some(Arc::new(move || {
+                    let _ = wake_sender.try_send(());
+                })),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            let target = focus_fixture_keyboard_button(&mut application.model);
+            let click = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_task
+                .expect("Enter activates the focused button");
+            application.submit_page_task(click);
+            apply_next_worker_snapshot(&mut application, &wake_receiver);
+
+            assert_eq!(application.model.keyboard.focused_target(), None);
+            assert_eq!(application.model.rendered_focus_target, None);
+            assert!(!application.model.scene_has_element_hit(target));
+            assert_eq!(
+                application
+                    .model
+                    .styles
+                    .as_ref()
+                    .unwrap()
+                    .get(target)
+                    .display,
+                acro_style::Display::None
+            );
         }
 
         #[test]
@@ -2896,13 +3213,25 @@ mod demo {
                 key: KeyboardKey::Copy,
                 shift: false,
             });
+            counters.observe(PlatformEvent::KeyUp {
+                window,
+                key: KeyboardKey::Space,
+            });
             counters.observe(PlatformEvent::RedrawRequested { window });
 
-            assert_eq!(counters.total, 3);
+            assert_eq!(counters.total, 4);
             assert_eq!(counters.pointer_moved, 1);
             assert_eq!(counters.key_down, 1);
+            assert_eq!(counters.key_up, 1);
             assert_eq!(counters.pointer_down, 0);
             assert_eq!(event_kind(move_event), "pointer-moved");
+            assert_eq!(
+                event_kind(PlatformEvent::KeyUp {
+                    window,
+                    key: KeyboardKey::Space,
+                }),
+                "key-up"
+            );
         }
 
         #[test]

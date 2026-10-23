@@ -239,6 +239,93 @@ impl ElementClickController {
     }
 }
 
+/// Tracks keyboard focus and Space-key activation for a focusable element.
+#[derive(Debug)]
+pub struct ElementKeyboardController {
+    scene_generation: Option<SceneGeneration>,
+    focused_target: Option<NodeId>,
+    space_pressed_target: Option<NodeId>,
+    active: bool,
+}
+
+impl Default for ElementKeyboardController {
+    fn default() -> Self {
+        Self {
+            scene_generation: None,
+            focused_target: None,
+            space_pressed_target: None,
+            active: true,
+        }
+    }
+}
+
+impl ElementKeyboardController {
+    #[must_use]
+    pub const fn focused_target(&self) -> Option<NodeId> {
+        self.focused_target
+    }
+
+    pub fn set_focused_target(&mut self, scene: &Scene, target: Option<NodeId>) -> bool {
+        self.sync_scene(scene);
+        let target = self.active.then_some(target).flatten();
+        let changed = self.focused_target != target;
+        if changed {
+            self.space_pressed_target = None;
+            self.focused_target = target;
+        }
+        changed
+    }
+
+    #[must_use]
+    pub fn activate_enter(&mut self, scene: &Scene) -> Option<NodeId> {
+        self.sync_scene(scene);
+        self.active.then_some(self.focused_target).flatten()
+    }
+
+    pub fn space_key_down(&mut self, scene: &Scene) {
+        self.sync_scene(scene);
+        self.space_pressed_target = self.active.then_some(self.focused_target).flatten();
+    }
+
+    #[must_use]
+    pub fn space_key_up(&mut self, scene: &Scene) -> Option<NodeId> {
+        self.sync_scene(scene);
+        let target = self.space_pressed_target.take()?;
+        (self.active && self.focused_target == Some(target)).then_some(target)
+    }
+
+    pub fn set_active(&mut self, active: bool) {
+        self.active = active;
+        if !active {
+            self.focused_target = None;
+            self.space_pressed_target = None;
+        }
+    }
+
+    /// Retains focus and a held Space key only when the target stays visible after a restyle.
+    pub fn scene_restyled_preserving_focus(&mut self, scene: &Scene, target_still_visible: bool) {
+        self.scene_generation = Some(scene.generation());
+        if !target_still_visible {
+            self.focused_target = None;
+            self.space_pressed_target = None;
+        }
+    }
+
+    pub fn scene_changed(&mut self, scene: &Scene) {
+        self.scene_generation = Some(scene.generation());
+        self.focused_target = None;
+        self.space_pressed_target = None;
+    }
+
+    fn sync_scene(&mut self, scene: &Scene) {
+        if self.scene_generation != Some(scene.generation()) {
+            self.scene_generation = Some(scene.generation());
+            self.focused_target = None;
+            self.space_pressed_target = None;
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct LinkInteractionController {
     scene_generation: Option<SceneGeneration>,
@@ -282,6 +369,20 @@ impl LinkInteractionController {
     #[must_use]
     pub const fn focused_link(&self) -> Option<NodeId> {
         self.focused_link
+    }
+
+    pub fn set_focused_link(&mut self, scene: &Scene, target: Option<NodeId>) -> bool {
+        self.sync_scene(scene);
+        let target = target.filter(|target| {
+            scene
+                .link_hit_regions()
+                .iter()
+                .any(|region| region.target_node == *target)
+        });
+        let target = self.active.then_some(target).flatten();
+        let changed = self.focused_link != target;
+        self.focused_link = target;
+        changed
     }
 
     #[must_use]
@@ -2483,7 +2584,7 @@ fn point_is_finite(point: Point) -> bool {
 mod tests {
     use std::sync::Arc;
 
-    use super::ElementClickController;
+    use super::{ElementClickController, ElementKeyboardController};
     use acro_foundation::{Cursor, NodeId};
     use acro_geometry::{Point, Rect};
     use acro_layout::CopyTextNode;
@@ -2734,6 +2835,58 @@ mod tests {
             controller.pointer_up(&scene, PointerButton::Primary, position, Some(target)),
             None
         );
+    }
+
+    #[test]
+    fn element_keyboard_activation_uses_enter_down_and_space_release() {
+        let scene = scene_with_text(&[(1, "button", Rect::new(0.0, 0.0, 40.0, 10.0), 0)]);
+        let target = NodeId::from_index(1).unwrap();
+        let mut controller = ElementKeyboardController::default();
+
+        assert!(controller.set_focused_target(&scene, Some(target)));
+        assert_eq!(controller.activate_enter(&scene), Some(target));
+        controller.space_key_down(&scene);
+        assert_eq!(controller.space_key_up(&scene), Some(target));
+    }
+
+    #[test]
+    fn element_keyboard_space_cancels_when_focus_or_scene_becomes_invalid() {
+        let mut scene = scene_with_text(&[(1, "button", Rect::new(0.0, 0.0, 40.0, 10.0), 0)]);
+        let target = NodeId::from_index(1).unwrap();
+        let mut controller = ElementKeyboardController::default();
+
+        controller.set_focused_target(&scene, Some(target));
+        controller.space_key_down(&scene);
+        controller.set_focused_target(&scene, None);
+        assert_eq!(controller.space_key_up(&scene), None);
+
+        controller.set_focused_target(&scene, Some(target));
+        controller.space_key_down(&scene);
+        controller.scene_restyled_preserving_focus(&scene, true);
+        assert_eq!(controller.space_key_up(&scene), Some(target));
+
+        controller.space_key_down(&scene);
+        controller.scene_restyled_preserving_focus(&scene, false);
+        assert_eq!(controller.focused_target(), None);
+        assert_eq!(controller.space_key_up(&scene), None);
+
+        controller.set_focused_target(&scene, Some(target));
+        controller.space_key_down(&scene);
+        controller.set_active(false);
+        controller.set_active(true);
+        assert_eq!(controller.space_key_up(&scene), None);
+
+        controller.set_focused_target(&scene, Some(target));
+        controller.space_key_down(&scene);
+        scene.replace(&text_display_list(&[(
+            1,
+            "button",
+            Rect::new(0.0, 0.0, 40.0, 10.0),
+            0,
+        )]));
+        controller.scene_changed(&scene);
+        assert_eq!(controller.focused_target(), None);
+        assert_eq!(controller.space_key_up(&scene), None);
     }
 
     #[test]

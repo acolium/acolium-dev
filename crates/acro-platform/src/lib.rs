@@ -131,6 +131,7 @@ pub enum PointerButton {
 pub enum KeyboardKey {
     Tab,
     Enter,
+    Space,
     Escape,
     Copy,
     Back,
@@ -194,6 +195,10 @@ pub enum PlatformEvent {
         window: WindowId,
         key: KeyboardKey,
         shift: bool,
+    },
+    KeyUp {
+        window: WindowId,
+        key: KeyboardKey,
     },
     /// Scroll distance in logical pixels. Positive values reveal content farther right/down.
     Scroll {
