@@ -31,7 +31,7 @@ mod demo {
     use acro_scene::Scene;
     use acro_script::{ScriptLimits, ScriptRuntime};
 
-    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } a:hover { color: #cc0000; } a:focus { background-color: #ffff00; } #hide-before-selection:hover { display: none; }</style></head><body id=\"fixture-page\">\
+    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } a:hover { color: #cc0000; } a:focus { background-color: #ffff00; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, or drag across an image.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
@@ -356,8 +356,9 @@ mod demo {
                             text.changed
                         };
                         effects.input_outcome = Some(input_outcome);
-                        let overlay_changed = (hover.hover_changed || selection_changed)
-                            && self.update_selection_overlay();
+                        let overlay_changed =
+                            (style_changed || hover.hover_changed || selection_changed)
+                                && self.update_selection_overlay();
                         effects.redraw = style_changed || overlay_changed;
                     }
                 }
@@ -369,10 +370,12 @@ mod demo {
                 } => {
                     if let Some(metrics) = self.metrics {
                         let style_changed = self.update_hover_at(position, font)?;
+                        let focused_before = self.links.focused_link();
                         let viewport = self.content_viewport(metrics);
                         let hover =
                             self.links
                                 .pointer_down(&self.scene, viewport, button, position);
+                        let focus_changed = self.links.focused_link() != focused_before;
                         let image =
                             self.images
                                 .pointer_down(&self.scene, viewport, button, position);
@@ -399,9 +402,12 @@ mod demo {
                         };
                         input_outcome.text_changed = text_changed;
                         effects.input_outcome = Some(input_outcome);
-                        let overlay_changed =
-                            (hover.hover_changed || image.changed || text_changed)
-                                && self.update_selection_overlay();
+                        let overlay_changed = (style_changed
+                            || focus_changed
+                            || hover.hover_changed
+                            || image.changed
+                            || text_changed)
+                            && self.update_selection_overlay();
                         effects.redraw = style_changed || overlay_changed;
                     }
                 }
@@ -410,11 +416,13 @@ mod demo {
                 } => {
                     if let Some(metrics) = self.metrics {
                         let mut style_changed = self.update_hover_at(position, font)?;
+                        let focused_before = self.links.focused_link();
                         let viewport = self.content_viewport(metrics);
                         let image_gesture = self.images.has_pending_gesture();
                         let outcome =
                             self.links
                                 .pointer_up(&self.scene, viewport, button, position);
+                        let focus_changed = self.links.focused_link() != focused_before;
                         let link_activated = outcome.activated_link.is_some();
                         let mut input_outcome = DemoInputOutcome {
                             link_hover_changed: outcome.hover_changed,
@@ -456,7 +464,8 @@ mod demo {
                         }
                         style_changed |= self.apply_pending_interaction_restyle(font)?;
                         let overlay_changed =
-                            (changed || outcome.hover_changed) && self.update_selection_overlay();
+                            (style_changed || focus_changed || changed || outcome.hover_changed)
+                                && self.update_selection_overlay();
                         effects.redraw = style_changed || overlay_changed;
                     }
                 }
@@ -467,7 +476,8 @@ mod demo {
                     self.hover_position = None;
                     self.hover_target = None;
                     let style_changed = self.apply_pending_interaction_restyle(font)?;
-                    let overlay_changed = changed && self.update_selection_overlay();
+                    let overlay_changed =
+                        (style_changed || changed) && self.update_selection_overlay();
                     effects.redraw = style_changed || overlay_changed;
                 }
                 PlatformEvent::FocusChanged { focused, .. } => {
@@ -674,6 +684,9 @@ mod demo {
             };
             self.install_render_output(output, viewport, generation, false, true);
             self.rendered_focus_target = focus_target;
+            if self.links.focused_link() != focus_target {
+                self.apply_pending_interaction_restyle(font)?;
+            }
             Ok(true)
         }
 
@@ -2514,6 +2527,103 @@ mod demo {
                 acro_style::Color::rgb(255, 255, 0)
             );
             assert_eq!(model.navigation.location().page, FixturePage::Index);
+        }
+
+        #[test]
+        fn hover_style_rebuild_preserves_focused_link_outline() {
+            let mut model = rendered_model(800.0);
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Tab,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let focused = model.links.focused_link().expect("Tab focuses a link");
+            assert!(!model.scene.selection_rects().is_empty());
+
+            let region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| {
+                    model
+                        .scene
+                        .text_source(region.source)
+                        .is_some_and(|source| source.contains("fixture has not run"))
+                })
+                .copied()
+                .expect("script status has a text hit region");
+            let position = Point::new(
+                region.rect.origin.x + region.rect.size.width * 0.5,
+                region.rect.origin.y + region.rect.size.height * 0.5,
+            );
+            let outcome = model
+                .event(
+                    PlatformEvent::PointerMoved { window, position },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(outcome.redraw);
+            assert_eq!(model.links.focused_link(), Some(focused));
+            assert!(!model.scene.selection_rects().is_empty());
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(region.node).color,
+                acro_style::Color::rgb(0, 0, 255)
+            );
+        }
+
+        #[test]
+        fn focus_style_that_hides_its_link_is_recomputed_after_focus_clears() {
+            let mut model = rendered_model(800.0);
+            let generation = model
+                .document_generation
+                .expect("rendered model has a page");
+            let viewport = model
+                .metrics
+                .expect("rendered model has window metrics")
+                .logical_viewport();
+            let document = acro_html::parse(
+                "<style>#target:focus { display: none; }</style><a id='target' href='#target'>Hide focused link</a>",
+            )
+            .unwrap();
+            let images = fixture_image_resources().unwrap();
+            let output = render_document_with_linked_stylesheets_and_images(
+                document,
+                &[],
+                viewport,
+                &TestMeasurer,
+                &images,
+            )
+            .unwrap();
+            model.install_render_output(output, viewport, generation, false, false);
+            let target = model.scene.link_hit_regions()[0].target_node;
+            assert!(model.links.focus_next_link(&model.scene, false));
+
+            assert!(
+                model
+                    .apply_pending_interaction_restyle(&TestMeasurer)
+                    .unwrap()
+            );
+
+            assert_eq!(model.links.focused_link(), None);
+            assert_eq!(model.rendered_focus_target, None);
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).display,
+                acro_style::Display::Inline
+            );
+            assert!(
+                model
+                    .scene
+                    .link_hit_regions()
+                    .iter()
+                    .any(|region| region.target_node == target)
+            );
         }
 
         #[test]
