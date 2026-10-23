@@ -44,7 +44,7 @@
   "restore_vertex_buffer_capacity_bytes": 65536,
   "restore_vertex_buffer_used_bytes": 40824,
   "restore_vertex_scratch_capacity_bytes": 55296,
-  "scroll_draw_call_count": 3,
+  "scroll_draw_call_count": 4,
   "scroll_frame_target_bytes": 0,
   "scroll_glyph_rasterization_count": 0,
   "scroll_scene_rebuilt": false,

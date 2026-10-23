@@ -1567,6 +1567,9 @@ impl GpuRenderer for WgpuRenderer {
                 pass.draw(0..self.selection_vertex_count, 0..1);
             }
             if scene_drawn {
+                if selection_drawn {
+                    pass.set_vertex_buffer(0, vertex_buffer.slice(..));
+                }
                 pass.set_bind_group(1, &self.viewport_transform_bind_group, &[]);
                 pass.set_scissor_rect(
                     viewport_scissor.x,

@@ -47,6 +47,8 @@
   "renderer_image_texture_upload_bytes": 0,
   "renderer_scene_rebuild_cpu_ns": 706834,
   "renderer_scene_rebuilt": true,
+  "renderer_selection_draw_call_count": 0,
+  "renderer_selection_vertex_buffer_capacity_bytes": 0,
   "renderer_shaping_cache_hit_count": 265,
   "renderer_shaping_cache_miss_count": 187,
   "renderer_shaping_cache_retained_bytes": 31784,

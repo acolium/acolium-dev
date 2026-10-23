@@ -187,6 +187,9 @@ impl RenderApplication {
             self.text_selection.selection_rects()
         };
         self.scene.set_selection_rects(selection_rects);
+        if tall_fixture_active {
+            self.set_selection_binding_probe();
+        }
         if let Some(metrics) = self.metrics {
             self.interaction
                 .refresh_hover(&self.scene, self.content_viewport(metrics));
@@ -221,18 +224,28 @@ impl RenderApplication {
         self.tall_page && !self.list_page && !self.links_page && !self.images_page && !self.css_page
     }
 
+    fn set_selection_binding_probe(&mut self) -> bool {
+        self.scene
+            .set_selection_rects(&[Rect::new(200.0, -28.0, 24.0, 24.0)])
+    }
+
     fn update_selection_overlay(&mut self) {
-        let focus_outline = self.interaction.focused_link_outline(&self.scene);
-        let selection_rects = if self.image_selection.selection().is_some() {
-            self.image_selection.selection_rects()
-        } else if !self.text_selection.selection_rects().is_empty() {
-            self.text_selection.selection_rects()
-        } else if let Some(ref outline) = focus_outline {
-            outline.as_slice()
+        let changed = if self.tall_fixture_active() {
+            self.set_selection_binding_probe()
         } else {
-            &[]
+            let focus_outline = self.interaction.focused_link_outline(&self.scene);
+            let selection_rects = if self.image_selection.selection().is_some() {
+                self.image_selection.selection_rects()
+            } else if !self.text_selection.selection_rects().is_empty() {
+                self.text_selection.selection_rects()
+            } else if let Some(ref outline) = focus_outline {
+                outline.as_slice()
+            } else {
+                &[]
+            };
+            self.scene.set_selection_rects(selection_rects)
         };
-        if self.scene.set_selection_rects(selection_rects) {
+        if changed {
             if let Some(renderer) = self.renderer.as_ref() {
                 renderer.request_redraw();
             }
@@ -454,6 +467,9 @@ impl ApplicationHandler for RenderApplication {
             PlatformEvent::RedrawRequested { .. } => {
                 eprintln!("native render: redraw requested");
                 let tall_fixture_active = self.tall_fixture_active();
+                if tall_fixture_active {
+                    self.set_selection_binding_probe();
+                }
                 let (Some(renderer), Some(metrics)) = (self.renderer.as_mut(), self.metrics) else {
                     return;
                 };
@@ -494,10 +510,11 @@ impl ApplicationHandler for RenderApplication {
                                 || metrics.text_commands_processed != 0
                                 || metrics.glyph_rasterization_count != 0
                                 || metrics.frame_target_bytes != 0
+                                || metrics.selection_draw_call_count != 1
                                 || metrics.viewport_feedback_rebuilt
                                 || metrics.viewport_feedback_rect_count != 1
                                 || metrics.viewport_feedback_draw_call_count != 1
-                                || metrics.draw_call_count != 3
+                                || metrics.draw_call_count != 4
                             {
                                 self.error = Some(format!(
                                     "direct scroll frame did avoidable scene work or allocation: uploaded={}, metrics={metrics:?}",
@@ -544,6 +561,9 @@ impl ApplicationHandler for RenderApplication {
                                     != image_metrics
                                         .gpu_capacity_bytes
                                         .saturating_sub(image_metrics.vertex_buffer_capacity_bytes)
+                                        .saturating_sub(
+                                            image_metrics.selection_vertex_buffer_capacity_bytes,
+                                        )
                                         .saturating_sub(
                                             image_metrics
                                                 .viewport_feedback_vertex_buffer_capacity_bytes,
@@ -1083,7 +1103,7 @@ fn write_capture_metadata(
         content_height,
     } = measurements;
     let json = format!(
-        "{{\n  \"logical_viewport\": [{logical_width}, {logical_height}],\n  \"physical_size\": [{physical_width}, {physical_height}],\n  \"scale_factor\": {scale_factor},\n  \"scroll_offset\": [{scroll_x}, {scroll_y}],\n  \"content_height\": {content_height},\n  \"pixel_format\": \"{pixel_format:?}\",\n  \"bytes_per_row\": {bytes_per_row},\n  \"scene_generation\": {scene_generation},\n  \"uploaded_bytes\": {uploaded_bytes},\n  \"submission_count\": {submission_count},\n  \"pipeline_parse_ns\": {parse_ns},\n  \"pipeline_style_ns\": {style_ns},\n  \"pipeline_layout_ns\": {layout_ns},\n  \"pipeline_paint_ns\": {paint_ns},\n  \"pipeline_dom_nodes\": {dom_nodes},\n  \"pipeline_style_records\": {style_records},\n  \"pipeline_layout_boxes\": {layout_boxes},\n  \"pipeline_text_fragments\": {text_fragments},\n  \"pipeline_image_fragments\": {image_fragments},\n  \"pipeline_paint_commands\": {paint_commands},\n  \"pipeline_text_resource_count\": {pipeline_text_resource_count},\n  \"pipeline_text_source_bytes\": {pipeline_text_source_bytes},\n  \"pipeline_text_source_capacity_bytes\": {pipeline_text_source_capacity_bytes},\n  \"replace_scene_total_ns\": {replace_scene_total_ns},\n  \"scene_command_count\": {scene_command_count},\n  \"scene_command_capacity\": {scene_command_capacity},\n  \"scene_link_hit_region_count\": {link_count},\n  \"scene_link_hit_region_capacity\": {link_capacity},\n  \"scene_text_resource_count\": {scene_text_resource_count},\n  \"scene_text_source_bytes\": {scene_text_source_bytes},\n  \"scene_text_source_capacity_bytes\": {scene_text_source_capacity_bytes},\n  \"scene_viewport_feedback_rect_count\": {scene_viewport_feedback_rect_count},\n  \"renderer_scene_rebuilt\": {scene_rebuilt},\n  \"renderer_scene_rebuild_cpu_ns\": {scene_rebuild_ns},\n  \"renderer_text_processing_ns\": {text_processing_ns},\n  \"renderer_text_commands_processed\": {text_commands},\n  \"renderer_glyph_count\": {glyph_count},\n  \"renderer_glyph_rasterization_count\": {glyph_rasterizations},\n  \"renderer_glyph_atlas_extent\": [{atlas_width}, {atlas_height}],\n  \"renderer_glyph_atlas_accounted_bytes\": {atlas_bytes},\n  \"renderer_glyph_atlas_capacity_bytes\": {atlas_capacity},\n  \"renderer_glyph_atlas_dirty_bytes\": {atlas_dirty_bytes},\n  \"renderer_glyph_atlas_upload_region_count\": {atlas_upload_region_count},\n  \"renderer_glyph_atlas_upload_bytes\": {atlas_upload_bytes},\n  \"renderer_text_resource_count\": {renderer_text_resource_count},\n  \"renderer_text_source_bytes\": {renderer_text_source_bytes},\n  \"renderer_text_source_capacity_bytes\": {renderer_text_source_capacity_bytes},\n  \"renderer_frame_target_bytes\": {frame_target_bytes},\n  \"renderer_vertex_buffer_used_bytes\": {vertex_buffer_used_bytes},\n  \"renderer_vertex_buffer_capacity_bytes\": {vertex_buffer_capacity_bytes},\n  \"renderer_viewport_feedback_rect_count\": {viewport_feedback_rect_count},\n  \"renderer_viewport_feedback_vertex_buffer_capacity_bytes\": {viewport_feedback_vertex_buffer_capacity_bytes},\n  \"renderer_viewport_feedback_draw_call_count\": {viewport_feedback_draw_call_count},\n  \"renderer_viewport_feedback_rebuilt\": {viewport_feedback_rebuilt},\n  \"renderer_gpu_capacity_bytes\": {gpu_capacity_bytes},\n  \"renderer_draw_call_count\": {draw_calls}\n}}\n",
+        "{{\n  \"logical_viewport\": [{logical_width}, {logical_height}],\n  \"physical_size\": [{physical_width}, {physical_height}],\n  \"scale_factor\": {scale_factor},\n  \"scroll_offset\": [{scroll_x}, {scroll_y}],\n  \"content_height\": {content_height},\n  \"pixel_format\": \"{pixel_format:?}\",\n  \"bytes_per_row\": {bytes_per_row},\n  \"scene_generation\": {scene_generation},\n  \"uploaded_bytes\": {uploaded_bytes},\n  \"submission_count\": {submission_count},\n  \"pipeline_parse_ns\": {parse_ns},\n  \"pipeline_style_ns\": {style_ns},\n  \"pipeline_layout_ns\": {layout_ns},\n  \"pipeline_paint_ns\": {paint_ns},\n  \"pipeline_dom_nodes\": {dom_nodes},\n  \"pipeline_style_records\": {style_records},\n  \"pipeline_layout_boxes\": {layout_boxes},\n  \"pipeline_text_fragments\": {text_fragments},\n  \"pipeline_image_fragments\": {image_fragments},\n  \"pipeline_paint_commands\": {paint_commands},\n  \"pipeline_text_resource_count\": {pipeline_text_resource_count},\n  \"pipeline_text_source_bytes\": {pipeline_text_source_bytes},\n  \"pipeline_text_source_capacity_bytes\": {pipeline_text_source_capacity_bytes},\n  \"replace_scene_total_ns\": {replace_scene_total_ns},\n  \"scene_command_count\": {scene_command_count},\n  \"scene_command_capacity\": {scene_command_capacity},\n  \"scene_link_hit_region_count\": {link_count},\n  \"scene_link_hit_region_capacity\": {link_capacity},\n  \"scene_text_resource_count\": {scene_text_resource_count},\n  \"scene_text_source_bytes\": {scene_text_source_bytes},\n  \"scene_text_source_capacity_bytes\": {scene_text_source_capacity_bytes},\n  \"scene_viewport_feedback_rect_count\": {scene_viewport_feedback_rect_count},\n  \"renderer_scene_rebuilt\": {scene_rebuilt},\n  \"renderer_scene_rebuild_cpu_ns\": {scene_rebuild_ns},\n  \"renderer_text_processing_ns\": {text_processing_ns},\n  \"renderer_text_commands_processed\": {text_commands},\n  \"renderer_glyph_count\": {glyph_count},\n  \"renderer_glyph_rasterization_count\": {glyph_rasterizations},\n  \"renderer_glyph_atlas_extent\": [{atlas_width}, {atlas_height}],\n  \"renderer_glyph_atlas_accounted_bytes\": {atlas_bytes},\n  \"renderer_glyph_atlas_capacity_bytes\": {atlas_capacity},\n  \"renderer_glyph_atlas_dirty_bytes\": {atlas_dirty_bytes},\n  \"renderer_glyph_atlas_upload_region_count\": {atlas_upload_region_count},\n  \"renderer_glyph_atlas_upload_bytes\": {atlas_upload_bytes},\n  \"renderer_text_resource_count\": {renderer_text_resource_count},\n  \"renderer_text_source_bytes\": {renderer_text_source_bytes},\n  \"renderer_text_source_capacity_bytes\": {renderer_text_source_capacity_bytes},\n  \"renderer_frame_target_bytes\": {frame_target_bytes},\n  \"renderer_vertex_buffer_used_bytes\": {vertex_buffer_used_bytes},\n  \"renderer_vertex_buffer_capacity_bytes\": {vertex_buffer_capacity_bytes},\n  \"renderer_selection_vertex_buffer_capacity_bytes\": {selection_vertex_buffer_capacity_bytes},\n  \"renderer_selection_draw_call_count\": {selection_draw_call_count},\n  \"renderer_viewport_feedback_rect_count\": {viewport_feedback_rect_count},\n  \"renderer_viewport_feedback_vertex_buffer_capacity_bytes\": {viewport_feedback_vertex_buffer_capacity_bytes},\n  \"renderer_viewport_feedback_draw_call_count\": {viewport_feedback_draw_call_count},\n  \"renderer_viewport_feedback_rebuilt\": {viewport_feedback_rebuilt},\n  \"renderer_gpu_capacity_bytes\": {gpu_capacity_bytes},\n  \"renderer_draw_call_count\": {draw_calls}\n}}\n",
         logical_width = frame.logical_viewport.width,
         logical_height = frame.logical_viewport.height,
         physical_width = frame.physical_size.width,
@@ -1138,6 +1158,8 @@ fn write_capture_metadata(
         frame_target_bytes = renderer.frame_target_bytes,
         vertex_buffer_used_bytes = renderer.vertex_buffer_used_bytes,
         vertex_buffer_capacity_bytes = renderer.vertex_buffer_capacity_bytes,
+        selection_vertex_buffer_capacity_bytes = renderer.selection_vertex_buffer_capacity_bytes,
+        selection_draw_call_count = renderer.selection_draw_call_count,
         viewport_feedback_rect_count = renderer.viewport_feedback_rect_count,
         viewport_feedback_vertex_buffer_capacity_bytes =
             renderer.viewport_feedback_vertex_buffer_capacity_bytes,
