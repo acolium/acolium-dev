@@ -562,7 +562,7 @@ fn compute_styles_with_media_viewport(
     let linked_sources = validate_linked_stylesheets(document, linked_sources)?;
     let (mut author_rules, element_count) =
         author_styles_with_linked_sources(document, &linked_sources, media_viewport);
-    let general_sibling_selector_count = css::assign_general_sibling_slots(&mut author_rules);
+    css::assign_general_sibling_slots(&mut author_rules);
     let general_sibling_prefix_index = css::GeneralSiblingPrefixIndex::new(&author_rules);
     if should_build_author_rule_index(author_rules.len(), element_count) {
         let index = css::RuleIndex::new(&author_rules);
@@ -577,7 +577,6 @@ fn compute_styles_with_media_viewport(
                 resolver,
                 interaction,
                 &general_sibling_prefix_index,
-                general_sibling_selector_count,
             ));
         }
     }
@@ -586,7 +585,6 @@ fn compute_styles_with_media_viewport(
         ScanningAuthorStyleResolver(&author_rules),
         interaction,
         &general_sibling_prefix_index,
-        general_sibling_selector_count,
     ))
 }
 
@@ -599,13 +597,10 @@ fn compute_styles_with_resolver(
     mut resolver: impl AuthorStyleResolver,
     interaction: StyleInteractionState,
     general_sibling_prefix_index: &css::GeneralSiblingPrefixIndex<'_>,
-    general_sibling_selector_count: usize,
 ) -> StyleTree {
     let mut styles = vec![ComputedStyle::default(); resolver_document.len()];
     let mut candidates = Vec::new();
     let mut selector_scratch = css::SelectorMatchScratch::default();
-    selector_scratch
-        .set_general_sibling_selector_count(resolver_document, general_sibling_selector_count);
     selector_scratch.set_interaction_targets(resolver_document, interaction);
     let root_style = ComputedStyle {
         display: Display::Block,

@@ -299,18 +299,6 @@ pub(super) struct SelectorMatchScratch {
 }
 
 impl SelectorMatchScratch {
-    pub(super) fn set_general_sibling_selector_count(
-        &mut self,
-        document: &Document,
-        selector_count: usize,
-    ) {
-        self.general_sibling_prefix_masks.clear();
-        self.general_sibling_prefix_candidates.clear();
-        if selector_count > 0 {
-            self.general_sibling_prefix_masks.resize(document.len(), 0);
-        }
-    }
-
     fn has_previous_general_sibling(&self, document: &Document, node_id: NodeId, slot: u8) -> bool {
         let Some(parent_id) = document.node(node_id).and_then(|node| node.parent()) else {
             return false;
@@ -320,7 +308,10 @@ impl SelectorMatchScratch {
             .is_some_and(|mask| mask & (1_u64 << slot) != 0)
     }
 
-    fn mark_general_sibling_prefix(&mut self, parent_id: NodeId, slot: u8) {
+    fn mark_general_sibling_prefix(&mut self, document: &Document, parent_id: NodeId, slot: u8) {
+        if self.general_sibling_prefix_masks.is_empty() {
+            self.general_sibling_prefix_masks.resize(document.len(), 0);
+        }
         if let Some(mask) = self.general_sibling_prefix_masks.get_mut(parent_id.index()) {
             *mask |= 1_u64 << slot;
         }
@@ -1403,7 +1394,7 @@ impl<'rules> GeneralSiblingPrefixIndex<'rules> {
                 continue;
             };
             if selector.matches_general_sibling_prefix(document, node_id, scratch) {
-                scratch.mark_general_sibling_prefix(parent_id, candidate.slot);
+                scratch.mark_general_sibling_prefix(document, parent_id, candidate.slot);
             }
         }
     }
@@ -3949,6 +3940,61 @@ mod tests {
                     _ => false,
                 })
         );
+    }
+
+    #[test]
+    fn general_sibling_prefix_mask_allocates_only_after_a_prefix_matches() {
+        let mut rules = parse_stylesheet(".marker ~ .target { color: red; }", 0);
+        assert_eq!(super::assign_general_sibling_slots(&mut rules), 1);
+        let prefix_index = super::GeneralSiblingPrefixIndex::new(&rules);
+        let node_with_class = |document: &Document, class: &str| {
+            document
+                .node_ids()
+                .find(|&node_id| {
+                    matches!(
+                        document.node(node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element))
+                            if element.attributes.iter().any(|attribute| {
+                                attribute.name.eq_ignore_ascii_case("class")
+                                    && attribute.value.split_ascii_whitespace().any(|value| value == class)
+                            })
+                    )
+                })
+                .unwrap()
+        };
+
+        let miss_document = acro_html::parse("<div><span class='target'></span></div>").unwrap();
+        let mut miss_scratch = SelectorMatchScratch::default();
+        for node_id in miss_document.node_ids() {
+            let Some(NodeKind::Element(element)) =
+                miss_document.node(node_id).map(|node| node.kind())
+            else {
+                continue;
+            };
+            prefix_index.mark_prefix_matches(&miss_document, node_id, element, &mut miss_scratch);
+        }
+        let miss_target = node_with_class(&miss_document, "target");
+        assert!(miss_scratch.general_sibling_prefix_masks.is_empty());
+        assert!(!miss_scratch.has_previous_general_sibling(&miss_document, miss_target, 0));
+
+        let hit_document =
+            acro_html::parse("<div><span class='marker'></span><span class='target'></span></div>")
+                .unwrap();
+        let mut hit_scratch = SelectorMatchScratch::default();
+        for node_id in hit_document.node_ids() {
+            let Some(NodeKind::Element(element)) =
+                hit_document.node(node_id).map(|node| node.kind())
+            else {
+                continue;
+            };
+            prefix_index.mark_prefix_matches(&hit_document, node_id, element, &mut hit_scratch);
+        }
+        let hit_target = node_with_class(&hit_document, "target");
+        assert_eq!(
+            hit_scratch.general_sibling_prefix_masks.len(),
+            hit_document.len()
+        );
+        assert!(hit_scratch.has_previous_general_sibling(&hit_document, hit_target, 0));
     }
 
     #[test]

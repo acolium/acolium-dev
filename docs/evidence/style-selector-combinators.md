@@ -26,8 +26,9 @@ checks the left-hand prefix against that sibling. For a final `~`, style travers
 its parent's prefix-match mask for an earlier sibling before updating the current element's left-
 prefix matches; that order prevents self-matches and preserves sibling order across nested subtrees.
 Prefix candidates are filtered by the prefix's rightmost id, class, type or universal key. The mask
-has one `u64` per DOM node, at most 512 KiB for the 65,536-node cap, and is dropped after style
-computation. It adds no retained DOM state. `:first-child` matches when the previous-element
+is allocated only after the first left-prefix match, then has one `u64` per DOM node, at most
+512 KiB for the 65,536-node cap; it is dropped after style computation and adds no retained DOM
+state. `:first-child` matches when the previous-element
 lookup is empty, including for the document root element. `:last-child` matches when the
 pass-scoped bitset marks the element as its parent's last element child; `:nth-child()` and
 `:nth-last-child()` use one-based element-child ordinals from the start and end. The `:first-of-type`,
@@ -160,21 +161,21 @@ not measured.
 The general-sibling fixture places one `.marker` before 64, 512 or 2,048 `.target` siblings,
 separated by text nodes. The hit selector is `.marker ~ .target`; the miss selector is
 `.missing ~ .target`; the control is `.target`. Each timed sample runs 64 style passes, each row
-inside an invocation is the median of nine samples, and three invocations were recorded on macOS
-14.7.1 arm64 with Rust 1.87.0. The values below are the median and range across those three
-invocation medians. One first-run 64-target class-only result was unusually high, so the small-case
-range is shown explicitly.
+inside an invocation is the median of nine samples, and five invocations were recorded on macOS
+14.7.1 arm64 with Rust 1.87.0. The values below are the median and range across those five
+invocation medians.
 
-| Targets | Elements | Class-only µs/pass median (range) | Hit µs/pass median (range) | Miss µs/pass median (range) | Prefix-mask bytes |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 64 | 70 | 13.570 (13.545–14.556) | 15.133 (14.983–17.602) | 15.111 (14.730–15.372) | 1,600 |
-| 512 | 518 | 103.369 (101.216–106.217) | 109.895 (108.310–111.364) | 111.318 (107.628–112.089) | 12,352 |
-| 2,048 | 2,054 | 403.967 (400.607–412.245) | 436.188 (431.641–448.620) | 437.542 (429.449–442.774) | 49,216 |
+| Targets | Elements | Class-only µs/pass median (range) | Hit µs/pass median (range) | Miss µs/pass median (range) | Hit-mask bytes | Miss-mask bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | 70 | 13.613 (13.570–13.754) | 15.227 (14.976–15.583) | 14.553 (14.475–15.098) | 1,600 | 0 |
+| 512 | 518 | 102.504 (99.764–102.848) | 110.967 (109.607–112.788) | 108.148 (106.151–109.289) | 12,352 | 0 |
+| 2,048 | 2,054 | 402.164 (400.945–404.733) | 434.425 (426.081–438.119) | 422.268 (416.777–440.885) | 49,216 | 0 |
 
-At 512 and 2,048 targets, the added pass time is about 6–8% on this synthetic workload; the
-64-target control has enough run spread that it does not support a stable delta. The implementation
-does not rescan prior siblings: each right-hand candidate reads one parent mask, and each potential
-left-prefix node is tested only in its indexed candidate bucket. The reported bytes count only the
+At 512 and 2,048 targets, matching prefixes add about 8% and missing prefixes add about 5–6% on this
+synthetic workload; the 64-target case has enough run spread that it does not support a stable
+delta. The implementation does not rescan prior siblings: each right-hand candidate reads one
+parent mask, and each potential left-prefix node is tested only in its indexed candidate bucket. A document with no matching left
+prefix allocates no mask. The reported bytes count only the
 logical `u64` mask vector, not the small candidate index, vector capacity rounding or allocator
 metadata. The 64-selector cap bounds that vector to 512 KiB at 65,536 DOM nodes. These runs are a
 cost observation for one host and fixture, not a broad page-performance estimate or an allocator

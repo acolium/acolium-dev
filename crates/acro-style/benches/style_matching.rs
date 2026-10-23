@@ -221,10 +221,10 @@ fn print_general_sibling_cases() {
                 samples.push(elapsed.as_nanos() as f64 / iterations as f64);
             }
             samples.sort_by(f64::total_cmp);
-            let prefix_mask_bytes = if pattern == "class-only" {
-                0
-            } else {
+            let prefix_mask_bytes = if pattern == "general-sibling-hit" {
                 document.len().saturating_mul(std::mem::size_of::<u64>())
+            } else {
+                0
             };
             println!(
                 "{pattern},{sibling_targets},{element_count},{iterations},{:.3},{prefix_mask_bytes}",
