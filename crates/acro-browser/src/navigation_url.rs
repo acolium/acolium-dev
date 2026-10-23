@@ -1,5 +1,7 @@
 use std::fmt;
 
+use acro_dom::{Document, NodeKind};
+use acro_foundation::NodeId;
 use url::Url;
 
 pub const MAX_NAVIGATION_URL_BYTES: usize = 8 * 1024;
@@ -47,6 +49,36 @@ impl NavigationUrl {
         Self::from_url(url, has_raw_userinfo(reference))
     }
 
+    /// Resolves the first document `<base href>` in tree order against this page URL.
+    #[must_use]
+    pub fn document_base_url(&self, document: &Document) -> Self {
+        let mut next = document
+            .node(document.root())
+            .and_then(|node| node.first_child());
+
+        while let Some(node_id) = next {
+            let Some(node) = document.node(node_id) else {
+                break;
+            };
+            if let NodeKind::Element(element) = node.kind() {
+                if element.tag_name.eq_ignore_ascii_case("base") {
+                    if let Some(href) = element
+                        .attributes
+                        .iter()
+                        .find(|attribute| attribute.name.eq_ignore_ascii_case("href"))
+                    {
+                        return self.resolve(&href.value).unwrap_or_else(|_| self.clone());
+                    }
+                }
+            }
+            next = node
+                .first_child()
+                .or_else(|| next_after_subtree(document, node_id));
+        }
+
+        self.clone()
+    }
+
     #[must_use]
     pub fn as_str(&self) -> &str {
         self.0.as_str()
@@ -75,6 +107,21 @@ impl NavigationUrl {
             return Err(NavigationUrlError::TooLong);
         }
         Ok(Self(url))
+    }
+}
+
+fn next_after_subtree(document: &Document, node_id: NodeId) -> Option<NodeId> {
+    let mut current = node_id;
+    loop {
+        let node = document.node(current)?;
+        if let Some(next_sibling) = node.next_sibling() {
+            return Some(next_sibling);
+        }
+        let parent = node.parent()?;
+        if parent == document.root() {
+            return None;
+        }
+        current = parent;
     }
 }
 

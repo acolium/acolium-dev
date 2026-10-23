@@ -22,6 +22,8 @@ checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 name = "acro-browser"
 version = "0.0.1"
 dependencies = [
+ "acro-dom",
+ "acro-foundation",
  "url",
 ]
 

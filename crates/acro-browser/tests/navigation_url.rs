@@ -1,4 +1,5 @@
 use acro_browser::{MAX_NAVIGATION_URL_BYTES, NavigationUrl, NavigationUrlError};
+use acro_dom::{Attribute, Document};
 
 #[test]
 fn parses_and_canonicalizes_bounded_https_urls() {
@@ -92,4 +93,61 @@ fn relative_resolution_rechecks_scheme_and_size_policy() {
 
     let overlong = format!("/{}", "a".repeat(MAX_NAVIGATION_URL_BYTES));
     assert_eq!(base.resolve(&overlong), Err(NavigationUrlError::TooLong));
+}
+
+#[test]
+fn document_base_resolves_the_first_base_href_in_tree_order() {
+    let mut document = Document::new();
+    let html = document.create_element("html", Vec::new()).unwrap();
+    let head = document.create_element("head", Vec::new()).unwrap();
+    let body = document.create_element("body", Vec::new()).unwrap();
+    document.append_child(document.root(), html).unwrap();
+    document.append_child(html, head).unwrap();
+    document.append_child(html, body).unwrap();
+
+    let allocated_first = document
+        .create_element(
+            "base",
+            vec![Attribute::new("href", "https://later.example/assets/")],
+        )
+        .unwrap();
+    let allocated_second = document
+        .create_element("base", vec![Attribute::new("href", "../styles/")])
+        .unwrap();
+    let no_href = document
+        .create_element("base", vec![Attribute::new("target", "_blank")])
+        .unwrap();
+    document.append_child(head, no_href).unwrap();
+    document.append_child(head, allocated_second).unwrap();
+    document.append_child(head, allocated_first).unwrap();
+
+    let page = NavigationUrl::parse("https://example.test/pages/index.html").unwrap();
+    let base = page.document_base_url(&document);
+    assert_eq!(base.as_str(), "https://example.test/styles/");
+    assert_eq!(
+        base.resolve("site.css").unwrap().as_str(),
+        "https://example.test/styles/site.css"
+    );
+}
+
+#[test]
+fn invalid_first_document_base_does_not_select_a_later_base() {
+    let mut document = Document::new();
+    let first = document
+        .create_element("base", vec![Attribute::new("href", "file:///tmp/site/")])
+        .unwrap();
+    let second = document
+        .create_element(
+            "base",
+            vec![Attribute::new("href", "https://other.example/site/")],
+        )
+        .unwrap();
+    document.append_child(document.root(), first).unwrap();
+    document.append_child(document.root(), second).unwrap();
+
+    let page = NavigationUrl::parse("https://example.test/pages/index.html").unwrap();
+    assert_eq!(
+        page.document_base_url(&document).as_str(),
+        "https://example.test/pages/index.html"
+    );
 }
