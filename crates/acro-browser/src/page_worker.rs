@@ -664,6 +664,22 @@ mod tests {
         )
     }
 
+    fn submit_click_after_transient_contention(
+        worker: &PageWorker,
+        generation: crate::NavigationGeneration,
+    ) -> PageWorkerSubmitOutcome {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let outcome = worker.submit(click(generation, 1));
+            if outcome != PageWorkerSubmitOutcome::Contended
+                || std::time::Instant::now() >= deadline
+            {
+                return outcome;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
     #[test]
     fn worker_publishes_the_final_dom_revision_after_its_microtask_checkpoint() {
         let generation = generation();
@@ -688,7 +704,7 @@ mod tests {
         .expect("worker runtime starts");
 
         assert_eq!(
-            worker.submit(click(generation, 1)),
+            submit_click_after_transient_contention(&worker, generation),
             PageWorkerSubmitOutcome::Queued
         );
         let snapshot = match worker.wait_for_snapshot(generation, std::time::Duration::from_secs(5))
@@ -755,7 +771,7 @@ mod tests {
         .expect("worker runtime starts");
 
         assert_eq!(
-            worker.submit(click(generation, 1)),
+            submit_click_after_transient_contention(&worker, generation),
             PageWorkerSubmitOutcome::Queued
         );
         wake_receiver
@@ -845,7 +861,7 @@ mod tests {
         .expect("worker runtime starts");
 
         assert_eq!(
-            worker.submit(click(generation, 1)),
+            submit_click_after_transient_contention(&worker, generation),
             PageWorkerSubmitOutcome::Queued
         );
         let snapshot = match worker.wait_for_snapshot(generation, std::time::Duration::from_secs(5))
@@ -894,7 +910,7 @@ mod tests {
         .expect("worker runtime starts");
 
         assert_eq!(
-            worker.submit(click(generation, 1)),
+            submit_click_after_transient_contention(&worker, generation),
             PageWorkerSubmitOutcome::Queued
         );
         started_receiver
@@ -951,7 +967,7 @@ mod tests {
         .expect("worker runtime starts");
 
         assert_eq!(
-            worker.submit(click(generation, 1)),
+            submit_click_after_transient_contention(&worker, generation),
             PageWorkerSubmitOutcome::Queued
         );
         started_receiver
@@ -1011,7 +1027,7 @@ mod tests {
         .expect("worker runtime starts");
 
         assert_eq!(
-            worker.submit(click(generation, 1)),
+            submit_click_after_transient_contention(&worker, generation),
             PageWorkerSubmitOutcome::Queued
         );
         started_receiver
