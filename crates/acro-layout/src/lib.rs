@@ -3935,7 +3935,7 @@ mod tests {
     #[test]
     fn flex_item_percentages_resolve_against_container_content_width() {
         let document = parse(
-            "<div style='display:flex;width:100px;height:30px;justify-content:space-between'><div id='first' style='width:50%;height:20px'><div id='inner' style='display:block;width:50%;height:5px'></div></div><div id='second' style='width:25%;max-width:25%;height:10px'></div></div>",
+            "<div style='display:flex;width:100px;height:30px;justify-content:space-between'><div id='first' style='width:50%;height:20px'><div id='inner' style='display:block;width:50%;height:5px'></div></div><div id='second' style='width:25%;max-width:25%;height:10px'></div><div id='third' style='width:10px;min-width:25%;height:10px'></div></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -3952,7 +3952,8 @@ mod tests {
 
         assert_eq!(rect("first").size.width, 50.0);
         assert_eq!(rect("inner").size.width, 25.0);
-        assert_eq!(rect("second"), Rect::new(75.0, 0.0, 25.0, 10.0));
+        assert_eq!(rect("second"), Rect::new(50.0, 0.0, 25.0, 10.0));
+        assert_eq!(rect("third"), Rect::new(75.0, 0.0, 25.0, 10.0));
     }
 
     #[test]
