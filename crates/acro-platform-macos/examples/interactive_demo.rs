@@ -34,7 +34,7 @@ mod demo {
     use acro_scene::{Scene, SceneHit};
     use acro_script::{ScriptLimits, ScriptRuntime};
 
-    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } a:focus, #fixture-button:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active { background-color: #dbeafe; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; }</style></head><body id=\"fixture-page\">\
+    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active { background-color: #dbeafe; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, or drag across an image.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
@@ -2567,6 +2567,54 @@ mod demo {
                 DisplayCommand::FillRect { color, .. } if *color == pressed_color
             )));
             assert_eq!(model.keyboard.focused_target(), Some(target));
+        }
+
+        #[test]
+        fn fixture_button_hover_paints_and_clears_with_redraws() {
+            let mut model = rendered_model(800.0);
+            let target = model.fixture_keyboard_button().unwrap();
+            let region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| model.element_ancestor(region.node) == Some(target))
+                .copied()
+                .expect("the fixture button label has a text hit region");
+            let position = Point::new(
+                region.rect.origin.x + region.rect.size.width * 0.5,
+                region.rect.origin.y + region.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            let hover_color = acro_style::Color::rgb(238, 242, 255);
+
+            let entered = model
+                .event(
+                    PlatformEvent::PointerMoved { window, position },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(entered.redraw);
+            assert_eq!(model.hover_target, Some(target));
+            assert_eq!(model.rendered_hover_target, Some(target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                hover_color
+            );
+            assert!(model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::FillRect { color, .. } if *color == hover_color
+            )));
+
+            let left = model
+                .event(PlatformEvent::PointerLeft { window }, &TestMeasurer)
+                .unwrap();
+            assert!(left.redraw);
+            assert_eq!(model.hover_target, None);
+            assert_eq!(model.rendered_hover_target, None);
+            assert!(!model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::FillRect { color, .. } if *color == hover_color
+            )));
         }
 
         #[test]
