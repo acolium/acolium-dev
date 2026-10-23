@@ -156,6 +156,7 @@ pub struct PageWorker {
 struct PageWorkerCallbacks<Dispatch, Wake> {
     dispatch: Dispatch,
     update_ready: Wake,
+    notify_diagnostics: bool,
 }
 
 impl PageWorker {
@@ -199,6 +200,29 @@ impl PageWorker {
         script_limits: ScriptLimits,
         snapshot_limits: DocumentSnapshotLimits,
         dispatch: impl FnMut(BrowserTask, &mut ScriptRuntime) -> DispatchOutcome + Send + 'static,
+        on_update_ready: impl FnMut() + Send + 'static,
+    ) -> Result<Self, PageWorkerSpawnError>
+    where
+        DispatchOutcome: Into<PageTaskDispatchOutcome> + Send + 'static,
+    {
+        Self::spawn_with_wakeup(
+            generation,
+            document,
+            script_limits,
+            snapshot_limits,
+            dispatch,
+            true,
+            on_update_ready,
+        )
+    }
+
+    fn spawn_with_wakeup<DispatchOutcome>(
+        generation: NavigationGeneration,
+        document: Document,
+        script_limits: ScriptLimits,
+        snapshot_limits: DocumentSnapshotLimits,
+        dispatch: impl FnMut(BrowserTask, &mut ScriptRuntime) -> DispatchOutcome + Send + 'static,
+        notify_diagnostics: bool,
         on_update_ready: impl FnMut() + Send + 'static,
     ) -> Result<Self, PageWorkerSpawnError>
     where
@@ -257,6 +281,7 @@ impl PageWorker {
                     PageWorkerCallbacks {
                         dispatch,
                         update_ready: on_update_ready,
+                        notify_diagnostics,
                     },
                 );
                 *worker_exit_state
@@ -288,9 +313,9 @@ impl PageWorker {
         }
     }
 
-    /// Compatibility alias for [`Self::spawn_with_update_wakeup`].
-    ///
-    /// The callback also runs when dispatch diagnostics change without a document snapshot.
+    /// Creates a page runtime and calls `on_snapshot_ready` only when a changed snapshot first
+    /// occupies the bounded notification slot. Dispatch diagnostics remain available through
+    /// [`Self::dispatch_diagnostics`] but do not invoke this callback.
     pub fn spawn_with_snapshot_wakeup<DispatchOutcome>(
         generation: NavigationGeneration,
         document: Document,
@@ -302,12 +327,13 @@ impl PageWorker {
     where
         DispatchOutcome: Into<PageTaskDispatchOutcome> + Send + 'static,
     {
-        Self::spawn_with_update_wakeup(
+        Self::spawn_with_wakeup(
             generation,
             document,
             script_limits,
             snapshot_limits,
             dispatch,
+            false,
             on_snapshot_ready,
         )
     }
@@ -576,7 +602,8 @@ where
                     unreachable!("checkpoint resumed without dispatch")
                 })
             };
-            let diagnostics_changed = runner.take_dispatch_diagnostics_dirty();
+            let diagnostics_changed =
+                runner.take_dispatch_diagnostics_dirty() && callbacks.notify_diagnostics;
 
             match outcome {
                 PageTaskRunOutcome::MicrotasksPending { .. } => {
@@ -1039,6 +1066,52 @@ mod tests {
                 ..PageDispatchDiagnostics::default()
             }
         );
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
+    }
+
+    #[test]
+    fn snapshot_wakeup_does_not_signal_diagnostic_only_updates() {
+        let generation = generation();
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let worker = PageWorker::spawn_with_snapshot_wakeup(
+            generation,
+            Document::new(),
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            |_, _| PageTaskDispatchOutcome {
+                script_error: Some(ScriptError::EvaluationFailed),
+                ..PageTaskDispatchOutcome::default()
+            },
+            move || {
+                let _ = wake_sender.send(());
+            },
+        )
+        .expect("worker runtime starts");
+
+        assert_eq!(
+            submit_click_after_transient_contention(&worker, generation),
+            PageWorkerSubmitOutcome::Queued
+        );
+        assert!(matches!(
+            worker.wait_for_snapshot(generation, std::time::Duration::from_millis(100)),
+            PageWorkerSnapshotWaitOutcome::TimedOut
+        ));
+        assert_eq!(
+            worker.dispatch_diagnostics().click_dispatch_errors,
+            1,
+            "diagnostics remain observable without a snapshot wake"
+        );
+        assert!(wake_receiver.try_recv().is_err());
+        assert!(matches!(
+            worker.take_snapshot(generation),
+            crate::DocumentSnapshotTakeOutcome::Empty
+        ));
         assert!(matches!(
             worker.shutdown(),
             Ok(PageWorkerExit::Shutdown {
