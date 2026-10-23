@@ -1087,6 +1087,150 @@ mod tests {
     }
 
     #[test]
+    fn click_listener_removal_rejects_unsupported_types_and_non_functions() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "document.getElementById('action').removeEventListener('mouseover', () => {})"
+            ),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('action').removeEventListener('click', 1)"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "document.getElementById('status').firstChild.removeEventListener('click', () => {})"
+            ),
+            Err(ScriptError::EvaluationFailed)
+        );
+    }
+
+    #[test]
+    fn click_listener_removal_preserves_order_and_is_scoped_to_its_element() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.calls = []; globalThis.action = document.getElementById('action'); const status = document.getElementById('status'); globalThis.first = () => calls.push('first'); globalThis.removed = () => calls.push('removed'); globalThis.last = () => calls.push('last'); action.addEventListener('click', first); action.addEventListener('click', removed); action.addEventListener('click', last); status.addEventListener('click', removed); Array.prototype.splice = () => { throw new Error('mutated splice'); }; Map.prototype.delete = () => { throw new Error('mutated delete'); }; action.removeEventListener('click', removed); action.removeEventListener('click', removed); action.removeEventListener('click', () => {}); true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("calls.join(',')"),
+            Ok(ScriptValue::String("first,last".into()))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "action.removeEventListener('click', first); action.removeEventListener('click', last); true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(runtime.dispatch_click(action), Ok(false));
+        assert_eq!(
+            runtime.dispatch_click(NodeId::from_index(3).unwrap()),
+            Ok(true)
+        );
+        assert_eq!(
+            runtime.evaluate("calls.join(',')"),
+            Ok(ScriptValue::String("first,last,removed".into()))
+        );
+    }
+
+    #[test]
+    fn changing_click_listeners_during_dispatch_preserves_the_current_listener_snapshot() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.calls = []; const action = document.getElementById('action'); const late = () => calls.push('late'); const first = () => { calls.push('first'); action.removeEventListener('click', first); action.addEventListener('click', late); }; const second = () => calls.push('second'); action.addEventListener('click', first); action.addEventListener('click', second)"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("calls.join(',')"),
+            Ok(ScriptValue::String("first,second,second,late".into()))
+        );
+    }
+
+    #[test]
+    fn removing_a_click_listener_reuses_its_registration_slot() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        let source = format!(
+            "globalThis.clickCount = 0; const action = document.getElementById('action'); const listeners = []; for (let index = 0; index < {MAX_CLICK_LISTENERS}; index++) {{ const listener = () => clickCount++; listeners.push(listener); action.addEventListener('click', listener); }} action.removeEventListener('click', listeners[0]); action.addEventListener('click', () => clickCount++); try {{ action.addEventListener('click', () => clickCount++); false; }} catch (error) {{ error instanceof RangeError; }}"
+        );
+
+        assert_eq!(runtime.evaluate(&source), Ok(ScriptValue::Boolean(true)));
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("clickCount"),
+            Ok(ScriptValue::Number(MAX_CLICK_LISTENERS as f64))
+        );
+    }
+
+    #[test]
+    fn removing_a_click_listener_after_rebinding_only_changes_the_new_generation() {
+        let (first_document, _) = document_with_click_target();
+        let (second_document, second_action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(first_document)
+            .expect("first document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.clickCount = 0; globalThis.listener = () => clickCount++; document.getElementById('action').addEventListener('click', listener)"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+        runtime
+            .bind_document(second_document)
+            .expect("replacement document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "const action = document.getElementById('action'); action.addEventListener('click', listener); action.removeEventListener('click', listener)"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(runtime.dispatch_click(second_action), Ok(false));
+        assert_eq!(runtime.evaluate("clickCount"), Ok(ScriptValue::Number(0.0)));
+    }
+
+    #[test]
+    fn removing_the_last_click_listener_releases_its_callback() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.action = document.getElementById('action'); globalThis.listenerRef = (() => { const listener = () => {}; action.addEventListener('click', listener); return new WeakRef(listener); })(); action.removeEventListener('click', listenerRef.deref()); true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        runtime.runtime.run_gc();
+
+        assert_eq!(
+            runtime.evaluate("listenerRef.deref() === undefined"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(runtime.dispatch_click(action), Ok(false));
+    }
+
+    #[test]
     fn rebinding_a_document_retires_its_click_listeners() {
         let (first_document, action) = document_with_click_target();
         let (second_document, second_action) = document_with_click_target();

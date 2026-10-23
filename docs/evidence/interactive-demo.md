@@ -8,7 +8,7 @@ Run the opt-in macOS example with:
 CARGO_NET_OFFLINE=true cargo run -p acro-platform-macos --example interactive_demo
 ```
 
-The window remains open until the user closes it. Its two HTML pages and one image are compiled-in fixtures. The worker installs one fixed trusted-fixture click listener for the explicit action link; it updates visible status text through a changed DOM snapshot. The demo does not execute parser-discovered scripts or external scripts and has no network loader, external-browser launch, file access or system URL handler. The `acro-script` listener subset accepts only direct click listeners on elements, caps all registrations at 64 per document generation, and does not implement bubbling or listener removal.
+The window remains open until the user closes it. Its two HTML pages and one image are compiled-in fixtures. The worker installs one fixed trusted-fixture click listener for the explicit action link; it updates visible status text through a changed DOM snapshot. The demo does not execute parser-discovered scripts or external scripts and has no network loader, external-browser launch, file access or system URL handler. The `acro-script` listener subset supports direct click listener registration and removal on elements, caps active registrations at 64 per document generation, and does not implement bubbling or capture.
 
 Controls:
 

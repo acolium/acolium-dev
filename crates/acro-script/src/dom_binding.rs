@@ -32,8 +32,9 @@ const DOM_BOOTSTRAP: &str = r#"
   const cacheGet = Map.prototype.get;
   const cacheSet = Map.prototype.set;
   const cacheClear = Map.prototype.clear;
-  const arrayIncludes = Array.prototype.includes;
+  const cacheDelete = Map.prototype.delete;
   const arrayPush = Array.prototype.push;
+  const arraySplice = Array.prototype.splice;
   const apply = Reflect.apply;
   const stringify = String;
   const freeze = Object.freeze;
@@ -64,17 +65,29 @@ const DOM_BOOTSTRAP: &str = r#"
 
     const event = apply(freeze, null, [{ type: "click", target: entry.target, currentTarget: entry.target }]);
     const length = entry.callbacks.length;
+    for (let index = 0; index < length; index++) {
+      entry.callbacks[index].dispatchEligible = true;
+    }
     let failed = false;
     let firstError;
-    for (let index = 0; index < length; index++) {
+    for (let index = 0; index < length && index < entry.callbacks.length;) {
+      const record = entry.callbacks[index];
+      if (!record.dispatchEligible) {
+        index++;
+        continue;
+      }
       try {
-        apply(entry.callbacks[index], entry.target, [event]);
+        apply(record.callback, entry.target, [event]);
       } catch (error) {
         if (!failed) {
           failed = true;
           firstError = error;
         }
       }
+      if (entry.callbacks[index] === record) index++;
+    }
+    for (let index = 0; index < entry.callbacks.length; index++) {
+      entry.callbacks[index].dispatchEligible = false;
     }
     if (failed) throw firstError;
     return true;
@@ -115,7 +128,11 @@ const DOM_BOOTSTRAP: &str = r#"
 
       const key = generationKey(handle.runtime, handle.generation, handle.node);
       let entry = apply(cacheGet, clickListeners, [key]);
-      if (entry !== undefined && apply(arrayIncludes, entry.callbacks, [callback])) return;
+      if (entry !== undefined) {
+        for (let index = 0; index < entry.callbacks.length; index++) {
+          if (entry.callbacks[index].callback === callback) return;
+        }
+      }
       if (clickListenerCount >= maxClickListeners) {
         throw new RangeErrorCtor("click listener limit exceeded");
       }
@@ -123,8 +140,25 @@ const DOM_BOOTSTRAP: &str = r#"
         entry = { target: this, callbacks: [] };
         apply(cacheSet, clickListeners, [key, entry]);
       }
-      apply(arrayPush, entry.callbacks, [callback]);
+      apply(arrayPush, entry.callbacks, [{ callback, dispatchEligible: false }]);
       clickListenerCount++;
+    } },
+    removeEventListener: { value(type, callback) {
+      if (type !== "click") throw new TypeErrorCtor("Only click listeners are supported");
+      if (typeof callback !== "function") throw new TypeErrorCtor("Click listener must be a function");
+      const handle = handleFor(this);
+      if (bridge.nodeType(handle) !== 1) throw new TypeErrorCtor("Click listeners require an element");
+
+      const key = generationKey(handle.runtime, handle.generation, handle.node);
+      const entry = apply(cacheGet, clickListeners, [key]);
+      if (entry === undefined) return;
+      for (let index = 0; index < entry.callbacks.length; index++) {
+        if (entry.callbacks[index].callback !== callback) continue;
+        apply(arraySplice, entry.callbacks, [index, 1]);
+        clickListenerCount--;
+        if (entry.callbacks.length === 0) apply(cacheDelete, clickListeners, [key]);
+        return;
+      }
     } },
     textContent: {
       get() { return bridge.textContent(handleFor(this)); },
