@@ -391,7 +391,7 @@ fn run_worker(
             generation,
             &ingress,
             snapshots,
-            notifications,
+            &notifications,
             &stop_requested,
             &mut dispatch,
         )
@@ -407,7 +407,7 @@ fn run_worker_loop(
     generation: NavigationGeneration,
     ingress: &PageWorkerIngress,
     snapshots: LatestDocumentSnapshot,
-    notifications: SyncSender<()>,
+    notifications: &SyncSender<()>,
     stop_requested: &AtomicBool,
     dispatch: &mut impl FnMut(BrowserTask, &mut ScriptRuntime),
 ) -> PageWorkerExit {
