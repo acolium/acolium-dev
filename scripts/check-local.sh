@@ -14,4 +14,5 @@ fi
 cargo fmt --all -- --check
 cargo check --workspace --all-targets
 cargo test --workspace
+cargo test --workspace --examples
 cargo clippy --workspace --all-targets -- -D warnings
