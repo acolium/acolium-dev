@@ -101,6 +101,8 @@ pub enum PageWorkerExit {
     },
     /// The page worker's ingress queue was retired before it could accept a task.
     QueueRetired { discarded_queued_tasks: usize },
+    /// The worker loop panicked and its remaining queued tasks were discarded.
+    WorkerPanicked { discarded_queued_tasks: usize },
 }
 
 /// Error while starting a dedicated page worker.
@@ -383,15 +385,20 @@ fn run_worker(
     stop_requested: Arc<AtomicBool>,
     mut dispatch: impl FnMut(BrowserTask, &mut ScriptRuntime),
 ) -> PageWorkerExit {
-    let exit = run_worker_loop(
-        &mut runner,
-        generation,
-        &ingress,
-        snapshots,
-        notifications,
-        &stop_requested,
-        &mut dispatch,
-    );
+    let exit = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        run_worker_loop(
+            &mut runner,
+            generation,
+            &ingress,
+            snapshots,
+            notifications,
+            &stop_requested,
+            &mut dispatch,
+        )
+    }))
+    .unwrap_or(PageWorkerExit::WorkerPanicked {
+        discarded_queued_tasks: 0,
+    });
     finish_worker(&ingress, exit)
 }
 
@@ -567,6 +574,9 @@ fn finish_worker(ingress: &PageWorkerIngress, mut exit: PageWorkerExit) -> PageW
             ..
         }
         | PageWorkerExit::QueueRetired {
+            discarded_queued_tasks: discarded,
+        }
+        | PageWorkerExit::WorkerPanicked {
             discarded_queued_tasks: discarded,
         } => *discarded += discarded_queued_tasks,
     }
@@ -815,6 +825,60 @@ mod tests {
             Ok(PageWorkerExit::Shutdown {
                 discarded_queued_tasks: 1,
                 discarded_active_task: true,
+            })
+        ));
+    }
+
+    #[test]
+    fn callback_panic_retires_ingress_and_reports_discarded_tasks() {
+        let generation = generation();
+        let (started_sender, started_receiver) = mpsc::sync_channel(1);
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let worker_gate = Arc::clone(&gate);
+        let worker = PageWorker::spawn(
+            generation,
+            Document::new(),
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |_, _| {
+                let _ = started_sender.send(());
+                let (released, changed) = &*worker_gate;
+                let mut released = released.lock().expect("test gate lock");
+                while !*released {
+                    released = changed.wait(released).expect("test gate wait");
+                }
+                panic!("trusted fixture callback panic");
+            },
+        )
+        .expect("worker runtime starts");
+
+        assert_eq!(
+            worker.submit(click(generation, 1)),
+            PageWorkerSubmitOutcome::Queued
+        );
+        started_receiver
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("first task reaches the callback");
+        assert_eq!(
+            worker.submit(click(generation, 1)),
+            PageWorkerSubmitOutcome::Queued
+        );
+
+        let (released, changed) = &*gate;
+        *released.lock().expect("test gate lock") = true;
+        changed.notify_one();
+        assert!(matches!(
+            worker.wait_for_snapshot(generation, std::time::Duration::from_secs(5)),
+            super::PageWorkerSnapshotWaitOutcome::WorkerStopped
+        ));
+        assert_eq!(
+            worker.submit(click(generation, 1)),
+            PageWorkerSubmitOutcome::WorkerStopped
+        );
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::WorkerPanicked {
+                discarded_queued_tasks: 1
             })
         ));
     }
