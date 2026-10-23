@@ -8,12 +8,12 @@ Run the opt-in macOS example with:
 CARGO_NET_OFFLINE=true cargo run -p acro-platform-macos --example interactive_demo
 ```
 
-The window remains open until the user closes it. Its two HTML pages and one image are compiled-in fixtures. It has no script execution, network loader, external-browser launch, file access or system URL handler.
+The window remains open until the user closes it. Its two HTML pages and one image are compiled-in fixtures. One explicit trusted-fixture link executes a fixed host callback on the page worker and updates visible status text through a changed DOM snapshot. The demo has no general page event listeners, parser-discovered scripts, network loader, external-browser launch, file access or system URL handler.
 
 Controls:
 
 - Move over a link to show its outline and link cursor.
-- Click a local link, or focus it with Tab/Shift+Tab and activate it with Enter.
+- Click a local link, or focus it with Tab/Shift+Tab and activate it with Enter. The `Run the trusted JavaScript fixture` link increments its visible count on the page worker; it is a host-mapped fixture action, not an inline page handler.
 - Press Command+[ to go Back through the in-memory history.
 - Drag across text to select it; Command+C copies the selected text.
 - Click an unlinked image to select it. A short click on the linked image follows its allowlisted fixture route, while dragging either image selects it; Command+C copies its alt text when present. This does not copy image pixels.
@@ -39,7 +39,7 @@ The example's CPU replay suite runs without opening a native window. The merged 
 CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo
 ```
 
-It covers bounded fixture resolution/history, pointer hover without scene rebuild, image dragging while a link becomes hovered, scroll/Back overlay invalidation, resize cancellation of pending link/image gestures, pointer-leave and focus-loss cancellation, 2× scale changes, text drag/copy, Shift-click extension, fragment-only navigation, keyboard activation, verification-counter classification and stale-generation cancellation. Worker-backed model regressions mutate the trusted fixture document on a `PageWorker`, apply the snapshot on the UI-owned model, prove changed text hit data survives a later resize, reject stale generations/revisions before rendering, and clear preexisting text/image selection overlays after scene replacement. They do not prove the live demo event loop owns a worker or forwards native tasks. On the current continuation branch, the interaction crate passed 28 unit tests, including fragment semantic snapshots, mixed-direction selection, off-viewport rejection and the exact 18,432-byte (18 KiB) alt payload. The engine suite passed 18 tests, including selection across nested inline wrappers with mixed RTL/LTR text and DOM-order copy. These prove model/controller behavior only; they do not prove that macOS delivered a real gesture, that Metal presented pixels, or that `pbcopy` ran. Double-click word selection is not represented by the current platform event contract.
+It covers bounded fixture resolution/history, pointer hover without scene rebuild, image dragging while a link becomes hovered, scroll/Back overlay invalidation, resize cancellation of pending link/image gestures, pointer-leave and focus-loss cancellation, 2× scale changes, text drag/copy, Shift-click extension, fragment-only navigation, keyboard activation, verification-counter classification and stale-generation cancellation. An application-owned worker regression submits the explicit fixture click through the demo's worker owner, waits for its wake, consumes the snapshot on the UI owner and proves that the JavaScript action count survives same-document fragment navigation. Other worker-backed regressions prove changed text hit data survives resize, reject stale generations/revisions before rendering and clear old text/image selection overlays after scene replacement. These CPU tests do not prove Winit delivered a real native click or that Metal presented the changed pixels. On the current continuation branch, the interaction crate passed 28 unit tests, including fragment semantic snapshots, mixed-direction selection, off-viewport rejection and the exact 18,432-byte (18 KiB) alt payload. The engine suite passed 18 tests, including selection across nested inline wrappers with mixed RTL/LTR text and DOM-order copy. These prove model/controller behavior only; they do not prove that macOS delivered a real gesture, that Metal presented pixels, or that `pbcopy` ran. Double-click word selection is not represented by the current platform event contract.
 
 ## Synthetic input workload baseline
 

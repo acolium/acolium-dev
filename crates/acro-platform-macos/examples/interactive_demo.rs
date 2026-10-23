@@ -5,7 +5,11 @@ mod demo {
     use std::fmt;
     use std::sync::Arc;
 
-    use acro_browser::{DocumentSnapshot, NavigationController, NavigationGeneration};
+    use acro_browser::{
+        BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
+        DocumentSnapshotTakeOutcome, NavigationController, NavigationGeneration, PageWorker,
+        PageWorkerSubmitOutcome,
+    };
     use acro_dom::{Document, NodeKind};
     use acro_engine::{
         PipelineMetrics, RenderOutput, render_document_with_linked_stylesheets_and_images,
@@ -24,12 +28,16 @@ mod demo {
     };
     use acro_platform_macos::{MacApplication, MacPointerSample, MacWindow, MacWindowHandler};
     use acro_scene::Scene;
+    use acro_script::{ScriptLimits, ScriptRuntime};
 
     const INDEX_HTML: &str = "<!doctype html><html><body>\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, or drag across an image.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
         <p><a href=\"#picture\">Jump to the image on this page</a>.</p>\
+        <p><a id=\"run-script\" href=\"#script-action\">Run the trusted JavaScript fixture</a>.</p>\
+        <p id=\"script-status\">The trusted JavaScript fixture has not run.</p>\
+        <h2 id=\"script-action\">Trusted JavaScript fixture</h2>\
         <p id=\"selection\">Drag across this sentence to select and copy its text.</p>\
         <p>This offline fixture stays in the demo and never loads a network resource.</p>\
         <p>Scroll keeps the retained page scene and only changes the document transform.</p>\
@@ -224,11 +232,12 @@ mod demo {
 
     impl Error for DemoError {}
 
-    #[derive(Debug, Default, PartialEq, Eq)]
+    #[derive(Debug, Default, PartialEq)]
     struct DemoEffects {
         redraw: bool,
         clipboard_text: Option<String>,
         input_outcome: Option<DemoInputOutcome>,
+        page_task: Option<BrowserTaskEvent>,
     }
 
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -243,7 +252,6 @@ mod demo {
         text_changed: bool,
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     enum SnapshotApplyOutcome {
         Applied,
@@ -258,12 +266,13 @@ mod demo {
         images: ImageSelectionController,
         navigation: FixtureNavigator,
         metrics: Option<SurfaceMetrics>,
+        document_generation: Option<NavigationGeneration>,
         content_height: f32,
         scroll_offset: Point,
         anchor_offsets: HashMap<String, f32>,
         rendered_page: Option<FixturePage>,
         rendered_document_revision: Option<(NavigationGeneration, u64)>,
-        snapshot_document: Option<(NavigationGeneration, Document)>,
+        retained_document: Option<(NavigationGeneration, Document)>,
         pipeline_metrics: PipelineMetrics,
         pipeline_rebuild_count: usize,
     }
@@ -277,12 +286,13 @@ mod demo {
                 images: ImageSelectionController::default(),
                 navigation: FixtureNavigator::new(),
                 metrics: None,
+                document_generation: None,
                 content_height: 0.0,
                 scroll_offset: Point::default(),
                 anchor_offsets: HashMap::new(),
                 rendered_page: None,
                 rendered_document_revision: None,
-                snapshot_document: None,
+                retained_document: None,
                 pipeline_metrics: PipelineMetrics::default(),
                 pipeline_rebuild_count: 0,
             }
@@ -419,6 +429,7 @@ mod demo {
                         };
                         effects.input_outcome = Some(input_outcome);
                         if let Some(request) = outcome.activated_link {
+                            effects.page_task = self.fixture_script_task(&request);
                             if self.navigate_request(request, font)? {
                                 effects.redraw = true;
                                 return Ok(effects);
@@ -451,6 +462,7 @@ mod demo {
                     }
                     KeyboardKey::Enter => {
                         if let Some(request) = self.links.activate_focused_link(&self.scene) {
+                            effects.page_task = self.fixture_script_task(&request);
                             effects.redraw = self.navigate_request(request, font)?;
                         }
                     }
@@ -556,6 +568,14 @@ mod demo {
             self.apply_location(old_page, font)
         }
 
+        fn fixture_script_task(&self, request: &NavigationRequest) -> Option<BrowserTaskEvent> {
+            (request.scene_generation == self.scene.generation()
+                && request.href.as_ref() == "#script-action")
+                .then_some(BrowserTaskEvent::Click {
+                    target: request.source_node,
+                })
+        }
+
         fn go_back(&mut self, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
             if !self.navigation.back() {
                 return Ok(false);
@@ -592,6 +612,7 @@ mod demo {
 
         fn reload(&mut self, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
             self.navigation.reload();
+            self.document_generation = Some(self.navigation.generation());
             let viewport = self
                 .metrics
                 .ok_or_else(|| DemoError("window metrics are not available".into()))?
@@ -622,7 +643,6 @@ mod demo {
             let Some(metrics) = self.metrics else {
                 return false;
             };
-            self.retag_document_generation();
             let previous = self.scroll_offset.y;
             self.scroll_offset.y = self
                 .navigation
@@ -644,13 +664,14 @@ mod demo {
             self.scroll_offset.y != previous || overlay_changed
         }
 
-        #[cfg_attr(not(test), allow(dead_code))]
         fn apply_snapshot(
             &mut self,
             snapshot: DocumentSnapshot,
             font: &dyn TextMeasurer,
         ) -> Result<SnapshotApplyOutcome, DemoError> {
-            let generation = self.navigation.generation();
+            let Some(generation) = self.document_generation else {
+                return Ok(SnapshotApplyOutcome::StaleGeneration);
+            };
             if snapshot.generation() != generation {
                 return Ok(SnapshotApplyOutcome::StaleGeneration);
             }
@@ -682,7 +703,7 @@ mod demo {
                 &images,
             )
             .map_err(|error| DemoError(format!("render snapshot failed: {error:?}")))?;
-            self.install_render_output(output, viewport, generation, false, true);
+            self.install_render_output(output, viewport, generation, false);
             Ok(SnapshotApplyOutcome::Applied)
         }
 
@@ -692,14 +713,28 @@ mod demo {
             font: &dyn TextMeasurer,
             seek_fragment: bool,
         ) -> Result<(), DemoError> {
-            let generation = self.navigation.generation();
+            let page = self.navigation.location().page;
+            // Fragment navigation changes history generation without replacing this document.
+            let generation = match self.document_generation {
+                Some(generation)
+                    if self
+                        .rendered_page
+                        .is_none_or(|rendered_page| rendered_page == page) =>
+                {
+                    generation
+                }
+                _ => {
+                    let generation = self.navigation.generation();
+                    self.document_generation = Some(generation);
+                    generation
+                }
+            };
             let cached_document =
-                self.snapshot_document
+                self.retained_document
                     .take()
                     .and_then(|(document_generation, document)| {
                         (document_generation == generation).then_some(document)
                     });
-            let retain_document = cached_document.is_some();
             let images = fixture_image_resources()?;
             let output = if let Some(document) = cached_document {
                 render_document_with_linked_stylesheets_and_images(
@@ -719,13 +754,7 @@ mod demo {
                 )
                 .map_err(|error| DemoError(format!("render fixture failed: {error:?}")))?
             };
-            self.install_render_output(
-                output,
-                viewport,
-                generation,
-                seek_fragment,
-                retain_document,
-            );
+            self.install_render_output(output, viewport, generation, seek_fragment);
             Ok(())
         }
 
@@ -735,7 +764,6 @@ mod demo {
             viewport: Size,
             generation: NavigationGeneration,
             seek_fragment: bool,
-            retain_document: bool,
         ) {
             let revision = output.document.mutation_revision();
             self.content_height = output.layout.content_size.height;
@@ -746,11 +774,7 @@ mod demo {
             self.text.scene_changed(&self.scene);
             self.rendered_page = Some(self.navigation.location().page);
             self.rendered_document_revision = Some((generation, revision));
-            if retain_document {
-                self.snapshot_document = Some((generation, output.document));
-            } else {
-                self.snapshot_document = None;
-            }
+            self.retained_document = Some((generation, output.document));
             self.pipeline_rebuild_count += 1;
             eprintln!(
                 "interactive demo: route={} rebuild={} parse_ns={} style_ns={} layout_ns={} paint_ns={} nodes={} text_fragments={} image_fragments={}",
@@ -784,14 +808,19 @@ mod demo {
             self.update_selection_overlay();
         }
 
-        fn retag_document_generation(&mut self) {
-            let generation = self.navigation.generation();
-            if let Some((_, revision)) = self.rendered_document_revision {
-                self.rendered_document_revision = Some((generation, revision));
+        fn worker_document(&self) -> Option<Document> {
+            let generation = self.document_generation?;
+            if self.rendered_page != Some(self.navigation.location().page) {
+                return None;
             }
-            if let Some((_, document)) = self.snapshot_document.take() {
-                self.snapshot_document = Some((generation, document));
-            }
+            self.retained_document
+                .as_ref()
+                .filter(|(document_generation, _)| *document_generation == generation)
+                .map(|(_, document)| document.clone())
+        }
+
+        fn document_generation(&self) -> Option<NavigationGeneration> {
+            self.document_generation
         }
 
         fn content_viewport(&self, metrics: SurfaceMetrics) -> ContentViewport {
@@ -829,6 +858,39 @@ mod demo {
             )
             .map_err(|error| DemoError(error.to_string()))?;
         Ok(images.finish())
+    }
+
+    fn element_with_id(document: &Document, expected_id: &str) -> Option<acro_foundation::NodeId> {
+        document.node_ids().find(|node_id| {
+            matches!(document.node(*node_id).map(|node| node.kind()),
+            Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| {
+                attribute.name.as_ref() == "id" && attribute.value.as_ref() == expected_id
+            }))
+        })
+    }
+
+    fn spawn_fixture_worker(
+        generation: NavigationGeneration,
+        document: Document,
+        event_loop_waker: Arc<dyn Fn() + Send + Sync>,
+    ) -> Result<PageWorker, DemoError> {
+        let action_node = element_with_id(&document, "run-script");
+        PageWorker::spawn_with_snapshot_wakeup(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |task, runtime: &mut ScriptRuntime| {
+                if matches!(task.event(), BrowserTaskEvent::Click { target } if Some(target) == action_node)
+                {
+                    let _ = runtime.evaluate(
+                        "globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; document.getElementById('script-status').firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; void 0;",
+                    );
+                }
+            },
+            move || event_loop_waker(),
+        )
+        .map_err(|error| DemoError(format!("start page worker failed: {error:?}")))
     }
 
     fn collect_anchor_offsets(output: &RenderOutput) -> HashMap<String, f32> {
@@ -967,6 +1029,11 @@ mod demo {
         }
     }
 
+    struct LivePageWorker {
+        generation: NavigationGeneration,
+        worker: PageWorker,
+    }
+
     #[derive(Default)]
     struct InteractiveDemo {
         model: DemoModel,
@@ -976,6 +1043,8 @@ mod demo {
         verify_interactions: bool,
         verification_counters: VerificationCounters,
         native_pointer_sample: Option<MacPointerSample>,
+        event_loop_waker: Option<Arc<dyn Fn() + Send + Sync>>,
+        page_worker: Option<LivePageWorker>,
     }
 
     impl ApplicationHandler for InteractiveDemo {
@@ -1009,6 +1078,13 @@ mod demo {
                     return;
                 }
             };
+            if let Err(error) = self.sync_page_worker() {
+                self.error = Some(error.to_string());
+                return;
+            }
+            if let Some(task) = effects.page_task {
+                self.submit_page_task(task);
+            }
             if self.verify_interactions {
                 self.verification_counters.observe(event);
                 let text_selection = self.model.text.selection().map(|selection| {
@@ -1099,6 +1175,14 @@ mod demo {
     }
 
     impl MacWindowHandler for InteractiveDemo {
+        fn set_event_loop_waker(&mut self, waker: Arc<dyn Fn() + Send + Sync>) {
+            self.event_loop_waker = Some(waker);
+        }
+
+        fn user_wakeup(&mut self) {
+            self.consume_page_snapshot();
+        }
+
         fn pointer_diagnostics_enabled(&self) -> bool {
             self.verify_interactions
         }
@@ -1133,6 +1217,81 @@ mod demo {
     }
 
     impl InteractiveDemo {
+        fn sync_page_worker(&mut self) -> Result<(), DemoError> {
+            let Some(generation) = self.model.document_generation() else {
+                self.page_worker.take();
+                return Ok(());
+            };
+            if self
+                .page_worker
+                .as_ref()
+                .is_some_and(|worker| worker.generation == generation)
+            {
+                return Ok(());
+            }
+            self.page_worker.take();
+            let Some(document) = self.model.worker_document() else {
+                return Ok(());
+            };
+            let Some(event_loop_waker) = self.event_loop_waker.clone() else {
+                return Err(DemoError("event-loop wake route is unavailable".into()));
+            };
+            let worker = spawn_fixture_worker(generation, document, event_loop_waker)?;
+            self.page_worker = Some(LivePageWorker { generation, worker });
+            Ok(())
+        }
+
+        fn submit_page_task(&self, event: BrowserTaskEvent) {
+            let Some(generation) = self.model.document_generation() else {
+                return;
+            };
+            let Some(worker) = self
+                .page_worker
+                .as_ref()
+                .filter(|worker| worker.generation == generation)
+            else {
+                return;
+            };
+            let outcome = worker.worker.submit(BrowserTask::new(generation, event));
+            if outcome != PageWorkerSubmitOutcome::Queued {
+                eprintln!("interactive demo: page input was not queued: {outcome:?}");
+            }
+        }
+
+        fn consume_page_snapshot(&mut self) {
+            let Some(snapshot) = self.take_page_snapshot() else {
+                return;
+            };
+            let Some(font) = self.font.clone() else {
+                self.error = Some("snapshot arrived before the demo font was ready".into());
+                return;
+            };
+            self.apply_page_snapshot(snapshot, &font);
+        }
+
+        fn take_page_snapshot(&self) -> Option<DocumentSnapshot> {
+            let generation = self.model.document_generation()?;
+            let worker = self
+                .page_worker
+                .as_ref()
+                .filter(|worker| worker.generation == generation)?;
+            let DocumentSnapshotTakeOutcome::Snapshot(snapshot) =
+                worker.worker.take_snapshot(generation)
+            else {
+                return None;
+            };
+            Some(snapshot)
+        }
+
+        fn apply_page_snapshot(&mut self, snapshot: DocumentSnapshot, font: &dyn TextMeasurer) {
+            match self.model.apply_snapshot(snapshot, font) {
+                Ok(SnapshotApplyOutcome::Applied) => {}
+                Ok(SnapshotApplyOutcome::StaleGeneration | SnapshotApplyOutcome::StaleRevision) => {
+                }
+                Err(error) => self.error = Some(error.to_string()),
+            }
+        }
+
         fn print_verification_targets(&self) {
             let scroll_y = self.model.scroll_offset.y;
             eprintln!(
@@ -1199,8 +1358,9 @@ mod demo {
 
         use super::{
             DemoInputOutcome, DemoModel, FixtureLocation, FixtureNavigationError, FixtureNavigator,
-            FixturePage, INDEX_HTML, SnapshotApplyOutcome, VerificationCounters, event_kind,
-            resolve_fixture_href, verification_pointer_details, verification_targets_changed,
+            FixturePage, INDEX_HTML, InteractiveDemo, SnapshotApplyOutcome, VerificationCounters,
+            element_with_id, event_kind, resolve_fixture_href, verification_pointer_details,
+            verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -1230,6 +1390,210 @@ mod demo {
                 )
                 .unwrap();
             model
+        }
+
+        #[test]
+        fn retained_fixture_document_starts_a_worker_that_wakes_and_updates_the_scene() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let link = application
+                .model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target.as_ref() == "#script-action")
+                .expect("trusted script action link renders");
+            let position = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            application
+                .model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let activation = application
+                .model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let task = activation
+                .page_task
+                .expect("script action activation becomes a worker task");
+            let generation = application
+                .model
+                .document_generation()
+                .expect("fixture generation exists");
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            application.sync_page_worker().unwrap();
+            let document = application.model.worker_document().unwrap();
+            let target = element_with_id(&document, "run-script")
+                .expect("action node remains in the retained document");
+            assert_eq!(
+                task,
+                BrowserTaskEvent::Click { target },
+                "link activation must target the trusted fixture action",
+            );
+            application.submit_page_task(task);
+            wake_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("snapshot callback wakes the owner");
+            let snapshot = application
+                .take_page_snapshot()
+                .expect("the owner can take the published snapshot");
+            application.apply_page_snapshot(snapshot, &TestMeasurer);
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            let status = element_with_id(document, "script-status").unwrap();
+            let status_text = document
+                .children(status)
+                .next()
+                .and_then(|node| document.node(node))
+                .and_then(|node| match node.kind() {
+                    acro_dom::NodeKind::Text(text) => Some(text.as_ref()),
+                    _ => None,
+                })
+                .expect("script action leaves its visible status text");
+            assert_eq!(status_text, "Trusted fixture JavaScript ran 1 time(s).");
+            assert!(application.model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Index,
+                fragment: Some("picture".into()),
+            }));
+            application.model.apply_fragment_location();
+            assert!(application.model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Index,
+                fragment: Some("script-action".into()),
+            }));
+            application.model.apply_fragment_location();
+            assert_eq!(application.model.document_generation(), Some(generation));
+            application.submit_page_task(task);
+            wake_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("the same worker wakes after fragment navigation");
+            let snapshot = application
+                .take_page_snapshot()
+                .expect("the owner can take the second published snapshot");
+            application.apply_page_snapshot(snapshot, &TestMeasurer);
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            let status = element_with_id(document, "script-status").unwrap();
+            let status_text = document
+                .children(status)
+                .next()
+                .and_then(|node| document.node(node))
+                .and_then(|node| match node.kind() {
+                    acro_dom::NodeKind::Text(text) => Some(text.as_ref()),
+                    _ => None,
+                })
+                .expect("script action updates the visible status after navigation");
+            assert_eq!(status_text, "Trusted fixture JavaScript ran 2 time(s).");
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn keyboard_activated_fixture_link_becomes_a_click_task() {
+            let mut model = rendered_model(800.0);
+            let action_target = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target.as_ref() == "#script-action")
+                .expect("trusted script action link renders")
+                .target_node;
+            for _ in 0..model.scene.link_hit_regions().len() {
+                if model.links.focused_link() == Some(action_target) {
+                    break;
+                }
+                assert!(model.links.focus_next_link(&model.scene, false));
+            }
+            assert_eq!(model.links.focused_link(), Some(action_target));
+            let document = model
+                .worker_document()
+                .expect("fixture document is retained");
+            let target = element_with_id(&document, "run-script")
+                .expect("action link has a stable DOM node");
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(effects.page_task, Some(BrowserTaskEvent::Click { target }));
+        }
+
+        #[test]
+        fn live_page_worker_keeps_fragment_runtime_and_restarts_for_page_changes() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                event_loop_waker: Some(Arc::new(|| {})),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            let first_generation = application.page_worker.as_ref().unwrap().generation;
+            assert_eq!(
+                Some(first_generation),
+                application.model.document_generation()
+            );
+
+            assert!(application.model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Index,
+                fragment: Some("picture".into()),
+            }));
+            application.model.apply_fragment_location();
+            application.sync_page_worker().unwrap();
+            let fragment_generation = application.page_worker.as_ref().unwrap().generation;
+            assert_eq!(first_generation, fragment_generation);
+            assert_ne!(
+                Some(fragment_generation),
+                Some(application.model.navigation.generation())
+            );
+            assert_eq!(
+                Some(fragment_generation),
+                application.model.document_generation()
+            );
+
+            assert!(application.model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Details,
+                fragment: None,
+            }));
+            application
+                .model
+                .rebuild_scene(Size::new(420.0, 800.0), &TestMeasurer, true)
+                .unwrap();
+            application.sync_page_worker().unwrap();
+            let details_generation = application.page_worker.as_ref().unwrap().generation;
+            assert_ne!(fragment_generation, details_generation);
+            assert_eq!(
+                Some(details_generation),
+                application.model.document_generation()
+            );
         }
 
         fn worker_snapshot(
@@ -1413,10 +1777,14 @@ mod demo {
             assert_eq!(model.pipeline_rebuild_count, rebuild_count);
             assert_eq!(model.scene.generation(), scene_generation);
 
+            let previous_page = model.navigation.location().page;
             assert!(model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Details,
                 fragment: None,
             }));
+            model.apply_location(previous_page, &TestMeasurer).unwrap();
+            let rebuild_count = model.pipeline_rebuild_count;
+            let scene_generation = model.scene.generation();
             assert_eq!(
                 model
                     .apply_snapshot(late_generation, &TestMeasurer)
