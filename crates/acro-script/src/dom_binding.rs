@@ -24,6 +24,14 @@ const DOM_BOOTSTRAP: &str = r#"
   delete globalThis.__acrolium_dom_bridge;
 
   const handles = new WeakMap();
+  const wrappers = new Map();
+  const weakRef = WeakRef;
+  const weakRefDeref = WeakRef.prototype.deref;
+  const cacheGet = Map.prototype.get;
+  const cacheSet = Map.prototype.set;
+  const cacheClear = Map.prototype.clear;
+  const apply = Reflect.apply;
+  let wrapperGeneration = null;
   const nodePrototype = Object.create(null);
   const handleFor = node => {
     const handle = handles.get(node);
@@ -32,8 +40,17 @@ const DOM_BOOTSTRAP: &str = r#"
   };
   const wrap = handle => {
     if (handle == null) return null;
+    if (wrapperGeneration !== handle.generation) {
+      apply(cacheClear, wrappers, []);
+      wrapperGeneration = handle.generation;
+    }
+    const cachedRef = apply(cacheGet, wrappers, [handle.node]);
+    const cached = cachedRef === undefined ? undefined : apply(weakRefDeref, cachedRef, []);
+    if (cached !== undefined) return cached;
+
     const node = Object.create(nodePrototype);
     handles.set(node, handle);
+    apply(cacheSet, wrappers, [handle.node, new weakRef(node)]);
     return node;
   };
 

@@ -836,6 +836,12 @@ mod tests {
             Ok(ScriptValue::Boolean(true))
         );
         assert_eq!(
+            runtime.evaluate(
+                "(() => { const node = document.getElementById('status'); return node === document.getElementById('status') && node.firstChild === node.firstChild; })()"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
             runtime.evaluate("document.getElementById('status').data"),
             Err(ScriptError::EvaluationFailed)
         );
@@ -881,7 +887,7 @@ mod tests {
             .expect("text exists");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.retainedNode = document.getElementById('status').firstChild; retainedNode.data"
+                "globalThis.retainedElement = document.getElementById('status'); globalThis.retainedNode = retainedElement.firstChild; retainedNode.data"
             ),
             Ok(ScriptValue::String("Before".into()))
         );
@@ -900,6 +906,12 @@ mod tests {
         assert_eq!(
             runtime.evaluate("document.getElementById('status').textContent"),
             Ok(ScriptValue::String("After".into()))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const node = document.getElementById('status'); return node !== retainedElement && node === document.getElementById('status') && node.firstChild !== retainedNode && node.firstChild === node.firstChild; })()"
+            ),
+            Ok(ScriptValue::Boolean(true))
         );
     }
 
