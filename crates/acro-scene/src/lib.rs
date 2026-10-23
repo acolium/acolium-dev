@@ -193,18 +193,17 @@ impl Scene {
     ) -> (Option<&LinkHitRegion>, Cursor) {
         let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
         if self.hit_test_items.is_empty() {
-            let link = self
-                .link_hit_regions
-                .iter()
-                .rev()
-                .find(|region| region.rect.contains(document_point));
+            let link =
+                self.link_hit_regions.iter().rev().find(|region| {
+                    contains_with_clip(region.rect, region.clip_rect, document_point)
+                });
             let cursor = if link.is_some() {
                 Cursor::Pointer
             } else if self
                 .text_hit_regions
                 .iter()
                 .rev()
-                .any(|region| region.rect.contains(document_point))
+                .any(|region| contains_with_clip(region.rect, region.clip_rect, document_point))
             {
                 Cursor::Text
             } else {
@@ -218,10 +217,12 @@ impl Scene {
                 HitTestItem::Box {
                     node,
                     rect,
+                    clip_rect,
                     cursor: item_cursor,
-                } if rect.contains(document_point) => {
+                } if contains_with_clip(rect, clip_rect, document_point) => {
                     let link = self.link_hit_regions.iter().rev().find(|region| {
-                        region.target_node == node && region.rect.contains(document_point)
+                        region.target_node == node
+                            && contains_with_clip(region.rect, region.clip_rect, document_point)
                     });
                     return (link, resolve_cursor(item_cursor, false));
                 }
@@ -235,10 +236,12 @@ impl Scene {
                     };
                     let link_region =
                         link_region_index.and_then(|index| self.link_hit_regions.get(index));
-                    if link_region.is_some_and(|region| region.rect.contains(document_point)) {
+                    if link_region.is_some_and(|region| {
+                        contains_with_clip(region.rect, region.clip_rect, document_point)
+                    }) {
                         return (link_region, resolve_cursor(text_region.cursor, true));
                     }
-                    if text_region.rect.contains(document_point) {
+                    if contains_with_clip(text_region.rect, text_region.clip_rect, document_point) {
                         return (link_region, resolve_cursor(text_region.cursor, true));
                     }
                 }
@@ -247,7 +250,7 @@ impl Scene {
                     link_region_index,
                 } => {
                     if let Some(region) = self.image_hit_regions.get(region_index) {
-                        if region.rect.contains(document_point) {
+                        if contains_with_clip(region.rect, region.clip_rect, document_point) {
                             let link = link_region_index
                                 .and_then(|index| self.link_hit_regions.get(index));
                             return (link, resolve_cursor(region.cursor, false));
@@ -271,7 +274,7 @@ impl Scene {
                 .text_hit_regions
                 .iter()
                 .rev()
-                .find(|region| region.rect.contains(document_point));
+                .find(|region| contains_with_clip(region.rect, region.clip_rect, document_point));
         }
         match self.topmost_hit_test_item(document_point, false)? {
             HitTestItem::Text { region_index, .. } => self.text_hit_regions.get(region_index),
@@ -291,7 +294,7 @@ impl Scene {
                 .image_hit_regions
                 .iter()
                 .rev()
-                .find(|region| region.rect.contains(document_point));
+                .find(|region| contains_with_clip(region.rect, region.clip_rect, document_point));
         }
         match self.topmost_hit_test_item(document_point, false)? {
             HitTestItem::Image { region_index, .. } => self.image_hit_regions.get(region_index),
@@ -309,7 +312,9 @@ impl Scene {
             .rev()
             .copied()
             .find(|item| match item {
-                HitTestItem::Box { rect, .. } => rect.contains(document_point),
+                HitTestItem::Box {
+                    rect, clip_rect, ..
+                } => contains_with_clip(*rect, *clip_rect, document_point),
                 HitTestItem::Text {
                     region_index,
                     link_region_index,
@@ -317,16 +322,24 @@ impl Scene {
                     .text_hit_regions
                     .get(*region_index)
                     .is_some_and(|region| {
-                        region.rect.contains(document_point)
+                        contains_with_clip(region.rect, region.clip_rect, document_point)
                             || (include_linked_text_gaps
                                 && link_region_index
                                     .and_then(|index| self.link_hit_regions.get(index))
-                                    .is_some_and(|link| link.rect.contains(document_point)))
+                                    .is_some_and(|link| {
+                                        contains_with_clip(
+                                            link.rect,
+                                            link.clip_rect,
+                                            document_point,
+                                        )
+                                    }))
                     }),
                 HitTestItem::Image { region_index, .. } => self
                     .image_hit_regions
                     .get(*region_index)
-                    .is_some_and(|region| region.rect.contains(document_point)),
+                    .is_some_and(|region| {
+                        contains_with_clip(region.rect, region.clip_rect, document_point)
+                    }),
             })
     }
 
@@ -502,6 +515,14 @@ impl SceneMemoryStats {
     }
 }
 
+fn contains_with_clip(
+    rect: acro_geometry::Rect,
+    clip_rect: Option<acro_geometry::Rect>,
+    point: Point,
+) -> bool {
+    rect.contains(point) && clip_rect.is_none_or(|clip| clip.contains(point))
+}
+
 fn resolve_cursor(cursor: Cursor, text_target: bool) -> Cursor {
     match cursor {
         Cursor::Auto if text_target => Cursor::Text,
@@ -556,11 +577,13 @@ mod tests {
             link_hit_regions: vec![LinkHitRegion {
                 target_node: NodeId::from_index(0).unwrap(),
                 rect: Rect::new(1.0, 1.0, 4.0, 4.0),
+                clip_rect: None,
                 target: Arc::from("/same"),
             }],
             hit_test_items: vec![HitTestItem::Box {
                 node: NodeId::from_index(0).unwrap(),
                 rect: Rect::new(1.0, 1.0, 4.0, 4.0),
+                clip_rect: None,
                 cursor: Cursor::Auto,
             }],
             ..DisplayList::default()
@@ -588,6 +611,7 @@ mod tests {
             link_hit_regions: vec![LinkHitRegion {
                 target_node: NodeId::from_index(0).unwrap(),
                 rect: Rect::new(10.0, 20.0, 40.0, 16.0),
+                clip_rect: None,
                 target: Arc::from("/local"),
             }],
             ..DisplayList::default()
@@ -615,11 +639,13 @@ mod tests {
             link_hit_regions: vec![LinkHitRegion {
                 target_node,
                 rect: link_rect,
+                clip_rect: None,
                 target: Arc::from("/inline"),
             }],
             hit_test_items: vec![HitTestItem::Box {
                 node: target_node,
                 rect: link_rect,
+                clip_rect: None,
                 cursor: Cursor::Pointer,
             }],
             ..DisplayList::default()
@@ -636,6 +662,51 @@ mod tests {
     }
 
     #[test]
+    fn overflow_clips_link_and_text_hits_to_the_visible_padding_box() {
+        let target_node = NodeId::from_index(1).unwrap();
+        let mut text_sources = acro_text::TextResourcesBuilder::default();
+        let source = text_sources.push("clipped link").unwrap();
+        let visible_clip = acro_geometry::Rect::new(10.0, 20.0, 20.0, 16.0);
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            text_sources: text_sources.finish(),
+            text_hit_regions: vec![TextHitRegion {
+                node: target_node,
+                source,
+                range: acro_layout::TextRange { start: 0, len: 12 },
+                shaped_text: None,
+                rect: acro_geometry::Rect::new(10.0, 20.0, 60.0, 16.0),
+                clip_rect: Some(visible_clip),
+                cursor: Cursor::Pointer,
+            }],
+            link_hit_regions: vec![LinkHitRegion {
+                target_node,
+                rect: acro_geometry::Rect::new(10.0, 20.0, 60.0, 16.0),
+                clip_rect: Some(visible_clip),
+                target: Arc::from("/clipped"),
+            }],
+            hit_test_items: vec![HitTestItem::Text {
+                region_index: 0,
+                link_region_index: Some(0),
+            }],
+            ..DisplayList::default()
+        });
+
+        assert_eq!(
+            scene.hit_test_link(Point::new(25.0, 24.0), Point::default()),
+            Some("/clipped")
+        );
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(35.0, 24.0), Point::default()),
+            None
+        );
+        assert_eq!(
+            scene.hit_test_text_region(Point::new(35.0, 24.0), Point::default()),
+            None
+        );
+    }
+
+    #[test]
     fn link_and_cursor_share_text_inline_gap_hit() {
         let mut text_sources = acro_text::TextResourcesBuilder::default();
         let source = text_sources.push("linked text").unwrap();
@@ -649,11 +720,13 @@ mod tests {
                 range: acro_layout::TextRange { start: 0, len: 6 },
                 shaped_text: None,
                 rect: Rect::new(10.0, 20.0, 24.0, 16.0),
+                clip_rect: None,
                 cursor: Cursor::Pointer,
             }],
             link_hit_regions: vec![LinkHitRegion {
                 target_node,
                 rect: Rect::new(10.0, 20.0, 72.0, 16.0),
+                clip_rect: None,
                 target: Arc::from("/inline"),
             }],
             hit_test_items: vec![HitTestItem::Text {
@@ -710,6 +783,7 @@ mod tests {
                     resource: None,
                     alt_text: None,
                     rect: Rect::new(10.0, 20.0, 40.0, 30.0),
+                    clip_rect: None,
                     cursor: Cursor::Auto,
                 },
                 ImageHitRegion {
@@ -717,6 +791,7 @@ mod tests {
                     resource: None,
                     alt_text: None,
                     rect: Rect::new(20.0, 25.0, 40.0, 30.0),
+                    clip_rect: None,
                     cursor: Cursor::Auto,
                 },
             ],
@@ -750,6 +825,7 @@ mod tests {
                 range: acro_layout::TextRange { start: 0, len: 4 },
                 shaped_text: None,
                 rect: text_rect,
+                clip_rect: None,
                 cursor: Cursor::Auto,
             }],
             image_hit_regions: vec![
@@ -758,6 +834,7 @@ mod tests {
                     resource: None,
                     alt_text: None,
                     rect: auto_image_rect,
+                    clip_rect: None,
                     cursor: Cursor::Auto,
                 },
                 ImageHitRegion {
@@ -765,6 +842,7 @@ mod tests {
                     resource: None,
                     alt_text: None,
                     rect: pointer_image_rect,
+                    clip_rect: None,
                     cursor: Cursor::Pointer,
                 },
             ],
@@ -784,6 +862,7 @@ mod tests {
                 HitTestItem::Box {
                     node: NodeId::from_index(3).unwrap(),
                     rect: blocker_rect,
+                    clip_rect: None,
                     cursor: Cursor::Default,
                 },
             ],
@@ -944,6 +1023,7 @@ mod tests {
             link_hit_regions: vec![LinkHitRegion {
                 target_node: NodeId::from_index(0).unwrap(),
                 rect,
+                clip_rect: None,
                 target: Arc::from("/under"),
             }],
             image_hit_regions: vec![ImageHitRegion {
@@ -951,6 +1031,7 @@ mod tests {
                 resource: None,
                 alt_text: None,
                 rect,
+                clip_rect: None,
                 cursor: Cursor::Auto,
             }],
             hit_test_items: vec![
@@ -961,6 +1042,7 @@ mod tests {
                 HitTestItem::Box {
                     node: NodeId::from_index(2).unwrap(),
                     rect,
+                    clip_rect: None,
                     cursor: Cursor::Default,
                 },
             ],

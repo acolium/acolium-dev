@@ -1,0 +1,19 @@
+# CSS overflow clipping evidence
+
+## Supported contract
+
+The author CSS subset accepts non-inherited `overflow: visible|hidden`; the initial value is `visible`. `hidden` clips descendants of block and flex containers to the container's padding box. The container itself remains painted. Nested padding-box clips intersect. Block overflow-hidden containers also contain their first/last child margins instead of collapsing them through the container. Inline and table containers do not establish clips, and axis-specific overflow, `auto`, `scroll` and `clip` are unsupported. This slice does not create scroll containers or scroll ranges.
+
+One clip range is shared across layout extent calculation, paint-list clip transitions, GPU scissor rectangles, scene hit testing and text/image selection and hover/focus link outlines. The renderer converts the logical clip through scroll and backing scale before intersecting the viewport scissor. A clipped-out fragment creates no hit target; a partially clipped fragment retains the clip on its hit and selection geometry.
+
+## Deterministic and native evidence
+
+CPU regressions cover CSS parsing/default/non-inheritance, nested clip intersection, block padding-box bounds, flex clipping, suppression of hidden overflow from page extent, display-list clip transitions, clipped link hits, caret/text selection and image outlines. The fixture [`author-css.html`](../../tests/fixtures/author-css.html) adds a green padded/bordered hidden-overflow block with an oversized red child. The successful native macOS capture shows the red child ending at the padding-box edge while the border remains visible.
+
+The capture at [`author-css-500x520.png`](native-render/author-css-500x520.png) is 1000×1040 physical pixels at backing scale 2. Against [`author-css-500x520-before-overflow.png`](native-render/author-css-500x520-before-overflow.png), the deterministic comparator reported `similar`: 10,064 changed pixels (0.9677%), MAE 1.8115, SSIM 0.99103, edge F1 0.97532 and unmatched edge ratio 0.1865%. The changed region is `[0,432,148,500]` and the changed-edge region is `[0,431,149,501]` in exclusive `[x1,y1,x2,y2]` coordinates. No resizing or padding was used; alpha compositing background was white and per-channel changed-pixel threshold was 3. The report and all generated diff/edge/residual images are in [`overflow-clipping-diff`](native-render/overflow-clipping-diff/).
+
+The author-CSS frame now records 42 paint commands, 3 renderer draw calls, 37,152 used vertex-buffer bytes and 61,352 uploaded bytes, versus 35 commands, 2 draw calls, 35,856 used bytes and 60,056 uploaded bytes in the previous capture. Accounted GPU capacity remained 8,419,952 bytes. Clip transitions split batching and add one draw call in this fixture; this one capture is not a general performance measurement. `ComputedStyle` remains 152 bytes on the measured macOS arm64/Rust 1.95.0 target; `Overflow` is one byte and occupies existing struct padding. Layout records clip-context capacity, and layout/paint snapshots expose peak active-clip stack capacity separately from retained bytes. These counters exclude allocator metadata and process/RSS effects.
+
+## Verification
+
+Pre-commit verification on `codex/product-readiness-css-js-2026-10-23` atop `c8f7253` passed `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh`, and `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh`, plus `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh`. The render trace differed only by the new default overflow field. Native smoke matched all nine canonical RGB frames and resource invariants with tracked evidence unchanged. Native screenshot capture verifies renderer output only; it does not establish live macOS pointer, keyboard or clipboard delivery.

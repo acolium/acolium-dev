@@ -9,7 +9,7 @@ use acro_geometry::{Point, Rect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignItems, Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display, JustifyContent,
-    LengthPercentage, LineHeight, Position, StyleTree, TextAlign, VerticalAlign,
+    LengthPercentage, LineHeight, Overflow, Position, StyleTree, TextAlign, VerticalAlign,
 };
 use acro_text::{
     LineBreakPlanError, ShapedClusterMetric, ShapedText, ShapedTextId, TextDirection,
@@ -98,6 +98,81 @@ pub struct PaintItem {
     pub node_order: u32,
     pub kind: PaintItemKind,
     pub fragment_index: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ClipContext {
+    /// First descendant paint order covered by this block's overflow clip.
+    pub start_order: u32,
+    /// Exclusive end of the block's descendant subtree.
+    pub end_order: u32,
+    /// The block's padding box in document coordinates.
+    pub rect: Rect,
+}
+
+pub struct ClipContextCursor<'a> {
+    contexts: &'a [ClipContext],
+    next_context: usize,
+    active: Vec<ActiveClip>,
+}
+
+#[derive(Clone, Copy)]
+struct ActiveClip {
+    end_order: u32,
+    rect: Rect,
+}
+
+impl<'a> ClipContextCursor<'a> {
+    #[must_use]
+    pub fn new(contexts: &'a [ClipContext]) -> Self {
+        Self {
+            contexts,
+            next_context: 0,
+            active: Vec::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn clip_for_order(&mut self, order: u32) -> Option<Rect> {
+        while self
+            .active
+            .last()
+            .is_some_and(|clip| clip.end_order <= order)
+        {
+            self.active.pop();
+        }
+        while let Some(context) = self.contexts.get(self.next_context)
+            && context.start_order <= order
+        {
+            self.next_context += 1;
+            if context.end_order <= order {
+                continue;
+            }
+            self.active.reserve(1);
+            let rect = self.active.last().map_or(context.rect, |parent| {
+                parent.rect.intersection(context.rect).unwrap_or_else(|| {
+                    Rect::new(
+                        parent.rect.origin.x.max(context.rect.origin.x),
+                        parent.rect.origin.y.max(context.rect.origin.y),
+                        0.0,
+                        0.0,
+                    )
+                })
+            });
+            self.active.push(ActiveClip {
+                end_order: context.end_order,
+                rect,
+            });
+        }
+        self.active.last().map(|clip| clip.rect)
+    }
+
+    #[must_use]
+    pub fn capacity_bytes(&self) -> usize {
+        self.active
+            .capacity()
+            .saturating_mul(std::mem::size_of::<ActiveClip>())
+    }
 }
 
 /// Baseline-relative font metrics and the preferred contribution from `line-height`.
@@ -221,6 +296,7 @@ pub struct LayoutOutput {
     pub text: Vec<TextFragment>,
     pub images: Vec<ImageFragment>,
     pub paint_order: Vec<PaintItem>,
+    pub clip_contexts: Vec<ClipContext>,
     pub copy_text_nodes: Vec<CopyTextNode>,
     pub text_sources: TextResources,
     pub canvas_background: CanvasBackground,
@@ -235,6 +311,8 @@ pub struct LayoutOutput {
     pub peak_node_order_capacity_bytes: usize,
     /// Peak capacity of active flex-item lists, excluding allocator overhead.
     pub peak_flex_item_capacity_bytes: usize,
+    /// Peak capacity of the active overflow-clip stack, excluding allocator overhead.
+    pub peak_clip_stack_capacity_bytes: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -247,8 +325,11 @@ pub struct LayoutMemoryStats {
     pub image_fragment_capacity_bytes: usize,
     pub paint_order_count: usize,
     pub paint_order_capacity_bytes: usize,
+    pub clip_context_count: usize,
+    pub clip_context_capacity_bytes: usize,
     pub copy_text_node_count: usize,
     pub copy_text_node_capacity_bytes: usize,
+    pub peak_clip_stack_capacity_bytes: usize,
     pub peak_pass_scratch_capacity_bytes: usize,
 }
 
@@ -259,6 +340,7 @@ impl LayoutMemoryStats {
             .saturating_add(self.text_fragment_capacity_bytes)
             .saturating_add(self.image_fragment_capacity_bytes)
             .saturating_add(self.paint_order_capacity_bytes)
+            .saturating_add(self.clip_context_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
     }
 }
@@ -287,17 +369,24 @@ impl LayoutOutput {
                 .paint_order
                 .capacity()
                 .saturating_mul(std::mem::size_of::<PaintItem>()),
+            clip_context_count: self.clip_contexts.len(),
+            clip_context_capacity_bytes: self
+                .clip_contexts
+                .capacity()
+                .saturating_mul(std::mem::size_of::<ClipContext>()),
             copy_text_node_count: self.copy_text_nodes.len(),
             copy_text_node_capacity_bytes: self
                 .copy_text_nodes
                 .capacity()
                 .saturating_mul(std::mem::size_of::<CopyTextNode>()),
+            peak_clip_stack_capacity_bytes: self.peak_clip_stack_capacity_bytes,
             peak_pass_scratch_capacity_bytes: self
                 .peak_table_grid_capacity_bytes
                 .saturating_add(self.peak_inline_box_context_capacity_bytes)
                 .saturating_add(self.peak_inline_image_alignment_capacity_bytes)
                 .saturating_add(self.peak_node_order_capacity_bytes)
-                .saturating_add(self.peak_flex_item_capacity_bytes),
+                .saturating_add(self.peak_flex_item_capacity_bytes)
+                .saturating_add(self.peak_clip_stack_capacity_bytes),
         }
     }
 }
@@ -315,7 +404,11 @@ enum Event {
         link_target: Option<ActiveLink>,
         ordered_list_ordinal: Option<u32>,
     },
-    ExitBlock,
+    ExitBlock {
+        node_id: NodeId,
+        node_order: u32,
+        clip_box_index: Option<usize>,
+    },
     ExitInline,
     ExitTableRow,
     ExitFlexContainer,
@@ -553,9 +646,14 @@ pub fn layout_document_with_images(
                             role: BlockRole::TableCell(row_index),
                             has_in_flow_content: false,
                             last_child_is_block: false,
+                            clips_overflow: false,
                         });
                         flow.block_depth += 1;
-                        events.push(Event::ExitBlock);
+                        events.push(Event::ExitBlock {
+                            node_id,
+                            node_order: node_order[node_id.index()],
+                            clip_box_index: None,
+                        });
                         flow.y = content_start_y;
                         flow.line_start_x = cell_x + border_widths[3] + style.padding_left;
                         flow.x = flow.line_start_x;
@@ -698,9 +796,14 @@ pub fn layout_document_with_images(
                             role: BlockRole::Normal,
                             has_in_flow_content: true,
                             last_child_is_block: false,
+                            clips_overflow: false,
                         });
                         flow.block_depth += 1;
-                        events.push(Event::ExitBlock);
+                        events.push(Event::ExitBlock {
+                            node_id,
+                            node_order: node_order[node_id.index()],
+                            clip_box_index: None,
+                        });
                         flow.x = flow.line_start_x;
                     }
                     NodeKind::Element(element) if element.tag_name.as_ref() == "img" => {
@@ -765,6 +868,9 @@ pub fn layout_document_with_images(
                             || element.tag_name.as_ref() == "table"
                             || (element.tag_name.as_ref() == "caption" && flow.in_table()) =>
                     {
+                        let clips_overflow = element.tag_name.as_ref() != "table"
+                            && matches!(style.display, Display::Block | Display::Flex)
+                            && style.overflow == Overflow::Hidden;
                         let border_widths = style.border.used_widths();
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
@@ -775,6 +881,7 @@ pub fn layout_document_with_images(
                         let (top_strut, top_collapsed_with_parent, start_y) = flow.begin_block(
                             style.margin_top,
                             element.tag_name.as_ref() != "html"
+                                && !clips_overflow
                                 && style.padding_top == 0.0
                                 && border_widths[0] == 0.0,
                             &mut output.boxes,
@@ -867,6 +974,7 @@ pub fn layout_document_with_images(
                             top_strut,
                             top_collapsed_with_parent,
                             allows_margin_collapse: style.display != Display::Flex
+                                && !clips_overflow
                                 && element.tag_name.as_ref() != "html",
                             previous_line_start_x,
                             previous_width,
@@ -881,9 +989,14 @@ pub fn layout_document_with_images(
                             content_start_y,
                             has_in_flow_content: false,
                             last_child_is_block: false,
+                            clips_overflow,
                         });
                         flow.block_depth += 1;
-                        events.push(Event::ExitBlock);
+                        events.push(Event::ExitBlock {
+                            node_id,
+                            node_order: node_order[node_id.index()],
+                            clip_box_index: clips_overflow.then_some(box_index),
+                        });
                         flow.y = content_start_y;
                         flow.line_start_x = box_x + border_widths[3] + style.padding_left;
                         flow.x = flow.line_start_x;
@@ -1076,8 +1189,28 @@ pub fn layout_document_with_images(
                     }
                 }
             }
-            Event::ExitBlock => {
+            Event::ExitBlock {
+                node_id,
+                node_order: block_order,
+                clip_box_index,
+            } => {
                 flow.finish_block(&mut output.boxes, &mut output.text, &mut output.images);
+                if let Some(box_index) = clip_box_index
+                    && let Some(fragment) = output.boxes.get(box_index)
+                {
+                    let border = styles.get(node_id).border.used_widths();
+                    let rect = fragment.rect;
+                    output.clip_contexts.push(ClipContext {
+                        start_order: block_order.saturating_add(1),
+                        end_order: next_node_order,
+                        rect: Rect::new(
+                            rect.origin.x + border[3],
+                            rect.origin.y + border[0],
+                            (rect.size.width - border[1] - border[3]).max(0.0),
+                            (rect.size.height - border[0] - border[2]).max(0.0),
+                        ),
+                    });
+                }
                 copy_hard_breaks_before_next_text = copy_hard_breaks_before_next_text.max(1);
             }
             Event::ExitInline => {
@@ -1102,41 +1235,14 @@ pub fn layout_document_with_images(
 
     flow.flush_pending_margin();
     flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
-    let (visible_right, visible_bottom) = output
-        .boxes
-        .iter()
-        .map(|fragment| &fragment.rect)
-        .chain(output.text.iter().map(|fragment| &fragment.rect))
-        .chain(output.images.iter().map(|fragment| &fragment.rect))
-        .fold(
-            (
-                viewport.width.max(0.0),
-                flow.overflow_bottom
-                    .map_or(flow.y, |bottom| flow.y.max(bottom)),
-            ),
-            |(visible_right, visible_bottom), rect| {
-                let right = rect.origin.x + rect.size.width;
-                let bottom = rect.origin.y + rect.size.height;
-                (
-                    if right.is_finite() {
-                        visible_right.max(right)
-                    } else {
-                        visible_right
-                    },
-                    if bottom.is_finite() {
-                        visible_bottom.max(bottom)
-                    } else {
-                        visible_bottom
-                    },
-                )
-            },
-        );
-    output.content_size = Size::new(visible_right, visible_bottom);
     output.peak_table_grid_capacity_bytes = flow.peak_table_grid_capacity_bytes;
     output.peak_inline_box_context_capacity_bytes = flow.peak_inline_box_context_capacity_bytes;
     output.peak_inline_image_alignment_capacity_bytes =
         flow.peak_inline_image_alignment_capacity_bytes;
     output.peak_flex_item_capacity_bytes = flow.peak_flex_item_capacity_bytes;
+    output
+        .clip_contexts
+        .sort_unstable_by_key(|context| context.start_order);
     let (paint_order, order_scratch_bytes) = build_paint_order(
         &output.boxes,
         &output.images,
@@ -1145,10 +1251,59 @@ pub fn layout_document_with_images(
         next_node_order as usize,
     );
     output.paint_order = paint_order;
+    let mut clip_cursor = ClipContextCursor::new(&output.clip_contexts);
+    let (visible_right, visible_bottom) = output.paint_order.iter().fold(
+        (
+            viewport.width.max(0.0),
+            flow.overflow_bottom
+                .map_or(flow.y, |bottom| flow.y.max(bottom)),
+        ),
+        |(visible_right, visible_bottom), item| {
+            let rect = match item.kind {
+                PaintItemKind::Box => output
+                    .boxes
+                    .get(item.fragment_index)
+                    .map(|fragment| fragment.rect),
+                PaintItemKind::Image => output
+                    .images
+                    .get(item.fragment_index)
+                    .map(|fragment| fragment.rect),
+                PaintItemKind::Text => output
+                    .text
+                    .get(item.fragment_index)
+                    .map(|fragment| fragment.rect),
+            };
+            let Some(rect) = rect else {
+                return (visible_right, visible_bottom);
+            };
+            let Some(rect) = clip_cursor
+                .clip_for_order(item.node_order)
+                .map_or(Some(rect), |clip| rect.intersection(clip))
+            else {
+                return (visible_right, visible_bottom);
+            };
+            let right = rect.origin.x + rect.size.width;
+            let bottom = rect.origin.y + rect.size.height;
+            (
+                if right.is_finite() {
+                    visible_right.max(right)
+                } else {
+                    visible_right
+                },
+                if bottom.is_finite() {
+                    visible_bottom.max(bottom)
+                } else {
+                    visible_bottom
+                },
+            )
+        },
+    );
+    output.content_size = Size::new(visible_right, visible_bottom);
     output.peak_node_order_capacity_bytes = node_order
         .capacity()
         .saturating_mul(std::mem::size_of::<u32>())
         .saturating_add(order_scratch_bytes);
+    output.peak_clip_stack_capacity_bytes = clip_cursor.capacity_bytes();
     output.text_sources = text_sources.finish();
     Ok(output)
 }
@@ -2729,6 +2884,7 @@ struct BlockContext {
     role: BlockRole,
     has_in_flow_content: bool,
     last_child_is_block: bool,
+    clips_overflow: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -2913,7 +3069,7 @@ fn closing_inline_edge_width(
                 }
                 break;
             }
-            Event::ExitBlock
+            Event::ExitBlock { .. }
             | Event::ExitTableRow
             | Event::ExitFlexContainer
             | Event::ExitFlexItem { .. } => break,
@@ -3734,7 +3890,7 @@ impl Flow {
         let used_height =
             constrain_dimension(tentative_height, context.min_height, context.max_height);
         let content_bottom = context.content_start_y + used_height;
-        if self.y > content_bottom {
+        if self.y > content_bottom && !self.blocks.iter().any(|block| block.clips_overflow) {
             self.overflow_bottom = Some(
                 self.overflow_bottom
                     .map_or(self.y, |bottom| bottom.max(self.y)),
@@ -3986,6 +4142,7 @@ mod tests {
                 .saturating_add(layout.peak_inline_image_alignment_capacity_bytes)
                 .saturating_add(layout.peak_node_order_capacity_bytes)
                 .saturating_add(layout.peak_flex_item_capacity_bytes)
+                .saturating_add(layout.peak_clip_stack_capacity_bytes)
         );
     }
 
@@ -6309,6 +6466,84 @@ mod tests {
     }
 
     #[test]
+    fn overflow_hidden_clips_to_the_padding_box_and_excludes_overflow_from_page_extent() {
+        let document = parse(
+            "<div id='clip' style='width:20px;height:16px;padding:2px;border-style:solid;border-width:1px;overflow:hidden'><div id='child' style='width:100px;height:60px'></div></div><div id='after' style='height:5px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let clip_box = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document, "clip"))
+            .unwrap();
+        let child_box = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document, "child"))
+            .unwrap();
+        let context = layout.clip_contexts.first().unwrap();
+        let border = clip_box.border.used_widths();
+
+        assert_eq!(
+            context.rect,
+            Rect::new(
+                clip_box.rect.origin.x + border[3],
+                clip_box.rect.origin.y + border[0],
+                clip_box.rect.size.width - border[1] - border[3],
+                clip_box.rect.size.height - border[0] - border[2],
+            )
+        );
+        assert!(context.end_order > context.start_order);
+        assert!(
+            child_box.rect.origin.y + child_box.rect.size.height
+                > context.rect.origin.y + context.rect.size.height
+        );
+        assert!(layout.content_size.height < child_box.rect.origin.y + child_box.rect.size.height);
+        assert_eq!(layout.memory_stats().clip_context_count, 1);
+        assert!(layout.peak_clip_stack_capacity_bytes > 0);
+        assert_eq!(
+            layout.memory_stats().peak_clip_stack_capacity_bytes,
+            layout.peak_clip_stack_capacity_bytes
+        );
+    }
+
+    #[test]
+    fn overflow_hidden_clips_single_line_flex_contents() {
+        let document = parse(
+            "<div id='clip' style='display:flex;width:20px;height:16px;overflow:hidden'><div id='child' style='width:100px;height:60px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let clip = layout.clip_contexts.first().unwrap();
+        let child = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document, "child"))
+            .unwrap();
+
+        assert_eq!(clip.rect.size, Size::new(20.0, 16.0));
+        assert!(child.rect.size.width > clip.rect.size.width);
+        assert!(child.rect.size.height > clip.rect.size.height);
+        assert!(layout.content_size.height <= 16.0);
+    }
+
+    #[test]
+    fn table_overflow_hidden_is_outside_the_supported_clip_subset() {
+        let document =
+            parse("<table style='overflow:hidden'><tr><td>cell content</td></tr></table>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+
+        assert!(layout.clip_contexts.is_empty());
+    }
+
+    #[test]
     fn block_percentage_width_min_max_and_explicit_auto_use_containing_content_width() {
         let document = parse(
             "<div id='parent' style='width:200px;padding:10px;border-style:solid;border-width:2px'><div id='bounded' style='width:50%;min-width:60%;max-width:70%;height:10px;padding:5px;border-style:solid;border-width:1px'></div><div id='auto' style='width:120px;width:auto;height:4px'></div></div>",
@@ -6601,6 +6836,31 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(div_boxes[0].rect.origin.y, 20.0);
         assert_eq!(div_boxes[1].rect.origin.y, 52.0);
+    }
+
+    #[test]
+    fn overflow_hidden_establishes_margin_collapse_boundaries() {
+        let measurer = FixedMeasurer;
+        let document = parse(
+            "<div style='overflow:hidden'><div style='height:10px;margin-top:20px;margin-bottom:30px'></div></div><div style='height:10px;margin-top:5px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &measurer).unwrap();
+        let div_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| {
+                matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(div_boxes.len(), 3);
+        assert_eq!(div_boxes[0].rect.size.height, 60.0);
+        assert_eq!(div_boxes[1].rect.origin.y, 20.0);
+        assert_eq!(div_boxes[2].rect.origin.y, 65.0);
     }
 
     #[test]

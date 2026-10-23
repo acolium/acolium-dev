@@ -6,7 +6,7 @@ use std::sync::Arc;
 use acro_foundation::{Cursor, NodeId};
 use acro_geometry::{Point, Rect};
 use acro_image::{ImageResourceId, ImageResources};
-use acro_layout::{CopyTextNode, LayoutOutput, PaintItemKind, TextRange};
+use acro_layout::{ClipContextCursor, CopyTextNode, LayoutOutput, PaintItemKind, TextRange};
 use acro_style::Color;
 use acro_text::{ShapedTextId, TextResourceId, TextResources};
 
@@ -14,6 +14,9 @@ use acro_text::{ShapedTextId, TextResourceId, TextResources};
 pub enum DisplayCommand {
     ClearCanvas {
         color: Color,
+    },
+    SetClip {
+        rect: Option<Rect>,
     },
     FillRect {
         rect: Rect,
@@ -40,6 +43,7 @@ pub enum DisplayCommand {
 pub struct LinkHitRegion {
     pub target_node: NodeId,
     pub rect: Rect,
+    pub clip_rect: Option<Rect>,
     pub target: Arc<str>,
 }
 
@@ -50,6 +54,7 @@ pub struct TextHitRegion {
     pub range: TextRange,
     pub shaped_text: Option<ShapedTextId>,
     pub rect: Rect,
+    pub clip_rect: Option<Rect>,
     pub cursor: Cursor,
 }
 
@@ -59,6 +64,7 @@ pub struct ImageHitRegion {
     pub resource: Option<ImageResourceId>,
     pub alt_text: Option<TextResourceId>,
     pub rect: Rect,
+    pub clip_rect: Option<Rect>,
     pub cursor: Cursor,
 }
 
@@ -67,6 +73,7 @@ pub enum HitTestItem {
     Box {
         node: NodeId,
         rect: Rect,
+        clip_rect: Option<Rect>,
         cursor: Cursor,
     },
     Text {
@@ -89,6 +96,8 @@ pub struct DisplayList {
     pub text_hit_regions: Vec<TextHitRegion>,
     pub hit_test_items: Vec<HitTestItem>,
     pub copy_text_nodes: Vec<CopyTextNode>,
+    /// Peak temporary capacity used to combine nested overflow clips during paint-list creation.
+    pub peak_clip_stack_capacity_bytes: usize,
 }
 
 impl DisplayList {
@@ -129,6 +138,7 @@ impl DisplayList {
                 .copy_text_nodes
                 .capacity()
                 .saturating_mul(std::mem::size_of::<CopyTextNode>()),
+            peak_clip_stack_capacity_bytes: self.peak_clip_stack_capacity_bytes,
         }
     }
 }
@@ -141,6 +151,7 @@ pub struct DisplayListMemoryStats {
     pub text_hit_region_capacity_bytes: usize,
     pub hit_test_item_capacity_bytes: usize,
     pub copy_text_node_capacity_bytes: usize,
+    pub peak_clip_stack_capacity_bytes: usize,
 }
 
 impl DisplayListMemoryStats {
@@ -168,7 +179,8 @@ pub fn build_display_list_with_images(
     let command_capacity = 1usize
         .saturating_add(layout.boxes.len().saturating_mul(5))
         .saturating_add(layout.images.len())
-        .saturating_add(layout.text.len().saturating_mul(2));
+        .saturating_add(layout.text.len().saturating_mul(2))
+        .saturating_add(layout.clip_contexts.len().saturating_mul(2));
     let mut commands = Vec::with_capacity(command_capacity);
     let mut link_hit_regions: Vec<LinkHitRegion> = Vec::new();
     let mut image_hit_regions = Vec::with_capacity(layout.images.len());
@@ -180,7 +192,16 @@ pub fn build_display_list_with_images(
 
     let mut underline_command = None;
     let mut link_merge_allowed = false;
+    let mut current_clip = None;
+    let mut clip_cursor = ClipContextCursor::new(&layout.clip_contexts);
     for item in &layout.paint_order {
+        let clip_rect = clip_cursor.clip_for_order(item.node_order);
+        if clip_rect != current_clip {
+            commands.push(DisplayCommand::SetClip { rect: clip_rect });
+            current_clip = clip_rect;
+            underline_command = None;
+            link_merge_allowed = false;
+        }
         match item.kind {
             PaintItemKind::Box => {
                 let Some(fragment) = layout.boxes.get(item.fragment_index) else {
@@ -191,10 +212,11 @@ pub fn build_display_list_with_images(
                     fragment,
                     Some(fragment.node) != layout.canvas_background.source,
                 );
-                if is_hittable_rect(fragment.rect) {
+                if is_visible_rect(fragment.rect, clip_rect) {
                     hit_test_items.push(HitTestItem::Box {
                         node: fragment.node,
                         rect: fragment.rect,
+                        clip_rect,
                         cursor: fragment.cursor,
                     });
                 }
@@ -205,12 +227,13 @@ pub fn build_display_list_with_images(
                 let Some(fragment) = layout.images.get(item.fragment_index) else {
                     continue;
                 };
-                let region_index = if is_hittable_rect(fragment.rect) {
+                let region_index = if is_visible_rect(fragment.rect, clip_rect) {
                     image_hit_regions.push(ImageHitRegion {
                         node: fragment.node,
                         resource: fragment.resource,
                         alt_text: fragment.alt_text,
                         rect: fragment.rect,
+                        clip_rect,
                         cursor: fragment.cursor,
                     });
                     Some(image_hit_regions.len() - 1)
@@ -225,6 +248,7 @@ pub fn build_display_list_with_images(
                     push_link_hit_region(
                         &mut link_hit_regions,
                         fragment.rect,
+                        clip_rect,
                         target_node,
                         target,
                         link_merge_allowed,
@@ -268,13 +292,14 @@ pub fn build_display_list_with_images(
                     HitTestItem::Box { .. } | HitTestItem::Text { .. } => false,
                 });
                 // Rendered fallback text belongs to the atomic image hit target.
-                let region_index = if !image_alt_text && is_hittable_rect(fragment.rect) {
+                let region_index = if !image_alt_text && is_visible_rect(fragment.rect, clip_rect) {
                     text_hit_regions.push(TextHitRegion {
                         node: fragment.node,
                         source: fragment.source,
                         range: fragment.range,
                         shaped_text: fragment.shaped_text,
                         rect: fragment.rect,
+                        clip_rect,
                         cursor: fragment.cursor,
                     });
                     Some(text_hit_regions.len() - 1)
@@ -289,6 +314,7 @@ pub fn build_display_list_with_images(
                     push_link_hit_region(
                         &mut link_hit_regions,
                         fragment.rect,
+                        clip_rect,
                         target_node,
                         target,
                         link_merge_allowed,
@@ -360,6 +386,7 @@ pub fn build_display_list_with_images(
         text_hit_regions,
         hit_test_items,
         copy_text_nodes: layout.copy_text_nodes.clone(),
+        peak_clip_stack_capacity_bytes: clip_cursor.capacity_bytes(),
     }
 }
 
@@ -429,9 +456,14 @@ fn is_hittable_rect(rect: Rect) -> bool {
         && rect.size.height > 0.0
 }
 
+fn is_visible_rect(rect: Rect, clip_rect: Option<Rect>) -> bool {
+    is_hittable_rect(rect) && clip_rect.is_none_or(|clip| rect.intersection(clip).is_some())
+}
+
 fn push_link_hit_region(
     regions: &mut Vec<LinkHitRegion>,
     rect: Rect,
+    clip_rect: Option<Rect>,
     target_node: NodeId,
     target: &Arc<str>,
     allow_merge: bool,
@@ -443,6 +475,7 @@ fn push_link_hit_region(
         if let Some(previous) = regions.last_mut() {
             if previous.target_node == target_node
                 && Arc::ptr_eq(&previous.target, target)
+                && previous.clip_rect == clip_rect
                 && previous.rect.origin.y == rect.origin.y
                 && previous.rect.origin.x + previous.rect.size.width <= rect.origin.x
             {
@@ -455,6 +488,7 @@ fn push_link_hit_region(
     regions.push(LinkHitRegion {
         target_node,
         rect,
+        clip_rect,
         target: Arc::clone(target),
     });
     Some(regions.len() - 1)
@@ -471,10 +505,13 @@ mod tests {
     use acro_geometry::Size;
     use acro_html::parse;
     use acro_image::ImageResourcesBuilder;
-    use acro_layout::{TextMeasurer, layout_document, layout_document_with_images};
+    use acro_layout::{
+        ClipContextCursor, PaintItemKind, TextMeasurer, layout_document,
+        layout_document_with_images,
+    };
     use acro_style::{Color, compute_styles};
 
-    use super::{DisplayCommand, build_display_list, build_display_list_with_images};
+    use super::{DisplayCommand, HitTestItem, build_display_list, build_display_list_with_images};
 
     struct FixedMeasurer;
 
@@ -533,6 +570,64 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn overflow_clip_commands_and_hit_regions_share_the_layout_clip() {
+        let document = parse(
+            "<div style='width:30px;height:24px;padding:2px;border-style:solid;border-width:1px;overflow:hidden'><div style='width:40px;height:34px;padding:1px;overflow:hidden'><a href='/target'>linked</a></div></div><p>outside</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let text_item = layout
+            .paint_order
+            .iter()
+            .find(|item| item.kind == PaintItemKind::Text)
+            .unwrap();
+        let clip_rect = ClipContextCursor::new(&layout.clip_contexts)
+            .clip_for_order(text_item.node_order)
+            .unwrap();
+        let expected_clip = layout.clip_contexts[0]
+            .rect
+            .intersection(layout.clip_contexts[1].rect)
+            .unwrap();
+
+        assert_eq!(layout.clip_contexts.len(), 2);
+        assert_eq!(clip_rect, expected_clip);
+        assert!(!display.text_hit_regions.is_empty());
+        assert!(!display.link_hit_regions.is_empty());
+        assert!(display
+            .commands
+            .iter()
+            .any(|command| matches!(command, DisplayCommand::SetClip { rect: Some(rect) } if *rect == clip_rect)));
+        assert!(
+            display
+                .commands
+                .iter()
+                .any(|command| matches!(command, DisplayCommand::SetClip { rect: None }))
+        );
+        assert!(
+            display
+                .text_hit_regions
+                .iter()
+                .any(|region| region.clip_rect == Some(clip_rect))
+        );
+        assert!(
+            display
+                .link_hit_regions
+                .iter()
+                .any(|region| region.clip_rect == Some(clip_rect))
+        );
+        assert!(display.hit_test_items.iter().any(|item| matches!(
+            item,
+            HitTestItem::Box {
+                clip_rect: None,
+                ..
+            }
+        )));
     }
 
     #[test]

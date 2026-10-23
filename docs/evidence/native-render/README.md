@@ -16,7 +16,7 @@ Reproduce the current baselines with `./scripts/native-render-smoke.sh`. The scr
 | `lists-400x500` | 400×500 | 800×1000 | 6 | 22,064 | 7,656,560 B |
 | `links-420x520` | 420×520 | 840×1040 | 7 | 33,464 | 7,950,960 B |
 | `images-440x540` | 440×540 | 880×1080 | 8 | 30,540 | 8,262,256 B |
-| `author-css-500x520` | 500×520 | 1000×1040 | 9 | 60,056 | 8,419,952 B |
+| `author-css-500x520` | 500×520 | 1000×1040 | 9 | 61,352 | 8,419,952 B |
 
 These numbers belong to the recorded run that generated the evidence. They are observations, not benchmark thresholds. Later source changes require a new successful run before the same values or pixels can be claimed for that later head.
 
@@ -40,7 +40,7 @@ Decoded pixel backing and source-name `Arc<str>` payloads are shared across immu
 
 ## CSS/layout evidence boundary
 
-The captured author-CSS frame documents the earlier embedded stylesheet/inline-style subset, inheritance, specificity/source order, display, dimensions/padding/margins and canvas-background propagation. Later CPU-only PR #10 additions include solid borders, definite width percentages, sparse table `colspan`, wrapped inline fragments and active-formatting parser recovery. The native images must not be used as proof of those later additions without a fresh run.
+The captured author-CSS frame documents embedded stylesheet/inline-style behavior, inheritance, specificity/source order, display, dimensions/padding/margins, canvas-background propagation and block overflow clipping. Its overflow-hidden fixture adds one draw call as clip transitions split batching; the native pixel comparison and CPU contracts are recorded in [CSS overflow clipping evidence](../css-overflow-clipping.md). Later CPU-only PR #10 additions include solid borders, definite width percentages, sparse table `colspan`, wrapped inline fragments and active-formatting parser recovery. The native images must not be used as proof of those later additions without a fresh run.
 
 The current basic fixture adds two links positioned in a limited single-line row Flexbox layout. Compared with the earlier `basic-800x600` baseline, only that row and the following content change; the visual comparison recorded 9,129 changed pixels out of 1,920,000 (0.4755%) at 1600×1200. The expected row addition moves following text down by 36 CSS pixels. The current native smoke was rerun after that comparison and all nine frames matched their checked-in RGB baselines.
 

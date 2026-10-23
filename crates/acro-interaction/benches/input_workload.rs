@@ -54,6 +54,7 @@ fn build_scene(fragments: usize, overlap_links: bool) -> Scene {
         links.push(LinkHitRegion {
             target_node: node,
             rect: link_rect,
+            clip_rect: None,
             target: Arc::clone(&target),
         });
         text.push(TextHitRegion {
@@ -62,6 +63,7 @@ fn build_scene(fragments: usize, overlap_links: bool) -> Scene {
             range: TextRange { start: 0, len: 1 },
             shaped_text: None,
             rect,
+            clip_rect: None,
             cursor: Cursor::Auto,
         });
         copy_nodes.push(CopyTextNode {
@@ -163,6 +165,7 @@ fn build_mixed_bidi_shaped_line(graphemes: usize) -> Scene {
             },
             shaped_text: Some(shaped_id),
             rect: Rect::new(0.0, 0.0, graphemes as f32, SCROLL_LINE_HEIGHT),
+            clip_rect: None,
             cursor: Cursor::Auto,
         }],
         copy_text_nodes: vec![CopyTextNode {

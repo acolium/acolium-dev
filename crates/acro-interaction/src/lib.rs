@@ -338,12 +338,11 @@ impl LinkInteractionController {
             return None;
         }
         let target_node = self.focused_link?;
-        let rect = scene
+        let region = scene
             .link_hit_regions()
             .iter()
-            .find(|region| region.target_node == target_node)?
-            .rect;
-        outline_rects(rect)
+            .find(|region| region.target_node == target_node)?;
+        clipped_outline_rects(region.rect, region.clip_rect)
     }
 
     #[must_use]
@@ -352,12 +351,11 @@ impl LinkInteractionController {
             return None;
         }
         let target_node = self.hovered_link?;
-        let rect = scene
+        let region = scene
             .link_hit_regions()
             .iter()
-            .find(|region| region.target_node == target_node)?
-            .rect;
-        outline_rects(rect)
+            .find(|region| region.target_node == target_node)?;
+        clipped_outline_rects(region.rect, region.clip_rect)
     }
 
     fn sync_scene(&mut self, scene: &Scene) {
@@ -659,12 +657,13 @@ impl TextSelectionController {
                         })
                         .or_else(|| find_caret_stop(scene, selection.focus, self.caret_line_y));
                     if let Some(stop) = stop {
-                        self.selection_rects.push(Rect::new(
-                            stop.x,
-                            stop.line_y,
-                            1.0,
-                            stop.line_height,
-                        ));
+                        let caret_rect = Rect::new(stop.x, stop.line_y, 1.0, stop.line_height);
+                        if let Some(caret_rect) = stop
+                            .clip_rect
+                            .map_or(Some(caret_rect), |clip| caret_rect.intersection(clip))
+                        {
+                            self.selection_rects.push(caret_rect);
+                        }
                     }
                 } else {
                     build_selection_rects(
@@ -795,6 +794,7 @@ pub struct ImageSelection {
     pub resource: Option<ImageResourceId>,
     pub alt_text: Option<TextResourceId>,
     pub rect: Rect,
+    pub clip_rect: Option<Rect>,
     pub scene_generation: SceneGeneration,
 }
 
@@ -911,6 +911,7 @@ impl ImageSelectionController {
                 resource: region.resource,
                 alt_text: region.alt_text,
                 rect: region.rect,
+                clip_rect: region.clip_rect,
                 scene_generation: scene.generation(),
             },
             dragged: false,
@@ -1015,7 +1016,11 @@ impl ImageSelectionController {
         self.selection = selection;
         self.selection_rects.clear();
         if let Some(selection) = selection {
-            append_image_outline(selection.rect, &mut self.selection_rects);
+            append_image_outline(
+                selection.rect,
+                selection.clip_rect,
+                &mut self.selection_rects,
+            );
         }
         true
     }
@@ -1212,11 +1217,15 @@ fn hit_image_region(
         .copied()
 }
 
-fn append_image_outline(rect: Rect, output: &mut Vec<Rect>) {
+fn append_image_outline(rect: Rect, clip_rect: Option<Rect>, output: &mut Vec<Rect>) {
     let Some(rects) = outline_rects(rect) else {
         return;
     };
-    output.extend_from_slice(&rects);
+    output.extend(
+        rects
+            .into_iter()
+            .filter_map(|rect| clip_rect.map_or(Some(rect), |clip| rect.intersection(clip))),
+    );
 }
 
 fn outline_rects(rect: Rect) -> Option<[Rect; 4]> {
@@ -1249,6 +1258,18 @@ fn outline_rects(rect: Rect) -> Option<[Rect; 4]> {
             middle_height,
         ),
     ])
+}
+
+fn clipped_outline_rects(rect: Rect, clip_rect: Option<Rect>) -> Option<[Rect; 4]> {
+    let mut rects = outline_rects(rect)?;
+    if let Some(clip) = clip_rect {
+        for outline in &mut rects {
+            *outline = outline
+                .intersection(clip)
+                .unwrap_or_else(|| Rect::new(clip.origin.x, clip.origin.y, 0.0, 0.0));
+        }
+    }
+    Some(rects)
 }
 
 fn hit_text_position(
@@ -1322,6 +1343,7 @@ struct CaretStop {
     x: f32,
     line_y: f32,
     line_height: f32,
+    clip_rect: Option<Rect>,
 }
 
 fn find_caret_stop(
@@ -1443,6 +1465,7 @@ fn visit_caret_stops_in_region(
                 for (offset, x) in [(start, start_x), (end, end_x)] {
                     if x.is_finite()
                         && region.rect.origin.y.is_finite()
+                        && caret_stop_is_visible(region, x)
                         && visit(CaretStop {
                             position: TextPosition {
                                 node: region.node,
@@ -1453,6 +1476,7 @@ fn visit_caret_stops_in_region(
                             x,
                             line_y: region.rect.origin.y,
                             line_height: region.rect.size.height,
+                            clip_rect: region.clip_rect,
                         })
                     {
                         return true;
@@ -1473,6 +1497,7 @@ fn visit_caret_stops_in_region(
             let x = region.rect.origin.x + index as f32 * cell_width;
             if x.is_finite()
                 && region.rect.origin.y.is_finite()
+                && caret_stop_is_visible(region, x)
                 && visit(CaretStop {
                     position: TextPosition {
                         node: region.node,
@@ -1483,6 +1508,7 @@ fn visit_caret_stops_in_region(
                     x,
                     line_y: region.rect.origin.y,
                     line_height: region.rect.size.height,
+                    clip_rect: region.clip_rect,
                 })
             {
                 return true;
@@ -1490,7 +1516,7 @@ fn visit_caret_stops_in_region(
             offset += grapheme.len();
         }
         let x = region.rect.origin.x + region.rect.size.width;
-        if x.is_finite() && region.rect.origin.y.is_finite() {
+        if x.is_finite() && region.rect.origin.y.is_finite() && caret_stop_is_visible(region, x) {
             return visit(CaretStop {
                 position: TextPosition {
                     node: region.node,
@@ -1501,10 +1527,19 @@ fn visit_caret_stops_in_region(
                 x,
                 line_y: region.rect.origin.y,
                 line_height: region.rect.size.height,
+                clip_rect: region.clip_rect,
             });
         }
     }
     false
+}
+
+fn caret_stop_is_visible(region: &acro_paint::TextHitRegion, x: f32) -> bool {
+    region.clip_rect.is_none_or(|clip| {
+        Rect::new(x, region.rect.origin.y, 1.0, region.rect.size.height)
+            .intersection(clip)
+            .is_some()
+    })
 }
 
 fn ordered_text_positions(
@@ -1925,9 +1960,11 @@ fn build_selection_rects(
                 selection.anchor.offset as usize,
             )
         };
+    let mut previous_clip = None;
     for region in scene.text_hit_regions() {
         let source_index = region.source.index();
         if source_index < start_source || source_index > end_source {
+            previous_clip = None;
             continue;
         }
         let region_start = region.range.start as usize;
@@ -1943,9 +1980,23 @@ fn build_selection_rects(
             region_end
         };
         if selected_start >= selected_end {
+            previous_clip = None;
             continue;
         }
-        if let Some(rect) = selection_rect_for_region(scene, region, selected_start, selected_end) {
+        let Some(rect) = selection_rect_for_region(scene, region, selected_start, selected_end)
+        else {
+            previous_clip = None;
+            continue;
+        };
+        let Some(rect) = region
+            .clip_rect
+            .map_or(Some(rect), |clip| rect.intersection(clip))
+        else {
+            previous_clip = None;
+            continue;
+        };
+        let clip_key = Some(region.clip_rect);
+        if previous_clip == clip_key {
             if let Some(previous) = rects.last_mut() {
                 if previous.origin.y == rect.origin.y
                     && previous.size.height == rect.size.height
@@ -1958,8 +2009,9 @@ fn build_selection_rects(
                     continue;
                 }
             }
-            rects.push(rect);
         }
+        rects.push(rect);
+        previous_clip = clip_key;
     }
 }
 
@@ -2090,7 +2142,7 @@ mod tests {
     use super::{
         ContentViewport, ImageSelectionController, LinkInteractionController, SemanticRole,
         TextNavigationKey, TextPosition, TextSelection, TextSelectionController,
-        copy_selected_text, hit_text_position, interaction_semantics,
+        build_selection_rects, copy_selected_text, hit_text_position, interaction_semantics,
     };
 
     fn scene_with_links(links: &[(usize, &str, Rect)]) -> Scene {
@@ -2101,6 +2153,7 @@ mod tests {
                 .map(|(node, target, rect)| LinkHitRegion {
                     target_node: NodeId::from_index(*node).unwrap(),
                     rect: *rect,
+                    clip_rect: None,
                     target: Arc::from(*target),
                 })
                 .collect(),
@@ -2131,6 +2184,7 @@ mod tests {
                     },
                     shaped_text: None,
                     rect: *rect,
+                    clip_rect: None,
                     cursor: Cursor::Auto,
                 });
             }
@@ -2164,6 +2218,7 @@ mod tests {
                 },
                 shaped_text: None,
                 rect: *rect,
+                clip_rect: None,
                 cursor: Cursor::Auto,
             })
             .collect();
@@ -2190,6 +2245,7 @@ mod tests {
                 resource: None,
                 alt_text: alt.map(|alt| text_sources.push(alt).unwrap()),
                 rect: *rect,
+                clip_rect: None,
                 cursor: Cursor::Auto,
             })
             .collect();
@@ -2206,6 +2262,7 @@ mod tests {
                         .find(|(image_node, _, _)| image_node == node)
                         .unwrap()
                         .1,
+                    clip_rect: None,
                     target: Arc::from(*target),
                 })
                 .collect(),
@@ -2251,6 +2308,7 @@ mod tests {
             link_hit_regions: vec![LinkHitRegion {
                 target_node: NodeId::from_index(1).unwrap(),
                 rect: Rect::new(30.0, 40.0, 20.0, 10.0),
+                clip_rect: None,
                 target: Arc::from("/target"),
             }],
             ..acro_paint::DisplayList::default()
@@ -2284,11 +2342,13 @@ mod tests {
                 LinkHitRegion {
                     target_node: link_node,
                     rect: text_rect,
+                    clip_rect: None,
                     target: Arc::from("/text"),
                 },
                 LinkHitRegion {
                     target_node: link_node,
                     rect: image_rect,
+                    clip_rect: None,
                     target: Arc::from("/image"),
                 },
             ],
@@ -2298,6 +2358,7 @@ mod tests {
                 range: TextRange { start: 0, len: 5 },
                 shaped_text: None,
                 rect: text_rect,
+                clip_rect: None,
                 cursor: Cursor::Auto,
             }],
             image_hit_regions: vec![ImageHitRegion {
@@ -2305,6 +2366,7 @@ mod tests {
                 resource: None,
                 alt_text: Some(image_alt),
                 rect: image_rect,
+                clip_rect: None,
                 cursor: Cursor::Auto,
             }],
             hit_test_items: vec![
@@ -2398,6 +2460,42 @@ mod tests {
                 .iter()
                 .all(|item| !item.focused && !item.selected)
         );
+    }
+
+    #[test]
+    fn text_selection_overlay_and_caret_respect_overflow_clip() {
+        let mut display = text_display_list(&[(0, "abcdefgh", Rect::new(0.0, 0.0, 80.0, 10.0), 0)]);
+        let visible_clip = Rect::new(20.0, 0.0, 30.0, 10.0);
+        display.text_hit_regions[0].clip_rect = Some(visible_clip);
+        let mut scene = Scene::default();
+        scene.replace(&display);
+        let text_node = scene.copy_text_nodes()[0];
+        let range = TextSelection {
+            anchor: TextPosition {
+                node: text_node.node,
+                source: text_node.source,
+                offset: 0,
+                scene_generation: scene.generation(),
+            },
+            focus: TextPosition {
+                node: text_node.node,
+                source: text_node.source,
+                offset: 8,
+                scene_generation: scene.generation(),
+            },
+        };
+        let mut rects = Vec::new();
+        build_selection_rects(&scene, range, None, &mut rects);
+
+        assert_eq!(rects, [visible_clip]);
+
+        let hidden_caret = TextSelection {
+            anchor: range.anchor,
+            focus: range.anchor,
+        };
+        rects.clear();
+        build_selection_rects(&scene, hidden_caret, None, &mut rects);
+        assert!(rects.is_empty());
     }
 
     #[test]
@@ -2534,6 +2632,7 @@ mod tests {
             link_hit_regions: vec![LinkHitRegion {
                 target_node: NodeId::from_index(0).unwrap(),
                 rect: Rect::new(10.0, 10.0, 60.0, 20.0),
+                clip_rect: None,
                 target: Arc::from("/same"),
             }],
             ..acro_paint::DisplayList::default()
@@ -2731,6 +2830,7 @@ mod tests {
                 range: TextRange { start: 0, len: 4 },
                 shaped_text: Some(shaped),
                 rect: Rect::new(0.0, 0.0, 20.0, 10.0),
+                clip_rect: None,
                 cursor: Cursor::Auto,
             }],
             copy_text_nodes: vec![CopyTextNode {
@@ -2836,6 +2936,7 @@ mod tests {
                     range: TextRange { start: 5, len: 2 },
                     shaped_text: Some(ltr_shaped),
                     rect: Rect::new(0.0, 0.0, 20.0, 10.0),
+                    clip_rect: None,
                     cursor: Cursor::Auto,
                 },
                 TextHitRegion {
@@ -2844,6 +2945,7 @@ mod tests {
                     range: TextRange { start: 0, len: 4 },
                     shaped_text: Some(rtl_shaped),
                     rect: Rect::new(20.0, 0.0, 40.0, 10.0),
+                    clip_rect: None,
                     cursor: Cursor::Auto,
                 },
             ],
@@ -2917,6 +3019,7 @@ mod tests {
                 range: TextRange { start: 0, len: 2 },
                 shaped_text: Some(shaped),
                 rect: Rect::new(0.0, 0.0, 20.0, 10.0),
+                clip_rect: None,
                 cursor: Cursor::Auto,
             }],
             copy_text_nodes: vec![CopyTextNode {
@@ -3121,6 +3224,41 @@ mod tests {
     }
 
     #[test]
+    fn image_selection_outline_is_clipped_to_its_overflow_container() {
+        let image_rect = Rect::new(10.0, 10.0, 40.0, 20.0);
+        let clip_rect = Rect::new(10.0, 10.0, 20.0, 20.0);
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            image_hit_regions: vec![ImageHitRegion {
+                node: NodeId::from_index(1).unwrap(),
+                resource: None,
+                alt_text: None,
+                rect: image_rect,
+                clip_rect: Some(clip_rect),
+                cursor: Cursor::Auto,
+            }],
+            hit_test_items: vec![HitTestItem::Image {
+                region_index: 0,
+                link_region_index: None,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+        let mut selection = ImageSelectionController::default();
+        let position = Point::new(20.0, 15.0);
+        selection.pointer_down(&scene, viewport(), PointerButton::Primary, position);
+        selection.pointer_up(&scene, viewport(), PointerButton::Primary, position, false);
+
+        assert_eq!(
+            selection.selection_rects(),
+            [
+                Rect::new(10.0, 10.0, 20.0, 2.0),
+                Rect::new(10.0, 28.0, 20.0, 2.0),
+                Rect::new(10.0, 12.0, 2.0, 16.0),
+            ]
+        );
+    }
+
+    #[test]
     fn image_selection_copy_preserves_long_alt_text() {
         let alt = "image description ".repeat(1_024);
         assert_eq!(alt.len(), 18_432);
@@ -3134,6 +3272,7 @@ mod tests {
                 resource: None,
                 alt_text: Some(alt_text),
                 rect: Rect::new(10.0, 10.0, 40.0, 24.0),
+                clip_rect: None,
                 cursor: Cursor::Auto,
             }],
             ..acro_paint::DisplayList::default()
@@ -3160,6 +3299,7 @@ mod tests {
                 range: TextRange { start: 0, len: 4 },
                 shaped_text: None,
                 rect: Rect::new(0.0, 0.0, 20.0, 10.0),
+                clip_rect: None,
                 cursor: Cursor::Auto,
             }],
             image_hit_regions: vec![ImageHitRegion {
@@ -3167,6 +3307,7 @@ mod tests {
                 resource: None,
                 alt_text: None,
                 rect: Rect::new(30.0, 0.0, 20.0, 10.0),
+                clip_rect: None,
                 cursor: Cursor::Auto,
             }],
             ..acro_paint::DisplayList::default()
@@ -3443,6 +3584,35 @@ mod tests {
 
         controller.set_active(false);
         assert_eq!(controller.hovered_link_outline(&scene), None);
+    }
+
+    #[test]
+    fn focused_and_hovered_link_outlines_respect_overflow_clip() {
+        let target_node = NodeId::from_index(2).unwrap();
+        let link_rect = Rect::new(10.0, 10.0, 40.0, 20.0);
+        let clip_rect = Rect::new(10.0, 10.0, 20.0, 20.0);
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            link_hit_regions: vec![acro_paint::LinkHitRegion {
+                target_node,
+                rect: link_rect,
+                clip_rect: Some(clip_rect),
+                target: Arc::from("/clipped"),
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+        let expected = [
+            Rect::new(10.0, 10.0, 20.0, 2.0),
+            Rect::new(10.0, 28.0, 20.0, 2.0),
+            Rect::new(10.0, 12.0, 2.0, 16.0),
+            Rect::new(10.0, 10.0, 0.0, 0.0),
+        ];
+        let mut controller = LinkInteractionController::default();
+
+        assert!(controller.focus_next_link(&scene, false));
+        assert_eq!(controller.focused_link_outline(&scene), Some(expected));
+        controller.pointer_moved(&scene, viewport(), Point::new(15.0, 15.0));
+        assert_eq!(controller.hovered_link_outline(&scene), Some(expected));
     }
 
     #[test]

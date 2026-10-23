@@ -5,7 +5,7 @@ use acro_foundation::{Cursor, NodeId};
 
 use crate::{
     AlignItems, BorderStyle, BoxSizing, Color, Display, JustifyContent, LengthPercentage,
-    LineHeight, Position, TextAlign, VerticalAlign,
+    LineHeight, Overflow, Position, TextAlign, VerticalAlign,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -16,6 +16,7 @@ pub(super) enum Property {
     BorderStyle(BorderStyle),
     BorderWidths([f32; 4]),
     Display(Display),
+    Overflow(Overflow),
     JustifyContent(JustifyContent),
     AlignItems(AlignItems),
     RowGap(f32),
@@ -574,6 +575,13 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             }
             .into_iter()
             .collect(),
+            "overflow" => match value.to_ascii_lowercase().as_str() {
+                "visible" => Some(Property::Overflow(Overflow::Visible)),
+                "hidden" => Some(Property::Overflow(Overflow::Hidden)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
             "justify-content" => match value.to_ascii_lowercase().as_str() {
                 "flex-start" | "start" => Some(Property::JustifyContent(JustifyContent::FlexStart)),
                 "center" => Some(Property::JustifyContent(JustifyContent::Center)),
@@ -964,8 +972,8 @@ mod tests {
         parse_stylesheet,
     };
     use crate::{
-        BorderStyle, BoxSizing, Cursor, LengthPercentage, LineHeight, Position, TextAlign,
-        VerticalAlign,
+        BorderStyle, BoxSizing, Cursor, LengthPercentage, LineHeight, Overflow, Position,
+        TextAlign, VerticalAlign,
     };
 
     #[test]
@@ -1016,6 +1024,19 @@ mod tests {
             [
                 Property::BoxSizing(BoxSizing::BorderBox),
                 Property::BoxSizing(BoxSizing::ContentBox),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_visible_and_hidden_overflow_and_ignores_scroll_values() {
+        assert_eq!(
+            parse_declarations(
+                "overflow: HIDDEN; overflow: visible; overflow: auto; overflow: scroll; overflow: clip;"
+            ),
+            [
+                Property::Overflow(Overflow::Hidden),
+                Property::Overflow(Overflow::Visible),
             ]
         );
     }

@@ -111,6 +111,13 @@ pub enum Display {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Overflow {
+    #[default]
+    Visible,
+    Hidden,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum JustifyContent {
     #[default]
     FlexStart,
@@ -189,6 +196,7 @@ pub enum LineHeight {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ComputedStyle {
     pub display: Display,
+    pub overflow: Overflow,
     pub justify_content: JustifyContent,
     pub align_items: AlignItems,
     pub row_gap: f32,
@@ -230,6 +238,7 @@ impl Default for ComputedStyle {
     fn default() -> Self {
         Self {
             display: Display::Inline,
+            overflow: Overflow::Visible,
             justify_content: JustifyContent::FlexStart,
             align_items: AlignItems::Stretch,
             row_gap: 0.0,
@@ -659,6 +668,7 @@ fn apply_property(
         Property::BorderStyle(value) => style.border.style = value,
         Property::BorderWidths(value) => style.border.widths = value,
         Property::Display(value) => style.display = value,
+        Property::Overflow(value) => style.overflow = value,
         Property::JustifyContent(value) => style.justify_content = value,
         Property::AlignItems(value) => style.align_items = value,
         Property::RowGap(value) => style.row_gap = value,
@@ -788,7 +798,7 @@ mod tests {
     use super::css;
     use super::{
         AlignItems, BorderStyle, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
-        JustifyContent, LengthPercentage, LineHeight, Position, TextAlign, VerticalAlign,
+        JustifyContent, LengthPercentage, LineHeight, Overflow, Position, TextAlign, VerticalAlign,
         author_styles, compute_styles, should_build_author_rule_index,
     };
     use acro_foundation::Cursor;
@@ -1049,6 +1059,31 @@ mod tests {
         assert_eq!(style_for("reset").cursor, Cursor::Auto);
         assert_eq!(style_for("reset-child").cursor, Cursor::Auto);
         assert_eq!(ComputedStyle::default().cursor, Cursor::Auto);
+    }
+
+    #[test]
+    fn overflow_is_non_inherited_and_defaults_to_visible() {
+        let document = parse(
+            "<div id='hidden' style='overflow:hidden'><span id='child'>text</span></div><div id='visible' style='overflow:visible'><span id='visible-child'>text</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        assert_eq!(style_for("hidden").overflow, Overflow::Hidden);
+        assert_eq!(style_for("child").overflow, Overflow::Visible);
+        assert_eq!(style_for("visible").overflow, Overflow::Visible);
+        assert_eq!(style_for("visible-child").overflow, Overflow::Visible);
+        assert_eq!(ComputedStyle::default().overflow, Overflow::Visible);
     }
 
     #[test]

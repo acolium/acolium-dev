@@ -345,6 +345,7 @@ mod tests {
             DisplayCommand::FillRect { .. } => true,
             DisplayCommand::DrawImage { resource, .. } => scene.image_resource(*resource).is_some(),
             DisplayCommand::ClearCanvas { .. } => true,
+            DisplayCommand::SetClip { .. } => true,
         }));
 
         let replacement = render_html(
@@ -370,6 +371,7 @@ mod tests {
             DisplayCommand::FillRect { .. } => true,
             DisplayCommand::DrawImage { resource, .. } => scene.image_resource(*resource).is_some(),
             DisplayCommand::ClearCanvas { .. } => true,
+            DisplayCommand::SetClip { .. } => true,
         }));
     }
 
