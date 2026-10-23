@@ -12,6 +12,7 @@ use crate::{
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
 const MAX_AUTHOR_RULES: usize = 4_096;
 const MAX_MEDIA_NESTING: usize = 8;
+pub(super) const MAX_GENERAL_SIBLING_SELECTORS: usize = u64::BITS as usize;
 const LANGUAGE_SOURCE_READY_BITS: usize = 64;
 const HOVERED_NODE_BITS: usize = 64;
 
@@ -66,6 +67,7 @@ pub(super) struct Selector {
     compounds: Vec<CompoundSelector>,
     combinators: Vec<Combinator>,
     specificity: Specificity,
+    general_sibling_slot: Option<u8>,
 }
 
 #[derive(Clone, Debug)]
@@ -255,6 +257,14 @@ enum Combinator {
     Descendant,
     Child,
     AdjacentSibling,
+    GeneralSibling,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct GeneralSiblingPrefix {
+    rule_index: usize,
+    selector_index: usize,
+    slot: u8,
 }
 
 // A scratch value is used with one immutable document during a style pass.
@@ -266,6 +276,8 @@ pub(super) struct SelectorMatchScratch {
     current: Vec<bool>,
     previous_element_siblings: Vec<Option<NodeId>>,
     previous_element_siblings_ready: bool,
+    general_sibling_prefix_masks: Vec<u64>,
+    general_sibling_prefix_candidates: Vec<GeneralSiblingPrefix>,
     last_element_children: Vec<u64>,
     last_element_children_ready: bool,
     element_child_positions: Vec<u16>,
@@ -287,6 +299,33 @@ pub(super) struct SelectorMatchScratch {
 }
 
 impl SelectorMatchScratch {
+    pub(super) fn set_general_sibling_selector_count(
+        &mut self,
+        document: &Document,
+        selector_count: usize,
+    ) {
+        self.general_sibling_prefix_masks.clear();
+        self.general_sibling_prefix_candidates.clear();
+        if selector_count > 0 {
+            self.general_sibling_prefix_masks.resize(document.len(), 0);
+        }
+    }
+
+    fn has_previous_general_sibling(&self, document: &Document, node_id: NodeId, slot: u8) -> bool {
+        let Some(parent_id) = document.node(node_id).and_then(|node| node.parent()) else {
+            return false;
+        };
+        self.general_sibling_prefix_masks
+            .get(parent_id.index())
+            .is_some_and(|mask| mask & (1_u64 << slot) != 0)
+    }
+
+    fn mark_general_sibling_prefix(&mut self, parent_id: NodeId, slot: u8) {
+        if let Some(mask) = self.general_sibling_prefix_masks.get_mut(parent_id.index()) {
+            *mask |= 1_u64 << slot;
+        }
+    }
+
     pub(super) fn set_interaction_targets(
         &mut self,
         document: &Document,
@@ -743,6 +782,40 @@ impl Selector {
         let Some(last_compound) = self.compounds.len().checked_sub(1) else {
             return false;
         };
+        if self.combinators.last() == Some(&Combinator::GeneralSibling) {
+            let Some(slot) = self.general_sibling_slot else {
+                return false;
+            };
+            let Some(NodeKind::Element(element)) = document.node(node_id).map(|node| node.kind())
+            else {
+                return false;
+            };
+            return self.compounds[last_compound]
+                .matches_element_at(document, node_id, element, scratch)
+                && scratch.has_previous_general_sibling(document, node_id, slot);
+        }
+        self.matches_through(document, node_id, last_compound, scratch)
+    }
+
+    fn matches_general_sibling_prefix(
+        &self,
+        document: &Document,
+        node_id: NodeId,
+        scratch: &mut SelectorMatchScratch,
+    ) -> bool {
+        let Some(prefix_last_compound) = self.compounds.len().checked_sub(2) else {
+            return false;
+        };
+        self.matches_through(document, node_id, prefix_last_compound, scratch)
+    }
+
+    fn matches_through(
+        &self,
+        document: &Document,
+        node_id: NodeId,
+        last_compound: usize,
+        scratch: &mut SelectorMatchScratch,
+    ) -> bool {
         let Some(NodeKind::Element(element)) = document.node(node_id).map(|node| node.kind())
         else {
             return false;
@@ -753,16 +826,16 @@ impl Selector {
         if last_compound == 0 {
             return true;
         }
-        if self.combinators.last() == Some(&Combinator::AdjacentSibling) {
+        if self.combinators.get(last_compound - 1) == Some(&Combinator::AdjacentSibling) {
             let Some(previous_sibling) = scratch.previous_element_sibling(document, node_id) else {
                 return false;
             };
+            let prefix_last_compound = last_compound - 1;
             let Some(NodeKind::Element(element)) =
                 document.node(previous_sibling).map(|node| node.kind())
             else {
                 return false;
             };
-            let prefix_last_compound = last_compound - 1;
             if !self.compounds[prefix_last_compound].matches_element_at(
                 document,
                 previous_sibling,
@@ -781,7 +854,7 @@ impl Selector {
                 scratch,
             );
         }
-        self.matches_ancestor_chain(document, node_id, self.compounds.len(), scratch)
+        self.matches_ancestor_chain(document, node_id, last_compound + 1, scratch)
     }
 
     #[inline(always)]
@@ -837,7 +910,7 @@ impl Selector {
                     match self.combinators[compound_index - 1] {
                         Combinator::Child => scratch.previous[compound_index - 1],
                         Combinator::Descendant => scratch.cumulative[compound_index - 1],
-                        Combinator::AdjacentSibling => false,
+                        Combinator::AdjacentSibling | Combinator::GeneralSibling => false,
                     }
                 };
             }
@@ -861,19 +934,23 @@ impl Selector {
         let Some(compound) = self.compounds.last() else {
             return SelectorIndexKey::Universal;
         };
-        if let Some(id) = compound.ids.first() {
+        compound.index_key()
+    }
+}
+
+impl CompoundSelector {
+    fn index_key(&self) -> SelectorIndexKey<'_> {
+        if let Some(id) = self.ids.first() {
             SelectorIndexKey::Id(id)
-        } else if let Some(class) = compound.classes.first() {
+        } else if let Some(class) = self.classes.first() {
             SelectorIndexKey::Class(class)
-        } else if let Some(tag) = compound.tag_name.as_ref() {
+        } else if let Some(tag) = self.tag_name.as_ref() {
             SelectorIndexKey::Tag(tag)
         } else {
             SelectorIndexKey::Universal
         }
     }
-}
 
-impl CompoundSelector {
     fn specificity(&self) -> Specificity {
         let mut specificity = Specificity(
             u16::try_from(self.ids.len()).unwrap_or(u16::MAX),
@@ -1250,6 +1327,147 @@ impl<'rules> RuleIndex<'rules> {
     }
 }
 
+/// Pass-scoped lookup for selector prefixes that must be remembered by the general-sibling scan.
+pub(super) struct GeneralSiblingPrefixIndex<'rules> {
+    rules: &'rules [Rule],
+    by_id: HashMap<&'rules str, Vec<GeneralSiblingPrefix>>,
+    by_class: HashMap<&'rules str, Vec<GeneralSiblingPrefix>>,
+    by_tag: HashMap<&'rules str, Vec<GeneralSiblingPrefix>>,
+    universal: Vec<GeneralSiblingPrefix>,
+    selector_count: usize,
+}
+
+impl<'rules> GeneralSiblingPrefixIndex<'rules> {
+    pub(super) fn new(rules: &'rules [Rule]) -> Self {
+        let mut index = Self {
+            rules,
+            by_id: HashMap::new(),
+            by_class: HashMap::new(),
+            by_tag: HashMap::new(),
+            universal: Vec::new(),
+            selector_count: 0,
+        };
+        for (rule_index, rule) in rules.iter().enumerate() {
+            for (selector_index, selector) in rule.selectors.iter().enumerate() {
+                let Some(slot) = selector.general_sibling_slot else {
+                    continue;
+                };
+                index.selector_count = index.selector_count.max(usize::from(slot) + 1);
+                let Some(prefix_index) = selector.compounds.len().checked_sub(2) else {
+                    continue;
+                };
+                let Some(prefix) = selector.compounds.get(prefix_index) else {
+                    continue;
+                };
+                let candidate = GeneralSiblingPrefix {
+                    rule_index,
+                    selector_index,
+                    slot,
+                };
+                match prefix.index_key() {
+                    SelectorIndexKey::Id(id) => push_prefix_index(&mut index.by_id, id, candidate),
+                    SelectorIndexKey::Class(class) => {
+                        push_prefix_index(&mut index.by_class, class, candidate)
+                    }
+                    SelectorIndexKey::Tag(tag) => {
+                        push_prefix_index(&mut index.by_tag, tag, candidate)
+                    }
+                    SelectorIndexKey::Universal => index.universal.push(candidate),
+                }
+            }
+        }
+        index
+    }
+
+    pub(super) fn mark_prefix_matches(
+        &self,
+        document: &Document,
+        node_id: NodeId,
+        element: &ElementData,
+        scratch: &mut SelectorMatchScratch,
+    ) {
+        if self.selector_count == 0 {
+            return;
+        }
+        let Some(parent_id) = document.node(node_id).and_then(|node| node.parent()) else {
+            return;
+        };
+        self.candidate_prefixes(element, &mut scratch.general_sibling_prefix_candidates);
+        for candidate_index in 0..scratch.general_sibling_prefix_candidates.len() {
+            let candidate = scratch.general_sibling_prefix_candidates[candidate_index];
+            let Some(selector) = self
+                .rules
+                .get(candidate.rule_index)
+                .and_then(|rule| rule.selectors.get(candidate.selector_index))
+            else {
+                continue;
+            };
+            if selector.matches_general_sibling_prefix(document, node_id, scratch) {
+                scratch.mark_general_sibling_prefix(parent_id, candidate.slot);
+            }
+        }
+    }
+
+    fn candidate_prefixes(&self, element: &ElementData, output: &mut Vec<GeneralSiblingPrefix>) {
+        output.clear();
+        output.extend(self.universal.iter().copied());
+        if let Some(prefixes) = self.by_tag.get(element.tag_name.as_ref()) {
+            output.extend(prefixes.iter().copied());
+        } else {
+            for (tag_name, prefixes) in &self.by_tag {
+                if element.tag_name.eq_ignore_ascii_case(tag_name) {
+                    output.extend(prefixes.iter().copied());
+                }
+            }
+        }
+        for attribute in &element.attributes {
+            match &*attribute.name {
+                "id" => {
+                    if let Some(prefixes) = self.by_id.get(attribute.value.as_ref()) {
+                        output.extend(prefixes.iter().copied());
+                    }
+                }
+                "class" => {
+                    for class in attribute.value.split_ascii_whitespace() {
+                        if let Some(prefixes) = self.by_class.get(class) {
+                            output.extend(prefixes.iter().copied());
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        output.sort_unstable();
+        output.dedup();
+    }
+}
+
+/// Assign compact per-pass state slots; an over-budget rule group is discarded atomically.
+pub(super) fn assign_general_sibling_slots(rules: &mut Vec<Rule>) -> usize {
+    let mut assigned = 0_usize;
+    rules.retain_mut(|rule| {
+        let required = rule
+            .selectors
+            .iter()
+            .filter(|selector| selector.combinators.last() == Some(&Combinator::GeneralSibling))
+            .count();
+        let Some(next) = assigned.checked_add(required) else {
+            return false;
+        };
+        if next > MAX_GENERAL_SIBLING_SELECTORS {
+            return false;
+        }
+        for selector in &mut rule.selectors {
+            if selector.combinators.last() == Some(&Combinator::GeneralSibling) {
+                selector.general_sibling_slot = u8::try_from(assigned).ok();
+                assigned += 1;
+            }
+        }
+        true
+    });
+    assigned
+}
+
 fn push_index<'rules>(
     index: &mut HashMap<&'rules str, Vec<usize>>,
     key: &'rules str,
@@ -1259,6 +1477,18 @@ fn push_index<'rules>(
         rule_indices.push(rule_index);
     } else {
         index.insert(key, vec![rule_index]);
+    }
+}
+
+fn push_prefix_index<'rules>(
+    index: &mut HashMap<&'rules str, Vec<GeneralSiblingPrefix>>,
+    key: &'rules str,
+    prefix: GeneralSiblingPrefix,
+) {
+    if let Some(prefixes) = index.get_mut(key) {
+        prefixes.push(prefix);
+    } else {
+        index.insert(key, vec![prefix]);
     }
 }
 
@@ -1532,7 +1762,7 @@ fn parse_selector(source: &str) -> Option<Selector> {
                     cursor = functional_selector_close(source, cursor)?.saturating_add(1);
                 }
                 b')' => return None,
-                b'>' | b'+' => break,
+                b'>' | b'+' | b'~' => break,
                 byte if is_css_whitespace_byte(byte) => break,
                 _ => cursor += 1,
             }
@@ -1561,6 +1791,13 @@ fn parse_selector(source: &str) -> Option<Selector> {
                     cursor += 1;
                 }
             }
+            b'~' => {
+                combinators.push(Combinator::GeneralSibling);
+                cursor += 1;
+                while cursor < bytes.len() && is_css_whitespace_byte(bytes[cursor]) {
+                    cursor += 1;
+                }
+            }
             _ if cursor > whitespace_start => combinators.push(Combinator::Descendant),
             _ => return None,
         }
@@ -1569,12 +1806,19 @@ fn parse_selector(source: &str) -> Option<Selector> {
     if compounds.len() != combinators.len() + 1 {
         return None;
     }
-    if let Some(adjacent_index) = combinators
-        .iter()
-        .position(|&combinator| combinator == Combinator::AdjacentSibling)
-    {
-        if adjacent_index + 1 != combinators.len() {
-            return None;
+    for (combinator_index, combinator) in combinators.iter().copied().enumerate() {
+        match combinator {
+            Combinator::AdjacentSibling
+                if combinator_index + 1 != combinators.len()
+                    && combinators.get(combinator_index + 1)
+                        != Some(&Combinator::GeneralSibling) =>
+            {
+                return None;
+            }
+            Combinator::GeneralSibling if combinator_index + 1 != combinators.len() => {
+                return None;
+            }
+            _ => {}
         }
     }
     let specificity = compounds
@@ -1590,6 +1834,7 @@ fn parse_selector(source: &str) -> Option<Selector> {
         compounds,
         combinators,
         specificity,
+        general_sibling_slot: None,
     })
 }
 
@@ -3677,6 +3922,36 @@ mod tests {
     }
 
     #[test]
+    fn general_sibling_selector_slots_are_bounded_and_overflow_discards_the_whole_rule() {
+        let mut source = String::new();
+        for index in 0..super::MAX_GENERAL_SIBLING_SELECTORS {
+            source.push_str(&format!(
+                ".before{index} ~ .target{index} {{ color: red; }}"
+            ));
+        }
+        source.push_str(".before-overflow ~ .target-overflow, .otherwise-valid { color: blue; }");
+        let mut rules = parse_stylesheet(&source, 0);
+
+        assert_eq!(
+            super::assign_general_sibling_slots(&mut rules),
+            super::MAX_GENERAL_SIBLING_SELECTORS
+        );
+        assert_eq!(rules.len(), super::MAX_GENERAL_SIBLING_SELECTORS);
+        for (slot, rule) in rules.iter().enumerate() {
+            assert_eq!(rule.selectors[0].general_sibling_slot, Some(slot as u8));
+        }
+        assert!(
+            !rules
+                .iter()
+                .flat_map(|rule| &rule.selectors)
+                .any(|selector| match selector.index_key() {
+                    super::SelectorIndexKey::Class(class) => class == "otherwise-valid",
+                    _ => false,
+                })
+        );
+    }
+
+    #[test]
     fn parses_ancestor_adjacent_and_first_child_selector_chains() {
         let selector = parse_selector(" main .card > span#focus ").unwrap();
 
@@ -3713,6 +3988,26 @@ mod tests {
                 .unwrap()
                 .combinators,
             [Combinator::AdjacentSibling]
+        );
+        let general_sibling = parse_selector("main .before + .prefix ~ span.target").unwrap();
+        assert_eq!(general_sibling.compounds.len(), 4);
+        assert_eq!(
+            general_sibling.combinators,
+            [
+                Combinator::Descendant,
+                Combinator::AdjacentSibling,
+                Combinator::GeneralSibling,
+            ]
+        );
+        assert_eq!(general_sibling.specificity(), super::Specificity(0, 3, 2));
+        assert!(parse_selector(".before ~ .target + em").is_none());
+        assert!(parse_selector(".before ~ .target ~ em").is_none());
+        assert!(parse_selector(".before ~").is_none());
+        assert_eq!(
+            parse_selector(".before[data-kind~='primary'] ~ .target")
+                .unwrap()
+                .combinators,
+            [Combinator::GeneralSibling]
         );
 
         let first_child =
@@ -3756,7 +4051,6 @@ mod tests {
             " > div",
             "div >",
             "div >> span",
-            "div ~ span",
             "+ span",
             "div +",
             "div ++ span",

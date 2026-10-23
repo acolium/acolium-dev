@@ -560,8 +560,10 @@ fn compute_styles_with_media_viewport(
     interaction: StyleInteractionState,
 ) -> Result<StyleTree, LinkedStylesheetError> {
     let linked_sources = validate_linked_stylesheets(document, linked_sources)?;
-    let (author_rules, element_count) =
+    let (mut author_rules, element_count) =
         author_styles_with_linked_sources(document, &linked_sources, media_viewport);
+    let general_sibling_selector_count = css::assign_general_sibling_slots(&mut author_rules);
+    let general_sibling_prefix_index = css::GeneralSiblingPrefixIndex::new(&author_rules);
     if should_build_author_rule_index(author_rules.len(), element_count) {
         let index = css::RuleIndex::new(&author_rules);
         if index.is_selective() {
@@ -574,6 +576,8 @@ fn compute_styles_with_media_viewport(
                 document,
                 resolver,
                 interaction,
+                &general_sibling_prefix_index,
+                general_sibling_selector_count,
             ));
         }
     }
@@ -581,6 +585,8 @@ fn compute_styles_with_media_viewport(
         document,
         ScanningAuthorStyleResolver(&author_rules),
         interaction,
+        &general_sibling_prefix_index,
+        general_sibling_selector_count,
     ))
 }
 
@@ -592,10 +598,14 @@ fn compute_styles_with_resolver(
     resolver_document: &Document,
     mut resolver: impl AuthorStyleResolver,
     interaction: StyleInteractionState,
+    general_sibling_prefix_index: &css::GeneralSiblingPrefixIndex<'_>,
+    general_sibling_selector_count: usize,
 ) -> StyleTree {
     let mut styles = vec![ComputedStyle::default(); resolver_document.len()];
     let mut candidates = Vec::new();
     let mut selector_scratch = css::SelectorMatchScratch::default();
+    selector_scratch
+        .set_general_sibling_selector_count(resolver_document, general_sibling_selector_count);
     selector_scratch.set_interaction_targets(resolver_document, interaction);
     let root_style = ComputedStyle {
         display: Display::Block,
@@ -635,6 +645,12 @@ fn compute_styles_with_resolver(
                         &mut scratch,
                     );
                 }
+                general_sibling_prefix_index.mark_prefix_matches(
+                    resolver_document,
+                    node_id,
+                    element,
+                    &mut selector_scratch,
+                );
                 if let Some(inline_style) = element
                     .attributes
                     .iter()
@@ -2191,6 +2207,96 @@ mod tests {
                 "unexpected adjacent-sibling match for {target}"
             );
         }
+    }
+
+    #[test]
+    fn general_sibling_selectors_match_prior_elements_and_complete_prefix_chains() {
+        let document = parse(include_str!(
+            "../../../tests/fixtures/selector-general-sibling.html"
+        ))
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        let red = super::Color::rgb(255, 0, 0);
+        let blue = super::Color::rgb(0, 0, 255);
+        let green = super::Color::rgb(0, 128, 0);
+        assert_eq!(style_for("rendered").color, red);
+        assert_eq!(style_for("continued").color, red);
+        assert_eq!(style_for("ancestor-prefix").color, red);
+        assert_eq!(style_for("ancestor-prefix").font_weight, 700);
+        assert_eq!(style_for("self-prefix").color, blue);
+        assert_eq!(style_for("different-parent").color, blue);
+        assert_eq!(style_for("before-prefix").background, blue);
+        assert_eq!(style_for("after-prefix").background, green);
+    }
+
+    #[test]
+    fn general_sibling_state_handles_high_fanout_hits_and_misses() {
+        let mut html =
+            String::from("<style>.marker ~ .target { color: red; }</style><div id='miss'>");
+        for index in 0..1_024 {
+            html.push_str(&format!("<span class='target' id='miss-{index}'></span>"));
+        }
+        html.push_str("</div><div id='hit'>");
+        html.push_str("<span class='marker'></span>");
+        for index in 0..1_024 {
+            html.push_str(&format!("<span class='target' id='hit-{index}'></span>"));
+        }
+        html.push_str("</div>");
+        let document = parse(&html).unwrap();
+        let styles = compute_styles(&document);
+        let color_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node).color
+        };
+
+        assert_eq!(color_for("miss-1023"), super::Color::rgb(0, 0, 0));
+        assert_eq!(color_for("hit-0"), super::Color::rgb(255, 0, 0));
+        assert_eq!(color_for("hit-1023"), super::Color::rgb(255, 0, 0));
+    }
+
+    #[test]
+    fn general_sibling_matching_survives_selective_rule_index_candidates() {
+        let mut html = String::from("<style>.marker ~ .target { color: red; }");
+        for index in 0..64 {
+            html.push_str(&format!(".unused{index} {{ color: blue; }}"));
+        }
+        html.push_str("</style><div><span class='marker'></span>");
+        for index in 0..1_024 {
+            html.push_str(&format!("<span class='target' id='target-{index}'></span>"));
+        }
+        html.push_str("</div>");
+        let document = parse(&html).unwrap();
+        let (rules, element_count) = author_styles(&document);
+        let index = css::RuleIndex::new(&rules);
+        assert!(should_build_author_rule_index(rules.len(), element_count));
+        assert!(index.is_selective());
+        let target = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "target-1023"))
+            })
+            .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(styles.get(target).color, super::Color::rgb(255, 0, 0));
     }
 
     #[test]

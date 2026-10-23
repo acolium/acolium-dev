@@ -4,10 +4,12 @@
 
 Before the original ancestry change, each selector-list entry could contain only one type/class/id
 compound. The current matcher supports chains joined by whitespace for a descendant relationship or
-`>` for a direct-child relationship, followed optionally by one final `+` adjacent-sibling
-relationship. Existing descendant/child chains may precede `+`; a selector with a later combinator
-is rejected as unsupported. The supported structural pseudo-classes are `:root`, child-position selectors (`:first-child`, `:last-child`, `:only-child`, `:nth-child()` and `:nth-last-child()`), same-type sibling selectors (`:first-of-type`, `:last-of-type`, `:only-of-type`, `:nth-of-type()` and `:nth-last-of-type()`), and `:empty`; each may appear in any compound. Optional CSS whitespace
-around `>` and `+` is accepted. Specificity sums IDs, classes, pseudo-classes and type selectors
+`>` for a direct-child relationship, followed optionally by a final `+` adjacent-sibling or `~`
+general-sibling relationship. Existing descendant/child chains may precede either; one final `+`
+may also appear immediately before `~` as part of its left prefix. Other later combinators are
+rejected as unsupported. At most 64 general-sibling selector entries are accepted per style pass;
+a selector-group rule that would exceed this cap is discarded as a whole. The supported structural pseudo-classes are `:root`, child-position selectors (`:first-child`, `:last-child`, `:only-child`, `:nth-child()` and `:nth-last-child()`), same-type sibling selectors (`:first-of-type`, `:last-of-type`, `:only-of-type`, `:nth-of-type()` and `:nth-last-of-type()`), and `:empty`; each may appear in any compound. Optional CSS whitespace
+around `>`, `+` and `~` is accepted. Specificity sums IDs, classes, pseudo-classes and type selectors
 across all compounds; each repeated pseudo-class occurrence increases the pseudo-class component.
 The selector index continues to key each selector by its rightmost type/class/id, while every
 indexed candidate is checked against the complete selector before declarations are applied.
@@ -20,7 +22,12 @@ Matching first checks the rightmost compound. Single-compound selectors return a
 not walk the DOM ancestry. For a chain, the matcher iteratively collects element ancestors and uses
 top-down dynamic-programming state for child and descendant relationships. For a final `+`, the
 rightmost target uses the immediately preceding element sibling, then the existing ancestry matcher
-checks the left-hand prefix against that sibling. `:first-child` matches when the previous-element
+checks the left-hand prefix against that sibling. For a final `~`, style traversal reads a bit from
+its parent's prefix-match mask for an earlier sibling before updating the current element's left-
+prefix matches; that order prevents self-matches and preserves sibling order across nested subtrees.
+Prefix candidates are filtered by the prefix's rightmost id, class, type or universal key. The mask
+has one `u64` per DOM node, at most 512 KiB for the 65,536-node cap, and is dropped after style
+computation. It adds no retained DOM state. `:first-child` matches when the previous-element
 lookup is empty, including for the document root element. `:last-child` matches when the
 pass-scoped bitset marks the element as its parent's last element child; `:nth-child()` and
 `:nth-last-child()` use one-based element-child ordinals from the start and end. The `:first-of-type`,
@@ -49,13 +56,17 @@ indices have a combined maximum payload of 776 KiB. The tag-count map is bounded
 number of distinct sibling tag names and is not included in that payload; allocator metadata and
 vector spare capacity are also excluded. All pass scratch is dropped after style computation.
 
-The implemented syntax is intentionally bounded: `+` is supported only as the selector's final
-combinator; Child-position and of-type nth selectors accept odd/even and signed 64-bit An+B
-coefficients; out-of-range coefficients, `~`, other pseudo-classes, pseudo-elements, attribute
-selectors, namespaces, escaped identifiers and full CSS tokenization remain unsupported.
+The implemented syntax is intentionally bounded: `~` is supported only as the selector's final
+combinator, with at most 64 accepted selectors per style pass; `+` is final unless immediately
+before that `~`. Child-position and of-type nth selectors accept odd/even and signed 64-bit An+B
+coefficients; out-of-range coefficients, other pseudo-classes, pseudo-elements, namespaces, CSS
+escapes and full CSS tokenization remain unsupported.
 Adjacent-sibling semantics follow [W3C
 Selectors Level 3, §8.3.1](https://www.w3.org/TR/selectors-3/#adjacent-sibling-combinators): the two
-elements share a parent and the left element immediately precedes the right. `:first-child` follows
+elements share a parent and the left element immediately precedes the right. General-sibling
+semantics follow [Selectors Level 3, §8.3.2](https://www.w3.org/TR/selectors-3/#general-sibling-combinators):
+the elements share a parent and the left element precedes the right, not necessarily immediately.
+Both combinators ignore non-element siblings. `:first-child` follows
 §6.6.5.6, and `:last-child` follows §6.6.5.7; both count element siblings and can match an element
 without a parent. `:nth-child()` follows §6.6.5.2; `:nth-last-child()` follows §6.6.5.3 and counts
 one-based element-sibling ordinals from the end. Both use the same bounded An+B forms. Descendant
@@ -68,9 +79,10 @@ content prevent a match, while comments and zero-length text do not.
 The original descendant/child slice passed 27 `acro-style` unit tests. Current coverage checks
 parsing and malformed-chain rejection; descendant matching through multiple levels; direct-child
 exclusion of grandchildren; specificity; mixed child/descendant chains with nested repeated classes;
-adjacent matching across text and comments; exclusion of intervening elements, first children and
-different parents; equal-specificity source order and higher-specificity precedence; and the
-selective rule-index path. Structural pseudo-class cases cover case-insensitive parsing, repeated
+adjacent/general-sibling matching across text and comments; exclusion of intervening elements,
+self/first-child and different-parent misses; adjacent prefixes before `~`; the 64-selector cap and
+atomic rule overflow; high-fanout hit and miss cases; equal-specificity source order and
+higher-specificity precedence; and the selective rule-index path. Structural pseudo-class cases cover case-insensitive parsing, repeated
 pseudo-class specificity, rejection of unsupported pseudo syntax, document-root matching,
 text/comment skipping, matching in rightmost and ancestor compounds, and exclusion of later siblings.
 The nth-child cases additionally cover integer, odd/even and An+B parsing; positive, negative and
@@ -142,6 +154,31 @@ the one-time sibling-index build. This is a cost observation for one host and fi
 page-performance estimate. The full 65,536-node document limit bounds the vector payload to 256 KiB
 on the measured target; allocator metadata and style-pass latency on larger/deeper real pages were
 not measured.
+
+## General-sibling streaming state and pass-time observation
+
+The general-sibling fixture places one `.marker` before 64, 512 or 2,048 `.target` siblings,
+separated by text nodes. The hit selector is `.marker ~ .target`; the miss selector is
+`.missing ~ .target`; the control is `.target`. Each timed sample runs 64 style passes, each row
+inside an invocation is the median of nine samples, and three invocations were recorded on macOS
+14.7.1 arm64 with Rust 1.87.0. The values below are the median and range across those three
+invocation medians. One first-run 64-target class-only result was unusually high, so the small-case
+range is shown explicitly.
+
+| Targets | Elements | Class-only µs/pass median (range) | Hit µs/pass median (range) | Miss µs/pass median (range) | Prefix-mask bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | 70 | 13.570 (13.545–14.556) | 15.133 (14.983–17.602) | 15.111 (14.730–15.372) | 1,600 |
+| 512 | 518 | 103.369 (101.216–106.217) | 109.895 (108.310–111.364) | 111.318 (107.628–112.089) | 12,352 |
+| 2,048 | 2,054 | 403.967 (400.607–412.245) | 436.188 (431.641–448.620) | 437.542 (429.449–442.774) | 49,216 |
+
+At 512 and 2,048 targets, the added pass time is about 6–8% on this synthetic workload; the
+64-target control has enough run spread that it does not support a stable delta. The implementation
+does not rescan prior siblings: each right-hand candidate reads one parent mask, and each potential
+left-prefix node is tested only in its indexed candidate bucket. The reported bytes count only the
+logical `u64` mask vector, not the small candidate index, vector capacity rounding or allocator
+metadata. The 64-selector cap bounds that vector to 512 KiB at 65,536 DOM nodes. These runs are a
+cost observation for one host and fixture, not a broad page-performance estimate or an allocator
+measurement.
 
 ## First-child pseudo-class cost
 

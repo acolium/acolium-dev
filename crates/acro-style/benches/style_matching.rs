@@ -31,6 +31,10 @@ fn main() {
         print_active_selector_cases();
         return;
     }
+    if std::env::args().any(|argument| argument == "--general-sibling-only") {
+        print_general_sibling_cases();
+        return;
+    }
     println!(
         "pattern,rules,elements,text_nodes,selector_checks_per_pass,legacy_document_work_estimate,iterations,median_us_per_pass"
     );
@@ -45,6 +49,7 @@ fn main() {
     print_duplicate_candidate_case();
     print_combinator_depth_cases();
     print_adjacent_sibling_cases();
+    print_general_sibling_cases();
     print_first_child_cases();
     print_last_child_cases();
     print_nth_child_cases();
@@ -192,6 +197,57 @@ fn adjacent_sibling_fixture(sibling_pairs: usize, adjacent: bool) -> Document {
     }
     html.push_str("</div>");
     parse(&html).expect("generated adjacent-sibling fixture parses")
+}
+
+fn print_general_sibling_cases() {
+    println!("pattern,sibling_targets,elements,iterations,median_us_per_pass,prefix_mask_bytes");
+    for sibling_targets in [64, 512, 2_048] {
+        for pattern in ["class-only", "general-sibling-hit", "general-sibling-miss"] {
+            let document = general_sibling_fixture(sibling_targets, pattern);
+            let element_count = document
+                .node_ids()
+                .filter(|id| {
+                    matches!(
+                        document.node(*id).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    )
+                })
+                .count();
+            let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / element_count).clamp(1, 64);
+            black_box(compute_styles(&document));
+            let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+            for _ in 0..SAMPLE_COUNT {
+                let elapsed = measure(&document, iterations);
+                samples.push(elapsed.as_nanos() as f64 / iterations as f64);
+            }
+            samples.sort_by(f64::total_cmp);
+            let prefix_mask_bytes = if pattern == "class-only" {
+                0
+            } else {
+                document.len().saturating_mul(std::mem::size_of::<u64>())
+            };
+            println!(
+                "{pattern},{sibling_targets},{element_count},{iterations},{:.3},{prefix_mask_bytes}",
+                samples[SAMPLE_COUNT / 2] / 1_000.0
+            );
+        }
+    }
+}
+
+fn general_sibling_fixture(sibling_targets: usize, pattern: &str) -> Document {
+    let selector = match pattern {
+        "class-only" => ".target",
+        "general-sibling-hit" => ".marker ~ .target",
+        "general-sibling-miss" => ".missing ~ .target",
+        _ => unreachable!("benchmark pattern is known"),
+    };
+    let mut html =
+        format!("<style>{selector} {{ color: red; }}</style><div><span class='marker'></span>");
+    for _ in 0..sibling_targets {
+        html.push_str(" text <span class='target'>x</span>");
+    }
+    html.push_str("</div>");
+    parse(&html).expect("generated general-sibling fixture parses")
 }
 
 fn print_first_child_cases() {

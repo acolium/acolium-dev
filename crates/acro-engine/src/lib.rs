@@ -491,6 +491,33 @@ mod tests {
     }
 
     #[test]
+    fn general_sibling_style_reaches_rendered_text_commands() {
+        let output = render_html(
+            include_str!("../../../tests/fixtures/selector-general-sibling.html"),
+            Size::new(320.0, 200.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let target = output
+            .document
+            .node_ids()
+            .find(|id| {
+                matches!(output.document.node(*id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "rendered"))
+            })
+            .unwrap();
+        let expected = acro_style::Color::rgb(255, 0, 0);
+
+        assert_eq!(output.styles.get(target).color, expected);
+        assert!(output.display_list.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawText { source, color, .. }
+                if output.display_list.text_sources.source(*source) == Some("Matched sibling")
+                    && *color == expected
+        )));
+    }
+
+    #[test]
     fn first_child_pseudo_style_reaches_rendered_text_commands() {
         let output = render_html(
             include_str!("../../../tests/fixtures/selector-first-child.html"),
