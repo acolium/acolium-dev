@@ -627,6 +627,9 @@ fn compute_styles_with_resolver(
                             .iter()
                             .any(|attribute| &*attribute.name == "href"),
                 );
+                if is_text_input_element(element) {
+                    apply_text_input_user_agent_style(&mut computed);
+                }
                 let mut position_offsets = PositionOffsetScratch::default();
                 {
                     let mut scratch = AuthorStyleScratch {
@@ -1164,6 +1167,57 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
         _ => {}
     }
     style
+}
+
+fn is_text_input_element(element: &acro_dom::ElementData) -> bool {
+    if !element.tag_name.eq_ignore_ascii_case("input") {
+        return false;
+    }
+    let Some(input_type) = element
+        .attributes
+        .iter()
+        .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+        .map(|attribute| attribute.value.as_ref())
+    else {
+        return true;
+    };
+    [
+        "hidden",
+        "search",
+        "tel",
+        "url",
+        "email",
+        "password",
+        "date",
+        "month",
+        "week",
+        "time",
+        "datetime-local",
+        "number",
+        "range",
+        "color",
+        "checkbox",
+        "radio",
+        "file",
+        "submit",
+        "image",
+        "reset",
+        "button",
+    ]
+    .iter()
+    .all(|known_type| !input_type.eq_ignore_ascii_case(known_type))
+}
+
+fn apply_text_input_user_agent_style(style: &mut ComputedStyle) {
+    style.background = Color::rgb(255, 255, 255);
+    style.border.widths = [1.0; 4];
+    style.border.style = BorderStyle::Solid;
+    style.border.set_color(Some(Color::rgb(118, 118, 118)));
+    style.padding_top = 2.0;
+    style.padding_right = 2.0;
+    style.padding_bottom = 2.0;
+    style.padding_left = 2.0;
+    style.cursor = Cursor::Text;
 }
 
 #[cfg(test)]
@@ -1794,6 +1848,35 @@ mod tests {
         assert_eq!(style_for("reset").cursor, Cursor::Auto);
         assert_eq!(style_for("reset-child").cursor, Cursor::Auto);
         assert_eq!(ComputedStyle::default().cursor, Cursor::Auto);
+    }
+
+    #[test]
+    fn text_input_user_agent_style_is_limited_and_author_overridable() {
+        let document = parse(
+            "<input id='default'><input id='invalid' type='unknown'><input id='search' type='SEARCH'><input id='styled' style='background-color:transparent;border-style:none;padding:0;cursor:default'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        for id in ["default", "invalid"] {
+            let style = style_for(id);
+            assert_eq!(style.background, Color::rgb(255, 255, 255));
+            assert_eq!(style.border.style, BorderStyle::Solid);
+            assert_eq!(style.border.used_widths(), [1.0; 4]);
+            assert_eq!(style.padding_left, 2.0);
+            assert_eq!(style.cursor, Cursor::Text);
+        }
+        let search = style_for("search");
+        assert_eq!(search.background, Color::TRANSPARENT);
+        assert_eq!(search.border.style, BorderStyle::None);
+        assert_eq!(search.padding_left, 0.0);
+
+        let styled = style_for("styled");
+        assert_eq!(styled.background, Color::TRANSPARENT);
+        assert_eq!(styled.border.style, BorderStyle::None);
+        assert_eq!(styled.padding_left, 0.0);
+        assert_eq!(styled.cursor, Cursor::Default);
     }
 
     #[test]

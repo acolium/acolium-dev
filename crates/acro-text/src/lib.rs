@@ -728,8 +728,12 @@ pub struct TextResourcesBuilder {
 
 impl TextResourcesBuilder {
     pub fn push(&mut self, source: &str) -> Result<TextResourceId, TextResourceError> {
+        self.push_owned(source.to_owned())
+    }
+
+    pub fn push_owned(&mut self, source: String) -> Result<TextResourceId, TextResourceError> {
         let id = TextResourceId::from_index(self.sources.len()).ok_or(TextResourceError)?;
-        self.sources.push(source.to_owned());
+        self.sources.push(source);
         Ok(id)
     }
 

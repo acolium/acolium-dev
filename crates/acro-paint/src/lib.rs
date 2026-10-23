@@ -409,7 +409,10 @@ pub fn build_display_list_with_images(
                     HitTestItem::Box { .. } | HitTestItem::Text { .. } => false,
                 });
                 // Rendered fallback text belongs to the atomic image hit target.
-                let region_index = if !image_alt_text && is_visible_rect(fragment.rect, clip_rect) {
+                let region_index = if fragment.selectable
+                    && !image_alt_text
+                    && is_visible_rect(fragment.rect, clip_rect)
+                {
                     text_hit_regions.push(TextHitRegion {
                         node: fragment.node,
                         source: fragment.source,
@@ -478,17 +481,31 @@ pub fn build_display_list_with_images(
                 } else {
                     underline_command = None;
                 }
-                commands.push(DisplayCommand::DrawText {
-                    source: fragment.source,
-                    range: fragment.range,
-                    shaped_text: fragment.shaped_text,
-                    origin: fragment.rect.origin,
-                    baseline_y: fragment.baseline_y,
-                    color: fragment.color,
-                    font_size: fragment.font_size,
-                    font_weight: fragment.font_weight,
-                    italic: fragment.italic,
+                let text_clip = fragment.clip_rect.map_or(clip_rect, |local_clip| {
+                    match (clip_rect, local_clip) {
+                        (Some(parent), local) => parent.intersection(local),
+                        (None, local) => Some(local),
+                    }
                 });
+                if fragment.clip_rect.is_none() || text_clip.is_some() {
+                    if fragment.clip_rect.is_some() {
+                        commands.push(DisplayCommand::SetClip { rect: text_clip });
+                    }
+                    commands.push(DisplayCommand::DrawText {
+                        source: fragment.source,
+                        range: fragment.range,
+                        shaped_text: fragment.shaped_text,
+                        origin: fragment.rect.origin,
+                        baseline_y: fragment.baseline_y,
+                        color: fragment.color,
+                        font_size: fragment.font_size,
+                        font_weight: fragment.font_weight,
+                        italic: fragment.italic,
+                    });
+                    if fragment.clip_rect.is_some() {
+                        commands.push(DisplayCommand::SetClip { rect: clip_rect });
+                    }
+                }
                 link_merge_allowed = link_region_index.is_some();
             }
         }
@@ -984,6 +1001,65 @@ mod tests {
                 if *rect == layout.images[0].rect
                     && *color == Color::rgb(224, 224, 224)
         )));
+    }
+
+    #[test]
+    fn text_input_value_is_clipped_and_excluded_from_page_text_selection() {
+        let document = parse("before<input id='field' size='3' value='default'>after").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let input = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.border.used_widths() == [1.0; 4])
+            .unwrap()
+            .node;
+        let value = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == input)
+            .unwrap();
+        let clip_rect = value.clip_rect.unwrap();
+        let display = build_display_list(&layout);
+
+        assert_eq!(display.text_sources.source(value.source), Some("default"));
+        assert!(
+            display
+                .text_hit_regions
+                .iter()
+                .all(|region| region.node != input)
+        );
+        assert!(
+            display
+                .copy_text_nodes
+                .iter()
+                .all(|node| { display.text_sources.source(node.source) != Some("default") })
+        );
+        assert!(display.hit_test_items.iter().any(|item| matches!(
+            item,
+            HitTestItem::Box { node, rect, cursor, .. }
+                if *node == input && *rect == layout.boxes.iter().find(|item| item.node == input).unwrap().rect
+                    && *cursor == acro_foundation::Cursor::Text
+        )));
+        let draw_index = display
+            .commands
+            .iter()
+            .position(|command| {
+                matches!(
+                    command,
+                    DisplayCommand::DrawText { source, .. } if *source == value.source
+                )
+            })
+            .unwrap();
+        assert!(matches!(
+            display.commands.get(draw_index - 1),
+            Some(DisplayCommand::SetClip { rect: Some(rect) }) if *rect == clip_rect
+        ));
+        assert!(matches!(
+            display.commands.get(draw_index + 1),
+            Some(DisplayCommand::SetClip { rect: None })
+        ));
     }
 
     #[test]

@@ -57,8 +57,12 @@ pub struct TextFragment {
     pub range: TextRange,
     pub shaped_text: Option<ShapedTextId>,
     pub rect: Rect,
+    /// Optional local paint clip used by single-line controls.
+    pub clip_rect: Option<Rect>,
     pub baseline_y: f32,
     pub baseline_follows_line: bool,
+    /// Whether this fragment participates in page text selection and copy hit regions.
+    pub selectable: bool,
     pub color: Color,
     pub cursor: Cursor,
     pub font_size: f32,
@@ -548,6 +552,14 @@ pub fn layout_document_with_images(
                         },
                     });
                 }
+                let mut text_input_value = match node.kind() {
+                    NodeKind::Element(element)
+                        if element.tag_name.eq_ignore_ascii_case("input") =>
+                    {
+                        document.text_input_value(node_id)
+                    }
+                    _ => None,
+                };
                 let link_target = match node.kind() {
                     NodeKind::Element(element) => {
                         link_target_for(node_id, element, link_target.as_ref())
@@ -564,6 +576,151 @@ pub fn layout_document_with_images(
                                 ordered_list_ordinal: None,
                             });
                         }
+                    }
+                    NodeKind::Element(element)
+                        if element.tag_name.eq_ignore_ascii_case("input")
+                            && style.display == Display::Inline
+                            && flex_item.is_none()
+                            && text_input_value.is_some() =>
+                    {
+                        flow.flush_pending_margin();
+                        let Some(value) = text_input_value.take() else {
+                            continue;
+                        };
+                        let mut measurement = measure_text_input(
+                            element,
+                            &value,
+                            style,
+                            containing_block_width(&flow),
+                            measurer,
+                        )?;
+                        let border_widths = style.border.used_widths();
+                        let [border_top, border_right, border_bottom, border_left] = border_widths;
+                        let horizontal_edges =
+                            style.padding_left + style.padding_right + border_left + border_right;
+                        let vertical_edges =
+                            style.padding_top + style.padding_bottom + border_top + border_bottom;
+                        let outer_width = measurement.content_width + horizontal_edges;
+                        let outer_height = measurement.content_height + vertical_edges;
+                        let closing_edge_width =
+                            closing_inline_edge_width(&events, &flow, document, styles);
+                        let space_width = if flow.pending_space && flow.x > flow.line_start_x {
+                            measurer
+                                .measure_styled(
+                                    " ",
+                                    style.font_size,
+                                    style.font_weight,
+                                    style.italic,
+                                )
+                                .width
+                        } else {
+                            0.0
+                        };
+                        if !space_width.is_finite() || space_width < 0.0 {
+                            return Err(LayoutError::InvalidTextMetrics);
+                        }
+                        let left_advance = style.margin_left + border_left + style.padding_left;
+                        let right_advance = border_right + style.padding_right + style.margin_right;
+                        if flow.x > flow.line_start_x
+                            && flow.x
+                                + space_width
+                                + left_advance
+                                + measurement.content_width
+                                + right_advance
+                                + closing_edge_width
+                                > flow.width
+                        {
+                            flow.break_line(
+                                &mut output.text,
+                                &mut output.images,
+                                &mut output.boxes,
+                            );
+                        }
+                        if flow.pending_space && flow.x > flow.line_start_x {
+                            flow.x += space_width;
+                        }
+                        flow.include_inline(
+                            InlineMetrics::replaced_inline(outer_height),
+                            output.text.len(),
+                            output.images.len(),
+                        );
+                        flow.mark_inline_content();
+                        let outer_origin_x = flow.x + style.margin_left;
+                        let outer_origin_y = flow.baseline_y() - outer_height;
+                        let content_origin_x = outer_origin_x + border_left + style.padding_left;
+                        let content_top_inset = border_top + style.padding_top;
+                        let content_rect = Rect::new(
+                            content_origin_x,
+                            outer_origin_y + content_top_inset,
+                            measurement.content_width,
+                            measurement.content_height,
+                        );
+                        let text_top_from_outer_top = content_top_inset
+                            + ((measurement.content_height - measurement.text_size.height)
+                                .max(0.0)
+                                * 0.5);
+                        let text_alignment_offset = match style.text_align {
+                            TextAlign::Left | TextAlign::Start => 0.0,
+                            TextAlign::Center => {
+                                (measurement.content_width - measurement.text_size.width).max(0.0)
+                                    * 0.5
+                            }
+                            TextAlign::Right | TextAlign::End => {
+                                (measurement.content_width - measurement.text_size.width).max(0.0)
+                            }
+                        };
+                        let text_rect = Rect::new(
+                            content_origin_x + text_alignment_offset,
+                            outer_origin_y + text_top_from_outer_top,
+                            measurement.text_size.width,
+                            measurement.text_size.height,
+                        );
+                        let text_baseline_from_outer_top =
+                            text_top_from_outer_top + measurement.text_metrics.ascent;
+                        let box_index = output.boxes.len();
+                        flow.line_box_start.get_or_insert(box_index);
+                        let mut outer_rect =
+                            Rect::new(outer_origin_x, outer_origin_y, outer_width, outer_height);
+                        offset_rect(&mut outer_rect, flow.output_offset_x, flow.output_offset_y);
+                        output.boxes.push(BoxFragment {
+                            node: node_id,
+                            rect: outer_rect,
+                            background: style.background,
+                            border: style.border,
+                            cursor: style.cursor,
+                        });
+                        let text_index = append_text_input_fragment(
+                            node_id,
+                            value,
+                            style,
+                            &mut measurement,
+                            TextInputFragmentGeometry {
+                                rect: text_rect,
+                                clip_rect: content_rect,
+                                baseline_y: outer_origin_y + text_baseline_from_outer_top,
+                            },
+                            &mut text_sources,
+                            &mut output.text,
+                        )?;
+                        flow.inline_image_alignments.push(InlineImageAlignment {
+                            image_index: None,
+                            text_index,
+                            box_index: Some(box_index),
+                            vertical_align: style.vertical_align,
+                            outer_height,
+                            content_top_inset,
+                            text_top_from_outer_top: text_index.map(|_| text_top_from_outer_top),
+                            text_baseline_from_outer_top: text_index
+                                .map(|_| text_baseline_from_outer_top),
+                        });
+                        flow.peak_inline_image_alignment_capacity_bytes =
+                            flow.peak_inline_image_alignment_capacity_bytes.max(
+                                flow.inline_image_alignments
+                                    .capacity()
+                                    .saturating_mul(std::mem::size_of::<InlineImageAlignment>()),
+                            );
+                        flow.x += left_advance + measurement.content_width + right_advance;
+                        flow.pending_space = false;
                     }
                     NodeKind::Element(element)
                         if element.tag_name.as_ref() == "tr"
@@ -1096,8 +1253,10 @@ pub fn layout_document_with_images(
                                             size.width,
                                             size.height,
                                         ),
+                                        clip_rect: None,
                                         baseline_y: flow.baseline_y(),
                                         baseline_follows_line: true,
+                                        selectable: true,
                                         color: style.color,
                                         cursor: style.cursor,
                                         font_size: style.font_size,
@@ -1551,6 +1710,256 @@ fn image_size(
     }
 }
 
+const DEFAULT_TEXT_INPUT_COLUMNS: usize = 20;
+const MAX_TEXT_INPUT_COLUMNS: usize = 256;
+const MAX_TEXT_INPUT_RENDER_BYTES: usize = 4096;
+
+struct TextInputMeasurement {
+    shaped: Option<Arc<ShapedText>>,
+    text_size: Size,
+    text_metrics: InlineMetrics,
+    content_width: f32,
+    content_height: f32,
+    rendered_value_len: usize,
+}
+
+fn measure_text_input(
+    element: &acro_dom::ElementData,
+    value: &str,
+    style: ComputedStyle,
+    containing_width: Option<f32>,
+    measurer: &dyn TextMeasurer,
+) -> Result<TextInputMeasurement, LayoutError> {
+    let border_widths = style.border.used_widths();
+    let horizontal_edges =
+        style.padding_left + style.padding_right + border_widths[1] + border_widths[3];
+    let vertical_edges =
+        style.padding_top + style.padding_bottom + border_widths[0] + border_widths[2];
+    if !horizontal_edges.is_finite() || !vertical_edges.is_finite() {
+        return Err(LayoutError::InvalidTextMetrics);
+    }
+    let intrinsic_char_width = measurer
+        .measure_styled("0", style.font_size, style.font_weight, style.italic)
+        .width;
+    if !intrinsic_char_width.is_finite() || intrinsic_char_width < 0.0 {
+        return Err(LayoutError::InvalidTextMetrics);
+    }
+    let intrinsic_width = intrinsic_char_width * text_input_columns(element) as f32;
+    let specified_width = if style.width_auto {
+        None
+    } else {
+        style
+            .width
+            .and_then(|width| resolve_width_value(width, containing_width))
+    };
+    let min_width = resolve_width_value(style.min_width, containing_width)
+        .map(|width| content_box_size(width, style.box_sizing, horizontal_edges))
+        .unwrap_or(0.0)
+        .max(0.0);
+    let max_width = style
+        .max_width
+        .and_then(|width| resolve_width_value(width, containing_width))
+        .map(|width| content_box_size(width, style.box_sizing, horizontal_edges));
+    let content_width = constrain_dimension(
+        specified_width
+            .map(|width| content_box_size(width, style.box_sizing, horizontal_edges))
+            .unwrap_or(intrinsic_width),
+        min_width,
+        max_width,
+    );
+
+    let estimated_character_width = (intrinsic_char_width * 0.5).max(f32::MIN_POSITIVE);
+    let visible_character_limit = ((content_width / estimated_character_width).ceil() as usize)
+        .max(text_input_columns(element))
+        .min(MAX_TEXT_INPUT_RENDER_BYTES);
+    let rendered_value_len = text_input_rendered_prefix_len(value, visible_character_limit);
+    let rendered_value = &value[..rendered_value_len];
+    let shaped = if rendered_value.is_empty() {
+        None
+    } else {
+        measurer.shape_styled(
+            rendered_value,
+            style.font_size,
+            style.font_weight,
+            style.italic,
+            TextDirection::LeftToRight,
+        )
+    };
+    let measured = if let Some(shaped) = shaped.as_ref() {
+        Size::new(shaped.advance, shaped.line_height)
+    } else {
+        measurer.measure_styled(
+            if rendered_value.is_empty() {
+                "M"
+            } else {
+                rendered_value
+            },
+            style.font_size,
+            style.font_weight,
+            style.italic,
+        )
+    };
+    if !measured.width.is_finite()
+        || measured.width < 0.0
+        || !measured.height.is_finite()
+        || measured.height < 0.0
+    {
+        return Err(LayoutError::InvalidTextMetrics);
+    }
+    let text_metrics = text_inline_metrics(
+        shaped.as_deref(),
+        style.line_height,
+        style.font_size,
+        measured.height,
+    );
+    if text_metrics.layout_ascent().is_none() || text_metrics.layout_descent().is_none() {
+        return Err(LayoutError::InvalidTextMetrics);
+    }
+    let text_size = Size::new(
+        if rendered_value.is_empty() {
+            0.0
+        } else {
+            measured.width
+        },
+        text_metrics.line_height,
+    );
+
+    let specified_height = (!style.height_auto)
+        .then_some(style.height)
+        .flatten()
+        .map(|height| content_box_size(height, style.box_sizing, vertical_edges));
+    let min_height = content_box_size(style.min_height, style.box_sizing, vertical_edges).max(0.0);
+    let max_height = style
+        .max_height
+        .map(|height| content_box_size(height, style.box_sizing, vertical_edges));
+    let content_height = constrain_dimension(
+        specified_height.unwrap_or(text_metrics.line_height),
+        min_height,
+        max_height,
+    );
+    if !intrinsic_width.is_finite() || !content_width.is_finite() || !content_height.is_finite() {
+        return Err(LayoutError::InvalidTextMetrics);
+    }
+
+    Ok(TextInputMeasurement {
+        shaped,
+        text_size,
+        text_metrics,
+        content_width,
+        content_height,
+        rendered_value_len,
+    })
+}
+
+fn text_input_rendered_prefix_len(value: &str, maximum_characters: usize) -> usize {
+    let mut end = 0usize;
+    for (character_count, (start, grapheme)) in value.grapheme_indices(true).enumerate() {
+        let next_end = start + grapheme.len();
+        if character_count == maximum_characters || next_end > MAX_TEXT_INPUT_RENDER_BYTES {
+            break;
+        }
+        end = next_end;
+    }
+    end
+}
+
+fn text_input_columns(element: &acro_dom::ElementData) -> usize {
+    image_attribute(element, "size")
+        .and_then(parse_text_input_columns)
+        .unwrap_or(DEFAULT_TEXT_INPUT_COLUMNS)
+}
+
+fn parse_text_input_columns(source: &str) -> Option<usize> {
+    let bytes = source.as_bytes();
+    let mut cursor = 0;
+    while bytes
+        .get(cursor)
+        .is_some_and(|byte| matches!(byte, b'\t' | b'\n' | b'\x0c' | b'\r' | b' '))
+    {
+        cursor += 1;
+    }
+    if bytes.get(cursor) == Some(&b'+') {
+        cursor += 1;
+    }
+    let digit_start = cursor;
+    let mut value = 0usize;
+    while let Some(byte @ b'0'..=b'9') = bytes.get(cursor).copied() {
+        value = value
+            .saturating_mul(10)
+            .saturating_add(usize::from(byte - b'0'))
+            .min(MAX_TEXT_INPUT_COLUMNS + 1);
+        cursor += 1;
+    }
+    if cursor == digit_start {
+        return None;
+    }
+    while bytes
+        .get(cursor)
+        .is_some_and(|byte| matches!(byte, b'\t' | b'\n' | b'\x0c' | b'\r' | b' '))
+    {
+        cursor += 1;
+    }
+    if cursor != bytes.len() || value == 0 {
+        return None;
+    }
+    Some(value.min(MAX_TEXT_INPUT_COLUMNS))
+}
+
+struct TextInputFragmentGeometry {
+    rect: Rect,
+    clip_rect: Rect,
+    baseline_y: f32,
+}
+
+fn append_text_input_fragment(
+    node: NodeId,
+    value: String,
+    style: ComputedStyle,
+    measurement: &mut TextInputMeasurement,
+    geometry: TextInputFragmentGeometry,
+    text_resources: &mut TextResourcesBuilder,
+    fragments: &mut Vec<TextFragment>,
+) -> Result<Option<usize>, LayoutError> {
+    if measurement.rendered_value_len == 0 {
+        return Ok(None);
+    }
+    let range_len =
+        u32::try_from(measurement.rendered_value_len).map_err(|_| LayoutError::TextNodeTooLarge)?;
+    let source = text_resources
+        .push_owned(value)
+        .map_err(|_| LayoutError::TooManyTextResources)?;
+    let shaped_text = measurement
+        .shaped
+        .take()
+        .map(|shaped| text_resources.push_shaped(shaped))
+        .transpose()
+        .map_err(|_| LayoutError::TooManyTextResources)?;
+    let index = fragments.len();
+    fragments.push(TextFragment {
+        node,
+        source,
+        range: TextRange {
+            start: 0,
+            len: range_len,
+        },
+        shaped_text,
+        rect: geometry.rect,
+        clip_rect: Some(geometry.clip_rect),
+        baseline_y: geometry.baseline_y,
+        baseline_follows_line: false,
+        selectable: false,
+        color: style.color,
+        cursor: style.cursor,
+        font_size: style.font_size,
+        font_weight: style.font_weight,
+        italic: style.italic,
+        underline: false,
+        link_target: None,
+        link_node: None,
+    });
+    Ok(Some(index))
+}
+
 fn definite_flex_block_item_height(style: ComputedStyle, vertical_edges: f32) -> Option<f32> {
     let specified_height = style.height.filter(|_| !style.height_auto)?;
     let minimum = content_box_size(style.min_height, style.box_sizing, vertical_edges).max(0.0);
@@ -1938,8 +2347,10 @@ fn append_image_alt_text(
         },
         shaped_text,
         rect: Rect::new(rect.origin.x, rect.origin.y, size.width, size.height),
+        clip_rect: None,
         baseline_y,
         baseline_follows_line: false,
+        selectable: true,
         color: style.color,
         cursor: style.cursor,
         font_size: style.font_size,
@@ -2025,11 +2436,14 @@ fn place_inline_image(
         None
     };
     flow.inline_image_alignments.push(InlineImageAlignment {
-        image_index,
+        image_index: Some(image_index),
+        text_index: None,
         box_index,
         vertical_align: style.vertical_align,
         outer_height,
         content_top_inset: border_top + style.padding_top,
+        text_top_from_outer_top: None,
+        text_baseline_from_outer_top: None,
     });
     flow.peak_inline_image_alignment_capacity_bytes =
         flow.peak_inline_image_alignment_capacity_bytes.max(
@@ -2799,8 +3213,10 @@ fn emit_directional_word(
             },
             shaped_text,
             rect,
+            clip_rect: None,
             baseline_y: flow.baseline_y(),
             baseline_follows_line: true,
+            selectable: true,
             color,
             cursor,
             font_size,
@@ -2992,11 +3408,14 @@ impl InlineBoxContext {
 
 #[derive(Clone, Copy)]
 struct InlineImageAlignment {
-    image_index: usize,
+    image_index: Option<usize>,
+    text_index: Option<usize>,
     box_index: Option<usize>,
     vertical_align: VerticalAlign,
     outer_height: f32,
     content_top_inset: f32,
+    text_top_from_outer_top: Option<f32>,
+    text_baseline_from_outer_top: Option<f32>,
 }
 
 struct Flow {
@@ -3470,8 +3889,23 @@ impl Flow {
                 VerticalAlign::Top => self.y,
                 VerticalAlign::Bottom => self.y + line_height - alignment.outer_height,
             };
-            if let Some(image) = image_fragments.get_mut(alignment.image_index) {
-                image.rect.origin.y = outer_y + alignment.content_top_inset;
+            if let Some(image_index) = alignment.image_index {
+                if let Some(image) = image_fragments.get_mut(image_index) {
+                    image.rect.origin.y = outer_y + alignment.content_top_inset;
+                }
+            }
+            if let (Some(text_index), Some(text_top_offset), Some(baseline_offset)) = (
+                alignment.text_index,
+                alignment.text_top_from_outer_top,
+                alignment.text_baseline_from_outer_top,
+            ) {
+                if let Some(fragment) = text_fragments.get_mut(text_index) {
+                    fragment.baseline_y = outer_y + baseline_offset;
+                    fragment.rect.origin.y = outer_y + text_top_offset;
+                    if let Some(clip_rect) = &mut fragment.clip_rect {
+                        clip_rect.origin.y = outer_y + alignment.content_top_inset;
+                    }
+                }
             }
             if let Some(box_index) = alignment.box_index {
                 if let Some(box_fragment) = boxes.get_mut(box_index) {
@@ -3971,6 +4405,9 @@ fn offset_rect(rect: &mut Rect, x: f32, y: f32) {
 fn offset_text_fragments(fragments: &mut [TextFragment], x: f32, y: f32) {
     for fragment in fragments {
         offset_rect(&mut fragment.rect, x, y);
+        if let Some(clip_rect) = &mut fragment.clip_rect {
+            offset_rect(clip_rect, x, y);
+        }
         fragment.baseline_y = offset_coordinate(fragment.baseline_y, y);
     }
 }
@@ -5896,6 +6333,86 @@ mod tests {
             assert_eq!(fragment.rect.origin.y + shaped.ascent, baseline_y);
         }
         assert!(layout.content_size.height >= 42.0);
+    }
+
+    #[test]
+    fn inline_text_inputs_render_clean_and_dirty_values_inside_bounded_boxes() {
+        let mut document = parse(
+            "<input id='clean' size='4' value='clean'><input id='dirty' size='4' value='default'><input id='styled' size='4' value='wide' style='width:50px;height:24px;padding:3px;border-style:solid;border-width:2px'><input id='default-size' value='x'><input id='capped-size' size='999999' value='x'>",
+        )
+        .unwrap();
+        let dirty = node_with_id(&document, "dirty");
+        assert!(document.set_text_input_value(dirty, "live").unwrap());
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(400.0, 100.0), &FixedMeasurer).unwrap();
+        let box_for = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+        };
+        let value_for = |id| {
+            layout
+                .text
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+        };
+
+        assert_eq!(box_for("clean").rect.size, Size::new(38.0, 22.0));
+        assert_eq!(box_for("dirty").rect.size, Size::new(38.0, 22.0));
+        assert_eq!(box_for("styled").rect.size, Size::new(60.0, 34.0));
+        assert_eq!(box_for("default-size").rect.size, Size::new(166.0, 22.0));
+        assert_eq!(box_for("capped-size").rect.size, Size::new(2054.0, 22.0));
+        assert_eq!(
+            layout.text_sources.source(value_for("clean").source),
+            Some("clean")
+        );
+        assert_eq!(
+            layout.text_sources.source(value_for("dirty").source),
+            Some("live")
+        );
+        for id in ["clean", "dirty", "styled", "default-size", "capped-size"] {
+            let fragment = value_for(id);
+            assert!(!fragment.selectable);
+            assert!(fragment.clip_rect.is_some());
+            assert!(fragment.baseline_y >= fragment.rect.origin.y);
+        }
+        assert!(layout.copy_text_nodes.iter().all(|node| {
+            !matches!(
+                layout.text_sources.source(node.source),
+                Some("clean" | "live" | "wide" | "x")
+            )
+        }));
+    }
+
+    #[test]
+    fn text_input_shaping_stops_at_the_bounded_render_prefix() {
+        let value = "x".repeat(10_000);
+        let document = parse(&format!(
+            "<input id='field' size='256' value='{value}' style='width:100000px'>"
+        ))
+        .unwrap();
+        let styles = compute_styles(&document);
+        let measurer = ShapingMeasurer::default();
+        let layout =
+            layout_document(&document, &styles, Size::new(120_000.0, 100.0), &measurer).unwrap();
+        let fragment = &layout.text[0];
+
+        assert_eq!(fragment.range.len, 4096);
+        assert_eq!(
+            layout.text_sources.source(fragment.source).unwrap().len(),
+            value.len()
+        );
+        assert!(
+            measurer
+                .directions
+                .borrow()
+                .iter()
+                .all(|(shaped, _)| shaped.len() <= 4096)
+        );
     }
 
     #[test]
