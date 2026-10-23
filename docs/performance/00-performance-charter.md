@@ -10,6 +10,8 @@ The trusted-fixture `acro-script` bridge scans the existing tree for `getElement
 
 `acro-browser::BrowserTaskQueue` owns a `[Option<BrowserTask>; 64]` ring and performs enqueue, coalescing, dequeue and retirement without heap allocation. `PageTaskRunner` adds fixed checkpoint metadata and pumps at most 256 JavaScript jobs per turn, with a 4,096-job total cap; it does not retain a growing task or microtask vector. JavaScript engine internals still allocate within the runtime's memory limit. A runner retires queued work when its runtime fails or its page generation changes and extracts the `Document` for static use. No timing or byte-size benchmark is recorded, and native input, page-worker scheduling and rendering are not connected. See [browser task queue and runner evidence](../evidence/browser-task-queue.md).
 
+`LatestDocumentSnapshot` retains at most one pending full `Document` clone per mailbox and replaces it when a newer revision arrives. It checks the document's logical node, attribute and string-payload counts before cloning, suppresses already-captured revisions without rescanning, and performs the clone outside the mailbox lock. The logical limits bound content counts, not allocator capacity, clone latency, process memory or a consumer-held snapshot after `take`; consumers must release old copies. No snapshot timing or allocation benchmark is recorded, and the mailbox is not yet connected to a worker or renderer.
+
 ## Baseline rules
 - No unbounded cache without an eviction/ownership policy.
 - No hidden per-frame allocation in renderer hot paths when reuse is practical.

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Browser application state above the document and platform layers.
 
+mod document_snapshot;
 mod navigation;
 mod navigation_url;
 mod stylesheet;
@@ -8,6 +9,10 @@ mod stylesheet_response;
 mod task_queue;
 mod task_runner;
 
+pub use document_snapshot::{
+    DocumentSnapshot, DocumentSnapshotCaptureOutcome, DocumentSnapshotLimits,
+    DocumentSnapshotTakeOutcome, InvalidDocumentSnapshotLimits, LatestDocumentSnapshot,
+};
 pub use navigation::{
     InvalidHistoryLimit, LoadState, MAX_HISTORY_ENTRIES, NavigationController, NavigationGeneration,
 };

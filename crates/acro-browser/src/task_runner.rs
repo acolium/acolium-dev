@@ -6,7 +6,7 @@ use acro_script::{
 
 use crate::{
     BrowserTask, BrowserTaskPopOutcome, BrowserTaskPushOutcome, BrowserTaskQueue,
-    NavigationGeneration,
+    DocumentSnapshotCaptureOutcome, LatestDocumentSnapshot, NavigationGeneration,
 };
 
 /// Maximum microtasks allowed in one browser-task checkpoint.
@@ -205,6 +205,18 @@ impl PageTaskRunner {
         }
     }
 
+    /// Captures the current document after its active task checkpoint has completed.
+    pub fn capture_document_snapshot(
+        &self,
+        mailbox: &LatestDocumentSnapshot,
+    ) -> DocumentSnapshotCaptureOutcome {
+        if self.checkpoint.is_some() {
+            return DocumentSnapshotCaptureOutcome::CheckpointPending;
+        }
+        self.with_document(|document| mailbox.capture(self.generation, document))
+            .unwrap_or(DocumentSnapshotCaptureOutcome::DocumentUnavailable)
+    }
+
     /// Returns whether this runner still owns an active JavaScript runtime.
     #[must_use]
     pub const fn runtime_is_active(&self) -> bool {
@@ -315,13 +327,14 @@ impl PageTaskRunner {
 
 #[cfg(test)]
 mod tests {
-    use acro_dom::Document;
+    use acro_dom::{Attribute, Document, NodeKind};
     use acro_foundation::NodeId;
     use acro_script::{ScriptLimits, ScriptValue};
 
     use crate::{
-        BrowserTask, BrowserTaskEvent, NavigationController, PageTaskEnqueueOutcome,
-        PageTaskRunOutcome, PageTaskRunner, TaskRuntimeRetirementReason,
+        BrowserTask, BrowserTaskEvent, DocumentSnapshotCaptureOutcome, DocumentSnapshotLimits,
+        DocumentSnapshotTakeOutcome, LatestDocumentSnapshot, NavigationController,
+        PageTaskEnqueueOutcome, PageTaskRunOutcome, PageTaskRunner, TaskRuntimeRetirementReason,
     };
 
     fn generation() -> crate::NavigationGeneration {
@@ -339,6 +352,21 @@ mod tests {
 
     fn document() -> Document {
         Document::new()
+    }
+
+    fn document_with_status(text: &str) -> (Document, NodeId) {
+        let mut document = Document::new();
+        let element = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("fixture element fits");
+        let text_node = document.create_text(text).expect("fixture text fits");
+        document
+            .append_child(document.root(), element)
+            .expect("element is detached");
+        document
+            .append_child(element, text_node)
+            .expect("text is detached");
+        (document, text_node)
     }
 
     fn runner(generation: crate::NavigationGeneration) -> PageTaskRunner {
@@ -444,6 +472,62 @@ mod tests {
                 task: second,
                 jobs_attempted: 0
             }
+        );
+    }
+
+    #[test]
+    fn snapshots_wait_for_checkpoints_and_capture_only_the_final_document_revision() {
+        let generation = generation();
+        let (document, text_node) = document_with_status("Ready");
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mailbox = LatestDocumentSnapshot::new(generation, DocumentSnapshotLimits::default());
+        let task = click(generation, 1);
+        enqueue(&mut runner, task);
+
+        assert_eq!(
+            runner.run_next(generation, |_, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "document.getElementById('status').firstChild.data = 'Working'; globalThis.count = 0; const tick = () => { count++; if (count < 300) Promise.resolve().then(tick); }; Promise.resolve().then(tick); void 0;"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+            }),
+            PageTaskRunOutcome::MicrotasksPending {
+                task,
+                jobs_attempted: 256,
+            }
+        );
+        assert_eq!(
+            runner.capture_document_snapshot(&mailbox),
+            DocumentSnapshotCaptureOutcome::CheckpointPending
+        );
+
+        assert_eq!(
+            runner.run_next(generation, |_, _| panic!("checkpoint dispatched twice")),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 300,
+            }
+        );
+        assert_eq!(
+            runner.capture_document_snapshot(&mailbox),
+            DocumentSnapshotCaptureOutcome::Published { revision: 5 }
+        );
+        assert_eq!(
+            runner.capture_document_snapshot(&mailbox),
+            DocumentSnapshotCaptureOutcome::Unchanged { revision: 5 }
+        );
+
+        let DocumentSnapshotTakeOutcome::Snapshot(snapshot) = mailbox.take(generation) else {
+            panic!("the final document snapshot should be ready");
+        };
+        assert_eq!(snapshot.generation(), generation);
+        assert_eq!(snapshot.revision(), 5);
+        assert_eq!(
+            snapshot.document().node(text_node).map(|node| node.kind()),
+            Some(&NodeKind::Text("Working".into()))
         );
     }
 
