@@ -16,7 +16,10 @@ use acro_html::ParseError;
 use acro_image::ImageResources;
 use acro_layout::{LayoutError, LayoutOutput, TextMeasurer, layout_document_with_images};
 use acro_paint::{DisplayList, build_display_list_with_images};
-use acro_style::{StyleTree, compute_styles};
+use acro_style::{
+    LinkedStylesheetError, LinkedStylesheetSource, StyleTree,
+    compute_styles_with_linked_stylesheets,
+};
 use std::time::Instant;
 
 #[derive(Debug)]
@@ -106,6 +109,7 @@ pub struct PipelineMetrics {
 pub enum RenderError {
     Html(ParseError),
     Layout(LayoutError),
+    LinkedStylesheet(LinkedStylesheetError),
 }
 
 impl From<ParseError> for RenderError {
@@ -117,6 +121,12 @@ impl From<ParseError> for RenderError {
 impl From<LayoutError> for RenderError {
     fn from(error: LayoutError) -> Self {
         Self::Layout(error)
+    }
+}
+
+impl From<LinkedStylesheetError> for RenderError {
+    fn from(error: LinkedStylesheetError) -> Self {
+        Self::LinkedStylesheet(error)
     }
 }
 
@@ -137,8 +147,46 @@ pub fn render_html_with_images(
     let started = Instant::now();
     let document = acro_html::parse(source)?;
     let parse_ns = elapsed_ns(started);
+    render_document_with_stylesheet_sources(document, &[], viewport, measurer, images, parse_ns)
+}
+
+/// Renders a parsed document with available linked stylesheet text and no decoded images.
+pub fn render_document_with_linked_stylesheets(
+    document: Document,
+    linked_sources: &[LinkedStylesheetSource<'_>],
+    viewport: Size,
+    measurer: &dyn TextMeasurer,
+) -> Result<RenderOutput, RenderError> {
+    render_document_with_linked_stylesheets_and_images(
+        document,
+        linked_sources,
+        viewport,
+        measurer,
+        &ImageResources::default(),
+    )
+}
+
+/// Renders a parsed document with available linked stylesheet text and decoded images.
+pub fn render_document_with_linked_stylesheets_and_images(
+    document: Document,
+    linked_sources: &[LinkedStylesheetSource<'_>],
+    viewport: Size,
+    measurer: &dyn TextMeasurer,
+    images: &ImageResources,
+) -> Result<RenderOutput, RenderError> {
+    render_document_with_stylesheet_sources(document, linked_sources, viewport, measurer, images, 0)
+}
+
+fn render_document_with_stylesheet_sources(
+    document: Document,
+    linked_sources: &[LinkedStylesheetSource<'_>],
+    viewport: Size,
+    measurer: &dyn TextMeasurer,
+    images: &ImageResources,
+    parse_ns: u64,
+) -> Result<RenderOutput, RenderError> {
     let started = Instant::now();
-    let styles = compute_styles(&document);
+    let styles = compute_styles_with_linked_stylesheets(&document, linked_sources)?;
     let style_ns = elapsed_ns(started);
     let started = Instant::now();
     let layout = layout_document_with_images(&document, &styles, viewport, measurer, images)?;
@@ -179,6 +227,7 @@ fn elapsed_ns(started: Instant) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use acro_dom::NodeKind;
     use acro_geometry::{Point, Rect, Size};
     use acro_image::ImageResourcesBuilder;
     use acro_interaction::{
@@ -190,7 +239,9 @@ mod tests {
     use acro_platform::PointerButton;
     use acro_scene::Scene;
 
-    use super::{render_html, render_html_with_images};
+    use acro_style::LinkedStylesheetSource;
+
+    use super::{render_document_with_linked_stylesheets, render_html, render_html_with_images};
 
     struct FixedMeasurer;
 
@@ -249,6 +300,48 @@ mod tests {
                 + memory.text_resource_bytes
                 + memory.display_list_buffer_bytes
                 + memory.image_resource_bytes
+        );
+    }
+
+    #[test]
+    fn supplied_linked_stylesheet_text_reaches_layout_and_paint() {
+        let document = acro_html::parse(
+            "<html><head><link rel='stylesheet' href='site.css'></head><body><p id='target'>hidden by linked CSS</p></body></html>",
+        )
+        .unwrap();
+        let link = document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "link")
+            })
+            .unwrap();
+        let target = document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "target"))
+            })
+            .unwrap();
+        let output = render_document_with_linked_stylesheets(
+            document,
+            &[LinkedStylesheetSource {
+                link_node: link,
+                source: "#target { display: none; }",
+            }],
+            Size::new(320.0, 200.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+
+        assert_eq!(output.styles.get(target).display, acro_style::Display::None);
+        assert!(output.layout.text.is_empty());
+        assert!(
+            !output
+                .display_list
+                .commands
+                .iter()
+                .any(|command| matches!(command, DisplayCommand::DrawText { .. }))
         );
     }
 

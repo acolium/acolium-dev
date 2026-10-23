@@ -3,13 +3,49 @@
 
 mod css;
 
-use std::fmt;
+use std::{collections::HashMap, fmt};
 
 use acro_dom::{Document, NodeKind};
 use acro_foundation::{Cursor, NodeId};
 
 // Measurements show roughly millisecond scans above this product; small stylesheets stay linear.
 const MIN_AUTHOR_SELECTOR_CHECKS_FOR_INDEX: usize = 65_536;
+pub const MAX_LINKED_STYLESHEET_SOURCES: usize = 32;
+pub const MAX_LINKED_STYLESHEET_SOURCE_BYTES: usize = 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LinkedStylesheetSource<'a> {
+    pub link_node: NodeId,
+    pub source: &'a str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkedStylesheetError {
+    TooManySources,
+    SourceBytesExceeded,
+    InvalidLinkNode,
+    DisabledLinkNode,
+    DuplicateLinkNode,
+}
+
+impl fmt::Display for LinkedStylesheetError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let message = match self {
+            Self::TooManySources => "linked stylesheet source count exceeds the supported limit",
+            Self::SourceBytesExceeded => {
+                "linked stylesheet source bytes exceed the supported limit"
+            }
+            Self::InvalidLinkNode => {
+                "linked stylesheet source does not identify a head stylesheet link"
+            }
+            Self::DisabledLinkNode => "linked stylesheet source identifies a disabled link",
+            Self::DuplicateLinkNode => "linked stylesheet source repeats a link node",
+        };
+        formatter.write_str(message)
+    }
+}
+
+impl std::error::Error for LinkedStylesheetError {}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Color {
@@ -379,7 +415,23 @@ impl StyleTree {
 
 #[must_use]
 pub fn compute_styles(document: &Document) -> StyleTree {
-    let (author_rules, element_count) = author_styles(document);
+    compute_styles_with_linked_stylesheets(document, &[])
+        .expect("an empty linked stylesheet source list is valid")
+}
+
+/// Computes styles using already available, active linked stylesheet text.
+///
+/// Sources are attached to their `<link>` node, so stylesheet order follows DOM tree order even
+/// when source text becomes available in a different order. This function does not fetch text or
+/// evaluate `media` or alternate stylesheet selection. Callers must supply only the active sources
+/// for the current document generation.
+pub fn compute_styles_with_linked_stylesheets(
+    document: &Document,
+    linked_sources: &[LinkedStylesheetSource<'_>],
+) -> Result<StyleTree, LinkedStylesheetError> {
+    let linked_sources = validate_linked_stylesheets(document, linked_sources)?;
+    let (author_rules, element_count) =
+        author_styles_with_linked_sources(document, &linked_sources);
     if should_build_author_rule_index(author_rules.len(), element_count) {
         let index = css::RuleIndex::new(&author_rules);
         if index.is_selective() {
@@ -388,10 +440,13 @@ pub fn compute_styles(document: &Document) -> StyleTree {
                 index,
                 candidate_rule_ids: Vec::new(),
             };
-            return compute_styles_with_resolver(document, resolver);
+            return Ok(compute_styles_with_resolver(document, resolver));
         }
     }
-    compute_styles_with_resolver(document, ScanningAuthorStyleResolver(&author_rules))
+    Ok(compute_styles_with_resolver(
+        document,
+        ScanningAuthorStyleResolver(&author_rules),
+    ))
 }
 
 fn should_build_author_rule_index(rule_count: usize, element_count: usize) -> bool {
@@ -470,31 +525,145 @@ fn compute_styles_with_resolver(
     StyleTree { styles }
 }
 
+#[cfg(test)]
 fn author_styles(document: &Document) -> (Vec<css::Rule>, usize) {
+    author_styles_with_linked_sources(document, &HashMap::new())
+}
+
+fn author_styles_with_linked_sources(
+    document: &Document,
+    linked_sources: &HashMap<NodeId, &str>,
+) -> (Vec<css::Rule>, usize) {
     let mut rules = Vec::new();
     let mut element_count = 0;
-    for node_id in document.node_ids() {
+    let root = document.root();
+    let mut current = document.node(root).and_then(|node| node.first_child());
+    while let Some(node_id) = current {
+        let next = next_preorder_node(document, node_id, root);
         let Some(node) = document.node(node_id) else {
+            current = next;
             continue;
         };
         let NodeKind::Element(element) = node.kind() else {
+            current = next;
             continue;
         };
         element_count += 1;
-        if &*element.tag_name != "style" {
-            continue;
-        }
-
-        let mut source = String::new();
-        for child in document.children(node_id) {
-            if let Some(NodeKind::Text(text)) = document.node(child).map(|node| node.kind()) {
-                source.push_str(text);
+        if element.tag_name.eq_ignore_ascii_case("style") {
+            let mut source = String::new();
+            for child in document.children(node_id) {
+                if let Some(NodeKind::Text(text)) = document.node(child).map(|node| node.kind()) {
+                    source.push_str(text);
+                }
             }
+            rules.extend(css::parse_stylesheet(&source, rules.len()));
+        } else if element.tag_name.eq_ignore_ascii_case("link")
+            && let Some(source) = linked_sources.get(&node_id)
+        {
+            rules.extend(css::parse_stylesheet(source, rules.len()));
         }
-        let parsed = css::parse_stylesheet(&source, rules.len());
-        rules.extend(parsed);
+        current = next;
     }
     (rules, element_count)
+}
+
+fn next_preorder_node(document: &Document, node_id: NodeId, root: NodeId) -> Option<NodeId> {
+    if let Some(child) = document.node(node_id).and_then(|node| node.first_child()) {
+        return Some(child);
+    }
+
+    let mut current = node_id;
+    loop {
+        let node = document.node(current)?;
+        if let Some(sibling) = node.next_sibling() {
+            return Some(sibling);
+        }
+        let parent = node.parent()?;
+        if parent == root {
+            return None;
+        }
+        current = parent;
+    }
+}
+
+fn validate_linked_stylesheets<'a>(
+    document: &Document,
+    sources: &'a [LinkedStylesheetSource<'a>],
+) -> Result<HashMap<NodeId, &'a str>, LinkedStylesheetError> {
+    if sources.len() > MAX_LINKED_STYLESHEET_SOURCES {
+        return Err(LinkedStylesheetError::TooManySources);
+    }
+
+    let mut total_bytes = 0usize;
+    let mut linked_sources = HashMap::with_capacity(sources.len());
+    for linked_source in sources {
+        total_bytes = total_bytes.saturating_add(linked_source.source.len());
+        if total_bytes > MAX_LINKED_STYLESHEET_SOURCE_BYTES {
+            return Err(LinkedStylesheetError::SourceBytesExceeded);
+        }
+        validate_stylesheet_link(document, linked_source.link_node)?;
+        if linked_sources
+            .insert(linked_source.link_node, linked_source.source)
+            .is_some()
+        {
+            return Err(LinkedStylesheetError::DuplicateLinkNode);
+        }
+    }
+
+    Ok(linked_sources)
+}
+
+fn validate_stylesheet_link(
+    document: &Document,
+    link_node: NodeId,
+) -> Result<(), LinkedStylesheetError> {
+    let Some(node) = document.node(link_node) else {
+        return Err(LinkedStylesheetError::InvalidLinkNode);
+    };
+    let NodeKind::Element(link) = node.kind() else {
+        return Err(LinkedStylesheetError::InvalidLinkNode);
+    };
+    if !link.tag_name.eq_ignore_ascii_case("link") {
+        return Err(LinkedStylesheetError::InvalidLinkNode);
+    }
+    if link
+        .attributes
+        .iter()
+        .any(|attribute| attribute.name.eq_ignore_ascii_case("disabled"))
+    {
+        return Err(LinkedStylesheetError::DisabledLinkNode);
+    }
+    let has_stylesheet_relation = link.attributes.iter().any(|attribute| {
+        attribute.name.eq_ignore_ascii_case("rel")
+            && attribute
+                .value
+                .split(is_html_ascii_whitespace)
+                .any(|token| token.eq_ignore_ascii_case("stylesheet"))
+    });
+    let has_nonempty_href = link.attributes.iter().any(|attribute| {
+        attribute.name.eq_ignore_ascii_case("href") && !attribute.value.is_empty()
+    });
+    let direct_head_link = node
+        .parent()
+        .and_then(|head| document.node(head).map(|node| (head, node)))
+        .is_some_and(|(_, node)| {
+            matches!(node.kind(), NodeKind::Element(element) if element.tag_name.eq_ignore_ascii_case("head"))
+                && node.parent()
+                    .and_then(|html| document.node(html))
+                    .is_some_and(|html| {
+                        matches!(html.kind(), NodeKind::Element(element) if element.tag_name.eq_ignore_ascii_case("html"))
+                            && html.parent() == Some(document.root())
+                    })
+        });
+    if !has_stylesheet_relation || !has_nonempty_href || !direct_head_link {
+        return Err(LinkedStylesheetError::InvalidLinkNode);
+    }
+
+    Ok(())
+}
+
+fn is_html_ascii_whitespace(character: char) -> bool {
+    matches!(character, '\t' | '\n' | '\u{000c}' | '\r' | ' ')
 }
 
 #[derive(Clone, Copy)]
@@ -810,10 +979,186 @@ mod tests {
     use super::css;
     use super::{
         AlignItems, BorderStyle, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
-        JustifyContent, LengthPercentage, LineHeight, Overflow, Position, TextAlign, VerticalAlign,
-        Visibility, author_styles, compute_styles, should_build_author_rule_index,
+        JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
+        LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
+        Overflow, Position, TextAlign, VerticalAlign, Visibility, author_styles, compute_styles,
+        compute_styles_with_linked_stylesheets, should_build_author_rule_index,
     };
-    use acro_foundation::Cursor;
+    use acro_foundation::{Cursor, NodeId};
+
+    fn node_with_id(document: &Document, id_value: &str) -> NodeId {
+        document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == id_value))
+            })
+            .unwrap()
+    }
+
+    fn stylesheet_link(document: &Document) -> NodeId {
+        document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("link"))
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn linked_stylesheet_rules_follow_tree_order_and_inline_styles_still_win() {
+        let mut document = Document::new();
+        let html = document.create_element("html", Vec::new()).unwrap();
+        let head = document.create_element("head", Vec::new()).unwrap();
+        let body = document.create_element("body", Vec::new()).unwrap();
+        document.append_child(document.root(), html).unwrap();
+        document.append_child(html, head).unwrap();
+        document.append_child(html, body).unwrap();
+
+        let style_allocated_last = document.create_element("style", Vec::new()).unwrap();
+        let style_text = document.create_text("p { color: blue; }").unwrap();
+        document
+            .append_child(style_allocated_last, style_text)
+            .unwrap();
+        let link = document
+            .create_element(
+                "link",
+                vec![
+                    Attribute::new("rel", "stylesheet"),
+                    Attribute::new("href", "linked.css"),
+                ],
+            )
+            .unwrap();
+        let style_allocated_first = document.create_element("style", Vec::new()).unwrap();
+        let style_text = document.create_text("p { color: red; }").unwrap();
+        document
+            .append_child(style_allocated_first, style_text)
+            .unwrap();
+        let target = document
+            .create_element("p", vec![Attribute::new("id", "target")])
+            .unwrap();
+        let inline = document
+            .create_element(
+                "p",
+                vec![
+                    Attribute::new("id", "inline"),
+                    Attribute::new("style", "color: yellow"),
+                ],
+            )
+            .unwrap();
+
+        document.append_child(head, style_allocated_first).unwrap();
+        document.append_child(head, link).unwrap();
+        document.append_child(head, style_allocated_last).unwrap();
+        document.append_child(body, target).unwrap();
+        document.append_child(body, inline).unwrap();
+
+        let linked_source = LinkedStylesheetSource {
+            link_node: link,
+            source: "p { color: green; }",
+        };
+        let styles = compute_styles_with_linked_stylesheets(&document, &[linked_source]).unwrap();
+
+        assert_eq!(
+            styles.get(node_with_id(&document, "target")).color,
+            Color::rgb(0, 0, 255)
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "inline")).color,
+            Color::rgb(255, 255, 0)
+        );
+    }
+
+    #[test]
+    fn linked_stylesheet_inputs_are_bounded_and_tied_to_active_head_links() {
+        let document = parse(
+            "<head><link rel='stylesheet' href='site.css'><link rel='stylesheet' href='disabled.css' disabled></head><body><link id='body-link' rel='stylesheet' href='body.css'></body>",
+        )
+        .unwrap();
+        let link = stylesheet_link(&document);
+        let disabled = document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "disabled"))
+            })
+            .unwrap();
+
+        let duplicate = [
+            LinkedStylesheetSource {
+                link_node: link,
+                source: "p { color: red; }",
+            },
+            LinkedStylesheetSource {
+                link_node: link,
+                source: "p { color: blue; }",
+            },
+        ];
+        assert!(matches!(
+            compute_styles_with_linked_stylesheets(&document, &duplicate),
+            Err(LinkedStylesheetError::DuplicateLinkNode)
+        ));
+        assert!(matches!(
+            compute_styles_with_linked_stylesheets(
+                &document,
+                &[LinkedStylesheetSource {
+                    link_node: disabled,
+                    source: "p { color: red; }",
+                }]
+            ),
+            Err(LinkedStylesheetError::DisabledLinkNode)
+        ));
+
+        let body_link = node_with_id(&document, "body-link");
+        assert!(matches!(
+            compute_styles_with_linked_stylesheets(
+                &document,
+                &[LinkedStylesheetSource {
+                    link_node: body_link,
+                    source: "p { color: red; }",
+                }]
+            ),
+            Err(LinkedStylesheetError::InvalidLinkNode)
+        ));
+
+        let large_source = "x".repeat(MAX_LINKED_STYLESHEET_SOURCE_BYTES + 1);
+        assert!(matches!(
+            compute_styles_with_linked_stylesheets(
+                &document,
+                &[LinkedStylesheetSource {
+                    link_node: link,
+                    source: &large_source,
+                }]
+            ),
+            Err(LinkedStylesheetError::SourceBytesExceeded)
+        ));
+
+        let many_links = (0..=MAX_LINKED_STYLESHEET_SOURCES)
+            .map(|_| LinkedStylesheetSource {
+                link_node: link,
+                source: "",
+            })
+            .collect::<Vec<_>>();
+        assert!(matches!(
+            compute_styles_with_linked_stylesheets(&document, &many_links),
+            Err(LinkedStylesheetError::TooManySources)
+        ));
+
+        let missing_href_document =
+            parse("<html><head><link rel='stylesheet'></head><body></body></html>").unwrap();
+        let missing_href_link = stylesheet_link(&missing_href_document);
+        assert!(matches!(
+            compute_styles_with_linked_stylesheets(
+                &missing_href_document,
+                &[LinkedStylesheetSource {
+                    link_node: missing_href_link,
+                    source: "p { color: red; }",
+                }]
+            ),
+            Err(LinkedStylesheetError::InvalidLinkNode)
+        ));
+    }
 
     #[test]
     fn flex_display_and_alignment_properties_cascade() {
