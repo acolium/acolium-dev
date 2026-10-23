@@ -544,15 +544,19 @@ mod demo {
                     }
                     self.chrome_pointer_over = false;
                     self.chrome_hover = None;
-                    self.chrome_pressed_pointer = None;
-                    self.chrome_pressed_space = None;
-                    self.chrome_focus = None;
+                    if button == PointerButton::Primary {
+                        self.chrome_pressed_pointer = None;
+                        self.chrome_pressed_space = None;
+                        self.chrome_focus = None;
+                    }
                     let chrome_changed = self.update_chrome_feedback();
                     if let Some(metrics) = self.metrics {
                         let mut style_changed = self.update_hover_at(position, font)?;
                         let focused_before = self.focus_target();
                         let viewport = self.content_viewport(metrics);
-                        self.keyboard.set_focused_target(&self.scene, None);
+                        if button == PointerButton::Primary {
+                            self.keyboard.set_focused_target(&self.scene, None);
+                        }
                         let hover =
                             self.links
                                 .pointer_down(&self.scene, viewport, button, position);
@@ -614,7 +618,9 @@ mod demo {
                     }
                     self.chrome_pointer_over = false;
                     self.chrome_hover = None;
-                    self.chrome_pressed_pointer = None;
+                    if button == PointerButton::Primary {
+                        self.chrome_pressed_pointer = None;
+                    }
                     let chrome_changed = self.update_chrome_feedback();
                     if let Some(metrics) = self.metrics {
                         let mut style_changed = self.update_hover_at(position, font)?;
@@ -1122,9 +1128,9 @@ mod demo {
                 .chrome_control_at(position)
                 .filter(|control| self.chrome_control_enabled(*control));
             self.chrome_hover = control;
-            self.chrome_pressed_pointer = (button == PointerButton::Primary)
-                .then_some(control)
-                .flatten();
+            if button == PointerButton::Primary {
+                self.chrome_pressed_pointer = control;
+            }
             let page_focus_before = self.focus_target();
             let mut redraw = self.clear_page_pointer_state(font)?;
             if button == PointerButton::Primary {
@@ -1152,7 +1158,11 @@ mod demo {
             let control = self
                 .chrome_control_at(position)
                 .filter(|control| self.chrome_control_enabled(*control));
-            let pressed = self.chrome_pressed_pointer.take();
+            let pressed = if button == PointerButton::Primary {
+                self.chrome_pressed_pointer.take()
+            } else {
+                self.chrome_pressed_pointer
+            };
             let mut redraw = self.clear_page_pointer_state(font)?;
             if button == PointerButton::Primary && pressed == control {
                 if let Some(control) = pressed {
@@ -2965,6 +2975,65 @@ mod demo {
                 command,
                 DisplayCommand::DrawViewportText { text, .. } if text.as_ref() == "index.html"
             )));
+        }
+
+        #[test]
+        fn secondary_toolbar_release_preserves_primary_press_until_activation() {
+            let mut model = rendered_model_with_bidirectional_history(800.0);
+            model.test_page_coordinates = false;
+            let window = WindowId::new(1);
+            let back_position = Point::new(32.0, 24.0);
+
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: back_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.chrome_pressed_pointer, Some(ChromeControl::Back));
+
+            for event in [
+                PlatformEvent::PointerDown {
+                    window,
+                    button: PointerButton::Secondary,
+                    position: back_position,
+                    shift: false,
+                },
+                PlatformEvent::PointerUp {
+                    window,
+                    button: PointerButton::Secondary,
+                    position: back_position,
+                },
+            ] {
+                model.event(event, &TestMeasurer).unwrap();
+                assert_eq!(model.chrome_pressed_pointer, Some(ChromeControl::Back));
+                assert_eq!(model.navigation.location().page, FixturePage::Index);
+                assert_eq!(
+                    model.navigation.location().fragment.as_deref(),
+                    Some("picture")
+                );
+            }
+
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: back_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(model.chrome_pressed_pointer, None);
+            assert_eq!(model.navigation.location().page, FixturePage::Index);
+            assert_eq!(model.navigation.location().fragment, None);
+            assert!(model.navigation.can_go_forward());
         }
 
         #[test]
