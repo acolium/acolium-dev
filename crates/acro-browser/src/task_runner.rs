@@ -811,6 +811,77 @@ mod tests {
     }
 
     #[test]
+    fn script_attribute_write_blocks_the_next_disabled_checkbox_click() {
+        let generation = generation();
+        let mut document = Document::new();
+        let checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "checkbox"),
+                    Attribute::new("type", "checkbox"),
+                ],
+            )
+            .expect("checkbox fits default document limits");
+        document
+            .append_child(document.root(), checkbox)
+            .expect("checkbox is detached");
+        let initial_revision = document.mutation_revision();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+
+        let script_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: checkbox,
+                key: BrowserKey::Enter,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, script_task);
+        assert_eq!(
+            runner.run_next(generation, |task, runtime| {
+                assert_eq!(task, script_task);
+                assert_eq!(
+                    runtime.evaluate(
+                        "document.getElementById('checkbox').setAttribute('DISABLED', '')"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: script_task,
+                jobs_attempted: 0,
+            }
+        );
+        let disabled_revision = runner
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains available");
+        assert_eq!(disabled_revision, initial_revision + 1);
+
+        let click_task = click(generation, checkbox.index());
+        enqueue(&mut runner, click_task);
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> () {
+                panic!("script-disabled checkbox clicks must not dispatch")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: click_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(checkbox),
+                document.checkbox_is_disabled(checkbox),
+                document.mutation_revision(),
+            )),
+            Ok((Some(false), Some(true), disabled_revision)),
+            "the dropped click does not activate the checkbox or mutate the document"
+        );
+    }
+
+    #[test]
     fn non_checkbox_click_does_not_dispatch_input_or_change() {
         let generation = generation();
         let (document, status_text) = document_with_status("Ready");

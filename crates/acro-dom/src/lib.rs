@@ -108,6 +108,7 @@ pub enum DomError {
     NodeLimitExceeded,
     AttributeLimitExceeded,
     StringPayloadLimitExceeded,
+    InvalidAttributeName,
     MutationRevisionExhausted,
     AlreadyParented,
     InvalidParent,
@@ -381,6 +382,146 @@ impl Document {
         self.string_payload_bytes = next_string_payload_bytes;
         self.mutation_revision = next_revision;
         Ok(())
+    }
+
+    /// Returns the first ASCII-case-insensitive attribute value on an element.
+    pub fn get_element_attribute_value(
+        &self,
+        id: NodeId,
+        name: &str,
+    ) -> Result<Option<String>, DomError> {
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
+            return Err(DomError::InvalidNode);
+        };
+        Ok(element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case(name))
+            .map(|attribute| attribute.value.to_string()))
+    }
+
+    /// Sets one HTML attribute, lowercasing its supported ASCII name and preserving list order.
+    ///
+    /// Names use the bounded ASCII subset `[A-Za-z_:][A-Za-z0-9_.:-]*`. Failed updates leave
+    /// the element and document accounting unchanged.
+    pub fn set_element_attribute(
+        &mut self,
+        id: NodeId,
+        name: &str,
+        value: &str,
+    ) -> Result<(), DomError> {
+        if !is_supported_attribute_name(name) {
+            return Err(DomError::InvalidAttributeName);
+        }
+        if name.len() > self.limits.max_string_payload_bytes {
+            return Err(DomError::StringPayloadLimitExceeded);
+        }
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
+            return Err(DomError::InvalidNode);
+        };
+        let attribute_index = element
+            .attributes
+            .iter()
+            .position(|attribute| attribute.name.eq_ignore_ascii_case(name));
+        let previous_value_bytes = attribute_index
+            .map(|index| element.attributes[index].value.len())
+            .unwrap_or(0);
+        if attribute_index.is_some_and(|index| {
+            !element.attributes[index]
+                .name
+                .bytes()
+                .any(|byte| byte.is_ascii_uppercase())
+                && &*element.attributes[index].value == value
+        }) {
+            return Ok(());
+        }
+
+        let added_string_bytes = value
+            .len()
+            .checked_add(if attribute_index.is_none() {
+                name.len()
+            } else {
+                0
+            })
+            .ok_or(DomError::StringPayloadLimitExceeded)?;
+        let next_attribute_count = if attribute_index.is_none() {
+            self.attribute_count
+                .checked_add(1)
+                .filter(|&count| count <= self.limits.max_attributes)
+                .ok_or(DomError::AttributeLimitExceeded)?
+        } else {
+            self.attribute_count
+        };
+        let next_string_payload_bytes = self
+            .string_payload_bytes
+            .checked_sub(previous_value_bytes)
+            .and_then(|bytes| bytes.checked_add(added_string_bytes))
+            .filter(|&bytes| bytes <= self.limits.max_string_payload_bytes)
+            .ok_or(DomError::StringPayloadLimitExceeded)?;
+        let next_revision = self.next_mutation_revision()?;
+
+        let node = &mut self.nodes[id.index()];
+        let NodeKind::Element(element) = &mut node.kind else {
+            unreachable!("element kind was checked before mutation");
+        };
+        let normalized_name = name.to_ascii_lowercase();
+        if let Some(index) = attribute_index {
+            element.attributes[index].name = normalized_name.into_boxed_str();
+            element.attributes[index].value = value.into();
+        } else {
+            element.attributes.push(Attribute {
+                name: normalized_name.into_boxed_str(),
+                value: value.into(),
+            });
+        }
+        self.attribute_count = next_attribute_count;
+        self.string_payload_bytes = next_string_payload_bytes;
+        self.mutation_revision = next_revision;
+        Ok(())
+    }
+
+    /// Removes the first ASCII-case-insensitive attribute match from an element.
+    ///
+    /// Returns `false` without changing the mutation revision when no attribute matches.
+    pub fn remove_element_attribute(&mut self, id: NodeId, name: &str) -> Result<bool, DomError> {
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
+            return Err(DomError::InvalidNode);
+        };
+        let Some(index) = element
+            .attributes
+            .iter()
+            .position(|attribute| attribute.name.eq_ignore_ascii_case(name))
+        else {
+            return Ok(false);
+        };
+        let attribute = &element.attributes[index];
+        let removed_string_bytes = attribute
+            .name
+            .len()
+            .checked_add(attribute.value.len())
+            .ok_or(DomError::StringPayloadLimitExceeded)?;
+        let next_attribute_count = self
+            .attribute_count
+            .checked_sub(1)
+            .ok_or(DomError::AttributeLimitExceeded)?;
+        let next_string_payload_bytes = self
+            .string_payload_bytes
+            .checked_sub(removed_string_bytes)
+            .ok_or(DomError::StringPayloadLimitExceeded)?;
+        let next_revision = self.next_mutation_revision()?;
+
+        let node = &mut self.nodes[id.index()];
+        let NodeKind::Element(element) = &mut node.kind else {
+            unreachable!("element kind was checked before mutation");
+        };
+        element.attributes.remove(index);
+        self.attribute_count = next_attribute_count;
+        self.string_payload_bytes = next_string_payload_bytes;
+        self.mutation_revision = next_revision;
+        Ok(true)
     }
 
     /// Sets or removes one HTML boolean attribute while preserving attribute order.
@@ -930,6 +1071,16 @@ fn attributes_string_payload_bytes(attributes: &[Attribute]) -> Result<usize, Do
     })
 }
 
+fn is_supported_attribute_name(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    let Some(first) = bytes.next() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || matches!(first, b'_' | b':'))
+        && bytes
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b':' | b'-'))
+}
+
 fn checkedness_state(states: &[u8], node_index: usize) -> u8 {
     states
         .get(node_index / CHECKEDNESS_STATES_PER_BYTE)
@@ -1113,6 +1264,87 @@ mod tests {
     }
 
     #[test]
+    fn html_attribute_mutations_are_case_insensitive_ordered_and_bounded() {
+        let mut document = Document::new();
+        let element = document
+            .create_element(
+                "div",
+                vec![
+                    Attribute::new("id", "status"),
+                    Attribute::new("TITLE", "old"),
+                    Attribute::new("class", "idle"),
+                ],
+            )
+            .unwrap();
+        assert_eq!(
+            document.get_element_attribute_value(element, "title"),
+            Ok(Some("old".into()))
+        );
+        assert_eq!(
+            document.get_element_attribute_value(element, "missing"),
+            Ok(None)
+        );
+        let initial_bytes = document.memory_stats().string_payload_bytes;
+        let initial_revision = document.mutation_revision();
+
+        document
+            .set_element_attribute(element, "TiTle", "fresh")
+            .unwrap();
+        assert_eq!(document.mutation_revision(), initial_revision + 1);
+        assert_eq!(
+            document.memory_stats().string_payload_bytes,
+            initial_bytes + "fresh".len() - "old".len()
+        );
+        assert!(matches!(
+            document.node(element).unwrap().kind(),
+            NodeKind::Element(data)
+                if data.attributes == [
+                    Attribute::new("id", "status"),
+                    Attribute::new("title", "fresh"),
+                    Attribute::new("class", "idle"),
+                ]
+        ));
+        document
+            .set_element_attribute(element, "title", "fresh")
+            .unwrap();
+        assert_eq!(document.mutation_revision(), initial_revision + 1);
+
+        document
+            .set_element_attribute(element, "DATA-state", "ready")
+            .unwrap();
+        assert_eq!(document.mutation_revision(), initial_revision + 2);
+        assert_eq!(document.memory_stats().attribute_count, 4);
+        document.remove_element_attribute(element, "TITLE").unwrap();
+        assert_eq!(document.mutation_revision(), initial_revision + 3);
+        assert_eq!(
+            document.get_element_attribute_value(element, "title"),
+            Ok(None)
+        );
+        assert_eq!(
+            document.remove_element_attribute(element, "title"),
+            Ok(false)
+        );
+        assert_eq!(document.mutation_revision(), initial_revision + 3);
+        assert!(matches!(
+            document.node(element).unwrap().kind(),
+            NodeKind::Element(data)
+                if data.attributes == [
+                    Attribute::new("id", "status"),
+                    Attribute::new("class", "idle"),
+                    Attribute::new("data-state", "ready"),
+                ]
+        ));
+
+        let before_invalid = document.memory_stats();
+        assert_eq!(
+            document.set_element_attribute(element, "bad name", "value"),
+            Err(DomError::InvalidAttributeName)
+        );
+        assert_eq!(document.memory_stats(), before_invalid);
+        assert_eq!(document.mutation_revision(), initial_revision + 3);
+    }
+
+    #[test]
     fn boolean_attribute_updates_preserve_order_and_ignore_noops() {
         let mut document = Document::new();
         let element = document
@@ -1232,6 +1464,10 @@ mod tests {
             attribute_limited.set_element_attribute_value(element, "class", "active"),
             Err(DomError::AttributeLimitExceeded)
         );
+        assert_eq!(
+            attribute_limited.set_element_attribute(element, "data-state", "ready"),
+            Err(DomError::AttributeLimitExceeded)
+        );
         assert_eq!(attribute_limited.memory_stats(), before_stats);
         assert_eq!(attribute_limited.mutation_revision(), before_revision);
 
@@ -1255,6 +1491,22 @@ mod tests {
         assert_eq!(
             string_limited.set_element_attribute_value(string_limited.root(), "class", "active",),
             Err(DomError::InvalidNode)
+        );
+
+        let mut attribute_string_limited = Document::with_limits(limits(2, 2, 10)).unwrap();
+        let element = attribute_string_limited
+            .create_element("p", vec![Attribute::new("id", "x")])
+            .unwrap();
+        let before_stats = attribute_string_limited.memory_stats();
+        let before_revision = attribute_string_limited.mutation_revision();
+        assert_eq!(
+            attribute_string_limited.set_element_attribute(element, "title", "value"),
+            Err(DomError::StringPayloadLimitExceeded)
+        );
+        assert_eq!(attribute_string_limited.memory_stats(), before_stats);
+        assert_eq!(
+            attribute_string_limited.mutation_revision(),
+            before_revision
         );
     }
 
@@ -1748,6 +2000,14 @@ mod tests {
         );
         assert_eq!(
             document.set_element_boolean_attribute(boolean_attribute, "disabled", true),
+            Err(DomError::MutationRevisionExhausted)
+        );
+        assert_eq!(
+            document.set_element_attribute(boolean_attribute, "disabled", "true"),
+            Err(DomError::MutationRevisionExhausted)
+        );
+        assert_eq!(
+            document.remove_element_attribute(boolean_attribute, "disabled"),
             Err(DomError::MutationRevisionExhausted)
         );
         assert_eq!(document.len(), node_count);

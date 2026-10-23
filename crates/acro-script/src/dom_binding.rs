@@ -43,6 +43,10 @@ const DOM_BOOTSTRAP: &str = r#"
   const freeze = Object.freeze;
   const TypeErrorCtor = TypeError;
   const RangeErrorCtor = RangeError;
+  const toDOMString = value => {
+    if (typeof value === "symbol") throw new TypeErrorCtor("Cannot convert a Symbol value to a string");
+    return stringify(value);
+  };
   const maxEventListeners = bridge.maxEventListeners;
   const eventTarget = bridge.eventTarget;
   const parentNodeId = bridge.parentNodeId;
@@ -280,6 +284,14 @@ const DOM_BOOTSTRAP: &str = r#"
         bridge.setClassName(handleFor(this), stringify(value));
       }
     },
+    getAttribute: { value(name) {
+      const value = bridge.getAttribute(handleFor(this), toDOMString(name));
+      return value === undefined ? null : value;
+    } },
+    setAttribute: { value(name, value) {
+      bridge.setAttribute(handleFor(this), toDOMString(name), toDOMString(value));
+    } },
+    removeAttribute: { value(name) { bridge.removeAttribute(handleFor(this), toDOMString(name)); } },
     checked: {
       get() { return bridge.checked(handleFor(this)); },
       set(value) { bridge.setChecked(handleFor(this), !!value); }
@@ -688,6 +700,75 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "getAttribute",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, name: JsString<'js>| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let name = name.to_string()?;
+                    if name.len() > DEFAULT_MAX_DOCUMENT_STRING_BYTES {
+                        return Err(Exception::throw_message(
+                            &ctx,
+                            "attribute name exceeds the document string-payload limit",
+                        ));
+                    }
+                    get_attribute(&state, handle, &name)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "setAttribute",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>,
+                      token: Object<'js>,
+                      name: JsString<'js>,
+                      value: JsString<'js>| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let name = name.to_string()?;
+                    let value = value.to_string()?;
+                    if name.len() > DEFAULT_MAX_DOCUMENT_STRING_BYTES
+                        || value.len() > DEFAULT_MAX_DOCUMENT_STRING_BYTES
+                    {
+                        return Err(Exception::throw_message(
+                            &ctx,
+                            "attribute name or value exceeds the document string-payload limit",
+                        ));
+                    }
+                    set_attribute(&state, handle, &name, &value)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "removeAttribute",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, name: JsString<'js>| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let name = name.to_string()?;
+                    if name.len() > DEFAULT_MAX_DOCUMENT_STRING_BYTES {
+                        return Err(Exception::throw_message(
+                            &ctx,
+                            "attribute name exceeds the document string-payload limit",
+                        ));
+                    }
+                    remove_attribute(&state, handle, &name)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "checked",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -827,6 +908,49 @@ fn lookup_element_by_id(
         cursor = preorder_next(document, node_id, document.root());
     }
     Ok(None)
+}
+
+fn get_attribute(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    name: &str,
+) -> Result<Option<String>, DocumentBindingError> {
+    let state = state.borrow();
+    checked_document(&state, handle)?
+        .get_element_attribute_value(handle.node_id, name)
+        .map_err(|error| match error {
+            DomError::InvalidNode => DocumentBindingError::WrongNodeKind,
+            other => DocumentBindingError::Dom(other),
+        })
+}
+
+fn set_attribute(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    name: &str,
+    value: &str,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    checked_document_mut(&mut state, handle)?
+        .set_element_attribute(handle.node_id, name, value)
+        .map_err(|error| match error {
+            DomError::InvalidNode => DocumentBindingError::WrongNodeKind,
+            other => DocumentBindingError::Dom(other),
+        })
+}
+
+fn remove_attribute(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    name: &str,
+) -> Result<bool, DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    checked_document_mut(&mut state, handle)?
+        .remove_element_attribute(handle.node_id, name)
+        .map_err(|error| match error {
+            DomError::InvalidNode => DocumentBindingError::WrongNodeKind,
+            other => DocumentBindingError::Dom(other),
+        })
 }
 
 fn read_class_name(
@@ -1242,6 +1366,9 @@ fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::
         }
         DocumentBindingError::Dom(DomError::StringPayloadLimitExceeded) => {
             "DOM string payload exceeds the document limit"
+        }
+        DocumentBindingError::Dom(DomError::InvalidAttributeName) => {
+            "attribute name is outside the supported ASCII subset"
         }
         DocumentBindingError::Dom(_) => "DOM mutation was rejected",
     };

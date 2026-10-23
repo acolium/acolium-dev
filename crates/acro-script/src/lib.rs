@@ -1239,6 +1239,86 @@ mod tests {
     }
 
     #[test]
+    fn element_attribute_methods_mutate_bounded_html_attributes() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.statusElement = document.getElementById('status'); statusElement.getAttribute('ID') + '|' + statusElement.getAttribute('missing')"
+            ),
+            Ok(ScriptValue::String("status|null".into()))
+        );
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.savedString = String; String = () => 'spoofed'; statusElement.setAttribute('DaTa-State', 17); const value = statusElement.getAttribute('DATA-state'); String = savedString; value"
+            ),
+            Ok(ScriptValue::String("17".into()))
+        );
+        let set_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(set_revision, initial_revision + 1);
+        assert_eq!(
+            runtime.with_document(|document| document
+                .get_element_attribute_value(NodeId::from_index(1).unwrap(), "data-state")),
+            Ok(Ok(Some("17".into())))
+        );
+
+        assert_eq!(
+            runtime.evaluate("statusElement.setAttribute('data-state', 17); true"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(set_revision),
+            "identical attribute writes are no-ops"
+        );
+        assert_eq!(
+            runtime.evaluate("statusElement.removeAttribute('DATA-state'); statusElement.getAttribute('data-state')"),
+            Ok(ScriptValue::Null)
+        );
+        let remove_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(remove_revision, set_revision + 1);
+        assert_eq!(
+            runtime.evaluate("statusElement.removeAttribute('data-state'); true"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(remove_revision),
+            "removing an absent attribute is a no-op"
+        );
+
+        for source in [
+            "statusElement.getAttribute(Symbol())",
+            "statusElement.setAttribute('data-state', Symbol())",
+            "statusElement.setAttribute('bad name', 'value')",
+            "statusElement.firstChild.getAttribute('id')",
+        ] {
+            assert_eq!(
+                runtime.evaluate(&format!(
+                    "(() => {{ try {{ {source}; return false; }} catch (error) {{ return error instanceof TypeError; }} }})()"
+                )),
+                Ok(ScriptValue::Boolean(true)),
+                "unsupported attribute operation must throw TypeError: {source}"
+            );
+        }
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(remove_revision),
+            "rejected conversions and receivers leave the document unchanged"
+        );
+    }
+
+    #[test]
     fn class_name_reads_and_updates_existing_elements_with_string_conversion() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime
