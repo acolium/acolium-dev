@@ -929,6 +929,9 @@ fn parse_line_height(source: &str) -> Option<LineHeight> {
 
 fn parse_color(source: &str) -> Option<Color> {
     let source = source.trim();
+    if let Some(arguments) = color_function_arguments(source, "rgba") {
+        return parse_rgba_color(arguments);
+    }
     if let Some(arguments) = color_function_arguments(source, "rgb") {
         return parse_rgb_color(arguments);
     }
@@ -974,16 +977,39 @@ fn color_function_arguments<'a>(source: &'a str, name: &str) -> Option<&'a str> 
 
 fn parse_rgb_color(arguments: &str) -> Option<Color> {
     let mut components = arguments.split(',');
-    let (red, percentage) = parse_rgb_component(components.next()?)?;
-    let (green, green_percentage) = parse_rgb_component(components.next()?)?;
-    let (blue, blue_percentage) = parse_rgb_component(components.next()?)?;
-    if components.next().is_some()
-        || percentage != green_percentage
-        || percentage != blue_percentage
-    {
+    let (red, green, blue) = parse_rgb_channels(&mut components)?;
+    if components.next().is_some() {
         return None;
     }
     Some(Color::rgb(red, green, blue))
+}
+
+fn parse_rgba_color(arguments: &str) -> Option<Color> {
+    let mut components = arguments.split(',');
+    let (red, green, blue) = parse_rgb_channels(&mut components)?;
+    let alpha = parse_rgba_alpha(components.next()?)?;
+    if components.next().is_some() {
+        return None;
+    }
+    Some(Color::rgba(red, green, blue, alpha))
+}
+
+fn parse_rgb_channels<'a>(components: &mut impl Iterator<Item = &'a str>) -> Option<(u8, u8, u8)> {
+    let (red, percentage) = parse_rgb_component(components.next()?)?;
+    let (green, green_percentage) = parse_rgb_component(components.next()?)?;
+    let (blue, blue_percentage) = parse_rgb_component(components.next()?)?;
+    if percentage != green_percentage || percentage != blue_percentage {
+        return None;
+    }
+    Some((red, green, blue))
+}
+
+fn parse_rgba_alpha(source: &str) -> Option<u8> {
+    let alpha = parse_css_number(source.trim())?;
+    if alpha.is_nan() {
+        return None;
+    }
+    Some((alpha.clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
 fn parse_rgb_component(source: &str) -> Option<(u8, bool)> {
@@ -1120,6 +1146,38 @@ mod tests {
     }
 
     #[test]
+    fn parses_css_color_3_rgba_with_clipped_numeric_alpha() {
+        assert_eq!(
+            parse_color("RGBA(100%, 50%, 0%, 0.5)"),
+            Some(Color::rgba(255, 128, 0, 128))
+        );
+        assert_eq!(
+            parse_color("rgba(255, 0, 0, 1)"),
+            Some(Color::rgba(255, 0, 0, 255))
+        );
+        assert_eq!(
+            parse_color("rgba(0, 0, 0, 0.25)"),
+            Some(Color::rgba(0, 0, 0, 64))
+        );
+        assert_eq!(
+            parse_color("rgba(0, 0, 0, -1)"),
+            Some(Color::rgba(0, 0, 0, 0))
+        );
+        assert_eq!(
+            parse_color("rgba(0, 0, 0, 2)"),
+            Some(Color::rgba(0, 0, 0, 255))
+        );
+        assert_eq!(
+            parse_color("rgba(0, 0, 0, 1e10000)"),
+            Some(Color::rgba(0, 0, 0, 255))
+        );
+        assert_eq!(
+            parse_declarations("color: rgba(255, 0, 0, 0.5);"),
+            [Property::Color(Color::rgba(255, 0, 0, 128))]
+        );
+    }
+
+    #[test]
     fn ignores_malformed_or_unsupported_rgb_color_functions_atomically() {
         for source in [
             "rgb()",
@@ -1134,7 +1192,14 @@ mod tests {
             "rgb(1.e2%, 2%, 3%)",
             "rgb(1 2 3)",
             "rgb(1, 2, 3) trailing",
-            "rgba(1, 2, 3, 0.5)",
+            "rgb(1, 2, 3, 0.5)",
+            "rgba()",
+            "rgba(1, 2, 3)",
+            "rgba(1, 2, 3, 0.5, 1)",
+            "rgba(1, 2%, 3, 0.5)",
+            "rgba(1, 2, 3, 50%)",
+            "rgba(1, 2, 3, NaN)",
+            "rgba(1, 2, 3, 1.)",
         ] {
             assert_eq!(parse_color(source), None, "{source}");
         }
@@ -1142,6 +1207,10 @@ mod tests {
         assert_eq!(
             parse_declarations("color: rgb(1, 2%, 3); background-color: rgb(1, 2, 3);"),
             [Property::BackgroundColor(Color::rgb(1, 2, 3))]
+        );
+        assert_eq!(
+            parse_declarations("color: blue; color: rgba(1, 2, 3, 50%);"),
+            [Property::Color(Color::rgb(0, 0, 255))]
         );
     }
 
