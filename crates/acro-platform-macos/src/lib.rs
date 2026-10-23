@@ -31,8 +31,53 @@ mod macos {
     pub trait MacWindowHandler: AcroApplicationHandler {
         fn window_created(&mut self, window: Arc<Window>);
 
+        fn pointer_diagnostics_enabled(&self) -> bool {
+            false
+        }
+
+        fn pointer_sample(&mut self, _sample: MacPointerSample) {}
+
         fn should_exit(&self) -> bool {
             false
+        }
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct MacPointerSample {
+        pub physical_position: Option<(f64, f64)>,
+        pub logical_position: Point,
+        pub conversion_scale_factor: Option<f64>,
+        pub window_scale_factor: f64,
+    }
+
+    #[derive(Clone, Copy, Debug, Default, PartialEq)]
+    struct NativePointerPosition {
+        physical_position: Option<PhysicalPosition<f64>>,
+        logical_position: Point,
+        conversion_scale_factor: Option<f64>,
+    }
+
+    impl NativePointerPosition {
+        fn update(
+            &mut self,
+            physical_position: PhysicalPosition<f64>,
+            scale_factor: f64,
+            collect_diagnostics: bool,
+        ) {
+            self.physical_position = collect_diagnostics.then_some(physical_position);
+            self.logical_position = logical_pointer_position(physical_position, scale_factor);
+            self.conversion_scale_factor = collect_diagnostics.then_some(scale_factor);
+        }
+
+        fn diagnostic_sample(self, window_scale_factor: f64) -> MacPointerSample {
+            MacPointerSample {
+                physical_position: self
+                    .physical_position
+                    .map(|position| (position.x, position.y)),
+                logical_position: self.logical_position,
+                conversion_scale_factor: self.conversion_scale_factor,
+                window_scale_factor,
+            }
         }
     }
 
@@ -75,13 +120,21 @@ mod macos {
     struct NativeApplication<'a> {
         handler: &'a mut dyn MacWindowHandler,
         window: Option<Arc<Window>>,
-        cursor_position: Point,
+        pointer_position: NativePointerPosition,
         pressed_modifiers: PressedModifiers,
         cursor_style: CursorStyle,
         window_error: Option<OsError>,
+        pointer_diagnostics: bool,
     }
 
     impl NativeApplication<'_> {
+        fn report_pointer_sample(&mut self, window_scale_factor: f64) {
+            if self.pointer_diagnostics {
+                self.handler
+                    .pointer_sample(self.pointer_position.diagnostic_sample(window_scale_factor));
+            }
+        }
+
         fn send_resize(&mut self) {
             let Some(window) = self.window.as_ref() else {
                 return;
@@ -181,10 +234,12 @@ mod macos {
                         .as_ref()
                         .expect("window event belongs to an active window")
                         .scale_factor();
-                    self.cursor_position = logical_pointer_position(position, scale);
+                    self.pointer_position
+                        .update(position, scale, self.pointer_diagnostics);
+                    self.report_pointer_sample(scale);
                     self.handler.event(PlatformEvent::PointerMoved {
                         window: acro_window,
-                        position: self.cursor_position,
+                        position: self.pointer_position.logical_position,
                     });
                 }
                 WindowEvent::CursorLeft { .. } => {
@@ -194,17 +249,23 @@ mod macos {
                 }
                 WindowEvent::MouseInput { state, button, .. } => {
                     let button = map_button(button);
+                    let scale = self
+                        .window
+                        .as_ref()
+                        .expect("window event belongs to an active window")
+                        .scale_factor();
+                    self.report_pointer_sample(scale);
                     let event = match state {
                         ElementState::Pressed => PlatformEvent::PointerDown {
                             window: acro_window,
                             button,
-                            position: self.cursor_position,
+                            position: self.pointer_position.logical_position,
                             shift: self.pressed_modifiers.shift,
                         },
                         ElementState::Released => PlatformEvent::PointerUp {
                             window: acro_window,
                             button,
-                            position: self.cursor_position,
+                            position: self.pointer_position.logical_position,
                         },
                     };
                     self.handler.event(event);
@@ -371,13 +432,15 @@ mod macos {
         ) -> Result<(), MacApplicationError> {
             let event_loop = EventLoop::new().map_err(MacApplicationError::EventLoop)?;
             event_loop.set_control_flow(ControlFlow::Wait);
+            let pointer_diagnostics = handler.pointer_diagnostics_enabled();
             let mut application = NativeApplication {
                 handler,
                 window: None,
-                cursor_position: Point::default(),
+                pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
                 cursor_style: CursorStyle::Default,
                 window_error: None,
+                pointer_diagnostics,
             };
             event_loop
                 .run_app(&mut application)
@@ -418,8 +481,8 @@ mod macos {
         use winit::keyboard::{KeyCode, PhysicalKey};
 
         use super::{
-            PressedModifiers, cursor_icon, logical_pointer_position, map_button, map_key,
-            map_scroll_delta, repeats_when_held,
+            NativePointerPosition, PressedModifiers, cursor_icon, logical_pointer_position,
+            map_button, map_key, map_scroll_delta, repeats_when_held,
         };
 
         #[test]
@@ -504,6 +567,38 @@ mod macos {
         }
 
         #[test]
+        fn pointer_diagnostics_keep_the_raw_sample_and_conversion_scale() {
+            let mut pointer = NativePointerPosition::default();
+            let missing = pointer.diagnostic_sample(2.0);
+            assert_eq!(missing.physical_position, None);
+            assert_eq!(missing.logical_position, Point::default());
+            assert_eq!(missing.conversion_scale_factor, None);
+            assert_eq!(missing.window_scale_factor, 2.0);
+
+            let physical_position = winit::dpi::PhysicalPosition::new(80.0, 40.0);
+            pointer.update(physical_position, 2.0, true);
+            let same_scale = pointer.diagnostic_sample(2.0);
+            assert_eq!(same_scale.physical_position, Some((80.0, 40.0)));
+            assert_eq!(same_scale.logical_position, Point::new(40.0, 20.0));
+            assert_eq!(same_scale.conversion_scale_factor, Some(2.0));
+
+            let after_scale_change = pointer.diagnostic_sample(3.0);
+            assert_eq!(after_scale_change.physical_position, Some((80.0, 40.0)));
+            assert_eq!(after_scale_change.logical_position, Point::new(40.0, 20.0));
+            assert_eq!(after_scale_change.conversion_scale_factor, Some(2.0));
+            assert_eq!(after_scale_change.window_scale_factor, 3.0);
+
+            pointer.update(physical_position, 2.0, false);
+            let diagnostics_disabled = pointer.diagnostic_sample(2.0);
+            assert_eq!(diagnostics_disabled.physical_position, None);
+            assert_eq!(
+                diagnostics_disabled.logical_position,
+                Point::new(40.0, 20.0)
+            );
+            assert_eq!(diagnostics_disabled.conversion_scale_factor, None);
+        }
+
+        #[test]
         fn link_cursor_and_keyboard_inputs_have_platform_contract_values() {
             assert_eq!(
                 cursor_icon(CursorStyle::Default),
@@ -574,7 +669,7 @@ mod macos {
 pub use macos::Error as MacApplicationError;
 
 #[cfg(target_os = "macos")]
-pub use macos::MacWindowHandler;
+pub use macos::{MacPointerSample, MacWindowHandler};
 
 #[cfg(target_os = "macos")]
 pub use winit::window::Window as MacWindow;

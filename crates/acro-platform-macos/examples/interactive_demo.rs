@@ -19,7 +19,7 @@ mod demo {
     use acro_platform::{
         ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics,
     };
-    use acro_platform_macos::{MacApplication, MacWindow, MacWindowHandler};
+    use acro_platform_macos::{MacApplication, MacPointerSample, MacWindow, MacWindowHandler};
     use acro_scene::Scene;
 
     const INDEX_HTML: &str = "<!doctype html><html><body>\
@@ -221,6 +221,19 @@ mod demo {
     struct DemoEffects {
         redraw: bool,
         clipboard_text: Option<String>,
+        input_outcome: Option<DemoInputOutcome>,
+    }
+
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    struct DemoInputOutcome {
+        link_hover_changed: bool,
+        link_drag_started: bool,
+        link_activated: bool,
+        image_targeted: bool,
+        image_drag_started: bool,
+        image_changed: bool,
+        text_drag_started: bool,
+        text_changed: bool,
     }
 
     struct DemoModel {
@@ -279,17 +292,27 @@ mod demo {
                     if let Some(metrics) = self.metrics {
                         let viewport = self.content_viewport(metrics);
                         let hover = self.links.pointer_moved(&self.scene, viewport, position);
-                        let selection_changed = if self.images.has_pending_gesture() {
-                            let changed = self.images.pointer_moved(&self.scene, position).changed;
-                            if changed {
-                                self.text.cancel();
-                            }
-                            changed
-                        } else {
-                            self.text
-                                .pointer_moved(&self.scene, viewport, position)
-                                .changed
+                        let mut input_outcome = DemoInputOutcome {
+                            link_hover_changed: hover.hover_changed,
+                            link_drag_started: hover.drag_started,
+                            ..DemoInputOutcome::default()
                         };
+                        let selection_changed = if self.images.has_pending_gesture() {
+                            let image = self.images.pointer_moved(&self.scene, position);
+                            input_outcome.image_targeted = true;
+                            input_outcome.image_drag_started = image.drag_started;
+                            input_outcome.image_changed = image.changed;
+                            if image.changed {
+                                input_outcome.text_changed = self.text.cancel();
+                            }
+                            image.changed
+                        } else {
+                            let text = self.text.pointer_moved(&self.scene, viewport, position);
+                            input_outcome.text_drag_started = text.drag_started;
+                            input_outcome.text_changed = text.changed;
+                            text.changed
+                        };
+                        effects.input_outcome = Some(input_outcome);
                         effects.redraw = (hover.hover_changed || selection_changed)
                             && self.update_selection_overlay();
                     }
@@ -308,13 +331,29 @@ mod demo {
                         let image =
                             self.images
                                 .pointer_down(&self.scene, viewport, button, position);
+                        let mut input_outcome = DemoInputOutcome {
+                            link_hover_changed: hover.hover_changed,
+                            link_drag_started: hover.drag_started,
+                            image_targeted: image.targeted_image,
+                            image_drag_started: image.drag_started,
+                            image_changed: image.changed,
+                            ..DemoInputOutcome::default()
+                        };
                         let text_changed = if image.targeted_image {
                             self.text.cancel()
                         } else {
-                            self.text
-                                .pointer_down(&self.scene, viewport, button, position, shift)
-                                .changed
+                            let text = self.text.pointer_down(
+                                &self.scene,
+                                viewport,
+                                button,
+                                position,
+                                shift,
+                            );
+                            input_outcome.text_drag_started = text.drag_started;
+                            text.changed
                         };
+                        input_outcome.text_changed = text_changed;
+                        effects.input_outcome = Some(input_outcome);
                         effects.redraw = (hover.hover_changed || image.changed || text_changed)
                             && self.update_selection_overlay();
                     }
@@ -329,15 +368,37 @@ mod demo {
                             self.links
                                 .pointer_up(&self.scene, viewport, button, position);
                         let link_activated = outcome.activated_link.is_some();
-                        let changed = if image_gesture {
-                            self.images
-                                .pointer_up(&self.scene, viewport, button, position, link_activated)
-                                .changed
-                        } else {
-                            self.text
-                                .pointer_up(&self.scene, viewport, button, position, link_activated)
-                                .changed
+                        let mut input_outcome = DemoInputOutcome {
+                            link_hover_changed: outcome.hover_changed,
+                            link_drag_started: outcome.drag_started,
+                            link_activated,
+                            image_targeted: image_gesture,
+                            ..DemoInputOutcome::default()
                         };
+                        let changed = if image_gesture {
+                            let image = self.images.pointer_up(
+                                &self.scene,
+                                viewport,
+                                button,
+                                position,
+                                link_activated,
+                            );
+                            input_outcome.image_drag_started = image.drag_started;
+                            input_outcome.image_changed = image.changed;
+                            image.changed
+                        } else {
+                            let text = self.text.pointer_up(
+                                &self.scene,
+                                viewport,
+                                button,
+                                position,
+                                link_activated,
+                            );
+                            input_outcome.text_drag_started = text.drag_started;
+                            input_outcome.text_changed = text.changed;
+                            text.changed
+                        };
+                        effects.input_outcome = Some(input_outcome);
                         if let Some(request) = outcome.activated_link {
                             if self.navigate_request(request, font)? {
                                 effects.redraw = true;
@@ -779,12 +840,30 @@ mod demo {
         error: Option<String>,
         verify_interactions: bool,
         verification_counters: VerificationCounters,
+        native_pointer_sample: Option<MacPointerSample>,
     }
 
     impl ApplicationHandler for InteractiveDemo {
         fn event(&mut self, event: PlatformEvent) {
             let Some(font) = self.font.as_ref() else {
                 return;
+            };
+            let (pointer_button, pointer_position) = verification_pointer_details(event);
+            let (content_viewport, topmost_hit, native_pointer_sample) = if self.verify_interactions
+            {
+                let content_viewport = self
+                    .model
+                    .metrics
+                    .map(|metrics| self.model.content_viewport(metrics));
+                let topmost_hit = pointer_position.and_then(|position| {
+                    self.model
+                        .scene
+                        .hit_test_topmost(position, self.model.scroll_offset)
+                });
+                let native_pointer_sample = pointer_position.and(self.native_pointer_sample);
+                (content_viewport, topmost_hit, native_pointer_sample)
+            } else {
+                (None, None, None)
             };
             let previous_scene = self.model.scene.generation();
             let previous_scroll = self.model.scroll_offset;
@@ -805,13 +884,16 @@ mod demo {
                         selection.focus.offset,
                     )
                 });
-                let (pointer_button, pointer_position) = verification_pointer_details(event);
                 eprintln!(
-                    "verify #{:04} {} pointer_button={:?} pointer_position={:?} counts={{move:{},down:{},up:{},left:{},scroll:{},key:{},focus:{},resize:{}}} route={} redraw={} clipboard_bytes={} hover={:?} focus_link={:?} text={:?} image={:?} overlay_rects={} overlay_revision={} scene={:?} rebuilds={} scroll_y={:.1}",
+                    "verify #{:04} {} pointer_button={:?} pointer_position={:?} native_pointer={:?} content_viewport={:?} topmost_hit={:?} controller={:?} counts={{move:{},down:{},up:{},left:{},scroll:{},key:{},focus:{},resize:{}}} route={} redraw={} clipboard_bytes={} hover={:?} focus_link={:?} text={:?} image={:?} overlay_rects={} overlay_revision={} scene={:?} rebuilds={} scroll_y={:.1}",
                     self.verification_counters.total,
                     event_kind(event),
                     pointer_button,
                     pointer_position,
+                    native_pointer_sample,
+                    content_viewport,
+                    topmost_hit,
+                    effects.input_outcome,
                     self.verification_counters.pointer_moved,
                     self.verification_counters.pointer_down,
                     self.verification_counters.pointer_up,
@@ -881,6 +963,14 @@ mod demo {
     }
 
     impl MacWindowHandler for InteractiveDemo {
+        fn pointer_diagnostics_enabled(&self) -> bool {
+            self.verify_interactions
+        }
+
+        fn pointer_sample(&mut self, sample: MacPointerSample) {
+            self.native_pointer_sample = Some(sample);
+        }
+
         fn window_created(&mut self, window: Arc<MacWindow>) {
             window.set_title(if self.verify_interactions {
                 "Acrolium Interaction Verification"
@@ -945,7 +1035,7 @@ mod demo {
         };
         if verify_interactions {
             eprintln!(
-                "interaction verification is enabled; move, click and drag at the printed logical targets. Each event reports controller state and redraw/rebuild counters."
+                "interaction verification is enabled; move, click and drag at the printed logical targets. Each pointer event reports native/logical coordinates, topmost hit, controller outcomes and redraw/rebuild counters."
             );
         }
         let result = MacApplication.run_native(&mut application);
@@ -965,9 +1055,9 @@ mod demo {
         use std::sync::Arc;
 
         use super::{
-            DemoModel, FixtureLocation, FixtureNavigationError, FixtureNavigator, FixturePage,
-            VerificationCounters, event_kind, resolve_fixture_href, verification_pointer_details,
-            verification_targets_changed,
+            DemoInputOutcome, DemoModel, FixtureLocation, FixtureNavigationError, FixtureNavigator,
+            FixturePage, VerificationCounters, event_kind, resolve_fixture_href,
+            verification_pointer_details, verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -1051,6 +1141,72 @@ mod demo {
             assert_eq!(
                 verification_pointer_details(PlatformEvent::PointerLeft { window }),
                 (None, None)
+            );
+        }
+
+        #[test]
+        fn pointer_effects_report_link_activation_and_image_targeting() {
+            let mut model = rendered_model(800.0);
+            let window = WindowId::new(1);
+            let link = model.scene.link_hit_regions()[0].clone();
+            let link_position = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+            let down = model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: link_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(
+                down.input_outcome
+                    .is_some_and(|outcome| outcome.link_hover_changed)
+            );
+
+            let up = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: link_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(
+                up.input_outcome
+                    .is_some_and(|outcome| outcome.link_activated)
+            );
+
+            let mut image_model = rendered_model(800.0);
+            let image = image_model.scene.image_hit_regions()[0];
+            let image_position = Point::new(
+                image.rect.origin.x + image.rect.size.width * 0.5,
+                image.rect.origin.y + image.rect.size.height * 0.5,
+            );
+            let image_down = image_model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: image_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                image_down.input_outcome,
+                Some(DemoInputOutcome {
+                    image_targeted: true,
+                    ..DemoInputOutcome::default()
+                })
             );
         }
 

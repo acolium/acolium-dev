@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 //! Retained-scene boundary between document paint and GPU backends.
 
-use acro_foundation::Cursor;
+use acro_foundation::{Cursor, NodeId};
 use acro_geometry::Point;
 use acro_image::{DecodedImage, ImageResourceId, ImageResourceStats, ImageResources};
 use acro_layout::CopyTextNode;
@@ -19,6 +19,13 @@ impl SceneGeneration {
     pub const fn get(self) -> u64 {
         self.0
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SceneHit {
+    Box(NodeId),
+    Text(NodeId),
+    Image(NodeId),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -115,6 +122,23 @@ impl Scene {
     #[must_use]
     pub fn selection_rects(&self) -> &[acro_geometry::Rect] {
         &self.selection_rects
+    }
+
+    /// Returns the topmost ordered target at a viewport point, accounting for scroll.
+    #[must_use]
+    pub fn hit_test_topmost(&self, point: Point, scroll_offset: Point) -> Option<SceneHit> {
+        let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
+        match self.topmost_hit_test_item(document_point)? {
+            HitTestItem::Box { node, .. } => Some(SceneHit::Box(node)),
+            HitTestItem::Text { region_index, .. } => self
+                .text_hit_regions
+                .get(region_index)
+                .map(|region| SceneHit::Text(region.node)),
+            HitTestItem::Image { region_index, .. } => self
+                .image_hit_regions
+                .get(region_index)
+                .map(|region| SceneHit::Image(region.node)),
+        }
     }
 
     #[must_use]
@@ -484,7 +508,7 @@ mod tests {
     };
     use acro_style::{Color, compute_styles};
 
-    use super::Scene;
+    use super::{Scene, SceneHit};
 
     struct FixedMeasurer;
 
@@ -744,6 +768,18 @@ mod tests {
 
         let scroll = Point::new(10.0, 20.0);
         assert_eq!(
+            scene.hit_test_topmost(Point::new(1.0, 1.0), scroll),
+            Some(SceneHit::Text(NodeId::from_index(0).unwrap()))
+        );
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(12.0, 5.0), scroll),
+            Some(SceneHit::Box(NodeId::from_index(3).unwrap()))
+        );
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(22.0, 5.0), scroll),
+            Some(SceneHit::Image(NodeId::from_index(2).unwrap()))
+        );
+        assert_eq!(
             scene.hit_test_cursor(Point::new(1.0, 1.0), scroll),
             Cursor::Text
         );
@@ -921,6 +957,10 @@ mod tests {
         assert_eq!(
             scene.hit_test_cursor(point, Point::default()),
             Cursor::Default
+        );
+        assert_eq!(
+            scene.hit_test_topmost(point, Point::default()),
+            Some(SceneHit::Box(NodeId::from_index(2).unwrap()))
         );
     }
 }
