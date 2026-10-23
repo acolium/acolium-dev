@@ -1567,6 +1567,9 @@ fn build_flex_context(
     }
     for item in &mut items {
         item.x = cursor_x;
+        if !(item.x + content_width).is_finite() {
+            return None;
+        }
         cursor_x += item.width + between_space;
         if !cursor_x.is_finite() {
             return None;
@@ -2955,7 +2958,7 @@ impl Flow {
             self.y = item.y;
             self.line_start_x = item.x;
             self.x = item.x;
-            self.width = context.content_start_x + context.content_width;
+            self.width = item.x + context.content_width;
             self.pending_space = false;
             self.line_height = 0.0;
             self.line_box = None;
@@ -3927,6 +3930,29 @@ mod tests {
 
         assert_eq!(rect("first").size.width, 40.0);
         assert_eq!(rect("second"), Rect::new(90.0, 0.0, 10.0, 10.0));
+    }
+
+    #[test]
+    fn flex_item_percentages_resolve_against_container_content_width() {
+        let document = parse(
+            "<div style='display:flex;width:100px;height:30px;justify-content:space-between'><div id='first' style='width:50%;height:20px'><div id='inner' style='display:block;width:50%;height:5px'></div></div><div id='second' style='width:25%;max-width:25%;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 60.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("first").size.width, 50.0);
+        assert_eq!(rect("inner").size.width, 25.0);
+        assert_eq!(rect("second"), Rect::new(75.0, 0.0, 25.0, 10.0));
     }
 
     #[test]

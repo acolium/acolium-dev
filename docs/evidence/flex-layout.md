@@ -8,7 +8,7 @@ Negative main-axis free space keeps items at the start and overflows; there is n
 
 ## Deterministic evidence
 
-`CARGO_NET_OFFLINE=true cargo test --locked -p acro-style -p acro-layout` passed **43 style tests and 86 layout tests**. `CARGO_NET_OFFLINE=true cargo test --locked -p acro-scene flex_positioned_links_remain_clickable_in_their_painted_locations` passed; it checks both positioned link labels hit their `/first` and `/second` targets with the pointer cursor. `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed after the expected trace was updated. The native renderer smoke passed all nine frames after the explained basic-fixture change was visually reviewed and its expected baseline was updated.
+`CARGO_NET_OFFLINE=true cargo test --locked -p acro-style -p acro-layout` passed **43 style tests and 87 layout tests**. `CARGO_NET_OFFLINE=true cargo test --locked -p acro-scene flex_positioned_links_remain_clickable_in_their_painted_locations` passed; it checks both positioned link labels hit their `/first` and `/second` targets with the pointer cursor. `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed after the expected trace was updated. The native renderer smoke passed all nine frames after the explained basic-fixture change was visually reviewed and its expected baseline was updated.
 
 The fixture adds two flex-positioned links, `First` and `Second`. The 1600×1200 native capture comparison with the previous baseline reports `different`, as expected: **9,129/1,920,000 pixels changed (0.4755%)**, MAE **0.5842**, SSIM **0.988255**, and edge F1 **0.7347**. The changed regions are limited to the new link row and the existing following text shifted down by 36 CSS pixels. The comparison images were used for visual review; the checked-in evidence keeps these compact metrics and the canonical render baselines.
 
@@ -20,9 +20,9 @@ Target: macOS 14.7.1 (23H222), Apple M1 Pro, arm64, Rust 1.95.0. The benchmark c
 
 | Direct items | Block flow (µs) | Flex row (µs) | Flex item capacity |
 | ---: | ---: | ---: | ---: |
-| 8 | 1.356 | 1.737 | 256 bytes |
-| 32 | 3.109 | 4.364 | 1,024 bytes |
-| 128 | 9.375 | 13.687 | 4,096 bytes |
+| 8 | 1.377 | 1.758 | 256 bytes |
+| 32 | 3.119 | 4.500 | 1,024 bytes |
+| 128 | 9.416 | 13.708 | 4,096 bytes |
 
 This characterization shows additional work for the flex path, about 28–46% in this small synthetic workload. It is not a before/after optimization result or a broad page-performance claim. The counted flex-item buffer capacity is 32 bytes per item in these cases; allocator metadata and other pass scratch are excluded.
 
