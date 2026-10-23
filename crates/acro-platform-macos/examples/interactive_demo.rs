@@ -458,6 +458,12 @@ mod demo {
                             position,
                             self.element_click_target(position),
                         );
+                        if button == PointerButton::Primary
+                            && clicked_element == self.fixture_keyboard_button()
+                        {
+                            self.keyboard
+                                .set_focused_target(&self.scene, clicked_element);
+                        }
                         let focus_changed = self.focus_target() != focused_before;
                         let link_activated = outcome.activated_link.is_some();
                         let mut input_outcome = DemoInputOutcome {
@@ -2421,6 +2427,67 @@ mod demo {
                     .get(target)
                     .display,
                 acro_style::Display::None
+            );
+        }
+
+        #[test]
+        fn pointer_activating_the_keyboard_button_transfers_focus_to_it() {
+            let mut model = rendered_model(800.0);
+            let target = model.fixture_keyboard_button().unwrap();
+            let region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| model.element_ancestor(region.node) == Some(target))
+                .copied()
+                .expect("the keyboard button label has a text hit region");
+            let position = Point::new(
+                region.rect.origin.x + region.rect.size.width * 0.5,
+                region.rect.origin.y + region.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let release = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(release.page_task, Some(BrowserTaskEvent::Click { target }));
+            assert_eq!(model.keyboard.focused_target(), Some(target));
+            assert_eq!(model.rendered_focus_target, Some(target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                acro_style::Color::rgb(255, 255, 0)
+            );
+            assert_eq!(
+                model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window,
+                            key: KeyboardKey::Enter,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+                    .page_task,
+                Some(BrowserTaskEvent::Click { target })
             );
         }
 
