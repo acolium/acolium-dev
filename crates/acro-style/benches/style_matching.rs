@@ -34,6 +34,7 @@ fn main() {
     print_combinator_depth_cases();
     print_adjacent_sibling_cases();
     print_first_child_cases();
+    print_last_child_cases();
 }
 
 fn measure(document: &acro_dom::Document, iterations: usize) -> Duration {
@@ -227,6 +228,64 @@ fn first_child_fixture(parent_count: usize, first_child: bool) -> Document {
         );
     }
     parse(&html).expect("generated first-child fixture parses")
+}
+
+fn print_last_child_cases() {
+    println!("pattern,parent_count,elements,iterations,median_us_per_pass,last_child_bitset_bytes");
+    for parent_count in [64, 512, 2_048] {
+        for last_child in [false, true] {
+            let document = last_child_fixture(parent_count, last_child);
+            let element_count = document
+                .node_ids()
+                .filter(|id| {
+                    matches!(
+                        document.node(*id).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    )
+                })
+                .count();
+            let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / element_count).clamp(1, 64);
+            black_box(compute_styles(&document));
+            let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+            for _ in 0..SAMPLE_COUNT {
+                let elapsed = measure(&document, iterations);
+                samples.push(elapsed.as_nanos() as f64 / iterations as f64);
+            }
+            samples.sort_by(f64::total_cmp);
+            let last_child_bitset_bytes = if last_child {
+                document
+                    .len()
+                    .div_ceil(64)
+                    .saturating_mul(std::mem::size_of::<u64>())
+            } else {
+                0
+            };
+            println!(
+                "{},{parent_count},{element_count},{iterations},{:.3},{last_child_bitset_bytes}",
+                if last_child {
+                    "class-last-child"
+                } else {
+                    "class-only"
+                },
+                samples[SAMPLE_COUNT / 2] / 1_000.0
+            );
+        }
+    }
+}
+
+fn last_child_fixture(parent_count: usize, last_child: bool) -> Document {
+    let selector = if last_child {
+        ".target:last-child"
+    } else {
+        ".target"
+    };
+    let mut html = format!("<style>{selector} {{ color: red; }}</style>");
+    for _ in 0..parent_count {
+        html.push_str(
+            "<div><i></i><span class='target'>x</span> trailing text <!-- ignored comment --></div>",
+        );
+    }
+    parse(&html).expect("generated last-child fixture parses")
 }
 
 fn print_measurement(pattern: &str, rule_count: usize, document: &acro_dom::Document) {

@@ -71,6 +71,7 @@ struct CompoundSelector {
     ids: Vec<Box<str>>,
     classes: Vec<Box<str>>,
     first_child_count: u16,
+    last_child_count: u16,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -88,6 +89,8 @@ pub(super) struct SelectorMatchScratch {
     current: Vec<bool>,
     previous_element_siblings: Vec<Option<NodeId>>,
     previous_element_siblings_ready: bool,
+    last_element_children: Vec<u64>,
+    last_element_children_ready: bool,
 }
 
 impl SelectorMatchScratch {
@@ -113,6 +116,33 @@ impl SelectorMatchScratch {
             .get(node_id.index())
             .copied()
             .flatten()
+    }
+
+    fn is_last_element_child(&mut self, document: &Document, node_id: NodeId) -> bool {
+        if !self.last_element_children_ready {
+            self.last_element_children.clear();
+            self.last_element_children
+                .resize(document.len().div_ceil(64), 0);
+            for parent_id in document.node_ids() {
+                let mut last_element_child = None;
+                for child_id in document.children(parent_id) {
+                    if matches!(
+                        document.node(child_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    ) {
+                        last_element_child = Some(child_id);
+                    }
+                }
+                if let Some(child_id) = last_element_child {
+                    self.last_element_children[child_id.index() / 64] |=
+                        1_u64 << (child_id.index() % 64);
+                }
+            }
+            self.last_element_children_ready = true;
+        }
+        self.last_element_children
+            .get(node_id.index() / 64)
+            .is_some_and(|word| word & (1_u64 << (node_id.index() % 64)) != 0)
     }
 }
 
@@ -299,16 +329,14 @@ impl CompoundSelector {
         element: &ElementData,
         scratch: &mut SelectorMatchScratch,
     ) -> bool {
-        self.matches_element(element)
-            && (self.first_child_count == 0
-                || document
-                    .node(node_id)
-                    .and_then(|node| node.parent())
-                    .and_then(|parent_id| document.node(parent_id))
-                    .is_some_and(|parent| matches!(parent.kind(), NodeKind::Element(_)))
-                    && scratch
-                        .previous_element_sibling(document, node_id)
-                        .is_none())
+        if !self.matches_element(element) {
+            return false;
+        }
+        (self.first_child_count == 0
+            || scratch
+                .previous_element_sibling(document, node_id)
+                .is_none())
+            && (self.last_child_count == 0 || scratch.is_last_element_child(document, node_id))
     }
 }
 
@@ -696,7 +724,8 @@ fn parse_selector(source: &str) -> Option<Selector> {
                 specificity.1.saturating_add(
                     u16::try_from(compound.classes.len())
                         .unwrap_or(u16::MAX)
-                        .saturating_add(compound.first_child_count),
+                        .saturating_add(compound.first_child_count)
+                        .saturating_add(compound.last_child_count),
                 ),
                 specificity
                     .2
@@ -717,6 +746,7 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
     let mut ids = Vec::new();
     let mut classes = Vec::new();
     let mut first_child_count = 0_u16;
+    let mut last_child_count = 0_u16;
 
     if bytes.first() == Some(&b'*') {
         cursor = 1;
@@ -731,10 +761,13 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
         if marker == b':' {
             let start = cursor + 1;
             let end = consume_identifier(bytes, start)?;
-            if !source[start..end].eq_ignore_ascii_case("first-child") {
+            if source[start..end].eq_ignore_ascii_case("first-child") {
+                first_child_count = first_child_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("last-child") {
+                last_child_count = last_child_count.saturating_add(1);
+            } else {
                 return None;
             }
-            first_child_count = first_child_count.saturating_add(1);
             cursor = end;
             continue;
         }
@@ -756,6 +789,7 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
         && ids.is_empty()
         && classes.is_empty()
         && first_child_count == 0
+        && last_child_count == 0
         && source != "*"
     {
         return None;
@@ -766,6 +800,7 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
         ids,
         classes,
         first_child_count,
+        last_child_count,
     })
 }
 
@@ -2330,11 +2365,16 @@ mod tests {
         assert_eq!(first_child.specificity(), super::Specificity(1, 3, 2));
         assert_eq!(first_child.compounds[1].first_child_count, 1);
         assert_eq!(first_child.compounds[2].first_child_count, 1);
+        let last_child = parse_selector("main .card:LAST-CHILD > span#focus:last-child").unwrap();
+        assert_eq!(last_child.compounds.len(), 3);
+        assert_eq!(last_child.specificity(), super::Specificity(1, 3, 2));
+        assert_eq!(last_child.compounds[1].last_child_count, 1);
+        assert_eq!(last_child.compounds[2].last_child_count, 1);
         assert_eq!(
-            parse_selector(":first-child:first-child")
+            parse_selector(":first-child:last-child:last-child")
                 .unwrap()
                 .specificity(),
-            super::Specificity(0, 2, 0)
+            super::Specificity(0, 3, 0)
         );
 
         for source in [
@@ -2349,10 +2389,12 @@ mod tests {
             "div + span > p",
             "div + span + em",
             "div:hover",
-            "div:last-child",
+            "div:nth-child(2)",
             "div::first-child",
             "div:first-child()",
             "div:first-childing",
+            "div:last-child()",
+            "div:last-childing",
         ] {
             assert!(parse_selector(source).is_none(), "accepted {source:?}");
         }
@@ -2360,7 +2402,7 @@ mod tests {
     }
 
     #[test]
-    fn first_child_requires_an_element_parent() {
+    fn child_position_pseudos_match_the_root_and_element_siblings() {
         let mut document = Document::new();
         let root = document.create_element("html", Vec::new()).unwrap();
         document.append_child(document.root(), root).unwrap();
@@ -2368,13 +2410,21 @@ mod tests {
         document.append_child(root, parent).unwrap();
         let child = document.create_element("span", Vec::new()).unwrap();
         document.append_child(parent, child).unwrap();
+        let last_child = document.create_element("em", Vec::new()).unwrap();
+        document.append_child(parent, last_child).unwrap();
 
         let root_selector = parse_selector("html:first-child").unwrap();
+        let root_last_selector = parse_selector("html:last-child").unwrap();
         let child_selector = parse_selector("span:first-child").unwrap();
+        let non_last_selector = parse_selector("span:last-child").unwrap();
+        let last_selector = parse_selector("em:last-child").unwrap();
         let mut scratch = SelectorMatchScratch::default();
 
-        assert!(!root_selector.matches(&document, root, &mut scratch));
+        assert!(root_selector.matches(&document, root, &mut scratch));
+        assert!(root_last_selector.matches(&document, root, &mut scratch));
         assert!(child_selector.matches(&document, child, &mut scratch));
+        assert!(!non_last_selector.matches(&document, child, &mut scratch));
+        assert!(last_selector.matches(&document, last_child, &mut scratch));
     }
 
     #[test]

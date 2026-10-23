@@ -1,0 +1,9 @@
+<style>
+#scope > .candidate:last-child { color: blue; }
+#scope .candidate:last-child { color: green; }
+.candidate:last-child { color: red; }
+#outer > .group:last-child > .nested:last-child { background-color: blue; }
+#outer > .group > .nested:last-child { font-style: italic; }
+</style>
+<div id="scope">leading text <!-- ignored comment --><span class="candidate">First candidate</span><span id="last" class="candidate">Last child</span> trailing text <!-- ignored trailing comment --></div>
+<div id="outer"><div class="group"><span id="nested-in-non-last-group" class="nested">Last child of non-last group</span></div><div class="group">leading text <!-- ignored comment --><span id="nested-not-last" class="nested">Nested not last</span><span id="nested-last" class="nested">Nested last</span> trailing text <!-- ignored trailing comment --></div></div>
