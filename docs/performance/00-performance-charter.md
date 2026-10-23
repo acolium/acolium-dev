@@ -2,6 +2,8 @@
 
 Acrolium treats speed and memory usage as product features.
 
+CSS color values retain the existing RGBA `Color` representation. Three/four/six/eight-digit hexadecimal decoding uses scalar lookups and adds no scratch buffer or retained data structure; no parser-throughput benchmark is claimed.
+
 `NavigationUrl` caps its raw input and canonical serialized URL at 8 KiB. With the default 16-entry history, canonical URL payload is bounded to 128 KiB; parsed-object, vector and allocator overhead are not included. `NavigationController<Location>` remains generic, so callers must supply a bounded location type to claim this payload cap. See [bounded HTTPS navigation URL evidence](../evidence/browser-navigation-url.md).
 
 `Document` enforces maxima of 65,536 arena nodes, 65,536 total attributes, and 8 MiB of logical UTF-8 string payload across tag names, attributes and text; callers can lower but not raise them. Parser-created content and later mutations use the same counters, and detached arena nodes count because IDs are not reclaimed. `set_text_node_data` also keeps its 1 MiB per-call cap. These limits exclude parser input/token scratch, allocator metadata, vector spare capacity and process RSS; they are not parser-input or process-memory limits. See [DOM budget evidence](../evidence/dom-budgets.md). The document mutation revision is not yet wired to style/layout cache invalidation.

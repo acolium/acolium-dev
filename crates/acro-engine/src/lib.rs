@@ -1072,6 +1072,46 @@ mod tests {
     }
 
     #[test]
+    fn css_color_4_hex_alpha_reaches_rendered_text_and_background_commands() {
+        let output = render_html(
+            "<style>#target { color: #f008; background-color: #12345680; }</style><p id='target'>Alpha text</p>",
+            Size::new(320.0, 200.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let target = output
+            .document
+            .node_ids()
+            .find(|node_id| {
+                matches!(output.document.node(*node_id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "target"))
+            })
+            .unwrap();
+        let expected_text = acro_style::Color::rgba(255, 0, 0, 136);
+        let expected_background = acro_style::Color::rgba(0x12, 0x34, 0x56, 0x80);
+        let target_box = output
+            .layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == target)
+            .unwrap();
+
+        assert_eq!(output.styles.get(target).color, expected_text);
+        assert_eq!(output.styles.get(target).background, expected_background);
+        assert!(output.display_list.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawText { source, color, .. }
+                if output.display_list.text_sources.source(*source) == Some("Alpha text")
+                    && *color == expected_text
+        )));
+        assert!(output.display_list.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::FillRect { rect, color }
+                if *rect == target_box.rect && *color == expected_background
+        )));
+    }
+
+    #[test]
     fn hover_preflight_skips_layout_when_computed_styles_are_unchanged() {
         let document = acro_html::parse(
             "<style>#target:hover { color: red; }</style><p id='target'>Hovered</p><p id='other'>Plain</p>",

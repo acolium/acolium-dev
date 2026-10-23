@@ -1904,6 +1904,20 @@ mod tests {
     }
 
     #[test]
+    fn css_color_4_hex_alpha_reaches_computed_text_background_and_border_colors() {
+        let document = parse(
+            "<style>#target { color: #f008; background-color: #12345680; border-color: #abcd; border-style: solid; border-width: 1px; }</style><p id='target'>text</p>",
+        )
+        .unwrap();
+        let style = compute_styles(&document).get(node_with_id(&document, "target"));
+
+        assert_eq!(style.color, Color::rgba(255, 0, 0, 136));
+        assert_eq!(style.background, Color::rgba(0x12, 0x34, 0x56, 0x80));
+        assert_eq!(style.border.color, Color::rgba(0xaa, 0xbb, 0xcc, 0xdd));
+        assert_eq!(style.border.style, BorderStyle::Solid);
+    }
+
+    #[test]
     fn borders_are_non_inherited_and_current_color_resolves_after_cascade() {
         let document = parse(
             "<div id='current' style='border-style:solid; border-width:1px 2px 3px 4px; color:#123456'><span id='child'>text</span></div><div id='explicit' style='border-color:blue; color:red; border-style:solid'></div>",

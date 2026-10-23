@@ -2811,20 +2811,32 @@ fn parse_color(source: &str) -> Option<Color> {
     }
     if let Some(hex) = source.strip_prefix('#') {
         let bytes = hex.as_bytes();
-        let (r, g, b) = match hex.len() {
-            3 => (
+        let color = match bytes.len() {
+            3 => Color::rgb(
                 hex_digit(bytes[0])? * 17,
                 hex_digit(bytes[1])? * 17,
                 hex_digit(bytes[2])? * 17,
             ),
-            6 => (
+            4 => Color::rgba(
+                hex_digit(bytes[0])? * 17,
+                hex_digit(bytes[1])? * 17,
+                hex_digit(bytes[2])? * 17,
+                hex_digit(bytes[3])? * 17,
+            ),
+            6 => Color::rgb(
                 hex_pair(&bytes[0..2])?,
                 hex_pair(&bytes[2..4])?,
                 hex_pair(&bytes[4..6])?,
             ),
+            8 => Color::rgba(
+                hex_pair(&bytes[0..2])?,
+                hex_pair(&bytes[2..4])?,
+                hex_pair(&bytes[4..6])?,
+                hex_pair(&bytes[6..8])?,
+            ),
             _ => return None,
         };
-        return Some(Color::rgb(r, g, b));
+        return Some(color);
     }
 
     if source.eq_ignore_ascii_case("transparent") {
@@ -3316,6 +3328,50 @@ mod tests {
         assert_eq!(
             parse_declarations("color: rgb(1e10000%, -1e10000%, 0%);"),
             [Property::Color(Color::rgb(255, 0, 0))]
+        );
+    }
+
+    #[test]
+    fn parses_css_color_4_hex_alpha_notation() {
+        for (source, expected) in [
+            ("#1234", Color::rgba(0x11, 0x22, 0x33, 0x44)),
+            ("#aBcD", Color::rgba(0xaa, 0xbb, 0xcc, 0xdd)),
+            ("#1230", Color::rgba(0x11, 0x22, 0x33, 0)),
+            ("#123f", Color::rgba(0x11, 0x22, 0x33, 255)),
+            ("#12345678", Color::rgba(0x12, 0x34, 0x56, 0x78)),
+            ("#AbCdEf00", Color::rgba(0xab, 0xcd, 0xef, 0)),
+            ("#123456ff", Color::rgba(0x12, 0x34, 0x56, 255)),
+        ] {
+            assert_eq!(parse_color(source), Some(expected), "{source}");
+        }
+
+        assert_eq!(
+            parse_declarations("color: #1234; background-color: #12345678; border-color: #aBcD;"),
+            [
+                Property::Color(Color::rgba(0x11, 0x22, 0x33, 0x44)),
+                Property::BackgroundColor(Color::rgba(0x12, 0x34, 0x56, 0x78)),
+                Property::BorderColor(Some(Color::rgba(0xaa, 0xbb, 0xcc, 0xdd))),
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_malformed_css_color_4_hex_and_keeps_prior_valid_declaration() {
+        for source in [
+            "#12",
+            "#12345",
+            "#1234567",
+            "#123456789",
+            "#12xz",
+            "#123g",
+            "#1234567z",
+        ] {
+            assert_eq!(parse_color(source), None, "{source}");
+        }
+
+        assert_eq!(
+            parse_declarations("color: #123456; color: #12345; color: #12xz;"),
+            [Property::Color(Color::rgb(0x12, 0x34, 0x56))]
         );
     }
 
