@@ -634,6 +634,37 @@ mod tests {
         document
     }
 
+    fn document_with_checkbox() -> (Document, NodeId, NodeId) {
+        let mut document = Document::new();
+        let checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "checkbox"),
+                    Attribute::new("type", "checkbox"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .expect("checkbox fits default document limits");
+        let radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "radio"),
+                    Attribute::new("type", "radio"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .expect("radio fits default document limits");
+        document
+            .append_child(document.root(), checkbox)
+            .expect("checkbox is detached");
+        document
+            .append_child(document.root(), radio)
+            .expect("radio is detached");
+        (document, checkbox, radio)
+    }
+
     fn document_with_click_target() -> (Document, NodeId) {
         let mut document = Document::new();
         let action = document
@@ -1186,6 +1217,104 @@ mod tests {
         assert_eq!(
             runtime.with_document(|document| document.mutation_revision()),
             Ok(latest_revision)
+        );
+    }
+
+    #[test]
+    fn checked_property_tracks_dirty_checkbox_state_and_boolean_conversion() {
+        let (document, checkbox, radio) = document_with_checkbox();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.checkbox = document.getElementById('checkbox'); checkbox.checked"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+
+        assert_eq!(
+            runtime.evaluate("checkbox.checked = 0; checkbox.checked"),
+            Ok(ScriptValue::Boolean(false))
+        );
+        let changed_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(changed_revision, initial_revision + 1);
+        assert_eq!(
+            runtime.with_document(|document| document.input_checkedness(checkbox)),
+            Ok(Some(false))
+        );
+        assert!(runtime
+            .with_document(|document| matches!(
+                document.node(checkbox).map(acro_dom::Node::kind),
+                Some(acro_dom::NodeKind::Element(element))
+                    if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "checked")
+            ))
+            .expect("document is bound"));
+
+        assert_eq!(
+            runtime.evaluate("checkbox.checked = ''; checkbox.checked"),
+            Ok(ScriptValue::Boolean(false))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(changed_revision),
+            "writing the current dirty value is a no-op"
+        );
+
+        assert_eq!(
+            runtime.with_document_mut(|document| {
+                document.set_element_attributes(
+                    checkbox,
+                    vec![
+                        Attribute::new("id", "checkbox"),
+                        Attribute::new("type", "checkbox"),
+                    ],
+                )
+            }),
+            Ok(Ok(()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.input_checkedness(checkbox)),
+            Ok(Some(false)),
+            "attribute removal does not override dirty checkedness"
+        );
+
+        assert_eq!(
+            runtime.evaluate("checkbox.checked = 'yes'; checkbox.checked"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let latest_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(latest_revision, changed_revision + 2);
+        assert!(runtime
+            .with_document(|document| matches!(
+                document.node(checkbox).map(acro_dom::Node::kind),
+                Some(acro_dom::NodeKind::Element(element))
+                    if element.attributes.iter().all(|attribute| attribute.name.as_ref() != "checked")
+            ))
+            .expect("document remains bound"));
+
+        assert_eq!(
+            runtime.evaluate("checkbox.checked = Symbol('truthy'); checkbox.checked"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(latest_revision)
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('radio').checked"),
+            Err(ScriptError::EvaluationFailed),
+            "radio checkedness remains outside this checkbox-only bridge"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.input_checkedness(radio)),
+            Ok(Some(true))
         );
     }
 

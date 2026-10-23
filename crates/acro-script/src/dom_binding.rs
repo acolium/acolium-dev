@@ -7,7 +7,8 @@ use std::{
 };
 
 use acro_dom::{
-    DEFAULT_MAX_DOCUMENT_STRING_BYTES, Document, DomError, MAX_TEXT_NODE_DATA_BYTES, Node, NodeKind,
+    DEFAULT_MAX_DOCUMENT_STRING_BYTES, Document, DomError, ElementData, MAX_TEXT_NODE_DATA_BYTES,
+    Node, NodeKind,
 };
 use acro_foundation::NodeId;
 use rquickjs::{
@@ -262,6 +263,10 @@ const DOM_BOOTSTRAP: &str = r#"
         }
         bridge.setClassName(handleFor(this), stringify(value));
       }
+    },
+    checked: {
+      get() { return bridge.checked(handleFor(this)); },
+      set(value) { bridge.setChecked(handleFor(this), !!value); }
     },
     textContent: {
       get() { return bridge.textContent(handleFor(this)); },
@@ -643,6 +648,31 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "checked",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                read_checkbox_checkedness(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "setChecked",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, checked: bool| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    set_checkbox_checkedness(&state, handle, checked)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "setClassName",
             Function::new(
                 ctx.clone(),
@@ -750,6 +780,51 @@ fn read_class_name(
         .map(|attribute| attribute.value.as_ref())
         .unwrap_or_default()
         .to_owned())
+}
+
+fn read_checkbox_checkedness(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<bool, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
+        return Err(DocumentBindingError::WrongNodeKind);
+    };
+    if !is_checkbox_input(element) {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    document
+        .input_checkedness(handle.node_id)
+        .ok_or(DocumentBindingError::WrongNodeKind)
+}
+
+fn set_checkbox_checkedness(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    checked: bool,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, handle)?;
+    let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
+        return Err(DocumentBindingError::WrongNodeKind);
+    };
+    if !is_checkbox_input(element) {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    document
+        .set_checkbox_checkedness(handle.node_id, checked)
+        .map(|_| ())
+        .map_err(DocumentBindingError::Dom)
+}
+
+fn is_checkbox_input(element: &ElementData) -> bool {
+    element.tag_name.eq_ignore_ascii_case("input")
+        && element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+            .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("checkbox"))
 }
 
 fn set_class_name(

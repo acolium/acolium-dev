@@ -4923,7 +4923,7 @@ mod tests {
         assert!(not_checked.matches(&document, target, &mut scratch));
         assert!(!checked.matches(&document, unrelated, &mut scratch));
 
-        assert_eq!(document.toggle_checkbox_checkedness(target), Ok(true));
+        assert_eq!(document.set_checkbox_checkedness(target, true), Ok(true));
         assert!(checked.matches(&document, target, &mut scratch));
         assert!(!not_checked.matches(&document, target, &mut scratch));
         assert!(matches!(

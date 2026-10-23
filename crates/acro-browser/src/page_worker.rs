@@ -838,7 +838,7 @@ mod tests {
                 assert_eq!(task.event(), BrowserTaskEvent::Click { target });
                 assert_eq!(
                     runtime.evaluate(
-                        "document.getElementById('checkbox').addEventListener('click', function() {});"
+                        "document.getElementById('checkbox').addEventListener('click', function(event) { globalThis.listenerSawChecked = event.target.checked; event.target.checked = false; });"
                     ),
                     Ok(ScriptValue::Undefined)
                 );
@@ -848,6 +848,11 @@ mod tests {
                     "checkbox pre-activation runs before click listeners"
                 );
                 assert_eq!(runtime.dispatch_click(target), Ok(true));
+                assert_eq!(
+                    runtime.evaluate("listenerSawChecked"),
+                    Ok(ScriptValue::Boolean(true)),
+                    "the checkbox property exposes pre-activated checkedness to listeners"
+                );
             },
         )
         .expect("worker runtime starts");
@@ -862,7 +867,11 @@ mod tests {
             PageWorkerSnapshotWaitOutcome::Snapshot(snapshot) => snapshot,
             outcome => panic!("expected a checkbox document snapshot, got {outcome:?}"),
         };
-        assert_eq!(snapshot.document().input_checkedness(target), Some(true));
+        assert_eq!(
+            snapshot.document().input_checkedness(target),
+            Some(false),
+            "the JavaScript property setter is preserved in the worker snapshot"
+        );
         assert!(matches!(
             snapshot.document().node(target).map(acro_dom::Node::kind),
             Some(NodeKind::Element(element))

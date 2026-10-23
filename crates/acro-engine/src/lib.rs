@@ -1070,7 +1070,7 @@ mod tests {
                     Some(acro_dom::NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "checkbox"))
             })
             .unwrap();
-        assert_eq!(document.toggle_checkbox_checkedness(checkbox), Ok(true));
+        assert_eq!(document.set_checkbox_checkedness(checkbox, true), Ok(true));
         let target = document
             .node_ids()
             .find(|node_id| {

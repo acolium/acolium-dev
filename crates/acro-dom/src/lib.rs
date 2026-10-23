@@ -455,6 +455,48 @@ impl Document {
         Ok(true)
     }
 
+    /// Sets checkbox checkedness and marks it dirty without changing its attributes.
+    ///
+    /// Returns `false` for a valid non-checkbox node or when the requested value and dirty
+    /// state are already present. Marking an initially clean checkbox dirty is a mutation even
+    /// when its live value already matches the requested value.
+    pub fn set_checkbox_checkedness(
+        &mut self,
+        id: NodeId,
+        checked: bool,
+    ) -> Result<bool, DomError> {
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
+            return Ok(false);
+        };
+        if !is_checkbox_input(element) {
+            return Ok(false);
+        }
+
+        let current = self
+            .input_checkedness(id)
+            .expect("checkbox inputs expose checkedness");
+        let state = checkedness_state(&self.checkedness_states, id.index());
+        if state != CHECKEDNESS_CLEAN && current == checked {
+            return Ok(false);
+        }
+
+        let next_revision = self.next_mutation_revision()?;
+        let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
+        self.checkedness_states.resize(state_bytes, 0);
+        set_checkedness_state(
+            &mut self.checkedness_states,
+            id.index(),
+            if checked {
+                CHECKEDNESS_DIRTY_CHECKED
+            } else {
+                CHECKEDNESS_DIRTY_UNCHECKED
+            },
+        );
+        self.mutation_revision = next_revision;
+        Ok(true)
+    }
+
     fn push_node(&mut self, kind: NodeKind) -> Result<NodeId, DomError> {
         if self.nodes.len() >= self.limits.max_nodes {
             return Err(DomError::NodeLimitExceeded);
@@ -1131,6 +1173,65 @@ mod tests {
     }
 
     #[test]
+    fn checkbox_assignment_marks_dirty_even_when_the_live_value_is_unchanged() {
+        let mut document = Document::new();
+        let checked = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "checkbox"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let unchecked = document
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        let radio = document
+            .create_element("input", vec![Attribute::new("type", "radio")])
+            .unwrap();
+
+        assert_eq!(document.set_checkbox_checkedness(radio, true), Ok(false));
+        assert_eq!(
+            document.set_checkbox_checkedness(document.root(), true),
+            Ok(false)
+        );
+        assert_eq!(document.memory_stats().checkedness_state_bytes, 0);
+
+        let initial_revision = document.mutation_revision();
+        assert_eq!(document.set_checkbox_checkedness(checked, true), Ok(true));
+        assert_eq!(document.input_checkedness(checked), Some(true));
+        assert_eq!(document.mutation_revision(), initial_revision + 1);
+        assert_eq!(document.memory_stats().checkedness_state_bytes, 1);
+
+        document
+            .set_element_attributes(checked, vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        assert_eq!(document.input_checkedness(checked), Some(true));
+        let dirty_revision = document.mutation_revision();
+        assert_eq!(document.set_checkbox_checkedness(checked, true), Ok(false));
+        assert_eq!(document.mutation_revision(), dirty_revision);
+
+        assert_eq!(document.set_checkbox_checkedness(checked, false), Ok(true));
+        assert_eq!(document.input_checkedness(checked), Some(false));
+        assert_eq!(document.mutation_revision(), dirty_revision + 1);
+
+        assert_eq!(
+            document.set_checkbox_checkedness(unchecked, false),
+            Ok(true)
+        );
+        assert_eq!(document.input_checkedness(unchecked), Some(false));
+        assert!(matches!(
+            document.node(checked).unwrap().kind(),
+            NodeKind::Element(element)
+                if !element.attributes.iter().any(|attribute| attribute.name.as_ref() == "checked")
+        ));
+        let snapshot = document.clone();
+        assert_eq!(snapshot.input_checkedness(checked), Some(false));
+        assert_eq!(snapshot.input_checkedness(unchecked), Some(false));
+    }
+
+    #[test]
     fn checkbox_activation_respects_revision_exhaustion() {
         let mut document = Document::new();
         let checkbox = document
@@ -1140,6 +1241,10 @@ mod tests {
 
         assert_eq!(
             document.toggle_checkbox_checkedness(checkbox),
+            Err(DomError::MutationRevisionExhausted)
+        );
+        assert_eq!(
+            document.set_checkbox_checkedness(checkbox, true),
             Err(DomError::MutationRevisionExhausted)
         );
         assert_eq!(document.input_checkedness(checkbox), Some(false));
