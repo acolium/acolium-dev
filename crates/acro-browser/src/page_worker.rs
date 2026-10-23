@@ -151,6 +151,11 @@ pub struct PageWorker {
     join: Option<JoinHandle<PageWorkerExit>>,
 }
 
+struct PageWorkerCallbacks<Dispatch, Wake> {
+    dispatch: Dispatch,
+    snapshot_ready: Wake,
+}
+
 impl PageWorker {
     /// Creates a page runtime on a dedicated thread with the required native stack.
     ///
@@ -163,6 +168,30 @@ impl PageWorker {
         script_limits: ScriptLimits,
         snapshot_limits: DocumentSnapshotLimits,
         dispatch: impl FnMut(BrowserTask, &mut ScriptRuntime) + Send + 'static,
+    ) -> Result<Self, PageWorkerSpawnError> {
+        Self::spawn_with_snapshot_wakeup(
+            generation,
+            document,
+            script_limits,
+            snapshot_limits,
+            dispatch,
+            || {},
+        )
+    }
+
+    /// Creates a page runtime and calls `on_snapshot_ready` when a changed snapshot first
+    /// occupies the bounded notification slot.
+    ///
+    /// The callback runs on the worker thread, must return promptly, and should only signal the
+    /// snapshot-owning thread. It is coalesced with the one-slot notification until a consumer
+    /// takes a snapshot. A panic retires the worker like a panic in `dispatch`.
+    pub fn spawn_with_snapshot_wakeup(
+        generation: NavigationGeneration,
+        document: Document,
+        script_limits: ScriptLimits,
+        snapshot_limits: DocumentSnapshotLimits,
+        dispatch: impl FnMut(BrowserTask, &mut ScriptRuntime) + Send + 'static,
+        on_snapshot_ready: impl FnMut() + Send + 'static,
     ) -> Result<Self, PageWorkerSpawnError> {
         let (startup_sender, startup_receiver) = mpsc::sync_channel(1);
         let (notification_sender, snapshot_notifications) = mpsc::sync_channel(1);
@@ -207,7 +236,10 @@ impl PageWorker {
                     worker_snapshots,
                     notification_sender,
                     worker_stop_requested,
-                    dispatch,
+                    PageWorkerCallbacks {
+                        dispatch,
+                        snapshot_ready: on_snapshot_ready,
+                    },
                 );
                 *worker_exit_state
                     .lock()
@@ -271,6 +303,9 @@ impl PageWorker {
         &self,
         current_generation: NavigationGeneration,
     ) -> DocumentSnapshotTakeOutcome {
+        // Clear the coalesced wake token before reading the mailbox. A publication racing this
+        // read either lands in the take below or leaves a fresh token and wake callback behind.
+        let _ = self.snapshot_notifications.try_recv();
         self.snapshots.take(current_generation)
     }
 
@@ -282,7 +317,7 @@ impl PageWorker {
     ) -> PageWorkerSnapshotWaitOutcome {
         let started = Instant::now();
         loop {
-            match self.snapshots.take(current_generation) {
+            match self.take_snapshot(current_generation) {
                 DocumentSnapshotTakeOutcome::Snapshot(snapshot) => {
                     return PageWorkerSnapshotWaitOutcome::Snapshot(snapshot);
                 }
@@ -305,7 +340,7 @@ impl PageWorker {
                     return PageWorkerSnapshotWaitOutcome::TimedOut;
                 }
                 Err(RecvTimeoutError::Disconnected) => {
-                    return match self.snapshots.take(current_generation) {
+                    return match self.take_snapshot(current_generation) {
                         DocumentSnapshotTakeOutcome::Snapshot(snapshot) => {
                             PageWorkerSnapshotWaitOutcome::Snapshot(snapshot)
                         }
@@ -376,15 +411,19 @@ impl Drop for PageWorker {
     }
 }
 
-fn run_worker(
+fn run_worker<Dispatch, Wake>(
     mut runner: PageTaskRunner,
     generation: NavigationGeneration,
     ingress: Arc<PageWorkerIngress>,
     snapshots: LatestDocumentSnapshot,
     notifications: SyncSender<()>,
     stop_requested: Arc<AtomicBool>,
-    mut dispatch: impl FnMut(BrowserTask, &mut ScriptRuntime),
-) -> PageWorkerExit {
+    mut callbacks: PageWorkerCallbacks<Dispatch, Wake>,
+) -> PageWorkerExit
+where
+    Dispatch: FnMut(BrowserTask, &mut ScriptRuntime),
+    Wake: FnMut(),
+{
     let exit = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         run_worker_loop(
             &mut runner,
@@ -393,7 +432,7 @@ fn run_worker(
             snapshots,
             &notifications,
             &stop_requested,
-            &mut dispatch,
+            &mut callbacks,
         )
     }))
     .unwrap_or(PageWorkerExit::WorkerPanicked {
@@ -402,15 +441,19 @@ fn run_worker(
     finish_worker(&ingress, exit)
 }
 
-fn run_worker_loop(
+fn run_worker_loop<Dispatch, Wake>(
     runner: &mut PageTaskRunner,
     generation: NavigationGeneration,
     ingress: &PageWorkerIngress,
     snapshots: LatestDocumentSnapshot,
     notifications: &SyncSender<()>,
     stop_requested: &AtomicBool,
-    dispatch: &mut impl FnMut(BrowserTask, &mut ScriptRuntime),
-) -> PageWorkerExit {
+    callbacks: &mut PageWorkerCallbacks<Dispatch, Wake>,
+) -> PageWorkerExit
+where
+    Dispatch: FnMut(BrowserTask, &mut ScriptRuntime),
+    Wake: FnMut(),
+{
     loop {
         let task = {
             let mut state = ingress
@@ -468,7 +511,9 @@ fn run_worker_loop(
 
             let outcome = if dispatch_task {
                 dispatch_task = false;
-                runner.run_next(generation, |task, runtime| dispatch(task, runtime))
+                runner.run_next(generation, |task, runtime| {
+                    (callbacks.dispatch)(task, runtime)
+                })
             } else {
                 runner.run_next(generation, |_, _| {
                     unreachable!("checkpoint resumed without dispatch")
@@ -488,7 +533,9 @@ fn run_worker_loop(
                     match capture {
                         DocumentSnapshotCaptureOutcome::Published { .. }
                         | DocumentSnapshotCaptureOutcome::ReplacedPending { .. } => {
-                            let _ = notifications.try_send(());
+                            if notifications.try_send(()).is_ok() {
+                                (callbacks.snapshot_ready)();
+                            }
                         }
                         DocumentSnapshotCaptureOutcome::Unchanged { .. } => {}
                         outcome => {
@@ -513,8 +560,9 @@ fn run_worker_loop(
                         snapshot_capture,
                         DocumentSnapshotCaptureOutcome::Published { .. }
                             | DocumentSnapshotCaptureOutcome::ReplacedPending { .. }
-                    ) {
-                        let _ = notifications.try_send(());
+                    ) && notifications.try_send(()).is_ok()
+                    {
+                        (callbacks.snapshot_ready)();
                     }
                     return PageWorkerExit::RuntimeRetired {
                         task,
@@ -591,7 +639,7 @@ mod tests {
     use acro_dom::{Document, NodeKind};
     use acro_foundation::NodeId;
     use acro_geometry::Point;
-    use acro_script::{ScriptLimits, ScriptValue};
+    use acro_script::{ScriptLimits, ScriptRuntime, ScriptValue};
 
     use crate::{
         BrowserTask, BrowserTaskEvent, DocumentSnapshotCaptureOutcome, DocumentSnapshotLimits,
@@ -653,6 +701,116 @@ mod tests {
             matches!(
                 snapshot.document().node(node_id).map(acro_dom::Node::kind),
                 Some(NodeKind::Text(text)) if text.as_ref() == "Done"
+            )
+        }));
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
+    }
+
+    #[test]
+    fn snapshot_wakeups_coalesce_until_the_latest_snapshot_is_taken() {
+        let generation = generation();
+        let document = acro_html::parse(
+            "<!doctype html><html><body><button id='run'>Run</button><p id='status'>Ready</p></body></html>",
+        )
+        .expect("trusted fixture parses");
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(4);
+        let (stage_sender, stage_receiver) = mpsc::sync_channel(2);
+        let (release_sender, release_receiver) = mpsc::channel();
+        let dispatch = {
+            let mut invocation = 0;
+            move |_, runtime: &mut ScriptRuntime| {
+                invocation += 1;
+                let script = match invocation {
+                    1 => "document.getElementById('status').firstChild.data = 'First'; void 0;",
+                    2 | 3 => {
+                        let _ = stage_sender.send(invocation);
+                        release_receiver.recv().expect("test releases worker task");
+                        if invocation == 2 {
+                            "document.getElementById('status').firstChild.data = 'Second'; void 0;"
+                        } else {
+                            "document.getElementById('status').firstChild.data = 'Third'; void 0;"
+                        }
+                    }
+                    _ => panic!("unexpected worker task"),
+                };
+                assert_eq!(runtime.evaluate(script), Ok(ScriptValue::Undefined));
+            }
+        };
+        let worker = PageWorker::spawn_with_snapshot_wakeup(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            dispatch,
+            move || {
+                let _ = wake_sender.send(());
+            },
+        )
+        .expect("worker runtime starts");
+
+        assert_eq!(
+            worker.submit(click(generation, 1)),
+            PageWorkerSubmitOutcome::Queued
+        );
+        wake_receiver
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("first changed snapshot wakes its owner");
+
+        assert_eq!(
+            worker.submit(click(generation, 1)),
+            PageWorkerSubmitOutcome::Queued
+        );
+        assert_eq!(
+            stage_receiver
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .expect("second task reaches its dispatch callback"),
+            2
+        );
+        release_sender.send(()).expect("worker remains active");
+        assert_eq!(
+            worker.submit(click(generation, 1)),
+            PageWorkerSubmitOutcome::Queued
+        );
+        assert_eq!(
+            stage_receiver
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .expect("third task starts after the second snapshot publishes"),
+            3
+        );
+        assert!(matches!(
+            wake_receiver.try_recv(),
+            Err(mpsc::TryRecvError::Empty)
+        ));
+
+        let second = match worker.take_snapshot(generation) {
+            crate::DocumentSnapshotTakeOutcome::Snapshot(snapshot) => snapshot,
+            outcome => panic!("expected coalesced latest snapshot, got {outcome:?}"),
+        };
+        assert!(second.document().node_ids().any(|node_id| {
+            matches!(
+                second.document().node(node_id).map(acro_dom::Node::kind),
+                Some(NodeKind::Text(text)) if text.as_ref() == "Second"
+            )
+        }));
+
+        release_sender.send(()).expect("worker remains active");
+        wake_receiver
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("taking the coalesced snapshot rearms the next wakeup");
+        let third = match worker.take_snapshot(generation) {
+            crate::DocumentSnapshotTakeOutcome::Snapshot(snapshot) => snapshot,
+            outcome => panic!("expected snapshot after the rearmed wakeup, got {outcome:?}"),
+        };
+        assert!(third.document().node_ids().any(|node_id| {
+            matches!(
+                third.document().node(node_id).map(acro_dom::Node::kind),
+                Some(NodeKind::Text(text)) if text.as_ref() == "Third"
             )
         }));
         assert!(matches!(
