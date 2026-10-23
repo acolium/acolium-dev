@@ -265,6 +265,11 @@ impl ElementKeyboardController {
         self.focused_target
     }
 
+    #[must_use]
+    pub const fn space_pressed_target(&self) -> Option<NodeId> {
+        self.space_pressed_target
+    }
+
     pub fn set_focused_target(&mut self, scene: &Scene, target: Option<NodeId>) -> bool {
         self.sync_scene(scene);
         let target = self.active.then_some(target).flatten();
@@ -2846,7 +2851,9 @@ mod tests {
         assert!(controller.set_focused_target(&scene, Some(target)));
         assert_eq!(controller.activate_enter(&scene), Some(target));
         controller.space_key_down(&scene);
+        assert_eq!(controller.space_pressed_target(), Some(target));
         assert_eq!(controller.space_key_up(&scene), Some(target));
+        assert_eq!(controller.space_pressed_target(), None);
     }
 
     #[test]
@@ -2858,6 +2865,7 @@ mod tests {
         controller.set_focused_target(&scene, Some(target));
         controller.space_key_down(&scene);
         controller.set_focused_target(&scene, None);
+        assert_eq!(controller.space_pressed_target(), None);
         assert_eq!(controller.space_key_up(&scene), None);
 
         controller.set_focused_target(&scene, Some(target));

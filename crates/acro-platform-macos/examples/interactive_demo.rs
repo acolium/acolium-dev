@@ -561,7 +561,13 @@ mod demo {
                             effects.page_task = self.fixture_element_click_task(target);
                         }
                     }
-                    KeyboardKey::Space => self.keyboard.space_key_down(&self.scene),
+                    KeyboardKey::Space => {
+                        let active_before = self.active_style_target();
+                        self.keyboard.space_key_down(&self.scene);
+                        if self.active_style_target() != active_before {
+                            effects.redraw = self.apply_pending_interaction_restyle(font)?;
+                        }
+                    }
                     KeyboardKey::Back => effects.redraw = self.go_back(font)?,
                     KeyboardKey::Forward => effects.redraw = self.go_forward(font)?,
                     KeyboardKey::Reload => effects.redraw = self.reload(font)?,
@@ -617,8 +623,12 @@ mod demo {
                 },
                 PlatformEvent::KeyUp { key, .. } => {
                     if key == KeyboardKey::Space {
+                        let active_before = self.active_style_target();
                         if let Some(target) = self.keyboard.space_key_up(&self.scene) {
                             effects.page_task = self.fixture_element_click_task(target);
+                        }
+                        if self.active_style_target() != active_before {
+                            effects.redraw = self.apply_pending_interaction_restyle(font)?;
                         }
                     }
                 }
@@ -696,6 +706,11 @@ mod demo {
             self.keyboard
                 .focused_target()
                 .or_else(|| self.links.focused_link())
+        }
+
+        fn active_style_target(&self) -> Option<acro_foundation::NodeId> {
+            self.active_target
+                .or_else(|| self.keyboard.space_pressed_target())
         }
 
         fn fixture_keyboard_button(&self) -> Option<acro_foundation::NodeId> {
@@ -844,10 +859,11 @@ mod demo {
             preserve_pressed_gesture: bool,
         ) -> Result<bool, DemoError> {
             let focus_target = self.focus_target();
+            let active_style_target = self.active_style_target();
             let target_target = self.current_target_target();
             if (self.hover_target == self.rendered_hover_target
                 && focus_target == self.rendered_focus_target
-                && self.active_target == self.rendered_active_target
+                && active_style_target == self.rendered_active_target
                 && target_target == self.rendered_target_target)
                 || (!preserve_pressed_gesture && self.has_pending_interaction_gesture())
             {
@@ -879,7 +895,7 @@ mod demo {
                 acro_style::StyleInteractionState {
                     hover_target: self.hover_target,
                     focus_target,
-                    active_target: self.active_target,
+                    active_target: active_style_target,
                     target_target,
                 },
                 current_styles,
@@ -888,7 +904,7 @@ mod demo {
             let Some(output) = output else {
                 self.rendered_hover_target = self.hover_target;
                 self.rendered_focus_target = focus_target;
-                self.rendered_active_target = self.active_target;
+                self.rendered_active_target = active_style_target;
                 self.rendered_target_target = target_target;
                 return Ok(false);
             };
@@ -1227,7 +1243,7 @@ mod demo {
                     self.text.scene_restyled(&self.scene);
                 }
                 self.rendered_hover_target = self.hover_target;
-                self.rendered_active_target = self.active_target;
+                self.rendered_active_target = self.active_style_target();
             } else {
                 self.links.pointer_left();
                 self.keyboard.scene_changed(&self.scene);
@@ -1632,7 +1648,7 @@ mod demo {
                     )
                 });
                 eprintln!(
-                    "verify #{:04} {} pointer_button={:?} pointer_position={:?} native_pointer={:?} content_viewport={:?} topmost_hit={:?} controller={:?} counts={{move:{},down:{},up:{},left:{},scroll:{},key:{},focus:{},resize:{}}} route={} redraw={} clipboard_bytes={} hover={:?} focus_link={:?} active={:?} rendered_active={:?} text={:?} image={:?} overlay_rects={} overlay_revision={} scene={:?} rebuilds={} scroll_y={:.1}",
+                    "verify #{:04} {} pointer_button={:?} pointer_position={:?} native_pointer={:?} content_viewport={:?} topmost_hit={:?} controller={:?} counts={{move:{},down:{},up:{},left:{},scroll:{},key:{},focus:{},resize:{}}} route={} redraw={} clipboard_bytes={} hover={:?} focus_link={:?} pointer_active={:?} active_style={:?} rendered_active_style={:?} text={:?} image={:?} overlay_rects={} overlay_revision={} scene={:?} rebuilds={} scroll_y={:.1}",
                     self.verification_counters.total,
                     event_kind(event),
                     pointer_button,
@@ -1655,6 +1671,7 @@ mod demo {
                     self.model.links.hovered_link(),
                     self.model.links.focused_link(),
                     self.model.active_target,
+                    self.model.active_style_target(),
                     self.model.rendered_active_target,
                     text_selection,
                     self.model
@@ -2290,10 +2307,20 @@ mod demo {
         }
 
         #[test]
-        fn keyboard_button_activates_on_enter_and_space_release_only() {
+        fn keyboard_button_shows_pressed_feedback_until_space_release() {
             let mut model = rendered_model(800.0);
             let target = focus_fixture_keyboard_button(&mut model);
             let window = WindowId::new(1);
+            let focused_color = acro_style::Color::rgb(255, 255, 0);
+            let pressed_color = acro_style::Color::rgb(219, 234, 254);
+            let has_fill = |model: &DemoModel, color| {
+                model.scene.commands().iter().any(|command| {
+                    matches!(
+                        command,
+                        DisplayCommand::FillRect { color: painted, .. } if *painted == color
+                    )
+                })
+            };
 
             let enter = model
                 .event(
@@ -2318,6 +2345,14 @@ mod demo {
                 )
                 .unwrap();
             assert_eq!(down.page_task, None);
+            assert!(down.redraw);
+            assert_eq!(model.keyboard.space_pressed_target(), Some(target));
+            assert_eq!(model.rendered_active_target, Some(target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                pressed_color
+            );
+            assert!(has_fill(&model, pressed_color));
 
             let up = model
                 .event(
@@ -2329,6 +2364,14 @@ mod demo {
                 )
                 .unwrap();
             assert_eq!(up.page_task, Some(BrowserTaskEvent::Click { target }));
+            assert!(up.redraw);
+            assert_eq!(model.keyboard.space_pressed_target(), None);
+            assert_eq!(model.rendered_active_target, None);
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                focused_color
+            );
+            assert!(has_fill(&model, focused_color));
             let repeated_up = model
                 .event(
                     PlatformEvent::KeyUp {
@@ -2339,6 +2382,7 @@ mod demo {
                 )
                 .unwrap();
             assert_eq!(repeated_up.page_task, None);
+            assert!(!repeated_up.redraw);
 
             model
                 .event(
@@ -2350,7 +2394,7 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            model
+            let focus_lost = model
                 .event(
                     PlatformEvent::FocusChanged {
                         window,
@@ -2359,6 +2403,9 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
+            assert!(focus_lost.redraw);
+            assert_eq!(model.keyboard.space_pressed_target(), None);
+            assert_eq!(model.rendered_active_target, None);
             let cancelled = model
                 .event(
                     PlatformEvent::KeyUp {
