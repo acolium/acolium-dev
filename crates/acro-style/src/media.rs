@@ -23,32 +23,37 @@ pub(crate) fn matches_link_media(media: Option<&str>, viewport: MediaViewport) -
     let mut query_start = 0;
     let mut query_count = 1;
     let mut parenthesis_depth: usize = 0;
+    let mut query_is_valid = true;
     let mut matches = false;
     for (index, byte) in media.bytes().enumerate() {
         match byte {
             b'(' => parenthesis_depth += 1,
             b')' => {
-                let Some(depth) = parenthesis_depth.checked_sub(1) else {
-                    return false;
-                };
-                parenthesis_depth = depth;
+                if let Some(depth) = parenthesis_depth.checked_sub(1) {
+                    parenthesis_depth = depth;
+                } else {
+                    query_is_valid = false;
+                }
             }
             b',' if parenthesis_depth == 0 => {
                 if query_count == MAX_MEDIA_QUERIES {
                     return false;
                 }
-                matches |= query_matches(&media[query_start..index], viewport);
+                if query_is_valid {
+                    matches |= query_matches(&media[query_start..index], viewport);
+                }
                 query_count += 1;
                 query_start = index + 1;
+                query_is_valid = true;
             }
             _ => {}
         }
     }
     if parenthesis_depth != 0 {
-        return false;
+        return matches;
     }
 
-    matches || query_matches(&media[query_start..], viewport)
+    matches || (query_is_valid && query_matches(&media[query_start..], viewport))
 }
 
 fn query_matches(query: &str, viewport: MediaViewport) -> bool {
@@ -304,6 +309,20 @@ mod tests {
         }
         assert!(!matches_link_media(
             Some(&"x".repeat(MAX_LINK_MEDIA_QUERY_BYTES + 1)),
+            viewport
+        ));
+    }
+
+    #[test]
+    fn malformed_queries_do_not_erase_other_matching_list_entries() {
+        let viewport = viewport(320.0, 200.0);
+        assert!(matches_link_media(
+            Some("screen, (min-width: 1px"),
+            viewport
+        ));
+        assert!(matches_link_media(Some("print), screen"), viewport));
+        assert!(!matches_link_media(
+            Some("print, (min-width: 1px"),
             viewport
         ));
     }
