@@ -34,4 +34,4 @@ The Test262 repository describes tests for the latest drafts or most recently pu
 
 ## Next implementation slice
 
-Pin a Test262 snapshot and add a bounded per-feature language report, including the named ECMAScript 2026 additions. Add an owner-thread microtask/job pump with explicit per-evaluation work limits so asynchronous built-ins can be evaluated without unbounded queue draining. Keep DOM/WebIDL bindings, page task scheduling and page integration outside that slice; do not enable scripts from navigation or external pages.
+Add a resumable owner-thread microtask/job pump with a hard per-call job limit, surfaced job failures and a fresh interrupt budget per job. Then use the recorded Test262 snapshot to build a bounded per-feature report, including the named ECMAScript 2026 additions. Keep DOM/WebIDL bindings, browser task scheduling and page integration outside these runtime slices; do not enable scripts from navigation or external pages.
