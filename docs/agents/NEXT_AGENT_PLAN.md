@@ -404,16 +404,32 @@ The prior handover at `571b4a9` recorded the completed resumable `acro-script` j
 
 **Stop reason:** this design prerequisite is reviewable. Proceed with the first enforcement layer below; keep page script execution disabled until the staged contract is implemented and reviewed.
 
-## Next bounded target — enforce aggregate DOM budgets
+## Completed bounded work — enforce aggregate DOM budgets
 
-**Target:** bound document-owned node, attribute and string-payload growth before any DOM can be cloned to a script worker or exposed through a host binding.
+**Target and scope:** cap document-owned arena growth at 65,536 nodes (including the root and detached nodes), 65,536 aggregate attributes and 8 MiB of aggregate UTF-8 tag-name/attribute/text payload. Keep the 1 MiB per-call text replacement cap. Add `DocumentLimits` plus `Document::with_limits` and `acro_html::parse_with_limits` for explicit caller budgets; map parser failures to their source byte offset. Update DOM/parser tests and architecture, performance, testing, evidence and roadmap docs.
 
-**Scope:** derive default limits from current fixtures and `DomMemoryStats`, then enforce them atomically across node creation, element attributes, parser-created text and `set_text_node_data`. Count detached arena nodes because the current API does not reclaim or reuse IDs. Keep the existing 1 MiB per-call text-replacement cap, stable `NodeId`s, parser recovery behavior within limits and no unsafe code. Map budget failures through `acro-html` as explicit parse errors. Document that logical byte/count limits exclude allocator metadata and are not process-RSS limits.
+**Before/after:** node creation, attributes and parser-created strings previously had no aggregate document cap. These mutations now check maintained document totals before commit; aggregate accounting does not scan the arena. Exact-limit tests observe 3 nodes, 1 attribute and 7 logical payload bytes from `memory_stats()`. Checked-in HTML fixture sources total 9,475 bytes, with a largest source of 1,763 bytes; stress tests use 2,048 whitespace runs, 256 fostered runs, 128 whitespace/fostered runs and 32 distinct formatting entries. These are compatibility context for the defaults, not representative-web maxima.
 
-**Invariants:** failed mutations preserve node links, payloads and revision; no ID reuse; no hidden full-arena scan on mutation hot paths; parser/host operations cannot bypass the shared per-document limits; page scripts and hosted CI remain disabled.
+**Invariants:** rejected mutations preserve node IDs/links, attributes/text and mutation revision; the root requires a node budget of at least one; detached nodes remain counted; the parser and later mutation APIs share the same totals; existing parser recovery is unchanged within limits. No unsafe code, JavaScript binding, page script execution or hosted CI was added.
 
-**Acceptance:** tests prove exact-limit success and over-limit atomic failure for node count, total attributes and string bytes; changed text/attributes cannot exceed the aggregate budget; parser budget failures are deterministic; current fixture pages remain green. Run targeted DOM/HTML tests, the full local workspace check/strict Clippy, format, no-CI and diff checks. Record actual accounted-byte observations without claiming allocator or RSS bounds.
+**Prior handover review:** predecessor `c74578ac8df30631dc1189d205677104ed088a3e` (`docs: specify page script boundary`) received a fresh GPT-6 Luna High review before this implementation. The reviewer found no actionable issues, validated the documented ownership/task boundaries against source, and passed `git diff --check`; no tests were run for that documentation-only commit.
 
-**Stop condition:** aggregate limits cover parser and mutation APIs and are documented with observable tests. Then implement generation-scoped bindings for existing elements/text nodes under the trusted-fixture boundary.
+**Verification on this implementation:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-dom -p acro-html --locked` passed 17 DOM and 53 parser tests. `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed workspace tests, strict Clippy, formatting and local policy checks. `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` matched the trace. `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` passed all nine RGB baselines with tracked evidence unchanged. `cargo fmt --all -- --check`, `./scripts/assert-no-ci.sh` and `git diff --check` passed. No performance benchmark or native input test was needed; parser/runtime integration is not implemented.
+
+**Known limits and review state:** logical count/payload caps exclude parser source/token scratch, allocator metadata, vector spare capacity and RSS. Parser temporary attribute/token buffers and caller-held input are outside the document counters. The implementation commit is being reviewed before the next commit; its exact hash and reviewer outcome will be recorded in the next handover refresh.
+
+**Stop reason:** this bounded prerequisite is implemented and locally green. Continue with the next contract prerequisite below; keep external-page scripts disabled.
+
+## Next bounded target — generation-scoped DOM bindings for trusted fixtures
+
+**Target:** expose a minimal, copied-value API between `ScriptRuntime` and existing DOM nodes without letting JavaScript or DOM references cross the runtime owner thread.
+
+**Scope:** inspect the current `acro-script` and `acro-dom` APIs before designing the boundary. Add generation-scoped document/node handles for lookup and reading existing elements/text, plus bounded text-node replacement through the shared DOM limits. Keep node creation, detach/reuse, event listeners, browser task scheduling, UI snapshots and external scripts out of scope. Update the runtime/testing/roadmap/evidence docs and handover.
+
+**Invariants:** handles become invalid after page-generation change; handle operations return copied primitives/strings only; no QuickJS object, borrowed DOM reference or `Document` crosses threads; text updates preserve aggregate limits and mutation-revision semantics; unsafe Rust, network/page scripts and hosted CI remain disabled.
+
+**Acceptance:** deterministic Rust-wrapper tests cover lookup, copied reads, wrong-kind/unknown nodes, stale generation handles, per-call and document-wide text limits, revision changes/no-ops and runtime reuse without escaped JavaScript handles. Run targeted tests, `./scripts/check-local.sh`, format, no-CI and diff checks. Review the proposed APIs for retention/allocation costs before implementation; do not claim actual page-thread integration or event semantics.
+
+**Stop condition:** only this read/update surface is proven and reviewed. Then implement the bounded browser task queue and microtask-checkpoint contract from [the runtime architecture](../architecture/05-javascript-runtime.md).
 
 Hosted CI remains prohibited. Do not create or publish a PR without explicit human instruction. Continue recording exact local evidence; do not claim native interaction or broad CSS/ECMAScript coverage without it.

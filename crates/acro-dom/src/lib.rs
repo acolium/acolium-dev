@@ -5,6 +5,35 @@ use acro_foundation::NodeId;
 
 /// Maximum UTF-8 payload accepted by one text-node replacement.
 pub const MAX_TEXT_NODE_DATA_BYTES: usize = 1024 * 1024;
+/// Default maximum number of nodes, including the document root and detached nodes.
+pub const DEFAULT_MAX_DOCUMENT_NODES: usize = 65_536;
+/// Default maximum total number of element attributes in one document.
+pub const DEFAULT_MAX_DOCUMENT_ATTRIBUTES: usize = 65_536;
+/// Default maximum UTF-8 bytes owned by DOM tag names, attributes and text.
+pub const DEFAULT_MAX_DOCUMENT_STRING_BYTES: usize = 8 * 1024 * 1024;
+
+/// Logical ownership limits for one document, each at or below its default maximum.
+///
+/// These limits exclude allocator metadata, vector spare capacity and process memory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DocumentLimits {
+    /// Maximum number of arena nodes, including the document root and detached nodes.
+    pub max_nodes: usize,
+    /// Maximum total number of attributes across all element nodes.
+    pub max_attributes: usize,
+    /// Maximum UTF-8 bytes across tag names, attribute names/values and text data.
+    pub max_string_payload_bytes: usize,
+}
+
+impl Default for DocumentLimits {
+    fn default() -> Self {
+        Self {
+            max_nodes: DEFAULT_MAX_DOCUMENT_NODES,
+            max_attributes: DEFAULT_MAX_DOCUMENT_ATTRIBUTES,
+            max_string_payload_bytes: DEFAULT_MAX_DOCUMENT_STRING_BYTES,
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Attribute {
@@ -69,6 +98,10 @@ impl Node {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DomError {
     NodeCapacityExceeded,
+    InvalidLimits,
+    NodeLimitExceeded,
+    AttributeLimitExceeded,
+    StringPayloadLimitExceeded,
     MutationRevisionExhausted,
     AlreadyParented,
     InvalidParent,
@@ -80,6 +113,9 @@ pub enum DomError {
 pub struct Document {
     nodes: Vec<Node>,
     root: NodeId,
+    limits: DocumentLimits,
+    attribute_count: usize,
+    string_payload_bytes: usize,
     mutation_revision: u64,
 }
 
@@ -110,8 +146,23 @@ impl Default for Document {
 impl Document {
     #[must_use]
     pub fn new() -> Self {
+        Self::with_limits(DocumentLimits::default()).expect("default document limits are valid")
+    }
+
+    /// Creates a document with caller-selected logical ownership limits.
+    ///
+    /// `max_nodes` must allow the document root, and no limit may exceed its default maximum.
+    /// The limits do not bound allocator or process memory; see [`DocumentLimits`].
+    pub fn with_limits(limits: DocumentLimits) -> Result<Self, DomError> {
+        if limits.max_nodes == 0
+            || limits.max_nodes > DEFAULT_MAX_DOCUMENT_NODES
+            || limits.max_attributes > DEFAULT_MAX_DOCUMENT_ATTRIBUTES
+            || limits.max_string_payload_bytes > DEFAULT_MAX_DOCUMENT_STRING_BYTES
+        {
+            return Err(DomError::InvalidLimits);
+        }
         let root = NodeId::from_index(0).expect("zero always fits in NodeId");
-        Self {
+        Ok(Self {
             nodes: vec![Node {
                 kind: NodeKind::Document,
                 parent: None,
@@ -120,8 +171,17 @@ impl Document {
                 next_sibling: None,
             }],
             root,
+            limits,
+            attribute_count: 0,
+            string_payload_bytes: 0,
             mutation_revision: 0,
-        }
+        })
+    }
+
+    /// Returns the logical ownership limits in effect for this document.
+    #[must_use]
+    pub const fn limits(&self) -> DocumentLimits {
+        self.limits
     }
 
     #[must_use]
@@ -210,12 +270,28 @@ impl Document {
             return Ok(());
         }
 
+        let previous_string_bytes = attributes_string_payload_bytes(&element.attributes)?;
+        let added_string_bytes = attributes_string_payload_bytes(&attributes)?;
+        let next_attribute_count = self
+            .attribute_count
+            .checked_sub(element.attributes.len())
+            .and_then(|count| count.checked_add(attributes.len()))
+            .filter(|&count| count <= self.limits.max_attributes)
+            .ok_or(DomError::AttributeLimitExceeded)?;
+        let next_string_payload_bytes = self
+            .string_payload_bytes
+            .checked_sub(previous_string_bytes)
+            .and_then(|bytes| bytes.checked_add(added_string_bytes))
+            .filter(|&bytes| bytes <= self.limits.max_string_payload_bytes)
+            .ok_or(DomError::StringPayloadLimitExceeded)?;
         let next_revision = self.next_mutation_revision()?;
         let node = &mut self.nodes[id.index()];
         let NodeKind::Element(element) = &mut node.kind else {
             unreachable!("element kind was checked before mutation");
         };
         element.attributes = attributes;
+        self.attribute_count = next_attribute_count;
+        self.string_payload_bytes = next_string_payload_bytes;
         self.mutation_revision = next_revision;
         Ok(())
     }
@@ -234,18 +310,39 @@ impl Document {
             return Ok(());
         }
 
+        let next_string_payload_bytes = self
+            .string_payload_bytes
+            .checked_sub(previous_text.len())
+            .and_then(|bytes| bytes.checked_add(text.len()))
+            .filter(|&bytes| bytes <= self.limits.max_string_payload_bytes)
+            .ok_or(DomError::StringPayloadLimitExceeded)?;
         let next_revision = self.next_mutation_revision()?;
         let node = &mut self.nodes[id.index()];
         let NodeKind::Text(previous_text) = &mut node.kind else {
             unreachable!("text kind was checked before mutation");
         };
         *previous_text = text.into();
+        self.string_payload_bytes = next_string_payload_bytes;
         self.mutation_revision = next_revision;
         Ok(())
     }
 
     fn push_node(&mut self, kind: NodeKind) -> Result<NodeId, DomError> {
+        if self.nodes.len() >= self.limits.max_nodes {
+            return Err(DomError::NodeLimitExceeded);
+        }
         let id = NodeId::from_index(self.nodes.len()).ok_or(DomError::NodeCapacityExceeded)?;
+        let (added_attributes, added_string_bytes) = node_kind_usage(&kind)?;
+        let next_attribute_count = self
+            .attribute_count
+            .checked_add(added_attributes)
+            .filter(|&count| count <= self.limits.max_attributes)
+            .ok_or(DomError::AttributeLimitExceeded)?;
+        let next_string_payload_bytes = self
+            .string_payload_bytes
+            .checked_add(added_string_bytes)
+            .filter(|&bytes| bytes <= self.limits.max_string_payload_bytes)
+            .ok_or(DomError::StringPayloadLimitExceeded)?;
         let next_revision = self.next_mutation_revision()?;
         self.nodes.push(Node {
             kind,
@@ -254,6 +351,8 @@ impl Document {
             last_child: None,
             next_sibling: None,
         });
+        self.attribute_count = next_attribute_count;
+        self.string_payload_bytes = next_string_payload_bytes;
         self.mutation_revision = next_revision;
         Ok(id)
     }
@@ -416,6 +515,28 @@ impl Document {
     }
 }
 
+fn attributes_string_payload_bytes(attributes: &[Attribute]) -> Result<usize, DomError> {
+    attributes.iter().try_fold(0usize, |bytes, attribute| {
+        bytes
+            .checked_add(attribute.name.len())
+            .and_then(|bytes| bytes.checked_add(attribute.value.len()))
+            .ok_or(DomError::StringPayloadLimitExceeded)
+    })
+}
+
+fn node_kind_usage(kind: &NodeKind) -> Result<(usize, usize), DomError> {
+    match kind {
+        NodeKind::Document => Ok((0, 0)),
+        NodeKind::Element(element) => {
+            let strings = attributes_string_payload_bytes(&element.attributes)?
+                .checked_add(element.tag_name.len())
+                .ok_or(DomError::StringPayloadLimitExceeded)?;
+            Ok((element.attributes.len(), strings))
+        }
+        NodeKind::Text(text) => Ok((0, text.len())),
+    }
+}
+
 pub struct Children<'a> {
     document: &'a Document,
     next: Option<NodeId>,
@@ -433,7 +554,17 @@ impl Iterator for Children<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Attribute, Document, DomError, MAX_TEXT_NODE_DATA_BYTES, NodeKind};
+    use super::{
+        Attribute, Document, DocumentLimits, DomError, MAX_TEXT_NODE_DATA_BYTES, NodeKind,
+    };
+
+    fn limits(nodes: usize, attributes: usize, strings: usize) -> DocumentLimits {
+        DocumentLimits {
+            max_nodes: nodes,
+            max_attributes: attributes,
+            max_string_payload_bytes: strings,
+        }
+    }
 
     #[test]
     fn append_preserves_child_order_without_child_vectors() {
@@ -504,6 +635,140 @@ mod tests {
         assert!(
             matches!(document.node(text).unwrap().kind(), NodeKind::Text(value) if value.as_ref() == accepted)
         );
+    }
+
+    #[test]
+    fn document_limits_require_capacity_for_the_root() {
+        assert_eq!(
+            Document::with_limits(limits(0, 0, 0)).map(|_| ()),
+            Err(DomError::InvalidLimits)
+        );
+    }
+
+    #[test]
+    fn document_limits_cannot_exceed_the_default_maxima() {
+        let defaults = DocumentLimits::default();
+        let over_limit = [
+            DocumentLimits {
+                max_nodes: defaults.max_nodes + 1,
+                ..defaults
+            },
+            DocumentLimits {
+                max_attributes: defaults.max_attributes + 1,
+                ..defaults
+            },
+            DocumentLimits {
+                max_string_payload_bytes: defaults.max_string_payload_bytes + 1,
+                ..defaults
+            },
+        ];
+        for limits in over_limit {
+            assert_eq!(
+                Document::with_limits(limits).map(|_| ()),
+                Err(DomError::InvalidLimits)
+            );
+        }
+    }
+
+    #[test]
+    fn node_limit_counts_detached_nodes_and_rejects_atomically() {
+        let mut document = Document::with_limits(limits(2, 0, 4)).unwrap();
+        let element = document.create_element("x", vec![]).unwrap();
+        let before_revision = document.mutation_revision();
+
+        assert_eq!(document.create_text(""), Err(DomError::NodeLimitExceeded));
+        assert_eq!(document.len(), 2);
+        assert_eq!(document.node(element).unwrap().parent(), None);
+        assert_eq!(document.mutation_revision(), before_revision);
+    }
+
+    #[test]
+    fn attribute_limit_counts_across_elements_and_attribute_replacement_is_atomic() {
+        let mut document = Document::with_limits(limits(4, 1, 32)).unwrap();
+        let first = document
+            .create_element("a", vec![Attribute::new("id", "one")])
+            .unwrap();
+        let second = document.create_element("b", vec![]).unwrap();
+        let before_revision = document.mutation_revision();
+
+        assert_eq!(
+            document.create_element("c", vec![Attribute::new("class", "three")]),
+            Err(DomError::AttributeLimitExceeded)
+        );
+        assert_eq!(document.len(), 3);
+        assert_eq!(document.mutation_revision(), before_revision);
+        assert_eq!(
+            document.set_element_attributes(second, vec![Attribute::new("title", "two")]),
+            Err(DomError::AttributeLimitExceeded)
+        );
+        assert_eq!(document.mutation_revision(), before_revision);
+        assert!(matches!(
+            document.node(second).unwrap().kind(),
+            NodeKind::Element(element) if element.attributes.is_empty()
+        ));
+
+        document.set_element_attributes(first, vec![]).unwrap();
+        document
+            .set_element_attributes(second, vec![Attribute::new("title", "two")])
+            .unwrap();
+        assert_eq!(document.memory_stats().attribute_count, 1);
+    }
+
+    #[test]
+    fn aggregate_string_limit_covers_tags_attributes_and_text_mutations() {
+        let mut document = Document::with_limits(limits(4, 1, 8)).unwrap();
+        let element = document
+            .create_element("x", vec![Attribute::new("a", "b")])
+            .unwrap();
+        let text = document.create_text("12345").unwrap();
+        assert_eq!(document.memory_stats().string_payload_bytes, 8);
+
+        let before_revision = document.mutation_revision();
+        assert_eq!(
+            document.set_text_node_data(text, "123456"),
+            Err(DomError::StringPayloadLimitExceeded)
+        );
+        assert_eq!(document.mutation_revision(), before_revision);
+        assert!(matches!(
+            document.node(text).unwrap().kind(),
+            NodeKind::Text(value) if &**value == "12345"
+        ));
+        assert_eq!(
+            document.set_element_attributes(element, vec![Attribute::new("a", "long")]),
+            Err(DomError::StringPayloadLimitExceeded)
+        );
+        assert_eq!(document.mutation_revision(), before_revision);
+        assert!(matches!(
+            document.node(element).unwrap().kind(),
+            NodeKind::Element(value)
+                if value.attributes == [Attribute::new("a", "b")]
+        ));
+
+        assert_eq!(
+            document.create_element("yy", vec![]),
+            Err(DomError::StringPayloadLimitExceeded)
+        );
+        assert_eq!(document.len(), 3);
+        assert!(matches!(
+            document.node(element).unwrap().kind(),
+            NodeKind::Element(value) if value.tag_name.as_ref() == "x"
+        ));
+    }
+
+    #[test]
+    fn exact_document_limits_are_accounted_by_memory_stats() {
+        let mut document = Document::with_limits(limits(3, 1, 7)).unwrap();
+        let element = document
+            .create_element("ab", vec![Attribute::new("x", "y")])
+            .unwrap();
+        let text = document.create_text("123").unwrap();
+        document.append_child(document.root(), element).unwrap();
+        document.append_child(element, text).unwrap();
+
+        let stats = document.memory_stats();
+        assert_eq!(stats.node_count, 3);
+        assert_eq!(stats.attribute_count, 1);
+        assert_eq!(stats.string_payload_bytes, 7);
     }
 
     #[test]

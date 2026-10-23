@@ -5,7 +5,7 @@
 //! Its public boundary already separates source parsing from the DOM so the
 //! tokenizer and WHATWG tree-construction state machine can grow in place.
 
-use acro_dom::{Attribute, Document, DomError, NodeKind};
+use acro_dom::{Attribute, Document, DocumentLimits, DomError, NodeKind};
 use acro_foundation::NodeId;
 use std::collections::HashSet;
 
@@ -74,7 +74,13 @@ impl From<(usize, DomError)> for ParseError {
 
 #[must_use = "parsing creates the document used by later rendering stages"]
 pub fn parse(source: &str) -> Result<Document, ParseError> {
-    Parser::new(source)?.parse()
+    parse_with_limits(source, DocumentLimits::default())
+}
+
+/// Parses HTML using caller-selected logical document limits at or below the defaults.
+#[must_use = "parsing creates the document used by later rendering stages"]
+pub fn parse_with_limits(source: &str, limits: DocumentLimits) -> Result<Document, ParseError> {
+    Parser::new(source, limits)?.parse()
 }
 
 struct Parser<'a> {
@@ -92,8 +98,8 @@ struct Parser<'a> {
 }
 
 impl<'a> Parser<'a> {
-    fn new(source: &'a str) -> Result<Self, ParseError> {
-        let mut document = Document::new();
+    fn new(source: &'a str, limits: DocumentLimits) -> Result<Self, ParseError> {
+        let mut document = Document::with_limits(limits).map_err(|error| (0, error))?;
         let root = document.root();
         let html = document
             .create_element("html", Vec::new())
@@ -1549,8 +1555,9 @@ mod tests {
 
     use super::{
         FOSTER_PREDECESSOR_SCAN, NAMED_CHARACTER_REFERENCES, decode_entities,
-        is_html_ascii_whitespace, parse,
+        is_html_ascii_whitespace, parse, parse_with_limits,
     };
+    use acro_dom::{DocumentLimits, DomError};
 
     #[test]
     fn html_ascii_whitespace_is_exactly_the_five_html_bytes() {
@@ -1558,6 +1565,57 @@ mod tests {
             let expected = matches!(byte, b'\t' | b'\n' | b'\x0C' | b'\r' | b' ');
             assert_eq!(is_html_ascii_whitespace(byte), expected, "byte {byte:#04x}");
         }
+    }
+
+    #[test]
+    fn parser_enforces_custom_document_limits_with_source_offsets() {
+        let limits = DocumentLimits {
+            max_nodes: 6,
+            max_attributes: 0,
+            max_string_payload_bytes: 15,
+        };
+        let document = parse_with_limits("<p>ab", limits).unwrap();
+        let stats = document.memory_stats();
+        assert_eq!(stats.node_count, 6);
+        assert_eq!(stats.attribute_count, 0);
+        assert_eq!(stats.string_payload_bytes, 15);
+
+        let error = parse_with_limits(
+            "<p>ab",
+            DocumentLimits {
+                max_string_payload_bytes: 14,
+                ..limits
+            },
+        )
+        .unwrap_err();
+        assert_eq!(error.byte_offset, 3);
+        assert_eq!(
+            error.kind,
+            super::ParseErrorKind::Dom(DomError::StringPayloadLimitExceeded)
+        );
+
+        let attribute_limits = DocumentLimits {
+            max_nodes: 6,
+            max_attributes: 1,
+            max_string_payload_bytes: 16,
+        };
+        let document = parse_with_limits("<p x='y'>z", attribute_limits).unwrap();
+        assert_eq!(document.memory_stats().attribute_count, 1);
+        assert_eq!(document.memory_stats().string_payload_bytes, 16);
+
+        let error = parse_with_limits(
+            "<p x='y'>z",
+            DocumentLimits {
+                max_attributes: 0,
+                ..attribute_limits
+            },
+        )
+        .unwrap_err();
+        assert_eq!(error.byte_offset, 0);
+        assert_eq!(
+            error.kind,
+            super::ParseErrorKind::Dom(DomError::AttributeLimitExceeded)
+        );
     }
 
     fn child_element(document: &Document, parent: NodeId, name: &str) -> Option<NodeId> {

@@ -56,7 +56,7 @@ Timers, networking, module loading, external-page scripts, cross-origin policy a
 
 ### Staged implementation and acceptance
 
-1. Enforce per-document node, attribute and string-payload budgets, including parser-created content and script mutations. Invalid budget changes fail atomically.
+1. **Implemented:** enforce per-document node, attribute and string-payload budgets, including parser-created content and later mutations. Maxima are 65,536 nodes, 65,536 attributes and 8 MiB of logical string payload; callers can lower but not raise them. Failed mutations preserve document state. These limits exclude parser scratch, allocator overhead and process memory.
 2. Add generation-scoped bindings for existing elements and text nodes. Deterministic Rust-wrapper tests prove lookup, copied reads, bounded text updates, revision changes, invalid handles and runtime reuse without allowing JavaScript handles to escape.
 3. Add a dedicated page-worker task queue with a 64-event capacity, pointer-move coalescing, observable full-queue rejection, one-task-at-a-time ordering, the 256-job pump slices and the 4,096-job checkpoint cap. Test stale page-generation delivery and runaway checkpoint recovery.
 4. Send one bounded, versioned document snapshot to the UI after effective task mutations. Recompute the full style/layout/paint output, replace the scene and verify stale interaction cancellation plus end-to-end changed pixels/hits. Do not claim incremental rendering.
