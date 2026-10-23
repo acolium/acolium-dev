@@ -9,7 +9,7 @@ mod demo {
     use acro_browser::{
         BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
         DocumentSnapshotTakeOutcome, NavigationController, NavigationGeneration,
-        PageTaskDispatchOutcome, PageWorker, PageWorkerSubmitOutcome,
+        PageDispatchDiagnostics, PageTaskDispatchOutcome, PageWorker, PageWorkerSubmitOutcome,
     };
     use acro_dom::{Document, ElementData, NodeKind};
     use acro_engine::{
@@ -1987,7 +1987,7 @@ mod demo {
         event_loop_waker: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<PageWorker, DemoError> {
         let mut listener_registration_attempted = false;
-        PageWorker::spawn_with_snapshot_wakeup(
+        PageWorker::spawn_with_update_wakeup(
             generation,
             document,
             ScriptLimits::default(),
@@ -2185,6 +2185,23 @@ mod demo {
         }
     }
 
+    fn interactive_demo_window_title(
+        verify_interactions: bool,
+        diagnostics: PageDispatchDiagnostics,
+    ) -> String {
+        let base_title = if verify_interactions {
+            "Acrolium Interaction Verification"
+        } else {
+            "Acrolium Interactive Demo"
+        };
+        let error_count = diagnostics.dispatch_error_count();
+        if error_count == 0 {
+            base_title.to_owned()
+        } else {
+            format!("{base_title} — Script dispatch errors: {error_count}")
+        }
+    }
+
     struct LivePageWorker {
         generation: NavigationGeneration,
         worker: PageWorker,
@@ -2195,9 +2212,11 @@ mod demo {
         model: DemoModel,
         font: Option<SystemFont>,
         renderer: Option<WgpuRenderer>,
+        window: Option<Arc<MacWindow>>,
         error: Option<String>,
         verify_interactions: bool,
         verification_counters: VerificationCounters,
+        dispatch_diagnostics: PageDispatchDiagnostics,
         native_pointer_sample: Option<MacPointerSample>,
         event_loop_waker: Option<Arc<dyn Fn() + Send + Sync>>,
         page_worker: Option<LivePageWorker>,
@@ -2362,11 +2381,8 @@ mod demo {
         }
 
         fn window_created(&mut self, window: Arc<MacWindow>) {
-            window.set_title(if self.verify_interactions {
-                "Acrolium Interaction Verification"
-            } else {
-                "Acrolium Interactive Demo"
-            });
+            self.window = Some(Arc::clone(&window));
+            self.refresh_window_title();
             let setup = (|| -> Result<(SystemFont, WgpuRenderer), Box<dyn Error>> {
                 let font = SystemFont::load_default()?;
                 let renderer = WgpuRenderer::new(window, font.clone())?;
@@ -2390,6 +2406,7 @@ mod demo {
         fn sync_page_worker(&mut self) -> Result<(), DemoError> {
             let Some(generation) = self.model.document_generation() else {
                 self.page_worker.take();
+                self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
                 return Ok(());
             };
             if self
@@ -2400,6 +2417,7 @@ mod demo {
                 return Ok(());
             }
             self.page_worker.take();
+            self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
             let Some(document) = self.model.worker_document() else {
                 return Ok(());
             };
@@ -2453,7 +2471,9 @@ mod demo {
         }
 
         fn consume_page_snapshot(&mut self) {
-            let Some(snapshot) = self.take_page_snapshot() else {
+            let snapshot = self.take_page_snapshot();
+            self.refresh_page_dispatch_diagnostics();
+            let Some(snapshot) = snapshot else {
                 return;
             };
             let Some(font) = self.font.clone() else {
@@ -2461,6 +2481,38 @@ mod demo {
                 return;
             };
             self.apply_page_snapshot(snapshot, &font);
+        }
+
+        fn refresh_page_dispatch_diagnostics(&mut self) {
+            let Some(generation) = self.model.document_generation() else {
+                return;
+            };
+            let Some(diagnostics) = self
+                .page_worker
+                .as_ref()
+                .filter(|worker| worker.generation == generation)
+                .map(|worker| worker.worker.dispatch_diagnostics())
+            else {
+                return;
+            };
+            self.set_dispatch_diagnostics(diagnostics);
+        }
+
+        fn set_dispatch_diagnostics(&mut self, diagnostics: PageDispatchDiagnostics) {
+            if self.dispatch_diagnostics == diagnostics {
+                return;
+            }
+            self.dispatch_diagnostics = diagnostics;
+            self.refresh_window_title();
+        }
+
+        fn refresh_window_title(&self) {
+            if let Some(window) = self.window.as_ref() {
+                window.set_title(&interactive_demo_window_title(
+                    self.verify_interactions,
+                    self.dispatch_diagnostics,
+                ));
+            }
         }
 
         fn take_page_snapshot(&self) -> Option<DocumentSnapshot> {
@@ -2539,7 +2591,8 @@ mod demo {
     mod tests {
         use acro_browser::{
             BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
-            PageWorker, PageWorkerExit, PageWorkerSnapshotWaitOutcome, PageWorkerSubmitOutcome,
+            PageDispatchDiagnostics, PageTaskDispatchOutcome, PageWorker, PageWorkerExit,
+            PageWorkerSnapshotWaitOutcome, PageWorkerSubmitOutcome,
         };
         use acro_engine::{
             render_document_with_linked_stylesheets_and_images, render_html_with_images,
@@ -2551,16 +2604,17 @@ mod demo {
         use acro_paint::{DisplayCommand, HitTestItem};
         use acro_platform::{KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics, WindowId};
         use acro_scene::Scene;
-        use acro_script::{ScriptLimits, ScriptValue};
+        use acro_script::{ScriptError, ScriptLimits, ScriptValue};
         use std::sync::Arc;
         use std::time::Duration;
 
         use super::{
-            CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl, DemoInputOutcome, DemoModel,
+            CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl, DemoInputOutcome, DemoModel, Document,
             FixtureLocation, FixtureNavigationError, FixtureNavigator, FixturePage, INDEX_HTML,
-            InteractiveDemo, SnapshotApplyOutcome, VerificationCounters, browser_key,
-            element_with_id, event_kind, fixture_image_resources, resolve_fixture_href,
-            verification_pointer_details, verification_targets_changed,
+            InteractiveDemo, LivePageWorker, SnapshotApplyOutcome, VerificationCounters,
+            browser_key, element_with_id, event_kind, fixture_image_resources,
+            interactive_demo_window_title, resolve_fixture_href, verification_pointer_details,
+            verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -5245,6 +5299,88 @@ mod demo {
             );
             assert_eq!(model.pipeline_rebuild_count, rebuild_count);
             assert_eq!(model.scene.generation(), scene_generation);
+        }
+
+        #[test]
+        fn diagnostic_only_wakeup_updates_the_demo_without_rebuilding_the_scene() {
+            let model = rendered_model(800.0);
+            let generation = model
+                .document_generation()
+                .expect("fixture has a generation");
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let worker = PageWorker::spawn_with_update_wakeup(
+                generation,
+                Document::new(),
+                ScriptLimits::default(),
+                DocumentSnapshotLimits::default(),
+                |_, _| PageTaskDispatchOutcome {
+                    script_error: Some(ScriptError::EvaluationFailed),
+                    ..PageTaskDispatchOutcome::default()
+                },
+                move || {
+                    let _ = wake_sender.send(());
+                },
+            )
+            .expect("worker runtime starts");
+            let before_rebuilds = model.pipeline_rebuild_count;
+            let mut demo = InteractiveDemo {
+                model,
+                page_worker: Some(LivePageWorker { generation, worker }),
+                ..InteractiveDemo::default()
+            };
+            let worker = &demo.page_worker.as_ref().unwrap().worker;
+            let target = NodeId::from_index(1).expect("test node ID fits");
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            let submit_outcome = loop {
+                let outcome = worker.submit(BrowserTask::new(
+                    generation,
+                    BrowserTaskEvent::Click { target },
+                ));
+                if outcome != PageWorkerSubmitOutcome::Contended
+                    || std::time::Instant::now() >= deadline
+                {
+                    break outcome;
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            };
+            assert_eq!(submit_outcome, PageWorkerSubmitOutcome::Queued);
+            wake_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("diagnostic-only update wakes the demo owner");
+
+            demo.consume_page_snapshot();
+
+            assert_eq!(
+                demo.dispatch_diagnostics.click_dispatch_errors, 1,
+                "the demo refreshes counters even when no snapshot is ready"
+            );
+            assert_eq!(demo.model.pipeline_rebuild_count, before_rebuilds);
+            assert!(matches!(
+                demo.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn demo_window_title_includes_only_nonzero_dispatch_error_counts() {
+            assert_eq!(
+                interactive_demo_window_title(false, PageDispatchDiagnostics::default()),
+                "Acrolium Interactive Demo"
+            );
+            assert_eq!(
+                interactive_demo_window_title(
+                    true,
+                    PageDispatchDiagnostics {
+                        click_dispatch_errors: 1,
+                        other_dispatch_errors: 2,
+                        ..PageDispatchDiagnostics::default()
+                    }
+                ),
+                "Acrolium Interaction Verification — Script dispatch errors: 3"
+            );
         }
 
         #[test]
