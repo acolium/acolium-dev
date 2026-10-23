@@ -170,9 +170,10 @@ impl PageTaskRunner {
 
     /// Advances one synchronous task or one bounded slice of its microtask checkpoint.
     ///
-    /// `dispatch` runs once for each dequeued task. While a checkpoint remains pending, later
-    /// calls pump that checkpoint without dequeuing or dispatching another task. Its return value
-    /// may be `()` for legacy dispatch or a [`PageTaskDispatchOutcome`] for script event results.
+    /// `dispatch` runs once for each dequeued task except clicks targeting disabled checkboxes,
+    /// which are discarded before the callback. While a checkpoint remains pending, later calls
+    /// pump that checkpoint without dequeuing or dispatching another task. Its return value may
+    /// be `()` for legacy dispatch or a [`PageTaskDispatchOutcome`] for script event results.
     pub fn run_next<DispatchOutcome>(
         &mut self,
         current_generation: NavigationGeneration,
@@ -207,6 +208,24 @@ impl PageTaskRunner {
                     };
                 }
             };
+            let disabled_checkbox_click = if let BrowserTaskEvent::Click { target } = task.event() {
+                matches!(
+                    self.runtime
+                        .as_ref()
+                        .expect("an active runner owns a script runtime")
+                        .with_document(|document| document.checkbox_is_disabled(target)),
+                    Ok(Some(true))
+                )
+            } else {
+                false
+            };
+            if disabled_checkbox_click {
+                self.checkpoint = Some(TaskCheckpoint {
+                    task,
+                    jobs_attempted: 0,
+                });
+                return self.pump_checkpoint_slice();
+            }
             let runtime = self
                 .runtime
                 .as_mut()
@@ -494,6 +513,103 @@ mod tests {
     fn runner(generation: crate::NavigationGeneration) -> PageTaskRunner {
         PageTaskRunner::new(generation, document(), ScriptLimits::default())
             .expect("page task runner starts")
+    }
+
+    #[test]
+    fn disabled_checkbox_click_is_dropped_before_script_dispatch() {
+        let generation = generation();
+        for inherited_disabled in [false, true] {
+            let mut document = Document::new();
+            let attributes = if inherited_disabled {
+                vec![Attribute::new("type", "checkbox")]
+            } else {
+                vec![
+                    Attribute::new("type", "checkbox"),
+                    Attribute::new("disabled", ""),
+                ]
+            };
+            let checkbox = document
+                .create_element("input", attributes)
+                .expect("checkbox fits default document limits");
+            if inherited_disabled {
+                let fieldset = document
+                    .create_element("fieldset", vec![Attribute::new("disabled", "")])
+                    .expect("fieldset fits default document limits");
+                document
+                    .append_child(document.root(), fieldset)
+                    .expect("fieldset is detached");
+                document
+                    .append_child(fieldset, checkbox)
+                    .expect("checkbox is detached");
+            } else {
+                document
+                    .append_child(document.root(), checkbox)
+                    .expect("checkbox is detached");
+            }
+            let initial_revision = document.mutation_revision();
+            let task = click(generation, checkbox.index());
+            let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+                .expect("page task runner starts");
+            enqueue(&mut runner, task);
+
+            assert_eq!(
+                runner.run_next(generation, |_, _| -> () {
+                    panic!("disabled checkbox click must not dispatch script events")
+                }),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task,
+                    jobs_attempted: 0,
+                }
+            );
+            assert_eq!(
+                runner.with_document(|document| (
+                    document.input_checkedness(checkbox),
+                    document.mutation_revision()
+                )),
+                Ok((Some(false), initial_revision)),
+                "disabled checkbox click must not pre-activate checkedness"
+            );
+        }
+
+        let mut document = Document::new();
+        let fieldset = document
+            .create_element("fieldset", vec![Attribute::new("disabled", "")])
+            .expect("fieldset fits default document limits");
+        let legend = document
+            .create_element("legend", Vec::new())
+            .expect("legend fits default document limits");
+        let checkbox = document
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .expect("checkbox fits default document limits");
+        document
+            .append_child(document.root(), fieldset)
+            .expect("fieldset is detached");
+        document
+            .append_child(fieldset, legend)
+            .expect("legend is detached");
+        document
+            .append_child(legend, checkbox)
+            .expect("checkbox is detached");
+        let task = click(generation, checkbox.index());
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        enqueue(&mut runner, task);
+        let mut dispatched = false;
+        assert_eq!(
+            runner.run_next(generation, |dispatched_task, _| {
+                assert_eq!(dispatched_task, task);
+                dispatched = true;
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert!(dispatched, "first-legend exemption permits click dispatch");
+        assert_eq!(
+            runner.with_document(|document| document.input_checkedness(checkbox)),
+            Ok(Some(true))
+        );
     }
 
     #[test]

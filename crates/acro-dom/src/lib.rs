@@ -434,6 +434,48 @@ impl Document {
         }
     }
 
+    /// Returns whether an existing checkbox input is disabled by itself or an ancestor fieldset.
+    ///
+    /// The first legend element child of each disabled fieldset exempts its descendants from
+    /// that fieldset's disabled state. Returns `None` when `id` is not a checkbox input.
+    #[must_use]
+    pub fn checkbox_is_disabled(&self, id: NodeId) -> Option<bool> {
+        let node = self.node(id)?;
+        let NodeKind::Element(element) = node.kind() else {
+            return None;
+        };
+        if !is_checkbox_input(element) {
+            return None;
+        }
+        if has_attribute(element, "disabled") {
+            return Some(true);
+        }
+
+        let mut child = id;
+        let mut parent = node.parent();
+        while let Some(parent_id) = parent {
+            let parent_node = self.node(parent_id)?;
+            if let NodeKind::Element(element) = parent_node.kind() {
+                if element.tag_name.eq_ignore_ascii_case("fieldset")
+                    && has_attribute(element, "disabled")
+                {
+                    let first_legend = self.children(parent_id).find(|child_id| {
+                        self.node(*child_id).is_some_and(|candidate| {
+                            matches!(candidate.kind(), NodeKind::Element(legend)
+                                if legend.tag_name.eq_ignore_ascii_case("legend"))
+                        })
+                    });
+                    if first_legend != Some(child) {
+                        return Some(true);
+                    }
+                }
+            }
+            child = parent_id;
+            parent = parent_node.parent();
+        }
+        Some(false)
+    }
+
     /// Toggles a checkbox and marks its checkedness dirty without changing its attributes.
     ///
     /// Returns `false` for a valid non-checkbox node. The compact per-node state buffer is
@@ -819,10 +861,14 @@ fn input_type(element: &ElementData) -> Option<&str> {
 }
 
 fn has_checked_attribute(element: &ElementData) -> bool {
+    has_attribute(element, "checked")
+}
+
+fn has_attribute(element: &ElementData, name: &str) -> bool {
     element
         .attributes
         .iter()
-        .any(|attribute| attribute.name.eq_ignore_ascii_case("checked"))
+        .any(|attribute| attribute.name.eq_ignore_ascii_case(name))
 }
 
 fn node_kind_usage(kind: &NodeKind) -> Result<(usize, usize), DomError> {
@@ -1255,6 +1301,62 @@ mod tests {
             snapshot.memory_stats().checkedness_state_bytes,
             snapshot.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE)
         );
+    }
+
+    #[test]
+    fn checkbox_disabled_state_includes_fieldsets_and_exempts_the_first_legend() {
+        let mut document = Document::new();
+        let direct = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "checkbox"),
+                    Attribute::new("DISABLED", "false"),
+                ],
+            )
+            .unwrap();
+        let fieldset = document
+            .create_element("fieldset", vec![Attribute::new("disabled", "")])
+            .unwrap();
+        let first_legend = document.create_element("legend", vec![]).unwrap();
+        let first_legend_checkbox = document
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        let enabled_descendant = document
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        let second_legend = document.create_element("legend", vec![]).unwrap();
+        let second_legend_checkbox = document
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+
+        document.append_child(document.root(), direct).unwrap();
+        document.append_child(document.root(), fieldset).unwrap();
+        document.append_child(fieldset, first_legend).unwrap();
+        document
+            .append_child(first_legend, first_legend_checkbox)
+            .unwrap();
+        document.append_child(fieldset, enabled_descendant).unwrap();
+        document.append_child(fieldset, second_legend).unwrap();
+        document
+            .append_child(second_legend, second_legend_checkbox)
+            .unwrap();
+
+        assert_eq!(document.checkbox_is_disabled(direct), Some(true));
+        assert_eq!(
+            document.checkbox_is_disabled(first_legend_checkbox),
+            Some(false)
+        );
+        assert_eq!(
+            document.checkbox_is_disabled(enabled_descendant),
+            Some(true)
+        );
+        assert_eq!(
+            document.checkbox_is_disabled(second_legend_checkbox),
+            Some(true),
+            "only the first legend child receives the disabled-fieldset exemption"
+        );
+        assert_eq!(document.checkbox_is_disabled(fieldset), None);
     }
 
     #[test]
