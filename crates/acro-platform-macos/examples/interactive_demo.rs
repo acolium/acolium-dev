@@ -7,7 +7,7 @@ mod demo {
     use std::time::Instant;
 
     use acro_browser::{
-        BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
+        BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
         DocumentSnapshotTakeOutcome, NavigationController, NavigationGeneration, PageWorker,
         PageWorkerSubmitOutcome,
     };
@@ -361,6 +361,7 @@ mod demo {
         redraw: bool,
         clipboard_text: Option<String>,
         input_outcome: Option<DemoInputOutcome>,
+        page_keydown_task: Option<BrowserTaskEvent>,
         page_task: Option<BrowserTaskEvent>,
     }
 
@@ -471,6 +472,11 @@ mod demo {
                 event
             };
             let mut effects = DemoEffects::default();
+            if let PlatformEvent::KeyDown { key, shift, .. } = event {
+                if let Some(target) = self.focus_target() {
+                    effects.page_keydown_task = self.fixture_keydown_task(target, key, shift);
+                }
+            }
             match event {
                 PlatformEvent::Resized { metrics, .. } => {
                     if self.metrics == Some(metrics) {
@@ -1236,6 +1242,32 @@ mod demo {
                 .then_some(BrowserTaskEvent::Click { target })
         }
 
+        fn fixture_keydown_task(
+            &self,
+            target: acro_foundation::NodeId,
+            key: KeyboardKey,
+            shift: bool,
+        ) -> Option<BrowserTaskEvent> {
+            if self.chrome_focus.is_some()
+                || self.navigation.location().page != FixturePage::Index
+                || self.rendered_page != Some(FixturePage::Index)
+                || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
+            {
+                return None;
+            }
+            let (_, document) = self.retained_document.as_ref()?;
+            if !matches!(document.node(target)?.kind(), NodeKind::Element(_))
+                || !self.scene_has_element_hit_in_document(target, document)
+            {
+                return None;
+            }
+            Some(BrowserTaskEvent::KeyDown {
+                target,
+                key: browser_key(key)?,
+                shift,
+            })
+        }
+
         fn element_click_target(&self, position: Point) -> Option<acro_foundation::NodeId> {
             let page_position = self.content_pointer_position(self.metrics?, position)?;
             if self.navigation.location().page != FixturePage::Index
@@ -1974,6 +2006,27 @@ mod demo {
         (current + delta).clamp(0.0, maximum)
     }
 
+    fn browser_key(key: KeyboardKey) -> Option<BrowserKey> {
+        match key {
+            KeyboardKey::Tab => Some(BrowserKey::Tab),
+            KeyboardKey::Enter => Some(BrowserKey::Enter),
+            KeyboardKey::Space => Some(BrowserKey::Space),
+            KeyboardKey::Escape => Some(BrowserKey::Escape),
+            KeyboardKey::ArrowLeft => Some(BrowserKey::ArrowLeft),
+            KeyboardKey::ArrowRight => Some(BrowserKey::ArrowRight),
+            KeyboardKey::ArrowUp => Some(BrowserKey::ArrowUp),
+            KeyboardKey::ArrowDown => Some(BrowserKey::ArrowDown),
+            KeyboardKey::Home => Some(BrowserKey::Home),
+            KeyboardKey::End => Some(BrowserKey::End),
+            KeyboardKey::PageUp => Some(BrowserKey::PageUp),
+            KeyboardKey::PageDown => Some(BrowserKey::PageDown),
+            KeyboardKey::Other => Some(BrowserKey::Other),
+            KeyboardKey::Back | KeyboardKey::Forward | KeyboardKey::Reload | KeyboardKey::Copy => {
+                None
+            }
+        }
+    }
+
     #[derive(Default)]
     struct VerificationCounters {
         total: usize,
@@ -2094,6 +2147,7 @@ mod demo {
             };
             let previous_scene = self.model.scene.generation();
             let previous_scroll = self.model.scroll_offset;
+            let input_generation = self.model.document_generation();
             let effects = match self.model.event(event, font as &dyn TextMeasurer) {
                 Ok(effects) => effects,
                 Err(error) => {
@@ -2105,9 +2159,11 @@ mod demo {
                 self.error = Some(error.to_string());
                 return;
             }
-            if let Some(task) = effects.page_task {
-                self.submit_page_task(task);
-            }
+            self.submit_page_effects(
+                input_generation,
+                effects.page_keydown_task,
+                effects.page_task,
+            );
             if self.verify_interactions {
                 self.verification_counters.observe(event);
                 let text_selection = self.model.text.selection().map(|selection| {
@@ -2276,17 +2332,37 @@ mod demo {
             let Some(generation) = self.model.document_generation() else {
                 return;
             };
-            let Some(worker) = self
+            let _ = self.submit_page_task_for_generation(generation, event);
+        }
+
+        fn submit_page_effects(
+            &self,
+            input_generation: Option<NavigationGeneration>,
+            keydown: Option<BrowserTaskEvent>,
+            page_task: Option<BrowserTaskEvent>,
+        ) {
+            if let (Some(generation), Some(event)) = (input_generation, keydown) {
+                let _ = self.submit_page_task_for_generation(generation, event);
+            }
+            if let Some(event) = page_task {
+                self.submit_page_task(event);
+            }
+        }
+
+        fn submit_page_task_for_generation(
+            &self,
+            generation: NavigationGeneration,
+            event: BrowserTaskEvent,
+        ) -> Option<PageWorkerSubmitOutcome> {
+            let worker = self
                 .page_worker
                 .as_ref()
-                .filter(|worker| worker.generation == generation)
-            else {
-                return;
-            };
+                .filter(|worker| worker.generation == generation)?;
             let outcome = worker.worker.submit(BrowserTask::new(generation, event));
             if outcome != PageWorkerSubmitOutcome::Queued {
                 eprintln!("interactive demo: page input was not queued: {outcome:?}");
             }
+            Some(outcome)
         }
 
         fn consume_page_snapshot(&mut self) {
@@ -2395,8 +2471,8 @@ mod demo {
         use super::{
             CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl, DemoInputOutcome, DemoModel,
             FixtureLocation, FixtureNavigationError, FixtureNavigator, FixturePage, INDEX_HTML,
-            InteractiveDemo, SnapshotApplyOutcome, VerificationCounters, element_with_id,
-            event_kind, fixture_image_resources, resolve_fixture_href,
+            InteractiveDemo, SnapshotApplyOutcome, VerificationCounters, browser_key,
+            element_with_id, event_kind, fixture_image_resources, resolve_fixture_href,
             verification_pointer_details, verification_targets_changed,
         };
 
@@ -2509,6 +2585,20 @@ mod demo {
             }
             assert_eq!(model.keyboard.focused_target(), Some(target));
             target
+        }
+
+        fn fixture_status_text(model: &DemoModel) -> &str {
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let status = element_with_id(document, "script-status").unwrap();
+            document
+                .children(status)
+                .next()
+                .and_then(|node| document.node(node))
+                .and_then(|node| match node.kind() {
+                    acro_dom::NodeKind::Text(text) => Some(text.as_ref()),
+                    _ => None,
+                })
+                .expect("the fixture status has a text node")
         }
 
         #[test]
@@ -2767,6 +2857,225 @@ mod demo {
                 status_text,
                 "Trusted fixture received keydown ArrowDown with Shift on fixture-button."
             );
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn focused_keydown_keeps_its_target_when_tab_moves_focus() {
+            let mut model = rendered_model(800.0);
+            let target = focus_fixture_keyboard_button(&mut model);
+
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Tab,
+                        shift: true,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(
+                effects.page_keydown_task,
+                Some(BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::Tab,
+                    shift: true,
+                })
+            );
+            assert_ne!(model.focus_target(), Some(target));
+        }
+
+        #[test]
+        fn chrome_and_internal_command_keys_do_not_dispatch_to_the_page() {
+            let mut model = rendered_model(800.0);
+            model.chrome_focus = Some(ChromeControl::Reload);
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(effects.page_keydown_task, None);
+
+            for key in [
+                KeyboardKey::Back,
+                KeyboardKey::Forward,
+                KeyboardKey::Reload,
+                KeyboardKey::Copy,
+            ] {
+                assert_eq!(browser_key(key), None);
+            }
+            assert_eq!(browser_key(KeyboardKey::Other), Some(BrowserKey::Other));
+        }
+
+        #[test]
+        fn space_keeps_keydown_and_click_on_their_existing_phases() {
+            let mut model = rendered_model(800.0);
+            let target = focus_fixture_keyboard_button(&mut model);
+            let keydown = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                keydown.page_keydown_task,
+                Some(BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::Space,
+                    shift: false,
+                })
+            );
+            assert_eq!(keydown.page_task, None);
+
+            let keyup = model
+                .event(
+                    PlatformEvent::KeyUp {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Space,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(keyup.page_keydown_task, None);
+            assert_eq!(keyup.page_task, Some(BrowserTaskEvent::Click { target }));
+        }
+
+        #[test]
+        fn enter_submits_keydown_before_its_default_click() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            application.sync_page_worker().unwrap();
+            let target = focus_fixture_keyboard_button(&mut application.model);
+            let generation = application.model.document_generation().unwrap();
+            let effects = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                effects.page_keydown_task,
+                Some(BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::Enter,
+                    shift: false,
+                })
+            );
+            assert_eq!(effects.page_task, Some(BrowserTaskEvent::Click { target }));
+            application.submit_page_effects(
+                Some(generation),
+                effects.page_keydown_task,
+                effects.page_task,
+            );
+
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while fixture_status_text(&application.model) != "Keyboard button activated." {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("the ordered keydown and click tasks publish their final snapshot");
+                if let Some(snapshot) = application.take_page_snapshot() {
+                    application.apply_page_snapshot(snapshot, &TestMeasurer);
+                }
+            }
+
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn cross_page_enter_drops_keydown_captured_for_the_old_generation() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            application.sync_page_worker().unwrap();
+            let old_generation = application.model.document_generation().unwrap();
+            let details_link = application
+                .model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target.starts_with("details.html"))
+                .expect("the cross-page fixture link is visible")
+                .target_node;
+            for _ in 0..application.model.scene.link_hit_regions().len() {
+                if application.model.links.focused_link() == Some(details_link) {
+                    break;
+                }
+                assert!(
+                    application
+                        .model
+                        .links
+                        .focus_next_link(&application.model.scene, false)
+                );
+            }
+            assert_eq!(application.model.links.focused_link(), Some(details_link));
+
+            let effects = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let stale_keydown = effects.page_keydown_task.unwrap();
+            assert_eq!(effects.page_task, None);
+            assert_eq!(
+                application.model.navigation.location().page,
+                FixturePage::Details
+            );
+            application.sync_page_worker().unwrap();
+            assert_ne!(
+                application.page_worker.as_ref().unwrap().generation,
+                old_generation
+            );
+            assert_eq!(
+                application.submit_page_task_for_generation(old_generation, stale_keydown),
+                None
+            );
+            assert!(wake_receiver.try_recv().is_err());
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
                 Ok(PageWorkerExit::Shutdown {
