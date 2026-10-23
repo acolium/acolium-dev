@@ -111,6 +111,13 @@ pub enum Display {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Visibility {
+    #[default]
+    Visible,
+    Hidden,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Overflow {
     #[default]
     Visible,
@@ -197,6 +204,7 @@ pub enum LineHeight {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ComputedStyle {
     pub display: Display,
+    pub visibility: Visibility,
     pub overflow: Overflow,
     pub justify_content: JustifyContent,
     pub align_items: AlignItems,
@@ -239,6 +247,7 @@ impl Default for ComputedStyle {
     fn default() -> Self {
         Self {
             display: Display::Inline,
+            visibility: Visibility::Visible,
             overflow: Overflow::Visible,
             justify_content: JustifyContent::FlexStart,
             align_items: AlignItems::Stretch,
@@ -669,6 +678,7 @@ fn apply_property(
         Property::BorderStyle(value) => style.border.style = value,
         Property::BorderWidths(value) => style.border.widths = value,
         Property::Display(value) => style.display = value,
+        Property::Visibility(value) => style.visibility = value,
         Property::Overflow(value) => style.overflow = value,
         Property::JustifyContent(value) => style.justify_content = value,
         Property::AlignItems(value) => style.align_items = value,
@@ -738,6 +748,7 @@ impl ComputedStyle {
 fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) -> ComputedStyle {
     let mut style = ComputedStyle {
         color: inherited.color,
+        visibility: inherited.visibility,
         cursor: if has_href {
             Cursor::Pointer
         } else {
@@ -800,7 +811,7 @@ mod tests {
     use super::{
         AlignItems, BorderStyle, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
         JustifyContent, LengthPercentage, LineHeight, Overflow, Position, TextAlign, VerticalAlign,
-        author_styles, compute_styles, should_build_author_rule_index,
+        Visibility, author_styles, compute_styles, should_build_author_rule_index,
     };
     use acro_foundation::Cursor;
 
@@ -949,6 +960,29 @@ mod tests {
     }
 
     #[test]
+    fn visibility_hidden_body_still_propagates_its_background_to_the_canvas() {
+        let document =
+            parse("<style>body { visibility: hidden; background-color: red; }</style><p>x</p>")
+                .unwrap();
+        let styles = compute_styles(&document);
+        let body = document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if &*element.tag_name == "body")
+            })
+            .unwrap();
+
+        assert_eq!(
+            styles.canvas_background(&document),
+            CanvasBackground {
+                color: super::Color::rgb(255, 0, 0),
+                source: Some(body),
+            }
+        );
+    }
+
+    #[test]
     fn traversal_visits_each_node_once_semantically() {
         let document = parse("<div>a</div><p><small>b</small></p><span>c</span>").unwrap();
         let styles = compute_styles(&document);
@@ -1087,6 +1121,31 @@ mod tests {
         assert_eq!(style_for("visible").overflow, Overflow::Visible);
         assert_eq!(style_for("visible-child").overflow, Overflow::Visible);
         assert_eq!(ComputedStyle::default().overflow, Overflow::Visible);
+    }
+
+    #[test]
+    fn visibility_inherits_and_visible_descendants_can_override_hidden() {
+        let document = parse(
+            "<div id='hidden' style='visibility:hidden'><span id='child'>hidden</span><span id='override' style='visibility:visible'>visible</span></div><div id='default'>default</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        assert_eq!(style_for("hidden").visibility, Visibility::Hidden);
+        assert_eq!(style_for("child").visibility, Visibility::Hidden);
+        assert_eq!(style_for("override").visibility, Visibility::Visible);
+        assert_eq!(style_for("default").visibility, Visibility::Visible);
+        assert_eq!(ComputedStyle::default().visibility, Visibility::Visible);
     }
 
     #[test]

@@ -5,7 +5,7 @@ use acro_foundation::{Cursor, NodeId};
 
 use crate::{
     AlignItems, BorderStyle, BoxSizing, Color, Display, JustifyContent, LengthPercentage,
-    LineHeight, Overflow, Position, TextAlign, VerticalAlign,
+    LineHeight, Overflow, Position, TextAlign, VerticalAlign, Visibility,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -16,6 +16,7 @@ pub(super) enum Property {
     BorderStyle(BorderStyle),
     BorderWidths([f32; 4]),
     Display(Display),
+    Visibility(Visibility),
     Overflow(Overflow),
     JustifyContent(JustifyContent),
     AlignItems(AlignItems),
@@ -575,6 +576,13 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             }
             .into_iter()
             .collect(),
+            "visibility" => match value.to_ascii_lowercase().as_str() {
+                "visible" => Some(Property::Visibility(Visibility::Visible)),
+                "hidden" => Some(Property::Visibility(Visibility::Hidden)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
             "overflow" => match value.to_ascii_lowercase().as_str() {
                 "visible" => Some(Property::Overflow(Overflow::Visible)),
                 "hidden" => Some(Property::Overflow(Overflow::Hidden)),
@@ -974,7 +982,7 @@ mod tests {
     };
     use crate::{
         BorderStyle, BoxSizing, Cursor, LengthPercentage, LineHeight, Overflow, Position,
-        TextAlign, VerticalAlign,
+        TextAlign, VerticalAlign, Visibility,
     };
 
     #[test]
@@ -1039,6 +1047,17 @@ mod tests {
                 Property::Overflow(Overflow::Hidden),
                 Property::Overflow(Overflow::Visible),
                 Property::Overflow(Overflow::Clip),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_visible_and_hidden_visibility_and_ignores_collapse() {
+        assert_eq!(
+            parse_declarations("visibility: HIDDEN; visibility: visible; visibility: collapse;"),
+            [
+                Property::Visibility(Visibility::Hidden),
+                Property::Visibility(Visibility::Visible),
             ]
         );
     }

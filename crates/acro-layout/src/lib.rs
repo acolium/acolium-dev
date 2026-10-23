@@ -10,6 +10,7 @@ use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignItems, Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display, JustifyContent,
     LengthPercentage, LineHeight, Overflow, Position, StyleTree, TextAlign, VerticalAlign,
+    Visibility,
 };
 use acro_text::{
     LineBreakPlanError, ShapedClusterMetric, ShapedText, ShapedTextId, TextDirection,
@@ -98,6 +99,7 @@ pub struct PaintItem {
     pub node_order: u32,
     pub kind: PaintItemKind,
     pub fragment_index: usize,
+    pub visible: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1035,13 +1037,15 @@ pub fn layout_document_with_images(
                                     let source = text_sources
                                         .push(&label)
                                         .map_err(|_| LayoutError::TooManyTextResources)?;
-                                    output.copy_text_nodes.push(CopyTextNode {
-                                        node: node_id,
-                                        source,
-                                        hard_breaks_before: std::mem::take(
-                                            &mut copy_hard_breaks_before_next_text,
-                                        ),
-                                    });
+                                    if style.visibility == Visibility::Visible {
+                                        output.copy_text_nodes.push(CopyTextNode {
+                                            node: node_id,
+                                            source,
+                                            hard_breaks_before: std::mem::take(
+                                                &mut copy_hard_breaks_before_next_text,
+                                            ),
+                                        });
+                                    }
                                     let range_len = u32::try_from(label.len())
                                         .map_err(|_| LayoutError::TextNodeTooLarge)?;
                                     let shaped = measurer.shape_styled(
@@ -1152,13 +1156,15 @@ pub fn layout_document_with_images(
                         let source = text_sources
                             .push(text)
                             .map_err(|_| LayoutError::TooManyTextResources)?;
-                        output.copy_text_nodes.push(CopyTextNode {
-                            node: node_id,
-                            source,
-                            hard_breaks_before: std::mem::take(
-                                &mut copy_hard_breaks_before_next_text,
-                            ),
-                        });
+                        if style.visibility == Visibility::Visible {
+                            output.copy_text_nodes.push(CopyTextNode {
+                                node: node_id,
+                                source,
+                                hard_breaks_before: std::mem::take(
+                                    &mut copy_hard_breaks_before_next_text,
+                                ),
+                            });
+                        }
                         // A collapsible-only text node emits no terminal word. Looking
                         // ahead from every such node can rescan a long whitespace suffix.
                         let closing_edge_width = if has_in_flow_content {
@@ -1250,6 +1256,7 @@ pub fn layout_document_with_images(
         &output.text,
         &node_order,
         next_node_order as usize,
+        styles,
     );
     output.paint_order = paint_order;
     let mut clip_cursor = ClipContextCursor::new(&output.clip_contexts);
@@ -1315,6 +1322,7 @@ fn build_paint_order(
     text: &[TextFragment],
     node_order: &[u32],
     node_count: usize,
+    styles: &StyleTree,
 ) -> (Vec<PaintItem>, usize) {
     let mut end_offsets = vec![0_usize; node_count];
     for fragment in boxes {
@@ -1339,6 +1347,7 @@ fn build_paint_order(
             node_order: 0,
             kind: PaintItemKind::Box,
             fragment_index: 0,
+            visible: false,
         };
         item_count
     ];
@@ -1350,6 +1359,7 @@ fn build_paint_order(
             node_order: order,
             kind: PaintItemKind::Text,
             fragment_index,
+            visible: styles.get(fragment.node).visibility == Visibility::Visible,
         };
     }
     for (fragment_index, fragment) in images.iter().enumerate().rev() {
@@ -1360,6 +1370,7 @@ fn build_paint_order(
             node_order: order,
             kind: PaintItemKind::Image,
             fragment_index,
+            visible: styles.get(fragment.node).visibility == Visibility::Visible,
         };
     }
     for (fragment_index, fragment) in boxes.iter().enumerate().rev() {
@@ -1370,6 +1381,7 @@ fn build_paint_order(
             node_order: order,
             kind: PaintItemKind::Box,
             fragment_index,
+            visible: styles.get(fragment.node).visibility == Visibility::Visible,
         };
     }
     (paint_order, scratch_bytes)
@@ -1887,11 +1899,13 @@ fn append_image_alt_text(
     let Some(alt) = image_attribute(element, "alt").filter(|alt| !alt.is_empty()) else {
         return Ok(());
     };
-    copy_text_nodes.push(CopyTextNode {
-        node,
-        source,
-        hard_breaks_before: std::mem::take(hard_breaks_before_next_text),
-    });
+    if style.visibility == Visibility::Visible {
+        copy_text_nodes.push(CopyTextNode {
+            node,
+            source,
+            hard_breaks_before: std::mem::take(hard_breaks_before_next_text),
+        });
+    }
     let range_len = u32::try_from(alt.len()).map_err(|_| LayoutError::TextNodeTooLarge)?;
     let shaped = measurer.shape_styled(
         alt,

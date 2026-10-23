@@ -196,6 +196,11 @@ pub fn build_display_list_with_images(
     let mut clip_cursor = ClipContextCursor::new(&layout.clip_contexts);
     for item in &layout.paint_order {
         let clip_rect = clip_cursor.clip_for_order(item.node_order);
+        if !item.visible {
+            underline_command = None;
+            link_merge_allowed = false;
+            continue;
+        }
         if clip_rect != current_clip {
             commands.push(DisplayCommand::SetClip { rect: clip_rect });
             current_clip = clip_rect;
@@ -627,6 +632,114 @@ mod tests {
                 clip_rect: None,
                 ..
             }
+        )));
+    }
+
+    #[test]
+    fn hidden_visibility_preserves_layout_and_suppresses_paint_hits_and_copy() {
+        let document = parse(
+            "<div id='hidden' style='visibility:hidden;width:80px;height:40px;background-color:#123456'><a href='/hidden'>secret</a><img src='/missing' alt='hidden image' width='8' height='8'><span style='visibility:visible'>shown</span></div><p id='after'>after</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let hidden_box = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.background == Color::rgb(18, 52, 86))
+            .unwrap();
+        let hidden_node = hidden_box.node;
+        let hidden_text_index = layout
+            .text
+            .iter()
+            .position(|fragment| layout.text_sources.source(fragment.source) == Some("secret"))
+            .unwrap();
+        let visible_text_index = layout
+            .text
+            .iter()
+            .position(|fragment| layout.text_sources.source(fragment.source) == Some("shown"))
+            .unwrap();
+        let after_text = layout
+            .text
+            .iter()
+            .find(|fragment| layout.text_sources.source(fragment.source) == Some("after"))
+            .unwrap();
+        let display = build_display_list(&layout);
+
+        assert_eq!(hidden_box.rect.size.height, 40.0);
+        assert!(after_text.rect.origin.y >= hidden_box.rect.origin.y + hidden_box.rect.size.height);
+        let hidden_box_index = layout
+            .boxes
+            .iter()
+            .position(|fragment| fragment.node == hidden_node)
+            .unwrap();
+        assert!(layout.paint_order.iter().any(|item| {
+            item.kind == PaintItemKind::Box
+                && item.fragment_index == hidden_box_index
+                && !item.visible
+        }));
+        assert!(
+            layout
+                .paint_order
+                .iter()
+                .any(|item| item.kind == PaintItemKind::Text
+                    && item.fragment_index == hidden_text_index
+                    && !item.visible)
+        );
+        assert!(
+            layout
+                .paint_order
+                .iter()
+                .any(|item| item.kind == PaintItemKind::Text
+                    && item.fragment_index == visible_text_index
+                    && item.visible)
+        );
+        assert!(
+            display
+                .text_hit_regions
+                .iter()
+                .any(|region| { display.text_sources.source(region.source) == Some("shown") })
+        );
+        assert!(
+            !display
+                .text_hit_regions
+                .iter()
+                .any(|region| { display.text_sources.source(region.source) == Some("secret") })
+        );
+        assert!(display.copy_text_nodes.iter().all(|node| !matches!(
+            display.text_sources.source(node.source),
+            Some("secret" | "hidden image")
+        )));
+        assert!(
+            display
+                .copy_text_nodes
+                .iter()
+                .any(|node| { display.text_sources.source(node.source) == Some("shown") })
+        );
+        assert!(display.link_hit_regions.is_empty());
+        assert!(display.image_hit_regions.is_empty());
+        assert!(
+            layout
+                .images
+                .iter()
+                .all(|image| !display.commands.iter().any(|command| {
+                    matches!(command, DisplayCommand::FillRect { rect, color }
+                if *rect == image.rect && *color == Color::rgb(224, 224, 224))
+                }))
+        );
+        assert!(!display.hit_test_items.iter().any(|item| matches!(
+            item,
+            HitTestItem::Box { node, .. } if *node == hidden_node
+        )));
+        assert!(!display.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::FillRect { color, .. } if *color == Color::rgb(18, 52, 86)
+        )));
+        assert!(!display.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawText { source, .. }
+                if display.text_sources.source(*source) == Some("secret")
         )));
     }
 
