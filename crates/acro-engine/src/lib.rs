@@ -1330,7 +1330,9 @@ mod tests {
             DisplayCommand::FillRect { .. } => true,
             DisplayCommand::DrawImage { resource, .. } => scene.image_resource(*resource).is_some(),
             DisplayCommand::ClearCanvas { .. } => true,
+            DisplayCommand::BeginViewportOverlay => true,
             DisplayCommand::SetClip { .. } => true,
+            DisplayCommand::DrawViewportText { .. } => true,
         }));
 
         let replacement = render_html(
@@ -1356,7 +1358,9 @@ mod tests {
             DisplayCommand::FillRect { .. } => true,
             DisplayCommand::DrawImage { resource, .. } => scene.image_resource(*resource).is_some(),
             DisplayCommand::ClearCanvas { .. } => true,
+            DisplayCommand::BeginViewportOverlay => true,
             DisplayCommand::SetClip { .. } => true,
+            DisplayCommand::DrawViewportText { .. } => true,
         }));
     }
 

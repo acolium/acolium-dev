@@ -22,6 +22,8 @@ pub struct FrameDescriptor {
     pub scale_factor: f32,
     /// Document scroll offset in logical pixels. Positive values reveal lower/right content.
     pub scroll_offset: Point,
+    /// Viewport-space origin where document coordinates are placed.
+    pub document_origin: Point,
     pub clear_color: Color,
     pub scene_generation: u64,
     pub scissor: ScissorRect,
@@ -36,6 +38,7 @@ impl FrameDescriptor {
             physical_size,
             scale_factor: surface.normalized_scale_factor(),
             scroll_offset: Point::default(),
+            document_origin: Point::default(),
             clear_color: scene.canvas_background(),
             scene_generation: generation_as_u64(scene.generation()),
             scissor: ScissorRect {

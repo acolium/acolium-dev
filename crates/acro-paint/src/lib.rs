@@ -15,6 +15,8 @@ pub enum DisplayCommand {
     ClearCanvas {
         color: Color,
     },
+    /// Starts an optional fixed-to-viewport command section at the end of the document stream.
+    BeginViewportOverlay,
     SetClip {
         rect: Option<Rect>,
     },
@@ -37,6 +39,86 @@ pub enum DisplayCommand {
         font_weight: u16,
         italic: bool,
     },
+    /// Draws text in viewport coordinates. This command is valid only after
+    /// `BeginViewportOverlay` and intentionally uses an owned, bounded label.
+    DrawViewportText {
+        text: Arc<str>,
+        origin: Point,
+        baseline_y: f32,
+        color: Color,
+        font_size: f32,
+        font_weight: u16,
+        italic: bool,
+    },
+}
+
+pub const MAX_VIEWPORT_OVERLAY_COMMANDS: usize = 64;
+pub const MAX_VIEWPORT_OVERLAY_TEXT_BYTES: usize = 4096;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViewportOverlayError {
+    DuplicateSection,
+    TextOutsideSection,
+    UnsupportedCommand,
+    TooManyCommands,
+    TextTooLong,
+}
+
+impl std::fmt::Display for ViewportOverlayError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::DuplicateSection => "viewport overlay section is duplicated",
+            Self::TextOutsideSection => "viewport text appears outside the overlay section",
+            Self::UnsupportedCommand => "viewport overlay contains an unsupported command",
+            Self::TooManyCommands => "viewport overlay exceeds its command limit",
+            Self::TextTooLong => "viewport overlay text exceeds its byte limit",
+        })
+    }
+}
+
+impl std::error::Error for ViewportOverlayError {}
+
+/// Finds and validates the terminal viewport-space section in a display stream.
+pub fn viewport_overlay_start(
+    commands: &[DisplayCommand],
+) -> Result<Option<usize>, ViewportOverlayError> {
+    let mut marker = None;
+    let mut overlay_command_count = 0usize;
+    let mut overlay_text_bytes = 0usize;
+
+    for (index, command) in commands.iter().enumerate() {
+        if matches!(command, DisplayCommand::BeginViewportOverlay) {
+            if marker.is_some() {
+                return Err(ViewportOverlayError::DuplicateSection);
+            }
+            marker = Some(index);
+            continue;
+        }
+
+        match (marker, command) {
+            (None, DisplayCommand::DrawViewportText { .. }) => {
+                return Err(ViewportOverlayError::TextOutsideSection);
+            }
+            (Some(_), DisplayCommand::FillRect { .. }) => {}
+            (Some(_), DisplayCommand::DrawViewportText { text, .. }) => {
+                overlay_text_bytes = overlay_text_bytes.saturating_add(text.len());
+            }
+            (Some(_), _) => return Err(ViewportOverlayError::UnsupportedCommand),
+            (None, _) => {}
+        }
+
+        if marker.is_some() {
+            overlay_command_count = overlay_command_count.saturating_add(1);
+            if overlay_command_count > MAX_VIEWPORT_OVERLAY_COMMANDS {
+                return Err(ViewportOverlayError::TooManyCommands);
+            }
+            if overlay_text_bytes > MAX_VIEWPORT_OVERLAY_TEXT_BYTES {
+                return Err(ViewportOverlayError::TextTooLong);
+            }
+        }
+    }
+
+    Ok(marker)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -101,6 +183,36 @@ pub struct DisplayList {
 }
 
 impl DisplayList {
+    /// Appends one bounded viewport-space section after all document commands.
+    pub fn append_viewport_overlay(
+        &mut self,
+        commands: &[DisplayCommand],
+    ) -> Result<(), ViewportOverlayError> {
+        if viewport_overlay_start(&self.commands)?.is_some() {
+            return Err(ViewportOverlayError::DuplicateSection);
+        }
+        if commands.len() > MAX_VIEWPORT_OVERLAY_COMMANDS {
+            return Err(ViewportOverlayError::TooManyCommands);
+        }
+        let mut text_bytes = 0usize;
+        for command in commands {
+            match command {
+                DisplayCommand::FillRect { .. } => {}
+                DisplayCommand::DrawViewportText { text, .. } => {
+                    text_bytes = text_bytes.saturating_add(text.len());
+                }
+                _ => return Err(ViewportOverlayError::UnsupportedCommand),
+            }
+        }
+        if text_bytes > MAX_VIEWPORT_OVERLAY_TEXT_BYTES {
+            return Err(ViewportOverlayError::TextTooLong);
+        }
+        self.commands.reserve(commands.len().saturating_add(1));
+        self.commands.push(DisplayCommand::BeginViewportOverlay);
+        self.commands.extend_from_slice(commands);
+        Ok(())
+    }
+
     #[must_use]
     pub fn len(&self) -> usize {
         self.commands.len()
@@ -519,6 +631,91 @@ mod tests {
     use super::{DisplayCommand, HitTestItem, build_display_list, build_display_list_with_images};
 
     struct FixedMeasurer;
+
+    #[test]
+    fn viewport_overlay_is_terminal_and_bounded() {
+        use std::sync::Arc;
+
+        use acro_geometry::{Point, Rect};
+
+        use super::{
+            DisplayList, MAX_VIEWPORT_OVERLAY_COMMANDS, MAX_VIEWPORT_OVERLAY_TEXT_BYTES,
+            ViewportOverlayError, viewport_overlay_start,
+        };
+
+        let label = DisplayCommand::DrawViewportText {
+            text: Arc::from("Back"),
+            origin: Point::new(8.0, 8.0),
+            baseline_y: 24.0,
+            color: Color::BLACK,
+            font_size: 14.0,
+            font_weight: 400,
+            italic: false,
+        };
+        let mut display = DisplayList::default();
+        display.commands.push(DisplayCommand::FillRect {
+            rect: Rect::new(0.0, 0.0, 80.0, 48.0),
+            color: Color::WHITE,
+        });
+        display
+            .append_viewport_overlay(std::slice::from_ref(&label))
+            .unwrap();
+        assert_eq!(viewport_overlay_start(&display.commands), Ok(Some(1)));
+
+        let original_commands = display.commands.clone();
+        assert_eq!(
+            display.append_viewport_overlay(&[]),
+            Err(ViewportOverlayError::DuplicateSection)
+        );
+        assert_eq!(display.commands, original_commands);
+
+        assert_eq!(
+            viewport_overlay_start(std::slice::from_ref(&label)),
+            Err(ViewportOverlayError::TextOutsideSection)
+        );
+        assert_eq!(
+            viewport_overlay_start(&[
+                DisplayCommand::BeginViewportOverlay,
+                DisplayCommand::BeginViewportOverlay,
+            ]),
+            Err(ViewportOverlayError::DuplicateSection)
+        );
+
+        let mut unsupported = DisplayList::default();
+        assert_eq!(
+            unsupported.append_viewport_overlay(&[DisplayCommand::ClearCanvas {
+                color: Color::WHITE,
+            }]),
+            Err(ViewportOverlayError::UnsupportedCommand)
+        );
+        assert!(unsupported.commands.is_empty());
+
+        let too_many = vec![
+            DisplayCommand::FillRect {
+                rect: Rect::new(0.0, 0.0, 1.0, 1.0),
+                color: Color::WHITE,
+            };
+            MAX_VIEWPORT_OVERLAY_COMMANDS + 1
+        ];
+        assert_eq!(
+            unsupported.append_viewport_overlay(&too_many),
+            Err(ViewportOverlayError::TooManyCommands)
+        );
+
+        let too_long = DisplayCommand::DrawViewportText {
+            text: Arc::from("x".repeat(MAX_VIEWPORT_OVERLAY_TEXT_BYTES + 1)),
+            origin: Point::default(),
+            baseline_y: 0.0,
+            color: Color::BLACK,
+            font_size: 14.0,
+            font_weight: 400,
+            italic: false,
+        };
+        assert_eq!(
+            viewport_overlay_start(&[DisplayCommand::BeginViewportOverlay, too_long,]),
+            Err(ViewportOverlayError::TextTooLong)
+        );
+    }
 
     impl TextMeasurer for FixedMeasurer {
         fn measure(&self, text: &str, font_size: f32) -> Size {

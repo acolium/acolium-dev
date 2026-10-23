@@ -8,7 +8,7 @@ use acro_gpu::{
     CaptureError, FrameCapture, FrameDescriptor, FrameStats, GpuRenderer, PixelFormat, ScissorRect,
 };
 use acro_image::{DecodedImage, ImageResourceId};
-use acro_paint::DisplayCommand;
+use acro_paint::{DisplayCommand, ViewportOverlayError, viewport_overlay_start};
 use acro_platform::{PhysicalSize, SurfaceMetrics};
 use acro_scene::Scene;
 use acro_style::Color;
@@ -67,6 +67,7 @@ pub struct WgpuFrameMetrics {
     pub gpu_capacity_bytes: u64,
     pub draw_call_count: u32,
     pub selection_draw_call_count: u32,
+    pub viewport_overlay_draw_call_count: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -96,6 +97,7 @@ struct DrawBatch {
     start_vertex: u32,
     vertex_count: u32,
     clip_rect: Option<Rect>,
+    viewport_overlay: bool,
 }
 
 struct ImageTexture {
@@ -150,6 +152,7 @@ pub enum WgpuRendererError {
     MissingImageResource,
     MissingFontFace,
     InvalidTextRange,
+    InvalidViewportOverlay(ViewportOverlayError),
     SceneTooLarge,
     InvalidFrameSize,
     Capture(CaptureError),
@@ -169,6 +172,9 @@ impl std::fmt::Display for WgpuRendererError {
             Self::MissingImageResource => f.write_str("scene image resource is missing"),
             Self::MissingFontFace => f.write_str("scene font face is missing"),
             Self::InvalidTextRange => f.write_str("scene text range is invalid"),
+            Self::InvalidViewportOverlay(error) => {
+                write!(f, "scene viewport overlay is invalid: {error:?}")
+            }
             Self::SceneTooLarge => f.write_str("scene exceeds the bounded vertex capacity"),
             Self::InvalidFrameSize => f.write_str("frame size overflows capture storage"),
             Self::Capture(error) => write!(f, "frame capture failed: {error:?}"),
@@ -223,6 +229,7 @@ pub struct WgpuRenderer {
     texture_layout: wgpu::BindGroupLayout,
     transform_buffer: wgpu::Buffer,
     transform_bind_group: wgpu::BindGroup,
+    viewport_transform_bind_group: wgpu::BindGroup,
     cached_transform: Option<SceneTransform>,
     sampler: wgpu::Sampler,
     scene_pipeline: wgpu::RenderPipeline,
@@ -352,6 +359,20 @@ impl WgpuRenderer {
                 resource: transform_buffer.as_entire_binding(),
             }],
         });
+        let viewport_transform_buffer =
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("Acrolium viewport identity transform"),
+                contents: bytemuck::bytes_of(&SceneTransform::zeroed()),
+                usage: wgpu::BufferUsages::UNIFORM,
+            });
+        let viewport_transform_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Acrolium viewport identity transform bind group"),
+            layout: &transform_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: viewport_transform_buffer.as_entire_binding(),
+            }],
+        });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("Acrolium linear texture sampler"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -414,7 +435,7 @@ impl WgpuRenderer {
             usage: wgpu::BufferUsages::VERTEX,
         });
         let initial_gpu_capacity_bytes = u64::from(ATLAS_SIZE) * u64::from(ATLAS_SIZE)
-            + std::mem::size_of::<SceneTransform>() as u64
+            + 2 * std::mem::size_of::<SceneTransform>() as u64
             + blit_buffer.size();
         let mut renderer = Self {
             window,
@@ -430,6 +451,7 @@ impl WgpuRenderer {
             texture_layout,
             transform_buffer,
             transform_bind_group,
+            viewport_transform_bind_group,
             cached_transform: Some(SceneTransform::zeroed()),
             sampler,
             scene_pipeline,
@@ -543,7 +565,7 @@ impl WgpuRenderer {
     fn update_gpu_capacity_bytes(&mut self) {
         self.gpu_capacity_bytes = u64::from(ATLAS_SIZE) * u64::from(ATLAS_SIZE)
             + self.frame_target_bytes
-            + std::mem::size_of::<SceneTransform>() as u64
+            + 2 * std::mem::size_of::<SceneTransform>() as u64
             + self.blit_buffer.size()
             + self.image_texture_bytes
             + self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size)
@@ -791,16 +813,25 @@ impl WgpuRenderer {
     ) -> Result<TextProcessingMetrics, WgpuRendererError> {
         let viewport = frame.logical_viewport;
         let scale_factor = frame.scale_factor;
+        viewport_overlay_start(scene.commands())
+            .map_err(WgpuRendererError::InvalidViewportOverlay)?;
         let mut text_metrics = TextProcessingMetrics::default();
         let mut clip_rect = None;
+        let mut viewport_overlay = false;
 
         for command in scene.commands() {
+            if matches!(command, DisplayCommand::BeginViewportOverlay) {
+                viewport_overlay = true;
+                clip_rect = None;
+                continue;
+            }
             let vertex_start = self.vertices.len();
             let texture = match command {
                 DisplayCommand::DrawImage { resource, .. } => BatchTexture::Image(*resource),
                 _ => BatchTexture::GlyphAtlas,
             };
             match command {
+                DisplayCommand::BeginViewportOverlay => unreachable!("marker handled above"),
                 DisplayCommand::ClearCanvas { .. } => {}
                 DisplayCommand::SetClip { rect } => clip_rect = *rect,
                 DisplayCommand::FillRect { rect, color } => {
@@ -877,8 +908,33 @@ impl WgpuRenderer {
                     text_metrics.duration_ns =
                         text_metrics.duration_ns.saturating_add(elapsed_ns(started));
                 }
+                DisplayCommand::DrawViewportText {
+                    text,
+                    origin,
+                    baseline_y,
+                    color,
+                    font_size,
+                    font_weight,
+                    italic,
+                } => {
+                    let started = Instant::now();
+                    text_metrics.command_count += 1;
+                    self.append_text(
+                        text,
+                        *origin,
+                        *baseline_y,
+                        *color,
+                        *font_size,
+                        *font_weight,
+                        *italic,
+                        scale_factor,
+                        viewport,
+                    )?;
+                    text_metrics.duration_ns =
+                        text_metrics.duration_ns.saturating_add(elapsed_ns(started));
+                }
             }
-            self.append_draw_batch(texture, vertex_start, clip_rect)?;
+            self.append_draw_batch(texture, vertex_start, clip_rect, viewport_overlay)?;
         }
         Ok(text_metrics)
     }
@@ -888,6 +944,7 @@ impl WgpuRenderer {
         texture: BatchTexture,
         start_vertex: usize,
         clip_rect: Option<Rect>,
+        viewport_overlay: bool,
     ) -> Result<(), WgpuRendererError> {
         let Some(vertex_count) = self.vertices.len().checked_sub(start_vertex) else {
             return Err(WgpuRendererError::SceneTooLarge);
@@ -902,6 +959,7 @@ impl WgpuRenderer {
         if let Some(previous) = self.draw_batches.last_mut() {
             if previous.texture == texture
                 && previous.clip_rect == clip_rect
+                && previous.viewport_overlay == viewport_overlay
                 && previous.start_vertex + previous.vertex_count == start_vertex
             {
                 previous.vertex_count = previous
@@ -916,6 +974,7 @@ impl WgpuRenderer {
             start_vertex,
             vertex_count,
             clip_rect,
+            viewport_overlay,
         });
         Ok(())
     }
@@ -1369,7 +1428,11 @@ impl GpuRenderer for WgpuRenderer {
                     viewport_scissor.height,
                 );
                 let mut current_scissor = Some(viewport_scissor);
-                for batch in &self.draw_batches {
+                for batch in self
+                    .draw_batches
+                    .iter()
+                    .take_while(|batch| !batch.viewport_overlay)
+                {
                     let scissor = match batch.clip_rect {
                         Some(clip) => clip_scissor(frame, viewport_scissor, clip),
                         None if width > 0 && height > 0 => Some(viewport_scissor),
@@ -1410,6 +1473,36 @@ impl GpuRenderer for WgpuRenderer {
                 );
                 pass.set_scissor_rect(frame.scissor.x, frame.scissor.y, width, height);
                 pass.draw(0..self.selection_vertex_count, 0..1);
+            }
+            if scene_drawn {
+                pass.set_bind_group(1, &self.viewport_transform_bind_group, &[]);
+                pass.set_scissor_rect(
+                    viewport_scissor.x,
+                    viewport_scissor.y,
+                    viewport_scissor.width,
+                    viewport_scissor.height,
+                );
+                for batch in self
+                    .draw_batches
+                    .iter()
+                    .filter(|batch| batch.viewport_overlay)
+                {
+                    let bind_group = match batch.texture {
+                        BatchTexture::GlyphAtlas => &self.atlas_bind_group,
+                        BatchTexture::Image(resource) => {
+                            &self
+                                .image_textures
+                                .get(&resource)
+                                .expect("scene rebuild uploads referenced image textures")
+                                .bind_group
+                        }
+                    };
+                    pass.set_bind_group(0, bind_group, &[]);
+                    pass.draw(
+                        batch.start_vertex..batch.start_vertex + batch.vertex_count,
+                        0..1,
+                    );
+                }
             }
         }
         if capture_frame {
@@ -1459,6 +1552,17 @@ impl GpuRenderer for WgpuRenderer {
             0
         };
         self.last_frame_metrics.selection_draw_call_count = u32::from(selection_drawn);
+        self.last_frame_metrics.viewport_overlay_draw_call_count = if scene_drawn {
+            u32::try_from(
+                self.draw_batches
+                    .iter()
+                    .filter(|batch| batch.viewport_overlay)
+                    .count(),
+            )
+            .unwrap_or(u32::MAX)
+        } else {
+            0
+        };
         self.last_frame_metrics.draw_call_count = scene_draw_call_count
             .saturating_add(u32::from(selection_drawn))
             .saturating_add(u32::from(capture_frame));
@@ -1765,6 +1869,16 @@ fn clip_scissor(
     } else {
         0.0
     };
+    let origin_x = if frame.document_origin.x.is_finite() {
+        frame.document_origin.x
+    } else {
+        0.0
+    };
+    let origin_y = if frame.document_origin.y.is_finite() {
+        frame.document_origin.y
+    } else {
+        0.0
+    };
     let base_left = f64::from(viewport_scissor.x);
     let base_top = f64::from(viewport_scissor.y);
     let base_right = f64::from(
@@ -1781,19 +1895,27 @@ fn clip_scissor(
     );
     let scale_x = f64::from(frame.physical_size.width) / f64::from(viewport_width);
     let scale_y = f64::from(frame.physical_size.height) / f64::from(viewport_height);
-    let left = (base_left + (f64::from(clip.origin.x) - f64::from(scroll_x)) * scale_x - 0.5)
+    let left = (base_left
+        + (f64::from(clip.origin.x) + f64::from(origin_x) - f64::from(scroll_x)) * scale_x
+        - 0.5)
         .ceil()
         .clamp(base_left, base_right);
-    let top = (base_top + (f64::from(clip.origin.y) - f64::from(scroll_y)) * scale_y - 0.5)
+    let top = (base_top
+        + (f64::from(clip.origin.y) + f64::from(origin_y) - f64::from(scroll_y)) * scale_y
+        - 0.5)
         .ceil()
         .clamp(base_top, base_bottom);
     let right = (base_left
-        + (f64::from(clip.origin.x) + f64::from(clip.size.width) - f64::from(scroll_x)) * scale_x
+        + (f64::from(clip.origin.x) + f64::from(clip.size.width) + f64::from(origin_x)
+            - f64::from(scroll_x))
+            * scale_x
         - 0.5)
         .ceil()
         .clamp(base_left, base_right);
     let bottom = (base_top
-        + (f64::from(clip.origin.y) + f64::from(clip.size.height) - f64::from(scroll_y)) * scale_y
+        + (f64::from(clip.origin.y) + f64::from(clip.size.height) + f64::from(origin_y)
+            - f64::from(scroll_y))
+            * scale_y
         - 0.5)
         .ceil()
         .clamp(base_top, base_bottom);
@@ -1821,13 +1943,23 @@ fn scene_transform(frame: FrameDescriptor) -> SceneTransform {
     } else {
         0.0
     };
+    let origin_x = if frame.document_origin.x.is_finite() {
+        frame.document_origin.x
+    } else {
+        0.0
+    };
+    let origin_y = if frame.document_origin.y.is_finite() {
+        frame.document_origin.y
+    } else {
+        0.0
+    };
     let x = if width.is_finite() && width > 0.0 {
-        -2.0 * scroll_x / width
+        2.0 * (origin_x - scroll_x) / width
     } else {
         0.0
     };
     let y = if height.is_finite() && height > 0.0 {
-        2.0 * scroll_y / height
+        2.0 * (scroll_y - origin_y) / height
     } else {
         0.0
     };
@@ -1850,7 +1982,7 @@ mod tests {
 
     use super::{
         MAX_RENDER_VERTEX_BYTES, clip_scissor, color_to_linear_array, color_to_wgpu,
-        image_texture_plan, next_vertex_buffer_capacity,
+        image_texture_plan, next_vertex_buffer_capacity, scene_transform,
     };
 
     fn image_display_list(resource: ImageResourceId, images: ImageResources) -> DisplayList {
@@ -1885,6 +2017,7 @@ mod tests {
             },
             scale_factor: 2.0,
             scroll_offset: Point::new(5.0, 10.0),
+            document_origin: Point::new(3.0, 8.0),
             clear_color: Color::WHITE,
             scene_generation: 0,
             scissor: ScissorRect {
@@ -1898,8 +2031,8 @@ mod tests {
         assert_eq!(
             clip_scissor(frame, frame.scissor, Rect::new(10.0, 20.0, 30.0, 15.0)),
             Some(ScissorRect {
-                x: 30,
-                y: 50,
+                x: 36,
+                y: 66,
                 width: 60,
                 height: 30,
             })
@@ -1920,6 +2053,7 @@ mod tests {
             },
             scale_factor: 1.5,
             scroll_offset: Point::default(),
+            document_origin: Point::default(),
             clear_color: Color::WHITE,
             scene_generation: 0,
             scissor: ScissorRect {
@@ -1934,6 +2068,30 @@ mod tests {
             clip_scissor(frame, frame.scissor, Rect::new(0.0, 0.0, 10.1, 8.1)),
             Some(frame.scissor)
         );
+    }
+
+    #[test]
+    fn document_transform_applies_origin_and_scroll_together() {
+        let frame = FrameDescriptor {
+            logical_viewport: Size::new(200.0, 100.0),
+            physical_size: acro_platform::PhysicalSize {
+                width: 400,
+                height: 200,
+            },
+            scale_factor: 2.0,
+            scroll_offset: Point::new(4.0, 20.0),
+            document_origin: Point::new(10.0, 48.0),
+            clear_color: Color::WHITE,
+            scene_generation: 0,
+            scissor: ScissorRect {
+                x: 0,
+                y: 0,
+                width: 400,
+                height: 200,
+            },
+        };
+
+        assert_eq!(scene_transform(frame).offset, [0.06, -0.56]);
     }
 
     #[test]

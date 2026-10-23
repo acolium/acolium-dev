@@ -14,11 +14,15 @@ use acro_interaction::{
     TextNavigationKey, TextSelectionController,
 };
 #[cfg(target_os = "macos")]
+use acro_paint::DisplayCommand;
+#[cfg(target_os = "macos")]
 use acro_platform::{ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, SurfaceMetrics};
 #[cfg(target_os = "macos")]
 use acro_platform_macos::{MacApplication, MacWindow, MacWindowHandler};
 #[cfg(target_os = "macos")]
 use acro_scene::{Scene, SceneResourceStats};
+#[cfg(target_os = "macos")]
+use acro_style::Color;
 #[cfg(target_os = "macos")]
 use std::sync::Arc;
 #[cfg(target_os = "macos")]
@@ -104,6 +108,7 @@ struct CaptureMeasurements {
 #[cfg(target_os = "macos")]
 impl RenderApplication {
     fn replace_scene(&mut self, viewport: Size) -> Result<(), Box<dyn std::error::Error>> {
+        let tall_fixture_active = self.tall_fixture_active();
         let started = Instant::now();
         let font = self
             .font
@@ -122,7 +127,7 @@ impl RenderApplication {
         } else {
             include_str!("../../../tests/fixtures/basic.html")
         };
-        let output = if self.images_page {
+        let mut output = if self.images_page {
             let mut builder = ImageResourcesBuilder::default();
             builder
                 .push_encoded(
@@ -142,13 +147,30 @@ impl RenderApplication {
             render_html(source, viewport, font as &dyn TextMeasurer)
         }
         .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
+        if tall_fixture_active {
+            output.display_list.append_viewport_overlay(&[
+                DisplayCommand::FillRect {
+                    rect: Rect::new(0.0, 0.0, viewport.width, 48.0),
+                    color: Color::rgb(24, 40, 56),
+                },
+                DisplayCommand::DrawViewportText {
+                    text: "Fixed preview".into(),
+                    origin: Point::new(16.0, 0.0),
+                    baseline_y: 31.0,
+                    color: Color::WHITE,
+                    font_size: 16.0,
+                    font_weight: 600,
+                    italic: false,
+                },
+            ])?;
+        }
         self.pipeline_metrics = output.metrics;
         self.content_height = output.layout.content_size.height;
         self.scroll_offset.y = bounded_scroll_y(
             self.scroll_offset.y,
             0.0,
             self.content_height,
-            viewport.height,
+            viewport.height - if tall_fixture_active { 48.0 } else { 0.0 },
         );
         self.scene.replace(&output.display_list);
         self.image_selection.scene_changed(&self.scene);
@@ -170,9 +192,27 @@ impl RenderApplication {
     fn content_viewport(&self, metrics: SurfaceMetrics) -> ContentViewport {
         let viewport = metrics.logical_viewport();
         ContentViewport::new(
-            Rect::new(0.0, 0.0, viewport.width, viewport.height),
+            Rect::new(
+                0.0,
+                if self.tall_fixture_active() {
+                    48.0
+                } else {
+                    0.0
+                },
+                viewport.width,
+                viewport.height
+                    - if self.tall_fixture_active() {
+                        48.0
+                    } else {
+                        0.0
+                    },
+            ),
             self.scroll_offset,
         )
+    }
+
+    fn tall_fixture_active(&self) -> bool {
+        self.tall_page && !self.list_page && !self.links_page && !self.images_page && !self.css_page
     }
 
     fn update_selection_overlay(&mut self) {
@@ -407,11 +447,15 @@ impl ApplicationHandler for RenderApplication {
             }
             PlatformEvent::RedrawRequested { .. } => {
                 eprintln!("native render: redraw requested");
+                let tall_fixture_active = self.tall_fixture_active();
                 let (Some(renderer), Some(metrics)) = (self.renderer.as_mut(), self.metrics) else {
                     return;
                 };
                 let mut frame = FrameDescriptor::for_scene(metrics, &self.scene);
                 frame.scroll_offset = self.scroll_offset;
+                if tall_fixture_active {
+                    frame.document_origin = Point::new(0.0, 48.0);
+                }
                 match renderer.render(&self.scene, frame) {
                     Ok(stats) => {
                         if self.warm_redraw_pending {
@@ -444,7 +488,7 @@ impl ApplicationHandler for RenderApplication {
                                 || metrics.text_commands_processed != 0
                                 || metrics.glyph_rasterization_count != 0
                                 || metrics.frame_target_bytes != 0
-                                || metrics.draw_call_count != 1
+                                || metrics.draw_call_count != 2
                             {
                                 self.error = Some(format!(
                                     "direct scroll frame did avoidable scene work or allocation: uploaded={}, metrics={metrics:?}",
@@ -628,7 +672,7 @@ impl ApplicationHandler for RenderApplication {
                                                 previous.y,
                                                 120.0,
                                                 self.content_height,
-                                                frame.logical_viewport.height,
+                                                frame.logical_viewport.height - 48.0,
                                             );
                                             if self.scroll_offset == previous {
                                                 self.error = Some(
@@ -646,7 +690,7 @@ impl ApplicationHandler for RenderApplication {
                                                 previous.y,
                                                 40.0,
                                                 self.content_height,
-                                                frame.logical_viewport.height,
+                                                frame.logical_viewport.height - 48.0,
                                             );
                                             if self.scroll_offset == previous {
                                                 self.error = Some(
@@ -923,7 +967,12 @@ impl RenderApplication {
             self.scroll_offset.y,
             delta.y,
             self.content_height,
-            viewport.height,
+            viewport.height
+                - if self.tall_fixture_active() {
+                    48.0
+                } else {
+                    0.0
+                },
         );
         if next_y != self.scroll_offset.y {
             self.scroll_offset.y = next_y;

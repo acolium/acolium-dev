@@ -106,7 +106,7 @@ assert status["image_restore_texture_upload_bytes"] == 4096, status
 assert status["steady_redraw_frame_target_bytes"] == 0, status
 assert status["steady_redraw_draw_call_count"] == 1, status
 assert status["scroll_frame_target_bytes"] == 0, status
-assert status["scroll_draw_call_count"] == 1, status
+assert status["scroll_draw_call_count"] == 2, status
 assert status["reload_frame_target_bytes"] == 0, status
 assert status["reload_draw_call_count"] == 3, status
 for prefix in ("steady_redraw", "scroll"):
@@ -190,7 +190,10 @@ for name in names:
     assert (metadata["renderer_glyph_atlas_upload_region_count"] > 0) == (
         metadata["renderer_glyph_atlas_dirty_bytes"] > 0
     ), (name, metadata)
-    assert metadata["scene_command_count"] == metadata["pipeline_paint_commands"], (name, metadata)
+    overlay_command_count = 3 if name.startswith("tall-") else 0
+    assert metadata["scene_command_count"] == (
+        metadata["pipeline_paint_commands"] + overlay_command_count
+    ), (name, metadata)
     assert metadata["scene_text_resource_count"] == metadata["pipeline_text_resource_count"], (name, metadata)
     assert metadata["scene_text_source_bytes"] <= metadata["scene_text_source_capacity_bytes"], (name, metadata)
     assert metadata["renderer_text_source_bytes"] <= metadata["renderer_text_source_capacity_bytes"], (name, metadata)
@@ -212,13 +215,21 @@ for name in names:
     assert metadata["renderer_gpu_capacity_bytes"] == (
         metadata["renderer_glyph_atlas_capacity_bytes"]
         + metadata["renderer_frame_target_bytes"]
-        + 16
+        + 32
         + status["reload_blit_buffer_bytes"]
         + metadata["renderer_vertex_buffer_capacity_bytes"]
         + metadata["renderer_image_texture_bytes"]
     ), (name, metadata)
     assert metadata["submission_count"] == 1, (name, metadata)
-    expected_draw_calls = 6 if name == "images-440x540" else 4 if name == "author-css-500x520" else 2
+    expected_draw_calls = (
+        6
+        if name == "images-440x540"
+        else 4
+        if name == "author-css-500x520"
+        else 3
+        if name.startswith("tall-")
+        else 2
+    )
     assert metadata["renderer_draw_call_count"] == expected_draw_calls, (name, metadata)
     if name != "tall-scrolled-320x480":
         assert metadata["renderer_scene_rebuilt"] is True, (name, metadata)
@@ -265,6 +276,19 @@ assert scrolled["uploaded_bytes"] == 16, scrolled
 assert scrolled["renderer_scene_rebuilt"] is False, scrolled
 assert scrolled["renderer_text_commands_processed"] == 0, scrolled
 assert scrolled["renderer_glyph_rasterization_count"] == 0, scrolled
+
+def ppm_pixels(name):
+    lines = (directory / f"{name}.ppm").read_bytes().split(b"\n", 3)
+    width, height = map(int, lines[1].split())
+    return width, height, lines[3]
+
+top_width, top_height, top_pixels = ppm_pixels("tall-top-320x480")
+scrolled_width, scrolled_height, scrolled_pixels = ppm_pixels("tall-scrolled-320x480")
+assert (top_width, top_height) == (scrolled_width, scrolled_height) == (640, 960)
+toolbar_row_bytes = top_width * 3 * 96
+assert top_pixels[:toolbar_row_bytes] == scrolled_pixels[:toolbar_row_bytes], (
+    "viewport overlay pixels moved with document scroll"
+)
 lists = json.loads((directory / "lists-400x500.json").read_text())
 assert lists["logical_viewport"] == [400, 500], lists
 assert lists["physical_size"] == [800, 1000], lists
