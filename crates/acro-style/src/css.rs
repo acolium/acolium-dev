@@ -88,6 +88,8 @@ struct CompoundSelector {
     target_count: u16,
     link_count: u16,
     visited_count: u16,
+    enabled_count: u16,
+    disabled_count: u16,
     nth_children: Vec<NthChild>,
     nth_last_children: Vec<NthChild>,
     of_type_selectors: Vec<OfTypeSelector>,
@@ -119,6 +121,8 @@ enum SimpleSelector {
     Target,
     Link,
     Visited,
+    Enabled,
+    Disabled,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -296,6 +300,11 @@ pub(super) struct SelectorMatchScratch {
     focus_target: Option<NodeId>,
     focus_within_elements: Vec<u64>,
     focus_within_elements_ready: bool,
+    disabled_fieldset_ancestors: Vec<u64>,
+    nearest_disabled_select_ancestors: Vec<u64>,
+    nearest_disabled_optgroup_ancestors: Vec<u64>,
+    disabled_state_ready: bool,
+    disabled_state_stack: Vec<NodeId>,
     active_target: Option<NodeId>,
     active_elements: Vec<u64>,
     active_elements_ready: bool,
@@ -414,6 +423,133 @@ impl SelectorMatchScratch {
         self.focus_within_elements
             .get(node_id.index() / HOVERED_NODE_BITS)
             .is_some_and(|bits| bits & (1_u64 << (node_id.index() % HOVERED_NODE_BITS)) != 0)
+    }
+
+    fn matches_enabled_state(
+        &mut self,
+        document: &Document,
+        node_id: NodeId,
+        element: &ElementData,
+        enabled: bool,
+    ) -> bool {
+        if !is_enableable_element(element) {
+            return false;
+        }
+
+        if has_disabled_attribute(element) {
+            return !enabled;
+        }
+        self.ensure_disabled_state(document);
+        let is_disabled = if element.tag_name.eq_ignore_ascii_case("option") {
+            selector_bit_is_set(&self.nearest_disabled_select_ancestors, node_id)
+                || selector_bit_is_set(&self.nearest_disabled_optgroup_ancestors, node_id)
+        } else if element.tag_name.eq_ignore_ascii_case("optgroup") {
+            selector_bit_is_set(&self.nearest_disabled_select_ancestors, node_id)
+        } else {
+            selector_bit_is_set(&self.disabled_fieldset_ancestors, node_id)
+        };
+        is_disabled != enabled
+    }
+
+    fn ensure_disabled_state(&mut self, document: &Document) {
+        if self.disabled_state_ready {
+            return;
+        }
+
+        let word_count = document.len().div_ceil(HOVERED_NODE_BITS);
+        self.disabled_fieldset_ancestors.resize(word_count, 0);
+        self.disabled_fieldset_ancestors.fill(0);
+        self.nearest_disabled_select_ancestors.resize(word_count, 0);
+        self.nearest_disabled_select_ancestors.fill(0);
+        self.nearest_disabled_optgroup_ancestors
+            .resize(word_count, 0);
+        self.nearest_disabled_optgroup_ancestors.fill(0);
+        self.disabled_state_stack.clear();
+        for node_id in document.node_ids() {
+            if document
+                .node(node_id)
+                .is_some_and(|node| node.parent().is_none())
+            {
+                self.disabled_state_stack.push(node_id);
+            }
+        }
+
+        while let Some(parent_id) = self.disabled_state_stack.pop() {
+            let Some(parent_node) = document.node(parent_id) else {
+                continue;
+            };
+            let parent_fieldset_ancestor_disabled =
+                selector_bit_is_set(&self.disabled_fieldset_ancestors, parent_id);
+            let (
+                parent_is_disabled_fieldset,
+                parent_is_select,
+                parent_is_disabled_select,
+                parent_is_optgroup,
+                parent_is_disabled_optgroup,
+            ) = match parent_node.kind() {
+                NodeKind::Element(element) => {
+                    let is_fieldset = element.tag_name.eq_ignore_ascii_case("fieldset");
+                    let is_select = element.tag_name.eq_ignore_ascii_case("select");
+                    let is_optgroup = element.tag_name.eq_ignore_ascii_case("optgroup");
+                    (
+                        is_fieldset
+                            && (has_disabled_attribute(element)
+                                || parent_fieldset_ancestor_disabled),
+                        is_select,
+                        is_select
+                            && (has_disabled_attribute(element)
+                                || parent_fieldset_ancestor_disabled),
+                        is_optgroup,
+                        is_optgroup && has_disabled_attribute(element),
+                    )
+                }
+                NodeKind::Document | NodeKind::Text(_) => (false, false, false, false, false),
+            };
+            let mut first_legend_pending = parent_is_disabled_fieldset;
+
+            for child_id in document.children(parent_id) {
+                let is_first_legend = if first_legend_pending {
+                    let is_legend = document.node(child_id).is_some_and(|child| {
+                        matches!(child.kind(), NodeKind::Element(element)
+                            if element.tag_name.eq_ignore_ascii_case("legend"))
+                    });
+                    if is_legend {
+                        first_legend_pending = false;
+                    }
+                    is_legend
+                } else {
+                    false
+                };
+                set_selector_bit(
+                    &mut self.disabled_fieldset_ancestors,
+                    child_id,
+                    parent_fieldset_ancestor_disabled
+                        || (parent_is_disabled_fieldset && !is_first_legend),
+                );
+                let child_select_ancestor_disabled = if parent_is_select {
+                    parent_is_disabled_select
+                } else {
+                    selector_bit_is_set(&self.nearest_disabled_select_ancestors, parent_id)
+                };
+                set_selector_bit(
+                    &mut self.nearest_disabled_select_ancestors,
+                    child_id,
+                    child_select_ancestor_disabled,
+                );
+                let child_optgroup_ancestor_disabled = if parent_is_optgroup {
+                    parent_is_disabled_optgroup
+                } else {
+                    selector_bit_is_set(&self.nearest_disabled_optgroup_ancestors, parent_id)
+                };
+                set_selector_bit(
+                    &mut self.nearest_disabled_optgroup_ancestors,
+                    child_id,
+                    child_optgroup_ancestor_disabled,
+                );
+                self.disabled_state_stack.push(child_id);
+            }
+        }
+        self.disabled_state_ready = true;
     }
 
     fn is_target(&self, node_id: NodeId) -> bool {
@@ -985,6 +1121,8 @@ impl CompoundSelector {
                 .saturating_add(self.target_count)
                 .saturating_add(self.link_count)
                 .saturating_add(self.visited_count)
+                .saturating_add(self.enabled_count)
+                .saturating_add(self.disabled_count)
                 .saturating_add(u16::try_from(self.nth_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.nth_last_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.of_type_selectors.len()).unwrap_or(u16::MAX))
@@ -1018,6 +1156,8 @@ impl CompoundSelector {
             .saturating_add(usize::from(self.target_count))
             .saturating_add(usize::from(self.link_count))
             .saturating_add(usize::from(self.visited_count))
+            .saturating_add(usize::from(self.enabled_count))
+            .saturating_add(usize::from(self.disabled_count))
             .saturating_add(self.nth_children.len())
             .saturating_add(self.nth_last_children.len())
             .saturating_add(self.of_type_selectors.len())
@@ -1078,6 +1218,10 @@ impl CompoundSelector {
             && (self.target_count == 0 || scratch.is_target(node_id))
             && (self.link_count == 0 || is_unvisited_link(element))
             && self.visited_count == 0
+            && (self.enabled_count == 0
+                || scratch.matches_enabled_state(document, node_id, element, true))
+            && (self.disabled_count == 0
+                || scratch.matches_enabled_state(document, node_id, element, false))
             && (self.empty_count == 0
                 || !document.children(node_id).any(|child_id| {
                     document
@@ -1117,6 +1261,38 @@ fn is_unvisited_link(element: &ElementData) -> bool {
             .attributes
             .iter()
             .any(|attribute| attribute.name.eq_ignore_ascii_case("href"))
+}
+
+fn is_enableable_element(element: &ElementData) -> bool {
+    [
+        "button", "input", "select", "textarea", "fieldset", "option", "optgroup",
+    ]
+    .iter()
+    .any(|tag| element.tag_name.eq_ignore_ascii_case(tag))
+}
+
+fn has_disabled_attribute(element: &ElementData) -> bool {
+    element
+        .attributes
+        .iter()
+        .any(|attribute| attribute.name.eq_ignore_ascii_case("disabled"))
+}
+
+fn selector_bit_is_set(bits: &[u64], node_id: NodeId) -> bool {
+    bits.get(node_id.index() / HOVERED_NODE_BITS)
+        .is_some_and(|word| word & (1_u64 << (node_id.index() % HOVERED_NODE_BITS)) != 0)
+}
+
+fn set_selector_bit(bits: &mut [u64], node_id: NodeId, value: bool) {
+    let Some(word) = bits.get_mut(node_id.index() / HOVERED_NODE_BITS) else {
+        return;
+    };
+    let mask = 1_u64 << (node_id.index() % HOVERED_NODE_BITS);
+    if value {
+        *word |= mask;
+    } else {
+        *word &= !mask;
+    }
 }
 
 fn is_document_element(document: &Document, node_id: NodeId) -> bool {
@@ -1160,7 +1336,9 @@ impl SimpleSelector {
             | Self::Active
             | Self::Target
             | Self::Link
-            | Self::Visited => Specificity(0, 1, 0),
+            | Self::Visited
+            | Self::Enabled
+            | Self::Disabled => Specificity(0, 1, 0),
             Self::Universal => Specificity::default(),
         }
     }
@@ -1217,6 +1395,8 @@ impl SimpleSelector {
             Self::Target => scratch.is_target(node_id),
             Self::Link => is_unvisited_link(element),
             Self::Visited => false,
+            Self::Enabled => scratch.matches_enabled_state(document, node_id, element, true),
+            Self::Disabled => scratch.matches_enabled_state(document, node_id, element, false),
         }
     }
 }
@@ -1879,6 +2059,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
     let mut target_count = 0_u16;
     let mut link_count = 0_u16;
     let mut visited_count = 0_u16;
+    let mut enabled_count = 0_u16;
+    let mut disabled_count = 0_u16;
     let mut nth_children = Vec::new();
     let mut nth_last_children = Vec::new();
     let mut of_type_selectors = Vec::new();
@@ -1930,6 +2112,10 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
                 link_count = link_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("visited") {
                 visited_count = visited_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("enabled") {
+                enabled_count = enabled_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("disabled") {
+                disabled_count = disabled_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("nth-child") {
                 if bytes.get(end) != Some(&b'(') {
                     return None;
@@ -2029,6 +2215,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         && target_count == 0
         && link_count == 0
         && visited_count == 0
+        && enabled_count == 0
+        && disabled_count == 0
         && nth_children.is_empty()
         && nth_last_children.is_empty()
         && of_type_selectors.is_empty()
@@ -2057,6 +2245,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         target_count,
         link_count,
         visited_count,
+        enabled_count,
+        disabled_count,
         nth_children,
         nth_last_children,
         of_type_selectors,
@@ -2133,6 +2323,12 @@ fn parse_simple_selector(source: &str) -> Option<SimpleSelector> {
     }
     if compound.visited_count == 1 {
         return Some(SimpleSelector::Visited);
+    }
+    if compound.enabled_count == 1 {
+        return Some(SimpleSelector::Enabled);
+    }
+    if compound.disabled_count == 1 {
+        return Some(SimpleSelector::Disabled);
     }
     None
 }
@@ -4390,6 +4586,206 @@ mod tests {
         assert!(parse_selector(":linking").is_none());
         assert!(parse_selector(":visited()").is_none());
         assert!(parse_selector(":visitedmore").is_none());
+    }
+
+    #[test]
+    fn enabled_disabled_selector_parser_preserves_specificity_and_negation() {
+        for (source, specificity) in [
+            (":enabled", super::Specificity(0, 1, 0)),
+            ("button:ENABLED", super::Specificity(0, 1, 1)),
+            (".target:enabled:enabled", super::Specificity(0, 3, 0)),
+            (":disabled", super::Specificity(0, 1, 0)),
+            ("input:DISABLED", super::Specificity(0, 1, 1)),
+            (".target:disabled:disabled", super::Specificity(0, 3, 0)),
+            (":not(:enabled)", super::Specificity(0, 1, 0)),
+            (":not(:disabled)", super::Specificity(0, 1, 0)),
+        ] {
+            assert_eq!(
+                parse_selector(source).unwrap().specificity(),
+                specificity,
+                "{source}"
+            );
+        }
+        for source in [
+            ":enabled()",
+            ":enable",
+            ":enablement",
+            ":disabled()",
+            ":disable",
+            ":disabler",
+        ] {
+            assert!(parse_selector(source).is_none(), "accepted {source:?}");
+        }
+    }
+
+    #[test]
+    fn enabled_disabled_match_html_control_state_and_selective_candidates() {
+        let document = acro_html::parse(
+            "<form><button id='button-enabled'>Button</button><button id='button-disabled' disabled='false'>Disabled button</button><input id='input-enabled'><input id='input-disabled' disabled><select id='select-enabled'><option id='option-enabled'>Enabled option</option><optgroup id='group-enabled'><option id='group-option-enabled'>Grouped option</option></optgroup></select><select id='select-disabled' disabled><optgroup id='group-select-disabled'><option id='option-select-disabled'>Disabled by select</option></optgroup></select><select><optgroup id='group-disabled' disabled><option id='option-group-disabled'>Disabled by group</option></optgroup><option id='option-disabled' disabled>Directly disabled</option></select><textarea id='textarea-enabled'></textarea><textarea id='textarea-disabled' disabled></textarea><fieldset id='fieldset-enabled'><input id='fieldset-child-enabled'></fieldset><fieldset id='fieldset-disabled' disabled><legend><input id='legend-enabled'><fieldset id='legend-fieldset-enabled'><input id='legend-fieldset-child-enabled'></fieldset></legend><legend><input id='second-legend-disabled'></legend><select id='fieldset-select-disabled'><option id='fieldset-option-disabled'>Disabled by fieldset</option></select><input id='fieldset-child-disabled'><fieldset id='nested-fieldset-disabled'><legend><input id='nested-legend-still-disabled'></legend><input id='nested-child-disabled'></fieldset></fieldset><div id='not-a-control'>Plain</div></form>",
+        )
+        .unwrap();
+        let find = |id: &str| {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.eq_ignore_ascii_case("id") && attribute.value.as_ref() == id))
+                })
+                .unwrap()
+        };
+        let mut scratch = SelectorMatchScratch::default();
+        let enabled = parse_selector(":enabled").unwrap();
+        let disabled = parse_selector(":disabled").unwrap();
+        let not_disabled = parse_selector(":not(:disabled)").unwrap();
+        let mut direct_disabled_scratch = SelectorMatchScratch::default();
+        assert!(disabled.matches(
+            &document,
+            find("button-disabled"),
+            &mut direct_disabled_scratch
+        ));
+        assert!(!direct_disabled_scratch.disabled_state_ready);
+        let non_control = find("not-a-control");
+        assert!(!enabled.matches(&document, non_control, &mut scratch));
+        assert!(!disabled.matches(&document, non_control, &mut scratch));
+        assert!(not_disabled.matches(&document, non_control, &mut scratch));
+        assert!(!scratch.disabled_state_ready);
+        let expected_enabled = [
+            "button-enabled",
+            "input-enabled",
+            "select-enabled",
+            "option-enabled",
+            "group-enabled",
+            "group-option-enabled",
+            "textarea-enabled",
+            "fieldset-enabled",
+            "fieldset-child-enabled",
+            "legend-enabled",
+            "legend-fieldset-enabled",
+            "legend-fieldset-child-enabled",
+        ];
+        let expected_disabled = [
+            "button-disabled",
+            "input-disabled",
+            "select-disabled",
+            "group-select-disabled",
+            "option-select-disabled",
+            "group-disabled",
+            "option-group-disabled",
+            "option-disabled",
+            "textarea-disabled",
+            "fieldset-disabled",
+            "fieldset-child-disabled",
+            "nested-fieldset-disabled",
+            "nested-legend-still-disabled",
+            "nested-child-disabled",
+            "second-legend-disabled",
+            "fieldset-select-disabled",
+            "fieldset-option-disabled",
+        ];
+
+        for id in expected_enabled {
+            let node_id = find(id);
+            assert!(enabled.matches(&document, node_id, &mut scratch), "{id}");
+            assert!(!disabled.matches(&document, node_id, &mut scratch), "{id}");
+            assert!(
+                not_disabled.matches(&document, node_id, &mut scratch),
+                "{id}"
+            );
+        }
+        for id in expected_disabled {
+            let node_id = find(id);
+            assert!(!enabled.matches(&document, node_id, &mut scratch), "{id}");
+            assert!(disabled.matches(&document, node_id, &mut scratch), "{id}");
+            assert!(
+                !not_disabled.matches(&document, node_id, &mut scratch),
+                "{id}"
+            );
+        }
+        assert!(!enabled.matches(&document, non_control, &mut scratch));
+        assert!(!disabled.matches(&document, non_control, &mut scratch));
+        assert!(not_disabled.matches(&document, non_control, &mut scratch));
+
+        assert!(scratch.disabled_state_ready);
+        assert_eq!(
+            scratch.disabled_fieldset_ancestors.len(),
+            document.len().div_ceil(64)
+        );
+        assert_eq!(
+            scratch.nearest_disabled_select_ancestors.len(),
+            document.len().div_ceil(64)
+        );
+        assert_eq!(
+            scratch.nearest_disabled_optgroup_ancestors.len(),
+            document.len().div_ceil(64)
+        );
+
+        let rules = parse_stylesheet(
+            "button:disabled { color: red; } .unused0 { color: blue; } .unused1 { color: blue; } .unused2 { color: blue; } .unused3 { color: blue; } .unused4 { color: blue; } .unused5 { color: blue; } .unused6 { color: blue; } .unused7 { color: blue; } .unused8 { color: blue; } .unused9 { color: blue; } .unused10 { color: blue; } .unused11 { color: blue; } .unused12 { color: blue; } .unused13 { color: blue; } .unused14 { color: blue; } .unused15 { color: blue; }",
+            0,
+        );
+        let index = RuleIndex::new(&rules);
+        let mut candidates = Vec::new();
+        let disabled_button = find("button-disabled");
+        let Some(NodeKind::Element(element)) =
+            document.node(disabled_button).map(|node| node.kind())
+        else {
+            unreachable!();
+        };
+        assert!(index.candidate_rules(element, &mut candidates));
+        assert_eq!(candidates, [0]);
+        assert!(rules[0].selectors[0].matches(&document, disabled_button, &mut scratch));
+    }
+
+    #[test]
+    fn enabled_disabled_uses_nearest_select_and_optgroup_in_malformed_trees() {
+        let mut document = Document::new();
+        let create_element = |document: &mut Document, tag: &str, disabled: bool| {
+            let attributes = if disabled {
+                vec![acro_dom::Attribute::new("disabled", "")]
+            } else {
+                Vec::new()
+            };
+            document.create_element(tag, attributes).unwrap()
+        };
+        let outer_select = create_element(&mut document, "select", true);
+        document
+            .append_child(document.root(), outer_select)
+            .unwrap();
+        let inner_select = create_element(&mut document, "select", false);
+        document.append_child(outer_select, inner_select).unwrap();
+        let direct_option = create_element(&mut document, "option", false);
+        document.append_child(inner_select, direct_option).unwrap();
+        let disabled_group = create_element(&mut document, "optgroup", true);
+        document.append_child(inner_select, disabled_group).unwrap();
+        let enabled_nested_group = create_element(&mut document, "optgroup", false);
+        document
+            .append_child(disabled_group, enabled_nested_group)
+            .unwrap();
+        let nested_group_option = create_element(&mut document, "option", false);
+        document
+            .append_child(enabled_nested_group, nested_group_option)
+            .unwrap();
+        let disabled_group_option = create_element(&mut document, "option", false);
+        document
+            .append_child(disabled_group, disabled_group_option)
+            .unwrap();
+
+        let enabled = parse_selector(":enabled").unwrap();
+        let disabled = parse_selector(":disabled").unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+        for node_id in [
+            inner_select,
+            direct_option,
+            enabled_nested_group,
+            nested_group_option,
+        ] {
+            assert!(enabled.matches(&document, node_id, &mut scratch));
+            assert!(!disabled.matches(&document, node_id, &mut scratch));
+        }
+        for node_id in [outer_select, disabled_group, disabled_group_option] {
+            assert!(!enabled.matches(&document, node_id, &mut scratch));
+            assert!(disabled.matches(&document, node_id, &mut scratch));
+        }
     }
 
     #[test]
