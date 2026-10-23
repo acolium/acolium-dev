@@ -1035,6 +1035,9 @@ fn parse_css_number(source: &str) -> Option<f64> {
             index += 1;
         }
         has_fraction = index > fraction_start;
+        if !has_fraction {
+            return None;
+        }
     }
     if !has_integer && !has_fraction {
         return None;
@@ -1127,6 +1130,8 @@ mod tests {
             "rgb(NaN%, 2%, 3%)",
             "rgb(inf%, 2%, 3%)",
             "rgb(1e+%, 2%, 3%)",
+            "rgb(1.%, 2%, 3%)",
+            "rgb(1.e2%, 2%, 3%)",
             "rgb(1 2 3)",
             "rgb(1, 2, 3) trailing",
             "rgba(1, 2, 3, 0.5)",
