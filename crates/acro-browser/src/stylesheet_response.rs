@@ -191,18 +191,20 @@ impl StylesheetResponseSet {
 }
 
 fn validate_css_content_type(content_type: Option<&str>) -> Result<(), StylesheetResponseFailure> {
-    let Some(mut parts) = content_type.map(|value| value.split(';')) else {
+    let Some(content_type) = content_type else {
         return Err(StylesheetResponseFailure::UnsupportedMediaType);
     };
-    let Some(media_type) = parts.next() else {
-        return Err(StylesheetResponseFailure::UnsupportedMediaType);
-    };
+    let (media_type, mut remaining) = split_content_type_parameter(content_type)
+        .map_err(|()| StylesheetResponseFailure::UnsupportedMediaType)?;
     if !trim_http_whitespace(media_type).eq_ignore_ascii_case("text/css") {
         return Err(StylesheetResponseFailure::UnsupportedMediaType);
     }
 
     let mut saw_charset = false;
-    for parameter in parts {
+    while let Some(parameters) = remaining {
+        let (parameter, rest) = split_content_type_parameter(parameters)
+            .map_err(|()| StylesheetResponseFailure::UnsupportedMediaType)?;
+        remaining = rest;
         let Some((name, value)) = parameter.split_once('=') else {
             return Err(StylesheetResponseFailure::UnsupportedMediaType);
         };
@@ -223,6 +225,35 @@ fn validate_css_content_type(content_type: Option<&str>) -> Result<(), Styleshee
     }
 
     Ok(())
+}
+
+fn split_content_type_parameter(value: &str) -> Result<(&str, Option<&str>), ()> {
+    let mut quoted = false;
+    let mut escaped = false;
+    for (index, byte) in value.bytes().enumerate() {
+        if quoted {
+            if escaped {
+                escaped = false;
+                continue;
+            }
+            match byte {
+                b'\\' => escaped = true,
+                b'"' => quoted = false,
+                _ => {}
+            }
+        } else {
+            match byte {
+                b'"' => quoted = true,
+                b';' => return Ok((&value[..index], Some(&value[index + 1..]))),
+                _ => {}
+            }
+        }
+    }
+
+    if quoted || escaped {
+        return Err(());
+    }
+    Ok((value, None))
 }
 
 fn trim_http_whitespace(value: &str) -> &str {
@@ -276,7 +307,7 @@ mod tests {
                 generation,
                 links[1],
                 200,
-                Some("TEXT/CSS; charset=utf-8"),
+                Some("TEXT/CSS; note=\"a;b\"; charset=\"utf-8\""),
                 b"p { color: blue; }".to_vec(),
             )
             .unwrap();
