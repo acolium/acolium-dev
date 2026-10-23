@@ -1890,16 +1890,21 @@ mod demo {
             ScriptLimits::default(),
             DocumentSnapshotLimits::default(),
             move |task, runtime: &mut ScriptRuntime| {
-                let BrowserTaskEvent::Click { target } = task.event() else {
-                    return;
-                };
                 if !listener_registration_attempted {
                     let registration_result = runtime.evaluate(
-                        "document.getElementById('fixture-page').addEventListener('click', function(event) { if (event.currentTarget !== document.getElementById('fixture-page')) return; var status = document.getElementById('script-status'); if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Keyboard button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } });",
+                        "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Keyboard button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; });",
                     );
                     listener_registration_attempted = registration_result.is_ok();
                 }
-                let _ = runtime.dispatch_click(target);
+                match task.event() {
+                    BrowserTaskEvent::Click { target } => {
+                        let _ = runtime.dispatch_click(target);
+                    }
+                    BrowserTaskEvent::KeyDown { target, key, shift } => {
+                        let _ = runtime.dispatch_key_down(target, key.script_key(), shift);
+                    }
+                    BrowserTaskEvent::PointerMove { .. } => {}
+                }
             },
             move || event_loop_waker(),
         )
@@ -2370,8 +2375,8 @@ mod demo {
     #[cfg(test)]
     mod tests {
         use acro_browser::{
-            BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits, PageWorker,
-            PageWorkerExit, PageWorkerSnapshotWaitOutcome, PageWorkerSubmitOutcome,
+            BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
+            PageWorker, PageWorkerExit, PageWorkerSnapshotWaitOutcome, PageWorkerSubmitOutcome,
         };
         use acro_engine::{
             render_document_with_linked_stylesheets_and_images, render_html_with_images,
@@ -2512,6 +2517,10 @@ mod demo {
                 model: rendered_model(800.0),
                 ..InteractiveDemo::default()
             };
+            let generation = application
+                .model
+                .document_generation()
+                .expect("fixture generation exists");
             let link = application
                 .model
                 .scene
@@ -2550,10 +2559,6 @@ mod demo {
             let task = activation
                 .page_task
                 .expect("script action activation becomes a worker task");
-            let generation = application
-                .model
-                .document_generation()
-                .expect("fixture generation exists");
             let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
             application.event_loop_waker = Some(Arc::new(move || {
                 let _ = wake_sender.try_send(());
@@ -2710,6 +2715,58 @@ mod demo {
                 })
                 .expect("the delegated click updates the visible status after navigation");
             assert_eq!(status_text, "Trusted fixture received click 1.");
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn trusted_fixture_worker_dispatches_keydown_to_its_captured_target() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            application.sync_page_worker().unwrap();
+            let document = application.model.worker_document().unwrap();
+            let target = element_with_id(&document, "fixture-button")
+                .expect("the visible fixture button has a stable node ID");
+
+            application.submit_page_task(BrowserTaskEvent::KeyDown {
+                target,
+                key: BrowserKey::ArrowDown,
+                shift: true,
+            });
+            wake_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("the keydown snapshot wakes the owner");
+            let snapshot = application
+                .take_page_snapshot()
+                .expect("the owner can take the keydown snapshot");
+            application.apply_page_snapshot(snapshot, &TestMeasurer);
+
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            let status = element_with_id(document, "script-status").unwrap();
+            let status_text = document
+                .children(status)
+                .next()
+                .and_then(|node| document.node(node))
+                .and_then(|node| match node.kind() {
+                    acro_dom::NodeKind::Text(text) => Some(text.as_ref()),
+                    _ => None,
+                })
+                .expect("keydown listener leaves its visible status text");
+            assert_eq!(
+                status_text,
+                "Trusted fixture received keydown ArrowDown with Shift on fixture-button."
+            );
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
                 Ok(PageWorkerExit::Shutdown {

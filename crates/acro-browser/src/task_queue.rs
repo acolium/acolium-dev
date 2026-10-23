@@ -1,5 +1,6 @@
 use acro_foundation::NodeId;
 use acro_geometry::Point;
+use acro_script::ScriptKey;
 
 use crate::NavigationGeneration;
 
@@ -11,6 +12,7 @@ pub const BROWSER_TASK_QUEUE_CAPACITY: usize = 64;
 pub enum BrowserKey {
     Tab,
     Enter,
+    Space,
     Escape,
     ArrowLeft,
     ArrowRight,
@@ -21,6 +23,28 @@ pub enum BrowserKey {
     PageUp,
     PageDown,
     Other,
+}
+
+impl BrowserKey {
+    /// Maps a bounded browser-task key to the script event key value.
+    #[must_use]
+    pub const fn script_key(self) -> ScriptKey {
+        match self {
+            Self::Tab => ScriptKey::Tab,
+            Self::Enter => ScriptKey::Enter,
+            Self::Space => ScriptKey::Space,
+            Self::Escape => ScriptKey::Escape,
+            Self::ArrowLeft => ScriptKey::ArrowLeft,
+            Self::ArrowRight => ScriptKey::ArrowRight,
+            Self::ArrowUp => ScriptKey::ArrowUp,
+            Self::ArrowDown => ScriptKey::ArrowDown,
+            Self::Home => ScriptKey::Home,
+            Self::End => ScriptKey::End,
+            Self::PageUp => ScriptKey::PageUp,
+            Self::PageDown => ScriptKey::PageDown,
+            Self::Other => ScriptKey::Unidentified,
+        }
+    }
 }
 
 /// Typed page input accepted by the bounded task queue.
@@ -34,6 +58,7 @@ pub enum BrowserTaskEvent {
         target: NodeId,
     },
     KeyDown {
+        target: NodeId,
         key: BrowserKey,
         shift: bool,
     },
@@ -191,6 +216,7 @@ impl BrowserTaskQueue {
 mod tests {
     use acro_foundation::NodeId;
     use acro_geometry::Point;
+    use acro_script::ScriptKey;
 
     use crate::{NavigationController, NavigationGeneration};
 
@@ -201,6 +227,41 @@ mod tests {
 
     fn generation() -> NavigationGeneration {
         NavigationController::new("fixture://local/one.html").current_generation()
+    }
+
+    #[test]
+    fn browser_keys_map_to_the_finite_script_key_set() {
+        assert_eq!(BrowserKey::Tab.script_key(), ScriptKey::Tab);
+        assert_eq!(BrowserKey::Enter.script_key(), ScriptKey::Enter);
+        assert_eq!(BrowserKey::Space.script_key(), ScriptKey::Space);
+        assert_eq!(BrowserKey::Escape.script_key(), ScriptKey::Escape);
+        assert_eq!(BrowserKey::ArrowLeft.script_key(), ScriptKey::ArrowLeft);
+        assert_eq!(BrowserKey::ArrowRight.script_key(), ScriptKey::ArrowRight);
+        assert_eq!(BrowserKey::ArrowUp.script_key(), ScriptKey::ArrowUp);
+        assert_eq!(BrowserKey::ArrowDown.script_key(), ScriptKey::ArrowDown);
+        assert_eq!(BrowserKey::Home.script_key(), ScriptKey::Home);
+        assert_eq!(BrowserKey::End.script_key(), ScriptKey::End);
+        assert_eq!(BrowserKey::PageUp.script_key(), ScriptKey::PageUp);
+        assert_eq!(BrowserKey::PageDown.script_key(), ScriptKey::PageDown);
+        assert_eq!(BrowserKey::Other.script_key(), ScriptKey::Unidentified);
+    }
+
+    #[test]
+    fn keydown_queue_record_preserves_focus_target_key_and_shift() {
+        let generation = generation();
+        let target = NodeId::from_index(3).expect("test node ID fits");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target,
+                key: BrowserKey::Space,
+                shift: true,
+            },
+        );
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        assert_eq!(queue.push(task), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(task));
     }
 
     fn click(generation: NavigationGeneration, index: usize) -> BrowserTask {
@@ -328,6 +389,7 @@ mod tests {
             current_queue.push(BrowserTask::new(
                 current_generation,
                 BrowserTaskEvent::KeyDown {
+                    target: NodeId::from_index(2).expect("test node ID fits"),
                     key: BrowserKey::Enter,
                     shift: false,
                 },
