@@ -17,7 +17,8 @@ use rquickjs::{
 
 const BRIDGE_GLOBAL: &str = "__acrolium_dom_bridge";
 static NEXT_RUNTIME_ID: AtomicU64 = AtomicU64::new(1);
-pub const MAX_CLICK_LISTENERS: usize = 64;
+pub const MAX_EVENT_LISTENERS_PER_DOCUMENT: usize = 64;
+pub const MAX_CLICK_LISTENERS: usize = MAX_EVENT_LISTENERS_PER_DOCUMENT;
 
 const DOM_BOOTSTRAP: &str = r#"
 (() => {
@@ -26,7 +27,7 @@ const DOM_BOOTSTRAP: &str = r#"
 
   const handles = new WeakMap();
   const wrappers = new Map();
-  const clickListeners = new Map();
+  const eventListeners = new Map();
   const weakRef = WeakRef;
   const weakRefDeref = WeakRef.prototype.deref;
   const MapCtor = Map;
@@ -41,30 +42,35 @@ const DOM_BOOTSTRAP: &str = r#"
   const freeze = Object.freeze;
   const TypeErrorCtor = TypeError;
   const RangeErrorCtor = RangeError;
-  const maxClickListeners = bridge.maxClickListeners;
-  const clickTarget = bridge.clickTarget;
+  const maxEventListeners = bridge.maxEventListeners;
+  const eventTarget = bridge.eventTarget;
   const parentNodeId = bridge.parentNodeId;
-  let clickListenerCount = 0;
+  let eventListenerCount = 0;
   let wrapperRuntime = null;
   let wrapperGeneration = null;
-  const generationKey = (runtime, generation) => `${runtime}:${generation}`;
-  const listenersFor = (runtime, generation, create) => {
-    const key = generationKey(runtime, generation);
-    let listeners = apply(cacheGet, clickListeners, [key]);
+  let activeDispatch = null;
+  const generationKey = (runtime, generation, type) => `${runtime}:${generation}:${type}`;
+  const listenersFor = (runtime, generation, type, create) => {
+    const key = generationKey(runtime, generation, type);
+    let listeners = apply(cacheGet, eventListeners, [key]);
     if (listeners === undefined && create) {
       listeners = new MapCtor();
-      apply(cacheSet, clickListeners, [key, listeners]);
+      apply(cacheSet, eventListeners, [key, listeners]);
     }
     return listeners;
   };
-  const clearDocument = () => {
+  const clearDocument = (resetListeners = true) => {
+    if (activeDispatch !== null) activeDispatch.currentTarget = null;
+    activeDispatch = null;
+    if (!resetListeners) return;
     apply(cacheClear, wrappers, []);
-    apply(cacheClear, clickListeners, []);
-    clickListenerCount = 0;
+    apply(cacheClear, eventListeners, []);
+    eventListenerCount = 0;
     wrapperRuntime = null;
     wrapperGeneration = null;
   };
-  const dispatchClick = (runtimeId, generationId, node) => {
+  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey) => {
+    clearDocument(false);
     const runtime = stringify(runtimeId);
     const generation = stringify(generationId);
     if (wrapperRuntime !== runtime || wrapperGeneration !== generation) {
@@ -72,7 +78,7 @@ const DOM_BOOTSTRAP: &str = r#"
       wrapperRuntime = runtime;
       wrapperGeneration = generation;
     }
-    const listeners = listenersFor(runtime, generation, false);
+    const listeners = listenersFor(runtime, generation, type, false);
     if (listeners === undefined) return false;
 
     let hasListeners = false;
@@ -89,24 +95,32 @@ const DOM_BOOTSTRAP: &str = r#"
     }
     if (!hasListeners) return false;
 
-    const target = wrap(clickTarget(runtimeId, generationId, node));
+    const target = wrap(eventTarget(runtimeId, generationId, node));
     if (target === null) return false;
-    let currentTarget = target;
+    const dispatchState = {
+      currentTarget: target
+    };
+    activeDispatch = dispatchState;
     let propagationStopped = false;
-    const event = apply(freeze, null, [{
-      type: "click",
+    const eventInit = {
+      type,
       target,
-      get currentTarget() { return currentTarget; },
+      get currentTarget() { return dispatchState.currentTarget; },
       bubbles: true,
       stopPropagation() { propagationStopped = true; }
-    }]);
+    };
+    if (type === "keydown") {
+      eventInit.key = key;
+      eventInit.shiftKey = shiftKey;
+    }
+    const event = apply(freeze, null, [eventInit]);
     let failed = false;
     let firstError;
     cursor = node;
     while (cursor >= 0) {
       const entry = apply(cacheGet, listeners, [cursor]);
       if (entry !== undefined) {
-        currentTarget = entry.target;
+        dispatchState.currentTarget = entry.target;
         for (;;) {
           let next = -1;
           for (let index = 0; index < entry.callbacks.length; index++) {
@@ -148,10 +162,15 @@ const DOM_BOOTSTRAP: &str = r#"
       }
       cursor = parent;
     }
-    currentTarget = null;
+    dispatchState.currentTarget = null;
+    activeDispatch = null;
     if (failed) throw firstError;
     return true;
   };
+  const dispatchClick = (runtimeId, generationId, node) =>
+    dispatchEvent("click", runtimeId, generationId, node, "", false);
+  const dispatchKeyDown = (runtimeId, generationId, node, key, shiftKey) =>
+    dispatchEvent("keydown", runtimeId, generationId, node, key, shiftKey);
   const nodePrototype = Object.create(null);
   const handleFor = node => {
     const handle = handles.get(node);
@@ -181,12 +200,14 @@ const DOM_BOOTSTRAP: &str = r#"
     firstChild: { get() { return wrap(bridge.firstChild(handleFor(this))); } },
     nextSibling: { get() { return wrap(bridge.nextSibling(handleFor(this))); } },
     addEventListener: { value(type, callback) {
-      if (type !== "click") throw new TypeErrorCtor("Only click listeners are supported");
-      if (typeof callback !== "function") throw new TypeErrorCtor("Click listener must be a function");
+      if (type !== "click" && type !== "keydown") {
+        throw new TypeErrorCtor("Only click and keydown listeners are supported");
+      }
+      if (typeof callback !== "function") throw new TypeErrorCtor("Event listener must be a function");
       const handle = handleFor(this);
-      if (bridge.nodeType(handle) !== 1) throw new TypeErrorCtor("Click listeners require an element");
+      if (bridge.nodeType(handle) !== 1) throw new TypeErrorCtor("Event listeners require an element");
 
-      let listeners = listenersFor(handle.runtime, handle.generation, false);
+      let listeners = listenersFor(handle.runtime, handle.generation, type, false);
       let entry = listeners === undefined
         ? undefined
         : apply(cacheGet, listeners, [handle.node]);
@@ -195,34 +216,41 @@ const DOM_BOOTSTRAP: &str = r#"
           if (entry.callbacks[index].callback === callback) return;
         }
       }
-      if (clickListenerCount >= maxClickListeners) {
-        throw new RangeErrorCtor("click listener limit exceeded");
+      if (eventListenerCount >= maxEventListeners) {
+        throw new RangeErrorCtor("event listener limit exceeded");
       }
       if (listeners === undefined) {
-        listeners = listenersFor(handle.runtime, handle.generation, true);
+        listeners = listenersFor(handle.runtime, handle.generation, type, true);
       }
       if (entry === undefined) {
         entry = { target: this, callbacks: [] };
         apply(cacheSet, listeners, [handle.node, entry]);
       }
       apply(arrayPush, entry.callbacks, [{ callback, dispatchEligible: false }]);
-      clickListenerCount++;
+      eventListenerCount++;
     } },
     removeEventListener: { value(type, callback) {
-      if (type !== "click") throw new TypeErrorCtor("Only click listeners are supported");
-      if (typeof callback !== "function") throw new TypeErrorCtor("Click listener must be a function");
+      if (type !== "click" && type !== "keydown") {
+        throw new TypeErrorCtor("Only click and keydown listeners are supported");
+      }
+      if (typeof callback !== "function") throw new TypeErrorCtor("Event listener must be a function");
       const handle = handleFor(this);
-      if (bridge.nodeType(handle) !== 1) throw new TypeErrorCtor("Click listeners require an element");
+      if (bridge.nodeType(handle) !== 1) throw new TypeErrorCtor("Event listeners require an element");
 
-      const listeners = listenersFor(handle.runtime, handle.generation, false);
+      const listeners = listenersFor(handle.runtime, handle.generation, type, false);
       if (listeners === undefined) return;
       const entry = apply(cacheGet, listeners, [handle.node]);
       if (entry === undefined) return;
       for (let index = 0; index < entry.callbacks.length; index++) {
         if (entry.callbacks[index].callback !== callback) continue;
         apply(arraySplice, entry.callbacks, [index, 1]);
-        clickListenerCount--;
-        if (entry.callbacks.length === 0) apply(cacheDelete, listeners, [handle.node]);
+        eventListenerCount--;
+        if (entry.callbacks.length === 0) {
+          apply(cacheDelete, listeners, [handle.node]);
+          if (listeners.size === 0) {
+            apply(cacheDelete, eventListeners, [generationKey(handle.runtime, handle.generation, type)]);
+          }
+        }
         return;
       }
     } },
@@ -253,7 +281,7 @@ const DOM_BOOTSTRAP: &str = r#"
     value: document,
     writable: false
   });
-  return freeze({ dispatchClick, clearDocument });
+  return freeze({ dispatchClick, dispatchKeyDown, clearDocument });
 })();
 "#;
 
@@ -286,6 +314,7 @@ pub enum DocumentBindingError {
 
 pub(crate) struct DomBindingControls {
     dispatch_click: Persistent<Function<'static>>,
+    dispatch_key_down: Persistent<Function<'static>>,
     clear_document: Persistent<Function<'static>>,
 }
 
@@ -293,15 +322,17 @@ impl DomBindingControls {
     pub(crate) fn install(context: &Context, binding: &DomBinding) -> JsResult<Self> {
         context.with(|ctx| {
             let bridge = Object::new(ctx.clone())?;
-            bridge.set("maxClickListeners", MAX_CLICK_LISTENERS)?;
+            bridge.set("maxEventListeners", MAX_EVENT_LISTENERS_PER_DOCUMENT)?;
             binding.install_functions(&ctx, &bridge)?;
             ctx.globals()
                 .prop(BRIDGE_GLOBAL, Property::from(bridge).configurable())?;
             let controls: Object = ctx.eval(DOM_BOOTSTRAP)?;
             let dispatch_click: Function = controls.get("dispatchClick")?;
+            let dispatch_key_down: Function = controls.get("dispatchKeyDown")?;
             let clear_document: Function = controls.get("clearDocument")?;
             Ok(Self {
                 dispatch_click: Persistent::save(&ctx, dispatch_click),
+                dispatch_key_down: Persistent::save(&ctx, dispatch_key_down),
                 clear_document: Persistent::save(&ctx, clear_document),
             })
         })
@@ -320,6 +351,30 @@ impl DomBindingControls {
                 .restore(&ctx)?
                 .call((runtime_id, generation_id, node_id))
         })
+    }
+
+    pub(crate) fn dispatch_key_down(
+        &self,
+        context: &Context,
+        runtime_id: u64,
+        generation_id: u64,
+        node_id: usize,
+        key: &'static str,
+        shift_key: bool,
+    ) -> JsResult<bool> {
+        context.with(|ctx| {
+            self.dispatch_key_down.clone().restore(&ctx)?.call((
+                runtime_id,
+                generation_id,
+                node_id,
+                key,
+                shift_key,
+            ))
+        })
+    }
+
+    pub(crate) fn abort_dispatch(&self, context: &Context) -> JsResult<()> {
+        context.with(|ctx| self.clear_document.clone().restore(&ctx)?.call((false,)))
     }
 
     pub(crate) fn clear_document(&self, context: &Context) -> JsResult<()> {
@@ -383,7 +438,7 @@ impl DomBinding {
         self.state.borrow().generation
     }
 
-    pub(crate) fn click_dispatch_target(&self, node_id: NodeId) -> Option<(u64, u64, usize)> {
+    pub(crate) fn event_dispatch_target(&self, node_id: NodeId) -> Option<(u64, u64, usize)> {
         let state = self.state.borrow();
         let generation = state.generation?;
         let document = state.document.as_ref()?;
@@ -483,11 +538,11 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
-            "clickTarget",
+            "eventTarget",
             Function::new(
                 ctx.clone(),
                 move |ctx: Ctx<'js>, runtime: u64, generation: u64, node: usize| {
-                    let handle = dispatch_click_target(&state, runtime, generation, node)
+                    let handle = dispatch_event_target(&state, runtime, generation, node)
                         .map_err(|error| throw_binding_error(&ctx, error))?;
                     make_token(ctx, handle)
                 },
@@ -690,7 +745,7 @@ fn set_class_name(
         })
 }
 
-fn dispatch_click_target(
+fn dispatch_event_target(
     state: &Rc<RefCell<BindingState>>,
     runtime_id: u64,
     generation_id: u64,
