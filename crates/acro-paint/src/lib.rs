@@ -1023,7 +1023,7 @@ mod tests {
         let clip_rect = value.clip_rect.unwrap();
         let display = build_display_list(&layout);
 
-        assert_eq!(display.text_sources.source(value.source), Some("default"));
+        assert_eq!(display.text_sources.source(value.source), Some("defaul"));
         assert!(
             display
                 .text_hit_regions

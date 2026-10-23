@@ -602,6 +602,18 @@ pub fn layout_document_with_images(
                             style.padding_top + style.padding_bottom + border_top + border_bottom;
                         let outer_width = measurement.content_width + horizontal_edges;
                         let outer_height = measurement.content_height + vertical_edges;
+                        let left_advance = style.margin_left + border_left + style.padding_left;
+                        let right_advance = border_right + style.padding_right + style.margin_right;
+                        let inline_advance =
+                            left_advance + measurement.content_width + right_advance;
+                        if !outer_width.is_finite()
+                            || !outer_height.is_finite()
+                            || !left_advance.is_finite()
+                            || !right_advance.is_finite()
+                            || !inline_advance.is_finite()
+                        {
+                            return Err(LayoutError::InvalidTextMetrics);
+                        }
                         let closing_edge_width =
                             closing_inline_edge_width(&events, &flow, document, styles);
                         let space_width = if flow.pending_space && flow.x > flow.line_start_x {
@@ -619,8 +631,6 @@ pub fn layout_document_with_images(
                         if !space_width.is_finite() || space_width < 0.0 {
                             return Err(LayoutError::InvalidTextMetrics);
                         }
-                        let left_advance = style.margin_left + border_left + style.padding_left;
-                        let right_advance = border_right + style.padding_right + style.margin_right;
                         if flow.x > flow.line_start_x
                             && flow.x
                                 + space_width
@@ -649,6 +659,14 @@ pub fn layout_document_with_images(
                         let outer_origin_y = flow.baseline_y() - outer_height;
                         let content_origin_x = outer_origin_x + border_left + style.padding_left;
                         let content_top_inset = border_top + style.padding_top;
+                        if !outer_origin_x.is_finite()
+                            || !outer_origin_y.is_finite()
+                            || !content_origin_x.is_finite()
+                            || !(outer_origin_x + outer_width).is_finite()
+                            || !(outer_origin_y + outer_height).is_finite()
+                        {
+                            return Err(LayoutError::InvalidTextMetrics);
+                        }
                         let content_rect = Rect::new(
                             content_origin_x,
                             outer_origin_y + content_top_inset,
@@ -677,6 +695,17 @@ pub fn layout_document_with_images(
                         );
                         let text_baseline_from_outer_top =
                             text_top_from_outer_top + measurement.text_metrics.ascent;
+                        if !text_alignment_offset.is_finite()
+                            || !text_top_from_outer_top.is_finite()
+                            || !text_baseline_from_outer_top.is_finite()
+                            || !text_rect.origin.x.is_finite()
+                            || !text_rect.origin.y.is_finite()
+                            || !(text_rect.origin.x + text_rect.size.width).is_finite()
+                            || !(content_origin_x + measurement.content_width).is_finite()
+                            || !(text_rect.origin.y + text_rect.size.height).is_finite()
+                        {
+                            return Err(LayoutError::InvalidTextMetrics);
+                        }
                         let box_index = output.boxes.len();
                         flow.line_box_start.get_or_insert(box_index);
                         let mut outer_rect =
@@ -719,7 +748,10 @@ pub fn layout_document_with_images(
                                     .capacity()
                                     .saturating_mul(std::mem::size_of::<InlineImageAlignment>()),
                             );
-                        flow.x += left_advance + measurement.content_width + right_advance;
+                        flow.x += inline_advance;
+                        if !flow.x.is_finite() {
+                            return Err(LayoutError::InvalidTextMetrics);
+                        }
                         flow.pending_space = false;
                     }
                     NodeKind::Element(element)
@@ -1925,8 +1957,13 @@ fn append_text_input_fragment(
     }
     let range_len =
         u32::try_from(measurement.rendered_value_len).map_err(|_| LayoutError::TextNodeTooLarge)?;
+    let source_text = if measurement.rendered_value_len == value.len() {
+        value
+    } else {
+        value[..measurement.rendered_value_len].to_owned()
+    };
     let source = text_resources
-        .push_owned(value)
+        .push_owned(source_text)
         .map_err(|_| LayoutError::TooManyTextResources)?;
     let shaped_text = measurement
         .shaped
@@ -4548,8 +4585,8 @@ mod tests {
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
 
     use super::{
-        InlineMetrics, TextMeasurer, constrain_replaced_intrinsic_size, is_collapsible_whitespace,
-        layout_document, layout_document_with_images, line_box_metrics,
+        InlineMetrics, LayoutError, TextMeasurer, constrain_replaced_intrinsic_size,
+        is_collapsible_whitespace, layout_document, layout_document_with_images, line_box_metrics,
     };
     use acro_image::ImageResourcesBuilder;
 
@@ -6404,7 +6441,7 @@ mod tests {
         assert_eq!(fragment.range.len, 4096);
         assert_eq!(
             layout.text_sources.source(fragment.source).unwrap().len(),
-            value.len()
+            fragment.range.len as usize
         );
         assert!(
             measurer
@@ -6412,6 +6449,18 @@ mod tests {
                 .borrow()
                 .iter()
                 .all(|(shaped, _)| shaped.len() <= 4096)
+        );
+    }
+
+    #[test]
+    fn text_input_layout_rejects_non_finite_outer_geometry() {
+        let document =
+            parse("<input style='width:3e38px;padding-left:3e38px' value='value'>").unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(
+            layout_document(&document, &styles, Size::new(800.0, 100.0), &FixedMeasurer),
+            Err(LayoutError::InvalidTextMetrics)
         );
     }
 
