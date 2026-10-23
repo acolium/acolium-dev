@@ -106,7 +106,7 @@ impl NavigationUrl {
     }
 }
 
-pub(super) fn html_head(document: &Document) -> Option<NodeId> {
+fn html_head(document: &Document) -> Option<NodeId> {
     let html = document.children(document.root()).find(|node_id| {
         matches!(document.node(*node_id).map(|node| node.kind()),
             Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("html"))

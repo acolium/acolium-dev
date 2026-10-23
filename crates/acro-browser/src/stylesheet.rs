@@ -1,14 +1,16 @@
 use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
 
-use crate::{NavigationUrl, navigation_url::html_head};
+use crate::NavigationUrl;
 
+pub const MAX_STYLESHEET_HEAD_LOOKUP_CHILDREN: usize = 4_096;
 pub const MAX_STYLESHEET_HEAD_CHILDREN: usize = 4_096;
 pub const MAX_STYLESHEET_LINK_REFERENCES: usize = 32;
 pub const MAX_STYLESHEET_REFERENCE_URL_BYTES: usize = 64 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StylesheetDiscoveryLimit {
+    HeadLookupScan,
     HeadChildScan,
     LinkReferenceCount,
     UrlBytes,
@@ -23,6 +25,7 @@ pub struct StylesheetReference {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StylesheetDiscovery {
     references: Vec<StylesheetReference>,
+    head_lookup_children_scanned: usize,
     head_children_scanned: usize,
     link_references_considered: usize,
     rejected_url_count: usize,
@@ -34,6 +37,11 @@ impl StylesheetDiscovery {
     #[must_use]
     pub fn references(&self) -> &[StylesheetReference] {
         &self.references
+    }
+
+    #[must_use]
+    pub const fn head_lookup_children_scanned(&self) -> usize {
+        self.head_lookup_children_scanned
     }
 
     #[must_use]
@@ -66,17 +74,23 @@ impl StylesheetDiscovery {
 ///
 /// Only direct `<link>` children of the HTML `<head>` are considered. The returned `NodeId`s
 /// preserve each link's place in the document for later stylesheet ordering. Media, MIME type,
-/// disabled and alternate-sheet activation rules are not evaluated here.
+/// disabled and alternate-sheet activation rules are not evaluated here. Locating the HTML head
+/// and scanning its children each have explicit sibling-count bounds.
 #[must_use]
 pub fn discover_stylesheet_references(
     page_url: &NavigationUrl,
     document: &Document,
 ) -> StylesheetDiscovery {
-    let Some(head) = html_head(document) else {
-        return StylesheetDiscovery::default();
+    let mut discovery = StylesheetDiscovery::default();
+    let head = match find_html_head(document, &mut discovery) {
+        HeadLookup::Found(head) => head,
+        HeadLookup::Missing => return discovery,
+        HeadLookup::Limit => {
+            discovery.limit = Some(StylesheetDiscoveryLimit::HeadLookupScan);
+            return discovery;
+        }
     };
 
-    let mut discovery = StylesheetDiscovery::default();
     let mut base_href = None;
     let mut hrefs = Vec::new();
     let mut link_limit_reached = false;
@@ -160,6 +174,45 @@ pub fn discover_stylesheet_references(
     }
 
     discovery
+}
+
+enum HeadLookup {
+    Found(NodeId),
+    Missing,
+    Limit,
+}
+
+fn find_html_head(document: &Document, discovery: &mut StylesheetDiscovery) -> HeadLookup {
+    let mut html = None;
+    for node_id in document.children(document.root()) {
+        if discovery.head_lookup_children_scanned == MAX_STYLESHEET_HEAD_LOOKUP_CHILDREN {
+            return HeadLookup::Limit;
+        }
+        discovery.head_lookup_children_scanned += 1;
+        if matches!(document.node(node_id).map(|node| node.kind()),
+            Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("html"))
+        {
+            html = Some(node_id);
+            break;
+        }
+    }
+    let Some(html) = html else {
+        return HeadLookup::Missing;
+    };
+
+    for node_id in document.children(html) {
+        if discovery.head_lookup_children_scanned == MAX_STYLESHEET_HEAD_LOOKUP_CHILDREN {
+            return HeadLookup::Limit;
+        }
+        discovery.head_lookup_children_scanned += 1;
+        if matches!(document.node(node_id).map(|node| node.kind()),
+            Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("head"))
+        {
+            return HeadLookup::Found(node_id);
+        }
+    }
+
+    HeadLookup::Missing
 }
 
 fn attribute_value<'a>(element: &'a acro_dom::ElementData, name: &str) -> Option<&'a str> {

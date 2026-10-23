@@ -1,7 +1,7 @@
 use acro_browser::{
-    MAX_STYLESHEET_HEAD_CHILDREN, MAX_STYLESHEET_LINK_REFERENCES,
-    MAX_STYLESHEET_REFERENCE_URL_BYTES, NavigationUrl, StylesheetDiscoveryLimit,
-    discover_stylesheet_references,
+    MAX_STYLESHEET_HEAD_CHILDREN, MAX_STYLESHEET_HEAD_LOOKUP_CHILDREN,
+    MAX_STYLESHEET_LINK_REFERENCES, MAX_STYLESHEET_REFERENCE_URL_BYTES, NavigationUrl,
+    StylesheetDiscoveryLimit, discover_stylesheet_references,
 };
 use acro_dom::{Attribute, Document};
 use acro_foundation::NodeId;
@@ -258,5 +258,57 @@ fn bounds_head_child_scanning() {
     assert_eq!(
         discovery.limit(),
         Some(StylesheetDiscoveryLimit::HeadChildScan)
+    );
+}
+
+#[test]
+fn bounds_document_root_scanning_while_locating_the_html_element() {
+    let mut document = Document::new();
+    for _ in 0..MAX_STYLESHEET_HEAD_LOOKUP_CHILDREN {
+        let text = document.create_text(" ").unwrap();
+        document.append_child(document.root(), text).unwrap();
+    }
+    let html = document.create_element("html", Vec::new()).unwrap();
+    let head = document.create_element("head", Vec::new()).unwrap();
+    document.append_child(document.root(), html).unwrap();
+    document.append_child(html, head).unwrap();
+    let page = NavigationUrl::parse("https://example.test/index.html").unwrap();
+
+    let discovery = discover_stylesheet_references(&page, &document);
+    assert_eq!(
+        discovery.head_lookup_children_scanned(),
+        MAX_STYLESHEET_HEAD_LOOKUP_CHILDREN
+    );
+    assert_eq!(discovery.head_children_scanned(), 0);
+    assert!(discovery.references().is_empty());
+    assert_eq!(
+        discovery.limit(),
+        Some(StylesheetDiscoveryLimit::HeadLookupScan)
+    );
+}
+
+#[test]
+fn bounds_html_child_scanning_while_locating_the_head_element() {
+    let mut document = Document::new();
+    let html = document.create_element("html", Vec::new()).unwrap();
+    document.append_child(document.root(), html).unwrap();
+    for _ in 1..MAX_STYLESHEET_HEAD_LOOKUP_CHILDREN {
+        let text = document.create_text(" ").unwrap();
+        document.append_child(html, text).unwrap();
+    }
+    let head = document.create_element("head", Vec::new()).unwrap();
+    document.append_child(html, head).unwrap();
+    let page = NavigationUrl::parse("https://example.test/index.html").unwrap();
+
+    let discovery = discover_stylesheet_references(&page, &document);
+    assert_eq!(
+        discovery.head_lookup_children_scanned(),
+        MAX_STYLESHEET_HEAD_LOOKUP_CHILDREN
+    );
+    assert_eq!(discovery.head_children_scanned(), 0);
+    assert!(discovery.references().is_empty());
+    assert_eq!(
+        discovery.limit(),
+        Some(StylesheetDiscoveryLimit::HeadLookupScan)
     );
 }
