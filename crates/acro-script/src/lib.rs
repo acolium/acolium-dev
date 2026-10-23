@@ -1665,6 +1665,29 @@ mod tests {
             runtime.evaluate("statusElement.className"),
             Ok(ScriptValue::String("gamma".into()))
         );
+        for (source, expected_name) in [
+            (
+                "try { classTokens.replace('bad token', ''); 'missed' } catch (error) { error.name }",
+                "SyntaxError",
+            ),
+            (
+                "try { classTokens.replace('', 'bad token'); 'missed' } catch (error) { error.name }",
+                "SyntaxError",
+            ),
+            (
+                "try { classTokens.replace('bad token', 'also bad'); 'missed' } catch (error) { error.name }",
+                "InvalidCharacterError",
+            ),
+        ] {
+            assert_eq!(
+                runtime.evaluate(source),
+                Ok(ScriptValue::String(expected_name.into()))
+            );
+            assert_eq!(
+                runtime.evaluate("statusElement.className"),
+                Ok(ScriptValue::String("gamma".into()))
+            );
+        }
         assert_eq!(
             runtime.with_document(|document| document.mutation_revision()),
             Ok(initial_revision + 3)

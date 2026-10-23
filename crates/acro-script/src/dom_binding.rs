@@ -89,12 +89,16 @@ const DOM_BOOTSTRAP: &str = r#"
       error.name = name;
       return error;
     };
+    const containsAsciiWhitespace = token => {
+      for (let index = 0; index < token.length; index++) {
+        if (asciiWhitespace(applyWithOne(stringCharCodeAt, token, index))) return true;
+      }
+      return false;
+    };
     const validateClassToken = token => {
       if (token.length === 0) throw classListError("SyntaxError", "The token must not be empty");
-      for (let index = 0; index < token.length; index++) {
-        if (asciiWhitespace(applyWithOne(stringCharCodeAt, token, index))) {
-          throw classListError("InvalidCharacterError", "The token must not contain ASCII whitespace");
-        }
+      if (containsAsciiWhitespace(token)) {
+        throw classListError("InvalidCharacterError", "The token must not contain ASCII whitespace");
       }
     };
     const classTokenState = handle => {
@@ -223,8 +227,12 @@ const DOM_BOOTSTRAP: &str = r#"
         if (arguments.length < 2) throw new TypeErrorCtor("classList.replace requires two tokens");
         const name = toDOMString(token);
         const replacement = toDOMString(newToken);
-        validateClassToken(name);
-        validateClassToken(replacement);
+        if (name.length === 0 || replacement.length === 0) {
+          throw classListError("SyntaxError", "The token must not be empty");
+        }
+        if (containsAsciiWhitespace(name) || containsAsciiWhitespace(replacement)) {
+          throw classListError("InvalidCharacterError", "The token must not contain ASCII whitespace");
+        }
         const handle = classListHandle(this);
         const tokens = classTokenState(handle).tokens;
         let oldPresent = false;
