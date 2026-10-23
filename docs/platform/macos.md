@@ -4,6 +4,10 @@ macOS is Acrolium's first historically runtime-verified platform. The `acro-plat
 
 The opt-in `interactive_demo` example provides a persistent local fixture window with link navigation, selection, copy and scrolling. Run it with `CARGO_NET_OFFLINE=true cargo run -p acro-platform-macos --example interactive_demo`; add `-- --verify-interactions` to print known logical pointer targets and per-event state/redraw/rebuild counters while manually exercising the native window. The reviewer refinement reprints target positions after page/navigation changes and scroll, not only resize; the updated path still requires actual native verification. Its fixture-only route policy and CPU evidence are recorded in [interactive demo and input-cost evidence](../evidence/interactive-demo.md). Its build and CPU replay tests do not replace native window/Metal/clipboard verification.
 
+## Local fixture preview bundle
+
+On macOS, `CARGO_NET_OFFLINE=true ./scripts/package-preview-macos.sh` builds the demo and copies its executable into `target/AcroliumPreview.app`. The script validates the bundle layout, executable copy and `Info.plist`; its unique `dev.acrolium.preview` identifier avoids the duplicate identifier used by earlier demo bundles. Launch it with `/usr/bin/open -n "$PWD/target/AcroliumPreview.app"`. This unsigned local bundle is only a convenient launch path for the two compiled-in fixture pages; it has no address bar, general URL loader, network access, external scripts or release signing.
+
 ## Responsibilities
 
 - application/event-loop lifecycle;

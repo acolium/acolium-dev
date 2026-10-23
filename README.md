@@ -18,7 +18,7 @@ The repository contains a macOS-verified native rendering vertical slice plus gr
 - iterative normal flow with shared text/image baselines, supported inline box fragments, horizontal inline-image margins/padding/borders, `vertical-align: baseline|top|bottom` for replaced inline images, and a bounded structured-table algorithm with sparse `colspan` placement;
 - backend-neutral layout/paint resources, DOM-preorder box/text/image paint and hit regions, and decoded-image fragments;
 - an `acro-interaction` foundation for pointer/scroll-aware link requests, hover and keyboard focus, grapheme/shaped-cluster-safe text caret and selection, logical-order text copy, atomic image selection and alt-text copy; a lazy generation-scoped caret-region index bounds retained metadata to one region index per text fragment;
-- a persistent, opt-in macOS `interactive_demo` with two compiled-in fixture pages, fixture-only Back/Forward/Reload, link/text/image interactions and clipboard adapter; CPU replay covers its model, while real native gestures and clipboard effects remain unverified;
+- a persistent, opt-in macOS `interactive_demo` with two compiled-in fixture pages, fixture-only Back/Forward/Reload, link/text/image interactions and clipboard adapter; `scripts/package-preview-macos.sh` builds it as an unsigned local `.app`, while real native gestures and clipboard effects remain unverified;
 - a platform-neutral `acro-browser` controller with bounded one-tab history, redirect replacement, loading/Stop state and owner-scoped generation tokens. It is not yet an address bar, URL loader or JavaScript runtime;
 - an on-demand, scene-generation-checked fragment semantic snapshot with text/image labels, link associations, focus and selection; it is not a complete accessibility tree or VoiceOver implementation;
 - HarfRust text shaping, system-font fallback, Unicode bidi run segmentation, aggregate and primary-face font metrics, Unicode 15.0 cluster-safe line planning, and bounded shaping/glyph caches;
@@ -41,6 +41,15 @@ Hosted CI is intentionally disabled unless the user explicitly authorizes it. Ru
 CARGO_NET_OFFLINE=true ./scripts/check-local.sh
 CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh
 ```
+
+On macOS, build and launch the limited fixture preview with:
+
+```sh
+CARGO_NET_OFFLINE=true ./scripts/package-preview-macos.sh
+/usr/bin/open -n "$PWD/target/AcroliumPreview.app"
+```
+
+This bundle has a unique local application identity but remains a two-page offline fixture, not a general URL browser or public release.
 
 On a macOS development machine with the native renderer available, also run:
 

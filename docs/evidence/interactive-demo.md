@@ -23,6 +23,17 @@ Controls:
 - Click an unlinked image to select it. A short click on the linked image follows its allowlisted fixture route, while dragging either image selects it; Command+C copies its alt text when present. This does not copy image pixels.
 - Scroll to move the document transform while retaining the current scene.
 
+## Local macOS preview bundle
+
+Build and launch the fixture preview on macOS with:
+
+```sh
+CARGO_NET_OFFLINE=true ./scripts/package-preview-macos.sh
+/usr/bin/open -n "$PWD/target/AcroliumPreview.app"
+```
+
+On 2026-10-24 the packaging script built the locked `interactive_demo` target offline, passed `plutil -lint`, checked the required `Info.plist` values, confirmed the executable is copied rather than symlinked, and compared it byte-for-byte with Cargo's output. LaunchServices started `Acrolium Preview` with the unique `dev.acrolium.preview` identity; app inventory showed it separately from the older duplicate-ID demo bundles. CUA attachment timed out after 30 seconds by bundle ID and 60 seconds by bundle path, so no native pointer, keyboard, clipboard or pixel-change interaction was observed. The bundle/launch check does not establish native interaction or release readiness.
+
 The resolver accepts only `index.html`, `details.html`, `./` forms of those routes, the exact `fixture://local/` origin, and fragments containing at most 128 ASCII letters, digits, `_`, `-` or `.`. It rejects query strings, percent escapes, path traversal, backslashes, protocol-relative URLs and every other scheme. History retains at most 16 locations. Pointer/key interaction uses the current scene generation; stale requests are discarded.
 
 Each page layout logs its route, rebuild count, parse/style/layout/paint durations and DOM/text/image counts. Pointer movement and scroll do not call the HTML/style/layout pipeline. Resize and cross-page navigation do.
