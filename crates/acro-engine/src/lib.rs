@@ -598,6 +598,48 @@ mod tests {
     }
 
     #[test]
+    fn root_selector_and_specificity_reach_rendered_text_commands() {
+        let output = render_html(
+            include_str!("../../../tests/fixtures/selector-root.html"),
+            Size::new(320.0, 200.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let find_tag = |tag: &str| {
+            output
+                .document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(output.document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case(tag))
+                })
+                .unwrap()
+        };
+        let target = output
+            .document
+            .node_ids()
+            .find(|node_id| {
+                matches!(output.document.node(*node_id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "target"))
+            })
+            .unwrap();
+        let html = find_tag("html");
+        let body = find_tag("body");
+        let root_color = acro_style::Color::rgb(0, 128, 0);
+        let non_root_color = acro_style::Color::rgb(128, 0, 128);
+
+        assert_eq!(output.styles.get(html).color, root_color);
+        assert_eq!(output.styles.get(body).color, non_root_color);
+        assert_eq!(output.styles.get(target).color, non_root_color);
+        assert!(output.display_list.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawText { source, color, .. }
+                if output.display_list.text_sources.source(*source) == Some("Root selector match")
+                    && *color == non_root_color
+        )));
+    }
+
+    #[test]
     fn supplied_linked_stylesheet_text_reaches_layout_and_paint() {
         let document = acro_html::parse(
             "<html><head><link rel='stylesheet' href='site.css'></head><body><p id='target'>hidden by linked CSS</p></body></html>",

@@ -41,6 +41,7 @@ fn main() {
     print_attribute_selector_cases();
     print_negation_selector_cases();
     print_only_child_selector_cases();
+    print_root_selector_cases();
 }
 
 fn measure(document: &acro_dom::Document, iterations: usize) -> Duration {
@@ -568,6 +569,88 @@ fn print_only_child_selector_cases() {
             println!(
                 "{pattern},{parent_count},{element_count},{iterations},{:.3},{previous_sibling_map_bytes},{last_child_bitset_bytes}",
                 samples[SAMPLE_COUNT / 2] / 1_000.0,
+            );
+        }
+    }
+}
+
+fn print_root_selector_cases() {
+    println!("pattern,parent_count,elements,iterations,median_us_per_pass");
+    for parent_count in [64, 512, 2_048] {
+        for root_class in [true, false] {
+            for (selector, pattern) in [
+                (
+                    ".target",
+                    if root_class {
+                        "class-only-root"
+                    } else {
+                        "class-only-descendant"
+                    },
+                ),
+                (
+                    ".target:root, .target",
+                    if root_class { "root-hit" } else { "root-miss" },
+                ),
+            ] {
+                let mut html = format!("<style>{selector} {{ color: red; }}</style>");
+                html.push_str(if root_class {
+                    "<html class='target'><body>"
+                } else {
+                    "<html><body>"
+                });
+                for _ in 0..parent_count {
+                    html.push_str("<div><span class='target'></span></div>");
+                }
+                let document = parse(&html).expect("generated root-selector fixture parses");
+                let element_count = document
+                    .node_ids()
+                    .filter(|id| {
+                        matches!(
+                            document.node(*id).map(|node| node.kind()),
+                            Some(NodeKind::Element(_))
+                        )
+                    })
+                    .count();
+                let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / element_count).clamp(1, 64);
+                black_box(compute_styles(&document));
+                let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+                for _ in 0..SAMPLE_COUNT {
+                    let elapsed = measure(&document, iterations);
+                    samples.push(elapsed.as_nanos() as f64 / iterations as f64);
+                }
+                samples.sort_by(f64::total_cmp);
+                println!(
+                    "{pattern},{parent_count},{element_count},{iterations},{:.3}",
+                    samples[SAMPLE_COUNT / 2] / 1_000.0
+                );
+            }
+        }
+        for (selector, pattern) in [("*", "universal"), (":root, *", "root-universal")] {
+            let mut html = format!("<style>{selector} {{ color: red; }}</style><html><body>");
+            for _ in 0..parent_count {
+                html.push_str("<div><span></span></div>");
+            }
+            let document = parse(&html).expect("generated universal root-selector fixture parses");
+            let element_count = document
+                .node_ids()
+                .filter(|id| {
+                    matches!(
+                        document.node(*id).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    )
+                })
+                .count();
+            let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / element_count).clamp(1, 64);
+            black_box(compute_styles(&document));
+            let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+            for _ in 0..SAMPLE_COUNT {
+                let elapsed = measure(&document, iterations);
+                samples.push(elapsed.as_nanos() as f64 / iterations as f64);
+            }
+            samples.sort_by(f64::total_cmp);
+            println!(
+                "{pattern},{parent_count},{element_count},{iterations},{:.3}",
+                samples[SAMPLE_COUNT / 2] / 1_000.0
             );
         }
     }

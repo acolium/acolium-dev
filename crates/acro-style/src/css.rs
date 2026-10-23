@@ -74,6 +74,7 @@ struct CompoundSelector {
     first_child_count: u16,
     last_child_count: u16,
     only_child_count: u16,
+    root_count: u16,
     empty_count: u16,
     nth_children: Vec<NthChild>,
     nth_last_children: Vec<NthChild>,
@@ -91,6 +92,7 @@ enum SimpleSelector {
     FirstChild,
     LastChild,
     OnlyChild,
+    Root,
     Empty,
     NthChild(NthChild),
     NthLastChild(NthChild),
@@ -529,6 +531,7 @@ impl CompoundSelector {
                 .saturating_add(self.first_child_count)
                 .saturating_add(self.last_child_count)
                 .saturating_add(self.only_child_count)
+                .saturating_add(self.root_count)
                 .saturating_add(self.empty_count)
                 .saturating_add(u16::try_from(self.nth_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.nth_last_children.len()).unwrap_or(u16::MAX))
@@ -552,6 +555,7 @@ impl CompoundSelector {
             .saturating_add(usize::from(self.first_child_count))
             .saturating_add(usize::from(self.last_child_count))
             .saturating_add(usize::from(self.only_child_count))
+            .saturating_add(usize::from(self.root_count))
             .saturating_add(usize::from(self.empty_count))
             .saturating_add(self.nth_children.len())
             .saturating_add(self.nth_last_children.len())
@@ -603,6 +607,7 @@ impl CompoundSelector {
                 .is_none())
             && (self.last_child_count == 0 || scratch.is_last_element_child(document, node_id))
             && (self.only_child_count == 0 || scratch.is_only_element_child(document, node_id))
+            && (self.root_count == 0 || is_document_element(document, node_id))
             && (self.empty_count == 0
                 || !document.children(node_id).any(|child_id| {
                     document
@@ -628,6 +633,25 @@ impl CompoundSelector {
     }
 }
 
+fn is_document_element(document: &Document, node_id: NodeId) -> bool {
+    let Some(parent_id) = document.node(node_id).and_then(|node| node.parent()) else {
+        return false;
+    };
+    if !document
+        .node(parent_id)
+        .is_some_and(|parent| matches!(parent.kind(), NodeKind::Document))
+    {
+        return false;
+    }
+
+    document.children(parent_id).find(|child_id| {
+        matches!(
+            document.node(*child_id).map(|node| node.kind()),
+            Some(NodeKind::Element(_))
+        )
+    }) == Some(node_id)
+}
+
 impl SimpleSelector {
     fn specificity(&self) -> Specificity {
         match self {
@@ -638,6 +662,7 @@ impl SimpleSelector {
             | Self::FirstChild
             | Self::LastChild
             | Self::OnlyChild
+            | Self::Root
             | Self::Empty
             | Self::NthChild(_)
             | Self::NthLastChild(_) => Specificity(0, 1, 0),
@@ -674,6 +699,7 @@ impl SimpleSelector {
                 .is_none(),
             Self::LastChild => scratch.is_last_element_child(document, node_id),
             Self::OnlyChild => scratch.is_only_element_child(document, node_id),
+            Self::Root => is_document_element(document, node_id),
             Self::Empty => !document.children(node_id).any(|child_id| {
                 document
                     .node(child_id)
@@ -1172,6 +1198,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
     let mut first_child_count = 0_u16;
     let mut last_child_count = 0_u16;
     let mut only_child_count = 0_u16;
+    let mut root_count = 0_u16;
     let mut empty_count = 0_u16;
     let mut nth_children = Vec::new();
     let mut nth_last_children = Vec::new();
@@ -1204,6 +1231,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
                 last_child_count = last_child_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("only-child") {
                 only_child_count = only_child_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("root") {
+                root_count = root_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("empty") {
                 empty_count = empty_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("nth-child") {
@@ -1257,6 +1286,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         && first_child_count == 0
         && last_child_count == 0
         && only_child_count == 0
+        && root_count == 0
         && empty_count == 0
         && nth_children.is_empty()
         && nth_last_children.is_empty()
@@ -1275,6 +1305,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         first_child_count,
         last_child_count,
         only_child_count,
+        root_count,
         empty_count,
         nth_children,
         nth_last_children,
@@ -1311,6 +1342,9 @@ fn parse_simple_selector(source: &str) -> Option<SimpleSelector> {
     }
     if compound.only_child_count == 1 {
         return Some(SimpleSelector::OnlyChild);
+    }
+    if compound.root_count == 1 {
+        return Some(SimpleSelector::Root);
     }
     if compound.empty_count == 1 {
         return Some(SimpleSelector::Empty);
@@ -3211,6 +3245,8 @@ mod tests {
             "div:last-childing",
             "div:only-child()",
             "div:only-childing",
+            "div:root()",
+            "div:rooting",
             "div:nth-last-childing(2)",
         ] {
             assert!(parse_selector(source).is_none(), "accepted {source:?}");
@@ -3263,6 +3299,10 @@ mod tests {
             ("div:not([data-label='a)b,c'])", super::Specificity(0, 1, 1)),
             ("div:not(:first-child)", super::Specificity(0, 1, 1)),
             ("div:not(:only-child)", super::Specificity(0, 1, 1)),
+            (":root", super::Specificity(0, 1, 0)),
+            ("html:root", super::Specificity(0, 1, 1)),
+            (":root:root", super::Specificity(0, 2, 0)),
+            (":not(:root)", super::Specificity(0, 1, 0)),
         ] {
             assert_eq!(
                 parse_selector(source).unwrap().specificity(),
@@ -3294,6 +3334,7 @@ mod tests {
 
         assert!(parse_stylesheet(".valid, .target:not(.a.b) { color: red; }", 0).is_empty());
         assert!(parse_stylesheet(".valid, .target:only-childing { color: red; }", 0).is_empty());
+        assert!(parse_stylesheet(".valid, .target:rooting { color: red; }", 0).is_empty());
     }
 
     #[test]
@@ -3373,6 +3414,94 @@ mod tests {
         assert!(index.candidate_rules(element, &mut candidates));
         assert!(candidates.contains(&0));
         assert_eq!(index.universal, [0]);
+    }
+
+    #[test]
+    fn root_selector_matches_only_the_document_element_and_keeps_index_candidates() {
+        let document =
+            acro_html::parse("<html><body><div id='nested'></div></body></html>").unwrap();
+        let find_tag = |tag: &str| {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case(tag))
+                })
+                .unwrap()
+        };
+        let root = find_tag("html");
+        let body = find_tag("body");
+        let nested = document
+            .node_ids()
+            .find(|node_id| {
+                matches!(document.node(*node_id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "nested"))
+            })
+            .unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+        let matches = |source: &str, node_id, scratch: &mut SelectorMatchScratch| {
+            parse_selector(source)
+                .unwrap()
+                .matches(&document, node_id, scratch)
+        };
+
+        for source in [":root", "html:root", "*:root", ":root:root"] {
+            assert!(
+                matches(source, root, &mut scratch),
+                "did not match {source:?}"
+            );
+        }
+        for source in ["body:root", ":root:not(:root)"] {
+            assert!(!matches(source, root, &mut scratch), "matched {source:?}");
+        }
+        for node_id in [body, nested] {
+            assert!(!matches(":root", node_id, &mut scratch));
+            assert!(matches(":not(:root)", node_id, &mut scratch));
+        }
+        assert!(!matches(":not(:root)", root, &mut scratch));
+        assert!(scratch.ancestors.is_empty());
+        assert!(scratch.previous_element_siblings.is_empty());
+        assert!(scratch.last_element_children.is_empty());
+        assert!(scratch.element_child_positions.is_empty());
+        assert!(scratch.element_child_positions_from_end.is_empty());
+
+        let mut source = String::from(":root { color: red; }");
+        for index in 0..15 {
+            source.push_str(&format!(".unused{index} {{ color: blue; }}"));
+        }
+        let rules = parse_stylesheet(&source, 0);
+        let index = RuleIndex::new(&rules);
+        let root_element = match document.node(root).map(|node| node.kind()) {
+            Some(NodeKind::Element(element)) => element,
+            _ => unreachable!(),
+        };
+        let mut candidates = Vec::new();
+        assert!(index.candidate_rules(root_element, &mut candidates));
+        assert!(candidates.contains(&0));
+        assert_eq!(index.universal, [0]);
+
+        let tagged_rules = parse_stylesheet("html:root { color: red; }", 0);
+        let tagged_index = RuleIndex::new(&tagged_rules);
+        assert_eq!(tagged_index.by_tag.get("html").unwrap(), &[0]);
+    }
+
+    #[test]
+    fn root_selector_matches_only_the_first_document_element_child() {
+        let mut document = Document::new();
+        let text = document.create_text("leading text").unwrap();
+        let first = document.create_element("first", Vec::new()).unwrap();
+        let second = document.create_element("second", Vec::new()).unwrap();
+        document.append_child(document.root(), text).unwrap();
+        document.append_child(document.root(), first).unwrap();
+        document.append_child(document.root(), second).unwrap();
+        let root_selector = parse_selector(":root").unwrap();
+        let not_root_selector = parse_selector(":not(:root)").unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+
+        assert!(root_selector.matches(&document, first, &mut scratch));
+        assert!(!root_selector.matches(&document, second, &mut scratch));
+        assert!(!not_root_selector.matches(&document, first, &mut scratch));
+        assert!(not_root_selector.matches(&document, second, &mut scratch));
     }
 
     #[test]

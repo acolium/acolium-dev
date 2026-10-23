@@ -6,8 +6,8 @@ Before the original ancestry change, each selector-list entry could contain only
 compound. The current matcher supports chains joined by whitespace for a descendant relationship or
 `>` for a direct-child relationship, followed optionally by one final `+` adjacent-sibling
 relationship. Existing descendant/child chains may precede `+`; a selector with a later combinator
-is rejected as unsupported. The supported structural pseudo-classes are `:first-child`, `:last-child`,
-`:nth-child()`, `:nth-last-child()` and `:empty`; each may appear in any compound. Optional CSS whitespace
+is rejected as unsupported. The supported structural pseudo-classes are `:root`, `:first-child`, `:last-child`,
+`:only-child`, `:nth-child()`, `:nth-last-child()` and `:empty`; each may appear in any compound. Optional CSS whitespace
 around `>` and `+` is accepted. Specificity sums IDs, classes, pseudo-classes and type selectors
 across all compounds; each repeated pseudo-class occurrence increases the pseudo-class component.
 The selector index continues to key each selector by its rightmost type/class/id, while every
@@ -350,3 +350,29 @@ The benchmark compares `.target` and `.target:only-child` over single-child and 
 On these synthetic trees, hit paths added about 9.6–11.3% over the matching single-child class-only control; miss paths added about 4.5–8.9% over the multiple-child class-only control. The miss workload contains one additional element sibling per parent in both compared cases. At 2,048 parents, the hit path lazily used a 16,408-byte previous-sibling map and a 520-byte last-child bitset; the miss path used 24,600 and 776 bytes for its larger tree. These are pass-scoped payload sizes, not total allocator or process memory. The timings include parse/index/cascade work and do not establish real-page latency or a general performance bound.
 
 **Verification:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style -p acro-engine` passed 95 style tests and 29 engine tests. The tests cover element-parent/root boundaries, text siblings, distinct element sibling types, parser rejection, repeated specificity, use inside `:not()`, universal candidate indexing, specificity order, and rendered text colors. The full local gate, render trace and native pixel smoke are recorded in the current handover; native pixels do not establish live input behavior.
+
+## `:root` structural matching
+
+Selectors Level 3 `:root` matches the root element of the document tree and contributes pseudo-class specificity. In Acrolium's DOM, this is the first element child of the `Document` node, even if text or other non-element children precede it. A later direct element child does not match, and the selector does not require a hard-coded `html` tag. See [Selectors Level 3 §6.6.5.1](https://www.w3.org/TR/2011/REC-css3-selectors-20110929/#root-pseudo).
+
+The case-insensitive `:root` spelling is accepted in compounds and as the single argument to `:not()`. Repeated occurrences each contribute pseudo-class specificity. Matching performs one parent lookup and node-kind check; it adds no DOM field or pass-scoped scratch. A pure `:root` selector remains in the universal candidate bucket, while a positive type, class or ID in the rightmost compound keeps its existing indexed bucket.
+
+The benchmark pairs `.target` with `.target:root, .target` on the same target classes, both when the document root has that class and when only descendants do. It also pairs `*` with `:root, *` so every element receives the same style in both cases while the root predicate is evaluated across the universal bucket. Each value is a median of nine samples over up to 64 style passes. Two macOS 14.7.1 arm64 / Rust 1.87.0 runs measured microseconds per pass:
+
+| Parent count | Elements | Class root control runs 1/2 | Root hit runs 1/2 | Class descendant control runs 1/2 | Root miss runs 1/2 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | 132 | 12.154 / 12.171 | 13.970 / 13.988 | 12.578 / 12.165 | 13.958 / 13.935 |
+| 512 | 1,028 | 92.231 / 92.385 | 105.474 / 104.626 | 92.299 / 91.987 | 104.150 / 103.996 |
+| 2,048 | 4,100 | 360.514 / 361.270 | 410.865 / 408.860 | 359.697 / 358.407 | 408.865 / 410.510 |
+
+| Parent count | Elements | Universal control runs 1/2 | Root plus universal runs 1/2 |
+| ---: | ---: | ---: | ---: |
+| 64 | 132 | 12.634 / 12.204 | 13.571 / 13.159 |
+| 512 | 1,028 | 89.708 / 90.347 | 98.767 / 98.061 |
+| 2,048 | 4,100 | 358.011 / 359.723 | 388.781 / 387.857 |
+
+At 2,048 parents, the added class-keyed root selector-list member measured 13.2–14.5% above its class-only control; the added universal root member measured 7.8–8.6% above the universal control. These full-pass comparisons include stylesheet parsing, candidate indexing, matching and cascade. They measure the cost of adding a selector-list member on these synthetic trees, not a standalone latency or real-page bound.
+
+The style tests cover the first element child of `Document`, a later direct element child, non-root matches, preceding text, `:not(:root)`, repeated specificity, invalid pseudo spellings, universal and tag-index candidates, and empty selector scratch. The engine fixture [selector-root.html](../../tests/fixtures/selector-root.html) applies `:root` before a later lower-specificity `html` rule and checks that `body:root` is excluded while `body:not(:root)` reaches rendered text.
+
+**Verification:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style -p acro-engine` passed 97 style tests and 30 engine tests. `CARGO_NET_OFFLINE=true cargo +1.87.0 bench --locked -p acro-style --bench style_matching` was run twice for the measurements above. The full workspace gate and render/native pixel smokes for this source revision are recorded in the current handover.
