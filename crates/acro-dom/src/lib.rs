@@ -383,10 +383,11 @@ impl Document {
         Ok(())
     }
 
-    /// Adds or removes one HTML boolean attribute while preserving the order of other attributes.
+    /// Sets or removes one HTML boolean attribute while preserving attribute order.
     ///
-    /// Attribute names compare ASCII-case-insensitively. Failed updates leave the element and
-    /// document accounting unchanged.
+    /// Setting a present attribute normalizes its value to the empty string. Attribute names
+    /// compare ASCII-case-insensitively. Failed updates leave the element and document accounting
+    /// unchanged.
     pub fn set_element_boolean_attribute(
         &mut self,
         id: NodeId,
@@ -403,6 +404,7 @@ impl Document {
             .filter(|attribute| attribute.name.eq_ignore_ascii_case(name));
         let mut matching_count = 0usize;
         let mut matching_string_bytes = 0usize;
+        let mut matching_value_bytes = 0usize;
         for attribute in matching_attributes {
             matching_count = matching_count
                 .checked_add(1)
@@ -411,12 +413,38 @@ impl Document {
                 .checked_add(attribute.name.len())
                 .and_then(|bytes| bytes.checked_add(attribute.value.len()))
                 .ok_or(DomError::StringPayloadLimitExceeded)?;
+            matching_value_bytes = matching_value_bytes
+                .checked_add(attribute.value.len())
+                .ok_or(DomError::StringPayloadLimitExceeded)?;
         }
-        if present == (matching_count > 0) {
+        if !present && matching_count == 0 {
             return Ok(());
         }
 
         if present {
+            if matching_count > 0 {
+                if matching_value_bytes == 0 {
+                    return Ok(());
+                }
+                let next_string_payload_bytes = self
+                    .string_payload_bytes
+                    .checked_sub(matching_value_bytes)
+                    .ok_or(DomError::StringPayloadLimitExceeded)?;
+                let next_revision = self.next_mutation_revision()?;
+                let node = &mut self.nodes[id.index()];
+                let NodeKind::Element(element) = &mut node.kind else {
+                    unreachable!("element kind was checked before mutation");
+                };
+                for attribute in &mut element.attributes {
+                    if attribute.name.eq_ignore_ascii_case(name) {
+                        attribute.value = String::new().into_boxed_str();
+                    }
+                }
+                self.string_payload_bytes = next_string_payload_bytes;
+                self.mutation_revision = next_revision;
+                return Ok(());
+            }
+
             let next_attribute_count = self
                 .attribute_count
                 .checked_add(1)
@@ -1103,12 +1131,30 @@ mod tests {
         document
             .set_element_boolean_attribute(element, "disabled", true)
             .unwrap();
-        assert_eq!(document.mutation_revision(), before_revision);
+        assert_eq!(document.mutation_revision(), before_revision + 1);
+        assert_eq!(
+            document.memory_stats().string_payload_bytes,
+            before_bytes - "false".len()
+        );
+        assert!(matches!(
+            document.node(element).unwrap().kind(),
+            NodeKind::Element(data)
+                if data.attributes == [
+                    Attribute::new("id", "choice"),
+                    Attribute::new("DISABLED", ""),
+                    Attribute::new("type", "checkbox"),
+                ]
+        ));
+
+        document
+            .set_element_boolean_attribute(element, "disabled", true)
+            .unwrap();
+        assert_eq!(document.mutation_revision(), before_revision + 1);
 
         document
             .set_element_boolean_attribute(element, "disabled", false)
             .unwrap();
-        assert_eq!(document.mutation_revision(), before_revision + 1);
+        assert_eq!(document.mutation_revision(), before_revision + 2);
         assert_eq!(
             document.memory_stats().string_payload_bytes,
             before_bytes - "DISABLEDfalse".len()
@@ -1125,7 +1171,7 @@ mod tests {
         document
             .set_element_boolean_attribute(element, "disabled", true)
             .unwrap();
-        assert_eq!(document.mutation_revision(), before_revision + 2);
+        assert_eq!(document.mutation_revision(), before_revision + 3);
         assert!(matches!(
             document.node(element).unwrap().kind(),
             NodeKind::Element(data)
@@ -1138,7 +1184,7 @@ mod tests {
         document
             .set_element_boolean_attribute(element, "disabled", true)
             .unwrap();
-        assert_eq!(document.mutation_revision(), before_revision + 2);
+        assert_eq!(document.mutation_revision(), before_revision + 3);
     }
 
     #[test]
@@ -1681,7 +1727,11 @@ mod tests {
         let mut document = Document::new();
         let text = document.create_text("kept").unwrap();
         let child = document.create_element("child", vec![]).unwrap();
+        let boolean_attribute = document
+            .create_element("input", vec![Attribute::new("disabled", "false")])
+            .unwrap();
         let node_count = document.len();
+        let memory_stats = document.memory_stats();
         document.mutation_revision = u64::MAX;
 
         assert_eq!(
@@ -1696,8 +1746,18 @@ mod tests {
             document.create_element("blocked", vec![]),
             Err(DomError::MutationRevisionExhausted)
         );
+        assert_eq!(
+            document.set_element_boolean_attribute(boolean_attribute, "disabled", true),
+            Err(DomError::MutationRevisionExhausted)
+        );
         assert_eq!(document.len(), node_count);
         assert_eq!(document.node(child).unwrap().parent(), None);
+        assert_eq!(document.memory_stats(), memory_stats);
+        assert!(matches!(
+            document.node(boolean_attribute).unwrap().kind(),
+            NodeKind::Element(data)
+                if data.attributes == [Attribute::new("disabled", "false")]
+        ));
         assert!(
             matches!(document.node(text).unwrap().kind(), NodeKind::Text(value) if &**value == "kept")
         );

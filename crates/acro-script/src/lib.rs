@@ -1423,6 +1423,17 @@ mod tests {
         let initial_revision = runtime
             .with_document(|document| document.mutation_revision())
             .expect("document is bound");
+        runtime
+            .with_document_mut(|document| {
+                document.set_element_attribute_value(checkbox, "disabled", "false")
+            })
+            .expect("document remains bound")
+            .expect("attribute update succeeds");
+        assert_eq!(
+            runtime.evaluate("checkbox.disabled"),
+            Ok(ScriptValue::Boolean(true)),
+            "boolean reflection uses attribute presence rather than its value"
+        );
 
         assert_eq!(
             runtime.evaluate("checkbox.disabled = 'false'; checkbox.disabled"),
@@ -1432,18 +1443,22 @@ mod tests {
         let disabled_revision = runtime
             .with_document(|document| document.mutation_revision())
             .expect("document remains bound");
-        assert_eq!(disabled_revision, initial_revision + 1);
+        assert_eq!(disabled_revision, initial_revision + 2);
         assert_eq!(
             runtime.with_document(|document| document.checkbox_is_disabled(checkbox)),
             Ok(Some(true))
         );
-        assert!(runtime
-            .with_document(|document| matches!(
-                document.node(checkbox).map(acro_dom::Node::kind),
-                Some(acro_dom::NodeKind::Element(element))
-                    if element.attributes.last().is_some_and(|attribute| attribute.name.as_ref() == "disabled")
-            ))
-            .expect("document remains bound"));
+        assert!(
+            runtime
+                .with_document(|document| matches!(
+                    document.node(checkbox).map(acro_dom::Node::kind),
+                    Some(acro_dom::NodeKind::Element(element))
+                        if element.attributes.last().is_some_and(|attribute| {
+                            attribute.name.as_ref() == "disabled" && attribute.value.is_empty()
+                        })
+                ))
+                .expect("document remains bound")
+        );
 
         assert_eq!(
             runtime.evaluate("checkbox.disabled = 0; checkbox.disabled"),
