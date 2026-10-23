@@ -4,6 +4,7 @@
 mod document_snapshot;
 mod navigation;
 mod navigation_url;
+mod page_worker;
 mod stylesheet;
 mod stylesheet_response;
 mod task_queue;
@@ -17,6 +18,11 @@ pub use navigation::{
     InvalidHistoryLimit, LoadState, MAX_HISTORY_ENTRIES, NavigationController, NavigationGeneration,
 };
 pub use navigation_url::{MAX_NAVIGATION_URL_BYTES, NavigationUrl, NavigationUrlError};
+pub use page_worker::{
+    PAGE_WORKER_QUEUE_CAPACITY, PAGE_WORKER_STACK_SIZE_BYTES, PageWorker, PageWorkerExit,
+    PageWorkerPanicked, PageWorkerSnapshotWaitOutcome, PageWorkerSpawnError,
+    PageWorkerSubmitOutcome,
+};
 pub use stylesheet::{
     MAX_STYLESHEET_HEAD_CHILDREN, MAX_STYLESHEET_HEAD_LOOKUP_CHILDREN,
     MAX_STYLESHEET_LINK_REFERENCES, MAX_STYLESHEET_REFERENCE_URL_BYTES, StylesheetDiscovery,

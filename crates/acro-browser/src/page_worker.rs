@@ -1,0 +1,860 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::sync::{Arc, Condvar, Mutex, TryLockError};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use acro_dom::Document;
+use acro_script::{ScriptLimits, ScriptRuntime};
+
+use crate::{
+    BROWSER_TASK_QUEUE_CAPACITY, BrowserTask, BrowserTaskPopOutcome, BrowserTaskPushOutcome,
+    BrowserTaskQueue, DocumentSnapshotCaptureOutcome, DocumentSnapshotLimits,
+    DocumentSnapshotTakeOutcome, LatestDocumentSnapshot, NavigationGeneration,
+    PageTaskEnqueueOutcome, PageTaskRunOutcome, PageTaskRunner, PageTaskRunnerInitError,
+    TaskRuntimeRetirementReason,
+};
+
+/// Native stack reserved for the owner thread that constructs the trusted-fixture script runtime.
+pub const PAGE_WORKER_STACK_SIZE_BYTES: usize = 2 * 1024 * 1024;
+const _: [(); 2 * 1024 * 1024] = [(); PAGE_WORKER_STACK_SIZE_BYTES];
+
+/// Maximum number of input tasks retained while one page worker is busy.
+pub const PAGE_WORKER_QUEUE_CAPACITY: usize = BROWSER_TASK_QUEUE_CAPACITY;
+
+struct PageWorkerIngress {
+    state: Mutex<PageWorkerIngressState>,
+    available: Condvar,
+}
+
+struct PageWorkerIngressState {
+    queue: BrowserTaskQueue,
+    stopped: bool,
+}
+
+impl PageWorkerIngress {
+    fn new(generation: NavigationGeneration) -> Self {
+        Self {
+            state: Mutex::new(PageWorkerIngressState {
+                queue: BrowserTaskQueue::new(generation),
+                stopped: false,
+            }),
+            available: Condvar::new(),
+        }
+    }
+}
+
+/// Result of attempting to submit a browser input task to its page worker.
+#[must_use]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageWorkerSubmitOutcome {
+    /// The task entered the bounded worker queue.
+    Queued,
+    /// An adjacent tail pointer move was replaced with this newer position.
+    CoalescedPointerMove,
+    /// The worker queue is full; the caller can retry or discard the input.
+    QueueFull,
+    /// The pointer position was not finite.
+    InvalidPointerPosition,
+    /// Another non-blocking submit or shutdown operation currently holds the admission gate.
+    Contended,
+    /// The task belongs to a different navigation generation.
+    StaleGeneration,
+    /// Shutdown was requested or the worker has exited.
+    WorkerStopped,
+}
+
+/// Observable reason that a page worker stopped.
+#[must_use]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PageWorkerExit {
+    /// The owner requested shutdown or retired the page generation.
+    Shutdown {
+        discarded_queued_tasks: usize,
+        discarded_active_task: bool,
+    },
+    /// The task runner retired the JavaScript runtime after a bounded execution failure.
+    RuntimeRetired {
+        task: BrowserTask,
+        reason: TaskRuntimeRetirementReason,
+        jobs_attempted: usize,
+        discarded_queued_tasks: usize,
+        document_preserved: bool,
+        snapshot_capture: DocumentSnapshotCaptureOutcome,
+    },
+    /// A task could not be accepted by the page-local task runner.
+    TaskRejected {
+        task: BrowserTask,
+        outcome: PageTaskEnqueueOutcome,
+        discarded_queued_tasks: usize,
+    },
+    /// The bounded snapshot mailbox rejected a completed task's document revision.
+    SnapshotRejected {
+        task: BrowserTask,
+        outcome: DocumentSnapshotCaptureOutcome,
+        discarded_queued_tasks: usize,
+    },
+    /// The page task runner stopped unexpectedly while the worker was active.
+    RunnerUnavailable {
+        task: BrowserTask,
+        discarded_queued_tasks: usize,
+    },
+    /// The page worker's ingress queue was retired before it could accept a task.
+    QueueRetired { discarded_queued_tasks: usize },
+}
+
+/// Error while starting a dedicated page worker.
+#[derive(Debug)]
+pub enum PageWorkerSpawnError {
+    /// The native page-worker thread could not be created.
+    Thread(std::io::Error),
+    /// The worker thread could not initialize its page runtime or bind its document.
+    Runner(PageTaskRunnerInitError),
+    /// The worker exited before it reported initialization status.
+    StartupChannelClosed,
+}
+
+/// A worker thread panicked before it returned an observable exit reason.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PageWorkerPanicked;
+
+/// Result of waiting for the next changed document snapshot.
+#[must_use]
+#[derive(Debug)]
+pub enum PageWorkerSnapshotWaitOutcome {
+    /// A newer immutable document snapshot is ready for the render owner.
+    Snapshot(crate::DocumentSnapshot),
+    /// No new snapshot arrived before the timeout elapsed.
+    TimedOut,
+    /// The supplied generation does not own this worker's mailbox.
+    StaleGeneration { discarded_pending: bool },
+    /// The mailbox was retired after a stale-generation take.
+    Retired,
+    /// The worker exited and no pending snapshot remains.
+    WorkerStopped,
+}
+
+/// One trusted-fixture page runtime isolated to a bounded, dedicated owner thread.
+///
+/// Input submission is non-blocking. A worker finishes the bounded microtask checkpoint for one
+/// task before starting another, then publishes the latest changed DOM revision. Slow consumers
+/// may skip intermediate snapshots because the mailbox coalesces to one pending revision.
+pub struct PageWorker {
+    generation: NavigationGeneration,
+    ingress: Arc<PageWorkerIngress>,
+    snapshots: LatestDocumentSnapshot,
+    snapshot_notifications: Receiver<()>,
+    stop_requested: Arc<AtomicBool>,
+    exit_state: Arc<Mutex<Option<PageWorkerExit>>>,
+    join: Option<JoinHandle<PageWorkerExit>>,
+}
+
+impl PageWorker {
+    /// Creates a page runtime on a dedicated thread with the required native stack.
+    ///
+    /// `dispatch` is a trusted host callback for fixture behavior. It must return promptly and
+    /// must not perform network or UI-thread round trips; JavaScript itself remains subject to
+    /// `ScriptLimits` and the bounded microtask checkpoint.
+    pub fn spawn(
+        generation: NavigationGeneration,
+        document: Document,
+        script_limits: ScriptLimits,
+        snapshot_limits: DocumentSnapshotLimits,
+        dispatch: impl FnMut(BrowserTask, &mut ScriptRuntime) + Send + 'static,
+    ) -> Result<Self, PageWorkerSpawnError> {
+        let (startup_sender, startup_receiver) = mpsc::sync_channel(1);
+        let (notification_sender, snapshot_notifications) = mpsc::sync_channel(1);
+        let ingress = Arc::new(PageWorkerIngress::new(generation));
+        let worker_ingress = Arc::clone(&ingress);
+        let snapshots = LatestDocumentSnapshot::with_initial_revision(
+            generation,
+            snapshot_limits,
+            Some(document.mutation_revision()),
+        );
+        let worker_snapshots = snapshots.clone();
+        let stop_requested = Arc::new(AtomicBool::new(false));
+        let worker_stop_requested = Arc::clone(&stop_requested);
+        let exit_state = Arc::new(Mutex::new(None));
+        let worker_exit_state = Arc::clone(&exit_state);
+
+        let join = thread::Builder::new()
+            .name("acro-page-worker".into())
+            .stack_size(PAGE_WORKER_STACK_SIZE_BYTES)
+            .spawn(move || {
+                let runner = match PageTaskRunner::new(generation, document, script_limits) {
+                    Ok(runner) => runner,
+                    Err(error) => {
+                        let _ = startup_sender.send(Err(error));
+                        return PageWorkerExit::Shutdown {
+                            discarded_queued_tasks: 0,
+                            discarded_active_task: false,
+                        };
+                    }
+                };
+                if startup_sender.send(Ok(())).is_err() {
+                    return PageWorkerExit::Shutdown {
+                        discarded_queued_tasks: 0,
+                        discarded_active_task: false,
+                    };
+                }
+
+                let exit = run_worker(
+                    runner,
+                    generation,
+                    worker_ingress,
+                    worker_snapshots,
+                    notification_sender,
+                    worker_stop_requested,
+                    dispatch,
+                );
+                *worker_exit_state
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(exit);
+                exit
+            })
+            .map_err(PageWorkerSpawnError::Thread)?;
+
+        match startup_receiver.recv() {
+            Ok(Ok(())) => Ok(Self {
+                generation,
+                ingress,
+                snapshots,
+                snapshot_notifications,
+                stop_requested,
+                exit_state,
+                join: Some(join),
+            }),
+            Ok(Err(error)) => {
+                let _ = join.join();
+                Err(PageWorkerSpawnError::Runner(error))
+            }
+            Err(_) => {
+                let _ = join.join();
+                Err(PageWorkerSpawnError::StartupChannelClosed)
+            }
+        }
+    }
+
+    /// Attempts to enqueue one task without blocking the caller.
+    pub fn submit(&self, task: BrowserTask) -> PageWorkerSubmitOutcome {
+        if task.generation() != self.generation {
+            return PageWorkerSubmitOutcome::StaleGeneration;
+        }
+        let mut state = match self.ingress.state.try_lock() {
+            Ok(state) => state,
+            Err(TryLockError::WouldBlock) => return PageWorkerSubmitOutcome::Contended,
+            Err(TryLockError::Poisoned(error)) => error.into_inner(),
+        };
+        if state.stopped || self.stop_requested.load(Ordering::Acquire) {
+            return PageWorkerSubmitOutcome::WorkerStopped;
+        }
+        let outcome = state.queue.push(task);
+        drop(state);
+        self.ingress.available.notify_one();
+        match outcome {
+            BrowserTaskPushOutcome::Queued => PageWorkerSubmitOutcome::Queued,
+            BrowserTaskPushOutcome::CoalescedPointerMove => {
+                PageWorkerSubmitOutcome::CoalescedPointerMove
+            }
+            BrowserTaskPushOutcome::QueueFull => PageWorkerSubmitOutcome::QueueFull,
+            BrowserTaskPushOutcome::StaleGeneration => PageWorkerSubmitOutcome::StaleGeneration,
+            BrowserTaskPushOutcome::InvalidPointerPosition => {
+                PageWorkerSubmitOutcome::InvalidPointerPosition
+            }
+        }
+    }
+
+    /// Removes a ready snapshot without waiting.
+    pub fn take_snapshot(
+        &self,
+        current_generation: NavigationGeneration,
+    ) -> DocumentSnapshotTakeOutcome {
+        self.snapshots.take(current_generation)
+    }
+
+    /// Waits up to `timeout` for a snapshot and returns the latest pending revision.
+    pub fn wait_for_snapshot(
+        &self,
+        current_generation: NavigationGeneration,
+        timeout: Duration,
+    ) -> PageWorkerSnapshotWaitOutcome {
+        let started = Instant::now();
+        loop {
+            match self.snapshots.take(current_generation) {
+                DocumentSnapshotTakeOutcome::Snapshot(snapshot) => {
+                    return PageWorkerSnapshotWaitOutcome::Snapshot(snapshot);
+                }
+                DocumentSnapshotTakeOutcome::StaleGeneration { discarded_pending } => {
+                    return PageWorkerSnapshotWaitOutcome::StaleGeneration { discarded_pending };
+                }
+                DocumentSnapshotTakeOutcome::Retired => {
+                    return PageWorkerSnapshotWaitOutcome::Retired;
+                }
+                DocumentSnapshotTakeOutcome::Empty => {}
+            }
+
+            let remaining = timeout.saturating_sub(started.elapsed());
+            if remaining.is_zero() {
+                return PageWorkerSnapshotWaitOutcome::TimedOut;
+            }
+            match self.snapshot_notifications.recv_timeout(remaining) {
+                Ok(()) => {}
+                Err(RecvTimeoutError::Timeout) => {
+                    return PageWorkerSnapshotWaitOutcome::TimedOut;
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    return match self.snapshots.take(current_generation) {
+                        DocumentSnapshotTakeOutcome::Snapshot(snapshot) => {
+                            PageWorkerSnapshotWaitOutcome::Snapshot(snapshot)
+                        }
+                        DocumentSnapshotTakeOutcome::StaleGeneration { discarded_pending } => {
+                            PageWorkerSnapshotWaitOutcome::StaleGeneration { discarded_pending }
+                        }
+                        DocumentSnapshotTakeOutcome::Retired => {
+                            PageWorkerSnapshotWaitOutcome::Retired
+                        }
+                        DocumentSnapshotTakeOutcome::Empty => {
+                            PageWorkerSnapshotWaitOutcome::WorkerStopped
+                        }
+                    };
+                }
+            }
+        }
+    }
+
+    /// Requests worker shutdown without waiting for the current host callback or job slice.
+    pub fn request_shutdown(&self) {
+        let mut state = self
+            .ingress
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.stopped = true;
+        self.stop_requested.store(true, Ordering::Release);
+        self.ingress.available.notify_all();
+    }
+
+    /// Requests shutdown when a navigation begins using a different page generation.
+    pub fn retire_for_generation(&self, current_generation: NavigationGeneration) -> bool {
+        if current_generation == self.generation {
+            return false;
+        }
+        self.request_shutdown();
+        true
+    }
+
+    /// Returns the worker's exit reason after it has stopped, if available.
+    #[must_use]
+    pub fn exit_reason(&self) -> Option<PageWorkerExit> {
+        *self
+            .exit_state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Requests shutdown and blocks until the dedicated runtime thread exits.
+    pub fn shutdown(mut self) -> Result<PageWorkerExit, PageWorkerPanicked> {
+        self.request_shutdown();
+        self.join_worker()
+    }
+
+    fn join_worker(&mut self) -> Result<PageWorkerExit, PageWorkerPanicked> {
+        let Some(join) = self.join.take() else {
+            return self.exit_reason().ok_or(PageWorkerPanicked);
+        };
+        join.join().map_err(|_| PageWorkerPanicked)
+    }
+}
+
+impl Drop for PageWorker {
+    fn drop(&mut self) {
+        self.request_shutdown();
+        // Dropping a page on the UI owner must not block while the worker finishes a task.
+        self.join.take();
+    }
+}
+
+fn run_worker(
+    mut runner: PageTaskRunner,
+    generation: NavigationGeneration,
+    ingress: Arc<PageWorkerIngress>,
+    snapshots: LatestDocumentSnapshot,
+    notifications: SyncSender<()>,
+    stop_requested: Arc<AtomicBool>,
+    mut dispatch: impl FnMut(BrowserTask, &mut ScriptRuntime),
+) -> PageWorkerExit {
+    let exit = run_worker_loop(
+        &mut runner,
+        generation,
+        &ingress,
+        snapshots,
+        notifications,
+        &stop_requested,
+        &mut dispatch,
+    );
+    finish_worker(&ingress, exit)
+}
+
+fn run_worker_loop(
+    runner: &mut PageTaskRunner,
+    generation: NavigationGeneration,
+    ingress: &PageWorkerIngress,
+    snapshots: LatestDocumentSnapshot,
+    notifications: SyncSender<()>,
+    stop_requested: &AtomicBool,
+    dispatch: &mut impl FnMut(BrowserTask, &mut ScriptRuntime),
+) -> PageWorkerExit {
+    loop {
+        let task = {
+            let mut state = ingress
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            loop {
+                if state.stopped || stop_requested.load(Ordering::Acquire) {
+                    return PageWorkerExit::Shutdown {
+                        discarded_queued_tasks: 0,
+                        discarded_active_task: false,
+                    };
+                }
+                match state.queue.pop(generation) {
+                    BrowserTaskPopOutcome::Task(task) => break task,
+                    BrowserTaskPopOutcome::Empty => {
+                        state = ingress
+                            .available
+                            .wait(state)
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    }
+                    BrowserTaskPopOutcome::StaleGeneration { .. } => {
+                        return PageWorkerExit::QueueRetired {
+                            discarded_queued_tasks: 0,
+                        };
+                    }
+                }
+            }
+        };
+
+        if stop_requested.load(Ordering::Acquire) {
+            return PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: true,
+            };
+        }
+
+        let enqueue_outcome = runner.enqueue(task);
+        if !matches!(enqueue_outcome, PageTaskEnqueueOutcome::Queued(_)) {
+            return PageWorkerExit::TaskRejected {
+                task,
+                outcome: enqueue_outcome,
+                discarded_queued_tasks: 0,
+            };
+        }
+
+        let mut dispatch_task = true;
+        loop {
+            if stop_requested.load(Ordering::Acquire) {
+                return PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: true,
+                };
+            }
+
+            let outcome = if dispatch_task {
+                dispatch_task = false;
+                runner.run_next(generation, |task, runtime| dispatch(task, runtime))
+            } else {
+                runner.run_next(generation, |_, _| {
+                    unreachable!("checkpoint resumed without dispatch")
+                })
+            };
+
+            match outcome {
+                PageTaskRunOutcome::MicrotasksPending { .. } => continue,
+                PageTaskRunOutcome::CheckpointComplete { .. } => {
+                    if stop_requested.load(Ordering::Acquire) {
+                        return PageWorkerExit::Shutdown {
+                            discarded_queued_tasks: 0,
+                            discarded_active_task: true,
+                        };
+                    }
+                    let capture = runner.capture_document_snapshot(&snapshots);
+                    match capture {
+                        DocumentSnapshotCaptureOutcome::Published { .. }
+                        | DocumentSnapshotCaptureOutcome::ReplacedPending { .. } => {
+                            let _ = notifications.try_send(());
+                        }
+                        DocumentSnapshotCaptureOutcome::Unchanged { .. } => {}
+                        outcome => {
+                            return PageWorkerExit::SnapshotRejected {
+                                task,
+                                outcome,
+                                discarded_queued_tasks: 0,
+                            };
+                        }
+                    }
+                    break;
+                }
+                PageTaskRunOutcome::RuntimeRetired {
+                    task,
+                    reason,
+                    jobs_attempted,
+                    discarded_tasks,
+                    document_preserved,
+                } => {
+                    let snapshot_capture = runner.capture_document_snapshot(&snapshots);
+                    if matches!(
+                        snapshot_capture,
+                        DocumentSnapshotCaptureOutcome::Published { .. }
+                            | DocumentSnapshotCaptureOutcome::ReplacedPending { .. }
+                    ) {
+                        let _ = notifications.try_send(());
+                    }
+                    return PageWorkerExit::RuntimeRetired {
+                        task,
+                        reason,
+                        jobs_attempted,
+                        discarded_queued_tasks: discarded_tasks,
+                        document_preserved,
+                        snapshot_capture,
+                    };
+                }
+                PageTaskRunOutcome::StaleGeneration {
+                    discarded_tasks, ..
+                } => {
+                    return PageWorkerExit::RunnerUnavailable {
+                        task,
+                        discarded_queued_tasks: discarded_tasks,
+                    };
+                }
+                PageTaskRunOutcome::Idle | PageTaskRunOutcome::Retired => {
+                    return PageWorkerExit::RunnerUnavailable {
+                        task,
+                        discarded_queued_tasks: 0,
+                    };
+                }
+            }
+        }
+    }
+}
+
+fn finish_worker(ingress: &PageWorkerIngress, mut exit: PageWorkerExit) -> PageWorkerExit {
+    let mut state = ingress
+        .state
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    state.stopped = true;
+    let discarded_queued_tasks = state.queue.retire();
+    ingress.available.notify_all();
+    match &mut exit {
+        PageWorkerExit::Shutdown {
+            discarded_queued_tasks: discarded,
+            ..
+        }
+        | PageWorkerExit::RuntimeRetired {
+            discarded_queued_tasks: discarded,
+            ..
+        }
+        | PageWorkerExit::TaskRejected {
+            discarded_queued_tasks: discarded,
+            ..
+        }
+        | PageWorkerExit::SnapshotRejected {
+            discarded_queued_tasks: discarded,
+            ..
+        }
+        | PageWorkerExit::RunnerUnavailable {
+            discarded_queued_tasks: discarded,
+            ..
+        }
+        | PageWorkerExit::QueueRetired {
+            discarded_queued_tasks: discarded,
+        } => *discarded += discarded_queued_tasks,
+    }
+    exit
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+    use std::sync::{Arc, Condvar, Mutex};
+
+    use acro_dom::{Document, NodeKind};
+    use acro_foundation::NodeId;
+    use acro_geometry::Point;
+    use acro_script::{ScriptLimits, ScriptValue};
+
+    use crate::{
+        BrowserTask, BrowserTaskEvent, DocumentSnapshotCaptureOutcome, DocumentSnapshotLimits,
+        NavigationController,
+    };
+
+    use super::{
+        PAGE_WORKER_QUEUE_CAPACITY, PageWorker, PageWorkerExit, PageWorkerSnapshotWaitOutcome,
+        PageWorkerSubmitOutcome,
+    };
+
+    fn generation() -> crate::NavigationGeneration {
+        NavigationController::new("fixture://worker/one").current_generation()
+    }
+
+    fn click(generation: crate::NavigationGeneration, index: usize) -> BrowserTask {
+        BrowserTask::new(
+            generation,
+            BrowserTaskEvent::Click {
+                target: NodeId::from_index(index).expect("test node ID fits"),
+            },
+        )
+    }
+
+    #[test]
+    fn worker_publishes_the_final_dom_revision_after_its_microtask_checkpoint() {
+        let generation = generation();
+        let document = acro_html::parse(
+            "<!doctype html><html><body><button id='run'>Run</button><p id='status'>Ready</p></body></html>",
+        )
+        .expect("trusted fixture parses");
+        let worker = PageWorker::spawn(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            |_, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "document.getElementById('status').firstChild.data = 'Working'; globalThis.count = 0; const tick = () => { count++; if (count < 300) Promise.resolve().then(tick); else document.getElementById('status').firstChild.data = 'Done'; }; Promise.resolve().then(tick); void 0;"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+            },
+        )
+        .expect("worker runtime starts");
+
+        assert_eq!(
+            worker.submit(click(generation, 1)),
+            PageWorkerSubmitOutcome::Queued
+        );
+        let snapshot = match worker.wait_for_snapshot(generation, std::time::Duration::from_secs(5))
+        {
+            PageWorkerSnapshotWaitOutcome::Snapshot(snapshot) => snapshot,
+            outcome => panic!("expected a completed document snapshot, got {outcome:?}"),
+        };
+        assert!(snapshot.revision() > 0);
+        assert!(snapshot.document().node_ids().any(|node_id| {
+            matches!(
+                snapshot.document().node(node_id).map(acro_dom::Node::kind),
+                Some(NodeKind::Text(text)) if text.as_ref() == "Done"
+            )
+        }));
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
+    }
+
+    #[test]
+    fn worker_publishes_the_preserved_document_when_its_runtime_retires() {
+        let generation = generation();
+        let document =
+            acro_html::parse("<!doctype html><html><body><p id='status'>Ready</p></body></html>")
+                .expect("trusted fixture parses");
+        let worker = PageWorker::spawn(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            |_, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "document.getElementById('status').firstChild.data = 'Working'; const tick = () => Promise.resolve().then(tick); Promise.resolve().then(tick); void 0;"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+            },
+        )
+        .expect("worker runtime starts");
+
+        assert_eq!(
+            worker.submit(click(generation, 1)),
+            PageWorkerSubmitOutcome::Queued
+        );
+        let snapshot = match worker.wait_for_snapshot(generation, std::time::Duration::from_secs(5))
+        {
+            PageWorkerSnapshotWaitOutcome::Snapshot(snapshot) => snapshot,
+            outcome => panic!("expected the preserved document snapshot, got {outcome:?}"),
+        };
+        assert!(snapshot.document().node_ids().any(|node_id| {
+            matches!(
+                snapshot.document().node(node_id).map(acro_dom::Node::kind),
+                Some(NodeKind::Text(text)) if text.as_ref() == "Working"
+            )
+        }));
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::RuntimeRetired {
+                reason: crate::TaskRuntimeRetirementReason::CheckpointLimit,
+                document_preserved: true,
+                snapshot_capture: DocumentSnapshotCaptureOutcome::Published { .. },
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn worker_task_ingress_is_bounded_nonblocking_and_shutdown_discards_queued_work() {
+        let generation = generation();
+        let document = Document::new();
+        let (started_sender, started_receiver) = mpsc::sync_channel(1);
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let worker_gate = Arc::clone(&gate);
+        let worker = PageWorker::spawn(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |_, _| {
+                let _ = started_sender.send(());
+                let (released, changed) = &*worker_gate;
+                let mut released = released.lock().expect("test gate lock");
+                while !*released {
+                    released = changed.wait(released).expect("test gate wait");
+                }
+            },
+        )
+        .expect("worker runtime starts");
+
+        assert_eq!(
+            worker.submit(click(generation, 1)),
+            PageWorkerSubmitOutcome::Queued
+        );
+        started_receiver
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("first task reaches the worker");
+        for _ in 0..PAGE_WORKER_QUEUE_CAPACITY {
+            assert_eq!(
+                worker.submit(click(generation, 1)),
+                PageWorkerSubmitOutcome::Queued
+            );
+        }
+        assert_eq!(
+            worker.submit(click(generation, 1)),
+            PageWorkerSubmitOutcome::QueueFull
+        );
+
+        worker.request_shutdown();
+        assert_eq!(
+            worker.submit(click(generation, 1)),
+            PageWorkerSubmitOutcome::WorkerStopped
+        );
+        let (released, changed) = &*gate;
+        *released.lock().expect("test gate lock") = true;
+        changed.notify_one();
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: PAGE_WORKER_QUEUE_CAPACITY,
+                discarded_active_task: true,
+            })
+        ));
+    }
+
+    #[test]
+    fn worker_ingress_coalesces_only_adjacent_pointer_moves() {
+        let generation = generation();
+        let (started_sender, started_receiver) = mpsc::sync_channel(1);
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let worker_gate = Arc::clone(&gate);
+        let worker = PageWorker::spawn(
+            generation,
+            Document::new(),
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |_, _| {
+                let _ = started_sender.send(());
+                let (released, changed) = &*worker_gate;
+                let mut released = released.lock().expect("test gate lock");
+                while !*released {
+                    released = changed.wait(released).expect("test gate wait");
+                }
+            },
+        )
+        .expect("worker runtime starts");
+
+        assert_eq!(
+            worker.submit(click(generation, 1)),
+            PageWorkerSubmitOutcome::Queued
+        );
+        started_receiver
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("first task reaches the worker");
+        let pointer_move = |x, y| {
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::PointerMove {
+                    position: Point::new(x, y),
+                },
+            )
+        };
+        assert_eq!(
+            worker.submit(pointer_move(1.0, 2.0)),
+            PageWorkerSubmitOutcome::Queued
+        );
+        assert_eq!(
+            worker.submit(pointer_move(3.0, 4.0)),
+            PageWorkerSubmitOutcome::CoalescedPointerMove
+        );
+
+        worker.request_shutdown();
+        let (released, changed) = &*gate;
+        *released.lock().expect("test gate lock") = true;
+        changed.notify_one();
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 1,
+                discarded_active_task: true,
+            })
+        ));
+    }
+
+    #[test]
+    fn generation_retirement_rejects_late_tasks_and_stale_snapshot_reads() {
+        let mut navigation = NavigationController::new("fixture://worker/one");
+        let generation = navigation.current_generation();
+        let document = Document::new();
+        let worker = PageWorker::spawn(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            |_, _| {},
+        )
+        .expect("worker runtime starts");
+        let next_generation = navigation.navigate("fixture://worker/two");
+
+        assert!(worker.retire_for_generation(next_generation));
+        assert_eq!(
+            worker.submit(click(generation, 1)),
+            PageWorkerSubmitOutcome::WorkerStopped
+        );
+        assert_eq!(
+            worker.submit(click(next_generation, 1)),
+            PageWorkerSubmitOutcome::StaleGeneration
+        );
+        assert!(matches!(
+            worker.take_snapshot(next_generation),
+            crate::DocumentSnapshotTakeOutcome::StaleGeneration {
+                discarded_pending: false
+            }
+        ));
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
+    }
+}

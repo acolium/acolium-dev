@@ -185,11 +185,19 @@ impl LatestDocumentSnapshot {
     /// Creates a single-slot mailbox for one navigation generation.
     #[must_use]
     pub fn new(generation: NavigationGeneration, limits: DocumentSnapshotLimits) -> Self {
+        Self::with_initial_revision(generation, limits, None)
+    }
+
+    pub(crate) fn with_initial_revision(
+        generation: NavigationGeneration,
+        limits: DocumentSnapshotLimits,
+        initial_revision: Option<u64>,
+    ) -> Self {
         Self {
             state: Arc::new(Mutex::new(SnapshotState {
                 generation,
                 limits,
-                latest_revision: None,
+                latest_revision: initial_revision,
                 pending: None,
                 capture_in_flight: false,
                 retired: false,
@@ -374,6 +382,36 @@ mod tests {
             mailbox.take(generation),
             DocumentSnapshotTakeOutcome::Empty
         ));
+    }
+
+    #[test]
+    fn an_initial_revision_can_be_seeded_without_publishing_a_snapshot() {
+        let generation = generation();
+        let (mut document, text) = document();
+        let mailbox = LatestDocumentSnapshot::with_initial_revision(
+            generation,
+            DocumentSnapshotLimits::default(),
+            Some(document.mutation_revision()),
+        );
+
+        assert_eq!(
+            mailbox.capture(generation, &document),
+            DocumentSnapshotCaptureOutcome::Unchanged {
+                revision: document.mutation_revision()
+            }
+        );
+        assert!(matches!(
+            mailbox.take(generation),
+            DocumentSnapshotTakeOutcome::Empty
+        ));
+
+        document
+            .set_text_node_data(text, "Working")
+            .expect("text update fits");
+        assert_eq!(
+            mailbox.capture(generation, &document),
+            DocumentSnapshotCaptureOutcome::Published { revision: 5 }
+        );
     }
 
     #[test]
