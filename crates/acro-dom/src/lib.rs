@@ -9,7 +9,7 @@ pub const MAX_TEXT_NODE_DATA_BYTES: usize = 1024 * 1024;
 pub const DEFAULT_MAX_DOCUMENT_NODES: usize = 65_536;
 /// Default maximum total number of element attributes in one document.
 pub const DEFAULT_MAX_DOCUMENT_ATTRIBUTES: usize = 65_536;
-/// Default maximum UTF-8 bytes owned by DOM tag names, attributes and text.
+/// Default maximum UTF-8 bytes owned by DOM tag names, attributes, text and dirty text-input values.
 pub const DEFAULT_MAX_DOCUMENT_STRING_BYTES: usize = 8 * 1024 * 1024;
 
 const CHECKEDNESS_STATES_PER_BYTE: usize = 4;
@@ -27,7 +27,7 @@ pub struct DocumentLimits {
     pub max_nodes: usize,
     /// Maximum total number of attributes across all element nodes.
     pub max_attributes: usize,
-    /// Maximum UTF-8 bytes across tag names, attribute names/values and text data.
+    /// Maximum UTF-8 bytes across tag names, attribute names/values, text data and dirty input values.
     pub max_string_payload_bytes: usize,
 }
 
@@ -120,6 +120,7 @@ pub enum DomError {
 pub struct Document {
     nodes: Vec<Node>,
     checkedness_states: Vec<u8>,
+    text_input_values: Vec<Option<String>>,
     root: NodeId,
     limits: DocumentLimits,
     attribute_count: usize,
@@ -144,6 +145,12 @@ pub struct DomMemoryStats {
     pub node_buffer_capacity_bytes: usize,
     pub checkedness_state_bytes: usize,
     pub checkedness_state_buffer_capacity_bytes: usize,
+    pub text_input_value_state_bytes: usize,
+    pub text_input_value_state_buffer_capacity_bytes: usize,
+    /// Dirty text-input string bytes, also included in `string_payload_bytes`.
+    pub text_input_value_payload_bytes: usize,
+    /// Allocated capacities of dirty input value strings.
+    pub text_input_value_buffer_capacity_bytes: usize,
     pub attribute_count: usize,
     pub attribute_buffer_capacity_bytes: usize,
     pub string_payload_bytes: usize,
@@ -154,8 +161,13 @@ impl DomMemoryStats {
     pub fn accounted_bytes(self) -> usize {
         self.node_buffer_capacity_bytes
             .saturating_add(self.checkedness_state_buffer_capacity_bytes)
+            .saturating_add(self.text_input_value_state_buffer_capacity_bytes)
+            .saturating_add(self.text_input_value_buffer_capacity_bytes)
             .saturating_add(self.attribute_buffer_capacity_bytes)
-            .saturating_add(self.string_payload_bytes)
+            .saturating_add(
+                self.string_payload_bytes
+                    .saturating_sub(self.text_input_value_payload_bytes),
+            )
     }
 }
 
@@ -193,6 +205,7 @@ impl Document {
                 next_sibling: None,
             }],
             checkedness_states: Vec::new(),
+            text_input_values: Vec::new(),
             root,
             limits,
             attribute_count: 0,
@@ -230,6 +243,14 @@ impl Document {
             node_buffer_capacity_bytes: self.nodes.capacity() * std::mem::size_of::<Node>(),
             checkedness_state_bytes: self.checkedness_states.len(),
             checkedness_state_buffer_capacity_bytes: self.checkedness_states.capacity(),
+            text_input_value_state_bytes: self
+                .text_input_values
+                .len()
+                .saturating_mul(std::mem::size_of::<Option<String>>()),
+            text_input_value_state_buffer_capacity_bytes: self
+                .text_input_values
+                .capacity()
+                .saturating_mul(std::mem::size_of::<Option<String>>()),
             ..DomMemoryStats::default()
         };
         for node in &self.nodes {
@@ -258,6 +279,15 @@ impl Document {
                 }
                 NodeKind::Document => {}
             }
+        }
+        for value in self.text_input_values.iter().flatten() {
+            stats.string_payload_bytes = stats.string_payload_bytes.saturating_add(value.len());
+            stats.text_input_value_payload_bytes = stats
+                .text_input_value_payload_bytes
+                .saturating_add(value.len());
+            stats.text_input_value_buffer_capacity_bytes = stats
+                .text_input_value_buffer_capacity_bytes
+                .saturating_add(value.capacity());
         }
         stats
     }
@@ -723,6 +753,87 @@ impl Document {
         }
     }
 
+    /// Returns the live value of an HTML text-state input, or `None` for other nodes/types.
+    ///
+    /// While the value is clean, it is read from the first `value` content attribute and has
+    /// CR and LF removed. A dirty value is stored independently of that attribute.
+    #[must_use]
+    pub fn text_input_value(&self, id: NodeId) -> Option<String> {
+        let node = self.nodes.get(id.index())?;
+        let NodeKind::Element(element) = &node.kind else {
+            return None;
+        };
+        if !is_text_input(element) {
+            return None;
+        }
+        if let Some(value) = self
+            .text_input_values
+            .get(id.index())
+            .and_then(Option::as_deref)
+        {
+            return Some(value.to_owned());
+        }
+        let value = element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("value"))
+            .map_or("", |attribute| attribute.value.as_ref());
+        Some(sanitize_text_input_value(value))
+    }
+
+    /// Sets the live value of a supported HTML text-state input without changing its attribute.
+    ///
+    /// CR and LF are stripped. The first write marks the value dirty even when it equals the
+    /// current default; dirty payload bytes count against the document string limit. Returns
+    /// `false` for nodes and input types outside this bounded text-input subset.
+    pub fn set_text_input_value(&mut self, id: NodeId, value: &str) -> Result<bool, DomError> {
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
+            return Ok(false);
+        };
+        if !is_text_input(element) {
+            return Ok(false);
+        }
+
+        let current_dirty_value = self
+            .text_input_values
+            .get(id.index())
+            .and_then(Option::as_deref);
+        if current_dirty_value.is_some_and(|current| text_input_value_matches(current, value)) {
+            return Ok(true);
+        }
+
+        let next_value_bytes = sanitized_text_input_value_bytes(value);
+        let previous_value_bytes = current_dirty_value.map_or(0, str::len);
+        let next_string_payload_bytes = self
+            .string_payload_bytes
+            .checked_sub(previous_value_bytes)
+            .and_then(|bytes| bytes.checked_add(next_value_bytes))
+            .filter(|&bytes| bytes <= self.limits.max_string_payload_bytes)
+            .ok_or(DomError::StringPayloadLimitExceeded)?;
+        let next_revision = self.next_mutation_revision()?;
+        if self.text_input_values.len() < self.nodes.len() {
+            self.text_input_values.resize(self.nodes.len(), None);
+        }
+        let slot = &mut self.text_input_values[id.index()];
+        if let Some(current) = slot
+            .as_mut()
+            .filter(|current| current.capacity() >= next_value_bytes)
+        {
+            current.clear();
+            current.extend(
+                value
+                    .chars()
+                    .filter(|character| !matches!(*character, '\r' | '\n')),
+            );
+        } else {
+            *slot = Some(sanitize_text_input_value(value));
+        }
+        self.string_payload_bytes = next_string_payload_bytes;
+        self.mutation_revision = next_revision;
+        Ok(true)
+    }
+
     /// Returns whether an existing checkbox input is disabled by itself or an ancestor fieldset.
     ///
     /// The first legend element child of each disabled fieldset exempts its descendants from
@@ -941,6 +1052,9 @@ impl Document {
             self.checkedness_states
                 .resize(self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE), 0);
         }
+        if !self.text_input_values.is_empty() {
+            self.text_input_values.resize(self.nodes.len(), None);
+        }
         self.attribute_count = next_attribute_count;
         self.string_payload_bytes = next_string_payload_bytes;
         self.mutation_revision = next_revision;
@@ -1151,6 +1265,40 @@ fn is_checkbox_input(element: &ElementData) -> bool {
         && input_type(element).is_some_and(|input_type| input_type.eq_ignore_ascii_case("checkbox"))
 }
 
+fn is_text_input(element: &ElementData) -> bool {
+    if !element.tag_name.eq_ignore_ascii_case("input") {
+        return false;
+    }
+    let Some(input_type) = input_type(element) else {
+        return true;
+    };
+    ![
+        "hidden",
+        "search",
+        "tel",
+        "url",
+        "email",
+        "password",
+        "date",
+        "month",
+        "week",
+        "time",
+        "datetime-local",
+        "number",
+        "range",
+        "color",
+        "checkbox",
+        "radio",
+        "file",
+        "submit",
+        "image",
+        "reset",
+        "button",
+    ]
+    .iter()
+    .any(|known_type| input_type.eq_ignore_ascii_case(known_type))
+}
+
 fn input_type(element: &ElementData) -> Option<&str> {
     element
         .attributes
@@ -1168,6 +1316,29 @@ fn has_attribute(element: &ElementData, name: &str) -> bool {
         .attributes
         .iter()
         .any(|attribute| attribute.name.eq_ignore_ascii_case(name))
+}
+
+fn sanitized_text_input_value_bytes(value: &str) -> usize {
+    value
+        .bytes()
+        .filter(|byte| !matches!(*byte, b'\r' | b'\n'))
+        .count()
+}
+
+fn text_input_value_matches(current: &str, next: &str) -> bool {
+    current.chars().eq(next
+        .chars()
+        .filter(|character| !matches!(*character, '\r' | '\n')))
+}
+
+fn sanitize_text_input_value(value: &str) -> String {
+    let mut sanitized = String::with_capacity(sanitized_text_input_value_bytes(value));
+    sanitized.extend(
+        value
+            .chars()
+            .filter(|character| !matches!(*character, '\r' | '\n')),
+    );
+    sanitized
 }
 
 fn node_kind_usage(kind: &NodeKind) -> Result<(usize, usize), DomError> {
@@ -1901,6 +2072,176 @@ mod tests {
         assert_eq!(stats.node_count, 3);
         assert_eq!(stats.attribute_count, 1);
         assert_eq!(stats.string_payload_bytes, 7);
+    }
+
+    #[test]
+    fn text_input_values_follow_clean_attributes_and_preserve_dirty_snapshot_state() {
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "INPUT",
+                vec![
+                    Attribute::new("TYPE", "Text"),
+                    Attribute::new("VALUE", "first\r\nline"),
+                    Attribute::new("value", "duplicate"),
+                ],
+            )
+            .unwrap();
+        let checkbox = document
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        let div = document.create_element("div", vec![]).unwrap();
+        let invalid_type = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "future-state"),
+                    Attribute::new("value", "fallback"),
+                ],
+            )
+            .unwrap();
+
+        assert_eq!(
+            document.text_input_value(input).as_deref(),
+            Some("firstline")
+        );
+        assert_eq!(document.text_input_value(checkbox), None);
+        assert_eq!(document.text_input_value(div), None);
+        assert_eq!(
+            document.text_input_value(invalid_type).as_deref(),
+            Some("fallback"),
+            "invalid type values use the HTML text-state default"
+        );
+        assert_eq!(
+            document.set_text_input_value(checkbox, "ignored"),
+            Ok(false)
+        );
+        assert_eq!(document.set_text_input_value(div, "ignored"), Ok(false));
+
+        let before_default_change = document.mutation_revision();
+        document
+            .set_element_attribute(input, "value", "new\r\ndefault")
+            .unwrap();
+        assert_eq!(document.mutation_revision(), before_default_change + 1);
+        assert_eq!(
+            document.text_input_value(input).as_deref(),
+            Some("newdefault")
+        );
+
+        let value = "typed\r\nvalue";
+        let before_dirty_write = document.memory_stats();
+        let before_dirty_revision = document.mutation_revision();
+        assert_eq!(document.set_text_input_value(input, value), Ok(true));
+        assert_eq!(
+            document.text_input_value(input).as_deref(),
+            Some("typedvalue")
+        );
+        assert_eq!(document.mutation_revision(), before_dirty_revision + 1);
+        assert_eq!(
+            document.get_element_attribute_value(input, "value"),
+            Ok(Some("new\r\ndefault".to_owned())),
+            "live-value assignment does not reflect to the content attribute"
+        );
+        let stats = document.memory_stats();
+        assert_eq!(
+            stats.string_payload_bytes,
+            before_dirty_write.string_payload_bytes + "typedvalue".len()
+        );
+        assert_eq!(
+            stats.text_input_value_state_bytes,
+            document.len() * std::mem::size_of::<Option<String>>()
+        );
+        assert!(
+            stats.text_input_value_state_buffer_capacity_bytes
+                >= stats.text_input_value_state_bytes
+        );
+        assert_eq!(
+            stats.accounted_bytes(),
+            stats.node_buffer_capacity_bytes
+                + stats.checkedness_state_buffer_capacity_bytes
+                + stats.text_input_value_state_buffer_capacity_bytes
+                + stats.text_input_value_buffer_capacity_bytes
+                + stats.attribute_buffer_capacity_bytes
+                + stats.string_payload_bytes
+                - stats.text_input_value_payload_bytes
+        );
+
+        let before_noop_revision = document.mutation_revision();
+        assert_eq!(
+            document.set_text_input_value(input, "typed\nvalue"),
+            Ok(true)
+        );
+        assert_eq!(document.mutation_revision(), before_noop_revision);
+
+        let mut snapshot = document.clone();
+        snapshot
+            .set_element_attribute(input, "value", "snapshot default")
+            .unwrap();
+        assert_eq!(
+            snapshot.text_input_value(input).as_deref(),
+            Some("typedvalue")
+        );
+        assert_eq!(
+            document.text_input_value(input).as_deref(),
+            Some("typedvalue")
+        );
+
+        let value_capacity = document
+            .memory_stats()
+            .text_input_value_buffer_capacity_bytes;
+        assert_eq!(document.set_text_input_value(input, "x"), Ok(true));
+        assert_eq!(document.text_input_value(input).as_deref(), Some("x"));
+        assert_eq!(
+            document
+                .memory_stats()
+                .text_input_value_buffer_capacity_bytes,
+            value_capacity,
+            "shorter edits reuse the dirty value buffer"
+        );
+
+        let appended = document.create_element("input", vec![]).unwrap();
+        assert_eq!(document.text_input_value(appended).as_deref(), Some(""));
+        assert_eq!(
+            document.memory_stats().text_input_value_state_bytes,
+            document.len() * std::mem::size_of::<Option<String>>()
+        );
+    }
+
+    #[test]
+    fn text_input_value_mutations_obey_aggregate_string_budget_atomically() {
+        let mut document = Document::with_limits(limits(2, 2, 22)).unwrap();
+        let input = document
+            .create_element(
+                "input",
+                vec![Attribute::new("type", "text"), Attribute::new("value", "x")],
+            )
+            .unwrap();
+        assert_eq!(document.memory_stats().string_payload_bytes, 19);
+        let before_stats = document.memory_stats();
+        let before_revision = document.mutation_revision();
+
+        assert_eq!(
+            document.set_text_input_value(input, "abcd"),
+            Err(DomError::StringPayloadLimitExceeded)
+        );
+        assert_eq!(document.memory_stats(), before_stats);
+        assert_eq!(document.mutation_revision(), before_revision);
+
+        assert_eq!(document.set_text_input_value(input, "a\r\nb"), Ok(true));
+        assert_eq!(document.text_input_value(input).as_deref(), Some("ab"));
+        assert_eq!(document.memory_stats().string_payload_bytes, 21);
+        assert_eq!(document.mutation_revision(), before_revision + 1);
+
+        let mut exhausted = Document::new();
+        let clean = exhausted.create_element("input", vec![]).unwrap();
+        exhausted.mutation_revision = u64::MAX;
+        let before_exhaustion = exhausted.memory_stats();
+        assert_eq!(
+            exhausted.set_text_input_value(clean, "value"),
+            Err(DomError::MutationRevisionExhausted)
+        );
+        assert_eq!(exhausted.memory_stats(), before_exhaustion);
+        assert_eq!(exhausted.text_input_value(clean).as_deref(), Some(""));
     }
 
     #[test]

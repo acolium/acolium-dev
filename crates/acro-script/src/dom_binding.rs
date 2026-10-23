@@ -530,6 +530,10 @@ const DOM_BOOTSTRAP: &str = r#"
       get() { return bridge.checked(handleFor(this)); },
       set(value) { bridge.setChecked(handleFor(this), !!value); }
     },
+    value: {
+      get() { return bridge.inputValue(handleFor(this)); },
+      set(value) { bridge.setInputValue(handleFor(this), toDOMString(value)); }
+    },
     disabled: {
       get() { return bridge.disabled(handleFor(this)); },
       set(value) { bridge.setDisabled(handleFor(this), !!value); }
@@ -1074,6 +1078,38 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "inputValue",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                read_text_input_value(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "setInputValue",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, value: JsString<'js>| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let value = value.to_string()?;
+                    if value.len() > DEFAULT_MAX_DOCUMENT_STRING_BYTES {
+                        return Err(Exception::throw_message(
+                            &ctx,
+                            "input value exceeds the document string-payload limit",
+                        ));
+                    }
+                    set_text_input_value(&state, handle, &value)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "disabled",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -1314,6 +1350,29 @@ fn set_checkbox_checkedness(
         .set_checkbox_checkedness(handle.node_id, checked)
         .map(|_| ())
         .map_err(DocumentBindingError::Dom)
+}
+
+fn read_text_input_value(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<String, DocumentBindingError> {
+    let state = state.borrow();
+    checked_document(&state, handle)?
+        .text_input_value(handle.node_id)
+        .ok_or(DocumentBindingError::WrongNodeKind)
+}
+
+fn set_text_input_value(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    value: &str,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    match checked_document_mut(&mut state, handle)?.set_text_input_value(handle.node_id, value) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(DocumentBindingError::WrongNodeKind),
+        Err(error) => Err(DocumentBindingError::Dom(error)),
+    }
 }
 
 fn read_disabled_attribute(

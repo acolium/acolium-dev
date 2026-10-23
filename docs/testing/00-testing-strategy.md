@@ -43,3 +43,7 @@ Every behavior should be reachable through deterministic tests below the platfor
 - **Platform tests:** macOS locally; other platforms remain unverified until corresponding environments exist.
 
 `./scripts/check-local.sh` runs `cargo test --workspace --examples` in addition to workspace tests so test code compiled only for example targets is exercised by the standard local gate. Hosted CI is intentionally prohibited unless the user explicitly authorizes it. Scripts must run locally and produce artifacts suitable for agent inspection. Agents must state exactly which checks ran at the current head; historical evidence from an earlier commit is not verification of later review commits. A native-launch failure blocks native-pixel acceptance, not safe deterministic CPU work.
+
+## HTML text input value coverage
+
+DOM cases cover clean attribute fallback and updates, case-insensitive `type`/`value`, CR/LF removal, first-write dirtying even when equal, content-attribute independence, no-op dirty writes, aggregate payload rejection without partial mutation, revision updates, snapshot isolation and sidecar/buffer accounting. The trusted-fixture JavaScript test covers `.value` reads/writes, captured String conversion, sanitization, Symbol and invalid UTF-8 rejection, changed default attributes after dirtying, and rejection of non-input/known non-text controls. These cases do not establish visible input rendering, native text/IME editing, edit-generated events, selection or forms.

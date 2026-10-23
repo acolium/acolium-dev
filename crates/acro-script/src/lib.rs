@@ -1944,6 +1944,132 @@ mod tests {
     }
 
     #[test]
+    fn text_input_value_property_tracks_dirty_value_and_dom_string_conversion() {
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "TEXT"),
+                    Attribute::new("value", "default\r\nvalue"),
+                ],
+            )
+            .expect("text input fits document limits");
+        let checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "checkbox"),
+                    Attribute::new("type", "checkbox"),
+                ],
+            )
+            .expect("checkbox fits document limits");
+        let div = document
+            .create_element("div", vec![Attribute::new("id", "div")])
+            .expect("div fits document limits");
+        for node in [input, checkbox, div] {
+            document
+                .append_child(document.root(), node)
+                .expect("element is detached");
+        }
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime
+                .evaluate("globalThis.input = document.getElementById('text-input'); input.value"),
+            Ok(ScriptValue::String("defaultvalue".into()))
+        );
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+
+        assert_eq!(
+            runtime.evaluate("input.value = input.value; input.value"),
+            Ok(ScriptValue::String("defaultvalue".into()))
+        );
+        let dirty_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(dirty_revision, initial_revision + 1);
+        assert_eq!(
+            runtime.with_document(|document| document.text_input_value(input)),
+            Ok(Some("defaultvalue".into()))
+        );
+
+        assert_eq!(
+            runtime.evaluate("input.setAttribute('value', 'new\\r\\ndefault'); input.value"),
+            Ok(ScriptValue::String("defaultvalue".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.get_element_attribute_value(input, "value")),
+            Ok(Ok(Some("new\r\ndefault".into())))
+        );
+        let attribute_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(attribute_revision, dirty_revision + 1);
+        assert_eq!(
+            runtime.evaluate("input.value = 17; input.value"),
+            Ok(ScriptValue::String("17".into()))
+        );
+        let converted_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(converted_revision, attribute_revision + 1);
+
+        assert_eq!(
+            runtime.evaluate("input.value = 'typed\\r\\nvalue'; input.value"),
+            Ok(ScriptValue::String("typedvalue".into()))
+        );
+        let typed_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(typed_revision, converted_revision + 1);
+        assert_eq!(
+            runtime.evaluate("input.value = 'typed\\nvalue'; input.value"),
+            Ok(ScriptValue::String("typedvalue".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(typed_revision),
+            "an unchanged dirty value is a no-op"
+        );
+
+        assert_eq!(
+            runtime.evaluate("input.value = Symbol('value')"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate("input.value = '\\uD800'"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('checkbox').value"),
+            Err(ScriptError::EvaluationFailed),
+            "unsupported input states do not claim text-value behavior"
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('div').value"),
+            Err(ScriptError::EvaluationFailed),
+            "non-input elements reject the partial input value property"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(typed_revision),
+            "rejected values and receivers preserve the document"
+        );
+
+        assert_eq!(
+            runtime
+                .evaluate("globalThis.String = () => 'overridden'; input.value = 42; input.value"),
+            Ok(ScriptValue::String("42".into())),
+            "DOMString conversion uses the captured String intrinsic"
+        );
+    }
+
+    #[test]
     fn disabled_property_reflects_boolean_attribute_on_supported_controls() {
         let (document, checkbox, radio) = document_with_checkbox();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
