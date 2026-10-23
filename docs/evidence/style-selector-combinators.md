@@ -264,5 +264,39 @@ page performance. The matcher adds no scratch bytes or retained document state.
 - `CARGO_NET_OFFLINE=true cargo +1.87.0 bench --locked -p acro-style --bench style_matching` — two current executions measured nth-child, nth-last-child, both position predicates together, empty and non-empty `:empty` targets, first/last-child, adjacent-sibling and general selector workloads; one detached run at `eeca08c` provided the earlier class-only baseline.
 - The full workspace local gate, render smoke and formatting check are recorded in the branch's agent handover.
 - The strict CSS lexical scanner result for `selector-empty.html` is recorded with this slice; it is a lexical sanity check, not a selector grammar oracle. The strict scanner was not run on the nth-child fixtures.
-- No native pixel or interaction result is claimed for this CPU-side selector slice.
+- The earlier `:empty` slice did not claim native pixels or input. The later attribute-selector slice ran the native render smoke below, which verifies renderer pixels only, not live interaction.
 - Hosted CI remains prohibited by the repository contract.
+
+## Attribute selector matching
+
+Attribute selector matching supports presence, exact value, whitespace-token (`~=`), language
+prefix (`|=`), prefix (`^=`), suffix (`$=`) and substring (`*=`) operations. Values are exact by
+default; the Selectors Level 4 `i` and `s` flags opt into ASCII-insensitive and explicitly sensitive
+matching. HTML attribute names compare ASCII-insensitively. CSS escapes and namespaces are rejected;
+the HTML enumerated-attribute default case rules are not yet modeled. Attribute names and unquoted
+values are limited to ASCII letters, digits, underscores and hyphens. Quoted UTF-8 values are
+supported, while unescaped line feed, carriage return and form feed are rejected. Quoted selector
+values keep commas, braces and comment markers intact during stylesheet comment removal, list
+splitting and rule boundary discovery. The strict lexical scanner on CSS extracted from `selector-attributes.html`
+reported `lexical_status=OK`, `grammar_status=UNKNOWN`, 435 bytes, 33 nonempty tokens, 11 opening
+braces, maximum depth 1, and balanced delimiters. The Rust parser and tests remain the grammar
+oracle.
+
+The benchmark uses one `.target` class rule or one attribute prefix rule over identical trees with
+64, 512 or 2,048 parents and one matching candidate per parent. The attribute-miss variant checks a
+prefix that matches no candidate. Each result is the median of nine samples; each sample runs up to
+64 full style passes. Two runs were recorded on macOS 14.7.1 arm64 with Rust 1.87.0. A style pass
+includes stylesheet parsing, selector matching and cascade. No per-pass selector scratch is added,
+but parsing attribute selectors allocates their owned selector records.
+
+| Parent count | Elements | Class-only run 1 µs/pass | Attribute hit run 1 µs/pass | Attribute miss run 1 µs/pass | Class-only run 2 µs/pass | Attribute hit run 2 µs/pass | Attribute miss run 2 µs/pass |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | 132 | 12.501 | 13.245 | 12.175 | 12.563 | 13.405 | 12.191 |
+| 512 | 1,028 | 90.252 | 95.569 | 91.242 | 91.794 | 96.294 | 89.031 |
+| 2,048 | 4,100 | 358.376 | 374.951 | 357.188 | 358.231 | 377.417 | 356.775 |
+
+The hit path was about 4.6–6.7% slower than the class-only path in this synthetic workload. Miss-path
+results stayed within run-to-run variation. These measurements do not establish real-page latency,
+allocator totals or a general performance bound.
+
+**Verification:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style -p acro-engine` passed 92 style tests and 27 engine tests. `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, `./scripts/render-smoke.sh` and `./scripts/native-render-smoke.sh` passed; the native smoke matched nine visual baselines and left tracked evidence unchanged. `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. No live pointer, keyboard, scroll or selection result is established by this slice.

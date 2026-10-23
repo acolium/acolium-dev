@@ -2297,6 +2297,50 @@ mod tests {
     }
 
     #[test]
+    fn attribute_selectors_reach_computed_styles_and_invalid_groups_stay_atomic() {
+        let document = parse(include_str!(
+            "../../../tests/fixtures/selector-attributes.html"
+        ))
+        .unwrap();
+        let styles = compute_styles(&document);
+        let element_with_id = |target: &str| {
+            document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+        let target = styles.get(element_with_id("target"));
+        assert_eq!(target.color, super::Color::rgb(0, 128, 0));
+        assert_eq!(target.font_weight, 700);
+        assert!(target.italic);
+        assert_eq!(target.background, super::Color::rgb(1, 2, 3));
+        assert_eq!(target.border.widths, [2.0; 4]);
+        assert_eq!(target.border.color, super::Color::rgb(4, 5, 6));
+        assert_eq!(target.font_size, 18.0);
+        assert_eq!(target.visibility, super::Visibility::Visible);
+
+        let miss = styles.get(element_with_id("miss"));
+        assert_eq!(miss.color, super::Color::BLACK);
+        assert_eq!(miss.font_weight, 400);
+        assert!(!miss.italic);
+        assert_eq!(miss.background, super::Color::TRANSPARENT);
+        assert_eq!(miss.font_size, 16.0);
+        assert_eq!(miss.visibility, super::Visibility::Visible);
+
+        assert_eq!(
+            styles.get(element_with_id("specificity")).color,
+            super::Color::rgb(0, 128, 0)
+        );
+        assert_eq!(
+            styles.get(element_with_id("atomic")).color,
+            super::Color::rgb(0, 128, 0)
+        );
+    }
+
+    #[test]
     fn invalid_selector_invalidates_its_entire_selector_group() {
         let document = parse(
             "<style>#target { color: green; } #target, .item:nth-child(n +) { color: red; }</style><div id='target'></div><div class='item'></div>",
@@ -2317,7 +2361,7 @@ mod tests {
     #[test]
     fn indexed_selector_candidates_still_match_ancestor_adjacent_and_pseudo_selectors() {
         let mut source = String::from(
-            "<style>#root .target { color: red; } #root > .target { font-weight: 700; } #root > .previous + .target { font-style: italic; } #indexed-root > .first:first-child { font-style: italic; } #indexed-root > .last:last-child { color: purple; } #indexed-root > .nth:nth-child(2n + 1) { color: red; } #indexed-root > .last:nth-last-child(odd) { font-size: 21px; } #indexed-root > .empty:empty { font-size: 22px; }",
+            "<style>#root .target { color: red; } #root > .target { font-weight: 700; } #root > .previous + .target { font-style: italic; } #indexed-root > .first:first-child { font-style: italic; } #indexed-root > .last:last-child { color: purple; } #indexed-root > .nth:nth-child(2n + 1) { color: red; } #indexed-root > .last:nth-last-child(odd) { font-size: 21px; } #indexed-root > .empty:empty { font-size: 22px; } #indexed-root > [data-indexed=active] { background-color: red; }",
         );
         for index in 0..256 {
             source.push_str(&format!(".unused{index} {{ color: #000000; }}"));
@@ -2326,7 +2370,7 @@ mod tests {
         for _ in 0..256 {
             source.push_str("<i></i>");
         }
-        source.push_str("</div><div id='indexed-root'><span id='indexed-first' class='first nth'></span><span id='indexed-second' class='first nth'></span><span id='indexed-empty' class='empty'></span><span id='indexed-nonempty' class='empty'>x</span><span id='indexed-penultimate' class='last'></span><span id='indexed-last' class='last'></span></div>");
+        source.push_str("</div><div id='indexed-root'><span id='indexed-first' class='first nth'></span><span id='indexed-second' class='first nth'></span><span id='indexed-empty' class='empty'></span><span id='indexed-nonempty' class='empty'>x</span><span id='indexed-attribute' data-indexed='active'></span><span id='indexed-penultimate' class='last'></span><span id='indexed-last' class='last'></span></div>");
 
         let document = parse(&source).unwrap();
         let (rules, element_count) = author_styles(&document);
@@ -2371,6 +2415,10 @@ mod tests {
         assert_ne!(style_for("indexed-penultimate").font_size, 21.0);
         assert_eq!(style_for("indexed-empty").font_size, 22.0);
         assert_ne!(style_for("indexed-nonempty").font_size, 22.0);
+        assert_eq!(
+            style_for("indexed-attribute").background,
+            super::Color::rgb(255, 0, 0)
+        );
     }
 
     #[test]

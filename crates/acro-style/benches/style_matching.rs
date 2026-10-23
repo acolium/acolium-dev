@@ -38,6 +38,7 @@ fn main() {
     print_nth_child_cases();
     print_nth_last_child_cases();
     print_empty_pseudo_cases();
+    print_attribute_selector_cases();
 }
 
 fn measure(document: &acro_dom::Document, iterations: usize) -> Duration {
@@ -436,6 +437,44 @@ fn print_empty_pseudo_cases() {
                     samples[SAMPLE_COUNT / 2] / 1_000.0
                 );
             }
+        }
+    }
+}
+
+fn print_attribute_selector_cases() {
+    println!("pattern,parent_count,elements,iterations,median_us_per_pass");
+    for parent_count in [64, 512, 2_048] {
+        for (selector, pattern) in [
+            (".target", "class-only"),
+            ("[data-kind^=report]", "attribute-hit"),
+            ("[data-kind^=missing]", "attribute-miss"),
+        ] {
+            let mut html = format!("<style>{selector} {{ color: red; }}</style>");
+            for _ in 0..parent_count {
+                html.push_str("<div><span class='target' data-kind='report-entry'></span></div>");
+            }
+            let document = parse(&html).expect("generated attribute-selector fixture parses");
+            let element_count = document
+                .node_ids()
+                .filter(|id| {
+                    matches!(
+                        document.node(*id).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    )
+                })
+                .count();
+            let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / element_count).clamp(1, 64);
+            black_box(compute_styles(&document));
+            let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+            for _ in 0..SAMPLE_COUNT {
+                let elapsed = measure(&document, iterations);
+                samples.push(elapsed.as_nanos() as f64 / iterations as f64);
+            }
+            samples.sort_by(f64::total_cmp);
+            println!(
+                "{pattern},{parent_count},{element_count},{iterations},{:.3}",
+                samples[SAMPLE_COUNT / 2] / 1_000.0
+            );
         }
     }
 }

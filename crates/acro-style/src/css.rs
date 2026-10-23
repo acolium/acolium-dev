@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use acro_dom::{Document, ElementData, NodeKind};
+use acro_dom::{Attribute, Document, ElementData, NodeKind};
 use acro_foundation::{Cursor, NodeId};
 
 use crate::{
@@ -75,6 +75,97 @@ struct CompoundSelector {
     empty_count: u16,
     nth_children: Vec<NthChild>,
     nth_last_children: Vec<NthChild>,
+    attribute_selectors: Vec<AttributeSelector>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum AttributeOperator {
+    Equals,
+    Includes,
+    DashMatch,
+    Prefix,
+    Suffix,
+    Substring,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum AttributeCaseMode {
+    #[default]
+    Sensitive,
+    AsciiInsensitive,
+}
+
+#[derive(Clone, Debug)]
+struct AttributeSelector {
+    name: Box<str>,
+    operator: Option<AttributeOperator>,
+    value: Box<str>,
+    case_mode: AttributeCaseMode,
+}
+
+impl AttributeSelector {
+    fn matches(&self, attribute: &Attribute) -> bool {
+        if !attribute.name.eq_ignore_ascii_case(&self.name) {
+            return false;
+        }
+        let Some(operator) = self.operator else {
+            return true;
+        };
+        let actual = attribute.value.as_ref();
+        let expected = self.value.as_ref();
+        match operator {
+            AttributeOperator::Equals => self.equals(actual, expected),
+            AttributeOperator::Includes => {
+                !expected.is_empty()
+                    && !contains_css_whitespace(expected)
+                    && split_css_whitespace(actual).any(|token| self.equals(token, expected))
+            }
+            AttributeOperator::DashMatch => {
+                self.equals(actual, expected)
+                    || self
+                        .strip_prefix(actual, expected)
+                        .is_some_and(|suffix| suffix.starts_with('-'))
+            }
+            AttributeOperator::Prefix => {
+                !expected.is_empty() && self.strip_prefix(actual, expected).is_some()
+            }
+            AttributeOperator::Suffix => {
+                !expected.is_empty() && self.strip_suffix(actual, expected).is_some()
+            }
+            AttributeOperator::Substring => !expected.is_empty() && self.contains(actual, expected),
+        }
+    }
+
+    fn equals(&self, actual: &str, expected: &str) -> bool {
+        match self.case_mode {
+            AttributeCaseMode::Sensitive => actual == expected,
+            AttributeCaseMode::AsciiInsensitive => actual.eq_ignore_ascii_case(expected),
+        }
+    }
+
+    fn strip_prefix<'a>(&self, actual: &'a str, expected: &str) -> Option<&'a str> {
+        let prefix = actual.get(..expected.len())?;
+        self.equals(prefix, expected)
+            .then(|| &actual[expected.len()..])
+    }
+
+    fn strip_suffix<'a>(&self, actual: &'a str, expected: &str) -> Option<&'a str> {
+        let start = actual.len().checked_sub(expected.len())?;
+        let suffix = actual.get(start..)?;
+        self.equals(suffix, expected).then(|| &actual[..start])
+    }
+
+    fn contains(&self, actual: &str, expected: &str) -> bool {
+        actual
+            .as_bytes()
+            .windows(expected.len())
+            .any(|window| match self.case_mode {
+                AttributeCaseMode::Sensitive => window == expected.as_bytes(),
+                AttributeCaseMode::AsciiInsensitive => {
+                    window.eq_ignore_ascii_case(expected.as_bytes())
+                }
+            })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -423,6 +514,11 @@ impl CompoundSelector {
                         .split_ascii_whitespace()
                         .any(|token| token == &**class)
             })
+        }) && self.attribute_selectors.iter().all(|selector| {
+            element
+                .attributes
+                .iter()
+                .any(|attribute| selector.matches(attribute))
         })
     }
 
@@ -639,10 +735,9 @@ fn parse_rule_list(
     rules: &mut Vec<Rule>,
 ) {
     while cursor < end && first_source_order.saturating_add(rules.len()) < MAX_AUTHOR_RULES {
-        let Some(relative_open) = source[cursor..end].find('{') else {
+        let Some(open) = find_unquoted_byte(source, cursor, end, b'{') else {
             break;
         };
-        let open = cursor + relative_open;
         let prelude = &source[cursor..open];
 
         if let Some(query) = media_query_from_prelude(prelude) {
@@ -675,15 +770,15 @@ fn parse_rule_list(
             continue;
         }
 
-        let Some(relative_close) = source[open + 1..end].find('}') else {
+        let Some(close) = find_unquoted_byte(source, open + 1, end, b'}') else {
             break;
         };
-        let close = open + 1 + relative_close;
-        if let Some(selectors) = prelude
-            .split(',')
-            .map(parse_selector)
-            .collect::<Option<Vec<_>>>()
-        {
+        if let Some(selectors) = split_selector_list(prelude).and_then(|members| {
+            members
+                .into_iter()
+                .map(parse_selector)
+                .collect::<Option<Vec<_>>>()
+        }) {
             let declarations = parse_declarations(&source[open + 1..close]);
             if !declarations.is_empty() {
                 rules.push(Rule {
@@ -744,12 +839,95 @@ fn matching_block_end(source: &str, open: usize, end: usize) -> Option<usize> {
     None
 }
 
+fn find_unquoted_byte(source: &str, start: usize, end: usize, needle: u8) -> Option<usize> {
+    let mut quote = None;
+    let mut escaped = false;
+    for (relative_index, byte) in source.as_bytes()[start..end].iter().copied().enumerate() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if byte == b'\\' {
+            escaped = true;
+        } else if let Some(quote_byte) = quote {
+            if byte == quote_byte {
+                quote = None;
+            }
+        } else if matches!(byte, b'\'' | b'"') {
+            quote = Some(byte);
+        } else if byte == needle {
+            return Some(start + relative_index);
+        }
+    }
+    None
+}
+
+fn split_selector_list(source: &str) -> Option<Vec<&str>> {
+    let mut selectors = Vec::new();
+    let mut start = 0;
+    let mut bracket_depth = 0_u8;
+    let mut quote = None;
+    let mut escaped = false;
+    for (index, byte) in source.as_bytes().iter().copied().enumerate() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if byte == b'\\' {
+            escaped = true;
+            continue;
+        }
+        if let Some(quote_byte) = quote {
+            if byte == quote_byte {
+                quote = None;
+            }
+            continue;
+        }
+        match byte {
+            b'\'' | b'"' if bracket_depth > 0 => quote = Some(byte),
+            b'[' => bracket_depth = bracket_depth.checked_add(1)?,
+            b']' => bracket_depth = bracket_depth.checked_sub(1)?,
+            b',' if bracket_depth == 0 => {
+                selectors.push(source.get(start..index)?);
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    if quote.is_some() || bracket_depth != 0 {
+        return None;
+    }
+    selectors.push(source.get(start..)?);
+    Some(selectors)
+}
+
 fn strip_comments(source: &str) -> String {
     let bytes = source.as_bytes();
     let mut output = Vec::with_capacity(bytes.len());
     let mut cursor = 0;
+    let mut quote = None;
+    let mut escaped = false;
     while cursor < bytes.len() {
-        if bytes.get(cursor..cursor + 2) == Some(b"/*") {
+        let byte = bytes[cursor];
+        if escaped {
+            output.push(byte);
+            escaped = false;
+            cursor += 1;
+        } else if byte == b'\\' {
+            output.push(byte);
+            escaped = true;
+            cursor += 1;
+        } else if let Some(quote_byte) = quote {
+            output.push(byte);
+            if byte == quote_byte {
+                quote = None;
+            }
+            cursor += 1;
+        } else if matches!(byte, b'\'' | b'"') {
+            output.push(byte);
+            quote = Some(byte);
+            cursor += 1;
+        } else if bytes.get(cursor..cursor + 2) == Some(b"/*") {
             cursor += 2;
             while cursor < bytes.len() && bytes.get(cursor..cursor + 2) != Some(b"*/") {
                 let byte = bytes[cursor];
@@ -762,7 +940,7 @@ fn strip_comments(source: &str) -> String {
             }
             cursor = (cursor + 2).min(bytes.len());
         } else {
-            output.push(bytes[cursor]);
+            output.push(byte);
             cursor += 1;
         }
     }
@@ -783,6 +961,9 @@ fn parse_selector(source: &str) -> Option<Selector> {
         let start = cursor;
         while cursor < bytes.len() {
             match bytes[cursor] {
+                b'[' => {
+                    cursor = attribute_selector_close(source, cursor)?.saturating_add(1);
+                }
                 b'(' => {
                     cursor += 1;
                     while cursor < bytes.len() && bytes[cursor] != b')' {
@@ -860,6 +1041,9 @@ fn parse_selector(source: &str) -> Option<Selector> {
                         )
                         .saturating_add(
                             u16::try_from(compound.nth_last_children.len()).unwrap_or(u16::MAX),
+                        )
+                        .saturating_add(
+                            u16::try_from(compound.attribute_selectors.len()).unwrap_or(u16::MAX),
                         ),
                 ),
                 specificity
@@ -885,6 +1069,7 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
     let mut empty_count = 0_u16;
     let mut nth_children = Vec::new();
     let mut nth_last_children = Vec::new();
+    let mut attribute_selectors = Vec::new();
 
     if bytes.first() == Some(&b'*') {
         cursor = 1;
@@ -896,6 +1081,12 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
 
     while cursor < bytes.len() {
         let marker = bytes[cursor];
+        if marker == b'[' {
+            let (selector, end) = parse_attribute_selector(source, cursor)?;
+            attribute_selectors.push(selector);
+            cursor = end;
+            continue;
+        }
         if marker == b':' {
             let start = cursor + 1;
             let end = consume_identifier(bytes, start)?;
@@ -963,6 +1154,7 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
         && empty_count == 0
         && nth_children.is_empty()
         && nth_last_children.is_empty()
+        && attribute_selectors.is_empty()
         && source != "*"
     {
         return None;
@@ -977,7 +1169,155 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
         empty_count,
         nth_children,
         nth_last_children,
+        attribute_selectors,
     })
+}
+
+fn parse_attribute_selector(source: &str, open: usize) -> Option<(AttributeSelector, usize)> {
+    let close = attribute_selector_close(source, open)?;
+    let body = source.get(open + 1..close)?;
+    if body.as_bytes().contains(&b'\\') {
+        return None;
+    }
+
+    let body = trim_css_whitespace(body);
+    let bytes = body.as_bytes();
+    let name_end = consume_identifier(bytes, 0)?;
+    let name = body[..name_end].to_ascii_lowercase().into_boxed_str();
+    let mut cursor = name_end;
+    skip_css_whitespace(bytes, &mut cursor);
+    if cursor == bytes.len() {
+        return Some((
+            AttributeSelector {
+                name,
+                operator: None,
+                value: Box::default(),
+                case_mode: AttributeCaseMode::Sensitive,
+            },
+            close + 1,
+        ));
+    }
+
+    let (operator, operator_len) = match bytes.get(cursor..) {
+        Some([b'~', b'=', ..]) => (AttributeOperator::Includes, 2),
+        Some([b'|', b'=', ..]) => (AttributeOperator::DashMatch, 2),
+        Some([b'^', b'=', ..]) => (AttributeOperator::Prefix, 2),
+        Some([b'$', b'=', ..]) => (AttributeOperator::Suffix, 2),
+        Some([b'*', b'=', ..]) => (AttributeOperator::Substring, 2),
+        Some([b'=', ..]) => (AttributeOperator::Equals, 1),
+        _ => return None,
+    };
+    cursor += operator_len;
+    skip_css_whitespace(bytes, &mut cursor);
+    let value = match bytes.get(cursor).copied()? {
+        quote @ (b'\'' | b'"') => {
+            cursor += 1;
+            let value_start = cursor;
+            while bytes.get(cursor).copied() != Some(quote) {
+                if cursor == bytes.len() {
+                    return None;
+                }
+                cursor += 1;
+            }
+            let value_source = body.get(value_start..cursor)?;
+            if value_source
+                .as_bytes()
+                .iter()
+                .any(|byte| matches!(byte, b'\n' | b'\r' | b'\x0c'))
+            {
+                return None;
+            }
+            let value = value_source.to_owned().into_boxed_str();
+            cursor += 1;
+            value
+        }
+        _ => {
+            let end = consume_identifier(bytes, cursor)?;
+            let value = body.get(cursor..end)?.to_owned().into_boxed_str();
+            cursor = end;
+            value
+        }
+    };
+
+    let whitespace_start = cursor;
+    skip_css_whitespace(bytes, &mut cursor);
+    let case_mode = if cursor == bytes.len() {
+        AttributeCaseMode::Sensitive
+    } else {
+        if cursor == whitespace_start {
+            return None;
+        }
+        let flag_end = consume_identifier(bytes, cursor)?;
+        let flag = body.get(cursor..flag_end)?;
+        cursor = flag_end;
+        skip_css_whitespace(bytes, &mut cursor);
+        if cursor != bytes.len() {
+            return None;
+        }
+        if flag.eq_ignore_ascii_case("i") {
+            AttributeCaseMode::AsciiInsensitive
+        } else if flag.eq_ignore_ascii_case("s") {
+            AttributeCaseMode::Sensitive
+        } else {
+            return None;
+        }
+    };
+
+    Some((
+        AttributeSelector {
+            name,
+            operator: Some(operator),
+            value,
+            case_mode,
+        },
+        close + 1,
+    ))
+}
+
+fn attribute_selector_close(source: &str, open: usize) -> Option<usize> {
+    let bytes = source.as_bytes();
+    let mut quote = None;
+    let mut escaped = false;
+    for (index, byte) in bytes.iter().copied().enumerate().skip(open + 1) {
+        if let Some(quote_byte) = quote {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == quote_byte {
+                quote = None;
+            }
+            continue;
+        }
+        match byte {
+            b'\\' => escaped = true,
+            b'\'' | b'"' => quote = Some(byte),
+            b'[' => return None,
+            b']' => return Some(index),
+            _ => {}
+        }
+    }
+    None
+}
+
+fn skip_css_whitespace(bytes: &[u8], cursor: &mut usize) {
+    while bytes
+        .get(*cursor)
+        .copied()
+        .is_some_and(is_css_whitespace_byte)
+    {
+        *cursor += 1;
+    }
+}
+
+fn contains_css_whitespace(value: &str) -> bool {
+    value.as_bytes().iter().copied().any(is_css_whitespace_byte)
+}
+
+fn split_css_whitespace(value: &str) -> impl Iterator<Item = &str> {
+    value
+        .split([' ', '\t', '\n', '\r', '\x0c'])
+        .filter(|token| !token.is_empty())
 }
 
 fn parse_nth_child(source: &str) -> Option<NthChild> {
@@ -2686,6 +3026,126 @@ mod tests {
         }
         assert!(parse_selector("\u{00a0}main").is_none());
         assert!(parse_selector("\u{000b}main").is_none());
+    }
+
+    #[test]
+    fn attribute_selector_parser_preserves_specificity_and_rejects_unsupported_forms() {
+        let selector = parse_selector("button[data-role~='primary'][lang|=en]").unwrap();
+        assert_eq!(selector.specificity(), super::Specificity(0, 2, 1));
+        assert_eq!(selector.compounds[0].attribute_selectors.len(), 2);
+        assert_eq!(
+            parse_selector("[data-label=Mixed i]")
+                .unwrap()
+                .specificity(),
+            super::Specificity(0, 1, 0)
+        );
+
+        for source in [
+            "[data-label]junk",
+            "[data-label=]",
+            "[data-label~=two words]",
+            "[data-label=Mixed x]",
+            "[data-label=Mixed i s]",
+            "[data-label=\"unterminated]",
+            "[data-label=\"line\nbreak\"]",
+            "[data-label=\"line\rbreak\"]",
+            "[data-label=\"line\x0cbreak\"]",
+            "[data-label=\"escaped\\\"quote\"]",
+            "[data-label\\61=Mixed]",
+            "[data-label=Ä]",
+            "[näme]",
+            "[xml|lang=en]",
+            "[data-label!=Mixed]",
+        ] {
+            assert!(parse_selector(source).is_none(), "accepted {source:?}");
+        }
+    }
+
+    #[test]
+    fn attribute_selectors_match_presence_operators_and_ascii_case_flags() {
+        let mut document = Document::new();
+        let parent = document
+            .create_element("div", vec![acro_dom::Attribute::new("data-parent", "yes")])
+            .unwrap();
+        document.append_child(document.root(), parent).unwrap();
+        let element = document
+            .create_element(
+                "button",
+                vec![
+                    acro_dom::Attribute::new("data-empty", ""),
+                    acro_dom::Attribute::new("data-label", "Mixed Card"),
+                    acro_dom::Attribute::new("data-file", "img/thumb/photo.png"),
+                    acro_dom::Attribute::new("data-role", "secondary\tprimary\x0ccompact"),
+                    acro_dom::Attribute::new("lang", "en-US"),
+                    acro_dom::Attribute::new("data-unicode", "ÄBC"),
+                ],
+            )
+            .unwrap();
+        document.append_child(parent, element).unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+        let matches = |source: &str, scratch: &mut SelectorMatchScratch| {
+            parse_selector(source)
+                .unwrap()
+                .matches(&document, element, scratch)
+        };
+
+        for source in [
+            "[DATA-EMPTY]",
+            "div[data-parent=yes] > button[data-empty]",
+            "[data-empty=\"\"]",
+            "[data-role~=primary]",
+            "[data-role~=compact]",
+            "[data-role~=PRIMARY i]",
+            "[lang|=en]",
+            "[ lang \t |= \n en ]",
+            "[lang|=EN i]",
+            "[data-file^=\"img/\"]",
+            "[data-file^=\"IMG/\" i]",
+            "[data-file$=\".png\"]",
+            "[data-file$=\".PNG\" i]",
+            "[data-file*=thumb]",
+            "[data-file*=THUMB i]",
+            "[data-unicode=\"ÄBC\" s]",
+            "[data-label=\"mixed card\" i]",
+            "[data-label=\"Mixed Card\" s]",
+        ] {
+            assert!(matches(source, &mut scratch), "did not match {source:?}");
+        }
+        for source in [
+            "[missing]",
+            "[data-role~=missing]",
+            "[lang|=e]",
+            "[data-file^=photo]",
+            "[data-file$=img]",
+            "[data-file*=missing]",
+            "[data-label=\"mixed card\"]",
+            "[data-label=\"mixed card\" s]",
+            "[data-empty^=\"\"]",
+            "[data-empty$=\"\"]",
+            "[data-empty*=\"\"]",
+            "[data-empty~=\"\"]",
+            "[data-unicode=\"äbc\" i]",
+        ] {
+            assert!(!matches(source, &mut scratch), "matched {source:?}");
+        }
+    }
+
+    #[test]
+    fn stylesheet_attribute_strings_keep_commas_braces_and_comment_markers() {
+        let rules = parse_stylesheet(r#"[data-label="a,b}/*c*/d"], #target { color: red; }"#, 0);
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].selectors.len(), 2);
+
+        let mut document = Document::new();
+        let element = document
+            .create_element(
+                "div",
+                vec![acro_dom::Attribute::new("data-label", "a,b}/*c*/d")],
+            )
+            .unwrap();
+        document.append_child(document.root(), element).unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+        assert!(rules[0].selectors[0].matches(&document, element, &mut scratch));
     }
 
     #[test]
