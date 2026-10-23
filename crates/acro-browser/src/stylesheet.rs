@@ -73,9 +73,10 @@ impl StylesheetDiscovery {
 /// Collects bounded stylesheet link references in HTML-head tree order without fetching them.
 ///
 /// Only direct `<link>` children of the HTML `<head>` are considered. The returned `NodeId`s
-/// preserve each link's place in the document for later stylesheet ordering. Media, MIME type,
-/// disabled and alternate-sheet activation rules are not evaluated here. Locating the HTML head
-/// and scanning its children each have explicit sibling-count bounds.
+/// preserve each enabled link's place in the document for later stylesheet ordering. Links with
+/// the boolean `disabled` attribute are excluded. Media, MIME type and alternate-sheet selection
+/// are not evaluated here. Locating the HTML head and scanning its children each have explicit
+/// sibling-count bounds.
 #[must_use]
 pub fn discover_stylesheet_references(
     page_url: &NavigationUrl,
