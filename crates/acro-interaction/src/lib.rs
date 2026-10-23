@@ -450,8 +450,10 @@ pub struct TextSelectionOutcome {
 struct TextPress {
     position: Point,
     anchor: TextPosition,
+    down_position: TextPosition,
     extends_existing: bool,
     dragged: bool,
+    retagged_after_restyle: bool,
 }
 
 #[derive(Debug)]
@@ -502,7 +504,14 @@ impl TextSelectionController {
         self.scene_generation = Some(scene.generation());
         self.pressed = if preserve_press {
             self.pressed.and_then(|mut press| {
+                let down_matches_anchor = press.down_position == press.anchor;
                 press.anchor = retag_text_position(scene, press.anchor)?;
+                press.down_position = if down_matches_anchor {
+                    press.anchor
+                } else {
+                    retag_text_position(scene, press.down_position)?
+                };
+                press.retagged_after_restyle = true;
                 Some(press)
             })
         } else {
@@ -605,8 +614,10 @@ impl TextSelectionController {
         self.pressed = Some(TextPress {
             position,
             anchor,
+            down_position: hit,
             extends_existing: extend && self.selection.is_some(),
             dragged: false,
+            retagged_after_restyle: false,
         });
         TextSelectionOutcome::default()
     }
@@ -666,8 +677,17 @@ impl TextSelectionController {
         if exceeds_drag_threshold(press.position, position) {
             press.dragged = true;
         }
-        let Some((focus, line_y)) = hit_text_caret(scene, viewport, position) else {
-            return TextSelectionOutcome::default();
+        let (focus, line_y, caret_stop) = if press.retagged_after_restyle && !press.dragged {
+            let focus = press.down_position;
+            let Some(stop) = find_caret_stop(scene, focus, None) else {
+                return TextSelectionOutcome::default();
+            };
+            (focus, stop.line_y, Some(stop))
+        } else {
+            let Some(hit) = hit_text_caret(scene, viewport, position) else {
+                return TextSelectionOutcome::default();
+            };
+            (hit.0, hit.1, None)
         };
         if press.dragged {
             self.caret_line_y = Some(line_y);
@@ -689,7 +709,11 @@ impl TextSelectionController {
             focus
         };
         self.caret_line_y = Some(line_y);
-        self.replace_selection(scene, Some(TextSelection { anchor, focus }))
+        self.replace_selection_with_caret_stop(
+            scene,
+            Some(TextSelection { anchor, focus }),
+            caret_stop,
+        )
     }
 
     pub fn cancel(&mut self) -> bool {
@@ -725,6 +749,15 @@ impl TextSelectionController {
         scene: &Scene,
         selection: Option<TextSelection>,
     ) -> TextSelectionOutcome {
+        self.replace_selection_with_caret_stop(scene, selection, None)
+    }
+
+    fn replace_selection_with_caret_stop(
+        &mut self,
+        scene: &Scene,
+        selection: Option<TextSelection>,
+        caret_stop: Option<CaretStop>,
+    ) -> TextSelectionOutcome {
         let changed = self.selection != selection;
         self.caret_position = selection.map(|selection| selection.focus);
         if selection.is_none() {
@@ -735,16 +768,22 @@ impl TextSelectionController {
             self.selection_rects.clear();
             if let Some(selection) = selection {
                 if selection.is_collapsed() {
-                    let stop = self
-                        .caret_line_y
-                        .filter(|_| self.caret_index_generation == Some(scene.generation()))
-                        .and_then(|line_y| {
-                            find_caret_stop_in_line(
-                                scene,
-                                &self.caret_region_order,
-                                selection.focus,
-                                line_y,
-                            )
+                    let stop = caret_stop
+                        .filter(|stop| {
+                            stop.position == selection.focus
+                                && stop.position.scene_generation == scene.generation()
+                        })
+                        .or_else(|| {
+                            self.caret_line_y
+                                .filter(|_| self.caret_index_generation == Some(scene.generation()))
+                                .and_then(|line_y| {
+                                    find_caret_stop_in_line(
+                                        scene,
+                                        &self.caret_region_order,
+                                        selection.focus,
+                                        line_y,
+                                    )
+                                })
                         })
                         .or_else(|| find_caret_stop(scene, selection.focus, self.caret_line_y));
                     if let Some(stop) = stop {

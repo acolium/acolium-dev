@@ -2795,14 +2795,46 @@ mod demo {
         }
 
         #[test]
-        fn active_restyle_retags_pending_text_and_image_gestures() {
+        fn active_restyle_preserves_text_caret_and_image_gesture() {
             let text_html = "<!doctype html><html><head><style>p:active { width: 80px; }</style></head><body><p id='target'>A long line of text whose hit regions change when the paragraph becomes narrow.</p></body></html>";
+            let baseline_html =
+                text_html.replace("p:active { width: 80px; }", "p:active { width: auto; }");
+            let mut baseline_model = rendered_model_with_html(&baseline_html, 800.0);
             let mut text_model = rendered_model_with_html(text_html, 800.0);
-            let text_region = text_model.scene.text_hit_regions()[0];
+            let text_region = text_model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| region.range.start == 54)
+                .copied()
+                .expect("second-line text is present in the wide layout");
             let text_position = Point::new(
                 text_region.rect.origin.x + text_region.rect.size.width * 0.5,
                 text_region.rect.origin.y + text_region.rect.size.height * 0.5,
             );
+            baseline_model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: text_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            baseline_model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: text_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let baseline_caret = baseline_model.text.focused_position().unwrap();
+
             text_model
                 .event(
                     PlatformEvent::PointerDown {
@@ -2819,6 +2851,26 @@ mod demo {
                 text_model.scene.text_hit_regions().len(),
                 1,
                 "narrow active width reflows the paragraph",
+            );
+            text_model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: text_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let active_caret = text_model.text.focused_position().unwrap();
+            assert_eq!(
+                (active_caret.node, active_caret.source, active_caret.offset),
+                (
+                    baseline_caret.node,
+                    baseline_caret.source,
+                    baseline_caret.offset,
+                ),
+                "active layout changes preserve the caret hit from pointer-down",
             );
 
             let image_html = "<!doctype html><html><head><style>img:active { width: 20px; }</style></head><body><img id='target' src='explicit.png' width='80' height='36' alt='specimen'></body></html>";
