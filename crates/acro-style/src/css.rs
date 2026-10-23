@@ -18,6 +18,8 @@ pub(super) enum Property {
     Display(Display),
     JustifyContent(JustifyContent),
     AlignItems(AlignItems),
+    RowGap(f32),
+    ColumnGap(f32),
     Cursor(Cursor),
     BoxSizing(BoxSizing),
     TextAlign(TextAlign),
@@ -590,6 +592,15 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             }
             .into_iter()
             .collect(),
+            "row-gap" => parse_gap_value(value)
+                .map(Property::RowGap)
+                .into_iter()
+                .collect(),
+            "column-gap" => parse_gap_value(value)
+                .map(Property::ColumnGap)
+                .into_iter()
+                .collect(),
+            "gap" => parse_gap_shorthand(value),
             "cursor" => match value.to_ascii_lowercase().as_str() {
                 "auto" => Some(Property::Cursor(Cursor::Auto)),
                 "default" => Some(Property::Cursor(Cursor::Default)),
@@ -724,6 +735,27 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
         properties.extend(parsed);
     }
     properties
+}
+
+fn parse_gap_shorthand(source: &str) -> Vec<Property> {
+    let values = source
+        .split_ascii_whitespace()
+        .map(parse_gap_value)
+        .collect::<Option<Vec<_>>>();
+    let Some(values) = values.filter(|values| (1..=2).contains(&values.len())) else {
+        return Vec::new();
+    };
+    let row_gap = values[0];
+    let column_gap = values.get(1).copied().unwrap_or(row_gap);
+    vec![Property::RowGap(row_gap), Property::ColumnGap(column_gap)]
+}
+
+fn parse_gap_value(source: &str) -> Option<f32> {
+    if source.eq_ignore_ascii_case("normal") {
+        Some(0.0)
+    } else {
+        parse_length(source, false)
+    }
 }
 
 fn parse_offset(value: &str) -> Option<Option<f32>> {
@@ -999,6 +1031,25 @@ mod tests {
                 Property::Cursor(Cursor::Auto),
                 Property::Cursor(Cursor::Default),
                 Property::Cursor(Cursor::Text),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_gap_longhands_shorthand_and_ignores_unsupported_values_atomically() {
+        assert_eq!(
+            parse_declarations(
+                "gap: 4px; gap: 5px 8px; row-gap: 3px; column-gap: 2px; gap: normal; row-gap: -1px; column-gap: 12%; gap: 2px 3%; gap: 1px 2px 3px;"
+            ),
+            [
+                Property::RowGap(4.0),
+                Property::ColumnGap(4.0),
+                Property::RowGap(5.0),
+                Property::ColumnGap(8.0),
+                Property::RowGap(3.0),
+                Property::ColumnGap(2.0),
+                Property::RowGap(0.0),
+                Property::ColumnGap(0.0),
             ]
         );
     }

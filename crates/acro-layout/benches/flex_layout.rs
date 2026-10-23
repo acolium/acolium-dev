@@ -1,10 +1,11 @@
 use std::hint::black_box;
+use std::mem::size_of;
 use std::time::{Duration, Instant};
 
 use acro_geometry::Size;
 use acro_html::parse;
 use acro_layout::{TextMeasurer, layout_document};
-use acro_style::compute_styles;
+use acro_style::{ComputedStyle, compute_styles};
 
 struct FixedMeasurer;
 
@@ -19,10 +20,11 @@ fn median(mut samples: Vec<Duration>) -> Duration {
     samples[samples.len() / 2]
 }
 
-fn run_case(case: &str, display: &str, definite_height: bool, item_count: usize) {
+fn run_case(case: &str, display: &str, definite_height: bool, gap: bool, item_count: usize) {
     let height = if definite_height { "height:40px;" } else { "" };
+    let gap = if gap { "gap:8px;" } else { "" };
     let mut source = format!(
-        "<div style='display:{display};width:400px;{height}justify-content:space-between'>"
+        "<div style='display:{display};width:400px;{height}{gap}justify-content:space-between'>"
     );
     for _ in 0..item_count {
         source.push_str("<div style='width:12px;height:8px'></div>");
@@ -69,12 +71,14 @@ fn run_case(case: &str, display: &str, definite_height: bool, item_count: usize)
 }
 
 fn main() {
+    println!("# computed_style_bytes={}", size_of::<ComputedStyle>());
     println!(
         "case,item_count,source_bytes,box_count,flex_item_capacity_bytes,median_microseconds_per_layout"
     );
     for item_count in [8, 32, 128] {
-        run_case("block", "block", true, item_count);
-        run_case("flex-definite", "flex", true, item_count);
-        run_case("flex-auto", "flex", false, item_count);
+        run_case("block", "block", true, false, item_count);
+        run_case("flex-definite", "flex", true, false, item_count);
+        run_case("flex-auto", "flex", false, false, item_count);
+        run_case("flex-gap", "flex", true, true, item_count);
     }
 }

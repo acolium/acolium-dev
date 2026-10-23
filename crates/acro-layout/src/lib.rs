@@ -1610,7 +1610,16 @@ fn build_flex_context(
         item.cross_size = content_height;
     }
 
-    let free_space = content_width - total_width;
+    let item_count = items.len();
+    let fixed_gap_count = item_count.saturating_sub(1) as f32;
+    let fixed_gap_space = style.column_gap * fixed_gap_count;
+    if !fixed_gap_space.is_finite() {
+        return None;
+    }
+    let free_space = content_width - total_width - fixed_gap_space;
+    if !free_space.is_finite() {
+        return None;
+    }
     let initial_offset = if free_space < 0.0 {
         0.0
     } else {
@@ -1633,14 +1642,16 @@ fn build_flex_context(
     if !cursor_x.is_finite() {
         return None;
     }
-    for item in &mut items {
+    for (index, item) in items.iter_mut().enumerate() {
         item.x = cursor_x;
         if !(item.x + content_width).is_finite() {
             return None;
         }
-        cursor_x += item.width + between_space;
-        if !cursor_x.is_finite() {
-            return None;
+        if index < item_count.saturating_sub(1) {
+            cursor_x += item.width + style.column_gap + between_space;
+            if !cursor_x.is_finite() {
+                return None;
+            }
         }
     }
 
@@ -4191,6 +4202,62 @@ mod tests {
         };
         assert_eq!([x("first"), x("second")], [0.0, 20.0]);
         assert_eq!(layout.content_size.width, 40.0);
+    }
+
+    #[test]
+    fn single_line_flex_column_gap_precedes_justify_content() {
+        for (justify, expected) in [
+            ("flex-start", [0.0, 30.0]),
+            ("center", [25.0, 55.0]),
+            ("flex-end", [50.0, 80.0]),
+            ("space-between", [0.0, 80.0]),
+        ] {
+            let source = format!(
+                "<div style='display:flex;width:100px;height:30px;column-gap:10px;justify-content:{justify}'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div></div>"
+            );
+            let document = parse(&source).unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(120.0, 80.0), &FixedMeasurer)
+                    .unwrap();
+            let x = |id| {
+                layout
+                    .boxes
+                    .iter()
+                    .find(|fragment| fragment.node == node_with_id(&document, id))
+                    .unwrap()
+                    .rect
+                    .origin
+                    .x
+            };
+
+            assert_eq!([x("first"), x("second")], expected, "{justify}");
+        }
+    }
+
+    #[test]
+    fn flex_gap_only_separates_adjacent_items_and_keeps_negative_space_at_start() {
+        let document = parse(
+            "<div id='single-row' style='display:flex;width:100px;height:20px;justify-content:center;column-gap:12px'><div id='single' style='width:10px;height:10px'></div></div><div id='overflow-row' style='display:flex;width:30px;gap:8px 12px'><div id='first' style='width:20px;height:10px'></div><div id='hidden' style='display:none;width:20px;height:20px'></div><div id='second' style='width:20px;height:20px'></div></div><div id='after' style='height:5px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(80.0, 100.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("single"), Rect::new(45.0, 0.0, 10.0, 10.0));
+        assert_eq!(rect("overflow-row").size.height, 20.0);
+        assert_eq!(rect("first"), Rect::new(0.0, 20.0, 20.0, 10.0));
+        assert_eq!(rect("second"), Rect::new(32.0, 20.0, 20.0, 20.0));
+        assert_eq!(rect("after").origin.y, 40.0);
     }
 
     #[test]

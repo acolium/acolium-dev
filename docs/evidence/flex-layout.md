@@ -2,13 +2,13 @@
 
 ## Implemented subset
 
-The bounded subset supports one-line row containers with direct block or replaced-element items with definite main sizes. Containers may have a definite height, or use auto height when each direct item's used cross size is known before child layout: blocks require an explicit height, and images require intrinsic or explicit height information. The auto row height is the tallest item's outer cross size, subject to the container's min/max height. `justify-content` supports `start`/`flex-start`, `center`, `end`/`flex-end` and `space-between`; `align-items` supports the same start/center/end choices and default `stretch`. Items stay in document order and retain the existing block, image and text fragments consumed by paint and hit testing.
+The bounded subset supports one-line row containers with direct block or replaced-element items with definite main sizes. Containers may have a definite height, or use auto height when each direct item's used cross size is known before child layout: blocks require an explicit height, and images require intrinsic or explicit height information. The auto row height is the tallest item's outer cross size, subject to the container's min/max height. `justify-content` supports `start`/`flex-start`, `center`, `end`/`flex-end` and `space-between`; `align-items` supports the same start/center/end choices and default `stretch`. `row-gap`, `column-gap` and `gap` support `normal`, unitless zero and nonnegative `px` lengths; the shorthand accepts one value or a row-gap/column-gap pair. The main-axis column gap separates adjacent items before remaining free space is distributed. Row gap does not change a single-line row. Items stay in document order and retain the existing block, image and text fragments consumed by paint and hit testing.
 
-Negative main-axis free space keeps items at the start and overflows; there is no shrinking. Unsupported direct text items, tables/lists/line breaks, positioned or margined items, auto-height rows with indefinite item heights and auto-width block items fall back to normal block flow. Wrapping, columns, flex factors, gaps and content-measured auto-height block items remain unsupported. This is not full Flexbox conformance.
+Negative main-axis free space, including fixed gaps, keeps items at the start and overflows; there is no shrinking. `justify-content` distributes only positive free space left after the fixed gaps. Unsupported direct text items, tables/lists/line breaks, positioned or margined items, auto-height rows with indefinite item heights and auto-width block items fall back to normal block flow. Gap percentages are valid CSS values but unsupported by this subset; wrapping, columns, flex factors and content-measured auto-height block items remain unsupported. This is not full Flexbox conformance.
 
 ## Deterministic evidence
 
-`CARGO_NET_OFFLINE=true cargo test --locked -p acro-style -p acro-layout` passed **43 style tests and 90 layout tests**. `CARGO_NET_OFFLINE=true cargo test --locked -p acro-scene auto_height_flex_links_remain_clickable_in_their_painted_locations` passed; it checks both link labels hit their `/first` and `/second` targets with the pointer cursor after the row height is derived from the links. Layout tests cover a row height derived from constrained block items and from an intrinsic image, parent min/max height, box edges, downstream placement, item overflow, and fallback for auto-height items without known heights. `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` and the native renderer smoke passed at the new implementation head; all nine native frames matched tracked evidence.
+At the fixed-gap implementation head, `CARGO_NET_OFFLINE=true cargo test --locked -p acro-style -p acro-layout -p acro-scene` passed **45 style, 92 layout and 12 scene tests**. The style tests cover shorthand/longhand parsing, invalid values and cascade order; layout tests cover all supported justification values, one-item behavior, overflow and row-gap behavior; the scene test verifies both gapped link targets hit at their painted positions. The full local gate and render/native smokes are recorded in the current handover plan.
 
 The fixture adds two flex-positioned links, `First` and `Second`. The 1600×1200 native capture comparison with the previous baseline reports `different`, as expected: **9,129/1,920,000 pixels changed (0.4755%)**, MAE **0.5842**, SSIM **0.988255**, and edge F1 **0.7347**. The changed regions are limited to the new link row and the existing following text shifted down by 36 CSS pixels. The comparison images were used for visual review; the checked-in evidence keeps these compact metrics and the canonical render baselines. The auto-height tests use in-memory layouts and do not modify this captured fixture.
 
@@ -26,7 +26,17 @@ Target: macOS 14.7.1 (23H222), Apple M1 Pro, arm64, Rust 1.95.0. The benchmark c
 
 In this run the auto-height cases took about 3.7–8.9% longer than the matching definite-height flex cases. Flex rows also took longer than the block cases. These are small synthetic workload observations, not optimization results or broad page-performance claims. The counted flex-item buffer capacity is 32 bytes per item in these cases; allocator metadata and other pass scratch are excluded.
 
-Adding `display`, `justify-content` and `align-items` raises `ComputedStyle` from 140 to 144 bytes on this target, or four inline bytes per styled node. This measurement is target-specific and excludes the `StyleTree` vector header and allocator overhead.
+After adding fixed gaps, the benchmark also measures `gap:8px` rows. Two optimized runs on the same target produced these seven-sample medians (µs/layout):
+
+| Direct items | Block flow | Definite flex | Auto-height flex | Flex with 8px gap | Flex item capacity |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 1.356 / 1.356 | 1.785 / 1.756 | 1.877 / 1.872 | 1.772 / 1.758 | 256 bytes |
+| 32 | 3.135 / 3.125 | 4.526 / 4.484 | 4.937 / 4.901 | 4.526 / 4.489 | 1,024 bytes |
+| 128 | 9.479 / 9.458 | 14.208 / 14.000 | 15.437 / 15.458 | 14.041 / 14.062 | 4,096 bytes |
+
+The fixed-gap cases do not show a consistent timing penalty relative to the definite-height cases in this synthetic workload; differences are small and no speedup or broad page-performance claim is made. The tests establish the intended geometry. The extra gap state is two `f32` fields per `ComputedStyle`: measured size is 152 bytes on this target, eight bytes more than the 144-byte pre-gap record. The benchmark does not measure allocator metadata, RSS or real-page behavior.
+
+Adding `display`, `justify-content` and `align-items` raised `ComputedStyle` from 140 to 144 bytes on this target. Gap state raises it to 152 bytes, or eight additional inline bytes per styled node; the measurement excludes the `StyleTree` vector header and allocator overhead.
 
 ## Limits
 

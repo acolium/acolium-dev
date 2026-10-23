@@ -191,6 +191,8 @@ pub struct ComputedStyle {
     pub display: Display,
     pub justify_content: JustifyContent,
     pub align_items: AlignItems,
+    pub row_gap: f32,
+    pub column_gap: f32,
     pub cursor: Cursor,
     pub box_sizing: BoxSizing,
     pub text_align: TextAlign,
@@ -230,6 +232,8 @@ impl Default for ComputedStyle {
             display: Display::Inline,
             justify_content: JustifyContent::FlexStart,
             align_items: AlignItems::Stretch,
+            row_gap: 0.0,
+            column_gap: 0.0,
             cursor: Cursor::Auto,
             box_sizing: BoxSizing::ContentBox,
             text_align: TextAlign::Left,
@@ -657,6 +661,8 @@ fn apply_property(
         Property::Display(value) => style.display = value,
         Property::JustifyContent(value) => style.justify_content = value,
         Property::AlignItems(value) => style.align_items = value,
+        Property::RowGap(value) => style.row_gap = value,
+        Property::ColumnGap(value) => style.column_gap = value,
         Property::Cursor(value) => style.cursor = value,
         Property::BoxSizing(value) => style.box_sizing = value,
         Property::TextAlign(value) => style.text_align = value,
@@ -829,6 +835,40 @@ mod tests {
             JustifyContent::FlexStart
         );
         assert_eq!(styles.get(aliases).align_items, AlignItems::FlexEnd);
+    }
+
+    #[test]
+    fn flex_gap_shorthand_and_longhands_follow_cascade_order() {
+        let document = parse(
+            "<style>.row{gap:4px 9px;column-gap:11px;gap:7px;row-gap:3px}</style><div id='row' class='row' style='column-gap:13px'><span id='child'></span></div><div id='normal' style='gap:normal'></div><div id='default'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let node_with_id = |id| {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == id))
+                })
+                .unwrap()
+        };
+
+        let row = styles.get(node_with_id("row"));
+        assert_eq!(row.row_gap, 3.0);
+        assert_eq!(row.column_gap, 13.0);
+
+        let child = styles.get(node_with_id("child"));
+        assert_eq!(child.row_gap, 0.0);
+        assert_eq!(child.column_gap, 0.0);
+
+        let normal = styles.get(node_with_id("normal"));
+        assert_eq!(normal.row_gap, 0.0);
+        assert_eq!(normal.column_gap, 0.0);
+
+        let default = styles.get(node_with_id("default"));
+        assert_eq!(default.row_gap, 0.0);
+        assert_eq!(default.column_gap, 0.0);
     }
 
     #[test]
