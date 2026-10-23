@@ -2,11 +2,13 @@
 
 ## Supported slice
 
-The previous inline flow placed fragments from the content edge. This change adds the inherited
-`text-align` subset `left`, `center` and `right`, with `left` as the current subset's initial value.
-The property is applied to block content widths. Alignment is computed per completed line relative
-to the block's own content edges, not the viewport, matching the CSS 2.2 model for these values
-([W3C CSS 2.2, section 16.2](https://www.w3.org/TR/CSS22/text.html#propdef-text-align)).
+The previous inline flow placed fragments from the content edge. This change supports inherited
+`text-align` values `left`, `center`, `right`, `start` and `end`, retaining logical values in computed
+style. Layout resolves `start` to the left content edge and `end` to the right content edge under the
+current horizontal LTR model; CSS `direction` and vertical writing modes are not implemented. The
+property is applied to block content widths. Alignment is computed per completed line relative
+to the block's own content edges, not the viewport. Physical values follow [CSS 2.2, section 16.2](https://www.w3.org/TR/CSS22/text.html#propdef-text-align); logical
+values follow [CSS Text Module Level 3, section 6.1](https://www.w3.org/TR/css-text-3/#text-align-property).
 
 At line completion, layout computes the remaining content width and shifts the line's existing text
 and image fragments in place. It does not alter fragment widths, line metrics, cursor progression or
@@ -40,9 +42,9 @@ retained capacity, RSS or native GPU rendering. The original benchmark printer c
 to milliseconds while labeling the output microseconds; values in this table are corrected to
 microseconds, and the benchmark now performs the correct conversion.
 
-Supported values are deliberately limited to `left`, `center` and `right`. `justify`, `start`, `end`,
-writing direction, text-align-last and full inline formatting remain unsupported. Invalid values
-are ignored atomically and do not replace a valid inherited or cascaded value.
+Supported values are limited to `left`, `center`, `right`, `start` and `end` under the current horizontal
+LTR model. `justify`, CSS `direction`, vertical writing modes, text-align-last and full inline formatting
+remain unsupported. Invalid values are ignored atomically and do not replace a valid inherited or cascaded value.
 
 ## Fixtures and correctness evidence
 
@@ -53,8 +55,9 @@ are ignored atomically and do not replace a valid inherited or cascaded value.
   slice, combining nested ancestry, specificity, child-only matching and inherited style values.
   A separate generated large-sheet test forces the selective index and verifies ancestor matching
   after candidate filtering.
-- Style tests cover parsed values, rejection of `justify`/`start`, inherited computed values and an
-  inline declaration overriding a stylesheet declaration.
+- Style tests cover case-insensitive `start`/`end` parsing, rejection of `justify`, inherited logical and
+  physical computed values, and an inline declaration overriding a stylesheet declaration. Layout tests verify
+  that `start` and `end` place fragments at the current LTR line edges.
 
 Verification performed:
 

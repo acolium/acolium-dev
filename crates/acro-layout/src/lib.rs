@@ -3412,9 +3412,9 @@ impl Flow {
             && line_width <= available_width
         {
             alignment_offset = match self.text_align {
-                TextAlign::Left => 0.0,
+                TextAlign::Left | TextAlign::Start => 0.0,
                 TextAlign::Center => (available_width - line_width) * 0.5,
-                TextAlign::Right => available_width - line_width,
+                TextAlign::Right | TextAlign::End => available_width - line_width,
             };
             if alignment_offset > 0.0 {
                 if let Some(start) = self.line_text_start {
@@ -4588,6 +4588,8 @@ mod tests {
         assert_eq!(image.rect.origin.x, 20.0);
         assert_eq!(text_x("cd"), 12.0);
         assert_eq!(text_x("xy"), 24.0);
+        assert_eq!(text_x("st"), 0.0);
+        assert_eq!(text_x("en"), 24.0);
     }
 
     #[test]

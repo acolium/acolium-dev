@@ -225,6 +225,8 @@ pub enum TextAlign {
     Left,
     Center,
     Right,
+    Start,
+    End,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -2105,7 +2107,7 @@ mod tests {
     #[test]
     fn text_alignment_inherits_and_inline_declarations_override_rules() {
         let document = parse(
-            "<style>#parent { text-align: center; } #right { text-align: right; } #invalid { text-align: justify; }</style><div id='parent'><div id='child'></div><div id='right' style='text-align:left'></div><span id='invalid'></span></div>",
+            "<style>#parent { text-align: center; } #right { text-align: right; } #end { text-align: end; } #invalid { text-align: justify; }</style><div id='parent'><div id='child'></div><div id='right' style='text-align:START'></div><div id='end'></div><span id='invalid'></span></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -2122,7 +2124,8 @@ mod tests {
 
         assert_eq!(style_for("parent").text_align, TextAlign::Center);
         assert_eq!(style_for("child").text_align, TextAlign::Center);
-        assert_eq!(style_for("right").text_align, TextAlign::Left);
+        assert_eq!(style_for("right").text_align, TextAlign::Start);
+        assert_eq!(style_for("end").text_align, TextAlign::End);
         assert_eq!(style_for("invalid").text_align, TextAlign::Center);
     }
 

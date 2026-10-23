@@ -2,6 +2,8 @@
 
 Acrolium treats speed and memory usage as product features.
 
+Logical `text-align: start|end` values use the existing computed-style enum and line-fragment alignment path; they add no per-node field or scratch buffer. No separate performance benchmark is claimed.
+
 CSS color values retain the existing RGBA `Color` representation. Three/four/six/eight-digit hexadecimal decoding uses scalar lookups and adds no scratch buffer or retained data structure; no parser-throughput benchmark is claimed.
 
 `NavigationUrl` caps its raw input and canonical serialized URL at 8 KiB. With the default 16-entry history, canonical URL payload is bounded to 128 KiB; parsed-object, vector and allocator overhead are not included. `NavigationController<Location>` remains generic, so callers must supply a bounded location type to claim this payload cap. See [bounded HTTPS navigation URL evidence](../evidence/browser-navigation-url.md).
