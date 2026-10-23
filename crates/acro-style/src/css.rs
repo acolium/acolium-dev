@@ -73,6 +73,7 @@ struct CompoundSelector {
     classes: Vec<Box<str>>,
     first_child_count: u16,
     last_child_count: u16,
+    only_child_count: u16,
     empty_count: u16,
     nth_children: Vec<NthChild>,
     nth_last_children: Vec<NthChild>,
@@ -89,6 +90,7 @@ enum SimpleSelector {
     Attribute(AttributeSelector),
     FirstChild,
     LastChild,
+    OnlyChild,
     Empty,
     NthChild(NthChild),
     NthLastChild(NthChild),
@@ -273,6 +275,16 @@ impl SelectorMatchScratch {
         self.last_element_children
             .get(node_id.index() / 64)
             .is_some_and(|word| word & (1_u64 << (node_id.index() % 64)) != 0)
+    }
+
+    fn is_only_element_child(&mut self, document: &Document, node_id: NodeId) -> bool {
+        document
+            .node(node_id)
+            .and_then(|node| node.parent())
+            .and_then(|parent_id| document.node(parent_id))
+            .is_some_and(|parent| matches!(parent.kind(), NodeKind::Element(_)))
+            && self.previous_element_sibling(document, node_id).is_none()
+            && self.is_last_element_child(document, node_id)
     }
 
     fn nth_child_matches(
@@ -516,6 +528,7 @@ impl CompoundSelector {
                 .unwrap_or(u16::MAX)
                 .saturating_add(self.first_child_count)
                 .saturating_add(self.last_child_count)
+                .saturating_add(self.only_child_count)
                 .saturating_add(self.empty_count)
                 .saturating_add(u16::try_from(self.nth_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.nth_last_children.len()).unwrap_or(u16::MAX))
@@ -538,6 +551,7 @@ impl CompoundSelector {
             .saturating_add(self.classes.len())
             .saturating_add(usize::from(self.first_child_count))
             .saturating_add(usize::from(self.last_child_count))
+            .saturating_add(usize::from(self.only_child_count))
             .saturating_add(usize::from(self.empty_count))
             .saturating_add(self.nth_children.len())
             .saturating_add(self.nth_last_children.len())
@@ -588,6 +602,7 @@ impl CompoundSelector {
                 .previous_element_sibling(document, node_id)
                 .is_none())
             && (self.last_child_count == 0 || scratch.is_last_element_child(document, node_id))
+            && (self.only_child_count == 0 || scratch.is_only_element_child(document, node_id))
             && (self.empty_count == 0
                 || !document.children(node_id).any(|child_id| {
                     document
@@ -622,6 +637,7 @@ impl SimpleSelector {
             | Self::Attribute(_)
             | Self::FirstChild
             | Self::LastChild
+            | Self::OnlyChild
             | Self::Empty
             | Self::NthChild(_)
             | Self::NthLastChild(_) => Specificity(0, 1, 0),
@@ -657,6 +673,7 @@ impl SimpleSelector {
                 .previous_element_sibling(document, node_id)
                 .is_none(),
             Self::LastChild => scratch.is_last_element_child(document, node_id),
+            Self::OnlyChild => scratch.is_only_element_child(document, node_id),
             Self::Empty => !document.children(node_id).any(|child_id| {
                 document
                     .node(child_id)
@@ -1154,6 +1171,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
     let mut classes = Vec::new();
     let mut first_child_count = 0_u16;
     let mut last_child_count = 0_u16;
+    let mut only_child_count = 0_u16;
     let mut empty_count = 0_u16;
     let mut nth_children = Vec::new();
     let mut nth_last_children = Vec::new();
@@ -1184,6 +1202,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
                 first_child_count = first_child_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("last-child") {
                 last_child_count = last_child_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("only-child") {
+                only_child_count = only_child_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("empty") {
                 empty_count = empty_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("nth-child") {
@@ -1236,6 +1256,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         && classes.is_empty()
         && first_child_count == 0
         && last_child_count == 0
+        && only_child_count == 0
         && empty_count == 0
         && nth_children.is_empty()
         && nth_last_children.is_empty()
@@ -1253,6 +1274,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         classes,
         first_child_count,
         last_child_count,
+        only_child_count,
         empty_count,
         nth_children,
         nth_last_children,
@@ -1286,6 +1308,9 @@ fn parse_simple_selector(source: &str) -> Option<SimpleSelector> {
     }
     if compound.last_child_count == 1 {
         return Some(SimpleSelector::LastChild);
+    }
+    if compound.only_child_count == 1 {
+        return Some(SimpleSelector::OnlyChild);
     }
     if compound.empty_count == 1 {
         return Some(SimpleSelector::Empty);
@@ -3126,6 +3151,11 @@ mod tests {
         assert_eq!(last_child.specificity(), super::Specificity(1, 3, 2));
         assert_eq!(last_child.compounds[1].last_child_count, 1);
         assert_eq!(last_child.compounds[2].last_child_count, 1);
+        let only_child = parse_selector("main .card:ONLY-CHILD > span#focus:only-child").unwrap();
+        assert_eq!(only_child.compounds.len(), 3);
+        assert_eq!(only_child.specificity(), super::Specificity(1, 3, 2));
+        assert_eq!(only_child.compounds[1].only_child_count, 1);
+        assert_eq!(only_child.compounds[2].only_child_count, 1);
         let empty = parse_selector("main .card:EMPTY > span#focus:empty").unwrap();
         assert_eq!(empty.compounds.len(), 3);
         assert_eq!(empty.specificity(), super::Specificity(1, 3, 2));
@@ -3140,6 +3170,12 @@ mod tests {
         let repeated_empty = parse_selector("#target:empty:EMPTY").unwrap();
         assert_eq!(repeated_empty.compounds[0].empty_count, 2);
         assert_eq!(repeated_empty.specificity(), super::Specificity(1, 2, 0));
+        let repeated_only_child = parse_selector("#target:only-child:ONLY-CHILD").unwrap();
+        assert_eq!(repeated_only_child.compounds[0].only_child_count, 2);
+        assert_eq!(
+            repeated_only_child.specificity(),
+            super::Specificity(1, 2, 0)
+        );
 
         for source in [
             " > div",
@@ -3173,6 +3209,8 @@ mod tests {
             "div:first-childing",
             "div:last-child()",
             "div:last-childing",
+            "div:only-child()",
+            "div:only-childing",
             "div:nth-last-childing(2)",
         ] {
             assert!(parse_selector(source).is_none(), "accepted {source:?}");
@@ -3224,6 +3262,7 @@ mod tests {
             (":NOT( .disabled )", super::Specificity(0, 1, 0)),
             ("div:not([data-label='a)b,c'])", super::Specificity(0, 1, 1)),
             ("div:not(:first-child)", super::Specificity(0, 1, 1)),
+            ("div:not(:only-child)", super::Specificity(0, 1, 1)),
         ] {
             assert_eq!(
                 parse_selector(source).unwrap().specificity(),
@@ -3254,6 +3293,7 @@ mod tests {
         }
 
         assert!(parse_stylesheet(".valid, .target:not(.a.b) { color: red; }", 0).is_empty());
+        assert!(parse_stylesheet(".valid, .target:only-childing { color: red; }", 0).is_empty());
     }
 
     #[test]
@@ -3327,6 +3367,63 @@ mod tests {
         let index = RuleIndex::new(&rules);
         let mut candidates = Vec::new();
         let element = match document.node(first).map(|node| node.kind()) {
+            Some(NodeKind::Element(element)) => element,
+            _ => unreachable!(),
+        };
+        assert!(index.candidate_rules(element, &mut candidates));
+        assert!(candidates.contains(&0));
+        assert_eq!(index.universal, [0]);
+    }
+
+    #[test]
+    fn only_child_requires_an_element_parent_and_ignores_non_element_siblings() {
+        let document = acro_html::parse(
+            "<section id='single'>before<span id='only'>content</span>after</section><section id='multiple'><span id='first'></span><em id='second'></em></section>",
+        )
+        .unwrap();
+        let find = |id: &str| {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == id))
+                })
+                .unwrap()
+        };
+        let only = find("only");
+        let first = find("first");
+        let second = find("second");
+        let html = document
+            .children(document.root())
+            .find(|&node_id| {
+                matches!(document.node(node_id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("html"))
+            })
+            .unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+        let matches = |source: &str, node_id, scratch: &mut SelectorMatchScratch| {
+            parse_selector(source)
+                .unwrap()
+                .matches(&document, node_id, scratch)
+        };
+
+        assert!(matches("span:only-child", only, &mut scratch));
+        assert!(matches("section > #only:only-child", only, &mut scratch));
+        assert!(!matches("span:only-child", first, &mut scratch));
+        assert!(!matches("em:only-child", second, &mut scratch));
+        assert!(matches("span:not(:only-child)", first, &mut scratch));
+        assert!(!matches("span:not(:only-child)", only, &mut scratch));
+        assert!(!matches("html:only-child", html, &mut scratch));
+        assert!(matches("html:not(:only-child)", html, &mut scratch));
+
+        let mut source = String::from(":only-child { color: red; }");
+        for index in 0..15 {
+            source.push_str(&format!(".unused{index} {{ color: blue; }}"));
+        }
+        let rules = parse_stylesheet(&source, 0);
+        let index = RuleIndex::new(&rules);
+        let mut candidates = Vec::new();
+        let element = match document.node(only).map(|node| node.kind()) {
             Some(NodeKind::Element(element)) => element,
             _ => unreachable!(),
         };

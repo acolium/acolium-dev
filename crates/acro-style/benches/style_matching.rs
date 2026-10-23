@@ -40,6 +40,7 @@ fn main() {
     print_empty_pseudo_cases();
     print_attribute_selector_cases();
     print_negation_selector_cases();
+    print_only_child_selector_cases();
 }
 
 fn measure(document: &acro_dom::Document, iterations: usize) -> Duration {
@@ -513,6 +514,60 @@ fn print_negation_selector_cases() {
             println!(
                 "{pattern},{parent_count},{element_count},{iterations},{:.3}",
                 samples[SAMPLE_COUNT / 2] / 1_000.0
+            );
+        }
+    }
+}
+
+fn print_only_child_selector_cases() {
+    println!(
+        "pattern,parent_count,elements,iterations,median_us_per_pass,previous_sibling_map_bytes,last_child_bitset_bytes"
+    );
+    for parent_count in [64, 512, 2_048] {
+        for (selector, pattern, has_element_sibling) in [
+            (".target", "class-only-single", false),
+            (".target:only-child", "only-child-hit", false),
+            (".target", "class-only-multiple", true),
+            (".target:only-child", "only-child-miss", true),
+        ] {
+            let mut html = format!("<style>{selector} {{ color: red; }}</style>");
+            for _ in 0..parent_count {
+                html.push_str(if has_element_sibling {
+                    "<div><span class='target'></span><em></em></div>"
+                } else {
+                    "<div><span class='target'></span></div>"
+                });
+            }
+            let document = parse(&html).expect("generated only-child-selector fixture parses");
+            let element_count = document
+                .node_ids()
+                .filter(|id| {
+                    matches!(
+                        document.node(*id).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    )
+                })
+                .count();
+            let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / element_count).clamp(1, 64);
+            let (previous_sibling_map_bytes, last_child_bitset_bytes) =
+                if pattern.starts_with("only-child") {
+                    (
+                        document.len() * std::mem::size_of::<Option<NodeId>>(),
+                        document.len().div_ceil(64) * std::mem::size_of::<u64>(),
+                    )
+                } else {
+                    (0, 0)
+                };
+            black_box(compute_styles(&document));
+            let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+            for _ in 0..SAMPLE_COUNT {
+                let elapsed = measure(&document, iterations);
+                samples.push(elapsed.as_nanos() as f64 / iterations as f64);
+            }
+            samples.sort_by(f64::total_cmp);
+            println!(
+                "{pattern},{parent_count},{element_count},{iterations},{:.3},{previous_sibling_map_bytes},{last_child_bitset_bytes}",
+                samples[SAMPLE_COUNT / 2] / 1_000.0,
             );
         }
     }

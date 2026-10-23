@@ -544,6 +544,60 @@ mod tests {
     }
 
     #[test]
+    fn only_child_selector_and_specificity_reach_rendered_text_commands() {
+        let output = render_html(
+            include_str!("../../../tests/fixtures/selector-only-child.html"),
+            Size::new(320.0, 200.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let find = |id: &str| {
+            output
+                .document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(output.document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == id))
+                })
+                .unwrap()
+        };
+        let only = find("only");
+        let multiple = find("first");
+        let specificity = find("specificity");
+        let html = output
+            .document
+            .children(output.document.root())
+            .find(|&node_id| {
+                matches!(output.document.node(node_id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("html"))
+            })
+            .unwrap();
+        let only_color = acro_style::Color::rgb(0, 128, 0);
+        let multiple_color = acro_style::Color::rgb(128, 0, 128);
+        let specificity_color = acro_style::Color::rgb(255, 0, 0);
+
+        assert_eq!(output.styles.get(only).color, only_color);
+        assert_eq!(output.styles.get(multiple).color, multiple_color);
+        assert_eq!(output.styles.get(specificity).color, specificity_color);
+        assert_ne!(
+            output.styles.get(html).color,
+            acro_style::Color::rgb(0, 0, 255)
+        );
+        for (text, expected) in [
+            ("Only child match", only_color),
+            ("Multiple child match", multiple_color),
+            ("Only child specificity", specificity_color),
+        ] {
+            assert!(output.display_list.commands.iter().any(|command| matches!(
+                command,
+                DisplayCommand::DrawText { source, color, .. }
+                    if output.display_list.text_sources.source(*source) == Some(text)
+                        && *color == expected
+            )));
+        }
+    }
+
+    #[test]
     fn supplied_linked_stylesheet_text_reaches_layout_and_paint() {
         let document = acro_html::parse(
             "<html><head><link rel='stylesheet' href='site.css'></head><body><p id='target'>hidden by linked CSS</p></body></html>",

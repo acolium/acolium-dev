@@ -331,3 +331,22 @@ does not measure.
 **Verification:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style -p acro-engine` passed 94 style tests and 28 engine tests. The engine fixture verifies that a negation match and its argument-derived specificity affect rendered text colors. The benchmark ran twice using `CARGO_NET_OFFLINE=true cargo +1.87.0 bench --locked -p acro-style --bench style_matching`.
 
 **Verification:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style -p acro-engine` passed 92 style tests and 27 engine tests. `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, `./scripts/render-smoke.sh` and `./scripts/native-render-smoke.sh` passed; the native smoke matched nine visual baselines and left tracked evidence unchanged. `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. No live pointer, keyboard, scroll or selection result is established by this slice.
+
+
+## `:only-child` structural matching
+
+Selectors Level 3 `:only-child` represents an element that has a parent element and whose parent has no other element children. It has pseudo-class specificity, lower than the equivalent `:first-child:last-child` pair, and ignores non-element siblings. Since Acrolium's root element has a `Document` parent, it does not match `:only-child`. See [Selectors Level 3 §6.6.5.10](https://www.w3.org/TR/2011/REC-css3-selectors-20110929/#only-child).
+
+The parser accepts the case-insensitive `:only-child` spelling in compounds and as the single argument to the supported `:not()` form. Repeated occurrences each contribute specificity. Matching checks the element parent, then reuses the existing lazy previous-element-sibling index and last-element-child bitset. It adds no per-element field or additional scratch. A pure `:only-child` selector stays in the universal candidate bucket; positive type/class/ID keys continue to select narrower buckets.
+
+The benchmark compares `.target` and `.target:only-child` over single-child and multiple-child parent trees at 64, 512 and 2,048 parents. Each sample runs up to 64 full style passes and reports the median of nine samples. A pass includes stylesheet parsing, candidate indexing, matching and cascade. Two runs on macOS 14.7.1 arm64 with Rust 1.87.0 measured:
+
+| Parent count | Elements (single / multiple) | Single-child class-only runs 1/2 µs/pass | Hit runs 1/2 µs/pass | Multiple-child class-only runs 1/2 µs/pass | Miss runs 1/2 µs/pass |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | 132 / 196 | 12.551 / 12.059 | 13.758 / 13.409 | 17.592 / 16.879 | 18.379 / 18.375 |
+| 512 | 1,028 / 1,540 | 90.575 / 91.621 | 100.347 / 101.972 | 130.158 / 129.185 | 140.178 / 139.692 |
+| 2,048 | 4,100 / 6,148 | 358.462 / 357.160 | 397.278 / 396.574 | 521.057 / 517.883 | 556.135 / 550.145 |
+
+On these synthetic trees, hit paths added about 9.6–11.3% over the matching single-child class-only control; miss paths added about 4.5–8.9% over the multiple-child class-only control. The miss workload contains one additional element sibling per parent in both compared cases. At 2,048 parents, the hit path lazily used a 16,408-byte previous-sibling map and a 520-byte last-child bitset; the miss path used 24,600 and 776 bytes for its larger tree. These are pass-scoped payload sizes, not total allocator or process memory. The timings include parse/index/cascade work and do not establish real-page latency or a general performance bound.
+
+**Verification:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style -p acro-engine` passed 95 style tests and 29 engine tests. The tests cover element-parent/root boundaries, text siblings, distinct element sibling types, parser rejection, repeated specificity, use inside `:not()`, universal candidate indexing, specificity order, and rendered text colors. The full local gate, render trace and native pixel smoke are recorded in the current handover; native pixels do not establish live input behavior.
