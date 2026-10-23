@@ -1733,9 +1733,16 @@ fn clip_scissor(
     viewport_scissor: ScissorRect,
     clip: Rect,
 ) -> Option<ScissorRect> {
-    let scale = frame.scale_factor;
-    if !scale.is_finite()
-        || scale <= 0.0
+    let viewport_width = frame.logical_viewport.width;
+    let viewport_height = frame.logical_viewport.height;
+    if !frame.scale_factor.is_finite()
+        || frame.scale_factor <= 0.0
+        || !viewport_width.is_finite()
+        || viewport_width <= 0.0
+        || !viewport_height.is_finite()
+        || viewport_height <= 0.0
+        || frame.physical_size.width == 0
+        || frame.physical_size.height == 0
         || !clip.origin.x.is_finite()
         || !clip.origin.y.is_finite()
         || !clip.size.width.is_finite()
@@ -1771,20 +1778,21 @@ fn clip_scissor(
             .saturating_add(viewport_scissor.height)
             .min(frame.physical_size.height),
     );
-    let scale = f64::from(scale);
-    let left = (base_left + (f64::from(clip.origin.x) - f64::from(scroll_x)) * scale - 0.5)
+    let scale_x = f64::from(frame.physical_size.width) / f64::from(viewport_width);
+    let scale_y = f64::from(frame.physical_size.height) / f64::from(viewport_height);
+    let left = (base_left + (f64::from(clip.origin.x) - f64::from(scroll_x)) * scale_x - 0.5)
         .ceil()
         .clamp(base_left, base_right);
-    let top = (base_top + (f64::from(clip.origin.y) - f64::from(scroll_y)) * scale - 0.5)
+    let top = (base_top + (f64::from(clip.origin.y) - f64::from(scroll_y)) * scale_y - 0.5)
         .ceil()
         .clamp(base_top, base_bottom);
     let right = (base_left
-        + (f64::from(clip.origin.x) + f64::from(clip.size.width) - f64::from(scroll_x)) * scale
+        + (f64::from(clip.origin.x) + f64::from(clip.size.width) - f64::from(scroll_x)) * scale_x
         - 0.5)
         .ceil()
         .clamp(base_left, base_right);
     let bottom = (base_top
-        + (f64::from(clip.origin.y) + f64::from(clip.size.height) - f64::from(scroll_y)) * scale
+        + (f64::from(clip.origin.y) + f64::from(clip.size.height) - f64::from(scroll_y)) * scale_y
         - 0.5)
         .ceil()
         .clamp(base_top, base_bottom);
@@ -1871,8 +1879,8 @@ mod tests {
         let frame = FrameDescriptor {
             logical_viewport: Size::new(100.0, 50.0),
             physical_size: acro_platform::PhysicalSize {
-                width: 400,
-                height: 200,
+                width: 200,
+                height: 100,
             },
             scale_factor: 2.0,
             scroll_offset: Point::new(5.0, 10.0),
@@ -1881,8 +1889,8 @@ mod tests {
             scissor: ScissorRect {
                 x: 20,
                 y: 30,
-                width: 200,
-                height: 100,
+                width: 180,
+                height: 70,
             },
         };
 
@@ -1898,6 +1906,32 @@ mod tests {
         assert_eq!(
             clip_scissor(frame, frame.scissor, Rect::new(500.0, 20.0, 30.0, 15.0)),
             None
+        );
+    }
+
+    #[test]
+    fn overflow_clip_scissor_covers_fractional_drawable_edges() {
+        let frame = FrameDescriptor {
+            logical_viewport: Size::new(10.1, 8.1),
+            physical_size: acro_platform::PhysicalSize {
+                width: 16,
+                height: 13,
+            },
+            scale_factor: 1.5,
+            scroll_offset: Point::default(),
+            clear_color: Color::WHITE,
+            scene_generation: 0,
+            scissor: ScissorRect {
+                x: 0,
+                y: 0,
+                width: 16,
+                height: 13,
+            },
+        };
+
+        assert_eq!(
+            clip_scissor(frame, frame.scissor, Rect::new(0.0, 0.0, 10.1, 8.1)),
+            Some(frame.scissor)
         );
     }
 
