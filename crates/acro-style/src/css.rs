@@ -928,7 +928,7 @@ fn parse_line_height(source: &str) -> Option<LineHeight> {
 }
 
 fn parse_color(source: &str) -> Option<Color> {
-    let source = source.trim();
+    let source = trim_css_whitespace(source);
     if let Some(arguments) = color_function_arguments(source, "hsla") {
         return parse_hsla_color(arguments);
     }
@@ -1020,14 +1020,14 @@ fn parse_hsla_color(arguments: &str) -> Option<Color> {
 }
 
 fn parse_hsl_channels<'a>(components: &mut impl Iterator<Item = &'a str>) -> Option<(u8, u8, u8)> {
-    let hue = parse_css_hue_degrees(components.next()?.trim())?;
+    let hue = parse_css_hue_degrees(trim_css_whitespace(components.next()?))?;
     let saturation = parse_css_percentage(components.next()?)?;
     let lightness = parse_css_percentage(components.next()?)?;
     Some(hsl_to_rgb(hue, saturation, lightness))
 }
 
 fn parse_css_percentage(source: &str) -> Option<f64> {
-    let percentage = source.trim().strip_suffix('%')?;
+    let percentage = trim_css_whitespace(source).strip_suffix('%')?;
     let value = parse_css_number(percentage)?;
     (!value.is_nan()).then_some(value.clamp(0.0, 100.0))
 }
@@ -1151,7 +1151,7 @@ fn parse_rgb_channels<'a>(components: &mut impl Iterator<Item = &'a str>) -> Opt
 }
 
 fn parse_rgba_alpha(source: &str) -> Option<u8> {
-    let alpha = parse_css_number(source.trim())?;
+    let alpha = parse_css_number(trim_css_whitespace(source))?;
     if alpha.is_nan() {
         return None;
     }
@@ -1159,7 +1159,7 @@ fn parse_rgba_alpha(source: &str) -> Option<u8> {
 }
 
 fn parse_rgb_component(source: &str) -> Option<(u8, bool)> {
-    let source = source.trim();
+    let source = trim_css_whitespace(source);
     if let Some(percentage) = source.strip_suffix('%') {
         let percentage = parse_css_number(percentage)?;
         if percentage.is_nan() {
@@ -1188,6 +1188,10 @@ fn parse_rgb_component(source: &str) -> Option<(u8, bool)> {
         (value * 10 + u16::from(*digit - b'0')).min(255)
     });
     Some((value as u8, false))
+}
+
+fn trim_css_whitespace(source: &str) -> &str {
+    source.trim_matches(|character| matches!(character, ' ' | '\t' | '\n' | '\r' | '\x0c'))
 }
 
 fn parse_css_number(source: &str) -> Option<f64> {
@@ -1393,6 +1397,33 @@ mod tests {
             parse_declarations("background-color: hsla(216, 72%, 56.5%, 0.35);"),
             [Property::BackgroundColor(Color::rgba(64, 128, 224, 89))]
         );
+    }
+
+    #[test]
+    fn trims_css_color_whitespace_without_accepting_unicode_space() {
+        assert_eq!(
+            parse_color("hsl(\t120,\n100%,\x0c50%\r)"),
+            Some(Color::rgb(0, 255, 0))
+        );
+        assert_eq!(
+            parse_color("hsla(0, 100%, 50%,\r0.5\t)"),
+            Some(Color::rgba(255, 0, 0, 128))
+        );
+        assert_eq!(
+            parse_color("rgb(\t255,\n0,\x0c0\r)"),
+            Some(Color::rgb(255, 0, 0))
+        );
+
+        for source in [
+            "hsl(0,\u{00a0}100%, 50%)",
+            "hsl(0, 100%,\u{00a0}50%)",
+            "hsla(0, 100%, 50%,\u{00a0}0.5)",
+            "rgb(\u{00a0}255, 0, 0)",
+            "\u{00a0}hsl(0, 100%, 50%)",
+            "hsl(0, 100%, 50%)\u{00a0}",
+        ] {
+            assert_eq!(parse_color(source), None, "{source}");
+        }
     }
 
     #[test]
