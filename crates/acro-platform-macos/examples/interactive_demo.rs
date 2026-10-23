@@ -13,7 +13,7 @@ mod demo {
     use acro_dom::{Document, NodeKind};
     use acro_engine::{
         PipelineMetrics, RenderOutput, render_document_with_linked_stylesheets_and_images,
-        render_document_with_linked_stylesheets_and_images_with_hover_target_if_styles_changed,
+        render_document_with_linked_stylesheets_and_images_with_interaction_state_if_styles_changed,
         render_html_with_images,
     };
     use acro_geometry::{Point, Rect, Size};
@@ -31,7 +31,7 @@ mod demo {
     use acro_scene::Scene;
     use acro_script::{ScriptLimits, ScriptRuntime};
 
-    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } a:hover { color: #cc0000; } #hide-before-selection:hover { display: none; }</style></head><body id=\"fixture-page\">\
+    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } a:hover { color: #cc0000; } a:focus { background-color: #ffff00; } #hide-before-selection:hover { display: none; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, or drag across an image.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
@@ -269,6 +269,7 @@ mod demo {
         images: ImageSelectionController,
         hover_target: Option<acro_foundation::NodeId>,
         rendered_hover_target: Option<acro_foundation::NodeId>,
+        rendered_focus_target: Option<acro_foundation::NodeId>,
         hover_position: Option<Point>,
         styles: Option<acro_style::StyleTree>,
         navigation: FixtureNavigator,
@@ -293,6 +294,7 @@ mod demo {
                 images: ImageSelectionController::default(),
                 hover_target: None,
                 rendered_hover_target: None,
+                rendered_focus_target: None,
                 hover_position: None,
                 styles: None,
                 navigation: FixtureNavigator::new(),
@@ -452,7 +454,7 @@ mod demo {
                                 return Ok(effects);
                             }
                         }
-                        style_changed |= self.apply_pending_hover_restyle(font)?;
+                        style_changed |= self.apply_pending_interaction_restyle(font)?;
                         let overlay_changed =
                             (changed || outcome.hover_changed) && self.update_selection_overlay();
                         effects.redraw = style_changed || overlay_changed;
@@ -464,7 +466,7 @@ mod demo {
                     self.text.pointer_left();
                     self.hover_position = None;
                     self.hover_target = None;
-                    let style_changed = self.apply_pending_hover_restyle(font)?;
+                    let style_changed = self.apply_pending_interaction_restyle(font)?;
                     let overlay_changed = changed && self.update_selection_overlay();
                     effects.redraw = style_changed || overlay_changed;
                 }
@@ -472,7 +474,9 @@ mod demo {
                     self.links.set_active(focused);
                     self.images.set_active(focused);
                     self.text.set_active(focused);
-                    effects.redraw = self.update_selection_overlay();
+                    let style_changed = self.apply_pending_interaction_restyle(font)?;
+                    let overlay_changed = self.update_selection_overlay();
+                    effects.redraw = style_changed || overlay_changed;
                 }
                 PlatformEvent::Scroll { delta, .. } => {
                     effects.redraw = self.scroll_by(delta, font)?;
@@ -480,7 +484,9 @@ mod demo {
                 PlatformEvent::KeyDown { key, shift, .. } => match key {
                     KeyboardKey::Tab => {
                         if self.links.focus_next_link(&self.scene, shift) {
-                            effects.redraw = self.update_selection_overlay();
+                            let style_changed = self.apply_pending_interaction_restyle(font)?;
+                            let overlay_changed = self.update_selection_overlay();
+                            effects.redraw = style_changed || overlay_changed;
                         }
                     }
                     KeyboardKey::Enter => {
@@ -591,7 +597,7 @@ mod demo {
                 return Ok(false);
             }
             self.hover_target = target;
-            self.apply_pending_hover_restyle(font)
+            self.apply_pending_interaction_restyle(font)
         }
 
         fn element_hover_target(&self, position: Point) -> Option<acro_foundation::NodeId> {
@@ -620,11 +626,13 @@ mod demo {
                 || self.images.has_pending_gesture()
         }
 
-        fn apply_pending_hover_restyle(
+        fn apply_pending_interaction_restyle(
             &mut self,
             font: &dyn TextMeasurer,
         ) -> Result<bool, DemoError> {
-            if self.hover_target == self.rendered_hover_target
+            let focus_target = self.links.focused_link();
+            if (self.hover_target == self.rendered_hover_target
+                && focus_target == self.rendered_focus_target)
                 || self.has_pending_interaction_gesture()
             {
                 return Ok(false);
@@ -646,21 +654,26 @@ mod demo {
             }
             let viewport = metrics.logical_viewport();
             let images = fixture_image_resources()?;
-            let output = render_document_with_linked_stylesheets_and_images_with_hover_target_if_styles_changed(
+            let output = render_document_with_linked_stylesheets_and_images_with_interaction_state_if_styles_changed(
                 document,
                 &[],
                 viewport,
                 font,
                 &images,
-                self.hover_target,
+                acro_style::StyleInteractionState {
+                    hover_target: self.hover_target,
+                    focus_target,
+                },
                 current_styles,
             )
-            .map_err(|error| DemoError(format!("hover restyle failed: {error:?}")))?;
+            .map_err(|error| DemoError(format!("interaction restyle failed: {error:?}")))?;
             let Some(output) = output else {
                 self.rendered_hover_target = self.hover_target;
+                self.rendered_focus_target = focus_target;
                 return Ok(false);
             };
             self.install_render_output(output, viewport, generation, false, true);
+            self.rendered_focus_target = focus_target;
             Ok(true)
         }
 
@@ -759,11 +772,12 @@ mod demo {
             };
             let previous = self.scroll_offset.y;
             self.set_fragment_scroll_offset(metrics.logical_viewport().height);
-            let style_changed = if let Some(position) = self.hover_position {
+            let mut style_changed = if let Some(position) = self.hover_position {
                 self.update_hover_at(position, font)?
             } else {
                 false
             };
+            style_changed |= self.apply_pending_interaction_restyle(font)?;
             self.links
                 .refresh_hover(&self.scene, self.content_viewport(metrics));
             let overlay_changed = self.update_selection_overlay();
@@ -898,6 +912,7 @@ mod demo {
                 self.links.pointer_left();
                 self.hover_target = None;
                 self.rendered_hover_target = None;
+                self.rendered_focus_target = None;
                 self.hover_position = None;
                 self.images.scene_changed(&self.scene);
                 self.text.scene_changed(&self.scene);
@@ -2423,6 +2438,85 @@ mod demo {
         }
 
         #[test]
+        fn focus_styles_follow_tab_shift_tab_and_window_focus_loss() {
+            let mut model = rendered_model(800.0);
+            let links = model.scene.link_hit_regions().to_vec();
+            let first = links[0].target_node;
+            let second = links[1].target_node;
+            let base_background = model.styles.as_ref().unwrap().get(first).background;
+            let focus_background = acro_style::Color::rgb(255, 255, 0);
+            let window = WindowId::new(1);
+
+            for (shift, expected_focus, unfocused) in [
+                (false, Some(first), None),
+                (false, Some(second), Some(first)),
+                (true, Some(first), Some(second)),
+            ] {
+                let outcome = model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window,
+                            key: KeyboardKey::Tab,
+                            shift,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert!(outcome.redraw);
+                assert_eq!(model.links.focused_link(), expected_focus);
+                assert_eq!(model.rendered_focus_target, expected_focus);
+                assert!(!model.scene.selection_rects().is_empty());
+                assert_eq!(
+                    model
+                        .styles
+                        .as_ref()
+                        .unwrap()
+                        .get(expected_focus.unwrap())
+                        .background,
+                    focus_background
+                );
+                if let Some(unfocused) = unfocused {
+                    assert_eq!(
+                        model.styles.as_ref().unwrap().get(unfocused).background,
+                        base_background
+                    );
+                }
+            }
+
+            let lost_focus = model
+                .event(
+                    PlatformEvent::FocusChanged {
+                        window,
+                        focused: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(lost_focus.redraw);
+            assert_eq!(model.links.focused_link(), None);
+            assert_eq!(model.rendered_focus_target, None);
+            assert!(model.scene.selection_rects().is_empty());
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(first).background,
+                base_background
+            );
+        }
+
+        #[test]
+        fn pointer_activated_same_page_link_receives_focus_styles() {
+            let mut model = rendered_model(800.0);
+            click_link(&mut model, "#picture", 800.0);
+
+            let focused = model.links.focused_link().expect("clicked link is focused");
+            assert_eq!(model.rendered_focus_target, Some(focused));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(focused).background,
+                acro_style::Color::rgb(255, 255, 0)
+            );
+            assert_eq!(model.navigation.location().page, FixturePage::Index);
+        }
+
+        #[test]
         fn hover_restyle_preserves_text_selection_and_link_focus() {
             let mut model = rendered_model(800.0);
             let region = model
@@ -2849,6 +2943,7 @@ mod demo {
                 )
                 .unwrap();
             assert!(model.links.focused_link_outline(&model.scene).is_some());
+            assert_eq!(model.pipeline_rebuild_count, 2);
             let enter = model
                 .event(
                     PlatformEvent::KeyDown {
@@ -2861,7 +2956,7 @@ mod demo {
                 .unwrap();
             assert!(enter.redraw);
             assert_eq!(model.navigation.location().page, FixturePage::Details);
-            assert_eq!(model.pipeline_rebuild_count, 2);
+            assert_eq!(model.pipeline_rebuild_count, 3);
 
             let back = model
                 .event(
@@ -2875,7 +2970,7 @@ mod demo {
                 .unwrap();
             assert!(back.redraw);
             assert_eq!(model.navigation.location().page, FixturePage::Index);
-            assert_eq!(model.pipeline_rebuild_count, 3);
+            assert_eq!(model.pipeline_rebuild_count, 4);
         }
 
         #[test]

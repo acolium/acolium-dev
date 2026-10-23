@@ -79,6 +79,7 @@ struct CompoundSelector {
     root_count: u16,
     empty_count: u16,
     hover_count: u16,
+    focus_count: u16,
     nth_children: Vec<NthChild>,
     nth_last_children: Vec<NthChild>,
     language_tags: Vec<Box<str>>,
@@ -102,6 +103,7 @@ enum SimpleSelector {
     NthLastChild(NthChild),
     Lang(Box<str>),
     Hover,
+    Focus,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -235,9 +237,19 @@ pub(super) struct SelectorMatchScratch {
     language_sources: Vec<Option<NodeId>>,
     language_source_ready: Vec<u64>,
     hovered_elements: Vec<u64>,
+    focused_elements: Vec<u64>,
 }
 
 impl SelectorMatchScratch {
+    pub(super) fn set_interaction_targets(
+        &mut self,
+        document: &Document,
+        targets: crate::StyleInteractionState,
+    ) {
+        self.set_hover_target(document, targets.hover_target);
+        self.set_focus_target(document, targets.focus_target);
+    }
+
     pub(super) fn set_hover_target(&mut self, document: &Document, target: Option<NodeId>) {
         let Some(target) = target.filter(|node_id| document.node(*node_id).is_some()) else {
             self.hovered_elements.clear();
@@ -263,6 +275,30 @@ impl SelectorMatchScratch {
 
     fn is_hovered(&self, node_id: NodeId) -> bool {
         self.hovered_elements
+            .get(node_id.index() / HOVERED_NODE_BITS)
+            .is_some_and(|bits| bits & (1_u64 << (node_id.index() % HOVERED_NODE_BITS)) != 0)
+    }
+
+    fn set_focus_target(&mut self, document: &Document, target: Option<NodeId>) {
+        let Some(target) = target.filter(|node_id| {
+            document
+                .node(*node_id)
+                .is_some_and(|node| matches!(node.kind(), NodeKind::Element(_)))
+        }) else {
+            self.focused_elements.clear();
+            return;
+        };
+        self.focused_elements
+            .resize(document.len().div_ceil(HOVERED_NODE_BITS), 0);
+        self.focused_elements.fill(0);
+        let index = target.index();
+        if let Some(bits) = self.focused_elements.get_mut(index / HOVERED_NODE_BITS) {
+            *bits |= 1_u64 << (index % HOVERED_NODE_BITS);
+        }
+    }
+
+    fn is_focused(&self, node_id: NodeId) -> bool {
+        self.focused_elements
             .get(node_id.index() / HOVERED_NODE_BITS)
             .is_some_and(|bits| bits & (1_u64 << (node_id.index() % HOVERED_NODE_BITS)) != 0)
     }
@@ -662,6 +698,7 @@ impl CompoundSelector {
                 .saturating_add(self.root_count)
                 .saturating_add(self.empty_count)
                 .saturating_add(self.hover_count)
+                .saturating_add(self.focus_count)
                 .saturating_add(u16::try_from(self.nth_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.nth_last_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.language_tags.len()).unwrap_or(u16::MAX))
@@ -688,6 +725,7 @@ impl CompoundSelector {
             .saturating_add(usize::from(self.root_count))
             .saturating_add(usize::from(self.empty_count))
             .saturating_add(usize::from(self.hover_count))
+            .saturating_add(usize::from(self.focus_count))
             .saturating_add(self.nth_children.len())
             .saturating_add(self.nth_last_children.len())
             .saturating_add(self.language_tags.len())
@@ -741,6 +779,7 @@ impl CompoundSelector {
             && (self.only_child_count == 0 || scratch.is_only_element_child(document, node_id))
             && (self.root_count == 0 || is_document_element(document, node_id))
             && (self.hover_count == 0 || scratch.is_hovered(node_id))
+            && (self.focus_count == 0 || scratch.is_focused(node_id))
             && (self.empty_count == 0
                 || !document.children(node_id).any(|child_id| {
                     document
@@ -804,7 +843,8 @@ impl SimpleSelector {
             | Self::NthChild(_)
             | Self::NthLastChild(_)
             | Self::Lang(_)
-            | Self::Hover => Specificity(0, 1, 0),
+            | Self::Hover
+            | Self::Focus => Specificity(0, 1, 0),
             Self::Universal => Specificity::default(),
         }
     }
@@ -854,6 +894,7 @@ impl SimpleSelector {
             }
             Self::Lang(language) => scratch.matches_language(document, node_id, language),
             Self::Hover => scratch.is_hovered(node_id),
+            Self::Focus => scratch.is_focused(node_id),
         }
     }
 }
@@ -1342,6 +1383,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
     let mut root_count = 0_u16;
     let mut empty_count = 0_u16;
     let mut hover_count = 0_u16;
+    let mut focus_count = 0_u16;
     let mut nth_children = Vec::new();
     let mut nth_last_children = Vec::new();
     let mut language_tags = Vec::new();
@@ -1380,6 +1422,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
                 empty_count = empty_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("hover") {
                 hover_count = hover_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("focus") {
+                focus_count = focus_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("nth-child") {
                 if bytes.get(end) != Some(&b'(') {
                     return None;
@@ -1447,6 +1491,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         && root_count == 0
         && empty_count == 0
         && hover_count == 0
+        && focus_count == 0
         && nth_children.is_empty()
         && nth_last_children.is_empty()
         && language_tags.is_empty()
@@ -1468,6 +1513,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         root_count,
         empty_count,
         hover_count,
+        focus_count,
         nth_children,
         nth_last_children,
         language_tags,
@@ -1522,6 +1568,9 @@ fn parse_simple_selector(source: &str) -> Option<SimpleSelector> {
     }
     if compound.hover_count == 1 {
         return Some(SimpleSelector::Hover);
+    }
+    if compound.focus_count == 1 {
+        return Some(SimpleSelector::Focus);
     }
     None
 }

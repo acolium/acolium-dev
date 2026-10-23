@@ -38,6 +38,13 @@ impl MediaViewport {
     }
 }
 
+/// Current pointer-hover and keyboard-focus targets supplied for one style computation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StyleInteractionState {
+    pub hover_target: Option<NodeId>,
+    pub focus_target: Option<NodeId>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkedStylesheetError {
     TooManySources,
@@ -451,7 +458,22 @@ pub fn compute_styles_with_hover_target(
     document: &Document,
     hover_target: Option<NodeId>,
 ) -> StyleTree {
-    compute_styles_with_media_viewport(document, &[], None, hover_target)
+    compute_styles_with_interaction_state(
+        document,
+        StyleInteractionState {
+            hover_target,
+            ..StyleInteractionState::default()
+        },
+    )
+}
+
+/// Computes styles with explicit hover and focus targets for interactive content.
+#[must_use]
+pub fn compute_styles_with_interaction_state(
+    document: &Document,
+    interaction: StyleInteractionState,
+) -> StyleTree {
+    compute_styles_with_media_viewport(document, &[], None, interaction)
         .expect("an empty linked stylesheet source list is valid")
 }
 
@@ -467,7 +489,12 @@ pub fn compute_styles_with_linked_stylesheets(
     document: &Document,
     linked_sources: &[LinkedStylesheetSource<'_>],
 ) -> Result<StyleTree, LinkedStylesheetError> {
-    compute_styles_with_media_viewport(document, linked_sources, None, None)
+    compute_styles_with_media_viewport(
+        document,
+        linked_sources,
+        None,
+        StyleInteractionState::default(),
+    )
 }
 
 /// Computes styles using stylesheet media queries against the current CSS-pixel viewport.
@@ -484,7 +511,12 @@ pub fn compute_styles_with_linked_stylesheets_for_viewport(
     linked_sources: &[LinkedStylesheetSource<'_>],
     viewport: MediaViewport,
 ) -> Result<StyleTree, LinkedStylesheetError> {
-    compute_styles_with_media_viewport(document, linked_sources, Some(viewport), None)
+    compute_styles_with_media_viewport(
+        document,
+        linked_sources,
+        Some(viewport),
+        StyleInteractionState::default(),
+    )
 }
 
 /// Computes viewport-aware styles with `:hover` matching the target and its element ancestors.
@@ -497,14 +529,32 @@ pub fn compute_styles_with_linked_stylesheets_for_viewport_and_hover_target(
     viewport: MediaViewport,
     hover_target: Option<NodeId>,
 ) -> Result<StyleTree, LinkedStylesheetError> {
-    compute_styles_with_media_viewport(document, linked_sources, Some(viewport), hover_target)
+    compute_styles_with_linked_stylesheets_for_viewport_and_interaction_state(
+        document,
+        linked_sources,
+        viewport,
+        StyleInteractionState {
+            hover_target,
+            ..StyleInteractionState::default()
+        },
+    )
+}
+
+/// Computes viewport-aware styles with explicit CSS hover and focus targets.
+pub fn compute_styles_with_linked_stylesheets_for_viewport_and_interaction_state(
+    document: &Document,
+    linked_sources: &[LinkedStylesheetSource<'_>],
+    viewport: MediaViewport,
+    interaction: StyleInteractionState,
+) -> Result<StyleTree, LinkedStylesheetError> {
+    compute_styles_with_media_viewport(document, linked_sources, Some(viewport), interaction)
 }
 
 fn compute_styles_with_media_viewport(
     document: &Document,
     linked_sources: &[LinkedStylesheetSource<'_>],
     media_viewport: Option<MediaViewport>,
-    hover_target: Option<NodeId>,
+    interaction: StyleInteractionState,
 ) -> Result<StyleTree, LinkedStylesheetError> {
     let linked_sources = validate_linked_stylesheets(document, linked_sources)?;
     let (author_rules, element_count) =
@@ -520,14 +570,14 @@ fn compute_styles_with_media_viewport(
             return Ok(compute_styles_with_resolver(
                 document,
                 resolver,
-                hover_target,
+                interaction,
             ));
         }
     }
     Ok(compute_styles_with_resolver(
         document,
         ScanningAuthorStyleResolver(&author_rules),
-        hover_target,
+        interaction,
     ))
 }
 
@@ -538,12 +588,12 @@ fn should_build_author_rule_index(rule_count: usize, element_count: usize) -> bo
 fn compute_styles_with_resolver(
     resolver_document: &Document,
     mut resolver: impl AuthorStyleResolver,
-    hover_target: Option<NodeId>,
+    interaction: StyleInteractionState,
 ) -> StyleTree {
     let mut styles = vec![ComputedStyle::default(); resolver_document.len()];
     let mut candidates = Vec::new();
     let mut selector_scratch = css::SelectorMatchScratch::default();
-    selector_scratch.set_hover_target(resolver_document, hover_target);
+    selector_scratch.set_interaction_targets(resolver_document, interaction);
     let root_style = ComputedStyle {
         display: Display::Block,
         ..ComputedStyle::default()
@@ -1110,8 +1160,9 @@ mod tests {
         AlignItems, BorderStyle, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
         JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
         LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
-        MediaViewport, Overflow, Position, TextAlign, VerticalAlign, Visibility, author_styles,
-        compute_styles, compute_styles_with_hover_target, compute_styles_with_linked_stylesheets,
+        MediaViewport, Overflow, Position, StyleInteractionState, TextAlign, VerticalAlign,
+        Visibility, author_styles, compute_styles, compute_styles_with_hover_target,
+        compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
     use acro_foundation::{Cursor, NodeId};
@@ -2472,6 +2523,40 @@ mod tests {
             super::Color::rgb(0, 0, 255)
         );
         assert_eq!(unhovered.get(other).color, super::Color::rgb(0, 128, 0));
+    }
+
+    #[test]
+    fn focus_selectors_match_only_the_focused_element_with_class_specificity() {
+        let document = parse(
+            "<style>#target:focus { color: red; } #target { color: blue; } #ancestor:focus { background-color: blue; } #other:not(:focus) { color: green; }</style><main id='ancestor'><span id='target'>text</span></main><p id='other'></p>",
+        )
+        .unwrap();
+        let target = node_with_id(&document, "target");
+        let ancestor = node_with_id(&document, "ancestor");
+        let other = node_with_id(&document, "other");
+
+        let focused = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(target),
+                ..StyleInteractionState::default()
+            },
+        );
+        assert_eq!(focused.get(target).color, super::Color::rgb(255, 0, 0));
+        assert_ne!(
+            focused.get(ancestor).background,
+            super::Color::rgb(0, 0, 255)
+        );
+        assert_eq!(focused.get(other).color, super::Color::rgb(0, 128, 0));
+
+        let other_focused = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(other),
+                ..StyleInteractionState::default()
+            },
+        );
+        assert_eq!(other_focused.get(other).color, super::Color::BLACK);
     }
 
     #[test]

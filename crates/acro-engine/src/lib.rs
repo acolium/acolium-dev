@@ -18,8 +18,8 @@ use acro_image::ImageResources;
 use acro_layout::{LayoutError, LayoutOutput, TextMeasurer, layout_document_with_images};
 use acro_paint::{DisplayList, build_display_list_with_images};
 use acro_style::{
-    LinkedStylesheetError, LinkedStylesheetSource, MediaViewport, StyleTree,
-    compute_styles_with_linked_stylesheets_for_viewport_and_hover_target,
+    LinkedStylesheetError, LinkedStylesheetSource, MediaViewport, StyleInteractionState, StyleTree,
+    compute_styles_with_linked_stylesheets_for_viewport_and_interaction_state,
 };
 use std::time::Instant;
 
@@ -166,7 +166,10 @@ pub fn render_html_with_images_and_hover_target(
         measurer,
         images,
         parse_ns,
-        hover_target,
+        StyleInteractionState {
+            hover_target,
+            ..StyleInteractionState::default()
+        },
     )
 }
 
@@ -213,6 +216,28 @@ pub fn render_document_with_linked_stylesheets_and_images_with_hover_target(
     images: &ImageResources,
     hover_target: Option<NodeId>,
 ) -> Result<RenderOutput, RenderError> {
+    render_document_with_linked_stylesheets_and_images_with_interaction_state(
+        document,
+        linked_sources,
+        viewport,
+        measurer,
+        images,
+        StyleInteractionState {
+            hover_target,
+            ..StyleInteractionState::default()
+        },
+    )
+}
+
+/// Renders a parsed document with decoded images and explicit hover and focus targets.
+pub fn render_document_with_linked_stylesheets_and_images_with_interaction_state(
+    document: Document,
+    linked_sources: &[LinkedStylesheetSource<'_>],
+    viewport: Size,
+    measurer: &dyn TextMeasurer,
+    images: &ImageResources,
+    interaction: StyleInteractionState,
+) -> Result<RenderOutput, RenderError> {
     render_document_with_stylesheet_sources(
         document,
         linked_sources,
@@ -220,7 +245,7 @@ pub fn render_document_with_linked_stylesheets_and_images_with_hover_target(
         measurer,
         images,
         0,
-        hover_target,
+        interaction,
     )
 }
 
@@ -237,12 +262,36 @@ pub fn render_document_with_linked_stylesheets_and_images_with_hover_target_if_s
     hover_target: Option<NodeId>,
     current_styles: &StyleTree,
 ) -> Result<Option<RenderOutput>, RenderError> {
+    render_document_with_linked_stylesheets_and_images_with_interaction_state_if_styles_changed(
+        document,
+        linked_sources,
+        viewport,
+        measurer,
+        images,
+        StyleInteractionState {
+            hover_target,
+            ..StyleInteractionState::default()
+        },
+        current_styles,
+    )
+}
+
+/// Re-renders only when explicit hover and focus targets change computed styles.
+pub fn render_document_with_linked_stylesheets_and_images_with_interaction_state_if_styles_changed(
+    document: &Document,
+    linked_sources: &[LinkedStylesheetSource<'_>],
+    viewport: Size,
+    measurer: &dyn TextMeasurer,
+    images: &ImageResources,
+    interaction: StyleInteractionState,
+    current_styles: &StyleTree,
+) -> Result<Option<RenderOutput>, RenderError> {
     let started = Instant::now();
-    let styles = compute_styles_with_linked_stylesheets_for_viewport_and_hover_target(
+    let styles = compute_styles_with_linked_stylesheets_for_viewport_and_interaction_state(
         document,
         linked_sources,
         MediaViewport::new(viewport.width, viewport.height),
-        hover_target,
+        interaction,
     )?;
     let style_ns = elapsed_ns(started);
     if &styles == current_styles {
@@ -267,14 +316,14 @@ fn render_document_with_stylesheet_sources(
     measurer: &dyn TextMeasurer,
     images: &ImageResources,
     parse_ns: u64,
-    hover_target: Option<NodeId>,
+    interaction: StyleInteractionState,
 ) -> Result<RenderOutput, RenderError> {
     let started = Instant::now();
-    let styles = compute_styles_with_linked_stylesheets_for_viewport_and_hover_target(
+    let styles = compute_styles_with_linked_stylesheets_for_viewport_and_interaction_state(
         &document,
         linked_sources,
         MediaViewport::new(viewport.width, viewport.height),
-        hover_target,
+        interaction,
     )?;
     let style_ns = elapsed_ns(started);
     render_document_with_computed_styles(
@@ -348,8 +397,11 @@ mod tests {
         render_document_with_linked_stylesheets,
         render_document_with_linked_stylesheets_and_images_with_hover_target,
         render_document_with_linked_stylesheets_and_images_with_hover_target_if_styles_changed,
+        render_document_with_linked_stylesheets_and_images_with_interaction_state,
+        render_document_with_linked_stylesheets_and_images_with_interaction_state_if_styles_changed,
         render_html, render_html_with_images,
     };
+    use acro_style::StyleInteractionState;
 
     struct FixedMeasurer;
 
@@ -790,6 +842,77 @@ mod tests {
             command,
             DisplayCommand::DrawText { source, color, .. }
                 if output.display_list.text_sources.source(*source) == Some("Hovered text")
+                    && *color == expected
+        )));
+    }
+
+    #[test]
+    fn focused_styles_reach_rendered_text_and_preflight_skips_unchanged_styles() {
+        let document = acro_html::parse(
+            "<style>#target:focus { color: red; }</style><p id='target'>Focused text</p><p id='other'>Plain text</p>",
+        )
+        .unwrap();
+        let find_id = |expected: &str| {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == expected))
+                })
+                .unwrap()
+        };
+        let target = find_id("target");
+        let other = find_id("other");
+        let viewport = Size::new(320.0, 200.0);
+        let base = render_document_with_linked_stylesheets_and_images_with_interaction_state(
+            document.clone(),
+            &[],
+            viewport,
+            &FixedMeasurer,
+            &Default::default(),
+            StyleInteractionState::default(),
+        )
+        .unwrap();
+
+        assert!(
+            render_document_with_linked_stylesheets_and_images_with_interaction_state_if_styles_changed(
+                &document,
+                &[],
+                viewport,
+                &FixedMeasurer,
+                &Default::default(),
+                StyleInteractionState {
+                    focus_target: Some(other),
+                    ..StyleInteractionState::default()
+                },
+                &base.styles,
+            )
+            .unwrap()
+            .is_none()
+        );
+
+        let focused =
+            render_document_with_linked_stylesheets_and_images_with_interaction_state_if_styles_changed(
+                &document,
+                &[],
+                viewport,
+                &FixedMeasurer,
+                &Default::default(),
+                StyleInteractionState {
+                    focus_target: Some(target),
+                    ..StyleInteractionState::default()
+                },
+                &base.styles,
+            )
+            .unwrap()
+            .expect("focused target changes computed styles");
+        let expected = acro_style::Color::rgb(255, 0, 0);
+
+        assert_eq!(focused.styles.get(target).color, expected);
+        assert!(focused.display_list.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawText { source, color, .. }
+                if focused.display_list.text_sources.source(*source) == Some("Focused text")
                     && *color == expected
         )));
     }
