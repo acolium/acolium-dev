@@ -1079,14 +1079,18 @@ mod tests {
     fn snapshot_wakeup_does_not_signal_diagnostic_only_updates() {
         let generation = generation();
         let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let (dispatch_sender, dispatch_receiver) = mpsc::sync_channel(1);
         let worker = PageWorker::spawn_with_snapshot_wakeup(
             generation,
             Document::new(),
             ScriptLimits::default(),
             DocumentSnapshotLimits::default(),
-            |_, _| PageTaskDispatchOutcome {
-                script_error: Some(ScriptError::EvaluationFailed),
-                ..PageTaskDispatchOutcome::default()
+            move |_, _| {
+                let _ = dispatch_sender.send(());
+                PageTaskDispatchOutcome {
+                    script_error: Some(ScriptError::Interrupted),
+                    ..PageTaskDispatchOutcome::default()
+                }
             },
             move || {
                 let _ = wake_sender.send(());
@@ -1098,27 +1102,35 @@ mod tests {
             submit_click_after_transient_contention(&worker, generation),
             PageWorkerSubmitOutcome::Queued
         );
-        assert!(matches!(
-            worker.wait_for_snapshot(generation, std::time::Duration::from_millis(100)),
-            PageWorkerSnapshotWaitOutcome::TimedOut
-        ));
+        dispatch_receiver
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the worker starts the diagnostic-only dispatch");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while worker.dispatch_diagnostics().click_dispatch_errors == 0 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the worker records the diagnostic before its terminal exit"
+            );
+            std::thread::yield_now();
+        }
         assert_eq!(
-            worker.dispatch_diagnostics().click_dispatch_errors,
-            1,
+            worker.dispatch_diagnostics(),
+            PageDispatchDiagnostics {
+                click_dispatch_errors: 1,
+                interrupted_dispatches: 1,
+                ..PageDispatchDiagnostics::default()
+            },
             "diagnostics remain observable without a snapshot wake"
         );
-        assert!(wake_receiver.try_recv().is_err());
-        assert!(matches!(
-            worker.take_snapshot(generation),
-            crate::DocumentSnapshotTakeOutcome::Empty
-        ));
         assert!(matches!(
             worker.shutdown(),
-            Ok(PageWorkerExit::Shutdown {
-                discarded_queued_tasks: 0,
-                discarded_active_task: false,
+            Ok(PageWorkerExit::RuntimeRetired {
+                reason: crate::TaskRuntimeRetirementReason::Interrupted,
+                snapshot_capture: DocumentSnapshotCaptureOutcome::Unchanged { .. },
+                ..
             })
         ));
+        assert!(wake_receiver.try_recv().is_err());
     }
 
     #[test]
