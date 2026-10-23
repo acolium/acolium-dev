@@ -118,7 +118,8 @@ pub enum JobPumpStopReason {
     QueueEmpty,
     /// The batch limit was reached and jobs remain queued.
     BatchLimit,
-    /// The attempted job threw; it was consumed and any later jobs remain queued.
+    /// The attempted job threw; its value, message and stack are discarded.
+    /// Any later jobs remain queued.
     JobException,
     /// The attempted job was interrupted; it was consumed and any later jobs remain queued.
     Interrupted,
@@ -226,7 +227,9 @@ impl ScriptRuntime {
     /// Executes at most `max_jobs` pending QuickJS jobs and reports remaining work.
     ///
     /// A thrown or interrupted job counts as attempted, stops this batch and is
-    /// consumed. Any later queued jobs remain available to a subsequent call.
+    /// consumed. A thrown job reports only its failure category; its JavaScript
+    /// value, message and stack are discarded. Any later queued jobs remain
+    /// available to a subsequent call.
     pub fn pump_jobs(&mut self, max_jobs: usize) -> Result<JobPumpResult, ScriptError> {
         if !(1..=MAX_JOBS_PER_PUMP).contains(&max_jobs) {
             return Err(ScriptError::InvalidJobBatch);
