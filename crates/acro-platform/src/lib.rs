@@ -142,6 +142,8 @@ pub enum KeyboardKey {
     ArrowDown,
     Home,
     End,
+    PageUp,
+    PageDown,
     #[default]
     Other,
 }

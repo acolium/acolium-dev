@@ -422,21 +422,7 @@ mod demo {
                     effects.redraw = self.update_selection_overlay();
                 }
                 PlatformEvent::Scroll { delta, .. } => {
-                    if let Some(metrics) = self.metrics {
-                        let previous = self.scroll_offset;
-                        self.scroll_offset.y = bounded_scroll_y(
-                            self.scroll_offset.y,
-                            delta.y,
-                            self.content_height,
-                            metrics.logical_viewport().height,
-                        );
-                        if self.scroll_offset.y != previous.y {
-                            self.links
-                                .refresh_hover(&self.scene, self.content_viewport(metrics));
-                            self.update_selection_overlay();
-                            effects.redraw = true;
-                        }
-                    }
+                    effects.redraw = self.scroll_by(delta);
                 }
                 PlatformEvent::KeyDown { key, shift, .. } => match key {
                     KeyboardKey::Tab => {
@@ -498,10 +484,39 @@ mod demo {
                                 .move_caret(&self.scene, TextNavigationKey::End, shift)
                                 && self.update_selection_overlay();
                     }
+                    KeyboardKey::PageUp => effects.redraw = self.scroll_page(-1.0),
+                    KeyboardKey::PageDown => effects.redraw = self.scroll_page(1.0),
                     KeyboardKey::Other => {}
                 },
             }
             Ok(effects)
+        }
+
+        fn scroll_page(&mut self, direction: f32) -> bool {
+            let Some(metrics) = self.metrics else {
+                return false;
+            };
+            self.scroll_by(Point::new(
+                0.0,
+                direction * metrics.logical_viewport().height,
+            ))
+        }
+
+        fn scroll_by(&mut self, delta: Point) -> bool {
+            let Some(metrics) = self.metrics else {
+                return false;
+            };
+            let viewport = metrics.logical_viewport();
+            let previous = self.scroll_offset.y;
+            self.scroll_offset.y =
+                bounded_scroll_y(previous, delta.y, self.content_height, viewport.height);
+            if self.scroll_offset.y == previous {
+                return false;
+            }
+            self.links
+                .refresh_hover(&self.scene, self.content_viewport(metrics));
+            self.update_selection_overlay();
+            true
         }
 
         fn navigate_request(
@@ -1035,7 +1050,7 @@ mod demo {
         };
         if verify_interactions {
             eprintln!(
-                "interaction verification is enabled; move, click and drag at the printed logical targets. Each pointer event reports native/logical coordinates, topmost hit, controller outcomes and redraw/rebuild counters."
+                "interaction verification is enabled; move, click and drag at the printed logical targets. Use PageUp/PageDown to scroll by one viewport and Tab/Enter to focus and activate links. Each pointer event reports native/logical coordinates, topmost hit, controller outcomes and redraw/rebuild counters."
             );
         }
         let result = MacApplication.run_native(&mut application);
@@ -1239,6 +1254,90 @@ mod demo {
                 false,
                 false,
             ));
+        }
+
+        #[test]
+        fn page_navigation_scrolls_by_viewport_and_clamps_without_rebuilding() {
+            let window = WindowId::new(1);
+            let viewport_height = 200.0;
+            let mut model = rendered_model(viewport_height);
+            let initial_generation = model.scene.generation();
+            let initial_rebuilds = model.pipeline_rebuild_count;
+            let maximum_scroll = (model.content_height - viewport_height).max(0.0);
+            assert!(maximum_scroll > 0.0);
+
+            let page_down = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::PageDown,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(page_down.redraw);
+            assert_eq!(model.scroll_offset.y, viewport_height.min(maximum_scroll));
+            assert_eq!(model.scene.generation(), initial_generation);
+            assert_eq!(model.pipeline_rebuild_count, initial_rebuilds);
+
+            let page_up = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::PageUp,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(page_up.redraw);
+            assert_eq!(model.scroll_offset.y, 0.0);
+
+            let at_top = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::PageUp,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!at_top.redraw);
+            assert_eq!(model.scene.generation(), initial_generation);
+            assert_eq!(model.pipeline_rebuild_count, initial_rebuilds);
+
+            while model.scroll_offset.y < maximum_scroll {
+                let previous = model.scroll_offset.y;
+                let page_down = model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window,
+                            key: KeyboardKey::PageDown,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert!(page_down.redraw);
+                assert!(model.scroll_offset.y > previous);
+            }
+            assert_eq!(model.scroll_offset.y, maximum_scroll);
+
+            let at_bottom = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::PageDown,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!at_bottom.redraw);
+            assert_eq!(model.scene.generation(), initial_generation);
+            assert_eq!(model.pipeline_rebuild_count, initial_rebuilds);
         }
 
         fn click_link(model: &mut DemoModel, href: &str, height: f32) {

@@ -886,6 +886,19 @@ impl ApplicationHandler for RenderApplication {
                         self.update_selection_overlay();
                     }
                 }
+                KeyboardKey::PageUp | KeyboardKey::PageDown => {
+                    if let Some(metrics) = self.metrics {
+                        let direction = if key == KeyboardKey::PageUp {
+                            -1.0
+                        } else {
+                            1.0
+                        };
+                        self.apply_scroll(Point::new(
+                            0.0,
+                            direction * metrics.logical_viewport().height,
+                        ));
+                    }
+                }
                 KeyboardKey::Back | KeyboardKey::Forward | KeyboardKey::Reload => {}
                 KeyboardKey::Other => {}
             },

@@ -377,6 +377,8 @@ mod macos {
             PhysicalKey::Code(KeyCode::ArrowDown) => Some(KeyboardKey::ArrowDown),
             PhysicalKey::Code(KeyCode::Home) => Some(KeyboardKey::Home),
             PhysicalKey::Code(KeyCode::End) => Some(KeyboardKey::End),
+            PhysicalKey::Code(KeyCode::PageUp) => Some(KeyboardKey::PageUp),
+            PhysicalKey::Code(KeyCode::PageDown) => Some(KeyboardKey::PageDown),
             _ => None,
         }
     }
@@ -390,6 +392,8 @@ mod macos {
                 | KeyboardKey::ArrowDown
                 | KeyboardKey::Home
                 | KeyboardKey::End
+                | KeyboardKey::PageUp
+                | KeyboardKey::PageDown
         )
     }
 
@@ -656,8 +660,18 @@ mod macos {
                 map_key(PhysicalKey::Code(KeyCode::End), false),
                 Some(KeyboardKey::End)
             );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::PageUp), false),
+                Some(KeyboardKey::PageUp)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::PageDown), false),
+                Some(KeyboardKey::PageDown)
+            );
             assert_eq!(map_key(PhysicalKey::Code(KeyCode::KeyC), false), None);
             assert!(repeats_when_held(KeyboardKey::ArrowRight));
+            assert!(repeats_when_held(KeyboardKey::PageUp));
+            assert!(repeats_when_held(KeyboardKey::PageDown));
             assert!(!repeats_when_held(KeyboardKey::Tab));
             assert!(!repeats_when_held(KeyboardKey::Enter));
             assert!(!repeats_when_held(KeyboardKey::Back));
