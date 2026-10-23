@@ -177,11 +177,27 @@ impl PageTaskRunner {
                 false
             };
             dispatch(task, runtime);
-            if let BrowserTaskEvent::Click { target } = task.event() {
+            let activation_interrupted = if let BrowserTaskEvent::Click { target } = task.event() {
                 if activated_checkbox {
-                    let _ = runtime.dispatch_input(target);
-                    let _ = runtime.dispatch_change(target);
+                    matches!(
+                        runtime.dispatch_input(target),
+                        Err(ScriptError::Interrupted)
+                    ) || matches!(
+                        runtime.dispatch_change(target),
+                        Err(ScriptError::Interrupted)
+                    )
+                } else {
+                    false
                 }
+            } else {
+                false
+            };
+            if activation_interrupted {
+                return self.retire_for_task_failure(
+                    task,
+                    0,
+                    TaskRuntimeRetirementReason::Interrupted,
+                );
             }
             self.checkpoint = Some(TaskCheckpoint {
                 task,
@@ -384,6 +400,35 @@ mod tests {
         (document, text_node)
     }
 
+    fn document_with_checkbox_and_status() -> (Document, NodeId, NodeId) {
+        let mut document = Document::new();
+        let checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "checkbox"),
+                    Attribute::new("type", "checkbox"),
+                ],
+            )
+            .expect("checkbox fits default document limits");
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("status fits default document limits");
+        let status_text = document
+            .create_text("Ready")
+            .expect("status text fits default document limits");
+        document
+            .append_child(document.root(), checkbox)
+            .expect("checkbox is detached");
+        document
+            .append_child(document.root(), status)
+            .expect("status is detached");
+        document
+            .append_child(status, status_text)
+            .expect("status text is detached");
+        (document, checkbox, status_text)
+    }
+
     fn runner(generation: crate::NavigationGeneration) -> PageTaskRunner {
         PageTaskRunner::new(generation, document(), ScriptLimits::default())
             .expect("page task runner starts")
@@ -421,6 +466,87 @@ mod tests {
                 })
             }),
             Ok(Some("Ready".to_owned()))
+        );
+    }
+
+    #[test]
+    fn an_interrupted_checkbox_input_listener_retires_before_change_and_microtasks() {
+        let generation = generation();
+        let (document, checkbox, status_text) = document_with_checkbox_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, checkbox.index());
+        enqueue(&mut runner, task);
+        enqueue(&mut runner, click(generation, status_text.index()));
+
+        let outcome = runner.run_next(generation, |_, runtime| {
+            assert_eq!(
+                runtime.evaluate(
+                    "const checkbox = document.getElementById('checkbox'); const status = document.getElementById('status'); checkbox.addEventListener('input', () => { while (true) {} }); checkbox.addEventListener('change', () => { status.firstChild.data = 'change'; }); Promise.resolve().then(() => { status.firstChild.data = 'microtask'; }); void 0;"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+        });
+
+        assert_eq!(
+            outcome,
+            PageTaskRunOutcome::RuntimeRetired {
+                task,
+                reason: TaskRuntimeRetirementReason::Interrupted,
+                jobs_attempted: 0,
+                discarded_tasks: 1,
+                document_preserved: true,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(checkbox),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((Some(true), Some("Ready".to_owned())))
+        );
+    }
+
+    #[test]
+    fn an_interrupted_checkbox_change_listener_retires_before_microtasks() {
+        let generation = generation();
+        let (document, checkbox, status_text) = document_with_checkbox_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, checkbox.index());
+        enqueue(&mut runner, task);
+
+        let outcome = runner.run_next(generation, |_, runtime| {
+            assert_eq!(
+                runtime.evaluate(
+                    "const checkbox = document.getElementById('checkbox'); const status = document.getElementById('status'); checkbox.addEventListener('input', () => { status.firstChild.data = 'input'; }); checkbox.addEventListener('change', () => { while (true) {} }); Promise.resolve().then(() => { status.firstChild.data = 'microtask'; }); void 0;"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+        });
+
+        assert_eq!(
+            outcome,
+            PageTaskRunOutcome::RuntimeRetired {
+                task,
+                reason: TaskRuntimeRetirementReason::Interrupted,
+                jobs_attempted: 0,
+                discarded_tasks: 0,
+                document_preserved: true,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(checkbox),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((Some(true), Some("input".to_owned())))
         );
     }
 
