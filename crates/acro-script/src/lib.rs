@@ -350,7 +350,7 @@ impl ScriptRuntime {
     /// Dispatches one non-cancelable keydown synchronously on an existing element.
     ///
     /// The event bubbles through the target's ancestors and exposes only the bounded key set in
-    /// [`ScriptKey`]. It does not provide `preventDefault`, keyup, composition or text input.
+    /// [`ScriptKey`]. It does not provide `preventDefault`, composition or text input.
     pub fn dispatch_key_down(
         &mut self,
         target: NodeId,
@@ -366,6 +366,46 @@ impl ScriptRuntime {
             tripped: false,
         });
         let result = self.dom_controls.dispatch_key_down(
+            &self.context,
+            runtime,
+            generation,
+            node,
+            key.as_str(),
+            shift_key,
+        );
+        let interrupted = self.interrupt_state.get().tripped;
+        if result.is_err() {
+            self.clear_active_dispatch_after_error();
+        }
+        result.map_err(|_| {
+            if interrupted {
+                ScriptError::Interrupted
+            } else {
+                ScriptError::EvaluationFailed
+            }
+        })
+    }
+
+    /// Dispatches one non-cancelable keyup synchronously on an existing element.
+    ///
+    /// The event bubbles through the target's ancestors and exposes only the bounded key set in
+    /// [`ScriptKey`] plus the supplied shift state. It does not provide `preventDefault`, keypress,
+    /// composition or text input.
+    pub fn dispatch_key_up(
+        &mut self,
+        target: NodeId,
+        key: ScriptKey,
+        shift_key: bool,
+    ) -> Result<bool, ScriptError> {
+        let Some((runtime, generation, node)) = self.dom_binding.event_dispatch_target(target)
+        else {
+            return Ok(false);
+        };
+        self.interrupt_state.set(InterruptState {
+            remaining_checks: self.limits.max_interrupt_checks,
+            tripped: false,
+        });
+        let result = self.dom_controls.dispatch_key_up(
             &self.context,
             runtime,
             generation,
@@ -1288,6 +1328,33 @@ mod tests {
     }
 
     #[test]
+    fn keyup_bubbles_with_frozen_key_fields_and_stable_targets() {
+        let (document, action) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.trace = []; globalThis.action = document.getElementById('action'); const middle = document.getElementById('middle'); const outer = document.getElementById('outer'); globalThis.lastKeyEvent = null; action.addEventListener('keyup', function(event) { lastKeyEvent = event; try { event.key = 'changed'; } catch {} trace.push(['action', event.type, event.key, event.shiftKey, event.target === action, event.currentTarget === action, this === action, event.bubbles, Object.isFrozen(event)].join(':')); }); middle.addEventListener('keyup', function(event) { trace.push(['middle', event.target === action, event.currentTarget === middle, this === middle].join(':')); }); outer.addEventListener('keyup', function(event) { trace.push(['outer', event.target === action, event.currentTarget === outer, this === outer].join(':')); })"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(
+            runtime.dispatch_key_up(action, ScriptKey::ArrowDown, true),
+            Ok(true)
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "trace.join('|') + '|' + (lastKeyEvent.currentTarget === null) + ':' + lastKeyEvent.key"
+            ),
+            Ok(ScriptValue::String(
+                "action:keyup:ArrowDown:true:true:true:true:true:true|middle:true:true:true|outer:true:true:true|true:ArrowDown"
+                    .into()
+            ))
+        );
+    }
+
+    #[test]
     fn keydown_stop_propagation_finishes_the_current_target_listeners() {
         let (document, action) = document_with_nested_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
@@ -1310,18 +1377,18 @@ mod tests {
     }
 
     #[test]
-    fn click_and_keydown_share_the_listener_cap_and_removal_slots() {
+    fn click_keydown_and_keyup_share_the_listener_cap_and_removal_slots() {
         let (document, action) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
         let source = format!(
-            "globalThis.calls = 0; const action = document.getElementById('action'); const duplicate = () => calls++; action.addEventListener('click', duplicate); action.addEventListener('click', duplicate); for (let index = 1; index < {}; index++) action.addEventListener('click', () => calls++); action.addEventListener('keydown', duplicate); action.addEventListener('keydown', duplicate); const keyListener = event => {{ calls++; globalThis.lastKey = event.key; }}; action.addEventListener('keydown', keyListener); let limited = false; try {{ action.addEventListener('keydown', () => calls++); }} catch (error) {{ limited = error instanceof RangeError; }} action.removeEventListener('click', duplicate); action.addEventListener('keydown', () => calls++); limited",
-            MAX_EVENT_LISTENERS_PER_DOCUMENT - 2
+            "globalThis.calls = 0; const action = document.getElementById('action'); const duplicate = () => calls++; action.addEventListener('click', duplicate); action.addEventListener('click', duplicate); for (let index = 1; index < {}; index++) action.addEventListener('click', () => calls++); action.addEventListener('keydown', duplicate); action.addEventListener('keydown', duplicate); action.addEventListener('keyup', duplicate); action.addEventListener('keyup', duplicate); const keyListener = event => {{ calls++; globalThis.lastKey = event.key; }}; action.addEventListener('keyup', keyListener); let limited = false; try {{ action.addEventListener('keydown', () => calls++); }} catch (error) {{ limited = error instanceof RangeError; }} action.removeEventListener('click', duplicate); action.addEventListener('keyup', () => calls++); limited",
+            MAX_EVENT_LISTENERS_PER_DOCUMENT - 3
         );
 
         assert_eq!(runtime.evaluate(&source), Ok(ScriptValue::Boolean(true)));
         assert_eq!(
-            runtime.dispatch_key_down(action, ScriptKey::Space, false),
+            runtime.dispatch_key_up(action, ScriptKey::Space, false),
             Ok(true)
         );
         assert_eq!(runtime.evaluate("calls"), Ok(ScriptValue::Number(3.0)));
@@ -1525,8 +1592,7 @@ mod tests {
             Err(ScriptError::EvaluationFailed)
         );
         assert_eq!(
-            runtime
-                .evaluate("document.getElementById('action').addEventListener('keyup', () => {})"),
+            runtime.evaluate("document.getElementById('action').addEventListener('keyup', 1)"),
             Err(ScriptError::EvaluationFailed)
         );
         assert_eq!(
@@ -1538,6 +1604,12 @@ mod tests {
         assert_eq!(
             runtime.evaluate(
                 "document.getElementById('status').firstChild.addEventListener('keydown', () => {})"
+            ),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "document.getElementById('status').firstChild.addEventListener('keyup', () => {})"
             ),
             Err(ScriptError::EvaluationFailed)
         );
@@ -1652,10 +1724,14 @@ mod tests {
             Err(ScriptError::EvaluationFailed)
         );
         assert_eq!(
+            runtime.evaluate("document.getElementById('action').removeEventListener('keyup', 1)"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
             runtime.evaluate(
                 "document.getElementById('action').removeEventListener('keyup', () => {})"
             ),
-            Err(ScriptError::EvaluationFailed)
+            Ok(ScriptValue::Undefined)
         );
         assert_eq!(
             runtime.evaluate(
@@ -1666,6 +1742,12 @@ mod tests {
         assert_eq!(
             runtime.evaluate(
                 "document.getElementById('status').firstChild.removeEventListener('keydown', () => {})"
+            ),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "document.getElementById('status').firstChild.removeEventListener('keyup', () => {})"
             ),
             Err(ScriptError::EvaluationFailed)
         );

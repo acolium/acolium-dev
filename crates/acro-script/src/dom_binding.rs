@@ -109,7 +109,7 @@ const DOM_BOOTSTRAP: &str = r#"
       bubbles: true,
       stopPropagation() { propagationStopped = true; }
     };
-    if (type === "keydown") {
+    if (type === "keydown" || type === "keyup") {
       eventInit.key = key;
       eventInit.shiftKey = shiftKey;
     }
@@ -169,8 +169,8 @@ const DOM_BOOTSTRAP: &str = r#"
   };
   const dispatchClick = (runtimeId, generationId, node) =>
     dispatchEvent("click", runtimeId, generationId, node, "", false);
-  const dispatchKeyDown = (runtimeId, generationId, node, key, shiftKey) =>
-    dispatchEvent("keydown", runtimeId, generationId, node, key, shiftKey);
+  const dispatchKeyEvent = (type, runtimeId, generationId, node, key, shiftKey) =>
+    dispatchEvent(type, runtimeId, generationId, node, key, shiftKey);
   const nodePrototype = Object.create(null);
   const handleFor = node => {
     const handle = handles.get(node);
@@ -200,8 +200,8 @@ const DOM_BOOTSTRAP: &str = r#"
     firstChild: { get() { return wrap(bridge.firstChild(handleFor(this))); } },
     nextSibling: { get() { return wrap(bridge.nextSibling(handleFor(this))); } },
     addEventListener: { value(type, callback) {
-      if (type !== "click" && type !== "keydown") {
-        throw new TypeErrorCtor("Only click and keydown listeners are supported");
+      if (type !== "click" && type !== "keydown" && type !== "keyup") {
+        throw new TypeErrorCtor("Only click, keydown and keyup listeners are supported");
       }
       if (typeof callback !== "function") throw new TypeErrorCtor("Event listener must be a function");
       const handle = handleFor(this);
@@ -230,8 +230,8 @@ const DOM_BOOTSTRAP: &str = r#"
       eventListenerCount++;
     } },
     removeEventListener: { value(type, callback) {
-      if (type !== "click" && type !== "keydown") {
-        throw new TypeErrorCtor("Only click and keydown listeners are supported");
+      if (type !== "click" && type !== "keydown" && type !== "keyup") {
+        throw new TypeErrorCtor("Only click, keydown and keyup listeners are supported");
       }
       if (typeof callback !== "function") throw new TypeErrorCtor("Event listener must be a function");
       const handle = handleFor(this);
@@ -281,7 +281,7 @@ const DOM_BOOTSTRAP: &str = r#"
     value: document,
     writable: false
   });
-  return freeze({ dispatchClick, dispatchKeyDown, clearDocument });
+  return freeze({ dispatchClick, dispatchKeyEvent, clearDocument });
 })();
 "#;
 
@@ -314,7 +314,7 @@ pub enum DocumentBindingError {
 
 pub(crate) struct DomBindingControls {
     dispatch_click: Persistent<Function<'static>>,
-    dispatch_key_down: Persistent<Function<'static>>,
+    dispatch_key_event: Persistent<Function<'static>>,
     clear_document: Persistent<Function<'static>>,
 }
 
@@ -328,11 +328,11 @@ impl DomBindingControls {
                 .prop(BRIDGE_GLOBAL, Property::from(bridge).configurable())?;
             let controls: Object = ctx.eval(DOM_BOOTSTRAP)?;
             let dispatch_click: Function = controls.get("dispatchClick")?;
-            let dispatch_key_down: Function = controls.get("dispatchKeyDown")?;
+            let dispatch_key_event: Function = controls.get("dispatchKeyEvent")?;
             let clear_document: Function = controls.get("clearDocument")?;
             Ok(Self {
                 dispatch_click: Persistent::save(&ctx, dispatch_click),
-                dispatch_key_down: Persistent::save(&ctx, dispatch_key_down),
+                dispatch_key_event: Persistent::save(&ctx, dispatch_key_event),
                 clear_document: Persistent::save(&ctx, clear_document),
             })
         })
@@ -363,7 +363,29 @@ impl DomBindingControls {
         shift_key: bool,
     ) -> JsResult<bool> {
         context.with(|ctx| {
-            self.dispatch_key_down.clone().restore(&ctx)?.call((
+            self.dispatch_key_event.clone().restore(&ctx)?.call((
+                "keydown",
+                runtime_id,
+                generation_id,
+                node_id,
+                key,
+                shift_key,
+            ))
+        })
+    }
+
+    pub(crate) fn dispatch_key_up(
+        &self,
+        context: &Context,
+        runtime_id: u64,
+        generation_id: u64,
+        node_id: usize,
+        key: &'static str,
+        shift_key: bool,
+    ) -> JsResult<bool> {
+        context.with(|ctx| {
+            self.dispatch_key_event.clone().restore(&ctx)?.call((
+                "keyup",
                 runtime_id,
                 generation_id,
                 node_id,
