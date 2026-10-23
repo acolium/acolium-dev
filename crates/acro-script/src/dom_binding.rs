@@ -70,12 +70,17 @@ const DOM_BOOTSTRAP: &str = r#"
     }
     let failed = false;
     let firstError;
-    for (let index = 0; index < length && index < entry.callbacks.length;) {
-      const record = entry.callbacks[index];
-      if (!record.dispatchEligible) {
-        index++;
-        continue;
+    for (;;) {
+      let next = -1;
+      for (let index = 0; index < entry.callbacks.length; index++) {
+        if (entry.callbacks[index].dispatchEligible) {
+          next = index;
+          break;
+        }
       }
+      if (next === -1) break;
+      const record = entry.callbacks[next];
+      record.dispatchEligible = false;
       try {
         apply(record.callback, entry.target, [event]);
       } catch (error) {
@@ -84,7 +89,6 @@ const DOM_BOOTSTRAP: &str = r#"
           firstError = error;
         }
       }
-      if (entry.callbacks[index] === record) index++;
     }
     for (let index = 0; index < entry.callbacks.length; index++) {
       entry.callbacks[index].dispatchEligible = false;

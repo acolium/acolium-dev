@@ -22,11 +22,11 @@ The document's existing maxima remain 65,536 arena nodes, 65,536 attributes, 8 M
 
 ## Deterministic tests
 
-The `acro-script` suite now contains 40 unit tests. The binding cases cover:
+The `acro-script` suite now contains 41 unit tests. The binding cases cover:
 
 - Rust and JS lookup, tree traversal, stable wrapper identity within a generation, distinct wrappers across generations, copied reads, missing IDs and primitive-only result copying;
 - invalid operations on non-text nodes, stale-generation wrappers, cross-runtime Rust handles and runtime reuse;
 - per-call and aggregate text limits, revision changes/no-ops, and unchanged text/revision after rejection;
 - construction at the minimum supported runtime memory limit.
 
-`CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script` passed all 40 tests for this implementation. The click cases cover direct event fields and `this`, document mutation, repeated dispatch, unsupported types, non-function callbacks, non-element rejection, duplicate handling, registration cap and slot reuse, missing/repeated removal, callback ordering, node isolation, removal during dispatch, capture of removal intrinsics after global mutation, resistance to page-triggered cap reset, private dispatcher access, continued listener calls after one throws, unregistered elements, immediate callback collection after removal and rebind, document extraction and interrupt-budget enforcement with runtime reuse. These fixtures do not establish parser-discovered script loading, a general browser event loop, full DOM/WebIDL conformance, renderer invalidation, external-script safety or native input acceptance.
+`CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script` passed all 41 tests for this implementation. The click cases cover direct event fields and `this`, document mutation, repeated dispatch, unsupported types, non-function callbacks, non-element rejection, duplicate handling, registration cap and slot reuse, missing/repeated removal, callback ordering, node isolation, removal during dispatch including removal of an earlier and current callback, capture of removal intrinsics after global mutation, resistance to page-triggered cap reset, private dispatcher access, continued listener calls after one throws, unregistered elements, immediate callback collection after removal and rebind, document extraction and interrupt-budget enforcement with runtime reuse. These fixtures do not establish parser-discovered script loading, a general browser event loop, full DOM/WebIDL conformance, renderer invalidation, external-script safety or native input acceptance.

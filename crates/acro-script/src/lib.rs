@@ -1165,6 +1165,26 @@ mod tests {
     }
 
     #[test]
+    fn removing_earlier_and_current_click_listeners_does_not_skip_remaining_listeners() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.calls = []; globalThis.action = document.getElementById('action'); const first = () => calls.push('first'); const second = () => { calls.push('second'); action.removeEventListener('click', first); action.removeEventListener('click', second); }; const third = () => calls.push('third'); action.addEventListener('click', first); action.addEventListener('click', second); action.addEventListener('click', third)"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("calls.join(',')"),
+            Ok(ScriptValue::String("first,second,third,third".into()))
+        );
+    }
+
+    #[test]
     fn removing_a_click_listener_reuses_its_registration_slot() {
         let (document, action) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
