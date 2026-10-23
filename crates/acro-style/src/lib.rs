@@ -2334,6 +2334,25 @@ mod tests {
     }
 
     #[test]
+    fn of_type_pseudos_match_interleaved_siblings_and_keep_negation_specificity() {
+        let document = parse(
+            "<style>p { color: blue; } .item:nth-of-type(2) { color: red; } p:nth-last-of-type(2) { font-style: italic; } p:only-of-type { background-color: green; } p:not(:first-of-type) { border-style: solid; }</style><main><span></span><p id='first' class='item'>First</p><em></em><p id='second' class='item'>Second</p><section><p id='only'>Only</p></section></main>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let first = node_with_id(&document, "first");
+        let second = node_with_id(&document, "second");
+        let only = node_with_id(&document, "only");
+
+        assert_eq!(styles.get(first).color, super::Color::rgb(0, 0, 255));
+        assert_eq!(styles.get(second).color, super::Color::rgb(255, 0, 0));
+        assert!(styles.get(first).italic);
+        assert!(!styles.get(second).italic);
+        assert_eq!(styles.get(second).border.style, super::BorderStyle::Solid);
+        assert_eq!(styles.get(only).background, super::Color::rgb(0, 128, 0));
+    }
+
+    #[test]
     fn empty_pseudo_matches_only_elements_without_element_or_text_content() {
         let document = parse(include_str!("../../../tests/fixtures/selector-empty.html")).unwrap();
         let styles = compute_styles(&document);

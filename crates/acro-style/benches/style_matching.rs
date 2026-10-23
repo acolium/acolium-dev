@@ -23,6 +23,10 @@ fn main() {
         print_language_selector_cases();
         return;
     }
+    if std::env::args().any(|argument| argument == "--of-type-only") {
+        print_of_type_selector_cases();
+        return;
+    }
     println!(
         "pattern,rules,elements,text_nodes,selector_checks_per_pass,legacy_document_work_estimate,iterations,median_us_per_pass"
     );
@@ -41,6 +45,7 @@ fn main() {
     print_last_child_cases();
     print_nth_child_cases();
     print_nth_last_child_cases();
+    print_of_type_selector_cases();
     print_empty_pseudo_cases();
     print_attribute_selector_cases();
     print_negation_selector_cases();
@@ -401,6 +406,64 @@ fn nth_last_child_fixture(parent_count: usize, selector: &str) -> Document {
         html.push_str("<div><span class='target'>x</span><i></i></div>");
     }
     parse(&html).expect("generated nth-last-child fixture parses")
+}
+
+fn print_of_type_selector_cases() {
+    println!("pattern,sibling_groups,elements,iterations,median_us_per_pass,ordinal_vector_bytes");
+    for sibling_groups in [64, 512, 2_048] {
+        for (pattern, selector, ordinal_vectors) in [
+            ("class-only", ".target", 0),
+            ("nth-of-type", ".target:nth-of-type(odd)", 1),
+            ("nth-last-of-type", ".target:nth-last-of-type(even)", 1),
+            (
+                "both-of-type-directions",
+                ".target:nth-of-type(odd):nth-last-of-type(even)",
+                2,
+            ),
+        ] {
+            let document = of_type_selector_fixture(sibling_groups, selector);
+            let element_count = document
+                .node_ids()
+                .filter(|id| {
+                    matches!(
+                        document.node(*id).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    )
+                })
+                .count();
+            let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / element_count).clamp(1, 64);
+            black_box(compute_styles(&document));
+            let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+            for _ in 0..SAMPLE_COUNT {
+                let elapsed = measure(&document, iterations);
+                samples.push(elapsed.as_nanos() as f64 / iterations as f64);
+            }
+            samples.sort_by(f64::total_cmp);
+            let ordinal_vector_bytes = if ordinal_vectors > 0 {
+                document
+                    .len()
+                    .saturating_mul(std::mem::size_of::<u16>())
+                    .saturating_mul(ordinal_vectors)
+            } else {
+                0
+            };
+            println!(
+                "{pattern},{sibling_groups},{element_count},{iterations},{:.3},{ordinal_vector_bytes}",
+                samples[SAMPLE_COUNT / 2] / 1_000.0
+            );
+        }
+    }
+}
+
+fn of_type_selector_fixture(sibling_groups: usize, selector: &str) -> Document {
+    let mut html = format!("<style>{selector} {{ color: red; }}</style><div>");
+    for _ in 0..sibling_groups {
+        html.push_str(
+            "<span class='target'>first</span><i></i><span class='target'>second</span><em></em>",
+        );
+    }
+    html.push_str("</div>");
+    parse(&html).expect("generated of-type selector fixture parses")
 }
 
 fn print_empty_pseudo_cases() {

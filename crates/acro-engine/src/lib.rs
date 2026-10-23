@@ -599,6 +599,30 @@ mod tests {
     }
 
     #[test]
+    fn nth_of_type_pseudo_style_reaches_rendered_text_commands() {
+        let output = render_html(
+            "<style>p:nth-of-type(2) { color: red; }</style><main><span></span><p>First paragraph</p><em></em><p>Second paragraph</p></main>",
+            Size::new(320.0, 300.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let expected = acro_style::Color::rgb(255, 0, 0);
+
+        assert!(output.display_list.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawText { source, color, .. }
+                if output.display_list.text_sources.source(*source) == Some("Second paragraph")
+                    && *color == expected
+        )));
+        assert!(output.display_list.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawText { source, color, .. }
+                if output.display_list.text_sources.source(*source) == Some("First paragraph")
+                    && *color != expected
+        )));
+    }
+
+    #[test]
     fn empty_pseudo_background_reaches_rendered_box_commands() {
         let output = render_html(
             include_str!("../../../tests/fixtures/selector-empty.html"),

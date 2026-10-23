@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 
 use acro_dom::{Attribute, Document, ElementData, NodeKind};
 use acro_foundation::{Cursor, NodeId};
@@ -82,6 +83,7 @@ struct CompoundSelector {
     focus_count: u16,
     nth_children: Vec<NthChild>,
     nth_last_children: Vec<NthChild>,
+    of_type_selectors: Vec<OfTypeSelector>,
     language_tags: Vec<Box<str>>,
     attribute_selectors: Vec<AttributeSelector>,
     not_selectors: Box<[SimpleSelector]>,
@@ -101,6 +103,7 @@ enum SimpleSelector {
     Empty,
     NthChild(NthChild),
     NthLastChild(NthChild),
+    OfType(OfTypeSelector),
     Lang(Box<str>),
     Hover,
     Focus,
@@ -213,6 +216,33 @@ impl NthChild {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum OfTypeSelector {
+    First,
+    Last,
+    Only,
+    Nth(NthChild),
+    NthLast(NthChild),
+}
+
+#[derive(Clone, Copy, Eq)]
+struct AsciiInsensitiveTagName<'a>(&'a str);
+
+impl PartialEq for AsciiInsensitiveTagName<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.eq_ignore_ascii_case(other.0)
+    }
+}
+
+impl Hash for AsciiInsensitiveTagName<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.len().hash(state);
+        for byte in self.0.bytes() {
+            byte.to_ascii_lowercase().hash(state);
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Combinator {
     Descendant,
     Child,
@@ -234,6 +264,10 @@ pub(super) struct SelectorMatchScratch {
     element_child_positions_ready: bool,
     element_child_positions_from_end: Vec<u16>,
     element_child_positions_from_end_ready: bool,
+    element_type_positions: Vec<u16>,
+    element_type_positions_ready: bool,
+    element_type_positions_from_end: Vec<u16>,
+    element_type_positions_from_end_ready: bool,
     language_sources: Vec<Option<NodeId>>,
     language_source_ready: Vec<u64>,
     hovered_elements: Vec<u64>,
@@ -533,6 +567,104 @@ impl SelectorMatchScratch {
             .copied()
             .filter(|position| *position != 0)
     }
+
+    fn element_type_position(&mut self, document: &Document, node_id: NodeId) -> Option<u16> {
+        if !self.element_type_positions_ready {
+            self.element_type_positions.clear();
+            self.element_type_positions.resize(document.len(), 0);
+            let mut counts = HashMap::<AsciiInsensitiveTagName<'_>, u16>::new();
+            for parent_id in document.node_ids() {
+                counts.clear();
+                for child_id in document.children(parent_id) {
+                    let Some(NodeKind::Element(element)) =
+                        document.node(child_id).map(|node| node.kind())
+                    else {
+                        continue;
+                    };
+                    let position = counts
+                        .entry(AsciiInsensitiveTagName(&element.tag_name))
+                        .or_default();
+                    *position = position.saturating_add(1);
+                    self.element_type_positions[child_id.index()] = *position;
+                }
+            }
+            self.element_type_positions_ready = true;
+        }
+        self.element_type_positions
+            .get(node_id.index())
+            .copied()
+            .filter(|position| *position != 0)
+    }
+
+    fn element_type_position_from_end(
+        &mut self,
+        document: &Document,
+        node_id: NodeId,
+    ) -> Option<u16> {
+        if !self.element_type_positions_from_end_ready {
+            self.element_type_positions_from_end.clear();
+            self.element_type_positions_from_end
+                .resize(document.len(), 0);
+            let mut counts = HashMap::<AsciiInsensitiveTagName<'_>, u16>::new();
+            for parent_id in document.node_ids() {
+                counts.clear();
+                for child_id in document.children(parent_id) {
+                    let Some(NodeKind::Element(element)) =
+                        document.node(child_id).map(|node| node.kind())
+                    else {
+                        continue;
+                    };
+                    let count = counts
+                        .entry(AsciiInsensitiveTagName(&element.tag_name))
+                        .or_default();
+                    *count = count.saturating_add(1);
+                }
+                for child_id in document.children(parent_id) {
+                    let Some(NodeKind::Element(element)) =
+                        document.node(child_id).map(|node| node.kind())
+                    else {
+                        continue;
+                    };
+                    let Some(remaining) =
+                        counts.get_mut(&AsciiInsensitiveTagName(&element.tag_name))
+                    else {
+                        continue;
+                    };
+                    self.element_type_positions_from_end[child_id.index()] = *remaining;
+                    *remaining = remaining.saturating_sub(1);
+                }
+            }
+            self.element_type_positions_from_end_ready = true;
+        }
+        self.element_type_positions_from_end
+            .get(node_id.index())
+            .copied()
+            .filter(|position| *position != 0)
+    }
+
+    fn of_type_matches(
+        &mut self,
+        document: &Document,
+        node_id: NodeId,
+        selector: OfTypeSelector,
+    ) -> bool {
+        match selector {
+            OfTypeSelector::First => self.element_type_position(document, node_id) == Some(1),
+            OfTypeSelector::Last => {
+                self.element_type_position_from_end(document, node_id) == Some(1)
+            }
+            OfTypeSelector::Only => {
+                self.element_type_position(document, node_id) == Some(1)
+                    && self.element_type_position_from_end(document, node_id) == Some(1)
+            }
+            OfTypeSelector::Nth(formula) => self
+                .element_type_position(document, node_id)
+                .is_some_and(|position| formula.matches_position(position)),
+            OfTypeSelector::NthLast(formula) => self
+                .element_type_position_from_end(document, node_id)
+                .is_some_and(|position| formula.matches_position(position)),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -701,6 +833,7 @@ impl CompoundSelector {
                 .saturating_add(self.focus_count)
                 .saturating_add(u16::try_from(self.nth_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.nth_last_children.len()).unwrap_or(u16::MAX))
+                .saturating_add(u16::try_from(self.of_type_selectors.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.language_tags.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.attribute_selectors.len()).unwrap_or(u16::MAX)),
             u16::from(self.tag_name.is_some()),
@@ -728,6 +861,7 @@ impl CompoundSelector {
             .saturating_add(usize::from(self.focus_count))
             .saturating_add(self.nth_children.len())
             .saturating_add(self.nth_last_children.len())
+            .saturating_add(self.of_type_selectors.len())
             .saturating_add(self.language_tags.len())
             .saturating_add(self.attribute_selectors.len())
     }
@@ -799,6 +933,10 @@ impl CompoundSelector {
                 .iter()
                 .all(|&nth_child| scratch.nth_last_child_matches(document, node_id, nth_child))
             && self
+                .of_type_selectors
+                .iter()
+                .all(|&selector| scratch.of_type_matches(document, node_id, selector))
+            && self
                 .language_tags
                 .iter()
                 .all(|language| scratch.matches_language(document, node_id, language))
@@ -842,6 +980,7 @@ impl SimpleSelector {
             | Self::Empty
             | Self::NthChild(_)
             | Self::NthLastChild(_)
+            | Self::OfType(_)
             | Self::Lang(_)
             | Self::Hover
             | Self::Focus => Specificity(0, 1, 0),
@@ -892,6 +1031,7 @@ impl SimpleSelector {
             Self::NthLastChild(nth_child) => {
                 scratch.nth_last_child_matches(document, node_id, *nth_child)
             }
+            Self::OfType(selector) => scratch.of_type_matches(document, node_id, *selector),
             Self::Lang(language) => scratch.matches_language(document, node_id, language),
             Self::Hover => scratch.is_hovered(node_id),
             Self::Focus => scratch.is_focused(node_id),
@@ -1386,6 +1526,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
     let mut focus_count = 0_u16;
     let mut nth_children = Vec::new();
     let mut nth_last_children = Vec::new();
+    let mut of_type_selectors = Vec::new();
     let mut language_tags = Vec::new();
     let mut attribute_selectors = Vec::new();
     let mut not_selectors = Vec::new();
@@ -1438,6 +1579,32 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
                 }
                 let argument_end = functional_selector_close(source, end)?;
                 nth_last_children.push(parse_nth_child(source.get(end + 1..argument_end)?)?);
+                cursor = argument_end + 1;
+                continue;
+            } else if source[start..end].eq_ignore_ascii_case("first-of-type") {
+                of_type_selectors.push(OfTypeSelector::First);
+            } else if source[start..end].eq_ignore_ascii_case("last-of-type") {
+                of_type_selectors.push(OfTypeSelector::Last);
+            } else if source[start..end].eq_ignore_ascii_case("only-of-type") {
+                of_type_selectors.push(OfTypeSelector::Only);
+            } else if source[start..end].eq_ignore_ascii_case("nth-of-type") {
+                if bytes.get(end) != Some(&b'(') {
+                    return None;
+                }
+                let argument_end = functional_selector_close(source, end)?;
+                of_type_selectors.push(OfTypeSelector::Nth(parse_nth_child(
+                    source.get(end + 1..argument_end)?,
+                )?));
+                cursor = argument_end + 1;
+                continue;
+            } else if source[start..end].eq_ignore_ascii_case("nth-last-of-type") {
+                if bytes.get(end) != Some(&b'(') {
+                    return None;
+                }
+                let argument_end = functional_selector_close(source, end)?;
+                of_type_selectors.push(OfTypeSelector::NthLast(parse_nth_child(
+                    source.get(end + 1..argument_end)?,
+                )?));
                 cursor = argument_end + 1;
                 continue;
             } else if source[start..end].eq_ignore_ascii_case("lang") {
@@ -1494,6 +1661,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         && focus_count == 0
         && nth_children.is_empty()
         && nth_last_children.is_empty()
+        && of_type_selectors.is_empty()
         && language_tags.is_empty()
         && attribute_selectors.is_empty()
         && !universal
@@ -1516,6 +1684,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         focus_count,
         nth_children,
         nth_last_children,
+        of_type_selectors,
         language_tags,
         attribute_selectors,
         not_selectors: not_selectors.into_boxed_slice(),
@@ -1562,6 +1731,9 @@ fn parse_simple_selector(source: &str) -> Option<SimpleSelector> {
     }
     if let Some(&nth_child) = compound.nth_last_children.first() {
         return Some(SimpleSelector::NthLastChild(nth_child));
+    }
+    if let Some(&selector) = compound.of_type_selectors.first() {
+        return Some(SimpleSelector::OfType(selector));
     }
     if let Some(language) = compound.language_tags.into_iter().next() {
         return Some(SimpleSelector::Lang(language));
@@ -3776,6 +3948,8 @@ mod tests {
         assert!(scratch.last_element_children.is_empty());
         assert!(scratch.element_child_positions.is_empty());
         assert!(scratch.element_child_positions_from_end.is_empty());
+        assert!(scratch.element_type_positions.is_empty());
+        assert!(scratch.element_type_positions_from_end.is_empty());
 
         let mut source = String::from(":root { color: red; }");
         for index in 0..15 {
@@ -3808,9 +3982,11 @@ mod tests {
         document.append_child(document.root(), second).unwrap();
         let root_selector = parse_selector(":root").unwrap();
         let not_root_selector = parse_selector(":not(:root)").unwrap();
+        let root_only_of_type = parse_selector("first:only-of-type").unwrap();
         let mut scratch = SelectorMatchScratch::default();
 
         assert!(root_selector.matches(&document, first, &mut scratch));
+        assert!(root_only_of_type.matches(&document, first, &mut scratch));
         assert!(!root_selector.matches(&document, second, &mut scratch));
         assert!(!not_root_selector.matches(&document, first, &mut scratch));
         assert!(not_root_selector.matches(&document, second, &mut scratch));
@@ -4060,6 +4236,111 @@ mod tests {
             [NthChild { a: 3, b: -2 }]
         );
         assert_eq!(nth_last.specificity(), super::Specificity(1, 2, 2));
+    }
+
+    #[test]
+    fn of_type_selector_parser_preserves_specificity_and_rejects_invalid_arguments() {
+        for (source, expected) in [
+            (":first-of-type", super::Specificity(0, 1, 0)),
+            ("p:last-of-type", super::Specificity(0, 1, 1)),
+            ("span:only-of-type", super::Specificity(0, 1, 1)),
+            ("p:nth-of-type(2n + 1)", super::Specificity(0, 1, 1)),
+            ("P:nth-last-of-type(odd)", super::Specificity(0, 1, 1)),
+            (
+                "p:nth-of-type(2):nth-last-of-type(1)",
+                super::Specificity(0, 2, 1),
+            ),
+            (":not(:first-of-type)", super::Specificity(0, 1, 0)),
+            (":not(:nth-of-type(2))", super::Specificity(0, 1, 0)),
+        ] {
+            assert_eq!(
+                parse_selector(source).unwrap().specificity(),
+                expected,
+                "{source}"
+            );
+        }
+
+        for source in [
+            ":first-of-type()",
+            ":last-of-type(1)",
+            ":only-of-typeing",
+            ":nth-of-type",
+            ":nth-of-type()",
+            ":nth-of-type(1n +)",
+            ":nth-last-of-type(9223372036854775808)",
+            ":not(:only-of-type())",
+        ] {
+            assert!(parse_selector(source).is_none(), "accepted {source:?}");
+        }
+    }
+
+    #[test]
+    fn of_type_selectors_count_same_tag_siblings_in_document_order() {
+        let mut document = Document::new();
+        let parent = document.create_element("section", Vec::new()).unwrap();
+        document.append_child(document.root(), parent).unwrap();
+        let first_paragraph = document.create_element("P", Vec::new()).unwrap();
+        let text = document.create_text("between").unwrap();
+        let span = document.create_element("span", Vec::new()).unwrap();
+        let second_paragraph = document.create_element("p", Vec::new()).unwrap();
+        let italic = document.create_element("i", Vec::new()).unwrap();
+        let third_paragraph = document.create_element("p", Vec::new()).unwrap();
+        for child in [
+            first_paragraph,
+            text,
+            span,
+            second_paragraph,
+            italic,
+            third_paragraph,
+        ] {
+            document.append_child(parent, child).unwrap();
+        }
+
+        let mut scratch = SelectorMatchScratch::default();
+        let matches = |source: &str, node_id, scratch: &mut SelectorMatchScratch| {
+            parse_selector(source)
+                .unwrap()
+                .matches(&document, node_id, scratch)
+        };
+
+        assert!(matches("p:first-of-type", first_paragraph, &mut scratch));
+        assert!(!matches("p:first-of-type", second_paragraph, &mut scratch));
+        assert!(matches("p:last-of-type", third_paragraph, &mut scratch));
+        assert!(!matches("p:last-of-type", second_paragraph, &mut scratch));
+        assert!(matches(
+            "P:nth-of-type(even)",
+            second_paragraph,
+            &mut scratch
+        ));
+        assert!(matches(
+            "p:nth-last-of-type(1)",
+            third_paragraph,
+            &mut scratch
+        ));
+        assert!(matches("span:only-of-type", span, &mut scratch));
+        assert!(matches("i:only-of-type", italic, &mut scratch));
+        assert!(!matches("p:only-of-type", first_paragraph, &mut scratch));
+        assert!(matches(
+            "p:not(:nth-of-type(2))",
+            third_paragraph,
+            &mut scratch
+        ));
+        assert!(!matches(
+            "p:not(:nth-of-type(2))",
+            second_paragraph,
+            &mut scratch
+        ));
+
+        assert_eq!(scratch.element_type_positions[first_paragraph.index()], 1);
+        assert_eq!(scratch.element_type_positions[second_paragraph.index()], 2);
+        assert_eq!(
+            scratch.element_type_positions_from_end[second_paragraph.index()],
+            2
+        );
+        assert_eq!(
+            scratch.element_type_positions_from_end[third_paragraph.index()],
+            1
+        );
     }
 
     #[test]

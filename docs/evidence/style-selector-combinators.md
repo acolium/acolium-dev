@@ -6,8 +6,7 @@ Before the original ancestry change, each selector-list entry could contain only
 compound. The current matcher supports chains joined by whitespace for a descendant relationship or
 `>` for a direct-child relationship, followed optionally by one final `+` adjacent-sibling
 relationship. Existing descendant/child chains may precede `+`; a selector with a later combinator
-is rejected as unsupported. The supported structural pseudo-classes are `:root`, `:first-child`, `:last-child`,
-`:only-child`, `:nth-child()`, `:nth-last-child()` and `:empty`; each may appear in any compound. Optional CSS whitespace
+is rejected as unsupported. The supported structural pseudo-classes are `:root`, child-position selectors (`:first-child`, `:last-child`, `:only-child`, `:nth-child()` and `:nth-last-child()`), same-type sibling selectors (`:first-of-type`, `:last-of-type`, `:only-of-type`, `:nth-of-type()` and `:nth-last-of-type()`), and `:empty`; each may appear in any compound. Optional CSS whitespace
 around `>` and `+` is accepted. Specificity sums IDs, classes, pseudo-classes and type selectors
 across all compounds; each repeated pseudo-class occurrence increases the pseudo-class component.
 The selector index continues to key each selector by its rightmost type/class/id, while every
@@ -23,9 +22,10 @@ top-down dynamic-programming state for child and descendant relationships. For a
 rightmost target uses the immediately preceding element sibling, then the existing ancestry matcher
 checks the left-hand prefix against that sibling. `:first-child` matches when the previous-element
 lookup is empty, including for the document root element. `:last-child` matches when the
-pass-scoped bitset marks the element as its parent's last element child; `:nth-child()` matches when
-the one-based element-child ordinal satisfies its parsed An+B expression, and `:nth-last-child()`
-uses the one-based ordinal counted from the end. `:empty` matches when no element child or non-empty
+pass-scoped bitset marks the element as its parent's last element child; `:nth-child()` and
+`:nth-last-child()` use one-based element-child ordinals from the start and end. The `:first-of-type`,
+`:last-of-type`, `:only-of-type`, `:nth-of-type()` and `:nth-last-of-type()` forms apply the same
+position rules only among siblings whose tag names compare ASCII-case-insensitively. `:empty` matches when no element child or non-empty
 text child exists; zero-length text and comments do not make an element non-empty. The HTML parser
 discards comments before style matching. The document node is also
 scanned as a possible parent. Text and comment nodes do not affect these results, per [W3C
@@ -34,20 +34,23 @@ The previous-element index is a pass-scoped vector keyed by arena `NodeId`, lazi
 when a candidate reaches an adjacent or first-child predicate. The last-element-child index is a
 pass-scoped bitset built at most once when a candidate reaches a last-child predicate. The
 element-child-ordinal and reverse-ordinal indices are pass-scoped `Vec<u16>` values built at most
-once when a candidate reaches `:nth-child()` or `:nth-last-child()`, respectively. `:empty` checks
+once when a candidate reaches `:nth-child()` or `:nth-last-child()`, respectively. Of-type predicates
+lazily build separate forward and/or reverse `Vec<u16>` indices, using a pass-local map keyed by
+borrowed ASCII-insensitive tag names; its capacity is reused across parents. `:empty` checks
 direct children with short-circuiting and adds no pass scratch. None of these indices add ancestry
 fields to `ElementData`. The document's
 65,536-node maximum bounds the previous-element
 vector to `document.len() * size_of::<Option<NodeId>>()`; `Option<NodeId>` measured 4 bytes on macOS
 arm64 with Rust 1.87.0, for a maximum of 256 KiB. The last-child bitset is at most
 `ceil(document.len()/64) * 8` bytes, or 8 KiB. If both indices are needed in one style pass, their
-combined payload is at most 264 KiB on that measured target. The two ordinal vectors add at most
-128 KiB each, so all four position indices have a combined maximum payload of 520 KiB on that target.
-Allocator metadata and vector spare capacity are excluded. All pass scratch is dropped after style
-computation.
+combined payload is at most 264 KiB on that measured target. Each of the four ordinal vectors adds
+at most 128 KiB; with the previous-element vector and last-child bitset, all six selector-position
+indices have a combined maximum payload of 776 KiB. The tag-count map is bounded by the greatest
+number of distinct sibling tag names and is not included in that payload; allocator metadata and
+vector spare capacity are also excluded. All pass scratch is dropped after style computation.
 
 The implemented syntax is intentionally bounded: `+` is supported only as the selector's final
-combinator; `:nth-child()` and `:nth-last-child()` accept odd/even and signed 64-bit An+B
+combinator; Child-position and of-type nth selectors accept odd/even and signed 64-bit An+B
 coefficients; out-of-range coefficients, `~`, other pseudo-classes, pseudo-elements, attribute
 selectors, namespaces, escaped identifiers and full CSS tokenization remain unsupported.
 Adjacent-sibling semantics follow [W3C
@@ -75,7 +78,9 @@ zero coefficients; separator whitespace; malformed and out-of-range arguments; r
 element positions; repeated pseudo-class specificity; and a selective indexed candidate. The
 nth-last-child cases cover the same formula forms and limits, positions counted from the end, root
 matching, element-only ordering, simultaneous forward/reverse predicates, ancestor compounds and a
-selective indexed candidate. The `:empty` cases cover case-insensitive parsing, specificity,
+selective indexed candidate. Of-type tests cover parsing, invalid arguments, specificity,
+ASCII-case-insensitive interleaved siblings, forward/reverse positions, `:not()`, cascade styles and
+an engine render command. The `:empty` cases cover case-insensitive parsing, specificity,
 malformed function syntax, empty versus non-empty text, element children, comments, ancestor and
 rightmost compounds, atomic selector-group rejection, selective indexed candidates and rendered
 box paint. The index
@@ -191,10 +196,10 @@ median of nine samples. Two benchmark executions on macOS 14.7.1 arm64 with Rust
 | 2,048 | 6,148 | 606.303 | 650.310 | 604.702 | 650.951 | 16,396 |
 
 The measured `:nth-child` pass is about 5.8–8.6% slower on this synthetic workload, including
-ordinal-map construction. At the full node cap, the vector payload is at most 128 KiB; together with
-the previous-element vector, last-child bitset and reverse-ordinal vector, all four selector indices
-use at most 520 KiB of payload on the measured target. Allocator metadata and vector spare capacity
-are excluded.
+ordinal-map construction. At the full node cap, its vector payload is at most 128 KiB. Including the
+later of-type vectors, the current six selector-position indices have a combined maximum
+vector/bitset payload of 776 KiB on the measured target. The of-type tag-count map is separately
+bounded and excluded; allocator metadata and vector spare capacity are also excluded.
 
 The class-only benchmark cases were also compared against commit `eeca08c`, before the functional
 pseudo-class scanner change. Their measurements varied from 3.9% below to 4.6% above that single
@@ -230,8 +235,33 @@ The same runs measured both positional maps together:
 
 The combined pass is about 17–20.5% slower on this fixture. At the full document node cap, the two
 ordinal vectors add at most 256 KiB. Together with the previous-element vector and last-child
-bitset, all four selector-position indices add at most 520 KiB of payload on the measured target;
-allocator metadata and vector spare capacity are excluded.
+bitset, the current six selector-position indices add at most 776 KiB of vector/bitset payload on
+the measured target; the of-type tag-count map, allocator metadata and vector spare capacity are excluded.
+
+## Selectors Level 3 of-type matching
+
+`:first-of-type`, `:last-of-type`, `:only-of-type`, `:nth-of-type()` and `:nth-last-of-type()` use
+one-based positions among siblings whose tag names compare ASCII-case-insensitively. Forward and
+reverse `u16` ordinal vectors are built lazily and independently for one style pass. A borrowed-key
+hash map holds sibling-tag counts while building the indices; the map is cleared and reused for each
+parent. Its capacity is bounded by the greatest number of distinct element tag names among one
+parent's children and the map's table allocation is not included in the vector payload below.
+
+The benchmark generates one parent with repeated `span`, `i`, `span`, `em` groups. Every `span` is a
+`.target`; each case runs 64 style passes per sample and reports the median of nine samples. Two
+consecutive runs used `CARGO_NET_OFFLINE=true cargo +1.87.0 bench --locked -p acro-style --bench
+style_matching -- --of-type-only` on macOS 14.7.1 arm64:
+
+| Sibling groups | Elements | Class-only run 1 / 2 µs/pass | `:nth-of-type(odd)` run 1 / 2 µs/pass | `:nth-last-of-type(even)` run 1 / 2 µs/pass | Both directions run 1 / 2 µs/pass | Added ordinal-vector bytes, one / both |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | 261 | 29.498 / 29.260 | 35.642 / 35.548 | 40.527 / 40.237 | 46.542 / 46.530 | 782 / 1,564 |
+| 512 | 2,053 | 227.039 / 227.066 | 273.953 / 273.176 | 309.523 / 310.917 | 356.600 / 357.361 | 6,158 / 12,316 |
+| 2,048 | 8,197 | 1,027.779 / 1,030.050 | 1,213.859 / 1,216.662 | 1,352.215 / 1,372.618 | 1,545.756 / 1,565.147 | 24,590 / 49,180 |
+
+Forward matching measured 18–22% added time, reverse matching 31–38%, and both directions 51–59%
+over the class-only control on these trees. These runs establish cost for this synthetic fixture,
+not real-page latency or a performance threshold. At the 65,536-node cap, one `u16` ordinal vector
+adds at most 128 KiB and both add at most 256 KiB.
 
 ## Empty pseudo-class matching cost
 
