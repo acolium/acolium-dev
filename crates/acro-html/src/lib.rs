@@ -424,13 +424,14 @@ impl<'a> Parser<'a> {
     }
 
     fn close_table_before_nested_start(&mut self) {
-        if let Some(table_index) = self.open_element_index("table")
-            && self
+        if let Some(table_index) = self.open_element_index("table") {
+            if self
                 .table_descendant_index(table_index, &["td", "th"])
                 .is_none()
-        {
-            self.clear_table_formatting_markers(table_index);
-            self.truncate_open_elements(table_index);
+            {
+                self.clear_table_formatting_markers(table_index);
+                self.truncate_open_elements(table_index);
+            }
         }
     }
 

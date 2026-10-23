@@ -631,22 +631,23 @@ fn author_styles_with_linked_sources(
                     ));
                 }
             }
-        } else if element.tag_name.eq_ignore_ascii_case("link")
-            && let Some(source) = linked_sources.get(&node_id)
-            && media_viewport.is_none_or(|viewport| {
-                let media = element
-                    .attributes
-                    .iter()
-                    .find(|attribute| attribute.name.eq_ignore_ascii_case("media"))
-                    .map(|attribute| attribute.value.as_ref());
-                media::matches_link_media(media, viewport)
-            })
-        {
-            rules.extend(css::parse_stylesheet_for_viewport(
-                source,
-                rules.len(),
-                media_viewport,
-            ));
+        } else if element.tag_name.eq_ignore_ascii_case("link") {
+            if let Some(source) = linked_sources.get(&node_id) {
+                if media_viewport.is_none_or(|viewport| {
+                    let media = element
+                        .attributes
+                        .iter()
+                        .find(|attribute| attribute.name.eq_ignore_ascii_case("media"))
+                        .map(|attribute| attribute.value.as_ref());
+                    media::matches_link_media(media, viewport)
+                }) {
+                    rules.extend(css::parse_stylesheet_for_viewport(
+                        source,
+                        rules.len(),
+                        media_viewport,
+                    ));
+                }
+            }
         }
         current = next;
     }

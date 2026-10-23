@@ -899,23 +899,24 @@ impl WgpuRenderer {
             u32::try_from(start_vertex).map_err(|_| WgpuRendererError::SceneTooLarge)?;
         let vertex_count =
             u32::try_from(vertex_count).map_err(|_| WgpuRendererError::SceneTooLarge)?;
-        if let Some(previous) = self.draw_batches.last_mut()
-            && previous.texture == texture
-            && previous.clip_rect == clip_rect
-            && previous.start_vertex + previous.vertex_count == start_vertex
-        {
-            previous.vertex_count = previous
-                .vertex_count
-                .checked_add(vertex_count)
-                .ok_or(WgpuRendererError::SceneTooLarge)?;
-        } else {
-            self.draw_batches.push(DrawBatch {
-                texture,
-                start_vertex,
-                vertex_count,
-                clip_rect,
-            });
+        if let Some(previous) = self.draw_batches.last_mut() {
+            if previous.texture == texture
+                && previous.clip_rect == clip_rect
+                && previous.start_vertex + previous.vertex_count == start_vertex
+            {
+                previous.vertex_count = previous
+                    .vertex_count
+                    .checked_add(vertex_count)
+                    .ok_or(WgpuRendererError::SceneTooLarge)?;
+                return Ok(());
+            }
         }
+        self.draw_batches.push(DrawBatch {
+            texture,
+            start_vertex,
+            vertex_count,
+            clip_rect,
+        });
         Ok(())
     }
 

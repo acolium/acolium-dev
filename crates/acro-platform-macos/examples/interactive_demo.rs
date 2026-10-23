@@ -941,17 +941,18 @@ mod demo {
                     self.print_verification_targets();
                 }
             }
-            if let PlatformEvent::Resized { metrics, .. } = event
-                && let Some(renderer) = self.renderer.as_mut()
-                && let Err(error) = renderer.resize(metrics)
-            {
-                self.error = Some(error.to_string());
-                return;
+            if let PlatformEvent::Resized { metrics, .. } = event {
+                if let Some(renderer) = self.renderer.as_mut() {
+                    if let Err(error) = renderer.resize(metrics) {
+                        self.error = Some(error.to_string());
+                        return;
+                    }
+                }
             }
-            if let Some(text) = effects.clipboard_text
-                && let Err(error) = MacApplication::copy_text_to_clipboard(&text)
-            {
-                eprintln!("copy selection to clipboard failed: {error}");
+            if let Some(text) = effects.clipboard_text {
+                if let Err(error) = MacApplication::copy_text_to_clipboard(&text) {
+                    eprintln!("copy selection to clipboard failed: {error}");
+                }
             }
             if let PlatformEvent::RedrawRequested { .. } = event {
                 let (Some(renderer), Some(metrics)) = (self.renderer.as_mut(), self.model.metrics)
@@ -965,10 +966,10 @@ mod demo {
                     return;
                 }
             }
-            if effects.redraw
-                && let Some(renderer) = self.renderer.as_ref()
-            {
-                renderer.request_redraw();
+            if effects.redraw {
+                if let Some(renderer) = self.renderer.as_ref() {
+                    renderer.request_redraw();
+                }
             }
         }
 

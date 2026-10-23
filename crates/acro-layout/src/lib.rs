@@ -143,9 +143,10 @@ impl<'a> ClipContextCursor<'a> {
         {
             self.active.pop();
         }
-        while let Some(context) = self.contexts.get(self.next_context)
-            && context.start_order <= order
-        {
+        while let Some(context) = self.contexts.get(self.next_context) {
+            if context.start_order > order {
+                break;
+            }
             self.next_context += 1;
             if context.end_order <= order {
                 continue;
@@ -753,21 +754,21 @@ pub fn layout_document_with_images(
                             link_node: link_target.as_ref().map(|link| link.node),
                         });
                         let text_output_start = output.text.len();
-                        if image_info.is_none()
-                            && let Some(source) = alt_text
-                        {
-                            append_image_alt_text(
-                                node_id,
-                                element,
-                                source,
-                                style,
-                                normal_rect,
-                                measurer,
-                                &mut text_sources,
-                                &mut output.copy_text_nodes,
-                                &mut copy_hard_breaks_before_next_text,
-                                &mut output.text,
-                            )?;
+                        if image_info.is_none() {
+                            if let Some(source) = alt_text {
+                                append_image_alt_text(
+                                    node_id,
+                                    element,
+                                    source,
+                                    style,
+                                    normal_rect,
+                                    measurer,
+                                    &mut text_sources,
+                                    &mut output.copy_text_nodes,
+                                    &mut copy_hard_breaks_before_next_text,
+                                    &mut output.text,
+                                )?;
+                            }
                         }
                         offset_text_fragments(
                             &mut output.text[text_output_start..],
@@ -1005,9 +1006,8 @@ pub fn layout_document_with_images(
                         flow.x = flow.line_start_x;
                         flow.width = flow.line_start_x + content_width;
                         flow.text_align = style.text_align;
-                        if style.display == Display::Flex
-                            && !flow.in_table()
-                            && let Some(flex_context) = build_flex_context(
+                        if style.display == Display::Flex && !flow.in_table() {
+                            if let Some(flex_context) = build_flex_context(
                                 document,
                                 styles,
                                 images,
@@ -1015,10 +1015,10 @@ pub fn layout_document_with_images(
                                 Point::new(flow.line_start_x, content_start_y),
                                 content_width,
                                 style,
-                            )
-                        {
-                            flow.begin_flex_container(flex_context);
-                            events.push(Event::ExitFlexContainer);
+                            ) {
+                                flow.begin_flex_container(flex_context);
+                                events.push(Event::ExitFlexContainer);
+                            }
                         }
                         if element.tag_name.as_ref() == "table" {
                             flow.begin_table(
@@ -1202,21 +1202,21 @@ pub fn layout_document_with_images(
                 clip_box_index,
             } => {
                 flow.finish_block(&mut output.boxes, &mut output.text, &mut output.images);
-                if let Some(box_index) = clip_box_index
-                    && let Some(fragment) = output.boxes.get(box_index)
-                {
-                    let border = styles.get(node_id).border.used_widths();
-                    let rect = fragment.rect;
-                    output.clip_contexts.push(ClipContext {
-                        start_order: block_order.saturating_add(1),
-                        end_order: next_node_order,
-                        rect: Rect::new(
-                            rect.origin.x + border[3],
-                            rect.origin.y + border[0],
-                            (rect.size.width - border[1] - border[3]).max(0.0),
-                            (rect.size.height - border[0] - border[2]).max(0.0),
-                        ),
-                    });
+                if let Some(box_index) = clip_box_index {
+                    if let Some(fragment) = output.boxes.get(box_index) {
+                        let border = styles.get(node_id).border.used_widths();
+                        let rect = fragment.rect;
+                        output.clip_contexts.push(ClipContext {
+                            start_order: block_order.saturating_add(1),
+                            end_order: next_node_order,
+                            rect: Rect::new(
+                                rect.origin.x + border[3],
+                                rect.origin.y + border[0],
+                                (rect.size.width - border[1] - border[3]).max(0.0),
+                                (rect.size.height - border[0] - border[2]).max(0.0),
+                            ),
+                        });
+                    }
                 }
                 copy_hard_breaks_before_next_text = copy_hard_breaks_before_next_text.max(1);
             }

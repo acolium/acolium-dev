@@ -186,10 +186,10 @@ impl RenderApplication {
         } else {
             &[]
         };
-        if self.scene.set_selection_rects(selection_rects)
-            && let Some(renderer) = self.renderer.as_ref()
-        {
-            renderer.request_redraw();
+        if self.scene.set_selection_rects(selection_rects) {
+            if let Some(renderer) = self.renderer.as_ref() {
+                renderer.request_redraw();
+            }
         }
     }
 

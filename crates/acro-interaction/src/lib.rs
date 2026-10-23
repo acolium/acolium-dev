@@ -732,30 +732,34 @@ impl TextSelectionController {
         if current.scene_generation != scene.generation() {
             return false;
         }
-        if !extend && let Some(selection) = self.selection.filter(|value| !value.is_collapsed()) {
-            let position = match key {
-                TextNavigationKey::ArrowLeft => {
-                    Some(ordered_text_positions(scene, selection.anchor, selection.focus).0)
+        if !extend {
+            if let Some(selection) = self.selection.filter(|value| !value.is_collapsed()) {
+                let position = match key {
+                    TextNavigationKey::ArrowLeft => {
+                        Some(ordered_text_positions(scene, selection.anchor, selection.focus).0)
+                    }
+                    TextNavigationKey::ArrowRight => {
+                        Some(ordered_text_positions(scene, selection.anchor, selection.focus).1)
+                    }
+                    TextNavigationKey::ArrowUp | TextNavigationKey::ArrowDown => {
+                        Some(selection.focus)
+                    }
+                    TextNavigationKey::Home | TextNavigationKey::End => None,
+                };
+                if let Some(position) = position {
+                    self.caret_line_y =
+                        find_caret_stop(scene, position, self.caret_line_y).map(|stop| stop.line_y);
+                    let changed = self
+                        .replace_selection(
+                            scene,
+                            Some(TextSelection {
+                                anchor: position,
+                                focus: position,
+                            }),
+                        )
+                        .changed;
+                    return changed;
                 }
-                TextNavigationKey::ArrowRight => {
-                    Some(ordered_text_positions(scene, selection.anchor, selection.focus).1)
-                }
-                TextNavigationKey::ArrowUp | TextNavigationKey::ArrowDown => Some(selection.focus),
-                TextNavigationKey::Home | TextNavigationKey::End => None,
-            };
-            if let Some(position) = position {
-                self.caret_line_y =
-                    find_caret_stop(scene, position, self.caret_line_y).map(|stop| stop.line_y);
-                let changed = self
-                    .replace_selection(
-                        scene,
-                        Some(TextSelection {
-                            anchor: position,
-                            focus: position,
-                        }),
-                    )
-                    .changed;
-                return changed;
             }
         }
         self.ensure_caret_region_order(scene);
