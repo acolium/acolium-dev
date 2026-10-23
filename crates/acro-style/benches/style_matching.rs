@@ -2,6 +2,7 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use acro_dom::{Attribute, Document, NodeKind};
+use acro_foundation::NodeId;
 use acro_html::parse;
 use acro_style::compute_styles;
 
@@ -31,6 +32,7 @@ fn main() {
     print_text_heavy_case();
     print_duplicate_candidate_case();
     print_combinator_depth_cases();
+    print_adjacent_sibling_cases();
 }
 
 fn measure(document: &acro_dom::Document, iterations: usize) -> Duration {
@@ -74,7 +76,7 @@ fn print_combinator_depth_cases() {
                 )
             })
             .count();
-        let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / (258 * element_count)).clamp(1, 15);
+        let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / (258 * element_count)).clamp(10, 15);
         black_box(compute_styles(&document));
         let mut samples = Vec::with_capacity(SAMPLE_COUNT);
         for _ in 0..SAMPLE_COUNT {
@@ -109,6 +111,64 @@ fn combinator_depth_fixture(depth: usize) -> Document {
         html.push_str("<i></i>");
     }
     parse(&html).expect("generated combinator-depth fixture parses")
+}
+
+fn print_adjacent_sibling_cases() {
+    println!(
+        "pattern,sibling_pairs,elements,iterations,median_us_per_pass,previous_element_map_bytes"
+    );
+    for sibling_pairs in [64, 512, 2_048] {
+        for adjacent in [false, true] {
+            let document = adjacent_sibling_fixture(sibling_pairs, adjacent);
+            let element_count = document
+                .node_ids()
+                .filter(|id| {
+                    matches!(
+                        document.node(*id).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    )
+                })
+                .count();
+            let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / element_count).clamp(1, 64);
+            black_box(compute_styles(&document));
+            let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+            for _ in 0..SAMPLE_COUNT {
+                let elapsed = measure(&document, iterations);
+                samples.push(elapsed.as_nanos() as f64 / iterations as f64);
+            }
+            samples.sort_by(f64::total_cmp);
+            let map_bytes = if adjacent {
+                document
+                    .len()
+                    .saturating_mul(std::mem::size_of::<Option<NodeId>>())
+            } else {
+                0
+            };
+            println!(
+                "{},{sibling_pairs},{element_count},{iterations},{:.3},{map_bytes}",
+                if adjacent {
+                    "adjacent-final"
+                } else {
+                    "class-only"
+                },
+                samples[SAMPLE_COUNT / 2] / 1_000.0
+            );
+        }
+    }
+}
+
+fn adjacent_sibling_fixture(sibling_pairs: usize, adjacent: bool) -> Document {
+    let selector = if adjacent {
+        ".before + .target"
+    } else {
+        ".target"
+    };
+    let mut html = format!("<style>{selector} {{ color: red; }}</style><div>");
+    for _ in 0..sibling_pairs {
+        html.push_str("<span class='before'></span> text <span class='target'>x</span>");
+    }
+    html.push_str("</div>");
+    parse(&html).expect("generated adjacent-sibling fixture parses")
 }
 
 fn print_measurement(pattern: &str, rule_count: usize, document: &acro_dom::Document) {

@@ -2056,14 +2056,42 @@ mod tests {
     }
 
     #[test]
-    fn indexed_selector_candidates_still_match_ancestor_combinators() {
+    fn adjacent_sibling_selectors_ignore_text_and_match_only_the_shared_parent_predecessor() {
+        let document = parse(include_str!(
+            "../../../tests/fixtures/selector-adjacent.html"
+        ))
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        assert_eq!(style_for("rendered").color, super::Color::rgb(0, 128, 0));
+        for target in ["not-adjacent", "different-parent", "first-child"] {
+            assert_ne!(
+                style_for(target).color,
+                super::Color::rgb(255, 0, 0),
+                "unexpected adjacent-sibling match for {target}"
+            );
+        }
+    }
+
+    #[test]
+    fn indexed_selector_candidates_still_match_ancestor_and_adjacent_combinators() {
         let mut source = String::from(
-            "<style>#root .target { color: red; } #root > .target { font-weight: 700; }",
+            "<style>#root .target { color: red; } #root > .target { font-weight: 700; } #root > .previous + .target { font-style: italic; }",
         );
         for index in 0..256 {
             source.push_str(&format!(".unused{index} {{ color: #000000; }}"));
         }
-        source.push_str("</style><div id='root'><section><span id='deep' class='target'></span></section><span id='direct' class='target'></span>");
+        source.push_str("</style><div id='root'><section><span id='deep' class='target'></span></section><span class='previous'></span><span id='direct' class='target'></span>");
         for _ in 0..256 {
             source.push_str("<i></i>");
         }
@@ -2087,7 +2115,9 @@ mod tests {
 
         assert_eq!(style_for("deep").color, super::Color::rgb(255, 0, 0));
         assert_eq!(style_for("deep").font_weight, 400);
+        assert!(!style_for("deep").italic);
         assert_eq!(style_for("direct").font_weight, 700);
+        assert!(style_for("direct").italic);
     }
 
     #[test]

@@ -76,6 +76,7 @@ struct CompoundSelector {
 enum Combinator {
     Descendant,
     Child,
+    AdjacentSibling,
 }
 
 #[derive(Default)]
@@ -84,6 +85,34 @@ pub(super) struct SelectorMatchScratch {
     cumulative: Vec<bool>,
     previous: Vec<bool>,
     current: Vec<bool>,
+    previous_element_siblings: Vec<Option<NodeId>>,
+    previous_element_siblings_ready: bool,
+}
+
+impl SelectorMatchScratch {
+    fn previous_element_sibling(&mut self, document: &Document, node_id: NodeId) -> Option<NodeId> {
+        if !self.previous_element_siblings_ready {
+            self.previous_element_siblings.clear();
+            self.previous_element_siblings.resize(document.len(), None);
+            for parent_id in document.node_ids() {
+                let mut previous_element = None;
+                for child_id in document.children(parent_id) {
+                    if matches!(
+                        document.node(child_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    ) {
+                        self.previous_element_siblings[child_id.index()] = previous_element;
+                        previous_element = Some(child_id);
+                    }
+                }
+            }
+            self.previous_element_siblings_ready = true;
+        }
+        self.previous_element_siblings
+            .get(node_id.index())
+            .copied()
+            .flatten()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -117,6 +146,40 @@ impl Selector {
         if last_compound == 0 {
             return true;
         }
+        if self.combinators.last() == Some(&Combinator::AdjacentSibling) {
+            let Some(previous_sibling) = scratch.previous_element_sibling(document, node_id) else {
+                return false;
+            };
+            let Some(NodeKind::Element(element)) =
+                document.node(previous_sibling).map(|node| node.kind())
+            else {
+                return false;
+            };
+            let prefix_last_compound = last_compound - 1;
+            if !self.compounds[prefix_last_compound].matches_element(element) {
+                return false;
+            }
+            if prefix_last_compound == 0 {
+                return true;
+            }
+            return self.matches_ancestor_chain(
+                document,
+                previous_sibling,
+                prefix_last_compound + 1,
+                scratch,
+            );
+        }
+        self.matches_ancestor_chain(document, node_id, self.compounds.len(), scratch)
+    }
+
+    #[inline(always)]
+    fn matches_ancestor_chain(
+        &self,
+        document: &Document,
+        node_id: NodeId,
+        compound_count: usize,
+        scratch: &mut SelectorMatchScratch,
+    ) -> bool {
         scratch.ancestors.clear();
         let mut current = Some(node_id);
         while let Some(ancestor_id) = current {
@@ -132,7 +195,6 @@ impl Selector {
             return false;
         }
 
-        let compound_count = self.compounds.len();
         scratch.cumulative.resize(compound_count, false);
         scratch.previous.resize(compound_count, false);
         scratch.current.resize(compound_count, false);
@@ -157,6 +219,7 @@ impl Selector {
                     match self.combinators[compound_index - 1] {
                         Combinator::Child => scratch.previous[compound_index - 1],
                         Combinator::Descendant => scratch.cumulative[compound_index - 1],
+                        Combinator::AdjacentSibling => false,
                     }
                 };
             }
@@ -166,7 +229,7 @@ impl Selector {
             std::mem::swap(&mut scratch.previous, &mut scratch.current);
         }
 
-        scratch.previous[last_compound]
+        scratch.previous[compound_count - 1]
     }
 
     #[cfg(test)]
@@ -530,14 +593,27 @@ fn parse_selector(source: &str) -> Option<Selector> {
     }
 
     let bytes = source.as_bytes();
+    let contains_adjacent_sibling = bytes.contains(&b'+');
     let mut cursor = 0;
     let mut compounds = Vec::new();
     let mut combinators = Vec::new();
     while cursor < bytes.len() {
         let start = cursor;
-        while cursor < bytes.len() && !bytes[cursor].is_ascii_whitespace() && bytes[cursor] != b'>'
-        {
-            cursor += 1;
+        if contains_adjacent_sibling {
+            while cursor < bytes.len()
+                && !bytes[cursor].is_ascii_whitespace()
+                && bytes[cursor] != b'>'
+                && bytes[cursor] != b'+'
+            {
+                cursor += 1;
+            }
+        } else {
+            while cursor < bytes.len()
+                && !bytes[cursor].is_ascii_whitespace()
+                && bytes[cursor] != b'>'
+            {
+                cursor += 1;
+            }
         }
         compounds.push(parse_compound_selector(source.get(start..cursor)?)?);
 
@@ -548,21 +624,36 @@ fn parse_selector(source: &str) -> Option<Selector> {
         if cursor == bytes.len() {
             break;
         }
-        if bytes[cursor] == b'>' {
-            combinators.push(Combinator::Child);
-            cursor += 1;
-            while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+        match bytes[cursor] {
+            b'>' => {
+                combinators.push(Combinator::Child);
                 cursor += 1;
+                while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+                    cursor += 1;
+                }
             }
-        } else if cursor > whitespace_start {
-            combinators.push(Combinator::Descendant);
-        } else {
-            return None;
+            b'+' => {
+                combinators.push(Combinator::AdjacentSibling);
+                cursor += 1;
+                while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+                    cursor += 1;
+                }
+            }
+            _ if cursor > whitespace_start => combinators.push(Combinator::Descendant),
+            _ => return None,
         }
     }
 
     if compounds.len() != combinators.len() + 1 {
         return None;
+    }
+    if let Some(adjacent_index) = combinators
+        .iter()
+        .position(|&combinator| combinator == Combinator::AdjacentSibling)
+    {
+        if adjacent_index + 1 != combinators.len() {
+            return None;
+        }
     }
     let specificity = compounds
         .iter()
@@ -2155,7 +2246,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_descendant_and_child_selector_chains_and_rejects_unsupported_combinators() {
+    fn parses_ancestor_and_final_adjacent_selector_chains() {
         let selector = parse_selector(" main .card > span#focus ").unwrap();
 
         assert_eq!(selector.compounds.len(), 3);
@@ -2164,7 +2255,35 @@ mod tests {
             [Combinator::Descendant, Combinator::Child]
         );
         assert_eq!(selector.specificity(), super::Specificity(1, 1, 2));
-        for source in [" > div", "div >", "div >> span", "div + span", "div ~ span"] {
+
+        let adjacent = parse_selector("main .card > span#focus + em.note").unwrap();
+        assert_eq!(adjacent.compounds.len(), 4);
+        assert_eq!(
+            adjacent.combinators,
+            [
+                Combinator::Descendant,
+                Combinator::Child,
+                Combinator::AdjacentSibling
+            ]
+        );
+        assert_eq!(adjacent.specificity(), super::Specificity(1, 2, 3));
+        assert_eq!(
+            parse_selector(".before+span.target").unwrap().combinators,
+            [Combinator::AdjacentSibling]
+        );
+
+        for source in [
+            " > div",
+            "div >",
+            "div >> span",
+            "div ~ span",
+            "+ span",
+            "div +",
+            "div ++ span",
+            "div + span p",
+            "div + span > p",
+            "div + span + em",
+        ] {
             assert!(parse_selector(source).is_none(), "accepted {source:?}");
         }
         assert!(parse_selector("\u{00a0}main").is_none());
