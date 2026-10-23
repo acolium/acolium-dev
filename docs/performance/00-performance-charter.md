@@ -8,6 +8,8 @@ Acrolium treats speed and memory usage as product features.
 
 The trusted-fixture `acro-script` bridge scans the existing tree for `getElementById` in O(node count) with no per-lookup Rust scratch buffer. Live wrappers are reused by node index within the current document generation through weak references, preserving JS identity without strongly retaining wrapper objects; cache keys are bounded by the document node limit and cleared on the first wrapped node of a new generation. Wrapper and handle tokens remain subject to the bounded QuickJS heap; copied `textContent` reads can allocate up to the document's logical string-payload ceiling. No benchmark or allocator/RSS comparison is recorded. The bridge does not yet feed DOM revisions into style/layout/paint invalidation; see [DOM binding evidence](../evidence/dom-bindings.md).
 
+`acro-browser::BrowserTaskQueue` owns a `[Option<BrowserTask>; 64]` ring and performs enqueue, coalescing and dequeue without heap allocation. Each queue belongs to one navigation generation; a stale dequeue retires the queue and drops its pending records, and stale enqueues return an explicit outcome. Only adjacent pointer moves coalesce, preserving click and key order. No timing or byte-size benchmark is recorded; the queue is not connected to native input or a page worker. See [browser task queue evidence](../evidence/browser-task-queue.md).
+
 ## Baseline rules
 - No unbounded cache without an eviction/ownership policy.
 - No hidden per-frame allocation in renderer hot paths when reuse is practical.

@@ -5,6 +5,7 @@ mod navigation;
 mod navigation_url;
 mod stylesheet;
 mod stylesheet_response;
+mod task_queue;
 
 pub use navigation::{
     InvalidHistoryLimit, LoadState, MAX_HISTORY_ENTRIES, NavigationController, NavigationGeneration,
@@ -19,4 +20,8 @@ pub use stylesheet_response::{
     LoadedStylesheetSource, MAX_STYLESHEET_RESPONSE_BYTES, StylesheetResponseError,
     StylesheetResponseFailure, StylesheetResponseSet, StylesheetResponseState,
     StylesheetResponseStats,
+};
+pub use task_queue::{
+    BROWSER_TASK_QUEUE_CAPACITY, BrowserKey, BrowserTask, BrowserTaskEvent, BrowserTaskPopOutcome,
+    BrowserTaskPushOutcome, BrowserTaskQueue,
 };
