@@ -447,3 +447,9 @@ versus 12.445–12.803 µs per pass for 64 targets, 81.421–85.248 µs versus 8
 The active bitset's logical payload was 24, 136 and 520 bytes for those fixtures. These two-run
 synthetic observations establish neither real-page latency nor a general performance guarantee;
 allocator metadata and vector spare capacity are excluded.
+
+## Selectors Level 3 link state
+
+The selector parser accepts `:link` and `:visited` in compounds and as the existing single-simple-selector `:not()` argument. Each occurrence contributes one pseudo-class specificity point. The matching subset follows the privacy-permitted all-unvisited behavior in [Selectors Level 3 §6.6.1.1](https://www.w3.org/TR/2011/REC-css3-selectors-20110929/#link): `:link` matches an HTML `<a>` element when an `href` attribute is present, even when its value is empty, and `:visited` matches no element because this runtime has no visit-history state. Other hyperlink element types remain unsupported.
+
+Style tests cover case-insensitive parsing, specificity, negation, empty `href`, non-anchor exclusion, `:visited` not overriding `:link`, and the cascade against a class selector. An engine test verifies the selected link color reaches the rendered text command. Matching adds no pass-local storage or retained document state. The tests establish this bounded state contract, not persistent browser history or full CSS3 conformance.

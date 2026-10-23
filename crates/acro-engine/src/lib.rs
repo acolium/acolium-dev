@@ -838,6 +838,24 @@ mod tests {
     }
 
     #[test]
+    fn link_selector_style_reaches_rendered_text_commands() {
+        let output = render_html(
+            "<style>a:link { color: red; } a:visited { color: green; }</style><a href=''>Link pseudo-class text</a>",
+            Size::new(320.0, 240.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let expected = acro_style::Color::rgb(255, 0, 0);
+
+        assert!(output.display_list.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawText { source, color, .. }
+                if output.display_list.text_sources.source(*source) == Some("Link pseudo-class text")
+                    && *color == expected
+        )));
+    }
+
+    #[test]
     fn hovered_styles_reach_layout_and_rendered_text_commands() {
         let document = acro_html::parse(
             "<style>#target:hover { color: red; }</style><p id='target'>Hovered text</p>",

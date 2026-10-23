@@ -1733,6 +1733,28 @@ mod tests {
     }
 
     #[test]
+    fn link_state_selectors_style_unvisited_anchor_hyperlinks() {
+        let document = parse(
+            "<style>.target { color: blue; } a:link { color: red; } a:visited { color: green; } a:not(:link) { color: purple; }</style><a id='link' class='target' href=''>linked</a><a id='plain' class='target'>plain</a><span id='non-anchor' class='target' href=''>not a link element</span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(
+            styles.get(node_with_id(&document, "link")).color,
+            Color::rgb(255, 0, 0)
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "plain")).color,
+            Color::rgb(128, 0, 128)
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "non-anchor")).color,
+            Color::rgb(0, 0, 255)
+        );
+    }
+
+    #[test]
     fn cursor_is_inherited_and_author_styles_override_the_link_affordance() {
         let document = parse(
             "<style>.pointer { cursor:pointer; } .default { cursor:default; } #reset { cursor:default; }</style><a id='link' href='/target'><span id='link-child'>linked</span></a><div id='pointer' class='pointer'><span id='pointer-child'>pointer</span></div><div id='default' class='default'><span id='default-child'>default</span></div><a id='reset' href='/target' style='cursor:auto'><span id='reset-child'>reset</span></a>",

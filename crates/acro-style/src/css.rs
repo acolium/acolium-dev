@@ -83,6 +83,8 @@ struct CompoundSelector {
     focus_count: u16,
     active_count: u16,
     target_count: u16,
+    link_count: u16,
+    visited_count: u16,
     nth_children: Vec<NthChild>,
     nth_last_children: Vec<NthChild>,
     of_type_selectors: Vec<OfTypeSelector>,
@@ -111,6 +113,8 @@ enum SimpleSelector {
     Focus,
     Active,
     Target,
+    Link,
+    Visited,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -884,6 +888,8 @@ impl CompoundSelector {
                 .saturating_add(self.focus_count)
                 .saturating_add(self.active_count)
                 .saturating_add(self.target_count)
+                .saturating_add(self.link_count)
+                .saturating_add(self.visited_count)
                 .saturating_add(u16::try_from(self.nth_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.nth_last_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.of_type_selectors.len()).unwrap_or(u16::MAX))
@@ -914,6 +920,8 @@ impl CompoundSelector {
             .saturating_add(usize::from(self.focus_count))
             .saturating_add(usize::from(self.active_count))
             .saturating_add(usize::from(self.target_count))
+            .saturating_add(usize::from(self.link_count))
+            .saturating_add(usize::from(self.visited_count))
             .saturating_add(self.nth_children.len())
             .saturating_add(self.nth_last_children.len())
             .saturating_add(self.of_type_selectors.len())
@@ -971,6 +979,8 @@ impl CompoundSelector {
             && (self.focus_count == 0 || scratch.is_focused(node_id))
             && (self.active_count == 0 || scratch.is_active(document, node_id))
             && (self.target_count == 0 || scratch.is_target(node_id))
+            && (self.link_count == 0 || is_unvisited_link(element))
+            && self.visited_count == 0
             && (self.empty_count == 0
                 || !document.children(node_id).any(|child_id| {
                     document
@@ -1002,6 +1012,14 @@ impl CompoundSelector {
                 .iter()
                 .all(|selector| !selector.matches(document, node_id, element, scratch))
     }
+}
+
+fn is_unvisited_link(element: &ElementData) -> bool {
+    element.tag_name.eq_ignore_ascii_case("a")
+        && element
+            .attributes
+            .iter()
+            .any(|attribute| attribute.name.eq_ignore_ascii_case("href"))
 }
 
 fn is_document_element(document: &Document, node_id: NodeId) -> bool {
@@ -1042,7 +1060,9 @@ impl SimpleSelector {
             | Self::Hover
             | Self::Focus
             | Self::Active
-            | Self::Target => Specificity(0, 1, 0),
+            | Self::Target
+            | Self::Link
+            | Self::Visited => Specificity(0, 1, 0),
             Self::Universal => Specificity::default(),
         }
     }
@@ -1096,6 +1116,8 @@ impl SimpleSelector {
             Self::Focus => scratch.is_focused(node_id),
             Self::Active => scratch.is_active(document, node_id),
             Self::Target => scratch.is_target(node_id),
+            Self::Link => is_unvisited_link(element),
+            Self::Visited => false,
         }
     }
 }
@@ -1587,6 +1609,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
     let mut focus_count = 0_u16;
     let mut active_count = 0_u16;
     let mut target_count = 0_u16;
+    let mut link_count = 0_u16;
+    let mut visited_count = 0_u16;
     let mut nth_children = Vec::new();
     let mut nth_last_children = Vec::new();
     let mut of_type_selectors = Vec::new();
@@ -1632,6 +1656,10 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
                 active_count = active_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("target") {
                 target_count = target_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("link") {
+                link_count = link_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("visited") {
+                visited_count = visited_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("nth-child") {
                 if bytes.get(end) != Some(&b'(') {
                     return None;
@@ -1728,6 +1756,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         && focus_count == 0
         && active_count == 0
         && target_count == 0
+        && link_count == 0
+        && visited_count == 0
         && nth_children.is_empty()
         && nth_last_children.is_empty()
         && of_type_selectors.is_empty()
@@ -1753,6 +1783,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         focus_count,
         active_count,
         target_count,
+        link_count,
+        visited_count,
         nth_children,
         nth_last_children,
         of_type_selectors,
@@ -1820,6 +1852,12 @@ fn parse_simple_selector(source: &str) -> Option<SimpleSelector> {
     }
     if compound.target_count == 1 {
         return Some(SimpleSelector::Target);
+    }
+    if compound.link_count == 1 {
+        return Some(SimpleSelector::Link);
+    }
+    if compound.visited_count == 1 {
+        return Some(SimpleSelector::Visited);
     }
     None
 }
@@ -3873,6 +3911,29 @@ mod tests {
         }
         assert!(parse_selector(":active()").is_none());
         assert!(parse_selector(":activer").is_none());
+    }
+
+    #[test]
+    fn link_state_selector_parser_preserves_specificity_and_negation() {
+        for (source, specificity) in [
+            (":link", super::Specificity(0, 1, 0)),
+            ("A:LiNk", super::Specificity(0, 1, 1)),
+            (".target:link:LINK", super::Specificity(0, 3, 0)),
+            (":visited", super::Specificity(0, 1, 0)),
+            ("a:VISITED", super::Specificity(0, 1, 1)),
+            (":not(:link)", super::Specificity(0, 1, 0)),
+            (":not(:visited)", super::Specificity(0, 1, 0)),
+        ] {
+            assert_eq!(
+                parse_selector(source).unwrap().specificity(),
+                specificity,
+                "{source}"
+            );
+        }
+        assert!(parse_selector(":link()").is_none());
+        assert!(parse_selector(":linking").is_none());
+        assert!(parse_selector(":visited()").is_none());
+        assert!(parse_selector(":visitedmore").is_none());
     }
 
     #[test]
