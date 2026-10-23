@@ -186,7 +186,7 @@ fn svg_base_named_elements_do_not_override_the_html_document_base() {
 }
 
 #[test]
-fn base_outside_head_in_the_current_dom_is_ignored_by_the_static_resolver() {
+fn off_head_base_without_a_head_base_is_ignored_by_the_static_resolver() {
     let mut document = Document::new();
     let html = document.create_element("html", Vec::new()).unwrap();
     let head = document.create_element("head", Vec::new()).unwrap();
