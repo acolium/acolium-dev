@@ -1735,6 +1735,9 @@ fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::
         DocumentBindingError::Dom(DomError::StringPayloadLimitExceeded) => {
             "DOM string payload exceeds the document limit"
         }
+        DocumentBindingError::Dom(DomError::TextInputValueCapacityLimitExceeded) => {
+            "text input value buffers exceed the document capacity limit"
+        }
         DocumentBindingError::Dom(DomError::InvalidAttributeName) => {
             "attribute name is outside the supported ASCII subset"
         }

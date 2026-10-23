@@ -110,6 +110,7 @@ pub enum DomError {
     StringPayloadLimitExceeded,
     InvalidAttributeName,
     MutationRevisionExhausted,
+    TextInputValueCapacityLimitExceeded,
     AlreadyParented,
     InvalidParent,
     InvalidNode,
@@ -121,6 +122,7 @@ pub struct Document {
     nodes: Vec<Node>,
     checkedness_states: Vec<u8>,
     text_input_values: Vec<Option<String>>,
+    text_input_value_buffer_capacity_bytes: usize,
     root: NodeId,
     limits: DocumentLimits,
     attribute_count: usize,
@@ -206,6 +208,7 @@ impl Document {
             }],
             checkedness_states: Vec::new(),
             text_input_values: Vec::new(),
+            text_input_value_buffer_capacity_bytes: 0,
             root,
             limits,
             attribute_count: 0,
@@ -289,6 +292,10 @@ impl Document {
                 .text_input_value_buffer_capacity_bytes
                 .saturating_add(value.capacity());
         }
+        debug_assert_eq!(
+            stats.text_input_value_buffer_capacity_bytes,
+            self.text_input_value_buffer_capacity_bytes
+        );
         stats
     }
 
@@ -325,6 +332,41 @@ impl Document {
             return Ok(());
         }
 
+        let old_value_mode = input_value_mode(element);
+        let new_value_mode = element.tag_name.eq_ignore_ascii_case("input").then(|| {
+            input_value_mode_for_type(
+                attributes
+                    .iter()
+                    .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+                    .map(|attribute| attribute.value.as_ref()),
+            )
+        });
+        let mut attributes = attributes;
+        let mut clear_dirty_value = false;
+        if let Some(old_mode) = old_value_mode {
+            if let Some(new_mode) = new_value_mode {
+                if old_mode != new_mode {
+                    if old_mode == InputValueMode::Value
+                        && matches!(
+                            new_mode,
+                            InputValueMode::Default | InputValueMode::DefaultOrOn
+                        )
+                    {
+                        let current_value = self
+                            .text_input_values
+                            .get(id.index())
+                            .and_then(Option::as_deref)
+                            .map(str::to_owned)
+                            .unwrap_or_else(|| current_input_value(element));
+                        if !current_value.is_empty() {
+                            set_attribute_value_in_list(&mut attributes, "value", &current_value);
+                        }
+                    }
+                    clear_dirty_value = true;
+                }
+            }
+        }
+
         let previous_string_bytes = attributes_string_payload_bytes(&element.attributes)?;
         let added_string_bytes = attributes_string_payload_bytes(&attributes)?;
         let next_attribute_count = self
@@ -333,20 +375,47 @@ impl Document {
             .and_then(|count| count.checked_add(attributes.len()))
             .filter(|&count| count <= self.limits.max_attributes)
             .ok_or(DomError::AttributeLimitExceeded)?;
+        let removed_dirty_value_bytes = if clear_dirty_value {
+            self.text_input_values
+                .get(id.index())
+                .and_then(Option::as_deref)
+                .map_or(0, str::len)
+        } else {
+            0
+        };
         let next_string_payload_bytes = self
             .string_payload_bytes
             .checked_sub(previous_string_bytes)
+            .and_then(|bytes| bytes.checked_sub(removed_dirty_value_bytes))
             .and_then(|bytes| bytes.checked_add(added_string_bytes))
             .filter(|&bytes| bytes <= self.limits.max_string_payload_bytes)
             .ok_or(DomError::StringPayloadLimitExceeded)?;
+        let next_value_buffer_capacity_bytes = if clear_dirty_value {
+            self.text_input_value_buffer_capacity_bytes
+                .checked_sub(
+                    self.text_input_values
+                        .get(id.index())
+                        .and_then(Option::as_ref)
+                        .map_or(0, String::capacity),
+                )
+                .ok_or(DomError::TextInputValueCapacityLimitExceeded)?
+        } else {
+            self.text_input_value_buffer_capacity_bytes
+        };
         let next_revision = self.next_mutation_revision()?;
         let node = &mut self.nodes[id.index()];
         let NodeKind::Element(element) = &mut node.kind else {
             unreachable!("element kind was checked before mutation");
         };
         element.attributes = attributes;
+        if clear_dirty_value {
+            if let Some(slot) = self.text_input_values.get_mut(id.index()) {
+                *slot = None;
+            }
+        }
         self.attribute_count = next_attribute_count;
         self.string_payload_bytes = next_string_payload_bytes;
+        self.text_input_value_buffer_capacity_bytes = next_value_buffer_capacity_bytes;
         self.mutation_revision = next_revision;
         Ok(())
     }
@@ -360,6 +429,9 @@ impl Document {
         name: &str,
         value: &str,
     ) -> Result<(), DomError> {
+        if name == "type" {
+            return self.set_element_attribute(id, name, value);
+        }
         let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
         let NodeKind::Element(element) = &node.kind else {
             return Err(DomError::InvalidNode);
@@ -459,6 +531,26 @@ impl Document {
         if name.len() > self.limits.max_string_payload_bytes {
             return Err(DomError::StringPayloadLimitExceeded);
         }
+        if name.eq_ignore_ascii_case("type") {
+            let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+            let NodeKind::Element(element) = &node.kind else {
+                return Err(DomError::InvalidNode);
+            };
+            let mut attributes = element.attributes.clone();
+            if let Some(attribute) = attributes
+                .iter_mut()
+                .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+            {
+                attribute.name = name.to_ascii_lowercase().into_boxed_str();
+                attribute.value = value.into();
+            } else {
+                attributes.push(Attribute {
+                    name: name.to_ascii_lowercase().into_boxed_str(),
+                    value: value.into(),
+                });
+            }
+            return self.set_element_attributes(id, attributes);
+        }
         let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
         let NodeKind::Element(element) = &node.kind else {
             return Err(DomError::InvalidNode);
@@ -539,6 +631,12 @@ impl Document {
         else {
             return Ok(false);
         };
+        if element.attributes[index].name.eq_ignore_ascii_case("type") {
+            let mut attributes = element.attributes.clone();
+            attributes.remove(index);
+            self.set_element_attributes(id, attributes)?;
+            return Ok(true);
+        }
         let attribute = &element.attributes[index];
         let removed_string_bytes = attribute
             .name
@@ -608,6 +706,13 @@ impl Document {
         name: &str,
         present: bool,
     ) -> Result<(), DomError> {
+        if name.eq_ignore_ascii_case("type") {
+            if present {
+                return self.set_element_attribute(id, name, "");
+            }
+            self.remove_element_attribute(id, name)?;
+            return Ok(());
+        }
         let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
         let NodeKind::Element(element) = &node.kind else {
             return Err(DomError::InvalidNode);
@@ -811,15 +916,32 @@ impl Document {
             .and_then(|bytes| bytes.checked_add(next_value_bytes))
             .filter(|&bytes| bytes <= self.limits.max_string_payload_bytes)
             .ok_or(DomError::StringPayloadLimitExceeded)?;
+        let current_value_capacity = self
+            .text_input_values
+            .get(id.index())
+            .and_then(Option::as_ref)
+            .map_or(0, String::capacity);
+        let reuse_value_buffer =
+            current_dirty_value.is_some() && current_value_capacity >= next_value_bytes;
+        let replacement_value = (!reuse_value_buffer).then(|| sanitize_text_input_value(value));
+        let next_value_buffer_capacity_bytes = if let Some(replacement) = &replacement_value {
+            self.text_input_value_buffer_capacity_bytes
+                .checked_sub(current_value_capacity)
+                .and_then(|bytes| bytes.checked_add(replacement.capacity()))
+                .filter(|&bytes| bytes <= self.limits.max_string_payload_bytes)
+                .ok_or(DomError::TextInputValueCapacityLimitExceeded)?
+        } else {
+            self.text_input_value_buffer_capacity_bytes
+        };
         let next_revision = self.next_mutation_revision()?;
         if self.text_input_values.len() < self.nodes.len() {
             self.text_input_values.resize(self.nodes.len(), None);
         }
         let slot = &mut self.text_input_values[id.index()];
-        if let Some(current) = slot
-            .as_mut()
-            .filter(|current| current.capacity() >= next_value_bytes)
-        {
+        if reuse_value_buffer {
+            let current = slot
+                .as_mut()
+                .expect("a reusable value buffer has a dirty slot");
             current.clear();
             current.extend(
                 value
@@ -827,9 +949,10 @@ impl Document {
                     .filter(|character| !matches!(*character, '\r' | '\n')),
             );
         } else {
-            *slot = Some(sanitize_text_input_value(value));
+            *slot = replacement_value;
         }
         self.string_payload_bytes = next_string_payload_bytes;
+        self.text_input_value_buffer_capacity_bytes = next_value_buffer_capacity_bytes;
         self.mutation_revision = next_revision;
         Ok(true)
     }
@@ -1263,6 +1386,63 @@ fn is_checkable_input(element: &ElementData) -> bool {
 fn is_checkbox_input(element: &ElementData) -> bool {
     element.tag_name.eq_ignore_ascii_case("input")
         && input_type(element).is_some_and(|input_type| input_type.eq_ignore_ascii_case("checkbox"))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InputValueMode {
+    Value,
+    Default,
+    DefaultOrOn,
+    Filename,
+}
+
+fn input_value_mode(element: &ElementData) -> Option<InputValueMode> {
+    element
+        .tag_name
+        .eq_ignore_ascii_case("input")
+        .then(|| input_value_mode_for_type(input_type(element)))
+}
+
+fn input_value_mode_for_type(input_type: Option<&str>) -> InputValueMode {
+    let Some(input_type) = input_type else {
+        return InputValueMode::Value;
+    };
+    if input_type.eq_ignore_ascii_case("checkbox") || input_type.eq_ignore_ascii_case("radio") {
+        InputValueMode::DefaultOrOn
+    } else if input_type.eq_ignore_ascii_case("file") {
+        InputValueMode::Filename
+    } else if ["hidden", "submit", "image", "reset", "button"]
+        .iter()
+        .any(|known_type| input_type.eq_ignore_ascii_case(known_type))
+    {
+        InputValueMode::Default
+    } else {
+        InputValueMode::Value
+    }
+}
+
+fn current_input_value(element: &ElementData) -> String {
+    let value = element
+        .attributes
+        .iter()
+        .find(|attribute| attribute.name.eq_ignore_ascii_case("value"))
+        .map_or("", |attribute| attribute.value.as_ref());
+    if is_text_input(element) {
+        sanitize_text_input_value(value)
+    } else {
+        value.to_owned()
+    }
+}
+
+fn set_attribute_value_in_list(attributes: &mut Vec<Attribute>, name: &str, value: &str) {
+    if let Some(attribute) = attributes
+        .iter_mut()
+        .find(|attribute| attribute.name.eq_ignore_ascii_case(name))
+    {
+        attribute.value = value.into();
+    } else {
+        attributes.push(Attribute::new(name, value));
+    }
 }
 
 fn is_text_input(element: &ElementData) -> bool {
@@ -2100,6 +2280,12 @@ mod tests {
                 ],
             )
             .unwrap();
+        let email = document
+            .create_element("input", vec![Attribute::new("type", "email")])
+            .unwrap();
+        let url = document
+            .create_element("input", vec![Attribute::new("type", "url")])
+            .unwrap();
 
         assert_eq!(
             document.text_input_value(input).as_deref(),
@@ -2107,6 +2293,8 @@ mod tests {
         );
         assert_eq!(document.text_input_value(checkbox), None);
         assert_eq!(document.text_input_value(div), None);
+        assert_eq!(document.text_input_value(email), None);
+        assert_eq!(document.text_input_value(url), None);
         assert_eq!(
             document.text_input_value(invalid_type).as_deref(),
             Some("fallback"),
@@ -2117,6 +2305,8 @@ mod tests {
             Ok(false)
         );
         assert_eq!(document.set_text_input_value(div, "ignored"), Ok(false));
+        assert_eq!(document.set_text_input_value(email, " ignored "), Ok(false));
+        assert_eq!(document.set_text_input_value(url, " ignored "), Ok(false));
 
         let before_default_change = document.mutation_revision();
         document
@@ -2242,6 +2432,151 @@ mod tests {
         );
         assert_eq!(exhausted.memory_stats(), before_exhaustion);
         assert_eq!(exhausted.text_input_value(clean).as_deref(), Some(""));
+    }
+
+    #[test]
+    fn text_input_type_changes_transfer_values_and_reset_dirty_state() {
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "default"),
+                ],
+            )
+            .unwrap();
+        assert_eq!(document.set_text_input_value(input, "live"), Ok(true));
+        assert!(
+            document
+                .memory_stats()
+                .text_input_value_buffer_capacity_bytes
+                >= 4
+        );
+
+        let before_type_change = document.mutation_revision();
+        document
+            .set_element_attribute(input, "TYPE", "checkbox")
+            .unwrap();
+        assert_eq!(document.mutation_revision(), before_type_change + 1);
+        assert_eq!(document.text_input_value(input), None);
+        assert_eq!(
+            document.get_element_attribute_value(input, "value"),
+            Ok(Some("live".to_owned()))
+        );
+        assert_eq!(document.memory_stats().text_input_value_payload_bytes, 0);
+        assert_eq!(
+            document
+                .memory_stats()
+                .text_input_value_buffer_capacity_bytes,
+            0
+        );
+
+        document
+            .set_element_attribute(input, "value", "checkbox default")
+            .unwrap();
+        document.remove_element_attribute(input, "type").unwrap();
+        assert_eq!(
+            document.text_input_value(input).as_deref(),
+            Some("checkbox default"),
+            "returning to value mode reloads the content attribute as a clean value"
+        );
+
+        let mut empty_dirty = Document::new();
+        let empty_input = empty_dirty
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "preserved default"),
+                ],
+            )
+            .unwrap();
+        assert_eq!(empty_dirty.set_text_input_value(empty_input, ""), Ok(true));
+        empty_dirty
+            .set_element_attributes(
+                empty_input,
+                vec![
+                    Attribute::new("type", "checkbox"),
+                    Attribute::new("value", "preserved default"),
+                ],
+            )
+            .unwrap();
+        assert_eq!(
+            empty_dirty.get_element_attribute_value(empty_input, "value"),
+            Ok(Some("preserved default".to_owned())),
+            "switching an empty live value does not overwrite a non-empty default"
+        );
+        empty_dirty
+            .remove_element_attribute(empty_input, "type")
+            .unwrap();
+        assert_eq!(
+            empty_dirty.text_input_value(empty_input).as_deref(),
+            Some("preserved default")
+        );
+
+        let mut limited = Document::with_limits(limits(2, 2, 18)).unwrap();
+        let limited_input = limited
+            .create_element("input", vec![Attribute::new("type", "text")])
+            .unwrap();
+        assert_eq!(
+            limited.set_text_input_value(limited_input, "live"),
+            Ok(true)
+        );
+        let before_rejection = limited.memory_stats();
+        let revision_before_rejection = limited.mutation_revision();
+        assert_eq!(
+            limited.set_element_attribute(limited_input, "type", "checkbox"),
+            Err(DomError::StringPayloadLimitExceeded)
+        );
+        assert_eq!(limited.memory_stats(), before_rejection);
+        assert_eq!(limited.mutation_revision(), revision_before_rejection);
+        assert_eq!(
+            limited.text_input_value(limited_input).as_deref(),
+            Some("live")
+        );
+    }
+
+    #[test]
+    fn dirty_text_input_buffer_capacities_are_aggregate_bounded() {
+        let mut document = Document::with_limits(limits(21, 0, 256)).unwrap();
+        let inputs = (0..20)
+            .map(|_| document.create_element("input", vec![]).unwrap())
+            .collect::<Vec<_>>();
+        let mut capacity_limit_reached = false;
+
+        for input in inputs {
+            let before = document.memory_stats();
+            let revision = document.mutation_revision();
+            match document.set_text_input_value(input, "0123456789abcdef") {
+                Ok(true) => {
+                    assert_eq!(document.set_text_input_value(input, ""), Ok(true));
+                    assert_eq!(document.text_input_value(input).as_deref(), Some(""));
+                }
+                Err(DomError::TextInputValueCapacityLimitExceeded) => {
+                    assert_eq!(document.memory_stats(), before);
+                    assert_eq!(document.mutation_revision(), revision);
+                    capacity_limit_reached = true;
+                    break;
+                }
+                outcome => panic!("unexpected value-buffer result: {outcome:?}"),
+            }
+            assert!(
+                document
+                    .memory_stats()
+                    .text_input_value_buffer_capacity_bytes
+                    <= document.limits().max_string_payload_bytes
+            );
+        }
+
+        assert!(capacity_limit_reached);
+        assert_eq!(document.memory_stats().string_payload_bytes, 100);
+        assert!(
+            document
+                .memory_stats()
+                .text_input_value_buffer_capacity_bytes
+                <= document.limits().max_string_payload_bytes
+        );
     }
 
     #[test]
