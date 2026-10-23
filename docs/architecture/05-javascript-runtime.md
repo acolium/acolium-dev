@@ -1,6 +1,6 @@
 # JavaScript runtime decision
 
-Status reviewed 2026-10-23: a trusted-fixture `acro-script` prototype now embeds the selected upstream `rquickjs` source and passes its tests on Rust 1.87 and 1.95. Its API evaluates synchronous source, copies primitive results and applies source/result byte caps, an engine allocator limit, a JavaScript stack limit and an interrupt-callback budget. It does not run page scripts, expose DOM/WebIDL, schedule page tasks or load modules. The latest published `rquickjs` release still bundles QuickJS-NG 0.16.2; the pinned upstream source uses 0.17.0. The project has not run Test262 and makes no complete ECMAScript 2026 conformance claim. The workspace floor is Rust 1.87.
+Status reviewed 2026-10-23: a trusted-fixture `acro-script` prototype now embeds the selected upstream `rquickjs` source and passes its tests on Rust 1.87 and 1.95. Its API evaluates synchronous source, copies primitive results and applies source/result byte caps, an engine allocator limit, a JavaScript stack limit and an interrupt-callback budget. Callers must construct it near the top of a dedicated thread with at least a 2 MiB native stack; the crate does not provision or verify that thread. It does not run page scripts, expose DOM/WebIDL, schedule page tasks or load modules. The latest published `rquickjs` release still bundles QuickJS-NG 0.16.2; the pinned upstream source uses 0.17.0. The project has not run Test262 and makes no complete ECMAScript 2026 conformance claim. The workspace floor is Rust 1.87.
 
 ## Target and constraints
 

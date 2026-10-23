@@ -8,7 +8,7 @@ The crate selects only the `std` feature with default features disabled. The obs
 
 ## Runtime contract
 
-`ScriptLimits::default()` caps the QuickJS allocator at 16 MiB, JavaScript stack at 256 KiB, source at 256 KiB, copied string results at 64 KiB, and interrupt callback checks at 256 per evaluation. Validated custom limits cap these at 128 MiB of engine allocator usage, 16 MiB of stack, 1 MiB of source, 1 MiB of copied output, and one million callback checks. Zero memory, stack or interrupt limits are rejected because QuickJS interprets those values as unlimited or disabled.
+`ScriptLimits::default()` caps the QuickJS allocator at 16 MiB, JavaScript stack at 256 KiB, source at 256 KiB, copied string results at 64 KiB, and interrupt callback checks at 256 per evaluation. Validated custom limits cap these at 128 MiB of engine allocator usage, 256 KiB of stack, 1 MiB of source, 1 MiB of copied output, and one million callback checks. Zero memory, stack or interrupt limits are rejected because QuickJS interprets those values as unlimited or disabled. Callers must construct a runtime near the top of a dedicated thread with at least a 2 MiB native stack; this crate does not create or verify that thread.
 
 The memory limit uses QuickJS-NG's default C allocator; the Rust allocator feature is not enabled. Tests confirm that an oversized typed-array allocation fails and that QuickJS's tracked `malloc_size` remains within the configured limit. This does not bound allocations made by the Rust wrapper, native stack memory, process RSS, driver memory or any future host binding. The interrupt count is not a wall-clock deadline. A worker thread is not process isolation.
 
@@ -16,7 +16,7 @@ The crate binds no DOM, Web APIs, network, filesystem, OS or native modules. A t
 
 ## Verification
 
-Nine deterministic unit tests cover primitive results, unsupported values, source/result caps, rejected unbounded limits, loop interruption and post-interruption reuse, allocator and stack caps, host-global absence, fresh-runtime teardown, and selected fixed 0.17.0 regressions. The asynchronous disposal test uses a finite promise fixture. The `JS_NewTypedArray` out-of-bounds fix is not exercised through its raw embedder API; `acro-script` exposes no such API. No Test262 suite or conformance report has been run.
+Nine deterministic unit tests cover primitive results, unsupported values, source/result caps, rejected out-of-range limits, loop interruption and post-interruption reuse, allocator and stack caps, host-global absence, fresh-runtime teardown, and selected fixed 0.17.0 regressions. The asynchronous disposal fixture asserts that the disposal rejection handler runs. The `JS_NewTypedArray` out-of-bounds fix is not exercised through its raw embedder API; `acro-script` exposes no such API. No Test262 suite or conformance report has been run.
 
 `CARGO_NET_OFFLINE=true cargo +1.87.0 check --workspace --all-targets --locked`, `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-script --locked` and `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed. The local suite includes workspace tests, strict Clippy, formatting and the no-hosted-CI guard. `cargo fmt --all -- --check`, `./scripts/assert-no-ci.sh` and `git diff --check` also passed before commit.
 

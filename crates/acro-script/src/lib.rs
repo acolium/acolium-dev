@@ -6,7 +6,7 @@ use rquickjs::{CString, Context, Runtime, Type, Value};
 
 const MIN_MEMORY_LIMIT_BYTES: usize = 1024 * 1024;
 const MAX_MEMORY_LIMIT_BYTES: usize = 128 * 1024 * 1024;
-const MAX_STACK_LIMIT_BYTES: usize = 16 * 1024 * 1024;
+const MAX_STACK_LIMIT_BYTES: usize = 256 * 1024;
 const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 const MAX_RESULT_BYTES: usize = 1024 * 1024;
 const MAX_INTERRUPT_CHECKS: usize = 1_000_000;
@@ -119,6 +119,10 @@ struct InterruptState {
 /// This prototype exposes ECMAScript intrinsics only. It does not bind the DOM,
 /// network, filesystem, operating system, or native modules, and is not an
 /// isolation boundary for code from external pages.
+///
+/// Construct it near the top of a dedicated thread with at least a 2 MiB native
+/// stack. The runtime does not create or verify that thread, so do not run it on
+/// a UI thread or a thread with a smaller stack.
 pub struct ScriptRuntime {
     context: Context,
     limits: ScriptLimits,
@@ -312,6 +316,10 @@ mod tests {
             ScriptLimits::new(4 * 1024 * 1024, usize::MAX, 128, 128, 8),
             Err(ScriptError::InvalidLimits)
         );
+        assert_eq!(
+            ScriptLimits::new(4 * 1024 * 1024, 256 * 1024 + 1, 128, 128, 8),
+            Err(ScriptError::InvalidLimits)
+        );
     }
 
     #[test]
@@ -393,9 +401,9 @@ mod tests {
         );
         assert_eq!(
             runtime.evaluate_async_fixture(
-                "const stack = new AsyncDisposableStack(); stack.defer(() => { throw new Error('dispose'); }); await stack.disposeAsync().catch(() => {}); globalThis.__acroliumFixtureResult = 7;"
+                "globalThis.__acroliumDisposeRejected = false; const stack = new AsyncDisposableStack(); stack.defer(() => { throw new Error('dispose'); }); await stack.disposeAsync().catch(() => { globalThis.__acroliumDisposeRejected = true; }); globalThis.__acroliumFixtureResult = globalThis.__acroliumDisposeRejected;"
             ),
-            Ok(ScriptValue::Number(7.0))
+            Ok(ScriptValue::Boolean(true))
         );
     }
 
