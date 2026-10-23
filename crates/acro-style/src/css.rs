@@ -412,7 +412,7 @@ fn strip_comments(source: &str) -> String {
 }
 
 fn parse_selector(source: &str) -> Option<Selector> {
-    let source = source.trim();
+    let source = trim_css_whitespace(source);
     if source.is_empty() {
         return None;
     }
@@ -541,7 +541,7 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
         let Some((name, value)) = declaration.split_once(':') else {
             continue;
         };
-        let name = name.trim();
+        let name = trim_css_whitespace(name);
         let value = trim_css_whitespace(value);
         let parsed = match name.to_ascii_lowercase().as_str() {
             "color" => parse_color(value)
@@ -816,7 +816,7 @@ fn parse_max_length_percentage(source: &str) -> Option<Option<LengthPercentage>>
 }
 
 fn parse_length_percentage(source: &str, allow_negative: bool) -> Option<LengthPercentage> {
-    let source = source.trim();
+    let source = trim_css_whitespace(source);
     if let Some(number) = source.strip_suffix('%') {
         let value = number.parse::<f32>().ok()?;
         return (value.is_finite() && (allow_negative || value >= 0.0))
@@ -885,7 +885,7 @@ fn parse_border_widths(source: &str) -> Option<[f32; 4]> {
 }
 
 fn parse_length(source: &str, allow_negative: bool) -> Option<f32> {
-    let source = source.trim();
+    let source = trim_css_whitespace(source);
     let (number, has_px) = match source.len().checked_sub(2) {
         Some(unit_start)
             if source
@@ -913,7 +913,7 @@ fn parse_font_weight(source: &str) -> Option<u16> {
 }
 
 fn parse_line_height(source: &str) -> Option<LineHeight> {
-    let source = source.trim();
+    let source = trim_css_whitespace(source);
     if source.eq_ignore_ascii_case("normal") {
         return Some(LineHeight::Normal);
     }
@@ -1400,7 +1400,7 @@ mod tests {
     }
 
     #[test]
-    fn trims_css_color_whitespace_without_accepting_unicode_space() {
+    fn trims_css_whitespace_without_accepting_unicode_space() {
         assert_eq!(
             parse_color("hsl(\t120,\n100%,\x0c50%\r)"),
             Some(Color::rgb(0, 255, 0))
@@ -1430,6 +1430,16 @@ mod tests {
                 "color: \u{00a0}hsl(0, 100%, 50%)\u{00a0}; color: hsl(120, 100%, 50%);"
             ),
             [Property::Color(Color::rgb(0, 255, 0))]
+        );
+        assert_eq!(
+            parse_declarations(
+                "\u{00a0}color: red; width: \u{00a0}10px\u{00a0}; line-height: \u{00a0}1.5\u{00a0}; color: blue; width: 20px; line-height: 2;"
+            ),
+            [
+                Property::Color(Color::rgb(0, 0, 255)),
+                Property::Width(Some(LengthPercentage::Length(20.0))),
+                Property::LineHeight(LineHeight::Number(2.0)),
+            ]
         );
     }
 
@@ -1739,6 +1749,7 @@ mod tests {
         for source in [" > div", "div >", "div >> span", "div + span", "div ~ span"] {
             assert!(parse_selector(source).is_none(), "accepted {source:?}");
         }
+        assert!(parse_selector("\u{00a0}main").is_none());
     }
 
     #[test]
