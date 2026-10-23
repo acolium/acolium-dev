@@ -126,6 +126,17 @@ pub struct Document {
     mutation_revision: u64,
 }
 
+/// Reversible pre-activation state for one checkbox click.
+///
+/// The token is consumed by [`Document::cancel_checkbox_activation`] when activation is
+/// canceled. Do not publish a document snapshot while the token is live.
+#[must_use]
+pub struct CheckboxActivation {
+    node: NodeId,
+    previous_checkedness: bool,
+    revision_before_activation: u64,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DomMemoryStats {
     pub node_count: usize,
@@ -452,6 +463,80 @@ impl Document {
             },
         );
         self.mutation_revision = next_revision;
+        Ok(true)
+    }
+
+    /// Applies checkbox pre-activation and returns a token that can restore canceled activation.
+    ///
+    /// The checkedness mutation is revisioned before script listeners run so their reads and
+    /// writes observe ordinary live state. A cancellation token keeps the prior value available
+    /// even if listener mutations exhaust the revision counter before rollback.
+    pub fn pre_activate_checkbox(
+        &mut self,
+        id: NodeId,
+    ) -> Result<Option<CheckboxActivation>, DomError> {
+        let previous_checkedness = self.input_checkedness(id);
+        let revision_before_activation = self.mutation_revision;
+        if !self.toggle_checkbox_checkedness(id)? {
+            return Ok(None);
+        }
+        Ok(Some(CheckboxActivation {
+            node: id,
+            previous_checkedness: previous_checkedness.expect("checkbox inputs expose checkedness"),
+            revision_before_activation,
+        }))
+    }
+
+    /// Restores checkedness from a canceled checkbox activation and consumes its token.
+    ///
+    /// The rollback keeps the checkedness dirty. If the revision counter is exhausted, the
+    /// pre-activation mutation has already advanced it beyond the token's prior revision, so the
+    /// restored state remains visible to the task's final snapshot without wrapping the counter.
+    pub fn cancel_checkbox_activation(
+        &mut self,
+        activation: CheckboxActivation,
+    ) -> Result<bool, DomError> {
+        let node = self
+            .nodes
+            .get(activation.node.index())
+            .ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
+            return Err(DomError::InvalidNode);
+        };
+        if !is_checkbox_input(element) {
+            return Err(DomError::InvalidNode);
+        }
+
+        let checkedness = self
+            .input_checkedness(activation.node)
+            .expect("checkbox inputs expose checkedness");
+        if checkedness == activation.previous_checkedness {
+            return Ok(false);
+        }
+
+        let next_revision = match self.next_mutation_revision() {
+            Ok(revision) => Some(revision),
+            Err(DomError::MutationRevisionExhausted)
+                if self.mutation_revision > activation.revision_before_activation =>
+            {
+                None
+            }
+            Err(error) => return Err(error),
+        };
+        let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
+        self.checkedness_states.resize(state_bytes, 0);
+        set_checkedness_state(
+            &mut self.checkedness_states,
+            activation.node.index(),
+            if activation.previous_checkedness {
+                CHECKEDNESS_DIRTY_CHECKED
+            } else {
+                CHECKEDNESS_DIRTY_UNCHECKED
+            },
+        );
+        if let Some(next_revision) = next_revision {
+            self.mutation_revision = next_revision;
+        }
         Ok(true)
     }
 
@@ -1249,6 +1334,53 @@ mod tests {
         );
         assert_eq!(document.input_checkedness(checkbox), Some(false));
         assert_eq!(document.memory_stats().checkedness_state_bytes, 0);
+    }
+
+    #[test]
+    fn canceled_checkbox_activation_restores_checkedness_without_wrapping_revisions() {
+        let mut document = Document::new();
+        let checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "checkbox"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let activation = document
+            .pre_activate_checkbox(checkbox)
+            .unwrap()
+            .expect("checkbox pre-activation returns a rollback token");
+        assert_eq!(document.input_checkedness(checkbox), Some(false));
+        assert_eq!(document.cancel_checkbox_activation(activation), Ok(true));
+        assert_eq!(document.input_checkedness(checkbox), Some(true));
+        document
+            .set_element_attributes(checkbox, vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        assert_eq!(
+            document.input_checkedness(checkbox),
+            Some(true),
+            "rollback leaves checkedness dirty so later attribute changes do not reset it"
+        );
+
+        let mut exhausted = Document::new();
+        let checkbox = exhausted
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        exhausted.mutation_revision = u64::MAX - 1;
+        let activation = exhausted
+            .pre_activate_checkbox(checkbox)
+            .unwrap()
+            .expect("one revision remains for pre-activation");
+        assert_eq!(exhausted.mutation_revision(), u64::MAX);
+        assert_eq!(
+            exhausted.cancel_checkbox_activation(activation),
+            Ok(true),
+            "rollback uses the pre-activation revision when no later revision is available"
+        );
+        assert_eq!(exhausted.mutation_revision(), u64::MAX);
+        assert_eq!(exhausted.input_checkedness(checkbox), Some(false));
     }
 
     #[test]

@@ -38,6 +38,6 @@ pub use task_queue::{
     BrowserTaskPushOutcome, BrowserTaskQueue,
 };
 pub use task_runner::{
-    MAX_MICROTASKS_PER_CHECKPOINT, PageTaskEnqueueOutcome, PageTaskRunOutcome, PageTaskRunner,
-    PageTaskRunnerInitError, TaskRuntimeRetirementReason,
+    MAX_MICROTASKS_PER_CHECKPOINT, PageTaskDispatchOutcome, PageTaskEnqueueOutcome,
+    PageTaskRunOutcome, PageTaskRunner, PageTaskRunnerInitError, TaskRuntimeRetirementReason,
 };

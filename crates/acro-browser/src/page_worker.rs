@@ -11,8 +11,8 @@ use crate::{
     BROWSER_TASK_QUEUE_CAPACITY, BrowserTask, BrowserTaskPopOutcome, BrowserTaskPushOutcome,
     BrowserTaskQueue, DocumentSnapshotCaptureOutcome, DocumentSnapshotLimits,
     DocumentSnapshotTakeOutcome, LatestDocumentSnapshot, NavigationGeneration,
-    PageTaskEnqueueOutcome, PageTaskRunOutcome, PageTaskRunner, PageTaskRunnerInitError,
-    TaskRuntimeRetirementReason,
+    PageTaskDispatchOutcome, PageTaskEnqueueOutcome, PageTaskRunOutcome, PageTaskRunner,
+    PageTaskRunnerInitError, TaskRuntimeRetirementReason,
 };
 
 /// Native stack reserved for the owner thread that constructs the trusted-fixture script runtime.
@@ -161,14 +161,19 @@ impl PageWorker {
     ///
     /// `dispatch` is a trusted host callback for fixture behavior. It must return promptly and
     /// must not perform network or UI-thread round trips; JavaScript itself remains subject to
-    /// `ScriptLimits` and the bounded microtask checkpoint.
-    pub fn spawn(
+    /// `ScriptLimits` and the bounded microtask checkpoint. Return `()` to preserve legacy
+    /// uncanceled behavior, or return a [`PageTaskDispatchOutcome`] to propagate script dispatch
+    /// results such as click cancellation or interruption.
+    pub fn spawn<DispatchOutcome>(
         generation: NavigationGeneration,
         document: Document,
         script_limits: ScriptLimits,
         snapshot_limits: DocumentSnapshotLimits,
-        dispatch: impl FnMut(BrowserTask, &mut ScriptRuntime) + Send + 'static,
-    ) -> Result<Self, PageWorkerSpawnError> {
+        dispatch: impl FnMut(BrowserTask, &mut ScriptRuntime) -> DispatchOutcome + Send + 'static,
+    ) -> Result<Self, PageWorkerSpawnError>
+    where
+        DispatchOutcome: Into<PageTaskDispatchOutcome> + Send + 'static,
+    {
         Self::spawn_with_snapshot_wakeup(
             generation,
             document,
@@ -185,14 +190,17 @@ impl PageWorker {
     /// The callback runs on the worker thread, must return promptly, and should only signal the
     /// snapshot-owning thread. It is coalesced with the one-slot notification until a consumer
     /// takes a snapshot. A panic retires the worker like a panic in `dispatch`.
-    pub fn spawn_with_snapshot_wakeup(
+    pub fn spawn_with_snapshot_wakeup<DispatchOutcome>(
         generation: NavigationGeneration,
         document: Document,
         script_limits: ScriptLimits,
         snapshot_limits: DocumentSnapshotLimits,
-        dispatch: impl FnMut(BrowserTask, &mut ScriptRuntime) + Send + 'static,
+        dispatch: impl FnMut(BrowserTask, &mut ScriptRuntime) -> DispatchOutcome + Send + 'static,
         on_snapshot_ready: impl FnMut() + Send + 'static,
-    ) -> Result<Self, PageWorkerSpawnError> {
+    ) -> Result<Self, PageWorkerSpawnError>
+    where
+        DispatchOutcome: Into<PageTaskDispatchOutcome> + Send + 'static,
+    {
         let (startup_sender, startup_receiver) = mpsc::sync_channel(1);
         let (notification_sender, snapshot_notifications) = mpsc::sync_channel(1);
         let ingress = Arc::new(PageWorkerIngress::new(generation));
@@ -411,7 +419,7 @@ impl Drop for PageWorker {
     }
 }
 
-fn run_worker<Dispatch, Wake>(
+fn run_worker<Dispatch, DispatchOutcome, Wake>(
     mut runner: PageTaskRunner,
     generation: NavigationGeneration,
     ingress: Arc<PageWorkerIngress>,
@@ -421,7 +429,8 @@ fn run_worker<Dispatch, Wake>(
     mut callbacks: PageWorkerCallbacks<Dispatch, Wake>,
 ) -> PageWorkerExit
 where
-    Dispatch: FnMut(BrowserTask, &mut ScriptRuntime),
+    Dispatch: FnMut(BrowserTask, &mut ScriptRuntime) -> DispatchOutcome,
+    DispatchOutcome: Into<PageTaskDispatchOutcome>,
     Wake: FnMut(),
 {
     let exit = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -441,7 +450,7 @@ where
     finish_worker(&ingress, exit)
 }
 
-fn run_worker_loop<Dispatch, Wake>(
+fn run_worker_loop<Dispatch, DispatchOutcome, Wake>(
     runner: &mut PageTaskRunner,
     generation: NavigationGeneration,
     ingress: &PageWorkerIngress,
@@ -451,7 +460,8 @@ fn run_worker_loop<Dispatch, Wake>(
     callbacks: &mut PageWorkerCallbacks<Dispatch, Wake>,
 ) -> PageWorkerExit
 where
-    Dispatch: FnMut(BrowserTask, &mut ScriptRuntime),
+    Dispatch: FnMut(BrowserTask, &mut ScriptRuntime) -> DispatchOutcome,
+    DispatchOutcome: Into<PageTaskDispatchOutcome>,
     Wake: FnMut(),
 {
     loop {
@@ -515,7 +525,7 @@ where
                     (callbacks.dispatch)(task, runtime)
                 })
             } else {
-                runner.run_next(generation, |_, _| {
+                runner.run_next(generation, |_, _| -> DispatchOutcome {
                     unreachable!("checkpoint resumed without dispatch")
                 })
             };
@@ -643,7 +653,7 @@ mod tests {
 
     use crate::{
         BrowserTask, BrowserTaskEvent, DocumentSnapshotCaptureOutcome, DocumentSnapshotLimits,
-        NavigationController,
+        NavigationController, PageTaskDispatchOutcome,
     };
 
     use super::{
@@ -829,6 +839,7 @@ mod tests {
                     Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "checkbox"))
             })
             .expect("checkbox has a stable node ID");
+        let mut listeners_registered = false;
         let worker = PageWorker::spawn(
             generation,
             document,
@@ -836,58 +847,82 @@ mod tests {
             DocumentSnapshotLimits::default(),
             move |task, runtime| {
                 assert_eq!(task.event(), BrowserTaskEvent::Click { target });
-                assert_eq!(
-                    runtime.evaluate(
-                        "globalThis.eventTrace = []; globalThis.checkboxElement = document.getElementById('checkbox'); globalThis.statusElement = document.getElementById('status'); checkboxElement.addEventListener('click', function(event) { globalThis.listenerSawChecked = event.target.checked; eventTrace.push('click:' + event.target.checked); event.target.checked = false; Promise.resolve().then(function() { eventTrace.push('microtask'); statusElement.firstChild.data = eventTrace.join('>'); }); statusElement.firstChild.data = eventTrace.join('>'); }); checkboxElement.addEventListener('input', function(event) { eventTrace.push('input:' + event.target.checked + ':' + event.composed); statusElement.firstChild.data = eventTrace.join('>'); }); checkboxElement.addEventListener('change', function(event) { eventTrace.push('change:' + event.target.checked + ':' + event.composed); statusElement.firstChild.data = eventTrace.join('>'); });"
-                    ),
-                    Ok(ScriptValue::Undefined)
-                );
+                if !listeners_registered {
+                    assert_eq!(
+                        runtime.evaluate(
+                            "globalThis.eventTrace = []; globalThis.clickCount = 0; globalThis.checkboxElement = document.getElementById('checkbox'); globalThis.statusElement = document.getElementById('status'); checkboxElement.addEventListener('click', function(event) { clickCount++; eventTrace.push('click:' + event.target.checked + ':' + event.cancelable); if (clickCount === 1) { event.target.checked = false; event.preventDefault(); } else { throw new Error('listener failure'); } }); checkboxElement.addEventListener('click', function(event) { eventTrace.push('later-click:' + event.target.checked); Promise.resolve().then(function() { eventTrace.push('microtask:' + event.target.checked); statusElement.firstChild.data = eventTrace.join('>'); }); }); checkboxElement.addEventListener('input', function(event) { eventTrace.push('input:' + event.target.checked + ':' + event.composed); statusElement.firstChild.data = eventTrace.join('>'); }); checkboxElement.addEventListener('change', function(event) { eventTrace.push('change:' + event.target.checked + ':' + event.composed); statusElement.firstChild.data = eventTrace.join('>'); });"
+                        ),
+                        Ok(ScriptValue::Undefined)
+                    );
+                    listeners_registered = true;
+                }
                 assert_eq!(
                     runtime.with_document(|document| document.input_checkedness(target)),
                     Ok(Some(true)),
-                    "checkbox pre-activation runs before click listeners"
+                    "checkbox pre-activation runs before each click listener"
                 );
-                assert_eq!(runtime.dispatch_click(target), Ok(true));
-                assert_eq!(
-                    runtime.evaluate("listenerSawChecked"),
-                    Ok(ScriptValue::Boolean(true)),
-                    "the checkbox property exposes pre-activated checkedness to listeners"
-                );
+                PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(target))
             },
         )
         .expect("worker runtime starts");
 
-        let task = click(generation, target.index());
+        let canceled_task = click(generation, target.index());
         assert_eq!(
-            submit_after_transient_contention(&worker, task),
+            submit_after_transient_contention(&worker, canceled_task),
             PageWorkerSubmitOutcome::Queued
         );
-        let snapshot = match worker.wait_for_snapshot(generation, std::time::Duration::from_secs(5))
-        {
-            PageWorkerSnapshotWaitOutcome::Snapshot(snapshot) => snapshot,
-            outcome => panic!("expected a checkbox document snapshot, got {outcome:?}"),
-        };
+        let canceled_snapshot =
+            match worker.wait_for_snapshot(generation, std::time::Duration::from_secs(5)) {
+                PageWorkerSnapshotWaitOutcome::Snapshot(snapshot) => snapshot,
+                outcome => panic!("expected the canceled-click snapshot, got {outcome:?}"),
+            };
         assert_eq!(
-            snapshot.document().input_checkedness(target),
+            canceled_snapshot.document().input_checkedness(target),
             Some(false),
-            "the JavaScript property setter is preserved in the worker snapshot"
+            "canceled activation restores pre-activation checkedness"
         );
         assert!(
-            snapshot.document().node_ids().any(|node_id| {
+            canceled_snapshot.document().node_ids().any(|node_id| {
                 matches!(
-                    snapshot.document().node(node_id).map(acro_dom::Node::kind),
+                    canceled_snapshot.document().node(node_id).map(acro_dom::Node::kind),
                     Some(NodeKind::Text(text))
-                        if text.as_ref() == "click:true>input:false:true>change:false:false>microtask"
+                        if text.as_ref() == "click:true:true>later-click:false>microtask:false"
                 )
             }),
-            "the snapshot includes click, input, change, then the microtask checkpoint"
+            "canceled activation skips input/change but completes the microtask checkpoint"
         );
         assert!(matches!(
-            snapshot.document().node(target).map(acro_dom::Node::kind),
+            canceled_snapshot.document().node(target).map(acro_dom::Node::kind),
             Some(NodeKind::Element(element))
                 if !element.attributes.iter().any(|attribute| attribute.name.as_ref() == "checked")
         ));
-        assert!(snapshot.revision() > 0);
+        assert!(canceled_snapshot.revision() > 0);
+
+        let allowed_task = click(generation, target.index());
+        assert_eq!(
+            submit_after_transient_contention(&worker, allowed_task),
+            PageWorkerSubmitOutcome::Queued
+        );
+        let allowed_snapshot =
+            match worker.wait_for_snapshot(generation, std::time::Duration::from_secs(5)) {
+                PageWorkerSnapshotWaitOutcome::Snapshot(snapshot) => snapshot,
+                outcome => panic!("expected the uncanceled-click snapshot, got {outcome:?}"),
+            };
+        assert_eq!(
+            allowed_snapshot.document().input_checkedness(target),
+            Some(true),
+            "a click listener exception does not cancel checkbox activation"
+        );
+        assert!(
+            allowed_snapshot.document().node_ids().any(|node_id| {
+                matches!(
+                    allowed_snapshot.document().node(node_id).map(acro_dom::Node::kind),
+                    Some(NodeKind::Text(text))
+                        if text.as_ref() == "click:true:true>later-click:false>microtask:false>click:true:true>later-click:true>input:true:true>change:true:false>microtask:true"
+                )
+            }),
+            "listener errors do not suppress later click listeners, input/change or the checkpoint"
+        );
         assert!(matches!(
             worker.shutdown(),
             Ok(PageWorkerExit::Shutdown {
@@ -1067,7 +1102,7 @@ mod tests {
             document,
             ScriptLimits::default(),
             DocumentSnapshotLimits::default(),
-            move |_, _| {
+            move |_, _| -> () {
                 let _ = started_sender.send(());
                 let (released, changed) = &*worker_gate;
                 let mut released = released.lock().expect("test gate lock");
@@ -1183,7 +1218,7 @@ mod tests {
             Document::new(),
             ScriptLimits::default(),
             DocumentSnapshotLimits::default(),
-            move |_, _| {
+            move |_, _| -> () {
                 let _ = started_sender.send(());
                 let (released, changed) = &*worker_gate;
                 let mut released = released.lock().expect("test gate lock");

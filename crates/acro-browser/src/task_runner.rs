@@ -1,7 +1,7 @@
 use acro_dom::Document;
 use acro_script::{
-    DocumentBindingError, JobPumpStopReason, MAX_JOBS_PER_PUMP, ScriptError, ScriptLimits,
-    ScriptRuntime,
+    DocumentBindingError, JobPumpStopReason, MAX_JOBS_PER_PUMP, ScriptClickDispatchOutcome,
+    ScriptError, ScriptLimits, ScriptRuntime,
 };
 
 use crate::{
@@ -86,6 +86,47 @@ pub enum PageTaskRunOutcome {
     Retired,
 }
 
+/// Information returned by a host event-dispatch callback to the page task runner.
+#[must_use]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PageTaskDispatchOutcome {
+    /// Detailed click result when the callback dispatched a cancelable click.
+    pub click: Option<ScriptClickDispatchOutcome>,
+    /// Script dispatch error, separate from the click listener-error bit; interruption retires the
+    /// task, while other errors do not imply cancellation.
+    pub script_error: Option<ScriptError>,
+}
+
+impl From<()> for PageTaskDispatchOutcome {
+    fn from((): ()) -> Self {
+        Self::default()
+    }
+}
+
+impl From<Result<ScriptClickDispatchOutcome, ScriptError>> for PageTaskDispatchOutcome {
+    fn from(result: Result<ScriptClickDispatchOutcome, ScriptError>) -> Self {
+        match result {
+            Ok(click) => Self {
+                click: Some(click),
+                script_error: None,
+            },
+            Err(script_error) => Self {
+                click: None,
+                script_error: Some(script_error),
+            },
+        }
+    }
+}
+
+impl From<Result<bool, ScriptError>> for PageTaskDispatchOutcome {
+    fn from(result: Result<bool, ScriptError>) -> Self {
+        Self {
+            click: None,
+            script_error: result.err(),
+        }
+    }
+}
+
 /// Owner-thread runner that completes each task's bounded microtask checkpoint before advancing.
 ///
 /// The caller must keep this runner on a dedicated thread with at least a 2 MiB native stack.
@@ -130,12 +171,16 @@ impl PageTaskRunner {
     /// Advances one synchronous task or one bounded slice of its microtask checkpoint.
     ///
     /// `dispatch` runs once for each dequeued task. While a checkpoint remains pending, later
-    /// calls pump that checkpoint without dequeuing or dispatching another task.
-    pub fn run_next(
+    /// calls pump that checkpoint without dequeuing or dispatching another task. Its return value
+    /// may be `()` for legacy dispatch or a [`PageTaskDispatchOutcome`] for script event results.
+    pub fn run_next<DispatchOutcome>(
         &mut self,
         current_generation: NavigationGeneration,
-        mut dispatch: impl FnMut(BrowserTask, &mut ScriptRuntime),
-    ) -> PageTaskRunOutcome {
+        mut dispatch: impl FnMut(BrowserTask, &mut ScriptRuntime) -> DispatchOutcome,
+    ) -> PageTaskRunOutcome
+    where
+        DispatchOutcome: Into<PageTaskDispatchOutcome>,
+    {
         if current_generation != self.generation {
             let active_task = self.checkpoint.take().is_some();
             let discarded_tasks = self.queue.retire() + usize::from(active_task);
@@ -166,38 +211,54 @@ impl PageTaskRunner {
                 .runtime
                 .as_mut()
                 .expect("an active runner owns a script runtime");
-            let activated_checkbox = if let BrowserTaskEvent::Click { target } = task.event() {
-                matches!(
-                    runtime.with_document_mut(|document| {
-                        document.toggle_checkbox_checkedness(target)
-                    }),
-                    Ok(Ok(true))
-                )
-            } else {
-                false
-            };
-            dispatch(task, runtime);
-            let activation_interrupted = if let BrowserTaskEvent::Click { target } = task.event() {
-                if activated_checkbox {
-                    matches!(
-                        runtime.dispatch_input(target),
-                        Err(ScriptError::Interrupted)
-                    ) || matches!(
-                        runtime.dispatch_change(target),
-                        Err(ScriptError::Interrupted)
-                    )
-                } else {
-                    false
+            let mut checkbox_activation = if let BrowserTaskEvent::Click { target } = task.event() {
+                match runtime.with_document_mut(|document| document.pre_activate_checkbox(target)) {
+                    Ok(Ok(activation)) => activation,
+                    _ => None,
                 }
             } else {
-                false
+                None
             };
-            if activation_interrupted {
+            let activated_checkbox = checkbox_activation.is_some();
+            let dispatch_outcome = dispatch(task, runtime).into();
+            if dispatch_outcome.script_error == Some(ScriptError::Interrupted) {
+                if let Some(activation) = checkbox_activation.take() {
+                    let _ = runtime.with_document_mut(|document| {
+                        document.cancel_checkbox_activation(activation)
+                    });
+                }
                 return self.retire_for_task_failure(
                     task,
                     0,
                     TaskRuntimeRetirementReason::Interrupted,
                 );
+            }
+            let click_canceled = dispatch_outcome
+                .click
+                .is_some_and(|click| click.default_prevented);
+            if click_canceled {
+                if let Some(activation) = checkbox_activation.take() {
+                    let _ = runtime.with_document_mut(|document| {
+                        document.cancel_checkbox_activation(activation)
+                    });
+                }
+            } else if activated_checkbox {
+                let BrowserTaskEvent::Click { target } = task.event() else {
+                    unreachable!("only click tasks activate checkboxes")
+                };
+                if matches!(
+                    runtime.dispatch_input(target),
+                    Err(ScriptError::Interrupted)
+                ) || matches!(
+                    runtime.dispatch_change(target),
+                    Err(ScriptError::Interrupted)
+                ) {
+                    return self.retire_for_task_failure(
+                        task,
+                        0,
+                        TaskRuntimeRetirementReason::Interrupted,
+                    );
+                }
             }
             self.checkpoint = Some(TaskCheckpoint {
                 task,
@@ -365,7 +426,8 @@ mod tests {
     use crate::{
         BrowserTask, BrowserTaskEvent, DocumentSnapshotCaptureOutcome, DocumentSnapshotLimits,
         DocumentSnapshotTakeOutcome, LatestDocumentSnapshot, NavigationController,
-        PageTaskEnqueueOutcome, PageTaskRunOutcome, PageTaskRunner, TaskRuntimeRetirementReason,
+        PageTaskDispatchOutcome, PageTaskEnqueueOutcome, PageTaskRunOutcome, PageTaskRunner,
+        TaskRuntimeRetirementReason,
     };
 
     fn generation() -> crate::NavigationGeneration {
@@ -508,6 +570,42 @@ mod tests {
             )),
             Ok((Some(true), Some("Ready".to_owned())))
         );
+
+        let (document, checkbox, status_text) = document_with_checkbox_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let click_task = click(generation, checkbox.index());
+        enqueue(&mut runner, click_task);
+        enqueue(&mut runner, click(generation, status_text.index()));
+        let click_outcome = runner.run_next(generation, |_, runtime| {
+            assert_eq!(
+                runtime.evaluate(
+                    "const checkbox = document.getElementById('checkbox'); const status = document.getElementById('status'); checkbox.addEventListener('click', () => { while (true) {} }); checkbox.addEventListener('input', () => { status.firstChild.data = 'input'; }); checkbox.addEventListener('change', () => { status.firstChild.data = 'change'; }); Promise.resolve().then(() => { status.firstChild.data = 'microtask'; }); void 0;"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+            PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(checkbox))
+        });
+        assert_eq!(
+            click_outcome,
+            PageTaskRunOutcome::RuntimeRetired {
+                task: click_task,
+                reason: TaskRuntimeRetirementReason::Interrupted,
+                jobs_attempted: 0,
+                discarded_tasks: 1,
+                document_preserved: true,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(checkbox),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((Some(false), Some("Ready".to_owned())))
+        );
     }
 
     #[test]
@@ -598,7 +696,7 @@ mod tests {
             }
         );
         assert_eq!(
-            runner.run_next(generation, |_, _| panic!("no task remains")),
+            runner.run_next(generation, |_, _| -> () { panic!("no task remains") }),
             PageTaskRunOutcome::Idle
         );
     }
@@ -629,7 +727,9 @@ mod tests {
             }
         );
 
-        let second_slice = runner.run_next(generation, |_, _| panic!("later task overtook jobs"));
+        let second_slice = runner.run_next(generation, |_, _| -> () {
+            panic!("later task overtook jobs")
+        });
         assert_eq!(
             second_slice,
             PageTaskRunOutcome::CheckpointComplete {
@@ -681,7 +781,9 @@ mod tests {
         );
 
         assert_eq!(
-            runner.run_next(generation, |_, _| panic!("checkpoint dispatched twice")),
+            runner.run_next(generation, |_, _| -> () {
+                panic!("checkpoint dispatched twice")
+            }),
             PageTaskRunOutcome::CheckpointComplete {
                 task,
                 jobs_attempted: 300,
@@ -728,7 +830,7 @@ mod tests {
             if matches!(outcome, PageTaskRunOutcome::RuntimeRetired { .. }) {
                 break;
             }
-            outcome = runner.run_next(generation, |_, _| {
+            outcome = runner.run_next(generation, |_, _| -> () {
                 panic!("checkpoint task dispatched twice")
             });
         }
@@ -750,9 +852,9 @@ mod tests {
                 .is_ok()
         );
         assert_eq!(
-            runner.run_next(generation, |_, _| panic!(
-                "retired runtime dispatched a task"
-            )),
+            runner.run_next(generation, |_, _| -> () {
+                panic!("retired runtime dispatched a task")
+            }),
             PageTaskRunOutcome::Retired
         );
     }
@@ -824,7 +926,9 @@ mod tests {
 
         let current = navigation.navigate("fixture://local/two.html");
         assert_eq!(
-            runner.run_next(current, |_, _| panic!("stale runtime dispatched a task")),
+            runner.run_next(current, |_, _| -> () {
+                panic!("stale runtime dispatched a task")
+            }),
             PageTaskRunOutcome::StaleGeneration {
                 discarded_tasks: 0,
                 document_preserved: true,
@@ -859,7 +963,9 @@ mod tests {
 
         let next_generation = navigation.navigate("fixture://local/two.html");
         assert_eq!(
-            runner.run_next(next_generation, |_, _| panic!("stale work was dispatched")),
+            runner.run_next(next_generation, |_, _| -> () {
+                panic!("stale work was dispatched")
+            }),
             PageTaskRunOutcome::StaleGeneration {
                 discarded_tasks: 2,
                 document_preserved: true,

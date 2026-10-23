@@ -8,8 +8,8 @@ mod demo {
 
     use acro_browser::{
         BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
-        DocumentSnapshotTakeOutcome, NavigationController, NavigationGeneration, PageWorker,
-        PageWorkerSubmitOutcome,
+        DocumentSnapshotTakeOutcome, NavigationController, NavigationGeneration,
+        PageTaskDispatchOutcome, PageWorker, PageWorkerSubmitOutcome,
     };
     use acro_dom::{Document, ElementData, NodeKind};
     use acro_engine::{
@@ -2001,15 +2001,23 @@ mod demo {
                 }
                 match task.event() {
                     BrowserTaskEvent::Click { target } => {
-                        let _ = runtime.dispatch_click(target);
+                        PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(target))
                     }
                     BrowserTaskEvent::KeyDown { target, key, shift } => {
-                        let _ = runtime.dispatch_key_down(target, key.script_key(), shift);
+                        PageTaskDispatchOutcome::from(runtime.dispatch_key_down(
+                            target,
+                            key.script_key(),
+                            shift,
+                        ))
                     }
                     BrowserTaskEvent::KeyUp { target, key, shift } => {
-                        let _ = runtime.dispatch_key_up(target, key.script_key(), shift);
+                        PageTaskDispatchOutcome::from(runtime.dispatch_key_up(
+                            target,
+                            key.script_key(),
+                            shift,
+                        ))
                     }
-                    BrowserTaskEvent::PointerMove { .. } => {}
+                    BrowserTaskEvent::PointerMove { .. } => PageTaskDispatchOutcome::default(),
                 }
             },
             move || event_loop_waker(),
