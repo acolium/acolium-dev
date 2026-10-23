@@ -125,10 +125,11 @@ impl Scene {
     }
 
     /// Returns the topmost ordered target at a viewport point, accounting for scroll.
+    /// Linked text includes its merged link bounds, including inline whitespace gaps.
     #[must_use]
     pub fn hit_test_topmost(&self, point: Point, scroll_offset: Point) -> Option<SceneHit> {
         let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
-        match self.topmost_hit_test_item(document_point)? {
+        match self.topmost_hit_test_item(document_point, true)? {
             HitTestItem::Box { node, .. } => Some(SceneHit::Box(node)),
             HitTestItem::Text { region_index, .. } => self
                 .text_hit_regions
@@ -272,7 +273,7 @@ impl Scene {
                 .rev()
                 .find(|region| region.rect.contains(document_point));
         }
-        match self.topmost_hit_test_item(document_point)? {
+        match self.topmost_hit_test_item(document_point, false)? {
             HitTestItem::Text { region_index, .. } => self.text_hit_regions.get(region_index),
             HitTestItem::Box { .. } | HitTestItem::Image { .. } => None,
         }
@@ -292,27 +293,41 @@ impl Scene {
                 .rev()
                 .find(|region| region.rect.contains(document_point));
         }
-        match self.topmost_hit_test_item(document_point)? {
+        match self.topmost_hit_test_item(document_point, false)? {
             HitTestItem::Image { region_index, .. } => self.image_hit_regions.get(region_index),
             HitTestItem::Box { .. } | HitTestItem::Text { .. } => None,
         }
     }
 
-    fn topmost_hit_test_item(&self, document_point: Point) -> Option<HitTestItem> {
-        self.hit_test_items.iter().rev().copied().find(|item| {
-            let rect = match item {
-                HitTestItem::Box { rect, .. } => Some(*rect),
-                HitTestItem::Text { region_index, .. } => self
+    fn topmost_hit_test_item(
+        &self,
+        document_point: Point,
+        include_linked_text_gaps: bool,
+    ) -> Option<HitTestItem> {
+        self.hit_test_items
+            .iter()
+            .rev()
+            .copied()
+            .find(|item| match item {
+                HitTestItem::Box { rect, .. } => rect.contains(document_point),
+                HitTestItem::Text {
+                    region_index,
+                    link_region_index,
+                } => self
                     .text_hit_regions
                     .get(*region_index)
-                    .map(|region| region.rect),
+                    .is_some_and(|region| {
+                        region.rect.contains(document_point)
+                            || (include_linked_text_gaps
+                                && link_region_index
+                                    .and_then(|index| self.link_hit_regions.get(index))
+                                    .is_some_and(|link| link.rect.contains(document_point)))
+                    }),
                 HitTestItem::Image { region_index, .. } => self
                     .image_hit_regions
                     .get(*region_index)
-                    .map(|region| region.rect),
-            };
-            rect.is_some_and(|rect| rect.contains(document_point))
-        })
+                    .is_some_and(|region| region.rect.contains(document_point)),
+            })
     }
 
     #[must_use]
@@ -652,6 +667,15 @@ mod tests {
             scene.hit_test_link_and_cursor(Point::new(46.0, 24.0), Point::default());
         assert_eq!(link.map(|region| region.target.as_ref()), Some("/inline"));
         assert_eq!(cursor, Cursor::Pointer);
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(46.0, 24.0), Point::default()),
+            Some(SceneHit::Text(target_node))
+        );
+        assert!(
+            scene
+                .hit_test_text_region(Point::new(46.0, 24.0), Point::default())
+                .is_none()
+        );
     }
 
     #[test]
