@@ -35,6 +35,7 @@ fn main() {
     print_adjacent_sibling_cases();
     print_first_child_cases();
     print_last_child_cases();
+    print_nth_child_cases();
 }
 
 fn measure(document: &acro_dom::Document, iterations: usize) -> Duration {
@@ -286,6 +287,59 @@ fn last_child_fixture(parent_count: usize, last_child: bool) -> Document {
         );
     }
     parse(&html).expect("generated last-child fixture parses")
+}
+
+fn print_nth_child_cases() {
+    println!("pattern,parent_count,elements,iterations,median_us_per_pass,ordinal_map_bytes");
+    for parent_count in [64, 512, 2_048] {
+        for nth_child in [false, true] {
+            let document = nth_child_fixture(parent_count, nth_child);
+            let element_count = document
+                .node_ids()
+                .filter(|id| {
+                    matches!(
+                        document.node(*id).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    )
+                })
+                .count();
+            let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / element_count).clamp(1, 64);
+            black_box(compute_styles(&document));
+            let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+            for _ in 0..SAMPLE_COUNT {
+                let elapsed = measure(&document, iterations);
+                samples.push(elapsed.as_nanos() as f64 / iterations as f64);
+            }
+            samples.sort_by(f64::total_cmp);
+            let ordinal_map_bytes = if nth_child {
+                document.len().saturating_mul(std::mem::size_of::<u16>())
+            } else {
+                0
+            };
+            println!(
+                "{},{parent_count},{element_count},{iterations},{:.3},{ordinal_map_bytes}",
+                if nth_child {
+                    "class-nth-child"
+                } else {
+                    "class-only"
+                },
+                samples[SAMPLE_COUNT / 2] / 1_000.0
+            );
+        }
+    }
+}
+
+fn nth_child_fixture(parent_count: usize, nth_child: bool) -> Document {
+    let selector = if nth_child {
+        ".target:nth-child(odd)"
+    } else {
+        ".target"
+    };
+    let mut html = format!("<style>{selector} {{ color: red; }}</style>");
+    for _ in 0..parent_count {
+        html.push_str("<div><span class='target'>x</span><i></i></div>");
+    }
+    parse(&html).expect("generated nth-child fixture parses")
 }
 
 fn print_measurement(pattern: &str, rule_count: usize, document: &acro_dom::Document) {

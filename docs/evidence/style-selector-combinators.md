@@ -6,10 +6,10 @@ Before the original ancestry change, each selector-list entry could contain only
 compound. The current matcher supports chains joined by whitespace for a descendant relationship or
 `>` for a direct-child relationship, followed optionally by one final `+` adjacent-sibling
 relationship. Existing descendant/child chains may precede `+`; a selector with a later combinator
-is rejected as unsupported. The supported structural pseudo-classes are `:first-child` and
-`:last-child`; each may appear in any compound. Optional whitespace around `>` and `+` is accepted.
-Specificity sums IDs, classes, pseudo-classes and type selectors across all compounds; repeated
-pseudo-class occurrences each increase the pseudo-class component. The selector index continues to
+is rejected as unsupported. The supported structural pseudo-classes are `:first-child`, `:last-child`
+and `:nth-child()`; each may appear in any compound. Optional CSS whitespace around `>` and `+` is
+accepted. Specificity sums IDs, classes, pseudo-classes and type selectors across all compounds;
+each repeated pseudo-class occurrence increases the pseudo-class component. The selector index continues to
 key each selector by its rightmost type/class/id, while every indexed candidate is checked against
 the complete selector before declarations are applied.
 
@@ -19,26 +19,33 @@ top-down dynamic-programming state for child and descendant relationships. For a
 rightmost target uses the immediately preceding element sibling, then the existing ancestry matcher
 checks the left-hand prefix against that sibling. `:first-child` matches when the previous-element
 lookup is empty, including for the document root element. `:last-child` matches when the
-pass-scoped bitset marks the element as its parent's last element child; the document node is also
-scanned as a possible parent. Text and comment nodes do not affect either result, per [W3C
+pass-scoped bitset marks the element as its parent's last element child; `:nth-child()` matches when
+the one-based element-child ordinal satisfies its parsed An+B expression. The document node is also
+scanned as a possible parent. Text and comment nodes do not affect these results, per [W3C
 Selectors Level 3, structural pseudo-classes and specificity](https://www.w3.org/TR/selectors-3/#structural-pseudos).
 The previous-element index is a pass-scoped vector keyed by arena `NodeId`, lazily built at most once
 when a candidate reaches an adjacent or first-child predicate. The last-element-child index is a
-pass-scoped bitset built at most once when a candidate reaches a last-child predicate. Neither adds
-ancestry fields to `ElementData`. The document's 65,536-node maximum bounds the previous-element
+pass-scoped bitset built at most once when a candidate reaches a last-child predicate. The
+element-child-ordinal index is a pass-scoped `Vec<u16>` built at most once when a candidate reaches
+`:nth-child()`. None of these indices add ancestry fields to `ElementData`. The document's
+65,536-node maximum bounds the previous-element
 vector to `document.len() * size_of::<Option<NodeId>>()`; `Option<NodeId>` measured 4 bytes on macOS
 arm64 with Rust 1.87.0, for a maximum of 256 KiB. The last-child bitset is at most
 `ceil(document.len()/64) * 8` bytes, or 8 KiB. If both indices are needed in one style pass, their
-combined payload is at most 264 KiB on that measured target. All pass scratch is dropped after style
+combined payload is at most 264 KiB on that measured target. The ordinal vector adds at most 128
+KiB, so all three position indices have a combined maximum payload of 392 KiB on that target.
+Allocator metadata and vector spare capacity are excluded. All pass scratch is dropped after style
 computation.
 
 The implemented syntax is intentionally bounded: `+` is supported only as the selector's final
-combinator; `~`, other pseudo-classes, pseudo-elements, attribute selectors, namespaces, escaped
+combinator; `:nth-child()` accepts odd/even and signed 64-bit An+B coefficients; out-of-range
+coefficients, `~`, other pseudo-classes, pseudo-elements, attribute selectors, namespaces, escaped
 identifiers and full CSS tokenization remain unsupported. Adjacent-sibling semantics follow [W3C
 Selectors Level 3, §8.3.1](https://www.w3.org/TR/selectors-3/#adjacent-sibling-combinators): the two
 elements share a parent and the left element immediately precedes the right. `:first-child` follows
 §6.6.5.6, and `:last-child` follows §6.6.5.7; both count element siblings and can match an element
-without a parent. Descendant and child meaning follows the same specification.
+without a parent. `:nth-child()` follows §6.6.5.2 and uses the same one-based element-sibling
+ordinals. Descendant and child meaning follows the same specification.
 
 ## Correctness evidence
 
@@ -49,15 +56,18 @@ adjacent matching across text and comments; exclusion of intervening elements, f
 different parents; equal-specificity source order and higher-specificity precedence; and the
 selective rule-index path. Structural pseudo-class cases cover case-insensitive parsing, repeated
 pseudo-class specificity, rejection of unsupported pseudo syntax, document-root matching,
-text/comment skipping, matching in rightmost and ancestor compounds, and exclusion of later siblings. The index test asserts that its
-rule index is selective before computing styles, so it exercises matching after rightmost-compound
-candidate selection rather than only the direct scan. The engine fixtures verify that winning
-adjacent and first-child colors reach rendered text commands.
+text/comment skipping, matching in rightmost and ancestor compounds, and exclusion of later siblings.
+The nth-child cases additionally cover integer, odd/even and An+B parsing; positive, negative and
+zero coefficients; separator whitespace; malformed and out-of-range arguments; root and one-based
+element positions; repeated pseudo-class specificity; and a selective indexed candidate. The index
+test asserts that its rule index is selective before computing styles, so it exercises matching
+after rightmost-compound candidate selection rather than only the direct scan. Engine fixtures
+verify that winning adjacent and structural pseudo-class colors reach rendered text commands.
 
 The `compute_styles` API continues to compute the same properties and cascade order. This change
 only extends which author selector entries can contribute rules. The basic trace fixture does not
-change; the separate adjacent-selector engine fixture checks computed style through layout and
-paint-command generation.
+change; the separate selector engine fixtures check computed style through layout and paint-command
+generation.
 
 ## Depth benchmark
 
@@ -141,13 +151,39 @@ This adds about 1–6% on the measured synthetic workload, including the lazy la
 build. The class-only baseline does not build the bitset. This is one host and fixture, not a broad
 page estimate; the full document limit bounds the bitset payload to 8 KiB.
 
+## Nth-child pseudo-class cost
+
+The bounded `:nth-child()` parser accepts Selectors Level 3 integer, odd/even and An+B forms with
+signed 64-bit coefficients. Its matcher counts one-based element siblings, including an element
+root among the Document node's children. The ordinal vector is built lazily once per style pass and
+is keyed by arena `NodeId`; `u16` entries cover every possible ordinal in the 65,536-node document
+limit. See [Selectors Level 3, §6.6.5.2](https://www.w3.org/TR/selectors-3/#nth-child-pseudo).
+
+This fixture compares `.target` with `.target:nth-child(odd)` on the same tree. Each target is the
+first element child of a distinct parent. Each sample runs 64 style passes, and each row is the
+median of nine samples. Two benchmark executions on macOS 14.7.1 arm64 with Rust 1.87.0 measured:
+
+| Parent count | Elements | Class-only run 1 µs/pass | `:nth-child(odd)` run 1 µs/pass | Class-only run 2 µs/pass | `:nth-child(odd)` run 2 µs/pass | Ordinal-map bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | 196 | 19.480 | 21.162 | 19.520 | 20.654 | 524 |
+| 512 | 1,540 | 152.031 | 163.891 | 151.631 | 164.184 | 4,108 |
+| 2,048 | 6,148 | 606.303 | 650.310 | 604.702 | 650.951 | 16,396 |
+
+The measured `:nth-child` pass is about 5.8–8.6% slower on this synthetic workload, including
+ordinal-map construction. At the full node cap, the vector payload is at most 128 KiB; together with
+the previous-element vector and last-child bitset, the three selector indices use at most 392 KiB
+of payload on the measured target. Allocator metadata and vector spare capacity are excluded.
+
+The class-only benchmark cases were also compared against commit `eeca08c`, before the functional
+pseudo-class scanner change. Their measurements varied from 3.9% below to 4.6% above that single
+baseline across the workload matrix. This spread does not establish a broad parser no-regression
+claim.
+
 ## Verification and limits
 
-- `cargo fmt --all -- --check` — passed after the implementation edits.
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style -p acro-engine` — 81 style tests and 23 engine tests passed, including adjacent, `:first-child`, and `:last-child` selector and render-command regressions.
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 bench --locked -p acro-style --bench style_matching` — two after-change executions measured adjacent, first-child and last-child workloads; one detached baseline execution measured the ancestor workload. The tables above summarize those runs.
-- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` — passed workspace tests, strict Clippy, formatting and the no-hosted-CI gate.
-- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` — passed; the existing render trace matched its fixture.
-- `git diff --check` and `./scripts/assert-no-ci.sh` — passed on the implementation diff. The bundled strict lexical scanner passed for `selector-first-child.html` and `selector-adjacent.html`, reporting lexical status `OK`, grammar status `UNKNOWN`, and no nesting errors. It was not run for the new `selector-last-child.html` fixture.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style -p acro-engine` — 84 style tests and 24 engine tests passed, including nth-child parser, position, root, indexed-candidate and rendered-text-command regressions.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 bench --locked -p acro-style --bench style_matching` — two current executions measured nth-child, first/last-child, adjacent-sibling and general selector workloads; one detached run at `eeca08c` provided the class-only baseline. The tables above summarize nth-child and class-only observations.
+- The full workspace local gate, render smoke and formatting check are recorded in the branch's agent handover.
+- The strict CSS lexical scanner was not run on `selector-nth-child.html`; the deterministic parser, style, engine render-command, workspace and render-smoke checks are the recorded evidence.
 - No native pixel or interaction result is claimed for this CPU-side selector slice.
 - Hosted CI remains prohibited by the repository contract.

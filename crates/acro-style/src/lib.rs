@@ -2158,9 +2158,54 @@ mod tests {
     }
 
     #[test]
+    fn nth_child_pseudo_matches_root_siblings_and_ancestor_compounds() {
+        let document = parse(include_str!(
+            "../../../tests/fixtures/selector-nth-child.html"
+        ))
+        .unwrap();
+        let styles = compute_styles(&document);
+        let element_with_id = |target: &str| {
+            document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+        let html = document
+            .children(document.root())
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("html"))
+            })
+            .unwrap();
+        let color = super::Color::rgb(0, 128, 0);
+
+        assert_eq!(styles.get(html).background, super::Color::rgb(255, 255, 0));
+        assert_eq!(styles.get(element_with_id("one")).color, color);
+        assert_eq!(styles.get(element_with_id("two")).font_weight, 700);
+        assert_eq!(styles.get(element_with_id("three")).color, color);
+        assert_eq!(styles.get(element_with_id("three")).font_weight, 400);
+        assert_ne!(styles.get(element_with_id("four")).color, color);
+        assert_eq!(
+            styles.get(element_with_id("group-two-first")).background,
+            super::Color::rgb(0, 0, 255)
+        );
+        assert_eq!(
+            styles.get(element_with_id("group-two-fourth")).background,
+            super::Color::rgb(0, 0, 255)
+        );
+        assert_ne!(
+            styles.get(element_with_id("group-one-first")).background,
+            super::Color::rgb(0, 0, 255)
+        );
+    }
+
+    #[test]
     fn indexed_selector_candidates_still_match_ancestor_adjacent_and_pseudo_selectors() {
         let mut source = String::from(
-            "<style>#root .target { color: red; } #root > .target { font-weight: 700; } #root > .previous + .target { font-style: italic; } #indexed-root > .first:first-child { font-style: italic; } #indexed-root > .last:last-child { color: purple; }",
+            "<style>#root .target { color: red; } #root > .target { font-weight: 700; } #root > .previous + .target { font-style: italic; } #indexed-root > .first:first-child { font-style: italic; } #indexed-root > .last:last-child { color: purple; } #indexed-root > .nth:nth-child(2n + 1) { color: red; }",
         );
         for index in 0..256 {
             source.push_str(&format!(".unused{index} {{ color: #000000; }}"));
@@ -2169,7 +2214,7 @@ mod tests {
         for _ in 0..256 {
             source.push_str("<i></i>");
         }
-        source.push_str("</div><div id='indexed-root'><span id='indexed-first' class='first'></span><span id='indexed-second' class='first'></span><span id='indexed-penultimate' class='last'></span><span id='indexed-last' class='last'></span></div>");
+        source.push_str("</div><div id='indexed-root'><span id='indexed-first' class='first nth'></span><span id='indexed-second' class='first nth'></span><span id='indexed-penultimate' class='last'></span><span id='indexed-last' class='last'></span></div>");
 
         let document = parse(&source).unwrap();
         let (rules, element_count) = author_styles(&document);
@@ -2194,6 +2239,14 @@ mod tests {
         assert!(style_for("direct").italic);
         assert!(style_for("indexed-first").italic);
         assert!(!style_for("indexed-second").italic);
+        assert_eq!(
+            style_for("indexed-first").color,
+            super::Color::rgb(255, 0, 0)
+        );
+        assert_ne!(
+            style_for("indexed-second").color,
+            super::Color::rgb(255, 0, 0)
+        );
         assert_ne!(
             style_for("indexed-penultimate").color,
             super::Color::rgb(128, 0, 128)

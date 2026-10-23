@@ -72,6 +72,23 @@ struct CompoundSelector {
     classes: Vec<Box<str>>,
     first_child_count: u16,
     last_child_count: u16,
+    nth_children: Vec<NthChild>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct NthChild {
+    a: i64,
+    b: i64,
+}
+
+impl NthChild {
+    fn matches_position(self, position: u16) -> bool {
+        let difference = i128::from(position) - i128::from(self.b);
+        if self.a == 0 {
+            return difference == 0;
+        }
+        difference % i128::from(self.a) == 0 && difference / i128::from(self.a) >= 0
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -91,6 +108,8 @@ pub(super) struct SelectorMatchScratch {
     previous_element_siblings_ready: bool,
     last_element_children: Vec<u64>,
     last_element_children_ready: bool,
+    element_child_positions: Vec<u16>,
+    element_child_positions_ready: bool,
 }
 
 impl SelectorMatchScratch {
@@ -143,6 +162,40 @@ impl SelectorMatchScratch {
         self.last_element_children
             .get(node_id.index() / 64)
             .is_some_and(|word| word & (1_u64 << (node_id.index() % 64)) != 0)
+    }
+
+    fn nth_child_matches(
+        &mut self,
+        document: &Document,
+        node_id: NodeId,
+        nth_child: NthChild,
+    ) -> bool {
+        self.element_child_position(document, node_id)
+            .is_some_and(|position| nth_child.matches_position(position))
+    }
+
+    fn element_child_position(&mut self, document: &Document, node_id: NodeId) -> Option<u16> {
+        if !self.element_child_positions_ready {
+            self.element_child_positions.clear();
+            self.element_child_positions.resize(document.len(), 0);
+            for parent_id in document.node_ids() {
+                let mut position = 0_u16;
+                for child_id in document.children(parent_id) {
+                    if matches!(
+                        document.node(child_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    ) {
+                        position = position.saturating_add(1);
+                        self.element_child_positions[child_id.index()] = position;
+                    }
+                }
+            }
+            self.element_child_positions_ready = true;
+        }
+        self.element_child_positions
+            .get(node_id.index())
+            .copied()
+            .filter(|position| *position != 0)
     }
 }
 
@@ -337,6 +390,10 @@ impl CompoundSelector {
                 .previous_element_sibling(document, node_id)
                 .is_none())
             && (self.last_child_count == 0 || scratch.is_last_element_child(document, node_id))
+            && self
+                .nth_children
+                .iter()
+                .all(|&nth_child| scratch.nth_child_matches(document, node_id, nth_child))
     }
 }
 
@@ -652,32 +709,36 @@ fn parse_selector(source: &str) -> Option<Selector> {
     }
 
     let bytes = source.as_bytes();
-    let contains_adjacent_sibling = bytes.contains(&b'+');
     let mut cursor = 0;
     let mut compounds = Vec::new();
     let mut combinators = Vec::new();
     while cursor < bytes.len() {
         let start = cursor;
-        if contains_adjacent_sibling {
-            while cursor < bytes.len()
-                && !bytes[cursor].is_ascii_whitespace()
-                && bytes[cursor] != b'>'
-                && bytes[cursor] != b'+'
-            {
-                cursor += 1;
-            }
-        } else {
-            while cursor < bytes.len()
-                && !bytes[cursor].is_ascii_whitespace()
-                && bytes[cursor] != b'>'
-            {
-                cursor += 1;
+        while cursor < bytes.len() {
+            match bytes[cursor] {
+                b'(' => {
+                    cursor += 1;
+                    while cursor < bytes.len() && bytes[cursor] != b')' {
+                        if bytes[cursor] == b'(' {
+                            return None;
+                        }
+                        cursor += 1;
+                    }
+                    if cursor == bytes.len() {
+                        return None;
+                    }
+                    cursor += 1;
+                }
+                b')' => return None,
+                b'>' | b'+' => break,
+                byte if is_css_whitespace_byte(byte) => break,
+                _ => cursor += 1,
             }
         }
         compounds.push(parse_compound_selector(source.get(start..cursor)?)?);
 
         let whitespace_start = cursor;
-        while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+        while cursor < bytes.len() && is_css_whitespace_byte(bytes[cursor]) {
             cursor += 1;
         }
         if cursor == bytes.len() {
@@ -687,14 +748,14 @@ fn parse_selector(source: &str) -> Option<Selector> {
             b'>' => {
                 combinators.push(Combinator::Child);
                 cursor += 1;
-                while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+                while cursor < bytes.len() && is_css_whitespace_byte(bytes[cursor]) {
                     cursor += 1;
                 }
             }
             b'+' => {
                 combinators.push(Combinator::AdjacentSibling);
                 cursor += 1;
-                while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+                while cursor < bytes.len() && is_css_whitespace_byte(bytes[cursor]) {
                     cursor += 1;
                 }
             }
@@ -725,7 +786,10 @@ fn parse_selector(source: &str) -> Option<Selector> {
                     u16::try_from(compound.classes.len())
                         .unwrap_or(u16::MAX)
                         .saturating_add(compound.first_child_count)
-                        .saturating_add(compound.last_child_count),
+                        .saturating_add(compound.last_child_count)
+                        .saturating_add(
+                            u16::try_from(compound.nth_children.len()).unwrap_or(u16::MAX),
+                        ),
                 ),
                 specificity
                     .2
@@ -747,6 +811,7 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
     let mut classes = Vec::new();
     let mut first_child_count = 0_u16;
     let mut last_child_count = 0_u16;
+    let mut nth_children = Vec::new();
 
     if bytes.first() == Some(&b'*') {
         cursor = 1;
@@ -765,6 +830,21 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
                 first_child_count = first_child_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("last-child") {
                 last_child_count = last_child_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("nth-child") {
+                if bytes.get(end) != Some(&b'(') {
+                    return None;
+                }
+                let argument_start = end + 1;
+                let argument_end = bytes[argument_start..]
+                    .iter()
+                    .position(|&byte| byte == b')')?
+                    .saturating_add(argument_start);
+                if bytes[argument_start..argument_end].contains(&b'(') {
+                    return None;
+                }
+                nth_children.push(parse_nth_child(source.get(argument_start..argument_end)?)?);
+                cursor = argument_end + 1;
+                continue;
             } else {
                 return None;
             }
@@ -790,6 +870,7 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
         && classes.is_empty()
         && first_child_count == 0
         && last_child_count == 0
+        && nth_children.is_empty()
         && source != "*"
     {
         return None;
@@ -801,7 +882,83 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
         classes,
         first_child_count,
         last_child_count,
+        nth_children,
     })
+}
+
+fn parse_nth_child(source: &str) -> Option<NthChild> {
+    let source = trim_css_whitespace(source);
+    if source.eq_ignore_ascii_case("odd") {
+        return Some(NthChild { a: 2, b: 1 });
+    }
+    if source.eq_ignore_ascii_case("even") {
+        return Some(NthChild { a: 2, b: 0 });
+    }
+
+    let bytes = source.as_bytes();
+    let n_index = bytes.iter().position(|byte| matches!(byte, b'n' | b'N'));
+    let (a, b) = if let Some(n_index) = n_index {
+        if bytes[n_index + 1..]
+            .iter()
+            .any(|byte| matches!(byte, b'n' | b'N'))
+        {
+            return None;
+        }
+        let a_source = &source[..n_index];
+        let a = match a_source {
+            "" | "+" => 1,
+            "-" => -1,
+            _ => parse_nth_integer(a_source)?,
+        };
+        let b_source = trim_css_whitespace(&source[n_index + 1..]);
+        let b = if b_source.is_empty() {
+            0
+        } else {
+            let sign = *b_source.as_bytes().first()?;
+            if sign != b'+' && sign != b'-' {
+                return None;
+            }
+            parse_nth_signed_digits(sign, trim_css_whitespace(&b_source[1..]))?
+        };
+        (a, b)
+    } else {
+        (0, parse_nth_integer(source)?)
+    };
+    Some(NthChild { a, b })
+}
+
+fn parse_nth_integer(source: &str) -> Option<i64> {
+    let bytes = source.as_bytes();
+    let (sign, digits) = match bytes.first().copied() {
+        Some(b'+') => (b'+', &source[1..]),
+        Some(b'-') => (b'-', &source[1..]),
+        Some(_) => (b'+', source),
+        None => return None,
+    };
+    parse_nth_signed_digits(sign, digits)
+}
+
+fn parse_nth_signed_digits(sign: u8, digits: &str) -> Option<i64> {
+    let bytes = digits.as_bytes();
+    if bytes.is_empty() || !bytes.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let magnitude = bytes.iter().try_fold(0_u64, |value, digit| {
+        value.checked_mul(10)?.checked_add(u64::from(*digit - b'0'))
+    })?;
+    if sign == b'-' {
+        if magnitude == i64::MAX as u64 + 1 {
+            Some(i64::MIN)
+        } else {
+            i64::try_from(magnitude).ok()?.checked_neg()
+        }
+    } else {
+        i64::try_from(magnitude).ok()
+    }
+}
+
+fn is_css_whitespace_byte(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | b'\x0c')
 }
 
 fn is_ident_start(byte: u8) -> bool {
@@ -1697,7 +1854,7 @@ fn hex_digit(byte: u8) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::{
-        CSS_COLOR_3_NAMED_COLORS, Combinator, Property, RuleIndex, SelectorMatchScratch,
+        CSS_COLOR_3_NAMED_COLORS, Combinator, NthChild, Property, RuleIndex, SelectorMatchScratch,
         parse_color, parse_declarations, parse_length, parse_selector, parse_stylesheet,
         parse_stylesheet_for_viewport,
     };
@@ -2358,6 +2515,12 @@ mod tests {
             parse_selector(".before+span.target").unwrap().combinators,
             [Combinator::AdjacentSibling]
         );
+        assert_eq!(
+            parse_selector("div:nth-child(2n + 1) + span")
+                .unwrap()
+                .combinators,
+            [Combinator::AdjacentSibling]
+        );
 
         let first_child =
             parse_selector("main .card:FIRST-CHILD > span#focus:first-child").unwrap();
@@ -2389,7 +2552,16 @@ mod tests {
             "div + span > p",
             "div + span + em",
             "div:hover",
-            "div:nth-child(2)",
+            "div:nth-child()",
+            "div:nth-child(3 n)",
+            "div:nth-child(+ 2n)",
+            "div:nth-child(+ 2)",
+            "div:nth-child(10n+-1)",
+            "div:nth-child(n +)",
+            "div:nth-child(1n+9223372036854775808)",
+            "div:nth-child(-9223372036854775809n)",
+            "div:nth-child((2n+1))",
+            "div:nth-childing(2)",
             "div::first-child",
             "div:first-child()",
             "div:first-childing",
@@ -2399,6 +2571,66 @@ mod tests {
             assert!(parse_selector(source).is_none(), "accepted {source:?}");
         }
         assert!(parse_selector("\u{00a0}main").is_none());
+        assert!(parse_selector("\u{000b}main").is_none());
+    }
+
+    #[test]
+    fn parses_nth_child_integer_and_an_plus_b_forms() {
+        let cases = [
+            ("1", NthChild { a: 0, b: 1 }),
+            ("0n + 5", NthChild { a: 0, b: 5 }),
+            ("n", NthChild { a: 1, b: 0 }),
+            ("+N", NthChild { a: 1, b: 0 }),
+            ("-n+6", NthChild { a: -1, b: 6 }),
+            ("3n - 2", NthChild { a: 3, b: -2 }),
+            ("odd", NthChild { a: 2, b: 1 }),
+            ("EVEN", NthChild { a: 2, b: 0 }),
+            ("+6", NthChild { a: 0, b: 6 }),
+            ("-9223372036854775808n", NthChild { a: i64::MIN, b: 0 }),
+        ];
+
+        for (argument, expected) in cases {
+            let selector = parse_selector(&format!(".item:nth-child({argument})")).unwrap();
+            assert_eq!(selector.compounds[0].nth_children, [expected], "{argument}");
+            assert_eq!(selector.specificity(), super::Specificity(0, 2, 0));
+        }
+
+        let chain = parse_selector(
+            "main .card:NTH-CHILD(+3n - 2) > span#focus:nth-child(odd):nth-child(4)",
+        )
+        .unwrap();
+        assert_eq!(
+            chain.combinators,
+            [Combinator::Descendant, Combinator::Child]
+        );
+        assert_eq!(chain.compounds[1].nth_children, [NthChild { a: 3, b: -2 }]);
+        assert_eq!(
+            chain.compounds[2].nth_children,
+            [NthChild { a: 2, b: 1 }, NthChild { a: 0, b: 4 }]
+        );
+        assert_eq!(chain.specificity(), super::Specificity(1, 4, 2));
+    }
+
+    #[test]
+    fn nth_child_formula_matches_positive_one_based_positions() {
+        let positions = 1_u16..=8;
+        let cases = [
+            (NthChild { a: 2, b: 1 }, vec![1, 3, 5, 7]),
+            (NthChild { a: 2, b: 0 }, vec![2, 4, 6, 8]),
+            (NthChild { a: 0, b: 5 }, vec![5]),
+            (NthChild { a: 3, b: -2 }, vec![1, 4, 7]),
+            (NthChild { a: -1, b: 6 }, vec![1, 2, 3, 4, 5, 6]),
+            (NthChild { a: 0, b: 0 }, vec![]),
+            (NthChild { a: -2, b: 7 }, vec![1, 3, 5, 7]),
+        ];
+
+        for (formula, expected) in cases {
+            let actual = positions
+                .clone()
+                .filter(|&position| formula.matches_position(position))
+                .collect::<Vec<_>>();
+            assert_eq!(actual, expected, "{formula:?}");
+        }
     }
 
     #[test]
@@ -2415,6 +2647,9 @@ mod tests {
 
         let root_selector = parse_selector("html:first-child").unwrap();
         let root_last_selector = parse_selector("html:last-child").unwrap();
+        let root_nth_selector = parse_selector("html:nth-child(1)").unwrap();
+        let second_nth_selector = parse_selector("em:nth-child(2)").unwrap();
+        let never_nth_selector = parse_selector("em:nth-child(0n)").unwrap();
         let child_selector = parse_selector("span:first-child").unwrap();
         let non_last_selector = parse_selector("span:last-child").unwrap();
         let last_selector = parse_selector("em:last-child").unwrap();
@@ -2422,9 +2657,13 @@ mod tests {
 
         assert!(root_selector.matches(&document, root, &mut scratch));
         assert!(root_last_selector.matches(&document, root, &mut scratch));
+        assert!(root_nth_selector.matches(&document, root, &mut scratch));
         assert!(child_selector.matches(&document, child, &mut scratch));
         assert!(!non_last_selector.matches(&document, child, &mut scratch));
         assert!(last_selector.matches(&document, last_child, &mut scratch));
+        assert!(second_nth_selector.matches(&document, last_child, &mut scratch));
+        assert!(!never_nth_selector.matches(&document, last_child, &mut scratch));
+        assert_eq!(scratch.element_child_positions.len(), document.len());
     }
 
     #[test]

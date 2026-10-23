@@ -389,6 +389,33 @@ mod tests {
     }
 
     #[test]
+    fn nth_child_pseudo_style_reaches_rendered_text_commands() {
+        let output = render_html(
+            include_str!("../../../tests/fixtures/selector-nth-child.html"),
+            Size::new(320.0, 300.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let target = output
+            .document
+            .node_ids()
+            .find(|id| {
+                matches!(output.document.node(*id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "three"))
+            })
+            .unwrap();
+        let expected = acro_style::Color::rgb(0, 128, 0);
+
+        assert_eq!(output.styles.get(target).color, expected);
+        assert!(output.display_list.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawText { source, color, .. }
+                if output.display_list.text_sources.source(*source) == Some("Third item")
+                    && *color == expected
+        )));
+    }
+
+    #[test]
     fn supplied_linked_stylesheet_text_reaches_layout_and_paint() {
         let document = acro_html::parse(
             "<html><head><link rel='stylesheet' href='site.css'></head><body><p id='target'>hidden by linked CSS</p></body></html>",
