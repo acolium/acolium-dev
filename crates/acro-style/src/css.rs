@@ -929,6 +929,12 @@ fn parse_line_height(source: &str) -> Option<LineHeight> {
 
 fn parse_color(source: &str) -> Option<Color> {
     let source = source.trim();
+    if let Some(arguments) = color_function_arguments(source, "hsla") {
+        return parse_hsla_color(arguments);
+    }
+    if let Some(arguments) = color_function_arguments(source, "hsl") {
+        return parse_hsl_color(arguments);
+    }
     if let Some(arguments) = color_function_arguments(source, "rgba") {
         return parse_rgba_color(arguments);
     }
@@ -992,6 +998,146 @@ fn parse_rgba_color(arguments: &str) -> Option<Color> {
         return None;
     }
     Some(Color::rgba(red, green, blue, alpha))
+}
+
+fn parse_hsl_color(arguments: &str) -> Option<Color> {
+    let mut components = arguments.split(',');
+    let (red, green, blue) = parse_hsl_channels(&mut components)?;
+    if components.next().is_some() {
+        return None;
+    }
+    Some(Color::rgb(red, green, blue))
+}
+
+fn parse_hsla_color(arguments: &str) -> Option<Color> {
+    let mut components = arguments.split(',');
+    let (red, green, blue) = parse_hsl_channels(&mut components)?;
+    let alpha = parse_rgba_alpha(components.next()?)?;
+    if components.next().is_some() {
+        return None;
+    }
+    Some(Color::rgba(red, green, blue, alpha))
+}
+
+fn parse_hsl_channels<'a>(components: &mut impl Iterator<Item = &'a str>) -> Option<(u8, u8, u8)> {
+    let hue = parse_css_hue_degrees(components.next()?.trim())?;
+    let saturation = parse_css_percentage(components.next()?)?;
+    let lightness = parse_css_percentage(components.next()?)?;
+    Some(hsl_to_rgb(hue, saturation, lightness))
+}
+
+fn parse_css_percentage(source: &str) -> Option<f64> {
+    let percentage = source.trim().strip_suffix('%')?;
+    let value = parse_css_number(percentage)?;
+    (!value.is_nan()).then_some(value.clamp(0.0, 100.0))
+}
+
+fn parse_css_hue_degrees(source: &str) -> Option<f64> {
+    let hue = parse_css_number(source)?;
+    if hue.is_finite() {
+        return Some(hue.rem_euclid(360.0));
+    }
+    decimal_hue_degrees(source)
+}
+
+fn decimal_hue_degrees(source: &str) -> Option<f64> {
+    let (negative, source) = match source.as_bytes().first()? {
+        b'-' => (true, &source[1..]),
+        b'+' => (false, &source[1..]),
+        _ => (false, source),
+    };
+    let (mantissa, exponent) = source.find(['e', 'E']).map_or((source, 0), |index| {
+        let exponent = source[index + 1..].parse::<i128>().unwrap_or_else(|_| {
+            if source.as_bytes().get(index + 1) == Some(&b'-') {
+                i128::MIN
+            } else {
+                i128::MAX
+            }
+        });
+        (&source[..index], exponent)
+    });
+    let integer_digits = mantissa
+        .bytes()
+        .take_while(|byte| *byte != b'.')
+        .filter(u8::is_ascii_digit)
+        .count();
+    let digit_count = mantissa.bytes().filter(u8::is_ascii_digit).count();
+    let decimal_position = exponent.saturating_add(integer_digits as i128);
+    let integer_count = usize::try_from(decimal_position.max(0))
+        .unwrap_or(usize::MAX)
+        .min(digit_count);
+    let mut digits = mantissa.bytes().filter(u8::is_ascii_digit);
+    let mut remainder = 0_u16;
+    for digit in digits.by_ref().take(integer_count) {
+        remainder = (remainder * 10 + u16::from(digit - b'0')) % 360;
+    }
+
+    let fraction = if decimal_position >= digit_count as i128 {
+        remainder = (u32::from(remainder)
+            * u32::from(ten_power_mod_360(
+                (decimal_position - digit_count as i128) as u128,
+            ))
+            % 360) as u16;
+        0.0
+    } else if decimal_position > 0 {
+        decimal_fraction(digits)
+    } else {
+        decimal_fraction_with_leading_zeros(
+            mantissa.bytes().filter(u8::is_ascii_digit),
+            decimal_position.saturating_neg() as u128,
+        )
+    };
+    let hue = f64::from(remainder) + fraction;
+    Some(if negative { -hue } else { hue }.rem_euclid(360.0))
+}
+
+fn decimal_fraction(digits: impl Iterator<Item = u8>) -> f64 {
+    decimal_fraction_with_leading_zeros(digits, 0)
+}
+
+fn decimal_fraction_with_leading_zeros(
+    mut digits: impl Iterator<Item = u8>,
+    leading_zeros: u128,
+) -> f64 {
+    if leading_zeros >= 17 {
+        return 0.0;
+    }
+    let mut place = 0.1_f64.powi(leading_zeros as i32);
+    let mut fraction = 0.0;
+    for digit in digits.by_ref().take(17 - leading_zeros as usize) {
+        fraction += f64::from(digit - b'0') * place;
+        place *= 0.1;
+    }
+    fraction
+}
+
+fn ten_power_mod_360(mut exponent: u128) -> u16 {
+    let mut power = 1_u32;
+    let mut base = 10_u32;
+    while exponent != 0 {
+        if exponent & 1 != 0 {
+            power = power * base % 360;
+        }
+        base = base * base % 360;
+        exponent >>= 1;
+    }
+    power as u16
+}
+
+fn hsl_to_rgb(hue: f64, saturation: f64, lightness: f64) -> (u8, u8, u8) {
+    let saturation = saturation / 100.0;
+    let lightness = lightness / 100.0;
+    let a = saturation * lightness.min(1.0 - lightness);
+    let channel = |n: f64| {
+        let k = (n + hue / 30.0).rem_euclid(12.0);
+        (lightness - a * (-1.0_f64).max((k - 3.0).min(9.0 - k).min(1.0))).clamp(0.0, 1.0)
+    };
+    let to_byte = |value: f64| (value * 255.0).round() as u8;
+    (
+        to_byte(channel(0.0)),
+        to_byte(channel(8.0)),
+        to_byte(channel(4.0)),
+    )
 }
 
 fn parse_rgb_channels<'a>(components: &mut impl Iterator<Item = &'a str>) -> Option<(u8, u8, u8)> {
@@ -1174,6 +1320,106 @@ mod tests {
         assert_eq!(
             parse_declarations("color: rgba(255, 0, 0, 0.5);"),
             [Property::Color(Color::rgba(255, 0, 0, 128))]
+        );
+    }
+
+    #[test]
+    fn parses_css_color_3_hsl_with_wrapped_hue_and_clipped_percentages() {
+        assert_eq!(
+            parse_color("HSL(0, 100%, 50%)"),
+            Some(Color::rgb(255, 0, 0))
+        );
+        assert_eq!(
+            parse_color("hsl(120, 100%, 50%)"),
+            Some(Color::rgb(0, 255, 0))
+        );
+        assert_eq!(
+            parse_color("hsl(240, 100%, 50%)"),
+            Some(Color::rgb(0, 0, 255))
+        );
+        assert_eq!(
+            parse_color("hsl(-120, 100%, 50%)"),
+            Some(Color::rgb(0, 0, 255))
+        );
+        assert_eq!(
+            parse_color("hsl(480, 100%, 50%)"),
+            Some(Color::rgb(0, 255, 0))
+        );
+        assert_eq!(
+            parse_color("hsl(10, 150%, 50%)"),
+            Some(Color::rgb(255, 43, 0))
+        );
+        assert_eq!(
+            parse_color("hsl(120, -10%, 50%)"),
+            Some(Color::rgb(128, 128, 128))
+        );
+        assert_eq!(
+            parse_color("hsl(240, 100%, -10%)"),
+            Some(Color::rgb(0, 0, 0))
+        );
+        assert_eq!(
+            parse_color("hsl(1e10000, 100%, 50%)"),
+            parse_color("hsl(280, 100%, 50%)")
+        );
+        assert_eq!(
+            parse_color("hsl(-1e10000, 100%, 50%)"),
+            parse_color("hsl(80, 100%, 50%)")
+        );
+        assert_eq!(
+            parse_declarations("color: hsl(120, 100%, 25%);"),
+            [Property::Color(Color::rgb(0, 128, 0))]
+        );
+    }
+
+    #[test]
+    fn parses_css_color_3_hsla_with_clipped_numeric_alpha() {
+        assert_eq!(
+            parse_color("HSLA(216, 72%, 56.5%, 0.35)"),
+            Some(Color::rgba(64, 128, 224, 89))
+        );
+        assert_eq!(
+            parse_color("hsla(0, 100%, 50%, 1)"),
+            Some(Color::rgba(255, 0, 0, 255))
+        );
+        assert_eq!(
+            parse_color("hsla(0, 100%, 50%, -1)"),
+            Some(Color::rgba(255, 0, 0, 0))
+        );
+        assert_eq!(
+            parse_color("hsla(0, 100%, 50%, 2)"),
+            Some(Color::rgba(255, 0, 0, 255))
+        );
+        assert_eq!(
+            parse_declarations("background-color: hsla(216, 72%, 56.5%, 0.35);"),
+            [Property::BackgroundColor(Color::rgba(64, 128, 224, 89))]
+        );
+    }
+
+    #[test]
+    fn ignores_malformed_or_unsupported_hsl_color_functions_atomically() {
+        for source in [
+            "hsl()",
+            "hsl(0, 50%)",
+            "hsl(0, 50%, 50%, 1)",
+            "hsl(0deg, 100%, 50%)",
+            "hsl(0, 50, 50%)",
+            "hsl(0, 50%, 50)",
+            "hsl(1.%, 50%, 50%)",
+            "hsl(NaN, 50%, 50%)",
+            "hsl(0 100% 50%)",
+            "hsl(0, 100%, 50%) trailing",
+            "hsla()",
+            "hsla(0, 50%, 50%)",
+            "hsla(0, 50%, 50%, 0.5, 1)",
+            "hsla(0, 50%, 50%, 50%)",
+            "hsla(0, 50%, 50%, 1.)",
+        ] {
+            assert_eq!(parse_color(source), None, "{source}");
+        }
+
+        assert_eq!(
+            parse_declarations("color: hsl(0deg, 100%, 50%); color: blue;"),
+            [Property::Color(Color::rgb(0, 0, 255))]
         );
     }
 
