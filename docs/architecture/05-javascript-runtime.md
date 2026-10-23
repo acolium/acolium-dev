@@ -32,6 +32,34 @@ Any prototype belongs behind a narrow `acro-script` boundary on a dedicated owne
 
 The Test262 repository describes tests for the latest drafts or most recently published edition and says its coverage is broad but incomplete. The observed `main` revision `d53ebc8b1931d9f1541e43d59650776e4b766248` was run through the pinned QuickJS-NG C runner for the named 2026 feature directories: 312 files produced 618 passes, with no failures or skips. The exact selection and runner contract are recorded in [scoped Test262 evidence](../evidence/javascript-test262.md) and reproducible with [`scripts/test262_feature_report.py`](../../scripts/test262_feature_report.py). This does not run tests through Acrolium's `ScriptRuntime`, and it is not a complete corpus run or conformance claim. Engine source symbols, release notes and project summary percentages do not establish broader conformance.
 
-## Next implementation slice
+## Bounded document and browser-task contract
 
-The bounded engine-only feature report and selected Rust-wrapper smoke coverage are complete. A native interaction attempt launched the app but could not bind either duplicate app bundle through the available UI bridge, so click and selection acceptance remains open. The next JavaScript integration slice should define a document-owned binding and browser task boundary around the owner-thread runtime, keeping host work bounded and page scripts disabled until an isolation and policy boundary exists. This runtime evidence does not establish page-event or DOM integration.
+This section records the integration contract to implement in stages; it does not claim DOM or page-event support. `ScriptRuntime` is intentionally single-thread-owned and has no `Send` contract. The render pipeline returns a `RenderOutput` that owns its `Document` and derived style/layout/paint values, then consumes the document by value for a complete style/layout/paint pass. The interactive demo currently extracts a scene and drops that output. Its native font measurer is injected on the UI thread, and `TextMeasurer` does not promise thread safety. Therefore JavaScript must not run on the UI thread, and rendering must remain on the existing UI-owned path until a separate thread-safe shaping contract is measured and reviewed.
+
+### Ownership and page lifetime
+
+- A dedicated page worker owns the `ScriptRuntime`, authoritative mutable `Document`, page generation and all JavaScript/DOM handles. Host operations execute synchronously on that owner thread; no host call blocks on a UI-thread round trip.
+- Navigation advances the page generation and disposes the prior runtime and its JavaScript references. A DOM handle is scoped to one page generation and one stable `NodeId`; IDs are not reused during the document lifetime. No JavaScript handle or borrowed DOM reference crosses threads.
+- The native/UI thread owns window state, the font measurer, renderer and `Scene`. The worker communicates through bounded, versioned messages. Cross-thread `Document` snapshots are allowed only after node-count, attribute-count and aggregate string-payload limits are enforced; `Document::memory_stats()` is accounting evidence, not itself a cap. Keep at most one pending latest snapshot per page and coalesce obsolete revisions.
+
+### Mutation and rendering flow
+
+The worker mutates its document synchronously and reads `mutation_revision` after each browser task. An unchanged revision produces no render message. A changed revision produces a snapshot tagged with page generation and document revision. The UI discards stale generations/revisions, runs the existing full style/layout/paint pipeline with the current viewport and font measurer, then replaces the retained scene. Scene replacement advances the scene generation so stale pointer gestures and selection state cannot target a replaced page. This is whole-document recomputation; the revision is not evidence of incremental style/layout/paint.
+
+The initial binding surface is limited to lookup and reading existing nodes plus updating the data of existing text nodes. It does not create, detach or recycle DOM nodes. Element `textContent` replacement, node removal/reuse, and persistent detached-node references require a separately bounded retention contract before exposure. The current 1 MiB text replacement bound is per call; a document-wide budget must also be enforced before a snapshot can be cloned or transported.
+
+### Browser tasks and microtasks
+
+Native and browser-originated events enter a 64-entry FIFO task queue tagged with page generation and carried in fixed-size typed event records. Pointer-move samples coalesce to the latest position; click and keyboard task order is preserved. When the queue is full, reject a non-coalescible event with an observable queue-full outcome instead of allocating without bound. The worker runs one synchronous task under the runtime's source, memory, stack and interrupt-check limits. It then performs a microtask checkpoint in calls capped at `MAX_JOBS_PER_PUMP` (256), yielding between calls so the UI can continue. A later browser task cannot overtake an unfinished checkpoint. The interrupt callback count is not a wall-clock deadline; cap each checkpoint at 4,096 total jobs so self-scheduling microtasks cannot monopolize the worker indefinitely. On checkpoint-budget exhaustion, retire that page's script runtime and report the script failure while keeping the static document renderable.
+
+Timers, networking, module loading, external-page scripts, cross-origin policy and a general WebIDL layer remain outside the first integration. A worker thread and in-process engine limits are not security isolation.
+
+### Staged implementation and acceptance
+
+1. Enforce per-document node, attribute and string-payload budgets, including parser-created content and script mutations. Invalid budget changes fail atomically.
+2. Add generation-scoped bindings for existing elements and text nodes. Deterministic Rust-wrapper tests prove lookup, copied reads, bounded text updates, revision changes, invalid handles and runtime reuse without allowing JavaScript handles to escape.
+3. Add a dedicated page-worker task queue with a 64-event capacity, pointer-move coalescing, observable full-queue rejection, one-task-at-a-time ordering, the 256-job pump slices and the 4,096-job checkpoint cap. Test stale page-generation delivery and runaway checkpoint recovery.
+4. Send one bounded, versioned document snapshot to the UI after effective task mutations. Recompute the full style/layout/paint output, replace the scene and verify stale interaction cancellation plus end-to-end changed pixels/hits. Do not claim incremental rendering.
+5. Only after these contracts pass may a trusted fixture execute inline event handlers. External-page JavaScript still requires separate process isolation, origin/resource policy, stronger runtime enforcement and adversarial security testing.
+
+The bounded engine-only Test262 feature report and selected Rust-wrapper ES2026 smoke coverage remain separate evidence. Neither establishes full ECMAScript conformance or browser script integration. Native click/selection acceptance also remains open because the earlier UI bridge could not bind either duplicate app bundle.

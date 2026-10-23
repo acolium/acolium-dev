@@ -382,22 +382,38 @@ The prior handover at `571b4a9` recorded the completed resumable `acro-script` j
 
 **Handover commit and review:** `79d5e6fd3a690da12b2574c13ccb438f05708e26` (`docs: record DOM mutation contract`) updated this handover and the roadmap. Before that commit, `cargo fmt --all -- --check`, `./scripts/assert-no-ci.sh` and `git diff --check` passed; no tests were run because it changed documentation only. Its fresh GPT-6 Luna High review found one P2 handover omission: it did not list its own commit hash and verification. This correction records them. The reviewer confirmed the roadmap status and next target matched the implementation and runtime boundaries, and its commit diff check passed.
 
+**Handover correction and review:** `b0f7350ec94f19c008062e5c8c5b1af5c15e7e91` (`docs: complete DOM handover record`) records the prior handover commit and its checks. `cargo fmt --all -- --check`, `./scripts/assert-no-ci.sh` and `git diff --check` passed for that correction. A fresh GPT-6 Luna High review found no actionable findings and verified the hash and recorded checks; no tests were run for this docs-only change.
+
 **Verification at the committed source state:** `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-dom --locked` passed all 11 tests. `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed the workspace checks/tests, strict Clippy, formatting and local policy gates. `cargo fmt --all -- --check`, `./scripts/assert-no-ci.sh` and `git diff --check` passed before commit. The reviewer also passed `CARGO_NET_OFFLINE=true cargo check --workspace --all-targets --locked`. Rendering/native-input checks were not run for this non-rendering DOM API slice.
 
 **Known limitations:** parser-created text has no new per-call cap; total document text is not bounded by this API. Style/layout do not consume the revision and no incremental rendering claim follows. No DOM is exposed to `ScriptRuntime`; external-page scripts remain disabled. Native physical input and broad CSS/ES2026 conformance remain unverified.
 
 **Stop reason:** this bounded DOM foundation is implemented, locally green and reviewed. Continue the active product-readiness goal with the next contract prerequisite below.
 
-## Next bounded target — specify document binding and browser-task contracts
+## Completed bounded work — specify document binding and browser-task contracts
 
-**Target:** define a safe, bounded path for `ScriptRuntime` to interact with a document and for document changes to reach the retained render pipeline, before exposing DOM objects to JavaScript.
+**Target and scope:** inspect the actual `acro-script`, `acro-dom`, `acro-engine` and interactive-demo ownership paths. Specify page-worker ownership, stable generation-scoped handles, bounded versioned snapshots, full style/layout/paint invalidation, one-task-at-a-time FIFO scheduling, a 64-event queue, 256-job microtask slices, a 4,096-job cumulative checkpoint cap and staged trusted-fixture integration. Update runtime/system architecture, testing, roadmap and handover documentation. No runtime behavior or JavaScript binding changed.
 
-**Scope:** inspect the current `acro-script`/`acro-dom`/`acro-engine` ownership boundaries and demo page lifecycle. Record the owner-thread and lifetime model, supported initial host operations, stable-node and detached-node retention semantics, mutation-to-style/layout/scene invalidation flow, and bounded browser-task/microtask yielding. Keep the implementation external-script-disabled and preserve the existing runtime source/result/job budgets. Do not implement a general WebIDL layer, network loading, origins or timers in this design slice.
+**Before/after:** the runtime and renderer had no page integration plan. The contract now states that `ScriptRuntime` and the mutable document live on a dedicated page worker, while the UI owns native rendering and its non-thread-safe-by-contract text measurer. The UI receives bounded, revision-tagged document snapshots and performs the existing full pipeline; snapshot budgets, DOM bindings and the browser-task scheduler are not yet implemented.
 
-**Invariants:** no unsafe engine code or JavaScript handles crossing their owner thread; script work must not run on the UI thread; each host operation and job pump remains bounded; DOM changes must not leave stale scene identities or silently claim incremental layout; external-page scripts and hosted CI remain disabled.
+**Invariants:** no JavaScript handle or borrowed DOM reference crosses threads; do not execute scripts on the UI thread; reject stale page/scene generations; do not treat the revision as incremental-render evidence; no external-page scripts, network access, origins or hosted CI are enabled.
 
-**Acceptance:** an architecture decision and staged acceptance checklist make ownership, error mapping, memory limits, scheduling/yield points, invalidation and detached-node behavior explicit. Reconcile the roadmap/runtime/testing docs. Run format, no-CI and diff checks; no behavior tests are needed for a documentation-only design contract. The next implementation slice must include deterministic tests at the lowest layer that can prove the host contract.
+**Handover evidence:** preceding correction commit `b0f7350ec94f19c008062e5c8c5b1af5c15e7e91` was reviewed by GPT-6 Luna High with no actionable findings. The reviewer passed format, no-CI and diff checks and verified the previous handover hash; no tests were run for that docs-only correction.
 
-**Stop condition:** the bridge contract is reviewable and identifies the smallest implementation slice and its tests. Then implement it behind the trusted-fixture boundary; do not enable external-page JavaScript.
+**Known limitations:** the contract is design only. `RenderOutput` is still dropped by the demo after scene construction; the owner-thread runtime does not depend on `acro-dom`; there are no event listeners, document bindings, browser task queue, document aggregate limits or mutation-triggered render rebuilds. Native input, the external-page security boundary, broader CSS and full ES2026 conformance remain open.
+
+**Stop reason:** this design prerequisite is reviewable. Proceed with the first enforcement layer below; keep page script execution disabled until the staged contract is implemented and reviewed.
+
+## Next bounded target — enforce aggregate DOM budgets
+
+**Target:** bound document-owned node, attribute and string-payload growth before any DOM can be cloned to a script worker or exposed through a host binding.
+
+**Scope:** derive default limits from current fixtures and `DomMemoryStats`, then enforce them atomically across node creation, element attributes, parser-created text and `set_text_node_data`. Count detached arena nodes because the current API does not reclaim or reuse IDs. Keep the existing 1 MiB per-call text-replacement cap, stable `NodeId`s, parser recovery behavior within limits and no unsafe code. Map budget failures through `acro-html` as explicit parse errors. Document that logical byte/count limits exclude allocator metadata and are not process-RSS limits.
+
+**Invariants:** failed mutations preserve node links, payloads and revision; no ID reuse; no hidden full-arena scan on mutation hot paths; parser/host operations cannot bypass the shared per-document limits; page scripts and hosted CI remain disabled.
+
+**Acceptance:** tests prove exact-limit success and over-limit atomic failure for node count, total attributes and string bytes; changed text/attributes cannot exceed the aggregate budget; parser budget failures are deterministic; current fixture pages remain green. Run targeted DOM/HTML tests, the full local workspace check/strict Clippy, format, no-CI and diff checks. Record actual accounted-byte observations without claiming allocator or RSS bounds.
+
+**Stop condition:** aggregate limits cover parser and mutation APIs and are documented with observable tests. Then implement generation-scoped bindings for existing elements/text nodes under the trusted-fixture boundary.
 
 Hosted CI remains prohibited. Do not create or publish a PR without explicit human instruction. Continue recording exact local evidence; do not claim native interaction or broad CSS/ECMAScript coverage without it.
