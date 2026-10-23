@@ -1,6 +1,6 @@
 # JavaScript runtime decision
 
-Status reviewed 2026-10-23: a trusted-fixture `acro-script` prototype now embeds the selected upstream `rquickjs` source and passes its tests on Rust 1.87 and 1.95. Its API evaluates synchronous source, copies primitive results and applies source/result byte caps, an engine allocator limit, a JavaScript stack limit and an interrupt-callback budget. Callers must construct it near the top of a dedicated thread with at least a 2 MiB native stack; the crate does not provision or verify that thread. It does not run page scripts, expose DOM/WebIDL, schedule page tasks or load modules. The latest published `rquickjs` release still bundles QuickJS-NG 0.16.2; the pinned upstream source uses 0.17.0. The project has not run Test262 and makes no complete ECMAScript 2026 conformance claim. The workspace floor is Rust 1.87.
+Status reviewed 2026-10-23: a trusted-fixture `acro-script` prototype now embeds the selected upstream `rquickjs` source and passes its tests on Rust 1.87 and 1.95. Its API evaluates synchronous source, copies primitive results, and exposes a resumable pending-job pump capped at 256 jobs per call. It applies source/result byte caps, an engine allocator limit, a JavaScript stack limit and an interrupt-callback budget. Callers must construct it near the top of a dedicated thread with at least a 2 MiB native stack; the crate does not provision or verify that thread. It does not run page scripts, expose DOM/WebIDL, schedule browser tasks or load modules. The latest published `rquickjs` release still bundles QuickJS-NG 0.16.2; the pinned upstream source uses 0.17.0. The project has not run Test262 and makes no complete ECMAScript 2026 conformance claim. The workspace floor is Rust 1.87.
 
 ## Target and constraints
 
@@ -34,4 +34,4 @@ The Test262 repository describes tests for the latest drafts or most recently pu
 
 ## Next implementation slice
 
-Add a resumable owner-thread microtask/job pump with a requested batch size capped at 256. Count each attempted job, stop on the first thrown or interrupted job, report pending work after consuming it, and allow a later call to resume remaining jobs. Apply a fresh interrupt budget per job. Then use the recorded Test262 snapshot to build a bounded per-feature report, including the named ECMAScript 2026 additions. Keep DOM/WebIDL bindings, browser task scheduling and page integration outside these runtime slices; do not enable scripts from navigation or external pages.
+Use the recorded Test262 snapshot to build a bounded per-feature report, including the named ECMAScript 2026 additions. Keep DOM/WebIDL bindings, browser task scheduling and page integration outside this conformance slice; do not enable scripts from navigation or external pages.

@@ -10,6 +10,8 @@ const MAX_STACK_LIMIT_BYTES: usize = 256 * 1024;
 const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 const MAX_RESULT_BYTES: usize = 1024 * 1024;
 const MAX_INTERRUPT_CHECKS: usize = 1_000_000;
+/// Largest number of pending JavaScript jobs that one pump call can execute.
+pub const MAX_JOBS_PER_PUMP: usize = 256;
 
 /// Engine and input limits for one trusted-fixture JavaScript runtime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,12 +102,37 @@ pub enum ScriptValue {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScriptError {
     InvalidLimits,
+    InvalidJobBatch,
     RuntimeInitialization,
     SourceTooLarge,
     ResultTooLarge,
     UnsupportedResult,
     Interrupted,
     EvaluationFailed,
+}
+
+/// Why a bounded pending-job batch stopped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JobPumpStopReason {
+    /// The runtime has no remaining jobs.
+    QueueEmpty,
+    /// The batch limit was reached and jobs remain queued.
+    BatchLimit,
+    /// The attempted job threw; it was consumed and any later jobs remain queued.
+    JobException,
+    /// The attempted job was interrupted; it was consumed and any later jobs remain queued.
+    Interrupted,
+}
+
+/// Work completed by one bounded call to [`ScriptRuntime::pump_jobs`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct JobPumpResult {
+    /// Number of jobs attempted, including a job that threw or was interrupted.
+    pub jobs_attempted: usize,
+    /// Whether the runtime still has queued jobs after this call.
+    pub has_pending_jobs: bool,
+    /// Reason the pump stopped.
+    pub stop_reason: JobPumpStopReason,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -125,6 +152,7 @@ struct InterruptState {
 /// a UI thread or a thread with a smaller stack.
 pub struct ScriptRuntime {
     context: Context,
+    runtime: Runtime,
     limits: ScriptLimits,
     interrupt_state: Rc<Cell<InterruptState>>,
     _thread_bound: PhantomData<Rc<()>>,
@@ -152,10 +180,10 @@ impl ScriptRuntime {
         })));
 
         let context = Context::full(&runtime).map_err(|_| ScriptError::RuntimeInitialization)?;
-        drop(runtime);
 
         Ok(Self {
             context,
+            runtime,
             limits,
             interrupt_state,
             _thread_bound: PhantomData,
@@ -168,6 +196,9 @@ impl ScriptRuntime {
     }
 
     /// Evaluates one synchronous script and returns only copied primitive values.
+    ///
+    /// This does not execute pending jobs. Pump them before starting another
+    /// top-level task when microtask checkpoint ordering is required.
     pub fn evaluate(&mut self, source: &str) -> Result<ScriptValue, ScriptError> {
         if source.len() > self.limits.max_source_bytes {
             return Err(ScriptError::SourceTooLarge);
@@ -189,6 +220,69 @@ impl ScriptRuntime {
             })?;
 
             copy_primitive(value, self.limits.max_result_bytes)
+        })
+    }
+
+    /// Executes at most `max_jobs` pending QuickJS jobs and reports remaining work.
+    ///
+    /// A thrown or interrupted job counts as attempted, stops this batch and is
+    /// consumed. Any later queued jobs remain available to a subsequent call.
+    pub fn pump_jobs(&mut self, max_jobs: usize) -> Result<JobPumpResult, ScriptError> {
+        if !(1..=MAX_JOBS_PER_PUMP).contains(&max_jobs) {
+            return Err(ScriptError::InvalidJobBatch);
+        }
+
+        let mut jobs_attempted = 0;
+        while jobs_attempted < max_jobs {
+            self.interrupt_state.set(InterruptState {
+                remaining_checks: self.limits.max_interrupt_checks,
+                tripped: false,
+            });
+
+            match self.runtime.execute_pending_job() {
+                Ok(true) => {
+                    jobs_attempted += 1;
+                    if self.interrupt_state.get().tripped {
+                        return Ok(JobPumpResult {
+                            jobs_attempted,
+                            has_pending_jobs: self.runtime.is_job_pending(),
+                            stop_reason: JobPumpStopReason::Interrupted,
+                        });
+                    }
+                }
+                Ok(false) => {
+                    return Ok(JobPumpResult {
+                        jobs_attempted,
+                        has_pending_jobs: false,
+                        stop_reason: JobPumpStopReason::QueueEmpty,
+                    });
+                }
+                Err(job_exception) => {
+                    jobs_attempted += 1;
+                    let interrupted = self.interrupt_state.get().tripped;
+                    job_exception.0.with(|ctx| drop(ctx.catch()));
+                    return Ok(JobPumpResult {
+                        jobs_attempted,
+                        has_pending_jobs: self.runtime.is_job_pending(),
+                        stop_reason: if interrupted {
+                            JobPumpStopReason::Interrupted
+                        } else {
+                            JobPumpStopReason::JobException
+                        },
+                    });
+                }
+            }
+        }
+
+        let has_pending_jobs = self.runtime.is_job_pending();
+        Ok(JobPumpResult {
+            jobs_attempted,
+            has_pending_jobs,
+            stop_reason: if has_pending_jobs {
+                JobPumpStopReason::BatchLimit
+            } else {
+                JobPumpStopReason::QueueEmpty
+            },
         })
     }
 
@@ -246,7 +340,10 @@ fn copy_primitive(value: Value<'_>, max_result_bytes: usize) -> Result<ScriptVal
 
 #[cfg(test)]
 mod tests {
-    use super::{ScriptError, ScriptLimits, ScriptRuntime, ScriptValue};
+    use super::{
+        JobPumpStopReason, MAX_JOBS_PER_PUMP, ScriptError, ScriptLimits, ScriptRuntime, ScriptValue,
+    };
+    use rquickjs::Function;
 
     fn limits(
         memory_limit_bytes: usize,
@@ -263,6 +360,17 @@ mod tests {
             max_interrupt_checks,
         )
         .expect("test limits are valid")
+    }
+
+    fn enqueue_deferred_job(runtime: &mut ScriptRuntime, function_source: &str) {
+        runtime.interrupt_state.set(super::InterruptState {
+            remaining_checks: runtime.limits.max_interrupt_checks,
+            tripped: false,
+        });
+        runtime.context.with(|ctx| {
+            let function: Function = ctx.eval(function_source).expect("job function compiles");
+            function.defer(()).expect("job queues");
+        });
     }
 
     #[test]
@@ -330,6 +438,124 @@ mod tests {
         assert_eq!(
             runtime.evaluate("while (true) {}"),
             Err(ScriptError::Interrupted)
+        );
+        assert_eq!(runtime.evaluate("6 * 7"), Ok(ScriptValue::Number(42.0)));
+    }
+
+    #[test]
+    fn pumps_microtasks_in_order_and_resumes_after_batch_limit() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.jobOrder = []; Promise.resolve().then(() => { jobOrder.push('a'); Promise.resolve().then(() => jobOrder.push('c')); }); Promise.resolve().then(() => jobOrder.push('b')); 7"
+            ),
+            Ok(ScriptValue::Number(7.0))
+        );
+        assert_eq!(
+            runtime.pump_jobs(1),
+            Ok(super::JobPumpResult {
+                jobs_attempted: 1,
+                has_pending_jobs: true,
+                stop_reason: JobPumpStopReason::BatchLimit,
+            })
+        );
+        assert_eq!(
+            runtime.pump_jobs(1),
+            Ok(super::JobPumpResult {
+                jobs_attempted: 1,
+                has_pending_jobs: true,
+                stop_reason: JobPumpStopReason::BatchLimit,
+            })
+        );
+        assert_eq!(
+            runtime.pump_jobs(1),
+            Ok(super::JobPumpResult {
+                jobs_attempted: 1,
+                has_pending_jobs: false,
+                stop_reason: JobPumpStopReason::QueueEmpty,
+            })
+        );
+        assert_eq!(
+            runtime.evaluate("jobOrder.join('')"),
+            Ok(ScriptValue::String("abc".into()))
+        );
+    }
+
+    #[test]
+    fn rejects_job_batches_outside_the_hard_cap() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+
+        assert_eq!(runtime.pump_jobs(0), Err(ScriptError::InvalidJobBatch));
+        assert_eq!(
+            runtime.pump_jobs(MAX_JOBS_PER_PUMP + 1),
+            Err(ScriptError::InvalidJobBatch)
+        );
+
+        runtime
+            .evaluate(
+                "globalThis.jobCount = 0; for (let i = 0; i < 257; i++) Promise.resolve().then(() => jobCount++); 1",
+            )
+            .expect("fixture queues 257 jobs");
+        assert_eq!(
+            runtime.pump_jobs(MAX_JOBS_PER_PUMP),
+            Ok(super::JobPumpResult {
+                jobs_attempted: MAX_JOBS_PER_PUMP,
+                has_pending_jobs: true,
+                stop_reason: JobPumpStopReason::BatchLimit,
+            })
+        );
+        assert_eq!(
+            runtime.pump_jobs(1),
+            Ok(super::JobPumpResult {
+                jobs_attempted: 1,
+                has_pending_jobs: false,
+                stop_reason: JobPumpStopReason::QueueEmpty,
+            })
+        );
+        assert_eq!(runtime.evaluate("jobCount"), Ok(ScriptValue::Number(257.0)));
+    }
+
+    #[test]
+    fn consumes_a_throwing_job_and_resumes_the_remaining_queue() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        enqueue_deferred_job(&mut runtime, "() => { throw new Error('job failed'); }");
+        enqueue_deferred_job(&mut runtime, "() => { globalThis.afterJobError = true; }");
+
+        assert_eq!(
+            runtime.pump_jobs(2),
+            Ok(super::JobPumpResult {
+                jobs_attempted: 1,
+                has_pending_jobs: true,
+                stop_reason: JobPumpStopReason::JobException,
+            })
+        );
+        assert_eq!(
+            runtime.pump_jobs(1),
+            Ok(super::JobPumpResult {
+                jobs_attempted: 1,
+                has_pending_jobs: false,
+                stop_reason: JobPumpStopReason::QueueEmpty,
+            })
+        );
+        assert_eq!(
+            runtime.evaluate("afterJobError"),
+            Ok(ScriptValue::Boolean(true))
+        );
+    }
+
+    #[test]
+    fn interrupts_a_pending_job_and_keeps_runtime_usable() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        enqueue_deferred_job(&mut runtime, "() => { while (true) {} }");
+
+        assert_eq!(
+            runtime.pump_jobs(1),
+            Ok(super::JobPumpResult {
+                jobs_attempted: 1,
+                has_pending_jobs: false,
+                stop_reason: JobPumpStopReason::Interrupted,
+            })
         );
         assert_eq!(runtime.evaluate("6 * 7"), Ok(ScriptValue::Number(42.0)));
     }
