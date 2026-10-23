@@ -34,4 +34,4 @@ The Test262 repository describes tests for the latest drafts or most recently pu
 
 ## Next implementation slice
 
-Add a resumable owner-thread microtask/job pump with a hard per-call job limit, surfaced job failures and a fresh interrupt budget per job. Then use the recorded Test262 snapshot to build a bounded per-feature report, including the named ECMAScript 2026 additions. Keep DOM/WebIDL bindings, browser task scheduling and page integration outside these runtime slices; do not enable scripts from navigation or external pages.
+Add a resumable owner-thread microtask/job pump with a requested batch size capped at 256. Count each attempted job, stop on the first thrown or interrupted job, report pending work after consuming it, and allow a later call to resume remaining jobs. Apply a fresh interrupt budget per job. Then use the recorded Test262 snapshot to build a bounded per-feature report, including the named ECMAScript 2026 additions. Keep DOM/WebIDL bindings, browser task scheduling and page integration outside these runtime slices; do not enable scripts from navigation or external pages.
