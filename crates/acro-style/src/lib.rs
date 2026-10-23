@@ -38,11 +38,12 @@ impl MediaViewport {
     }
 }
 
-/// Current pointer-hover and keyboard-focus targets supplied for one style computation.
+/// Current pointer-hover, keyboard-focus, and press targets supplied for one style computation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StyleInteractionState {
     pub hover_target: Option<NodeId>,
     pub focus_target: Option<NodeId>,
+    pub active_target: Option<NodeId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2576,6 +2577,35 @@ mod tests {
             },
         );
         assert_eq!(other_focused.get(other).color, super::Color::BLACK);
+    }
+
+    #[test]
+    fn active_selectors_match_only_the_explicit_element_and_support_negation() {
+        let document = parse(
+            "<style>#target { color: blue; } #target:active { color: red; } #ancestor:active { background-color: blue; } #other:not(:active) { color: green; }</style><main id='ancestor'><span id='target'>text</span></main><p id='other'></p>",
+        )
+        .unwrap();
+        let target = node_with_id(&document, "target");
+        let ancestor = node_with_id(&document, "ancestor");
+        let other = node_with_id(&document, "other");
+
+        let active = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                active_target: Some(target),
+                ..StyleInteractionState::default()
+            },
+        );
+        assert_eq!(active.get(target).color, super::Color::rgb(255, 0, 0));
+        assert_ne!(
+            active.get(ancestor).background,
+            super::Color::rgb(0, 0, 255)
+        );
+        assert_eq!(active.get(other).color, super::Color::rgb(0, 128, 0));
+
+        let inactive =
+            compute_styles_with_interaction_state(&document, StyleInteractionState::default());
+        assert_eq!(inactive.get(target).color, super::Color::rgb(0, 0, 255));
     }
 
     #[test]

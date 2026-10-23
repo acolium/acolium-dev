@@ -673,6 +673,7 @@ mod demo {
                 acro_style::StyleInteractionState {
                     hover_target: self.hover_target,
                     focus_target,
+                    active_target: None,
                 },
                 current_styles,
             )

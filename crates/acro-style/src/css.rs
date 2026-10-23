@@ -81,6 +81,7 @@ struct CompoundSelector {
     empty_count: u16,
     hover_count: u16,
     focus_count: u16,
+    active_count: u16,
     nth_children: Vec<NthChild>,
     nth_last_children: Vec<NthChild>,
     of_type_selectors: Vec<OfTypeSelector>,
@@ -107,6 +108,7 @@ enum SimpleSelector {
     Lang(Box<str>),
     Hover,
     Focus,
+    Active,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -272,6 +274,7 @@ pub(super) struct SelectorMatchScratch {
     language_source_ready: Vec<u64>,
     hovered_elements: Vec<u64>,
     focused_elements: Vec<u64>,
+    active_element: Option<NodeId>,
 }
 
 impl SelectorMatchScratch {
@@ -282,6 +285,11 @@ impl SelectorMatchScratch {
     ) {
         self.set_hover_target(document, targets.hover_target);
         self.set_focus_target(document, targets.focus_target);
+        self.active_element = targets.active_target.filter(|node_id| {
+            document
+                .node(*node_id)
+                .is_some_and(|node| matches!(node.kind(), NodeKind::Element(_)))
+        });
     }
 
     pub(super) fn set_hover_target(&mut self, document: &Document, target: Option<NodeId>) {
@@ -335,6 +343,10 @@ impl SelectorMatchScratch {
         self.focused_elements
             .get(node_id.index() / HOVERED_NODE_BITS)
             .is_some_and(|bits| bits & (1_u64 << (node_id.index() % HOVERED_NODE_BITS)) != 0)
+    }
+
+    fn is_active(&self, node_id: NodeId) -> bool {
+        self.active_element == Some(node_id)
     }
 
     fn language_source(&mut self, document: &Document, node_id: NodeId) -> Option<NodeId> {
@@ -831,6 +843,7 @@ impl CompoundSelector {
                 .saturating_add(self.empty_count)
                 .saturating_add(self.hover_count)
                 .saturating_add(self.focus_count)
+                .saturating_add(self.active_count)
                 .saturating_add(u16::try_from(self.nth_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.nth_last_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.of_type_selectors.len()).unwrap_or(u16::MAX))
@@ -859,6 +872,7 @@ impl CompoundSelector {
             .saturating_add(usize::from(self.empty_count))
             .saturating_add(usize::from(self.hover_count))
             .saturating_add(usize::from(self.focus_count))
+            .saturating_add(usize::from(self.active_count))
             .saturating_add(self.nth_children.len())
             .saturating_add(self.nth_last_children.len())
             .saturating_add(self.of_type_selectors.len())
@@ -914,6 +928,7 @@ impl CompoundSelector {
             && (self.root_count == 0 || is_document_element(document, node_id))
             && (self.hover_count == 0 || scratch.is_hovered(node_id))
             && (self.focus_count == 0 || scratch.is_focused(node_id))
+            && (self.active_count == 0 || scratch.is_active(node_id))
             && (self.empty_count == 0
                 || !document.children(node_id).any(|child_id| {
                     document
@@ -983,7 +998,8 @@ impl SimpleSelector {
             | Self::OfType(_)
             | Self::Lang(_)
             | Self::Hover
-            | Self::Focus => Specificity(0, 1, 0),
+            | Self::Focus
+            | Self::Active => Specificity(0, 1, 0),
             Self::Universal => Specificity::default(),
         }
     }
@@ -1035,6 +1051,7 @@ impl SimpleSelector {
             Self::Lang(language) => scratch.matches_language(document, node_id, language),
             Self::Hover => scratch.is_hovered(node_id),
             Self::Focus => scratch.is_focused(node_id),
+            Self::Active => scratch.is_active(node_id),
         }
     }
 }
@@ -1524,6 +1541,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
     let mut empty_count = 0_u16;
     let mut hover_count = 0_u16;
     let mut focus_count = 0_u16;
+    let mut active_count = 0_u16;
     let mut nth_children = Vec::new();
     let mut nth_last_children = Vec::new();
     let mut of_type_selectors = Vec::new();
@@ -1565,6 +1583,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
                 hover_count = hover_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("focus") {
                 focus_count = focus_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("active") {
+                active_count = active_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("nth-child") {
                 if bytes.get(end) != Some(&b'(') {
                     return None;
@@ -1659,6 +1679,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         && empty_count == 0
         && hover_count == 0
         && focus_count == 0
+        && active_count == 0
         && nth_children.is_empty()
         && nth_last_children.is_empty()
         && of_type_selectors.is_empty()
@@ -1682,6 +1703,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         empty_count,
         hover_count,
         focus_count,
+        active_count,
         nth_children,
         nth_last_children,
         of_type_selectors,
@@ -1743,6 +1765,9 @@ fn parse_simple_selector(source: &str) -> Option<SimpleSelector> {
     }
     if compound.focus_count == 1 {
         return Some(SimpleSelector::Focus);
+    }
+    if compound.active_count == 1 {
+        return Some(SimpleSelector::Active);
     }
     None
 }
@@ -3777,6 +3802,24 @@ mod tests {
         }
         assert!(parse_selector(":hover()").is_none());
         assert!(parse_selector(":hovering").is_none());
+    }
+
+    #[test]
+    fn active_selector_parser_preserves_specificity_and_negation() {
+        for (source, specificity) in [
+            (":active", super::Specificity(0, 1, 0)),
+            ("button:ACTIVE", super::Specificity(0, 1, 1)),
+            (".target:active:active", super::Specificity(0, 3, 0)),
+            (":not(:active)", super::Specificity(0, 1, 0)),
+        ] {
+            assert_eq!(
+                parse_selector(source).unwrap().specificity(),
+                specificity,
+                "{source}"
+            );
+        }
+        assert!(parse_selector(":active()").is_none());
+        assert!(parse_selector(":activer").is_none());
     }
 
     #[test]

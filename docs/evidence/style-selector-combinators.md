@@ -424,3 +424,11 @@ The optimized benchmark compares `.target:lang(en)` with `.target` on identical 
 | 2,048 | 459.664 / 461.990 | 492.363 / 492.495 | 6.6–7.1% | 25,380 bytes |
 
 These are full style-pass synthetic measurements, not isolated selector latency, allocation counts, RSS, or representative-site bounds. No speed improvement is claimed; the observation records the cost of language matching and its temporary state.
+
+## Selectors Level 3 active state
+
+`:active` matches only the explicit element target supplied through `StyleInteractionState`. The
+style pass stores that single `NodeId` directly, so it adds no per-document scratch allocation or
+retained DOM state. The interactive demo has not yet connected pointer-press events to this style
+state. Parser specificity, negation, direct-target matching and a rendered text command are covered
+by deterministic style and engine tests.
