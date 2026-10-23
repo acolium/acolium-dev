@@ -73,6 +73,7 @@ struct CompoundSelector {
     first_child_count: u16,
     last_child_count: u16,
     nth_children: Vec<NthChild>,
+    nth_last_children: Vec<NthChild>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -110,6 +111,8 @@ pub(super) struct SelectorMatchScratch {
     last_element_children_ready: bool,
     element_child_positions: Vec<u16>,
     element_child_positions_ready: bool,
+    element_child_positions_from_end: Vec<u16>,
+    element_child_positions_from_end_ready: bool,
 }
 
 impl SelectorMatchScratch {
@@ -174,6 +177,16 @@ impl SelectorMatchScratch {
             .is_some_and(|position| nth_child.matches_position(position))
     }
 
+    fn nth_last_child_matches(
+        &mut self,
+        document: &Document,
+        node_id: NodeId,
+        nth_child: NthChild,
+    ) -> bool {
+        self.element_child_position_from_end(document, node_id)
+            .is_some_and(|position| nth_child.matches_position(position))
+    }
+
     fn element_child_position(&mut self, document: &Document, node_id: NodeId) -> Option<u16> {
         if !self.element_child_positions_ready {
             self.element_child_positions.clear();
@@ -193,6 +206,43 @@ impl SelectorMatchScratch {
             self.element_child_positions_ready = true;
         }
         self.element_child_positions
+            .get(node_id.index())
+            .copied()
+            .filter(|position| *position != 0)
+    }
+
+    fn element_child_position_from_end(
+        &mut self,
+        document: &Document,
+        node_id: NodeId,
+    ) -> Option<u16> {
+        if !self.element_child_positions_from_end_ready {
+            self.element_child_positions_from_end.clear();
+            self.element_child_positions_from_end
+                .resize(document.len(), 0);
+            for parent_id in document.node_ids() {
+                let mut remaining = 0_u16;
+                for child_id in document.children(parent_id) {
+                    if matches!(
+                        document.node(child_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    ) {
+                        remaining = remaining.saturating_add(1);
+                    }
+                }
+                for child_id in document.children(parent_id) {
+                    if matches!(
+                        document.node(child_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    ) {
+                        self.element_child_positions_from_end[child_id.index()] = remaining;
+                        remaining = remaining.saturating_sub(1);
+                    }
+                }
+            }
+            self.element_child_positions_from_end_ready = true;
+        }
+        self.element_child_positions_from_end
             .get(node_id.index())
             .copied()
             .filter(|position| *position != 0)
@@ -394,6 +444,10 @@ impl CompoundSelector {
                 .nth_children
                 .iter()
                 .all(|&nth_child| scratch.nth_child_matches(document, node_id, nth_child))
+            && self
+                .nth_last_children
+                .iter()
+                .all(|&nth_child| scratch.nth_last_child_matches(document, node_id, nth_child))
     }
 }
 
@@ -791,6 +845,9 @@ fn parse_selector(source: &str) -> Option<Selector> {
                         .saturating_add(compound.last_child_count)
                         .saturating_add(
                             u16::try_from(compound.nth_children.len()).unwrap_or(u16::MAX),
+                        )
+                        .saturating_add(
+                            u16::try_from(compound.nth_last_children.len()).unwrap_or(u16::MAX),
                         ),
                 ),
                 specificity
@@ -814,6 +871,7 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
     let mut first_child_count = 0_u16;
     let mut last_child_count = 0_u16;
     let mut nth_children = Vec::new();
+    let mut nth_last_children = Vec::new();
 
     if bytes.first() == Some(&b'*') {
         cursor = 1;
@@ -847,6 +905,21 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
                 nth_children.push(parse_nth_child(source.get(argument_start..argument_end)?)?);
                 cursor = argument_end + 1;
                 continue;
+            } else if source[start..end].eq_ignore_ascii_case("nth-last-child") {
+                if bytes.get(end) != Some(&b'(') {
+                    return None;
+                }
+                let argument_start = end + 1;
+                let argument_end = bytes[argument_start..]
+                    .iter()
+                    .position(|&byte| byte == b')')?
+                    .saturating_add(argument_start);
+                if bytes[argument_start..argument_end].contains(&b'(') {
+                    return None;
+                }
+                nth_last_children.push(parse_nth_child(source.get(argument_start..argument_end)?)?);
+                cursor = argument_end + 1;
+                continue;
             } else {
                 return None;
             }
@@ -873,6 +946,7 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
         && first_child_count == 0
         && last_child_count == 0
         && nth_children.is_empty()
+        && nth_last_children.is_empty()
         && source != "*"
     {
         return None;
@@ -885,6 +959,7 @@ fn parse_compound_selector(source: &str) -> Option<CompoundSelector> {
         first_child_count,
         last_child_count,
         nth_children,
+        nth_last_children,
     })
 }
 
@@ -2523,6 +2598,12 @@ mod tests {
                 .combinators,
             [Combinator::AdjacentSibling]
         );
+        assert_eq!(
+            parse_selector("div:nth-last-child(2n + 1) + span")
+                .unwrap()
+                .combinators,
+            [Combinator::AdjacentSibling]
+        );
 
         let first_child =
             parse_selector("main .card:FIRST-CHILD > span#focus:first-child").unwrap();
@@ -2560,6 +2641,9 @@ mod tests {
             "div:nth-child(+ 2)",
             "div:nth-child(10n+-1)",
             "div:nth-child(n +)",
+            "div:nth-last-child()",
+            "div:nth-last-child(3 n)",
+            "div:nth-last-child(1n+9223372036854775808)",
             "div:nth-child(1n+9223372036854775808)",
             "div:nth-child(-9223372036854775809n)",
             "div:nth-child((2n+1))",
@@ -2569,6 +2653,7 @@ mod tests {
             "div:first-childing",
             "div:last-child()",
             "div:last-childing",
+            "div:nth-last-childing(2)",
         ] {
             assert!(parse_selector(source).is_none(), "accepted {source:?}");
         }
@@ -2595,6 +2680,14 @@ mod tests {
             let selector = parse_selector(&format!(".item:nth-child({argument})")).unwrap();
             assert_eq!(selector.compounds[0].nth_children, [expected], "{argument}");
             assert_eq!(selector.specificity(), super::Specificity(0, 2, 0));
+
+            let selector = parse_selector(&format!(".item:nth-last-child({argument})")).unwrap();
+            assert_eq!(
+                selector.compounds[0].nth_last_children,
+                [expected],
+                "{argument}"
+            );
+            assert_eq!(selector.specificity(), super::Specificity(0, 2, 0));
         }
 
         let chain = parse_selector(
@@ -2611,6 +2704,31 @@ mod tests {
             [NthChild { a: 2, b: 1 }, NthChild { a: 0, b: 4 }]
         );
         assert_eq!(chain.specificity(), super::Specificity(1, 4, 2));
+
+        let chain = parse_selector(
+            "main .card:NTH-LAST-CHILD(+3n - 2) > span#focus:nth-last-child(odd):nth-last-child(4)",
+        )
+        .unwrap();
+        assert_eq!(
+            chain.combinators,
+            [Combinator::Descendant, Combinator::Child]
+        );
+        assert_eq!(
+            chain.compounds[1].nth_last_children,
+            [NthChild { a: 3, b: -2 }]
+        );
+        assert_eq!(
+            chain.compounds[2].nth_last_children,
+            [NthChild { a: 2, b: 1 }, NthChild { a: 0, b: 4 }]
+        );
+        assert_eq!(chain.specificity(), super::Specificity(1, 4, 2));
+
+        let nth_last = parse_selector("main .card:NTH-LAST-CHILD(+3n - 2) > span#focus").unwrap();
+        assert_eq!(
+            nth_last.compounds[1].nth_last_children,
+            [NthChild { a: 3, b: -2 }]
+        );
+        assert_eq!(nth_last.specificity(), super::Specificity(1, 2, 2));
     }
 
     #[test]
@@ -2650,8 +2768,12 @@ mod tests {
         let root_selector = parse_selector("html:first-child").unwrap();
         let root_last_selector = parse_selector("html:last-child").unwrap();
         let root_nth_selector = parse_selector("html:nth-child(1)").unwrap();
+        let root_nth_last_selector = parse_selector("html:nth-last-child(1)").unwrap();
         let second_nth_selector = parse_selector("em:nth-child(2)").unwrap();
         let never_nth_selector = parse_selector("em:nth-child(0n)").unwrap();
+        let first_from_end_nth_selector = parse_selector("em:nth-last-child(1)").unwrap();
+        let second_from_end_nth_selector = parse_selector("span:nth-last-child(2)").unwrap();
+        let never_nth_last_selector = parse_selector("em:nth-last-child(0n)").unwrap();
         let child_selector = parse_selector("span:first-child").unwrap();
         let non_last_selector = parse_selector("span:last-child").unwrap();
         let last_selector = parse_selector("em:last-child").unwrap();
@@ -2660,12 +2782,20 @@ mod tests {
         assert!(root_selector.matches(&document, root, &mut scratch));
         assert!(root_last_selector.matches(&document, root, &mut scratch));
         assert!(root_nth_selector.matches(&document, root, &mut scratch));
+        assert!(root_nth_last_selector.matches(&document, root, &mut scratch));
         assert!(child_selector.matches(&document, child, &mut scratch));
         assert!(!non_last_selector.matches(&document, child, &mut scratch));
         assert!(last_selector.matches(&document, last_child, &mut scratch));
         assert!(second_nth_selector.matches(&document, last_child, &mut scratch));
         assert!(!never_nth_selector.matches(&document, last_child, &mut scratch));
+        assert!(first_from_end_nth_selector.matches(&document, last_child, &mut scratch));
+        assert!(second_from_end_nth_selector.matches(&document, child, &mut scratch));
+        assert!(!never_nth_last_selector.matches(&document, last_child, &mut scratch));
         assert_eq!(scratch.element_child_positions.len(), document.len());
+        assert_eq!(
+            scratch.element_child_positions_from_end.len(),
+            document.len()
+        );
     }
 
     #[test]

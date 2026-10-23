@@ -1,0 +1,23 @@
+<style>
+html:nth-last-child(1) { background-color: yellow; }
+#items > .item:nth-last-child(odd) { color: green; }
+#items > .item:nth-last-child(-n + 2) { font-weight: 700; }
+#groups > .group:nth-last-child(odd) > .target:nth-last-child(3n) { background-color: blue; }
+#both > .both:nth-child(odd):nth-last-child(even) { background-color: purple; }
+</style>
+<ul id="items">
+  <li id="one" class="item">First item</li>
+  <!-- Non-element nodes do not affect nth-last-child positions. -->
+  <li id="two" class="item">Second item</li>
+  <li id="three" class="item">Third item</li>
+  <li id="four" class="item">Fourth item</li>
+</ul>
+<div id="groups">
+  <div class="group" id="group-one">
+    <span class="target" id="group-one-target"></span>
+  </div>
+  <div class="group" id="group-two">
+    <span class="target" id="group-two-target"></span><span></span><span></span>
+  </div>
+</div>
+<div id="both"><span id="both-target" class="both"></span><span></span></div>
