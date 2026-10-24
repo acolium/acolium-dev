@@ -655,7 +655,7 @@ pub fn layout_document_with_images(
                         if !space_width.is_finite() || space_width < 0.0 {
                             return Err(LayoutError::InvalidTextMetrics);
                         }
-                        if style.white_space == WhiteSpace::Normal
+                        if style.white_space != WhiteSpace::NoWrap
                             && flow.x > flow.line_start_x
                             && flow.x
                                 + space_width
@@ -7030,6 +7030,29 @@ mod tests {
                 Some("clean" | "live" | "wide" | "x")
             )
         }));
+    }
+
+    #[test]
+    fn pre_line_wraps_inline_text_inputs_after_preceding_text() {
+        let document = parse(
+            "<div style='width:24px;white-space:pre-line'><span>aa</span><input id='field' size='1' value='x'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(24.0, 100.0), &FixedMeasurer).unwrap();
+        let text = layout
+            .text
+            .iter()
+            .find(|fragment| layout.text_sources.source(fragment.source) == Some("aa"))
+            .unwrap();
+        let input = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document, "field"))
+            .unwrap();
+
+        assert!(input.rect.origin.y > text.rect.origin.y);
     }
 
     #[test]
