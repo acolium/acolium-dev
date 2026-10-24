@@ -375,8 +375,10 @@ impl PageWorker {
 
     /// Attempts to enqueue one task without blocking the caller.
     ///
-    /// Queue-full and lock-contention failures request a coalesced owner wake once ingress
-    /// capacity is available. The owner may retain and retry the task until that wake arrives.
+    /// With [`Self::spawn_with_update_wakeup`], queue-full and lock-contention failures request a
+    /// coalesced owner wake once ingress capacity is available. [`Self::spawn`] uses a no-op wake
+    /// callback, and [`Self::spawn_with_snapshot_wakeup`] remains snapshot-only; their owners must
+    /// arrange another retry path for retained tasks.
     pub fn submit(&self, task: BrowserTask) -> PageWorkerSubmitOutcome {
         if task.generation() != self.generation {
             return PageWorkerSubmitOutcome::StaleGeneration;
