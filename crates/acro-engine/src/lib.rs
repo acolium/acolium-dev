@@ -1582,6 +1582,8 @@ mod tests {
                 })
             }
             DisplayCommand::FillRect { .. } => true,
+            DisplayCommand::FillRoundedRect { .. } => true,
+            DisplayCommand::FillRoundedBorder { .. } => true,
             DisplayCommand::DrawImage { resource, .. } => scene.image_resource(*resource).is_some(),
             DisplayCommand::ClearCanvas { .. } => true,
             DisplayCommand::BeginViewportOverlay => true,
@@ -1610,6 +1612,8 @@ mod tests {
                 })
             }
             DisplayCommand::FillRect { .. } => true,
+            DisplayCommand::FillRoundedRect { .. } => true,
+            DisplayCommand::FillRoundedBorder { .. } => true,
             DisplayCommand::DrawImage { resource, .. } => scene.image_resource(*resource).is_some(),
             DisplayCommand::ClearCanvas { .. } => true,
             DisplayCommand::BeginViewportOverlay => true,

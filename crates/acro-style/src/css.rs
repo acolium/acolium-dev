@@ -24,6 +24,7 @@ pub(super) enum Property {
     BorderColor(Option<Color>),
     BorderStyle(BorderStyle),
     BorderWidths([f32; 4]),
+    BorderRadius(f32),
     Display(Display),
     FlexWrap(FlexWrap),
     Visibility(Visibility),
@@ -2880,6 +2881,10 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderWidths)
                 .into_iter()
                 .collect(),
+            "border-radius" => parse_length(value, false)
+                .map(Property::BorderRadius)
+                .into_iter()
+                .collect(),
             "display" => match value.to_ascii_lowercase().as_str() {
                 "none" => Some(Property::Display(Display::None)),
                 "inline" => Some(Property::Display(Display::Inline)),
@@ -4226,6 +4231,16 @@ mod tests {
                 Property::BorderStyle(BorderStyle::Solid),
                 Property::BorderColor(None),
             ]
+        );
+    }
+
+    #[test]
+    fn parses_only_one_nonnegative_pixel_border_radius() {
+        assert_eq!(
+            parse_declarations(
+                "border-radius: 0; border-radius: 12PX; border-radius: 1px 2px; border-radius: 8px / 4px; border-radius: 50%; border-radius: -1px; border-radius: infinitypx;"
+            ),
+            [Property::BorderRadius(0.0), Property::BorderRadius(12.0)]
         );
     }
 

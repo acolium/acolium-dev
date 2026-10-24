@@ -4474,7 +4474,7 @@ mod demo {
             render_document_with_linked_stylesheets_and_images, render_html_with_images,
         };
         use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, NodeId};
-        use acro_geometry::{Point, Rect, Size};
+        use acro_geometry::{CornerMask, Point, Rect, Size};
         use acro_interaction::NavigationRequest;
         use acro_layout::TextMeasurer;
         use acro_paint::{DisplayCommand, HitTestItem};
@@ -9364,12 +9364,16 @@ mod demo {
                         node: behind,
                         rect: overlap,
                         clip_rect: None,
+                        border_radius: 0.0,
+                        border_radius_corners: CornerMask::ALL,
                         cursor: acro_foundation::Cursor::Auto,
                     },
                     HitTestItem::Box {
                         node: front,
                         rect: overlap,
                         clip_rect: None,
+                        border_radius: 0.0,
+                        border_radius_corners: CornerMask::ALL,
                         cursor: acro_foundation::Cursor::Auto,
                     },
                 ],

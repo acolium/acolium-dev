@@ -2,7 +2,7 @@
 //! Retained-scene boundary between document paint and GPU backends.
 
 use acro_foundation::{Cursor, NodeId};
-use acro_geometry::{Point, Rect};
+use acro_geometry::{CornerMask, Point, Rect, RoundedRect};
 use acro_image::{DecodedImage, ImageResourceId, ImageResourceStats, ImageResources};
 use acro_layout::CopyTextNode;
 use acro_layout::TextInputHitFragment;
@@ -287,8 +287,17 @@ impl Scene {
                     node,
                     rect,
                     clip_rect,
+                    border_radius,
+                    border_radius_corners,
                     cursor: item_cursor,
-                } if contains_with_clip(rect, clip_rect, document_point) => {
+                } if contains_box(
+                    rect,
+                    border_radius,
+                    border_radius_corners,
+                    clip_rect,
+                    document_point,
+                ) =>
+                {
                     let link = self.link_hit_regions.iter().rev().find(|region| {
                         region.target_node == node
                             && contains_with_clip(region.rect, region.clip_rect, document_point)
@@ -400,8 +409,18 @@ impl Scene {
             .copied()
             .find(|item| match item {
                 HitTestItem::Box {
-                    rect, clip_rect, ..
-                } => contains_with_clip(*rect, *clip_rect, document_point),
+                    rect,
+                    clip_rect,
+                    border_radius,
+                    border_radius_corners,
+                    ..
+                } => contains_box(
+                    *rect,
+                    *border_radius,
+                    *border_radius_corners,
+                    *clip_rect,
+                    document_point,
+                ),
                 HitTestItem::Text {
                     region_index,
                     link_region_index,
@@ -624,6 +643,21 @@ fn contains_with_clip(
     rect.contains(point) && clip_rect.is_none_or(|clip| clip.contains(point))
 }
 
+fn contains_box(
+    rect: Rect,
+    border_radius: f32,
+    border_radius_corners: CornerMask,
+    clip_rect: Option<Rect>,
+    point: Point,
+) -> bool {
+    let inside_shape = if border_radius > 0.0 && border_radius.is_finite() {
+        RoundedRect::uniform_masked(rect, border_radius, border_radius_corners).contains(point)
+    } else {
+        rect.contains(point)
+    };
+    inside_shape && clip_rect.is_none_or(|clip| clip.contains(point))
+}
+
 fn resolve_cursor(cursor: Cursor, text_target: bool) -> Cursor {
     match cursor {
         Cursor::Auto if text_target => Cursor::Text,
@@ -637,7 +671,7 @@ mod tests {
     use std::sync::Arc;
 
     use acro_foundation::{Cursor, NodeId};
-    use acro_geometry::{Point, Rect, Size};
+    use acro_geometry::{CornerMask, Point, Rect, Size};
     use acro_html::parse;
     use acro_layout::{TextMeasurer, layout_document};
     use acro_paint::{
@@ -724,6 +758,8 @@ mod tests {
             node: cover,
             rect: region.rect,
             clip_rect: None,
+            border_radius: 0.0,
+            border_radius_corners: CornerMask::ALL,
             cursor: Cursor::Default,
         });
         scene.replace(&display_list);
@@ -793,6 +829,8 @@ mod tests {
                 node: NodeId::from_index(0).unwrap(),
                 rect: Rect::new(1.0, 1.0, 4.0, 4.0),
                 clip_rect: None,
+                border_radius: 0.0,
+                border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Auto,
             }],
             ..DisplayList::default()
@@ -855,6 +893,8 @@ mod tests {
                 node: target_node,
                 rect: link_rect,
                 clip_rect: None,
+                border_radius: 0.0,
+                border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Pointer,
             }],
             ..DisplayList::default()
@@ -868,6 +908,64 @@ mod tests {
             scene.hit_test_link_and_cursor(Point::new(46.0, 24.0), Point::default());
         assert_eq!(link.map(|region| region.target.as_ref()), Some("/inline"));
         assert_eq!(cursor, Cursor::Pointer);
+    }
+
+    #[test]
+    fn rounded_box_hit_testing_uses_the_painted_corner_shape() {
+        let target = NodeId::from_index(1).unwrap();
+        let rect = Rect::new(10.0, 20.0, 40.0, 20.0);
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            hit_test_items: vec![HitTestItem::Box {
+                node: target,
+                rect,
+                clip_rect: None,
+                border_radius: 10.0,
+                border_radius_corners: CornerMask::ALL,
+                cursor: Cursor::Pointer,
+            }],
+            ..DisplayList::default()
+        });
+
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(30.0, 30.0), Point::default()),
+            Some(SceneHit::Box(target))
+        );
+        assert_ne!(
+            scene.hit_test_topmost(Point::new(11.0, 21.0), Point::default()),
+            Some(SceneHit::Box(target))
+        );
+        assert_eq!(
+            scene.hit_test_cursor(Point::new(11.0, 21.0), Point::default()),
+            Cursor::Default
+        );
+    }
+
+    #[test]
+    fn hit_testing_keeps_unselected_inline_fragment_corners_square() {
+        let target = NodeId::from_index(1).unwrap();
+        let rect = Rect::new(10.0, 20.0, 40.0, 20.0);
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            hit_test_items: vec![HitTestItem::Box {
+                node: target,
+                rect,
+                clip_rect: None,
+                border_radius: 10.0,
+                border_radius_corners: CornerMask::new(true, false, false, true),
+                cursor: Cursor::Pointer,
+            }],
+            ..DisplayList::default()
+        });
+
+        assert_ne!(
+            scene.hit_test_topmost(Point::new(11.0, 21.0), Point::default()),
+            Some(SceneHit::Box(target))
+        );
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(49.0, 21.0), Point::default()),
+            Some(SceneHit::Box(target))
+        );
     }
 
     #[test]
@@ -1126,6 +1224,8 @@ mod tests {
                     node: NodeId::from_index(3).unwrap(),
                     rect: blocker_rect,
                     clip_rect: None,
+                    border_radius: 0.0,
+                    border_radius_corners: CornerMask::ALL,
                     cursor: Cursor::Default,
                 },
             ],
@@ -1344,6 +1444,8 @@ mod tests {
                     node: NodeId::from_index(2).unwrap(),
                     rect,
                     clip_rect: None,
+                    border_radius: 0.0,
+                    border_radius_corners: CornerMask::ALL,
                     cursor: Cursor::Default,
                 },
             ],

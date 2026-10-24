@@ -2643,7 +2643,7 @@ mod tests {
 
     use super::{ElementClickController, ElementKeyboardController};
     use acro_foundation::{Cursor, NodeId};
-    use acro_geometry::{Point, Rect};
+    use acro_geometry::{CornerMask, Point, Rect};
     use acro_layout::{CopyTextNode, TextInputHitFragment};
     use acro_paint::{HitTestItem, ImageHitRegion, LinkHitRegion, TextHitRegion};
     use acro_platform::{CursorStyle, PointerButton};
@@ -2780,6 +2780,8 @@ mod tests {
                 node,
                 rect,
                 clip_rect: None,
+                border_radius: 0.0,
+                border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Auto,
             }],
             ..acro_paint::DisplayList::default()
@@ -2956,6 +2958,8 @@ mod tests {
                 node: target,
                 rect,
                 clip_rect: Some(clip),
+                border_radius: 0.0,
+                border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Default,
             }],
             ..acro_paint::DisplayList::default()

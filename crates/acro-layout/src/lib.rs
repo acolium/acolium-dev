@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use acro_dom::{Document, NodeKind};
 use acro_foundation::{Cursor, NodeId};
-use acro_geometry::{Point, Rect, Size};
+use acro_geometry::{CornerMask, Point, Rect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
@@ -48,6 +48,8 @@ pub struct BoxFragment {
     pub rect: Rect,
     pub background: Color,
     pub border: Border,
+    pub border_radius: f32,
+    pub border_radius_corners: CornerMask,
     pub cursor: Cursor,
 }
 
@@ -821,6 +823,8 @@ fn layout_document_with_tab_refinement_limit(
                             rect: outer_rect,
                             background: style.background,
                             border: style.border,
+                            border_radius: visible_border_radius(style),
+                            border_radius_corners: CornerMask::ALL,
                             cursor: style.cursor,
                         });
                         if let Some(caret_advance) = caret_advance {
@@ -967,6 +971,8 @@ fn layout_document_with_tab_refinement_limit(
                             rect,
                             background: style.background,
                             border: style.border,
+                            border_radius: visible_border_radius(style),
+                            border_radius_corners: CornerMask::ALL,
                             cursor: style.cursor,
                         });
                         let content_start_y = row_y + border_widths[0] + style.padding_top;
@@ -1094,6 +1100,8 @@ fn layout_document_with_tab_refinement_limit(
                             rect: box_rect,
                             background: style.background,
                             border: style.border,
+                            border_radius: 0.0,
+                            border_radius_corners: CornerMask::NONE,
                             cursor: style.cursor,
                         });
                         let mut rect = normal_rect;
@@ -1310,6 +1318,8 @@ fn layout_document_with_tab_refinement_limit(
                             rect: box_rect,
                             background: style.background,
                             border: style.border,
+                            border_radius: visible_border_radius(style),
+                            border_radius_corners: CornerMask::ALL,
                             cursor: style.cursor,
                         });
                         let content_start_y = flow.y + border_widths[0] + style.padding_top;
@@ -3057,6 +3067,8 @@ fn place_inline_image(
             rect: box_rect,
             background: style.background,
             border: style.border,
+            border_radius: 0.0,
+            border_radius_corners: CornerMask::NONE,
             cursor: style.cursor,
         });
         Some(box_index)
@@ -4625,6 +4637,7 @@ struct InlineBoxContext {
     node: NodeId,
     background: Color,
     border: Border,
+    border_radius: f32,
     cursor: Cursor,
     padding_top: f32,
     padding_right: f32,
@@ -4703,6 +4716,23 @@ fn inline_style_affects_layout(style: ComputedStyle) -> bool {
         || style.padding_right != 0.0
         || style.padding_bottom != 0.0
         || style.padding_left != 0.0
+}
+
+fn visible_border_radius(style: ComputedStyle) -> f32 {
+    if style.overflow == Overflow::Visible && style.border_radius.is_finite() {
+        style.border_radius.max(0.0)
+    } else {
+        0.0
+    }
+}
+
+fn inline_fragment_corner_mask(first_fragment: bool, include_right_edge: bool) -> CornerMask {
+    CornerMask::new(
+        first_fragment,
+        include_right_edge,
+        include_right_edge,
+        first_fragment,
+    )
 }
 
 fn closing_inline_edge_width(
@@ -5394,6 +5424,7 @@ impl Flow {
             node,
             background: style.background,
             border: style.border,
+            border_radius: visible_border_radius(style),
             cursor: style.cursor,
             padding_top: style.padding_top,
             padding_right: style.padding_right,
@@ -5464,6 +5495,8 @@ impl Flow {
             rect,
             background: context.background,
             border,
+            border_radius: context.border_radius,
+            border_radius_corners: inline_fragment_corner_mask(context.first_fragment, false),
             cursor: context.cursor,
         });
         Some(box_index)
@@ -5520,6 +5553,8 @@ impl Flow {
             fragment.rect = rect;
             fragment.background = context.background;
             fragment.border = border;
+            fragment.border_radius_corners =
+                inline_fragment_corner_mask(context.first_fragment, include_right_edge);
         }
     }
 
@@ -5802,7 +5837,7 @@ mod tests {
     use super::MarginStrut;
     use acro_dom::{NodeKind, TextInputCaretMove};
     use acro_foundation::NodeId;
-    use acro_geometry::{Rect, Size};
+    use acro_geometry::{CornerMask, Rect, Size};
     use acro_html::parse;
     use acro_style::{
         Display, StyleInteractionState, TextAlign, WhiteSpace, compute_styles,
@@ -10099,6 +10134,62 @@ mod tests {
         assert_eq!(
             layout.memory_stats().peak_clip_stack_capacity_bytes,
             layout.peak_clip_stack_capacity_bytes
+        );
+    }
+
+    #[test]
+    fn border_radius_reaches_visible_boxes_but_not_overflow_clips_or_images() {
+        let document = parse(
+            "<div id='visible' style='width:20px;height:12px;background-color:red;border-radius:8px'></div><div id='clip' style='width:20px;height:12px;overflow:hidden;border-radius:8px;background-color:blue'></div><img id='image' style='width:20px;height:12px;border-radius:8px;border-style:solid;border-width:1px'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let radius_for = |target| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, target))
+                .unwrap_or_else(|| panic!("missing box fragment for {target}"))
+                .border_radius
+        };
+
+        assert_eq!(radius_for("visible"), 8.0);
+        assert_eq!(radius_for("clip"), 0.0);
+        assert_eq!(radius_for("image"), 0.0);
+    }
+
+    #[test]
+    fn wrapped_inline_radius_only_curves_the_outer_start_and_end_corners() {
+        let document = parse(
+            "<div style='width:40px'><span id='wrapped' style='background-color:red;border-radius:6px'>alpha beta gamma</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let node = node_with_id(&document, "wrapped");
+        let fragments: Vec<_> = layout
+            .boxes
+            .iter()
+            .filter(|fragment| fragment.node == node)
+            .collect();
+
+        assert_eq!(fragments.len(), 3);
+        assert_eq!(
+            fragments[0].border_radius_corners,
+            CornerMask::new(true, false, false, true)
+        );
+        assert_eq!(fragments[1].border_radius_corners, CornerMask::NONE);
+        assert_eq!(
+            fragments[2].border_radius_corners,
+            CornerMask::new(false, true, true, false)
+        );
+        assert!(
+            fragments
+                .iter()
+                .all(|fragment| fragment.border_radius == 6.0)
         );
     }
 

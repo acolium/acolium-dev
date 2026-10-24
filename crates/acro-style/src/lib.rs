@@ -408,6 +408,7 @@ pub struct ComputedStyle {
     pub color: Color,
     pub background: Color,
     pub border: Border,
+    pub border_radius: f32,
     pub font_size: f32,
     pub line_height: LineHeight,
     pub font_weight: u16,
@@ -457,6 +458,7 @@ impl Default for ComputedStyle {
             color: Color::BLACK,
             background: Color::TRANSPARENT,
             border: Border::default(),
+            border_radius: 0.0,
             font_size: 16.0,
             line_height: LineHeight::Normal,
             font_weight: 400,
@@ -1147,6 +1149,7 @@ fn apply_property(
         Property::BorderColor(value) => style.border.set_color(value),
         Property::BorderStyle(value) => style.border.style = value,
         Property::BorderWidths(value) => style.border.widths = value,
+        Property::BorderRadius(value) => style.border_radius = value,
         Property::Display(value) => style.display = value,
         Property::FlexWrap(value) => style.flex_wrap = value,
         Property::Visibility(value) => style.visibility = value,
@@ -2330,6 +2333,29 @@ mod tests {
         assert_eq!(style.padding_right, 1.0);
         assert_eq!(style.padding_bottom, 1.0);
         assert_eq!(style.padding_left, 1.0);
+    }
+
+    #[test]
+    fn border_radius_cascades_as_a_noninherited_pixel_value() {
+        let document = parse(
+            "<style>div { border-radius: 8px; } #target { border-radius: 10px; } div { border-radius: 12px !important; }</style><div id='target' style='border-radius: 14px !important'><span id='child'></span></div><section id='invalid' style='border-radius: 50%'></section>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        assert_eq!(style_for("target").border_radius, 14.0);
+        assert_eq!(style_for("child").border_radius, 0.0);
+        assert_eq!(style_for("invalid").border_radius, 0.0);
     }
 
     #[test]

@@ -3,7 +3,7 @@ use std::sync::{Arc, mpsc};
 use std::time::Instant;
 
 use ab_glyph::{Font, GlyphId, PxScale, ScaleFont};
-use acro_geometry::{Point, Rect, Size};
+use acro_geometry::{Point, Rect, RoundedRect, Size};
 use acro_gpu::{
     CaptureError, FrameCapture, FrameDescriptor, FrameStats, GpuRenderer, PixelFormat, ScissorRect,
 };
@@ -23,6 +23,8 @@ use crate::font::{FontError, SystemFont};
 
 const FRAME_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const MAX_RENDER_VERTICES: usize = 1_000_000;
+const MAX_ROUNDED_SEGMENTS_PER_CORNER: usize = 32;
+const MAX_ROUNDED_OUTLINE_POINTS: usize = 4 * MAX_ROUNDED_SEGMENTS_PER_CORNER + 4;
 const MAX_IMAGE_TEXTURE_BYTES: u64 = 32 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -919,6 +921,36 @@ impl WgpuRenderer {
                 DisplayCommand::SetClip { rect } => clip_rect = *rect,
                 DisplayCommand::FillRect { rect, color } => {
                     if !append_quad(&mut self.vertices, *rect, [0.0; 4], *color, 0.0, viewport) {
+                        return Err(WgpuRendererError::SceneTooLarge);
+                    }
+                }
+                DisplayCommand::FillRoundedRect {
+                    rounded_rect,
+                    color,
+                } => {
+                    if !append_rounded_fill(
+                        &mut self.vertices,
+                        *rounded_rect,
+                        *color,
+                        scale_factor,
+                        viewport,
+                    ) {
+                        return Err(WgpuRendererError::SceneTooLarge);
+                    }
+                }
+                DisplayCommand::FillRoundedBorder {
+                    outer,
+                    inner,
+                    color,
+                } => {
+                    if !append_rounded_border(
+                        &mut self.vertices,
+                        *outer,
+                        *inner,
+                        *color,
+                        scale_factor,
+                        viewport,
+                    ) {
                         return Err(WgpuRendererError::SceneTooLarge);
                     }
                 }
@@ -1931,6 +1963,272 @@ fn append_quad_with_linear_color(
     true
 }
 
+fn append_rounded_fill(
+    vertices: &mut Vec<Vertex>,
+    rounded_rect: RoundedRect,
+    color: Color,
+    scale_factor: f32,
+    viewport: Size,
+) -> bool {
+    append_rounded_fill_with_limit(
+        vertices,
+        rounded_rect,
+        color,
+        scale_factor,
+        viewport,
+        MAX_RENDER_VERTICES,
+    )
+}
+
+fn append_rounded_fill_with_limit(
+    vertices: &mut Vec<Vertex>,
+    rounded_rect: RoundedRect,
+    color: Color,
+    scale_factor: f32,
+    viewport: Size,
+    vertex_limit: usize,
+) -> bool {
+    if !renderable_rounded_rect(rounded_rect, scale_factor, viewport) {
+        return true;
+    }
+    let rounded_rect = RoundedRect::normalized(
+        rounded_rect.rect,
+        [
+            rounded_rect.top_left,
+            rounded_rect.top_right,
+            rounded_rect.bottom_right,
+            rounded_rect.bottom_left,
+        ],
+    );
+    let segments = rounded_segments(rounded_rect, scale_factor);
+    let mut points = [Point::default(); MAX_ROUNDED_OUTLINE_POINTS];
+    let point_count = rounded_outline(rounded_rect, segments, &mut points);
+    let Some(required_vertices) = point_count.checked_mul(3) else {
+        return true;
+    };
+    if vertices.len().saturating_add(required_vertices) > vertex_limit {
+        return false;
+    }
+
+    let center = Point::new(
+        rounded_rect.rect.origin.x + rounded_rect.rect.size.width * 0.5,
+        rounded_rect.rect.origin.y + rounded_rect.rect.size.height * 0.5,
+    );
+    let linear_color = color_to_linear_array(color);
+    for index in 0..point_count {
+        append_rounded_triangle(
+            vertices,
+            center,
+            points[index],
+            points[(index + 1) % point_count],
+            linear_color,
+            viewport,
+        );
+    }
+    true
+}
+
+fn append_rounded_border(
+    vertices: &mut Vec<Vertex>,
+    outer: RoundedRect,
+    inner: RoundedRect,
+    color: Color,
+    scale_factor: f32,
+    viewport: Size,
+) -> bool {
+    if !renderable_rounded_rect(outer, scale_factor, viewport)
+        || !inner.rect.size.width.is_finite()
+        || !inner.rect.size.height.is_finite()
+        || !inner.rect.origin.x.is_finite()
+        || !inner.rect.origin.y.is_finite()
+    {
+        return true;
+    }
+    let outer = RoundedRect::normalized(
+        outer.rect,
+        [
+            outer.top_left,
+            outer.top_right,
+            outer.bottom_right,
+            outer.bottom_left,
+        ],
+    );
+    let inner = RoundedRect::normalized(
+        inner.rect,
+        [
+            inner.top_left,
+            inner.top_right,
+            inner.bottom_right,
+            inner.bottom_left,
+        ],
+    );
+    let segments = rounded_segments(outer, scale_factor);
+    let mut outer_points = [Point::default(); MAX_ROUNDED_OUTLINE_POINTS];
+    let mut inner_points = [Point::default(); MAX_ROUNDED_OUTLINE_POINTS];
+    let outer_count = rounded_outline(outer, segments, &mut outer_points);
+    let inner_count = rounded_outline(inner, segments, &mut inner_points);
+    if outer_count != inner_count {
+        return true;
+    }
+    let Some(required_vertices) = outer_count.checked_mul(6) else {
+        return false;
+    };
+    if vertices.len().saturating_add(required_vertices) > MAX_RENDER_VERTICES {
+        return false;
+    }
+
+    let linear_color = color_to_linear_array(color);
+    for index in 0..outer_count {
+        let next = (index + 1) % outer_count;
+        append_rounded_triangle(
+            vertices,
+            outer_points[index],
+            outer_points[next],
+            inner_points[next],
+            linear_color,
+            viewport,
+        );
+        append_rounded_triangle(
+            vertices,
+            outer_points[index],
+            inner_points[next],
+            inner_points[index],
+            linear_color,
+            viewport,
+        );
+    }
+    true
+}
+
+fn rounded_segments(rounded_rect: RoundedRect, scale_factor: f32) -> usize {
+    let maximum_radius = [
+        rounded_rect.top_left,
+        rounded_rect.top_right,
+        rounded_rect.bottom_right,
+        rounded_rect.bottom_left,
+    ]
+    .into_iter()
+    .map(|radius| radius.x.max(radius.y))
+    .fold(0.0_f32, f32::max);
+    (1.12 * (maximum_radius * scale_factor).sqrt())
+        .ceil()
+        .clamp(1.0, MAX_ROUNDED_SEGMENTS_PER_CORNER as f32) as usize
+}
+
+fn rounded_outline(
+    rounded_rect: RoundedRect,
+    segments: usize,
+    points: &mut [Point; MAX_ROUNDED_OUTLINE_POINTS],
+) -> usize {
+    let rect = rounded_rect.rect;
+    let x = rect.origin.x;
+    let y = rect.origin.y;
+    let right = x + rect.size.width;
+    let bottom = y + rect.size.height;
+    let mut count = 0;
+    points[count] = Point::new(x + rounded_rect.top_left.x, y);
+    count += 1;
+
+    let arcs = [
+        (
+            rounded_rect.top_right,
+            right - rounded_rect.top_right.x,
+            y + rounded_rect.top_right.y,
+            -std::f32::consts::FRAC_PI_2,
+            0.0,
+            segments,
+        ),
+        (
+            rounded_rect.bottom_right,
+            right - rounded_rect.bottom_right.x,
+            bottom - rounded_rect.bottom_right.y,
+            0.0,
+            std::f32::consts::FRAC_PI_2,
+            segments,
+        ),
+        (
+            rounded_rect.bottom_left,
+            x + rounded_rect.bottom_left.x,
+            bottom - rounded_rect.bottom_left.y,
+            std::f32::consts::FRAC_PI_2,
+            std::f32::consts::PI,
+            segments,
+        ),
+        (
+            rounded_rect.top_left,
+            x + rounded_rect.top_left.x,
+            y + rounded_rect.top_left.y,
+            std::f32::consts::PI,
+            3.0 * std::f32::consts::FRAC_PI_2,
+            segments.saturating_sub(1),
+        ),
+    ];
+    for (radius, center_x, center_y, start_angle, end_angle, last_step) in arcs {
+        for step in 0..=last_step {
+            let angle = start_angle + (end_angle - start_angle) * step as f32 / segments as f32;
+            points[count] = Point::new(
+                center_x + radius.x * angle.cos(),
+                center_y + radius.y * angle.sin(),
+            );
+            count += 1;
+        }
+    }
+    count
+}
+
+fn renderable_rounded_rect(rounded_rect: RoundedRect, scale_factor: f32, viewport: Size) -> bool {
+    rounded_rect.rect.origin.x.is_finite()
+        && rounded_rect.rect.origin.y.is_finite()
+        && rounded_rect.rect.size.width.is_finite()
+        && rounded_rect.rect.size.height.is_finite()
+        && (rounded_rect.rect.origin.x + rounded_rect.rect.size.width).is_finite()
+        && (rounded_rect.rect.origin.y + rounded_rect.rect.size.height).is_finite()
+        && rounded_rect.rect.size.width > 0.0
+        && rounded_rect.rect.size.height > 0.0
+        && scale_factor.is_finite()
+        && scale_factor > 0.0
+        && viewport.width.is_finite()
+        && viewport.height.is_finite()
+        && viewport.width > 0.0
+        && viewport.height > 0.0
+}
+
+fn append_rounded_triangle(
+    vertices: &mut Vec<Vertex>,
+    first: Point,
+    second: Point,
+    third: Point,
+    color: [f32; 4],
+    viewport: Size,
+) {
+    let position = |point: Point| {
+        [
+            point.x * 2.0 / viewport.width - 1.0,
+            1.0 - point.y * 2.0 / viewport.height,
+        ]
+    };
+    vertices.extend_from_slice(&[
+        Vertex {
+            position: position(first),
+            uv: [0.0; 2],
+            color,
+            texture_kind: 0.0,
+        },
+        Vertex {
+            position: position(second),
+            uv: [0.0; 2],
+            color,
+            texture_kind: 0.0,
+        },
+        Vertex {
+            position: position(third),
+            uv: [0.0; 2],
+            color,
+            texture_kind: 0.0,
+        },
+    ]);
+}
+
 fn color_to_wgpu(color: Color) -> wgpu::Color {
     wgpu::Color {
         r: f64::from(srgb_channel_to_linear(color.r)),
@@ -2098,7 +2396,7 @@ fn scene_transform(frame: FrameDescriptor) -> SceneTransform {
 mod tests {
     use std::collections::HashMap;
 
-    use acro_geometry::{Point, Rect, Size};
+    use acro_geometry::{Point, Rect, RoundedRect, Size};
     use acro_gpu::{FrameDescriptor, ScissorRect};
     use acro_image::{ImageResourceId, ImageResources, ImageResourcesBuilder};
     use acro_paint::{DisplayCommand, DisplayList};
@@ -2106,8 +2404,10 @@ mod tests {
     use acro_style::Color;
 
     use super::{
-        MAX_RENDER_VERTEX_BYTES, clip_scissor, color_to_linear_array, color_to_wgpu,
-        image_texture_plan, next_vertex_buffer_capacity, scene_transform,
+        MAX_RENDER_VERTEX_BYTES, MAX_RENDER_VERTICES, MAX_ROUNDED_OUTLINE_POINTS,
+        append_rounded_fill, append_rounded_fill_with_limit, clip_scissor, color_to_linear_array,
+        color_to_wgpu, image_texture_plan, next_vertex_buffer_capacity, rounded_outline,
+        rounded_segments, scene_transform,
     };
 
     fn image_display_list(resource: ImageResourceId, images: ImageResources) -> DisplayList {
@@ -2130,6 +2430,47 @@ mod tests {
             next_vertex_buffer_capacity(262_144, MAX_RENDER_VERTEX_BYTES),
             MAX_RENDER_VERTEX_BYTES
         );
+    }
+
+    #[test]
+    fn rounded_mesh_work_has_a_fixed_corner_and_vertex_bound() {
+        let rounded = RoundedRect::uniform(Rect::new(10.0, 20.0, 80.0, 40.0), 20.0);
+        let segments = rounded_segments(rounded, 2.0);
+        let mut points = [Point::default(); MAX_ROUNDED_OUTLINE_POINTS];
+        let point_count = rounded_outline(rounded, segments, &mut points);
+
+        assert!(segments <= 32);
+        assert_eq!(point_count, 4 * segments + 4);
+        assert!(point_count <= MAX_ROUNDED_OUTLINE_POINTS);
+        assert_eq!(points[0], Point::new(30.0, 20.0));
+        assert_eq!(points[1], Point::new(70.0, 20.0));
+
+        let mut vertices = Vec::new();
+        assert!(append_rounded_fill(
+            &mut vertices,
+            rounded,
+            Color::rgb(12, 34, 56),
+            2.0,
+            Size::new(100.0, 100.0),
+        ));
+        assert_eq!(vertices.len(), point_count * 3);
+        assert!(vertices.len() <= MAX_RENDER_VERTICES);
+    }
+
+    #[test]
+    fn rounded_fill_rejects_vertex_overflow_without_partial_meshes() {
+        let rounded = RoundedRect::uniform(Rect::new(0.0, 0.0, 40.0, 20.0), 8.0);
+        let mut vertices = Vec::new();
+
+        assert!(!append_rounded_fill_with_limit(
+            &mut vertices,
+            rounded,
+            Color::BLACK,
+            1.0,
+            Size::new(100.0, 100.0),
+            59,
+        ));
+        assert!(vertices.is_empty());
     }
 
     #[test]
