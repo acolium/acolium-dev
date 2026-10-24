@@ -7,7 +7,7 @@ use acro_foundation::{Cursor, NodeId};
 use crate::{
     AlignItems, BorderStyle, BoxSizing, Color, Display, JustifyContent, LengthPercentage,
     LineHeight, MediaViewport, Overflow, OverflowWrap, Position, TextAlign, VerticalAlign,
-    Visibility, WhiteSpace,
+    Visibility, WhiteSpace, WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -36,6 +36,7 @@ pub(super) enum Property {
     TextAlign(TextAlign),
     WhiteSpace(WhiteSpace),
     OverflowWrap(OverflowWrap),
+    WordBreak(WordBreak),
     VerticalAlign(VerticalAlign),
     Position(Position),
     Left(Option<f32>),
@@ -2957,6 +2958,13 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             }
             .into_iter()
             .collect(),
+            "word-break" => match value.to_ascii_lowercase().as_str() {
+                "normal" => Some(Property::WordBreak(WordBreak::Normal)),
+                "break-all" => Some(Property::WordBreak(WordBreak::BreakAll)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
             "vertical-align" => match value.to_ascii_lowercase().as_str() {
                 "baseline" => Some(Property::VerticalAlign(VerticalAlign::Baseline)),
                 "top" => Some(Property::VerticalAlign(VerticalAlign::Top)),
@@ -3743,6 +3751,7 @@ mod tests {
     use crate::{
         BorderStyle, BoxSizing, Color, Cursor, LengthPercentage, LineHeight, MediaViewport,
         Overflow, OverflowWrap, Position, TextAlign, VerticalAlign, Visibility, WhiteSpace,
+        WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -4319,6 +4328,17 @@ mod tests {
                 Property::OverflowWrap(OverflowWrap::BreakWord),
                 Property::OverflowWrap(OverflowWrap::Anywhere),
                 Property::OverflowWrap(OverflowWrap::BreakWord),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_bounded_word_break_values() {
+        assert_eq!(
+            parse_declarations("word-break: BREAK-ALL; word-break: normal; word-break: keep-all;"),
+            [
+                Property::WordBreak(WordBreak::BreakAll),
+                Property::WordBreak(WordBreak::Normal),
             ]
         );
     }

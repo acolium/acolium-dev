@@ -248,6 +248,13 @@ pub enum OverflowWrap {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WordBreak {
+    #[default]
+    Normal,
+    BreakAll,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VerticalAlign {
     #[default]
     Baseline,
@@ -304,6 +311,7 @@ pub struct ComputedStyle {
     pub text_align: TextAlign,
     pub white_space: WhiteSpace,
     pub overflow_wrap: OverflowWrap,
+    pub word_break: WordBreak,
     pub vertical_align: VerticalAlign,
     pub position: Position,
     pub relative_offset_x: f32,
@@ -349,6 +357,7 @@ impl Default for ComputedStyle {
             text_align: TextAlign::Left,
             white_space: WhiteSpace::Normal,
             overflow_wrap: OverflowWrap::Normal,
+            word_break: WordBreak::Normal,
             vertical_align: VerticalAlign::Baseline,
             position: Position::Static,
             relative_offset_x: 0.0,
@@ -1092,6 +1101,7 @@ fn apply_property(
         Property::TextAlign(value) => style.text_align = value,
         Property::WhiteSpace(value) => style.white_space = value,
         Property::OverflowWrap(value) => style.overflow_wrap = value,
+        Property::WordBreak(value) => style.word_break = value,
         Property::VerticalAlign(value) => style.vertical_align = value,
         Property::Position(value) => style.position = value,
         Property::Left(value) => position_offsets.left = value,
@@ -1162,6 +1172,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
         text_align: inherited.text_align,
         white_space: inherited.white_space,
         overflow_wrap: inherited.overflow_wrap,
+        word_break: inherited.word_break,
         font_size: inherited.font_size,
         line_height: inherited.line_height,
         font_weight: inherited.font_weight,
@@ -1272,7 +1283,7 @@ mod tests {
         JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
         LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
         MediaViewport, Overflow, OverflowWrap, Position, StyleInteractionState, TextAlign,
-        VerticalAlign, Visibility, WhiteSpace, author_styles, compute_styles,
+        VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
         compute_styles_with_hover_target, compute_styles_with_interaction_state,
         compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
@@ -2297,6 +2308,22 @@ mod tests {
         assert_eq!(style_for("alias"), OverflowWrap::BreakWord);
         assert_eq!(style_for("alias-inherited"), OverflowWrap::BreakWord);
         assert_eq!(style_for("initial"), OverflowWrap::Normal);
+    }
+
+    #[test]
+    fn word_break_inherits_break_all_and_ignores_unsupported_values() {
+        let document = parse(
+            "<div id='outer' style='word-break:BREAK-ALL'><span id='inherited'>letters</span><span id='reset' style='word-break:normal'><b id='deep'>letters</b></span><span id='unsupported' style='word-break:keep-all'>letters</span></div><p id='initial'>letters</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target)).word_break;
+
+        assert_eq!(style_for("outer"), WordBreak::BreakAll);
+        assert_eq!(style_for("inherited"), WordBreak::BreakAll);
+        assert_eq!(style_for("deep"), WordBreak::Normal);
+        assert_eq!(style_for("unsupported"), WordBreak::BreakAll);
+        assert_eq!(style_for("initial"), WordBreak::Normal);
     }
 
     #[test]

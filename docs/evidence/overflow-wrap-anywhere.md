@@ -2,9 +2,9 @@
 
 ## Scope
 
-The supported inherited values are `normal` and `anywhere`. `anywhere` retains ordinary Unicode opportunities and adds a grapheme-safe emergency boundary only when no ordinary break fits the current line. A boundary also cannot cross a supplied shaping cluster. `white-space:nowrap` disables soft wrapping, including emergency opportunities; mandatory line breaks remain active.
+The supported inherited values are `normal`, `anywhere` and `break-word`; the legacy `word-wrap` property aliases `overflow-wrap`. `anywhere` and `break-word` retain ordinary Unicode opportunities and add a grapheme-safe emergency boundary only when no ordinary break fits the current line. A boundary also cannot cross a supplied shaping cluster. `white-space:nowrap` disables soft wrapping, including emergency opportunities; mandatory line breaks remain active.
 
-The implementation covers line layout. It does not apply emergency opportunities to intrinsic min-content sizing. The `break-word` alias, `word-break`, language tailoring and complete CSS Text conformance remain unsupported.
+The implementation covers line layout and does not apply emergency opportunities to intrinsic min-content sizing. The computed `break-word` value remains distinct while sharing the `anywhere` layout path. The separate inherited `word-break:normal|break-all` subset is documented in [word-break evidence](word-break-break-all.md); `keep-all`, language tailoring and complete CSS Text conformance remain unsupported.
 
 Focused verification passed with Rust 1.87.0: `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-text -p acro-style -p acro-layout` (27 text, 139 style and 110 layout tests). The tests include parser/cascade inheritance, an unbreakable ASCII token, ordinary and mandatory opportunities, multibyte graphemes, supplied shaped-cluster boundaries, inline descendants and `nowrap` suppression.
 

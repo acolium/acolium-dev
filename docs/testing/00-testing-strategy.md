@@ -48,9 +48,9 @@ Every behavior should be reachable through deterministic tests below the platfor
 
 `./scripts/check-local.sh` runs `cargo test --workspace --examples` in addition to workspace tests so test code compiled only for example targets is exercised by the standard local gate. Hosted CI is intentionally prohibited unless the user explicitly authorizes it. Scripts must run locally and produce artifacts suitable for agent inspection. Agents must state exactly which checks ran at the current head; historical evidence from an earlier commit is not verification of later review commits. A native-launch failure blocks native-pixel acceptance, not safe deterministic CPU work.
 
-## CSS emergency wrapping coverage
+## CSS text wrapping coverage
 
-`overflow-wrap` and its legacy `word-wrap` alias cover inherited `normal|anywhere|break-word`, explicit overrides and ignored unsupported values. `break-word` retains a distinct computed value and shares the `anywhere` line-layout behavior; intrinsic min-content sizing is not implemented. Planner and layout tests cover ordinary opportunities before emergency breaks, forced breaks, source-range coverage, ASCII and multibyte graphemes, supplied shaping-cluster boundaries, narrow inline content and `white-space: nowrap` suppression. The line-planner benchmark records synthetic cost and retained capacity for one unbreakable token; it does not represent system shaping or general page performance.
+`overflow-wrap` and its legacy `word-wrap` alias cover inherited `normal|anywhere|break-word`, explicit overrides and ignored unsupported values. `break-word` retains a distinct computed value and shares the `anywhere` line-layout behavior; intrinsic min-content sizing is not implemented. Planner, cascade and layout tests cover `word-break: normal|break-all`, inheritance, punctuation and forced breaks, grapheme and supplied shaping-cluster boundaries, source-range coverage and `white-space: nowrap` suppression. `break-all` currently adds opportunities only between letter-unit graphemes in one text node. The line-planner benchmark records synthetic cost and retained capacity for unbreakable text; it does not represent system shaping or general page performance. See [word-break evidence](../evidence/word-break-break-all.md).
 
 ## HTML text input value coverage
 

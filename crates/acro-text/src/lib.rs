@@ -67,6 +67,14 @@ impl TextWrapMode {
     }
 }
 
+/// Whether line breaking may add soft-wrap opportunities between letter units.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum WordBreakMode {
+    #[default]
+    Normal,
+    BreakAll,
+}
+
 /// A line-break opportunity at a UTF-8 byte boundary in the source string.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LineBreakOpportunity {
@@ -179,6 +187,7 @@ pub fn plan_text_lines(
         None,
         None,
         TextWrapMode::Wrap,
+        WordBreakMode::Normal,
         &mut scratch,
     )?;
     Ok(std::mem::take(&mut scratch.lines))
@@ -202,6 +211,7 @@ pub fn plan_text_lines_with_scratch<'a>(
         None,
         None,
         TextWrapMode::Wrap,
+        WordBreakMode::Normal,
         scratch,
     )?;
     Ok(&scratch.lines)
@@ -226,6 +236,7 @@ pub fn plan_text_lines_with_first_line_width<'a>(
         None,
         None,
         TextWrapMode::Wrap,
+        WordBreakMode::Normal,
         scratch,
     )?;
     Ok(&scratch.lines)
@@ -276,6 +287,36 @@ pub fn plan_text_lines_with_edge_widths_and_wrap_mode<'a>(
     wrap_mode: TextWrapMode,
     scratch: &'a mut TextLinePlanScratch,
 ) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
+    plan_text_lines_with_edge_widths_and_modes(
+        text,
+        clusters,
+        first_line_width,
+        last_line_width,
+        first_and_last_line_width,
+        max_width,
+        wrap_mode,
+        WordBreakMode::Normal,
+        scratch,
+    )
+}
+
+/// Plan line ranges with independent soft-wrapping and word-breaking modes.
+///
+/// `BreakAll` adds opportunities between adjacent grapheme-based letter units while keeping
+/// normal Unicode punctuation and mandatory opportunities. Selected boundaries still must not
+/// cross a supplied shaped cluster.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_text_lines_with_edge_widths_and_modes<'a>(
+    text: &str,
+    clusters: &[ShapedClusterMetric],
+    first_line_width: Option<f32>,
+    last_line_width: Option<f32>,
+    first_and_last_line_width: Option<f32>,
+    max_width: f32,
+    wrap_mode: TextWrapMode,
+    word_break_mode: WordBreakMode,
+    scratch: &'a mut TextLinePlanScratch,
+) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
     plan_text_lines_in_scratch(
         text,
         clusters,
@@ -284,6 +325,7 @@ pub fn plan_text_lines_with_edge_widths_and_wrap_mode<'a>(
         last_line_width,
         first_and_last_line_width,
         wrap_mode,
+        word_break_mode,
         scratch,
     )?;
     Ok(&scratch.lines)
@@ -298,6 +340,7 @@ fn plan_text_lines_in_scratch(
     last_line_width: Option<f32>,
     first_and_last_line_width: Option<f32>,
     wrap_mode: TextWrapMode,
+    word_break_mode: WordBreakMode,
     scratch: &mut TextLinePlanScratch,
 ) -> Result<(), LineBreakPlanError> {
     scratch.ordered_clusters.clear();
@@ -474,14 +517,15 @@ fn plan_text_lines_in_scratch(
             let first_width = first_line_width.unwrap_or(max_width);
             let final_first_width =
                 first_and_last_line_width.unwrap_or_else(|| last_width.min(first_width));
-            let final_line_floor = line_break_opportunities_for_mode(text, wrap_mode)
-                .filter(|opportunity| {
-                    opportunity.kind == LineBreakKind::Mandatory
-                        && opportunity.byte_offset < text.len()
-                })
-                .map(|opportunity| opportunity.byte_offset)
-                .last()
-                .unwrap_or(0);
+            let final_line_floor =
+                line_break_opportunities_for_mode(text, wrap_mode, word_break_mode)
+                    .filter(|opportunity| {
+                        opportunity.kind == LineBreakKind::Mandatory
+                            && opportunity.byte_offset < text.len()
+                    })
+                    .map(|opportunity| opportunity.byte_offset)
+                    .last()
+                    .unwrap_or(0);
             // Do not force an optional break when the entire final segment already fits.
             // Mandatory breaks before the segment remain owned by the normal planner.
             let (tail_width, has_tail_content) = line_fit_width(final_line_floor, text.len());
@@ -495,7 +539,9 @@ fn plan_text_lines_in_scratch(
             } else {
                 let mut latest_candidate = final_line_floor;
                 let mut fitting_candidate = None;
-                for opportunity in line_break_opportunities_for_mode(text, wrap_mode) {
+                for opportunity in
+                    line_break_opportunities_for_mode(text, wrap_mode, word_break_mode)
+                {
                     let candidate = opportunity.byte_offset;
                     if candidate < final_line_floor
                         || candidate >= text.len()
@@ -545,10 +591,11 @@ fn plan_text_lines_in_scratch(
             }
         })
     };
-    let mut opportunities = line_break_opportunities_for_mode(text, wrap_mode);
+    let mut opportunities = line_break_opportunities_for_mode(text, wrap_mode, word_break_mode);
     let mut next_opportunity = opportunities.next();
     let lines = &mut scratch.lines;
     let mut line_start = 0usize;
+    let mut break_all_cluster_index = 0usize;
 
     let prefix_end = terminal_start.unwrap_or(text.len());
     while line_start < prefix_end {
@@ -556,6 +603,16 @@ fn plan_text_lines_in_scratch(
             first_line_width.unwrap_or(max_width)
         } else {
             max_width
+        };
+        let mut break_all_prefix_index = if word_break_mode == WordBreakMode::BreakAll {
+            prefix.partition_point(|(end, _)| *end <= line_start as u32)
+        } else {
+            0
+        };
+        let break_all_width_before_start = if break_all_prefix_index == 0 {
+            0.0
+        } else {
+            prefix[break_all_prefix_index - 1].1
         };
         while next_opportunity.is_some_and(|opportunity| opportunity.byte_offset <= line_start) {
             next_opportunity = opportunities.next();
@@ -587,7 +644,18 @@ fn plan_text_lines_in_scratch(
                 next_opportunity = opportunities.next();
                 continue;
             }
-            if !is_cluster_boundary(offset) {
+            let candidate_is_cluster_boundary = if word_break_mode == WordBreakMode::BreakAll {
+                while break_all_cluster_index < ordered_clusters.len()
+                    && ordered_clusters[break_all_cluster_index].range.start < offset as u32
+                {
+                    break_all_cluster_index += 1;
+                }
+                break_all_cluster_index == 0
+                    || max_ends[break_all_cluster_index - 1] <= offset as u32
+            } else {
+                is_cluster_boundary(offset)
+            };
+            if !candidate_is_cluster_boundary {
                 if opportunity.kind == LineBreakKind::Mandatory {
                     return Err(LineBreakPlanError::InvalidCluster);
                 }
@@ -595,7 +663,24 @@ fn plan_text_lines_in_scratch(
                 continue;
             }
 
-            let (width, has_content) = line_fit_width(line_start, offset);
+            let (width, has_content) = if word_break_mode == WordBreakMode::BreakAll
+                && !is_collapsible_line_edge_whitespace_byte(text.as_bytes()[line_start])
+                && !is_collapsible_line_edge_whitespace_byte(text.as_bytes()[offset - 1])
+            {
+                while break_all_prefix_index < prefix.len()
+                    && prefix[break_all_prefix_index].0 <= offset as u32
+                {
+                    break_all_prefix_index += 1;
+                }
+                let width_through_candidate = if break_all_prefix_index == 0 {
+                    0.0
+                } else {
+                    prefix[break_all_prefix_index - 1].1
+                };
+                (width_through_candidate - break_all_width_before_start, true)
+            } else {
+                line_fit_width(line_start, offset)
+            };
             if !has_content && opportunity.kind == LineBreakKind::Allowed {
                 next_opportunity = opportunities.next();
                 continue;
@@ -717,8 +802,9 @@ pub fn line_break_opportunities(text: &str) -> impl Iterator<Item = LineBreakOpp
 fn line_break_opportunities_for_mode(
     text: &str,
     wrap_mode: TextWrapMode,
+    word_break_mode: WordBreakMode,
 ) -> impl Iterator<Item = LineBreakOpportunity> + '_ {
-    line_break_opportunities(text).filter(move |opportunity| {
+    let ordinary = line_break_opportunities(text).filter(move |opportunity| {
         if !wrap_mode.groups_preserved_whitespace() || opportunity.kind != LineBreakKind::Allowed {
             return true;
         }
@@ -727,7 +813,58 @@ fn line_break_opportunities_for_mode(
         let next = text[offset..].chars().next();
         !(previous.is_some_and(is_preserved_space_or_tab)
             && next.is_some_and(is_preserved_space_or_tab))
+    });
+    let mut ordinary = ordinary.peekable();
+    let mut graphemes = text.grapheme_indices(true);
+    let mut previous_is_letter_unit = false;
+    let mut added = std::iter::from_fn(move || {
+        if wrap_mode == TextWrapMode::NoWrap || word_break_mode == WordBreakMode::Normal {
+            return None;
+        }
+        for (byte_offset, grapheme) in graphemes.by_ref() {
+            let is_letter_unit = grapheme
+                .chars()
+                .next()
+                .is_some_and(is_break_all_letter_unit);
+            let is_opportunity = byte_offset != 0 && previous_is_letter_unit && is_letter_unit;
+            previous_is_letter_unit = is_letter_unit;
+            if is_opportunity {
+                return Some(LineBreakOpportunity {
+                    byte_offset,
+                    kind: LineBreakKind::Allowed,
+                });
+            }
+        }
+        None
     })
+    .peekable();
+
+    std::iter::from_fn(move || {
+        let normal = ordinary.peek().copied();
+        let break_all = added.peek().copied();
+        match (normal, break_all) {
+            (Some(normal), Some(break_all)) if normal.byte_offset < break_all.byte_offset => {
+                ordinary.next()
+            }
+            (Some(normal), Some(break_all)) if normal.byte_offset == break_all.byte_offset => {
+                added.next();
+                ordinary.next()
+            }
+            (Some(_), Some(_)) => added.next(),
+            (Some(_), None) => ordinary.next(),
+            (None, Some(_)) => added.next(),
+            (None, None) => None,
+        }
+    })
+}
+
+fn is_break_all_letter_unit(character: char) -> bool {
+    character.is_alphanumeric()
+        || matches!(
+            unicode_linebreak::break_property(character as u32),
+            unicode_linebreak::BreakClass::Alphabetic
+                | unicode_linebreak::BreakClass::ComplexContext
+        )
 }
 
 fn is_preserved_space_or_tab(character: char) -> bool {
@@ -736,6 +873,10 @@ fn is_preserved_space_or_tab(character: char) -> bool {
 
 fn is_collapsible_line_edge_whitespace(character: char) -> bool {
     matches!(character, '\t' | '\n' | '\u{000c}' | '\r' | ' ')
+}
+
+fn is_collapsible_line_edge_whitespace_byte(byte: u8) -> bool {
+    matches!(byte, b'\t' | b'\n' | b'\x0c' | b'\r' | b' ')
 }
 
 /// A font-face slot selected by the text shaper for one shaped run.
@@ -982,8 +1123,9 @@ mod tests {
     use super::{
         FontFaceId, LineBreakKind, LineBreakPlanError, PlannedTextLine, ShapedClusterMetric,
         ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextLinePlanScratch, TextRange,
-        TextResourcesBuilder, TextWrapMode, line_break_opportunities, plan_text_lines,
-        plan_text_lines_with_edge_widths, plan_text_lines_with_edge_widths_and_wrap_mode,
+        TextResourcesBuilder, TextWrapMode, WordBreakMode, line_break_opportunities,
+        plan_text_lines, plan_text_lines_with_edge_widths,
+        plan_text_lines_with_edge_widths_and_modes, plan_text_lines_with_edge_widths_and_wrap_mode,
         plan_text_lines_with_first_line_width, plan_text_lines_with_scratch,
     };
     use unicode_segmentation::UnicodeSegmentation;
@@ -1389,6 +1531,183 @@ mod tests {
         );
         assert!(anywhere.iter().all(|line| !line.overflows));
         assert_lines_cover_source(text, anywhere);
+    }
+
+    #[test]
+    fn break_all_wraps_letter_runs_without_adding_punctuation_breaks() {
+        let text = "abcdefgh";
+        let clusters = one_cluster_per_character(text);
+        let mut scratch = TextLinePlanScratch::default();
+        let lines = plan_text_lines_with_edge_widths_and_modes(
+            text,
+            &clusters,
+            None,
+            None,
+            None,
+            3.0,
+            TextWrapMode::Wrap,
+            WordBreakMode::BreakAll,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 3 },
+                TextRange { start: 3, len: 3 },
+                TextRange { start: 6, len: 2 },
+            ]
+        );
+        assert!(lines.iter().all(|line| !line.overflows));
+
+        let punctuation = "ab!cd";
+        let lines = plan_text_lines_with_edge_widths_and_modes(
+            punctuation,
+            &one_cluster_per_character(punctuation),
+            None,
+            None,
+            None,
+            3.0,
+            TextWrapMode::Wrap,
+            WordBreakMode::BreakAll,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 3 },
+                TextRange { start: 3, len: 2 }
+            ]
+        );
+        assert_lines_cover_source(punctuation, lines);
+
+        let whitespace = "ab cd";
+        let lines = plan_text_lines_with_edge_widths_and_modes(
+            whitespace,
+            &one_cluster_per_character(whitespace),
+            None,
+            None,
+            None,
+            2.0,
+            TextWrapMode::Wrap,
+            WordBreakMode::BreakAll,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 3 },
+                TextRange { start: 3, len: 2 }
+            ]
+        );
+        assert!(lines.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(whitespace, lines);
+    }
+
+    #[test]
+    fn break_all_keeps_graphemes_shaped_clusters_and_no_wrap_intact() {
+        let text = "e\u{301}x";
+        let clusters = [
+            ShapedClusterMetric {
+                range: TextRange { start: 0, len: 3 },
+                advance: 1.0,
+            },
+            ShapedClusterMetric {
+                range: TextRange { start: 3, len: 1 },
+                advance: 1.0,
+            },
+        ];
+        let mut scratch = TextLinePlanScratch::default();
+        let lines = plan_text_lines_with_edge_widths_and_modes(
+            text,
+            &clusters,
+            None,
+            None,
+            None,
+            1.0,
+            TextWrapMode::Wrap,
+            WordBreakMode::BreakAll,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 3 },
+                TextRange { start: 3, len: 1 }
+            ]
+        );
+
+        let text = "abcdef";
+        let shaped_clusters = [
+            ShapedClusterMetric {
+                range: TextRange { start: 0, len: 2 },
+                advance: 2.0,
+            },
+            ShapedClusterMetric {
+                range: TextRange { start: 2, len: 4 },
+                advance: 4.0,
+            },
+        ];
+        let lines = plan_text_lines_with_edge_widths_and_modes(
+            text,
+            &shaped_clusters,
+            None,
+            None,
+            None,
+            1.0,
+            TextWrapMode::Wrap,
+            WordBreakMode::BreakAll,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 2 },
+                TextRange { start: 2, len: 4 }
+            ]
+        );
+        assert!(lines.iter().all(|line| line.overflows));
+
+        let lines = plan_text_lines_with_edge_widths_and_modes(
+            text,
+            &one_cluster_per_character(text),
+            None,
+            None,
+            None,
+            1.0,
+            TextWrapMode::NoWrap,
+            WordBreakMode::BreakAll,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].overflows);
+
+        let text = "ab\ncd";
+        let lines = plan_text_lines_with_edge_widths_and_modes(
+            text,
+            &one_cluster_per_character(text),
+            None,
+            None,
+            None,
+            1.0,
+            TextWrapMode::NoWrap,
+            WordBreakMode::BreakAll,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 3 },
+                TextRange { start: 3, len: 2 }
+            ]
+        );
+        assert!(lines.iter().all(|line| line.overflows));
     }
 
     #[test]

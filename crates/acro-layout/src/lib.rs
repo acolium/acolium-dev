@@ -10,12 +10,12 @@ use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignItems, Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display, JustifyContent,
     LengthPercentage, LineHeight, Overflow, OverflowWrap, Position, StyleTree, TextAlign,
-    VerticalAlign, Visibility, WhiteSpace,
+    VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 use acro_text::{
     LineBreakPlanError, ShapedClusterMetric, ShapedText, ShapedTextId, TextDirection,
     TextLinePlanScratch, TextResourceId, TextResources, TextResourcesBuilder, TextWrapMode,
-    plan_text_lines_with_edge_widths_and_wrap_mode,
+    WordBreakMode, plan_text_lines_with_edge_widths_and_modes,
 };
 use unicode_bidi::BidiInfo;
 use unicode_segmentation::UnicodeSegmentation;
@@ -1525,6 +1525,7 @@ pub fn layout_document_with_images(
                             style.underline,
                             style.white_space,
                             style.overflow_wrap,
+                            style.word_break,
                             link_target.as_ref(),
                             measurer,
                             &mut text_sources,
@@ -2997,6 +2998,7 @@ fn layout_text(
     underline: bool,
     white_space: WhiteSpace,
     overflow_wrap: OverflowWrap,
+    word_break: WordBreak,
     link_target: Option<&ActiveLink>,
     measurer: &dyn TextMeasurer,
     text_resources: &mut TextResourcesBuilder,
@@ -3130,7 +3132,11 @@ fn layout_text(
             OverflowWrap::Anywhere | OverflowWrap::BreakWord => TextWrapMode::Anywhere,
         }
     };
-    let mut planned_lines = plan_text_lines_with_edge_widths_and_wrap_mode(
+    let word_break_mode = match word_break {
+        WordBreak::Normal => WordBreakMode::Normal,
+        WordBreak::BreakAll => WordBreakMode::BreakAll,
+    };
+    let mut planned_lines = plan_text_lines_with_edge_widths_and_modes(
         &scratch.planner_text,
         &scratch.cluster_metrics,
         first_line_width,
@@ -3138,6 +3144,7 @@ fn layout_text(
         first_and_last_line_width,
         available_width,
         wrap_mode,
+        word_break_mode,
         &mut scratch.line_plan,
     )
     .map_err(|error| match error {
@@ -3152,7 +3159,7 @@ fn layout_text(
     {
         flow.break_line(fragments, images, boxes);
         let first_line_width = (flow.width - flow.x).max(0.0);
-        planned_lines = plan_text_lines_with_edge_widths_and_wrap_mode(
+        planned_lines = plan_text_lines_with_edge_widths_and_modes(
             &scratch.planner_text,
             &scratch.cluster_metrics,
             Some(first_line_width),
@@ -3160,6 +3167,7 @@ fn layout_text(
             last_line_width.map(|_| (first_line_width - closing_edge_width).max(0.0)),
             available_width,
             wrap_mode,
+            word_break_mode,
             &mut scratch.line_plan,
         )
         .map_err(|error| match error {
@@ -6376,6 +6384,52 @@ mod tests {
                 .filter(|fragment| fragment.node == b_node)
                 .map(|fragment| fragment.range)
                 .collect::<Vec<_>>(),
+        );
+    }
+
+    #[test]
+    fn word_break_break_all_splits_letter_runs_and_inherits_through_inline_content() {
+        let document = parse(
+            "<div id='break-all' style='width:24px;word-break:break-all'>abcdefgh</div><div id='inherited' style='width:24px;word-break:BREAK-ALL'><span id='child'>abcdefgh</span></div><div id='normal' style='width:24px;word-break:normal'>abcdefgh</div><div id='nowrap' style='width:24px;white-space:nowrap;word-break:break-all'>abcdefgh</div><div id='punctuation' style='width:24px;word-break:break-all'>ab!cd</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 200.0), &FixedMeasurer).unwrap();
+        let ranges_for = |element_id: &str, content: &str| {
+            let parent = node_with_id(&document, element_id);
+            let node = document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
+                    })
+                })
+                .expect("missing word-break fixture text");
+            layout
+                .text
+                .iter()
+                .filter(|fragment| fragment.node == node)
+                .map(|fragment| fragment.range)
+                .collect::<Vec<_>>()
+        };
+        let letter_breaks = [
+            TextRange { start: 0, len: 3 },
+            TextRange { start: 3, len: 3 },
+            TextRange { start: 6, len: 2 },
+        ];
+
+        assert_eq!(ranges_for("break-all", "abcdefgh"), letter_breaks);
+        assert_eq!(ranges_for("child", "abcdefgh"), letter_breaks);
+        assert_eq!(ranges_for("normal", "abcdefgh").len(), 1);
+        assert_eq!(ranges_for("nowrap", "abcdefgh").len(), 1);
+        assert_eq!(
+            ranges_for("punctuation", "ab!cd"),
+            [
+                TextRange { start: 0, len: 3 },
+                TextRange { start: 3, len: 2 }
+            ]
         );
     }
 
