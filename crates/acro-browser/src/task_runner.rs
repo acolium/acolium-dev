@@ -737,8 +737,7 @@ impl PageTaskRunner {
                             _ => None,
                         };
                         movement.map(|movement| {
-                            let extend_selection = shift
-                                && matches!(key, BrowserKey::ArrowLeft | BrowserKey::ArrowRight);
+                            let extend_selection = shift;
                             (target, movement, extend_selection)
                         })
                     }
@@ -1902,17 +1901,19 @@ mod tests {
             }
         };
 
-        for (key, key_name) in [
-            (BrowserKey::ArrowRight, "ArrowRight"),
-            (BrowserKey::Backspace, "Backspace"),
-            (BrowserKey::Delete, "Delete"),
+        for (key, key_name, shift) in [
+            (BrowserKey::ArrowRight, "ArrowRight", false),
+            (BrowserKey::Backspace, "Backspace", false),
+            (BrowserKey::Delete, "Delete", false),
+            (BrowserKey::Home, "Home", true),
+            (BrowserKey::End, "End", true),
         ] {
             let task = BrowserTask::new(
                 generation,
                 BrowserTaskEvent::KeyDown {
                     target: input,
                     key,
-                    shift: false,
+                    shift,
                 },
             );
             enqueue(&mut runner, task);
@@ -1927,6 +1928,7 @@ mod tests {
                 runner.with_document(|document| (
                     document.text_input_value(input),
                     document.text_input_caret_offset(input),
+                    document.text_input_selection_range(input),
                     document.node(status_text).map(|node| match node.kind() {
                         NodeKind::Text(text) => text.to_string(),
                         _ => String::new(),
@@ -1935,6 +1937,7 @@ mod tests {
                 Ok((
                     Some("abc".to_owned()),
                     Some(1),
+                    None,
                     Some(format!("{key_name}:true:true")),
                 ))
             );
@@ -2360,6 +2363,103 @@ mod tests {
                 Some(format!("keydown:Delete:{replaced}|input:A👨‍👩‍👧‍👦:true")),
             ))
         );
+    }
+
+    #[test]
+    fn shifted_home_and_end_extend_text_input_selection_without_edit_events() {
+        let generation = generation();
+        let value = "A👨‍👩‍👧‍👦B";
+        let anchor = "A👨‍👩‍👧‍👦".len();
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", value),
+                ],
+            )
+            .expect("text input fits default document limits");
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("status fits default document limits");
+        let status_text = document.create_text("Ready").unwrap();
+        document.append_child(document.root(), input).unwrap();
+        document.append_child(document.root(), status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        document
+            .set_text_input_caret_offset(input, anchor)
+            .expect("caret offset follows the family emoji grapheme");
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut listeners_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; input.addEventListener('keydown', event => { status.data += '|' + event.key + ':' + event.shiftKey; }); input.addEventListener('beforeinput', () => { status.data += '|beforeinput'; }); input.addEventListener('input', () => { status.data += '|input'; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, shift } => PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_down(target, key.script_key(), shift),
+                ),
+                _ => PageTaskDispatchOutcome::default(),
+            }
+        };
+
+        let mut expected_status = String::from("Ready");
+        for (key, key_name, shift, expected_caret, expected_selection) in [
+            (BrowserKey::Home, "Home", true, 0, Some((0, anchor))),
+            (
+                BrowserKey::End,
+                "End",
+                true,
+                value.len(),
+                Some((anchor, value.len())),
+            ),
+            (BrowserKey::Home, "Home", false, 0, None),
+            (BrowserKey::End, "End", false, value.len(), None),
+        ] {
+            let task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::KeyDown {
+                    target: input,
+                    key,
+                    shift,
+                },
+            );
+            enqueue(&mut runner, task);
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task,
+                    jobs_attempted: 0,
+                }
+            );
+            expected_status.push_str(&format!("|{key_name}:{shift}"));
+            assert_eq!(
+                runner.with_document(|document| (
+                    document.text_input_caret_offset(input),
+                    document.text_input_selection_range(input),
+                    document.text_input_value(input),
+                    document.node(status_text).map(|node| match node.kind() {
+                        NodeKind::Text(text) => text.to_string(),
+                        _ => String::new(),
+                    }),
+                )),
+                Ok((
+                    Some(expected_caret),
+                    expected_selection,
+                    Some(value.to_owned()),
+                    Some(expected_status.clone()),
+                ))
+            );
+        }
     }
 
     #[test]
