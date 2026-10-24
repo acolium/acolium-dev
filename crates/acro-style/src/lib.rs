@@ -742,20 +742,14 @@ fn compute_styles_with_resolver(
                     apply_text_input_user_agent_style(&mut computed);
                 }
                 let mut position_offsets = PositionOffsetScratch::default();
-                {
-                    let mut scratch = AuthorStyleScratch {
-                        candidates: &mut candidates,
-                        selector_matches: &mut selector_scratch,
-                        position_offsets: &mut position_offsets,
-                    };
-                    resolver.apply(
-                        resolver_document,
-                        node_id,
-                        element,
-                        &mut computed,
-                        &mut scratch,
-                    );
-                }
+                candidates.clear();
+                resolver.append_candidates(
+                    resolver_document,
+                    node_id,
+                    element,
+                    &mut candidates,
+                    &mut selector_scratch,
+                );
                 general_sibling_prefix_index.mark_prefix_matches(
                     resolver_document,
                     node_id,
@@ -767,10 +761,21 @@ fn compute_styles_with_resolver(
                     .iter()
                     .find(|attribute| attribute.name.eq_ignore_ascii_case("style"))
                 {
-                    for property in css::parse_declarations(&inline_style.value) {
-                        apply_property(&mut computed, property, &mut position_offsets);
-                    }
+                    candidates.extend(
+                        css::parse_declarations_with_importance(&inline_style.value)
+                            .into_iter()
+                            .enumerate()
+                            .map(|(declaration_order, declaration)| CascadeCandidate {
+                                important: declaration.important,
+                                inline: true,
+                                specificity: css::Specificity::default(),
+                                rule_order: 0,
+                                declaration_order,
+                                property: declaration.property,
+                            }),
+                    );
                 }
+                apply_sorted_candidates(&mut computed, &mut candidates, &mut position_offsets);
                 computed.border.resolve_current_color(computed.color);
                 computed.resolve_position_offsets(position_offsets);
                 computed
@@ -980,74 +985,38 @@ fn is_html_ascii_whitespace(character: char) -> bool {
 
 #[derive(Clone, Copy)]
 struct CascadeCandidate {
+    important: bool,
+    inline: bool,
     specificity: css::Specificity,
     rule_order: usize,
     declaration_order: usize,
     property: css::Property,
 }
 
-struct AuthorStyleScratch<'a> {
-    candidates: &'a mut Vec<CascadeCandidate>,
-    selector_matches: &'a mut css::SelectorMatchScratch,
-    position_offsets: &'a mut PositionOffsetScratch,
-}
-
 trait AuthorStyleResolver {
-    fn apply(
+    fn append_candidates(
         &mut self,
         document: &Document,
         node_id: NodeId,
-        _element: &acro_dom::ElementData,
-        style: &mut ComputedStyle,
-        scratch: &mut AuthorStyleScratch<'_>,
+        element: &acro_dom::ElementData,
+        candidates: &mut Vec<CascadeCandidate>,
+        selector_matches: &mut css::SelectorMatchScratch,
     );
 }
 
 struct ScanningAuthorStyleResolver<'a>(&'a [css::Rule]);
 
 impl AuthorStyleResolver for ScanningAuthorStyleResolver<'_> {
-    fn apply(
+    fn append_candidates(
         &mut self,
         document: &Document,
         node_id: NodeId,
         _element: &acro_dom::ElementData,
-        style: &mut ComputedStyle,
-        scratch: &mut AuthorStyleScratch<'_>,
+        candidates: &mut Vec<CascadeCandidate>,
+        selector_matches: &mut css::SelectorMatchScratch,
     ) {
-        let AuthorStyleScratch {
-            candidates,
-            selector_matches,
-            position_offsets,
-        } = scratch;
-        candidates.clear();
         for rule in self.0 {
-            let specificity = rule
-                .selectors
-                .iter()
-                .filter(|selector| selector.matches(document, node_id, selector_matches))
-                .map(css::Selector::specificity)
-                .max();
-            let Some(specificity) = specificity else {
-                continue;
-            };
-            candidates.extend(rule.declarations.iter().copied().enumerate().map(
-                |(declaration_order, property)| CascadeCandidate {
-                    specificity,
-                    rule_order: rule.source_order,
-                    declaration_order,
-                    property,
-                },
-            ));
-        }
-        candidates.sort_by_key(|candidate| {
-            (
-                candidate.specificity,
-                candidate.rule_order,
-                candidate.declaration_order,
-            )
-        });
-        for candidate in candidates.iter() {
-            apply_property(style, candidate.property, position_offsets);
+            append_matching_rule_candidates(rule, document, node_id, candidates, selector_matches);
         }
     }
 }
@@ -1059,20 +1028,14 @@ struct IndexedAuthorStyleResolver<'a> {
 }
 
 impl AuthorStyleResolver for IndexedAuthorStyleResolver<'_> {
-    fn apply(
+    fn append_candidates(
         &mut self,
         document: &Document,
         node_id: NodeId,
         element: &acro_dom::ElementData,
-        style: &mut ComputedStyle,
-        scratch: &mut AuthorStyleScratch<'_>,
+        candidates: &mut Vec<CascadeCandidate>,
+        selector_matches: &mut css::SelectorMatchScratch,
     ) {
-        let AuthorStyleScratch {
-            candidates,
-            selector_matches,
-            position_offsets,
-        } = scratch;
-        candidates.clear();
         if self
             .index
             .candidate_rules(element, &mut self.candidate_rule_ids)
@@ -1099,7 +1062,6 @@ impl AuthorStyleResolver for IndexedAuthorStyleResolver<'_> {
                 );
             }
         }
-        apply_sorted_candidates(style, candidates, position_offsets);
     }
 }
 
@@ -1110,6 +1072,8 @@ fn apply_sorted_candidates(
 ) {
     candidates.sort_by_key(|candidate| {
         (
+            candidate.important,
+            candidate.inline,
             candidate.specificity,
             candidate.rule_order,
             candidate.declaration_order,
@@ -1137,11 +1101,13 @@ fn append_matching_rule_candidates(
         return;
     };
     candidates.extend(rule.declarations.iter().copied().enumerate().map(
-        |(declaration_order, property)| CascadeCandidate {
+        |(declaration_order, declaration)| CascadeCandidate {
+            important: declaration.important,
+            inline: false,
             specificity,
             rule_order: rule.source_order,
             declaration_order,
-            property,
+            property: declaration.property,
         },
     ));
 }
@@ -2110,6 +2076,27 @@ mod tests {
         assert!(!style.width_auto);
         assert_eq!(style.background, super::Color::rgb(171, 205, 239));
         assert_eq!(style.padding_top, 2.0);
+    }
+
+    #[test]
+    fn important_declarations_follow_priority_inline_specificity_and_order() {
+        let document = parse(
+            "<style>#priority { color: blue !important; color: teal !IMPORTANT; width: 30px !important; background-color: red !important; padding: 2px !important; padding-left: 4px !important; font-size: 25px; } div { color: purple !important; font-size: 17px !important; } #normal { color: red !important; }</style><div id='priority' style='color: orange; width: 10px; background-color: green ! important; padding: 8px'></div><p id='normal' style='color: blue'></p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let priority = styles.get(node_with_id(&document, "priority"));
+        let normal = styles.get(node_with_id(&document, "normal"));
+
+        assert_eq!(priority.color, Color::rgb(0, 128, 128));
+        assert_eq!(priority.width, Some(LengthPercentage::Length(30.0)));
+        assert_eq!(priority.background, Color::rgb(0, 128, 0));
+        assert_eq!(priority.padding_top, 2.0);
+        assert_eq!(priority.padding_right, 2.0);
+        assert_eq!(priority.padding_bottom, 2.0);
+        assert_eq!(priority.padding_left, 4.0);
+        assert_eq!(priority.font_size, 17.0);
+        assert_eq!(normal.color, Color::rgb(255, 0, 0));
     }
 
     #[test]
@@ -3357,7 +3344,7 @@ mod tests {
             source.push_str(&format!(".bucket{bucket} {{ color: #{bucket:06x}; }}"));
         }
         source.push_str(
-            ".bucket37 { color: #010203; } #winner { color: #aabbcc; } div { font-size: 15px; } * { background-color: #012345; }",
+            ".bucket37 { color: #010203 !important; } #winner { color: #aabbcc !important; } div { font-size: 15px; } * { background-color: #012345; }",
         );
         source.push_str("</style>");
         for index in 0..ELEMENT_COUNT {
@@ -3377,7 +3364,28 @@ mod tests {
             author_rules.len(),
             element_count
         ));
+        let general_sibling_prefix_index = css::GeneralSiblingPrefixIndex::new(&author_rules);
+        let scanning_styles = super::compute_styles_with_resolver(
+            &document,
+            super::ScanningAuthorStyleResolver(&author_rules),
+            StyleInteractionState::default(),
+            &general_sibling_prefix_index,
+        );
+        let index = css::RuleIndex::new(&author_rules);
+        assert!(index.is_selective());
+        let indexed_styles = super::compute_styles_with_resolver(
+            &document,
+            super::IndexedAuthorStyleResolver {
+                rules: &author_rules,
+                index,
+                candidate_rule_ids: Vec::new(),
+            },
+            StyleInteractionState::default(),
+            &general_sibling_prefix_index,
+        );
         let styles = compute_styles(&document);
+        assert_eq!(styles, scanning_styles);
+        assert_eq!(styles, indexed_styles);
         let mut seen = 0;
         for id in document.node_ids() {
             let Some(node) = document.node(id) else {

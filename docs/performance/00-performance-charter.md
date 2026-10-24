@@ -2,6 +2,8 @@
 
 Acrolium treats speed and memory usage as product features.
 
+The supported CSS author cascade stores one importance flag with each parsed declaration and one inline-style flag with each per-element cascade candidate. The existing per-pass candidate vector now combines stylesheet and inline declarations and is sorted once per styled element; selector matching remains a single pass. No allocator or throughput benchmark is recorded for this behavior change.
+
 Logical `text-align: start|end` values use the existing computed-style enum and line-fragment alignment path; they add no per-node field or scratch buffer. `start` uses the existing left-alignment path, and `end` uses the right-alignment path. No separate performance benchmark is claimed.
 
 CSS color values retain the existing RGBA `Color` representation. Three/four/six/eight-digit hexadecimal decoding uses scalar lookups and adds no scratch buffer or retained data structure; no parser-throughput benchmark is claimed.

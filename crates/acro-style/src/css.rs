@@ -1038,8 +1038,14 @@ impl SelectorMatchScratch {
 #[derive(Clone, Debug)]
 pub(super) struct Rule {
     pub(super) selectors: Vec<Selector>,
-    pub(super) declarations: Vec<Property>,
+    pub(super) declarations: Vec<Declaration>,
     pub(super) source_order: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Declaration {
+    pub(super) property: Property,
+    pub(super) important: bool,
 }
 
 impl Selector {
@@ -1961,7 +1967,7 @@ fn parse_rule_list(
                 .map(parse_selector)
                 .collect::<Option<Vec<_>>>()
         }) {
-            let declarations = parse_declarations(&source[open + 1..close]);
+            let declarations = parse_declarations_with_importance(&source[open + 1..close]);
             if !declarations.is_empty() {
                 rules.push(Rule {
                     selectors,
@@ -2832,14 +2838,22 @@ fn consume_identifier(bytes: &[u8], start: usize) -> Option<usize> {
     Some(end)
 }
 
+#[cfg(test)]
 pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
-    let mut properties = Vec::new();
+    parse_declarations_with_importance(source)
+        .into_iter()
+        .map(|declaration| declaration.property)
+        .collect()
+}
+
+pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaration> {
+    let mut declarations = Vec::new();
     for declaration in source.split(';') {
         let Some((name, value)) = declaration.split_once(':') else {
             continue;
         };
         let name = trim_css_whitespace(name);
-        let value = trim_css_whitespace(value);
+        let (value, important) = parse_important_annotation(trim_css_whitespace(value));
         let parsed = match name.to_ascii_lowercase().as_str() {
             "color" => parse_color(value)
                 .map(Property::Color)
@@ -3078,9 +3092,23 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
                 .collect(),
             _ => Vec::new(),
         };
-        properties.extend(parsed);
+        declarations.extend(parsed.into_iter().map(|property| Declaration {
+            property,
+            important,
+        }));
     }
-    properties
+    declarations
+}
+
+fn parse_important_annotation(source: &str) -> (&str, bool) {
+    let Some((value, annotation)) = source.rsplit_once('!') else {
+        return (source, false);
+    };
+    if trim_css_whitespace(annotation).eq_ignore_ascii_case("important") {
+        (trim_css_whitespace(value), true)
+    } else {
+        (source, false)
+    }
 }
 
 fn parse_gap_shorthand(source: &str) -> Vec<Property> {
@@ -3758,9 +3786,9 @@ fn hex_digit(byte: u8) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::{
-        CSS_COLOR_3_NAMED_COLORS, Combinator, NthChild, Property, RuleIndex, SelectorMatchScratch,
-        parse_color, parse_declarations, parse_length, parse_selector, parse_stylesheet,
-        parse_stylesheet_for_viewport,
+        CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, NthChild, Property, RuleIndex,
+        SelectorMatchScratch, parse_color, parse_declarations, parse_declarations_with_importance,
+        parse_length, parse_selector, parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
         BorderStyle, BoxSizing, Color, Cursor, LengthPercentage, LineHeight, MediaViewport,
@@ -3798,6 +3826,29 @@ mod tests {
         assert_eq!(
             parse_declarations("color: rgb(1e10000%, -1e10000%, 0%);"),
             [Property::Color(Color::rgb(255, 0, 0))]
+        );
+    }
+
+    #[test]
+    fn parses_terminal_important_annotations() {
+        assert_eq!(
+            parse_declarations_with_importance(
+                "color: red ! IMPORTANT; background-color: blue!important; visibility: hidden ! important; color: navy !importantized; width: 8px !important later;",
+            ),
+            [
+                Declaration {
+                    property: Property::Color(Color::rgb(255, 0, 0)),
+                    important: true,
+                },
+                Declaration {
+                    property: Property::BackgroundColor(Color::rgb(0, 0, 255)),
+                    important: true,
+                },
+                Declaration {
+                    property: Property::Visibility(Visibility::Hidden),
+                    important: true,
+                },
+            ]
         );
     }
 
@@ -4405,7 +4456,11 @@ mod tests {
             super::Specificity(1, 1, 1)
         );
         assert_eq!(
-            rules[0].declarations,
+            rules[0]
+                .declarations
+                .iter()
+                .map(|declaration| declaration.property)
+                .collect::<Vec<_>>(),
             [
                 Property::MarginTop(1.0),
                 Property::MarginRight(2.0),
@@ -4438,7 +4493,7 @@ mod tests {
         assert_eq!(
             rules
                 .iter()
-                .map(|rule| rule.declarations[0])
+                .map(|rule| rule.declarations[0].property)
                 .collect::<Vec<_>>(),
             [
                 Property::Color(Color::BLACK),
@@ -4452,7 +4507,7 @@ mod tests {
             parse_stylesheet_for_viewport(source, 0, Some(MediaViewport::new(400.0, 500.0)));
         assert_eq!(portrait.len(), 3);
         assert_eq!(
-            portrait.last().unwrap().declarations[0],
+            portrait.last().unwrap().declarations[0].property,
             Property::Color(Color::rgb(0, 128, 0))
         );
     }
@@ -4466,7 +4521,7 @@ mod tests {
         );
         assert_eq!(empty_condition.len(), 1);
         assert_eq!(
-            empty_condition[0].declarations[0],
+            empty_condition[0].declarations[0].property,
             Property::Color(Color::rgb(0, 0, 255))
         );
 
@@ -4477,7 +4532,7 @@ mod tests {
         );
         assert_eq!(recovered.len(), 1);
         assert_eq!(
-            recovered[0].declarations[0],
+            recovered[0].declarations[0].property,
             Property::Color(Color::rgb(0, 0, 255))
         );
 
