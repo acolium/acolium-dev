@@ -292,7 +292,12 @@ pub fn build_display_list_with_images(
         .saturating_add(layout.boxes.len().saturating_mul(5))
         .saturating_add(layout.images.len())
         .saturating_add(layout.text.len().saturating_mul(2))
-        .saturating_add(layout.clip_contexts.len().saturating_mul(2));
+        .saturating_add(layout.clip_contexts.len().saturating_mul(2))
+        .saturating_add(if layout.text_input_caret.is_some() {
+            3
+        } else {
+            0
+        });
     let mut commands = Vec::with_capacity(command_capacity);
     let mut link_hit_regions: Vec<LinkHitRegion> = Vec::new();
     let mut image_hit_regions = Vec::with_capacity(layout.images.len());
@@ -508,6 +513,23 @@ pub fn build_display_list_with_images(
                 }
                 link_merge_allowed = link_region_index.is_some();
             }
+            PaintItemKind::TextInputCaret => {
+                if let Some(caret) = layout.text_input_caret {
+                    let caret_clip = clip_rect.map_or(Some(caret.clip_rect), |parent| {
+                        parent.intersection(caret.clip_rect)
+                    });
+                    if is_visible_rect(caret.rect, caret_clip) {
+                        commands.push(DisplayCommand::SetClip { rect: caret_clip });
+                        commands.push(DisplayCommand::FillRect {
+                            rect: caret.rect,
+                            color: caret.color,
+                        });
+                        commands.push(DisplayCommand::SetClip { rect: clip_rect });
+                    }
+                }
+                underline_command = None;
+                link_merge_allowed = false;
+            }
         }
     }
 
@@ -643,7 +665,9 @@ mod tests {
         ClipContextCursor, PaintItemKind, TextMeasurer, layout_document,
         layout_document_with_images,
     };
-    use acro_style::{Color, compute_styles};
+    use acro_style::{
+        Color, StyleInteractionState, compute_styles, compute_styles_with_interaction_state,
+    };
 
     use super::{DisplayCommand, HitTestItem, build_display_list, build_display_list_with_images};
 
@@ -1060,6 +1084,65 @@ mod tests {
             display.commands.get(draw_index + 1),
             Some(DisplayCommand::SetClip { rect: None })
         ));
+    }
+
+    #[test]
+    fn focused_text_input_paints_a_clipped_caret_without_text_hit_regions() {
+        let document = parse("<input id='field' value='ab' style='color:red'>").unwrap();
+        let input = document
+            .node_ids()
+            .find(|&node| document.text_input_caret_offset(node).is_some())
+            .unwrap();
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let caret = layout.text_input_caret.unwrap();
+        let display = build_display_list(&layout);
+        let fill_index = display
+            .commands
+            .iter()
+            .position(|command| {
+                matches!(command,
+                DisplayCommand::FillRect { rect, color }
+                    if *rect == caret.rect && *color == Color::rgb(255, 0, 0))
+            })
+            .unwrap();
+
+        assert!(matches!(
+            display.commands.get(fill_index - 1),
+            Some(DisplayCommand::SetClip { rect: Some(rect) }) if *rect == caret.clip_rect
+        ));
+        assert!(matches!(
+            display.commands.get(fill_index + 1),
+            Some(DisplayCommand::SetClip { rect: None })
+        ));
+        assert!(
+            display
+                .text_hit_regions
+                .iter()
+                .all(|region| region.node != input)
+        );
+        assert!(
+            display
+                .copy_text_nodes
+                .iter()
+                .all(|node| { display.text_sources.source(node.source) != Some("ab") })
+        );
+
+        let blurred = layout_document(
+            &document,
+            &compute_styles(&document),
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        assert!(blurred.text_input_caret.is_none());
     }
 
     #[test]

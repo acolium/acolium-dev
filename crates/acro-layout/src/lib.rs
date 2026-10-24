@@ -96,6 +96,7 @@ pub enum PaintItemKind {
     Box,
     Image,
     Text,
+    TextInputCaret,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -114,6 +115,14 @@ pub struct ClipContext {
     pub end_order: u32,
     /// The block's padding box in document coordinates.
     pub rect: Rect,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextInputCaretFragment {
+    pub node: NodeId,
+    pub rect: Rect,
+    pub clip_rect: Rect,
+    pub color: Color,
 }
 
 pub struct ClipContextCursor<'a> {
@@ -302,6 +311,7 @@ pub struct LayoutOutput {
     pub boxes: Vec<BoxFragment>,
     pub text: Vec<TextFragment>,
     pub images: Vec<ImageFragment>,
+    pub text_input_caret: Option<TextInputCaretFragment>,
     pub paint_order: Vec<PaintItem>,
     pub clip_contexts: Vec<ClipContext>,
     pub copy_text_nodes: Vec<CopyTextNode>,
@@ -486,6 +496,7 @@ pub fn layout_document_with_images(
         canvas_background: styles.canvas_background(document),
         ..LayoutOutput::default()
     };
+    let mut text_input_caret_seed = None;
     let mut text_sources = TextResourcesBuilder::default();
     let mut flow = Flow::new(viewport.width.max(0.0));
     let mut text_scratch = LayoutTextScratch::default();
@@ -693,6 +704,23 @@ pub fn layout_document_with_images(
                             measurement.text_size.width,
                             measurement.text_size.height,
                         );
+                        let caret_advance = if styles.focus_target() == Some(node_id) {
+                            document
+                                .text_input_caret_offset(node_id)
+                                .map(|offset| {
+                                    text_input_caret_advance(
+                                        &value,
+                                        offset,
+                                        &measurement,
+                                        style,
+                                        measurer,
+                                    )
+                                })
+                                .transpose()?
+                                .flatten()
+                        } else {
+                            None
+                        };
                         let text_baseline_from_outer_top =
                             text_top_from_outer_top + measurement.text_metrics.ascent;
                         let text_baseline_y = outer_origin_y + text_baseline_from_outer_top;
@@ -720,6 +748,25 @@ pub fn layout_document_with_images(
                             border: style.border,
                             cursor: style.cursor,
                         });
+                        if let Some(caret_advance) = caret_advance {
+                            text_input_caret_seed = Some(TextInputCaretSeed {
+                                node: node_id,
+                                box_index,
+                                caret_x_from_outer: border_left
+                                    + style.padding_left
+                                    + text_alignment_offset
+                                    + caret_advance,
+                                caret_y_from_outer: text_top_from_outer_top,
+                                caret_height: measurement.text_size.height,
+                                content_left_from_outer: border_left + style.padding_left,
+                                content_top_from_outer: content_top_inset,
+                                content_size: Size::new(
+                                    measurement.content_width,
+                                    measurement.content_height,
+                                ),
+                                color: style.color,
+                            });
+                        }
                         let text_index = append_text_input_fragment(
                             node_id,
                             value,
@@ -1438,6 +1485,35 @@ pub fn layout_document_with_images(
     if flow.invalid_text_metrics {
         return Err(LayoutError::InvalidTextMetrics);
     }
+    output.text_input_caret = text_input_caret_seed.and_then(|seed| {
+        let outer_rect = output.boxes.get(seed.box_index)?.rect;
+        let caret = TextInputCaretFragment {
+            node: seed.node,
+            rect: Rect::new(
+                outer_rect.origin.x + seed.caret_x_from_outer,
+                outer_rect.origin.y + seed.caret_y_from_outer,
+                1.0,
+                seed.caret_height,
+            ),
+            clip_rect: Rect::new(
+                outer_rect.origin.x + seed.content_left_from_outer,
+                outer_rect.origin.y + seed.content_top_from_outer,
+                seed.content_size.width,
+                seed.content_size.height,
+            ),
+            color: seed.color,
+        };
+        (caret.rect.origin.x.is_finite()
+            && caret.rect.origin.y.is_finite()
+            && caret.rect.size.width.is_finite()
+            && caret.rect.size.height.is_finite()
+            && caret.rect.size.height > 0.0
+            && caret.clip_rect.origin.x.is_finite()
+            && caret.clip_rect.origin.y.is_finite()
+            && caret.clip_rect.size.width.is_finite()
+            && caret.clip_rect.size.height.is_finite())
+        .then_some(caret)
+    });
     output.peak_table_grid_capacity_bytes = flow.peak_table_grid_capacity_bytes;
     output.peak_inline_box_context_capacity_bytes = flow.peak_inline_box_context_capacity_bytes;
     output.peak_inline_image_alignment_capacity_bytes =
@@ -1450,6 +1526,7 @@ pub fn layout_document_with_images(
         &output.boxes,
         &output.images,
         &output.text,
+        output.text_input_caret.map(|caret| caret.node),
         &node_order,
         next_node_order as usize,
         styles,
@@ -1476,6 +1553,7 @@ pub fn layout_document_with_images(
                     .text
                     .get(item.fragment_index)
                     .map(|fragment| fragment.rect),
+                PaintItemKind::TextInputCaret => None,
             };
             let Some(rect) = rect else {
                 return (visible_right, visible_bottom);
@@ -1516,6 +1594,7 @@ fn build_paint_order(
     boxes: &[BoxFragment],
     images: &[ImageFragment],
     text: &[TextFragment],
+    text_input_caret_node: Option<NodeId>,
     node_order: &[u32],
     node_count: usize,
     styles: &StyleTree,
@@ -1529,6 +1608,9 @@ fn build_paint_order(
     }
     for fragment in text {
         end_offsets[node_order[fragment.node.index()] as usize] += 1;
+    }
+    if let Some(node) = text_input_caret_node {
+        end_offsets[node_order[node.index()] as usize] += 1;
     }
     let mut item_count = 0_usize;
     for end_offset in &mut end_offsets {
@@ -1547,6 +1629,17 @@ fn build_paint_order(
         };
         item_count
     ];
+    if let Some(node) = text_input_caret_node {
+        let order = node_order[node.index()];
+        let slot = &mut end_offsets[order as usize];
+        *slot -= 1;
+        paint_order[*slot] = PaintItem {
+            node_order: order,
+            kind: PaintItemKind::TextInputCaret,
+            fragment_index: 0,
+            visible: styles.get(node).visibility == Visibility::Visible,
+        };
+    }
     for (fragment_index, fragment) in text.iter().enumerate().rev() {
         let order = node_order[fragment.node.index()];
         let slot = &mut end_offsets[order as usize];
@@ -1760,6 +1853,19 @@ struct TextInputMeasurement {
     rendered_value_len: usize,
 }
 
+#[derive(Clone, Copy)]
+struct TextInputCaretSeed {
+    node: NodeId,
+    box_index: usize,
+    caret_x_from_outer: f32,
+    caret_y_from_outer: f32,
+    caret_height: f32,
+    content_left_from_outer: f32,
+    content_top_from_outer: f32,
+    content_size: Size,
+    color: Color,
+}
+
 fn measure_text_input(
     element: &acro_dom::ElementData,
     value: &str,
@@ -1886,6 +1992,67 @@ fn measure_text_input(
         content_height,
         rendered_value_len,
     })
+}
+
+fn text_input_caret_advance(
+    value: &str,
+    offset: usize,
+    measurement: &TextInputMeasurement,
+    style: ComputedStyle,
+    measurer: &dyn TextMeasurer,
+) -> Result<Option<f32>, LayoutError> {
+    if offset > measurement.rendered_value_len || !value.is_char_boundary(offset) {
+        return Ok(None);
+    }
+    if offset == 0 {
+        return Ok(Some(0.0));
+    }
+
+    if let Some(shaped) = measurement.shaped.as_deref() {
+        let mut advance = 0.0_f32;
+        for run in &shaped.runs {
+            if run.direction != TextDirection::LeftToRight {
+                return Ok(None);
+            }
+            for glyph in &run.glyphs {
+                let start = glyph.cluster.start as usize;
+                let end = start
+                    .checked_add(glyph.cluster.len as usize)
+                    .ok_or(LayoutError::InvalidTextMetrics)?;
+                if end > measurement.rendered_value_len
+                    || !value.is_char_boundary(start)
+                    || !value.is_char_boundary(end)
+                {
+                    return Err(LayoutError::InvalidTextMetrics);
+                }
+                if start < offset && offset < end {
+                    return Ok(None);
+                }
+                if end <= offset {
+                    let glyph_advance = glyph.x_advance.abs();
+                    if !glyph_advance.is_finite() {
+                        return Err(LayoutError::InvalidTextMetrics);
+                    }
+                    advance += glyph_advance;
+                    if !advance.is_finite() {
+                        return Err(LayoutError::InvalidTextMetrics);
+                    }
+                }
+            }
+        }
+        return Ok(Some(advance));
+    }
+
+    let measured = measurer.measure_styled(
+        &value[..offset],
+        style.font_size,
+        style.font_weight,
+        style.italic,
+    );
+    if !measured.width.is_finite() || measured.width < 0.0 {
+        return Err(LayoutError::InvalidTextMetrics);
+    }
+    Ok(Some(measured.width))
 }
 
 fn text_input_rendered_prefix_len(value: &str, maximum_characters: usize) -> usize {
@@ -4595,11 +4762,14 @@ mod tests {
     use std::sync::Arc;
 
     use super::MarginStrut;
-    use acro_dom::NodeKind;
+    use acro_dom::{NodeKind, TextInputCaretMove};
     use acro_foundation::NodeId;
     use acro_geometry::{Rect, Size};
     use acro_html::parse;
-    use acro_style::{Display, TextAlign, compute_styles};
+    use acro_style::{
+        Display, StyleInteractionState, TextAlign, compute_styles,
+        compute_styles_with_interaction_state,
+    };
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
 
     use super::{
@@ -6523,6 +6693,82 @@ mod tests {
                 .iter()
                 .all(|(shaped, _)| shaped.len() <= 4096)
         );
+    }
+
+    #[test]
+    fn focused_text_input_caret_tracks_shaped_grapheme_and_content_clip() {
+        let mut document = parse("<input id='field' value='e\u{301}x'>").unwrap();
+        let input = node_with_id(&document, "field");
+        assert!(
+            document
+                .move_text_input_caret(input, TextInputCaretMove::Left)
+                .unwrap()
+        );
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+        let caret = layout.text_input_caret.unwrap();
+        let text = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == input)
+            .unwrap();
+
+        assert_eq!(styles.focus_target(), Some(input));
+        assert_eq!(caret.node, input);
+        assert_eq!(caret.rect.origin.x, text.rect.origin.x + 8.0);
+        assert_eq!(caret.rect.size.height, text.rect.size.height);
+        assert_eq!(caret.clip_rect, text.clip_rect.unwrap());
+        assert_eq!(
+            layout.paint_order.last().unwrap().kind,
+            super::PaintItemKind::TextInputCaret
+        );
+
+        let blurred = layout_document(
+            &document,
+            &compute_styles(&document),
+            Size::new(200.0, 100.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+        assert!(blurred.text_input_caret.is_none());
+
+        let empty = parse("<input id='empty' value=''>").unwrap();
+        let empty_input = node_with_id(&empty, "empty");
+        let empty_styles = compute_styles_with_interaction_state(
+            &empty,
+            StyleInteractionState {
+                focus_target: Some(empty_input),
+                ..StyleInteractionState::default()
+            },
+        );
+        let empty_layout = layout_document(
+            &empty,
+            &empty_styles,
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let empty_caret = empty_layout.text_input_caret.unwrap();
+        assert!(
+            empty_layout
+                .text
+                .iter()
+                .all(|fragment| fragment.node != empty_input)
+        );
+        assert_eq!(empty_caret.rect.origin.x, empty_caret.clip_rect.origin.x);
+        assert!(empty_caret.rect.size.height > 0.0);
     }
 
     #[test]

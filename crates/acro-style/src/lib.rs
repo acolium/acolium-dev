@@ -377,6 +377,7 @@ impl Default for CanvasBackground {
 #[derive(Clone, Debug, PartialEq)]
 pub struct StyleTree {
     styles: Vec<ComputedStyle>,
+    focus_target: Option<NodeId>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -410,6 +411,16 @@ impl StyleTree {
     #[must_use]
     pub fn get(&self, node: NodeId) -> ComputedStyle {
         self.styles[node.index()]
+    }
+
+    #[must_use]
+    pub const fn focus_target(&self) -> Option<NodeId> {
+        self.focus_target
+    }
+
+    #[must_use]
+    pub fn has_same_computed_values(&self, other: &Self) -> bool {
+        self.styles == other.styles
     }
 
     #[must_use]
@@ -675,7 +686,10 @@ fn compute_styles_with_resolver(
         }
     }
 
-    StyleTree { styles }
+    StyleTree {
+        styles,
+        focus_target: interaction.focus_target,
+    }
 }
 
 #[cfg(test)]

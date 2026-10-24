@@ -276,7 +276,7 @@ pub fn render_document_with_linked_stylesheets_and_images_with_hover_target_if_s
     )
 }
 
-/// Re-renders only when explicit hover and focus targets change computed styles.
+/// Re-renders when explicit interaction changes computed styles or a text-input caret.
 pub fn render_document_with_linked_stylesheets_and_images_with_interaction_state_if_styles_changed(
     document: &Document,
     linked_sources: &[LinkedStylesheetSource<'_>],
@@ -294,7 +294,14 @@ pub fn render_document_with_linked_stylesheets_and_images_with_interaction_state
         interaction,
     )?;
     let style_ns = elapsed_ns(started);
-    if &styles == current_styles {
+    let text_input_focus_changed = styles.focus_target() != current_styles.focus_target()
+        && (styles
+            .focus_target()
+            .is_some_and(|node| document.text_input_caret_offset(node).is_some())
+            || current_styles
+                .focus_target()
+                .is_some_and(|node| document.text_input_caret_offset(node).is_some()));
+    if styles.has_same_computed_values(current_styles) && !text_input_focus_changed {
         return Ok(None);
     }
     render_document_with_computed_styles(
@@ -984,6 +991,72 @@ mod tests {
                 if focused.display_list.text_sources.source(*source) == Some("Focused text")
                     && *color == expected
         )));
+    }
+
+    #[test]
+    fn focus_preflight_renders_and_clears_text_input_caret_without_style_changes() {
+        let document =
+            acro_html::parse("<input id='field' value='x'><p id='other'>Plain text</p>").unwrap();
+        let field = document
+            .node_ids()
+            .find(|&node| document.text_input_caret_offset(node).is_some())
+            .unwrap();
+        let other = document
+            .node_ids()
+            .find(|node| {
+                matches!(document.node(*node).map(|node| node.kind()), Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "other"))
+            })
+            .unwrap();
+        let viewport = Size::new(320.0, 200.0);
+        let base = render_document_with_linked_stylesheets_and_images_with_interaction_state(
+            document.clone(),
+            &[],
+            viewport,
+            &FixedMeasurer,
+            &Default::default(),
+            StyleInteractionState::default(),
+        )
+        .unwrap();
+
+        let focused = render_document_with_linked_stylesheets_and_images_with_interaction_state_if_styles_changed(
+            &document,
+            &[],
+            viewport,
+            &FixedMeasurer,
+            &Default::default(),
+            StyleInteractionState {
+                focus_target: Some(field),
+                ..StyleInteractionState::default()
+            },
+            &base.styles,
+        )
+        .unwrap()
+        .expect("text-input focus changes caret paint");
+        let caret = focused.layout.text_input_caret.unwrap();
+
+        assert!(focused.styles.has_same_computed_values(&base.styles));
+        assert!(focused.display_list.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::FillRect { rect, color }
+                if *rect == caret.rect && *color == caret.color
+        )));
+
+        let blurred = render_document_with_linked_stylesheets_and_images_with_interaction_state_if_styles_changed(
+            &document,
+            &[],
+            viewport,
+            &FixedMeasurer,
+            &Default::default(),
+            StyleInteractionState {
+                focus_target: Some(other),
+                ..StyleInteractionState::default()
+            },
+            &focused.styles,
+        )
+        .unwrap()
+        .expect("moving focus away clears caret paint");
+        assert!(blurred.layout.text_input_caret.is_none());
+        assert!(blurred.styles.has_same_computed_values(&base.styles));
     }
 
     #[test]
