@@ -5582,8 +5582,18 @@ mod tests {
                 .windows(2)
                 .all(|pair| pair[0] < pair[1])
         );
-        assert!(y_positions_for("decorated-anywhere").len() > 1);
-        assert_source_ranges_cover_non_whitespace("abcdefgh", &ranges_for("decorated-anywhere"));
+        assert_eq!(
+            ranges_for("decorated-anywhere"),
+            [
+                TextRange { start: 0, len: 6 },
+                TextRange { start: 6, len: 2 },
+            ]
+        );
+        assert!(
+            y_positions_for("decorated-anywhere")
+                .windows(2)
+                .all(|pair| pair[0] < pair[1])
+        );
 
         let unicode_text = "Aé👨‍👩‍👧‍👦Z";
         let unicode_node = document

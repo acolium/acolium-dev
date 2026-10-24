@@ -409,7 +409,7 @@ fn plan_text_lines_in_scratch(
             ordered_clusters.partition_point(|cluster| cluster.range.start < start as u32);
         for (relative_start, grapheme) in text[start..before].grapheme_indices(true) {
             let candidate = start + relative_start + grapheme.len();
-            if candidate >= before {
+            if candidate > before {
                 continue;
             }
             has_collapsible_whitespace |= grapheme.chars().any(is_collapsible_line_edge_whitespace);
