@@ -2060,6 +2060,9 @@ mod demo {
                             shift,
                         ))
                     }
+                    BrowserTaskEvent::TextInput { target, .. } => {
+                        PageTaskDispatchOutcome::from(runtime.dispatch_input(target))
+                    }
                     BrowserTaskEvent::PointerMove { .. } => PageTaskDispatchOutcome::default(),
                 }
             },

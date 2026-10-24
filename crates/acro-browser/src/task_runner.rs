@@ -75,9 +75,9 @@ impl PageDispatchDiagnosticsHandle {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let category = match event {
             BrowserTaskEvent::Click { .. } => &mut counters.click_dispatch_errors,
-            BrowserTaskEvent::KeyDown { .. } | BrowserTaskEvent::KeyUp { .. } => {
-                &mut counters.keyboard_dispatch_errors
-            }
+            BrowserTaskEvent::KeyDown { .. }
+            | BrowserTaskEvent::KeyUp { .. }
+            | BrowserTaskEvent::TextInput { .. } => &mut counters.keyboard_dispatch_errors,
             BrowserTaskEvent::PointerMove { .. } => &mut counters.other_dispatch_errors,
         };
         let category_changed = increment_saturating(category);
@@ -281,10 +281,12 @@ impl PageTaskRunner {
 
     /// Advances one synchronous task or one bounded slice of its microtask checkpoint.
     ///
-    /// `dispatch` runs once for each dequeued task except clicks targeting disabled checkboxes,
-    /// which are discarded before the callback. While a checkpoint remains pending, later calls
-    /// pump that checkpoint without dequeuing or dispatching another task. Its return value may
-    /// be `()` for legacy dispatch or a [`PageTaskDispatchOutcome`] for script event results.
+    /// `dispatch` runs once for each dequeued task except clicks targeting disabled checkboxes and
+    /// text-input tasks that cannot change a supported input value. Accepted text is appended
+    /// before the callback, which dispatches the corresponding `input` event. While a checkpoint
+    /// remains pending, later calls pump that checkpoint without dequeuing or dispatching another
+    /// task. Its return value may be `()` for legacy dispatch or a
+    /// [`PageTaskDispatchOutcome`] for script event results.
     pub fn run_next<DispatchOutcome>(
         &mut self,
         current_generation: NavigationGeneration,
@@ -350,7 +352,23 @@ impl PageTaskRunner {
                 None
             };
             let activated_checkbox = checkbox_activation.is_some();
-            let dispatch_outcome = dispatch(task, runtime).into();
+            let text_input_changed =
+                if let BrowserTaskEvent::TextInput { target, text } = task.event() {
+                    matches!(
+                        runtime.with_document_mut(|document| {
+                            document.append_text_input_value(target, text.as_str())
+                        }),
+                        Ok(Ok(true))
+                    )
+                } else {
+                    false
+                };
+            let is_text_input_task = matches!(task.event(), BrowserTaskEvent::TextInput { .. });
+            let dispatch_outcome = if is_text_input_task && !text_input_changed {
+                PageTaskDispatchOutcome::default()
+            } else {
+                dispatch(task, runtime).into()
+            };
             let click_listener_error = dispatch_outcome
                 .click
                 .is_some_and(|click| click.listener_error);
@@ -567,8 +585,8 @@ impl PageTaskRunner {
 
 #[cfg(test)]
 mod tests {
-    use acro_dom::{Attribute, Document, NodeKind};
-    use acro_foundation::NodeId;
+    use acro_dom::{Attribute, Document, DocumentLimits, NodeKind};
+    use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, NodeId};
     use acro_script::{ScriptKey, ScriptLimits, ScriptValue};
 
     use crate::{
@@ -637,6 +655,36 @@ mod tests {
             .append_child(status, status_text)
             .expect("status text is detached");
         (document, checkbox, status_text)
+    }
+
+    fn document_with_text_input_and_status() -> (Document, NodeId, NodeId) {
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "seed"),
+                ],
+            )
+            .expect("text input fits default document limits");
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("status fits default document limits");
+        let status_text = document
+            .create_text("Ready")
+            .expect("status text fits default document limits");
+        document
+            .append_child(document.root(), input)
+            .expect("input is detached");
+        document
+            .append_child(document.root(), status)
+            .expect("status is detached");
+        document
+            .append_child(status, status_text)
+            .expect("status text is detached");
+        (document, input, status_text)
     }
 
     fn runner(generation: crate::NavigationGeneration) -> PageTaskRunner {
@@ -738,6 +786,103 @@ mod tests {
         assert_eq!(
             runner.with_document(|document| document.input_checkedness(checkbox)),
             Ok(Some(true))
+        );
+    }
+
+    #[test]
+    fn text_input_task_updates_live_value_before_bubbling_input_dispatch() {
+        let generation = generation();
+        let (document, input, status_text) = document_with_text_input_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str(" 東京")
+            .expect("text commit fits the bounded task payload");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::TextInput {
+                target: input,
+                text,
+            },
+        );
+        enqueue(&mut runner, task);
+
+        assert_eq!(
+            runner.run_next(generation, |dispatched_task, runtime| {
+                assert_eq!(dispatched_task, task);
+                assert_eq!(
+                    runtime.evaluate(
+                        "var input = document.getElementById('text-input'); var status = document.getElementById('status').firstChild; input.addEventListener('input', function(event) { status.data = input.value + ':' + event.bubbles + ':' + event.composed + ':' + (event.target === input) + ':' + (event.currentTarget === input); });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                runtime.dispatch_input(input)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => "not text".to_owned(),
+                }),
+            )),
+            Ok((
+                Some("seed 東京".to_owned()),
+                Some("seed 東京:true:true:true:true".to_owned()),
+            ))
+        );
+    }
+
+    #[test]
+    fn text_input_task_skips_dispatch_when_document_value_budget_rejects_insert() {
+        let generation = generation();
+        let mut document = Document::with_limits(DocumentLimits {
+            max_nodes: 2,
+            max_attributes: 2,
+            max_string_payload_bytes: 20,
+        })
+        .expect("small custom document limits are valid");
+        let input = document
+            .create_element(
+                "input",
+                vec![Attribute::new("type", "text"), Attribute::new("value", "x")],
+            )
+            .expect("input fits the configured document string budget");
+        let initial_revision = document.mutation_revision();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("a")
+            .expect("text commit fits the bounded task payload");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::TextInput {
+                target: input,
+                text,
+            },
+        );
+        enqueue(&mut runner, task);
+
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> () {
+                panic!("rejected input must not dispatch")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.mutation_revision(),
+                document.memory_stats().string_payload_bytes,
+            )),
+            Ok((Some("x".to_owned()), initial_revision, 19))
         );
     }
 

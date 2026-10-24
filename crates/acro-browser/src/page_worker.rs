@@ -57,6 +57,8 @@ pub enum PageWorkerSubmitOutcome {
     QueueFull,
     /// The pointer position was not finite.
     InvalidPointerPosition,
+    /// The text-input task had no committed text.
+    EmptyTextInput,
     /// Another non-blocking submit or shutdown operation currently holds the admission gate.
     Contended,
     /// The task belongs to a different navigation generation.
@@ -370,6 +372,7 @@ impl PageWorker {
             BrowserTaskPushOutcome::InvalidPointerPosition => {
                 PageWorkerSubmitOutcome::InvalidPointerPosition
             }
+            BrowserTaskPushOutcome::EmptyTextInput => PageWorkerSubmitOutcome::EmptyTextInput,
         }
     }
 
@@ -974,6 +977,9 @@ mod tests {
                         ..PageTaskDispatchOutcome::default()
                     },
                     BrowserTaskEvent::KeyUp { .. } => PageTaskDispatchOutcome::default(),
+                    BrowserTaskEvent::TextInput { target, .. } => {
+                        PageTaskDispatchOutcome::from(runtime.dispatch_input(target))
+                    }
                 }
             },
             move || {

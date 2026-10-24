@@ -957,6 +957,104 @@ impl Document {
         Ok(true)
     }
 
+    /// Appends one committed text value to an existing text-state input.
+    ///
+    /// The input's live value is updated through the same payload and retained-capacity limits as
+    /// [`Self::set_text_input_value`]. CR/LF-only commits are ignored. Returns `false` when no
+    /// supported input value changes.
+    pub fn append_text_input_value(&mut self, id: NodeId, text: &str) -> Result<bool, DomError> {
+        let Some(node) = self.nodes.get(id.index()) else {
+            return Ok(false);
+        };
+        let NodeKind::Element(element) = &node.kind else {
+            return Ok(false);
+        };
+        if !is_text_input(element) {
+            return Ok(false);
+        }
+
+        let current_dirty_value = self
+            .text_input_values
+            .get(id.index())
+            .and_then(Option::as_deref);
+        let default_value = element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("value"))
+            .map_or("", |attribute| attribute.value.as_ref());
+        let current_value_bytes = current_dirty_value
+            .map_or_else(|| sanitized_text_input_value_bytes(default_value), str::len);
+        let appended_value_bytes = sanitized_text_input_value_bytes(text);
+        if appended_value_bytes == 0 {
+            return Ok(false);
+        }
+        let next_value_bytes = current_value_bytes
+            .checked_add(appended_value_bytes)
+            .ok_or(DomError::StringPayloadLimitExceeded)?;
+        let previous_value_bytes = current_dirty_value.map_or(0, str::len);
+        let next_string_payload_bytes = self
+            .string_payload_bytes
+            .checked_sub(previous_value_bytes)
+            .and_then(|bytes| bytes.checked_add(next_value_bytes))
+            .filter(|&bytes| bytes <= self.limits.max_string_payload_bytes)
+            .ok_or(DomError::StringPayloadLimitExceeded)?;
+        let current_value_capacity = self
+            .text_input_values
+            .get(id.index())
+            .and_then(Option::as_ref)
+            .map_or(0, String::capacity);
+        let reuse_value_buffer =
+            current_dirty_value.is_some() && current_value_capacity >= next_value_bytes;
+        let replacement_value = if reuse_value_buffer {
+            None
+        } else {
+            let mut value = String::with_capacity(next_value_bytes);
+            if let Some(current_value) = current_dirty_value {
+                value.push_str(current_value);
+            } else {
+                value.extend(
+                    default_value
+                        .chars()
+                        .filter(|character| !matches!(*character, '\r' | '\n')),
+                );
+            }
+            value.extend(
+                text.chars()
+                    .filter(|character| !matches!(*character, '\r' | '\n')),
+            );
+            Some(value)
+        };
+        let next_value_buffer_capacity_bytes = if let Some(replacement) = &replacement_value {
+            self.text_input_value_buffer_capacity_bytes
+                .checked_sub(current_value_capacity)
+                .and_then(|bytes| bytes.checked_add(replacement.capacity()))
+                .filter(|&bytes| bytes <= self.limits.max_string_payload_bytes)
+                .ok_or(DomError::TextInputValueCapacityLimitExceeded)?
+        } else {
+            self.text_input_value_buffer_capacity_bytes
+        };
+        let next_revision = self.next_mutation_revision()?;
+        if self.text_input_values.len() < self.nodes.len() {
+            self.text_input_values.resize(self.nodes.len(), None);
+        }
+        let slot = &mut self.text_input_values[id.index()];
+        if reuse_value_buffer {
+            let current = slot
+                .as_mut()
+                .expect("a reusable value buffer has a dirty slot");
+            current.extend(
+                text.chars()
+                    .filter(|character| !matches!(*character, '\r' | '\n')),
+            );
+        } else {
+            *slot = replacement_value;
+        }
+        self.string_payload_bytes = next_string_payload_bytes;
+        self.text_input_value_buffer_capacity_bytes = next_value_buffer_capacity_bytes;
+        self.mutation_revision = next_revision;
+        Ok(true)
+    }
+
     /// Returns whether an existing checkbox input is disabled by itself or an ancestor fieldset.
     ///
     /// The first legend element child of each disabled fieldset exempts its descendants from
@@ -2432,6 +2530,62 @@ mod tests {
         );
         assert_eq!(exhausted.memory_stats(), before_exhaustion);
         assert_eq!(exhausted.text_input_value(clean).as_deref(), Some(""));
+    }
+
+    #[test]
+    fn committed_text_appends_to_live_value_and_ignores_line_break_only_input() {
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "seed"),
+                ],
+            )
+            .expect("input fits default document limits");
+        let div = document
+            .create_element("div", vec![])
+            .expect("div fits default document limits");
+        let before_revision = document.mutation_revision();
+
+        assert_eq!(document.append_text_input_value(input, "東京"), Ok(true));
+        assert_eq!(
+            document.text_input_value(input).as_deref(),
+            Some("seed東京")
+        );
+        assert_eq!(
+            document.get_element_attribute_value(input, "value"),
+            Ok(Some("seed".to_owned()))
+        );
+        assert_eq!(document.mutation_revision(), before_revision + 1);
+
+        let after_text_revision = document.mutation_revision();
+        assert_eq!(document.append_text_input_value(input, "\r\n"), Ok(false));
+        assert_eq!(document.mutation_revision(), after_text_revision);
+        assert_eq!(document.append_text_input_value(div, "ignored"), Ok(false));
+    }
+
+    #[test]
+    fn committed_text_respects_aggregate_payload_limit_atomically() {
+        let mut document = Document::with_limits(limits(2, 2, 22)).unwrap();
+        let input = document
+            .create_element(
+                "input",
+                vec![Attribute::new("type", "text"), Attribute::new("value", "x")],
+            )
+            .unwrap();
+        assert_eq!(document.append_text_input_value(input, "ab"), Ok(true));
+        let before_stats = document.memory_stats();
+        let before_revision = document.mutation_revision();
+
+        assert_eq!(
+            document.append_text_input_value(input, "d"),
+            Err(DomError::StringPayloadLimitExceeded)
+        );
+        assert_eq!(document.memory_stats(), before_stats);
+        assert_eq!(document.mutation_revision(), before_revision);
+        assert_eq!(document.text_input_value(input).as_deref(), Some("xab"));
     }
 
     #[test]

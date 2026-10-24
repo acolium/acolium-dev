@@ -3,6 +3,51 @@
 
 use core::{fmt, num::NonZeroU32};
 
+/// Maximum payload bytes for one fixed-size native text-input task.
+pub const INLINE_TEXT_INPUT_CAPACITY_BYTES: usize = 128;
+
+/// Fixed-capacity UTF-8 value for text that crosses bounded input queues.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InlineUtf8<const CAPACITY: usize> {
+    bytes: [u8; CAPACITY],
+    len: u16,
+}
+
+impl<const CAPACITY: usize> InlineUtf8<CAPACITY> {
+    /// Copies a complete UTF-8 value when it fits; oversized strings are rejected.
+    #[must_use]
+    pub fn try_from_str(value: &str) -> Option<Self> {
+        if value.len() > CAPACITY || value.len() > usize::from(u16::MAX) {
+            return None;
+        }
+        let mut bytes = [0; CAPACITY];
+        bytes[..value.len()].copy_from_slice(value.as_bytes());
+        Some(Self {
+            bytes,
+            len: u16::try_from(value.len()).expect("the length was checked above"),
+        })
+    }
+
+    /// Returns the UTF-8 contents copied into this fixed-capacity value.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        core::str::from_utf8(&self.bytes[..usize::from(self.len)])
+            .expect("InlineUtf8 only stores complete UTF-8 strings")
+    }
+
+    /// Returns the UTF-8 byte length.
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        self.len as usize
+    }
+
+    /// Returns whether the payload is empty.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+}
+
 /// CSS cursor behavior supported by the style and interaction pipeline.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Cursor {
@@ -50,7 +95,7 @@ impl fmt::Debug for NodeId {
 mod tests {
     use core::mem::size_of;
 
-    use super::NodeId;
+    use super::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, NodeId};
 
     #[test]
     fn node_id_round_trips_index() {
@@ -62,5 +107,26 @@ mod tests {
     fn optional_node_id_uses_non_zero_niche() {
         assert_eq!(size_of::<NodeId>(), 4);
         assert_eq!(size_of::<Option<NodeId>>(), 4);
+    }
+
+    #[test]
+    fn inline_utf8_preserves_complete_multibyte_values() {
+        let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("Acrolium 東京")
+            .expect("text fits the bounded payload");
+
+        assert_eq!(text.as_str(), "Acrolium 東京");
+        assert_eq!(text.len(), "Acrolium 東京".len());
+        assert!(!text.is_empty());
+    }
+
+    #[test]
+    fn inline_utf8_rejects_oversized_values_without_truncation() {
+        assert!(InlineUtf8::<3>::try_from_str("éé").is_none());
+        assert_eq!(
+            InlineUtf8::<3>::try_from_str("猫")
+                .expect("one three-byte code point fits")
+                .as_str(),
+            "猫"
+        );
     }
 }

@@ -1,4 +1,4 @@
-use acro_foundation::NodeId;
+use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, NodeId};
 use acro_geometry::Point;
 use acro_script::ScriptKey;
 
@@ -67,6 +67,11 @@ pub enum BrowserTaskEvent {
         key: BrowserKey,
         shift: bool,
     },
+    /// A complete, bounded OS text commit for an already focused input.
+    TextInput {
+        target: NodeId,
+        text: InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>,
+    },
 }
 
 /// One input task tied to the page generation that produced it.
@@ -105,6 +110,7 @@ pub enum BrowserTaskPushOutcome {
     QueueFull,
     StaleGeneration,
     InvalidPointerPosition,
+    EmptyTextInput,
 }
 
 /// Observable result of dequeuing one page task.
@@ -147,6 +153,9 @@ impl BrowserTaskQueue {
         if matches!(task.event, BrowserTaskEvent::PointerMove { position } if !position.x.is_finite() || !position.y.is_finite())
         {
             return BrowserTaskPushOutcome::InvalidPointerPosition;
+        }
+        if matches!(task.event, BrowserTaskEvent::TextInput { text, .. } if text.is_empty()) {
+            return BrowserTaskPushOutcome::EmptyTextInput;
         }
 
         if self.len > 0 {
@@ -219,7 +228,7 @@ impl BrowserTaskQueue {
 
 #[cfg(test)]
 mod tests {
-    use acro_foundation::NodeId;
+    use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, NodeId};
     use acro_geometry::Point;
     use acro_script::ScriptKey;
 
@@ -285,6 +294,42 @@ mod tests {
 
         assert_eq!(queue.push(task), BrowserTaskPushOutcome::Queued);
         assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(task));
+    }
+
+    #[test]
+    fn text_input_queue_record_preserves_target_and_complete_utf8_commit() {
+        let generation = generation();
+        let target = NodeId::from_index(4).expect("small index fits");
+        let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("東京")
+            .expect("text fits its fixed task payload");
+        let task = BrowserTask::new(generation, BrowserTaskEvent::TextInput { target, text });
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        assert_eq!(queue.push(task), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(task));
+        assert!(matches!(
+            task.event(),
+            BrowserTaskEvent::TextInput { target: actual, text: actual_text }
+                if actual == target && actual_text.as_str() == "東京"
+        ));
+    }
+
+    #[test]
+    fn text_input_queue_rejects_empty_commits_without_retaining_them() {
+        let generation = generation();
+        let target = NodeId::from_index(4).expect("small index fits");
+        let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("")
+            .expect("empty text fits its fixed task payload");
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        assert_eq!(
+            queue.push(BrowserTask::new(
+                generation,
+                BrowserTaskEvent::TextInput { target, text },
+            )),
+            BrowserTaskPushOutcome::EmptyTextInput
+        );
+        assert!(queue.is_empty());
     }
 
     fn click(generation: NavigationGeneration, index: usize) -> BrowserTask {
