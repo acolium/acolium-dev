@@ -215,6 +215,16 @@ pub enum AlignItems {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AlignSelf {
+    #[default]
+    Auto,
+    FlexStart,
+    Center,
+    FlexEnd,
+    Stretch,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BoxSizing {
     #[default]
     ContentBox,
@@ -373,6 +383,7 @@ pub struct ComputedStyle {
     pub overflow: Overflow,
     pub justify_content: JustifyContent,
     pub align_items: AlignItems,
+    pub align_self: AlignSelf,
     pub row_gap: f32,
     pub column_gap: f32,
     pub cursor: Cursor,
@@ -420,6 +431,7 @@ impl Default for ComputedStyle {
             overflow: Overflow::Visible,
             justify_content: JustifyContent::FlexStart,
             align_items: AlignItems::Stretch,
+            align_self: AlignSelf::Auto,
             row_gap: 0.0,
             column_gap: 0.0,
             cursor: Cursor::Auto,
@@ -1131,6 +1143,7 @@ fn apply_property(
         Property::Overflow(value) => style.overflow = value,
         Property::JustifyContent(value) => style.justify_content = value,
         Property::AlignItems(value) => style.align_items = value,
+        Property::AlignSelf(value) => style.align_self = value,
         Property::RowGap(value) => style.row_gap = value,
         Property::ColumnGap(value) => style.column_gap = value,
         Property::Cursor(value) => style.cursor = value,
@@ -1318,8 +1331,8 @@ mod tests {
 
     use super::css;
     use super::{
-        AlignItems, BorderStyle, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
-        JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
+        AlignItems, AlignSelf, BorderStyle, BoxSizing, CanvasBackground, Color, ComputedStyle,
+        Display, JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
         LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
         MediaViewport, Overflow, OverflowWrap, Position, StyleInteractionState, TabSize, TextAlign,
         VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
@@ -1690,6 +1703,7 @@ mod tests {
         assert_eq!(styles.get(row).align_items, AlignItems::Center);
         assert_eq!(styles.get(item).justify_content, JustifyContent::FlexStart);
         assert_eq!(styles.get(item).align_items, AlignItems::Stretch);
+        assert_eq!(styles.get(item).align_self, AlignSelf::Auto);
         assert_eq!(
             styles.get(aliases).justify_content,
             JustifyContent::FlexStart
@@ -1702,6 +1716,44 @@ mod tests {
         assert_eq!(
             styles.get(evenly).justify_content,
             JustifyContent::SpaceEvenly
+        );
+    }
+
+    #[test]
+    fn flex_align_self_values_cascade_without_inheritance() {
+        let document = parse(
+            "<div style='display:flex;align-items:center'><div id='default'></div><div id='auto' style='align-self:auto'></div><div id='start' style='align-self:flex-start'></div><div id='center' style='align-self:center'></div><div id='end' style='align-self:end'></div><div id='stretch' style='align-self:stretch'></div><div id='invalid' style='align-self:baseline'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(
+            styles.get(node_with_id(&document, "default")).align_self,
+            AlignSelf::Auto
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "auto")).align_self,
+            AlignSelf::Auto
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "start")).align_self,
+            AlignSelf::FlexStart
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "center")).align_self,
+            AlignSelf::Center
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "end")).align_self,
+            AlignSelf::FlexEnd
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "stretch")).align_self,
+            AlignSelf::Stretch
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "invalid")).align_self,
+            AlignSelf::Auto
         );
     }
 

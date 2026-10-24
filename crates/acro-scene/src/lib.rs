@@ -1181,7 +1181,7 @@ mod tests {
     #[test]
     fn auto_height_flex_space_evenly_gap_links_remain_clickable_in_painted_locations() {
         let document = parse(
-            "<nav style='display:flex;width:220px;column-gap:12px;justify-content:space-evenly;align-items:center'><a href='/first' style='width:80px;height:32px'>First</a><a href='/second' style='width:80px;height:32px'>Second</a></nav>",
+            "<nav style='display:flex;width:220px;column-gap:12px;justify-content:space-evenly;align-items:center'><a href='/first' style='width:80px;height:32px;align-self:flex-end'>First</a><a href='/second' style='width:80px;height:48px'>Second</a></nav>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -1198,6 +1198,7 @@ mod tests {
             .find(|fragment| fragment.link_target.as_deref() == Some("/second"))
             .unwrap();
         assert_eq!(second.rect.origin.x - first.rect.origin.x, 108.0);
+        assert_eq!(first.rect.origin.y - second.rect.origin.y, 16.0);
 
         let mut scene = Scene::default();
         scene.replace(&acro_paint::build_display_list(&layout));

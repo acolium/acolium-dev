@@ -8,9 +8,9 @@ use acro_foundation::{Cursor, NodeId};
 use acro_geometry::{Point, Rect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
-    AlignItems, Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display, JustifyContent,
-    LengthPercentage, LineHeight, Overflow, OverflowWrap, Position, StyleTree, TabSize, TextAlign,
-    VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
+    JustifyContent, LengthPercentage, LineHeight, Overflow, OverflowWrap, Position, StyleTree,
+    TabSize, TextAlign, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 use acro_text::{
     LineBreakPlanError, PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId,
@@ -2592,8 +2592,15 @@ fn build_flex_context(
         if !total_width.is_finite() {
             return None;
         }
+        let align_items = match child_style.align_self {
+            AlignSelf::Auto => style.align_items,
+            AlignSelf::FlexStart => AlignItems::FlexStart,
+            AlignSelf::Center => AlignItems::Center,
+            AlignSelf::FlexEnd => AlignItems::FlexEnd,
+            AlignSelf::Stretch => AlignItems::Stretch,
+        };
         let stretch_height = if !height_is_auto
-            && style.align_items == AlignItems::Stretch
+            && align_items == AlignItems::Stretch
             && !is_image
             && child_style.height.is_none()
         {
@@ -2623,7 +2630,7 @@ fn build_flex_context(
             y: content_start.y,
             width,
             cross_size: definite_content_height.unwrap_or(tallest_item_height),
-            align_items: style.align_items,
+            align_items,
             stretch_height,
         });
     }
@@ -5871,6 +5878,32 @@ mod tests {
             .find(|fragment| fragment.node == node_with_id(&document, "item"))
             .unwrap();
         assert_eq!(item.rect.size.height, 30.0);
+    }
+
+    #[test]
+    fn flex_align_self_overrides_container_alignment_and_auto_falls_back() {
+        let document = parse(
+            "<div style='display:flex;width:60px;height:40px;align-items:flex-end'><div id='start' style='width:10px;height:10px;align-self:start'></div><div id='center' style='width:10px;height:10px;align-self:center'></div><div id='end' style='width:10px;height:10px;align-self:flex-end'></div><div id='stretch' style='width:10px;align-self:stretch'></div><div id='auto' style='width:10px;height:10px;align-self:auto'></div><div id='initial' style='width:10px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(80.0, 60.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("start"), Rect::new(0.0, 0.0, 10.0, 10.0));
+        assert_eq!(rect("center"), Rect::new(10.0, 15.0, 10.0, 10.0));
+        assert_eq!(rect("end"), Rect::new(20.0, 30.0, 10.0, 10.0));
+        assert_eq!(rect("stretch"), Rect::new(30.0, 0.0, 10.0, 40.0));
+        assert_eq!(rect("auto"), Rect::new(40.0, 30.0, 10.0, 10.0));
+        assert_eq!(rect("initial"), Rect::new(50.0, 30.0, 10.0, 10.0));
     }
 
     #[test]

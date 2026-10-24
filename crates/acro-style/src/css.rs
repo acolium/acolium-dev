@@ -5,9 +5,9 @@ use acro_dom::{Attribute, Document, ElementData, NodeKind};
 use acro_foundation::{Cursor, NodeId};
 
 use crate::{
-    AlignItems, BorderStyle, BoxSizing, Color, Display, JustifyContent, LengthPercentage,
-    LineHeight, MediaViewport, Overflow, OverflowWrap, Position, TabSize, TextAlign, VerticalAlign,
-    Visibility, WhiteSpace, WordBreak,
+    AlignItems, AlignSelf, BorderStyle, BoxSizing, Color, Display, JustifyContent,
+    LengthPercentage, LineHeight, MediaViewport, Overflow, OverflowWrap, Position, TabSize,
+    TextAlign, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -29,6 +29,7 @@ pub(super) enum Property {
     Overflow(Overflow),
     JustifyContent(JustifyContent),
     AlignItems(AlignItems),
+    AlignSelf(AlignSelf),
     RowGap(f32),
     ColumnGap(f32),
     Cursor(Cursor),
@@ -2918,6 +2919,16 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 "center" => Some(Property::AlignItems(AlignItems::Center)),
                 "flex-end" | "end" => Some(Property::AlignItems(AlignItems::FlexEnd)),
                 "stretch" => Some(Property::AlignItems(AlignItems::Stretch)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
+            "align-self" => match value.to_ascii_lowercase().as_str() {
+                "auto" => Some(Property::AlignSelf(AlignSelf::Auto)),
+                "flex-start" | "start" => Some(Property::AlignSelf(AlignSelf::FlexStart)),
+                "center" => Some(Property::AlignSelf(AlignSelf::Center)),
+                "flex-end" | "end" => Some(Property::AlignSelf(AlignSelf::FlexEnd)),
+                "stretch" => Some(Property::AlignSelf(AlignSelf::Stretch)),
                 _ => None,
             }
             .into_iter()
