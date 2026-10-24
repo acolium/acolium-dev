@@ -26,6 +26,12 @@ Controls:
 - Click an unlinked image to select it. A short click on the linked image follows its allowlisted fixture route, while dragging either image selects it; Command+C copies its alt text when present. This does not copy image pixels.
 - Scroll to move the document transform while retaining the current scene.
 
+## Explicit fixture label activation — 2026-10-25
+
+The Index fixture's explicit `label[for]` captions target its checkbox and two radio inputs. A supported caption click dispatches the label click and associated control click through the bounded page worker. Checkbox/radio state is pre-activated before control listeners; prevented label clicks skip the control click, while prevented or interrupted control activation restores checkedness and suppresses `input`/`change`. The demo applies the focus default only after a matching worker result. When pending-default tracking is full, the app holds one bounded label activation and queues later input until it can submit the click with a result ID.
+
+DOM and runner tests cover tree-order target resolution, unresolved and non-control targets, disabled targets, click ordering, cancellation and rollback. Demo tests cover checkbox-caption activation, focus before replaying Tab, result correlation and a saturated pending-default queue. In the packaged-preview CUA run, clicking the second radio caption visibly changed selection; repeated checkbox-caption attempts did not visibly change checkedness. Treat native checkbox-caption behavior as unconfirmed. This evidence does not establish physical-device input, implicit-label behavior, general HTML form conformance or accessibility semantics.
+
 ## Navigation chrome continuation — 2026-10-24
 
 The interactive demo now renders its top strip through a bounded viewport-overlay pass and draws hover, focus, pressed and disabled-control feedback through a separate bounded transient rectangle buffer. Neither path changes page hit records or rebuilds the HTML/style/layout scene. The route label tracks the current local fixture location, including fragment-only navigation. CPU coverage verifies toolbar hit blocking, history actions, Tab order and disabled-control skipping, Enter/Space activation timing, secondary-button events preserving a primary toolbar press, the fixed viewport position and reduced scroll range. The interactive-demo example suite passed all 58 tests after the toolbar and test-coordinate updates.
