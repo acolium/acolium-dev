@@ -7,9 +7,10 @@ mod demo {
     use std::time::Instant;
 
     use acro_browser::{
-        BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
-        DocumentSnapshotTakeOutcome, NavigationController, NavigationGeneration,
-        PageDispatchDiagnostics, PageTaskDispatchOutcome, PageWorker, PageWorkerSubmitOutcome,
+        BrowserKey, BrowserTask, BrowserTaskEvent, BrowserTaskPopOutcome, BrowserTaskPushOutcome,
+        BrowserTaskQueue, DocumentSnapshot, DocumentSnapshotLimits, DocumentSnapshotTakeOutcome,
+        NavigationController, NavigationGeneration, PageDispatchDiagnostics,
+        PageTaskDispatchOutcome, PageWorker, PageWorkerSubmitOutcome,
     };
     use acro_dom::{Document, ElementData, NodeKind};
     use acro_engine::{
@@ -2496,6 +2497,7 @@ mod demo {
         native_pointer_sample: Option<MacPointerSample>,
         event_loop_waker: Option<Arc<dyn Fn() + Send + Sync>>,
         page_worker: Option<LivePageWorker>,
+        pending_page_tasks: Option<BrowserTaskQueue>,
     }
 
     impl ApplicationHandler for InteractiveDemo {
@@ -2690,6 +2692,7 @@ mod demo {
     impl InteractiveDemo {
         fn sync_page_worker(&mut self) -> Result<(), DemoError> {
             let Some(generation) = self.model.document_generation() else {
+                self.pending_page_tasks = None;
                 self.page_worker.take();
                 self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
                 return Ok(());
@@ -2701,6 +2704,7 @@ mod demo {
             {
                 return Ok(());
             }
+            self.pending_page_tasks = None;
             self.page_worker.take();
             self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
             let Some(document) = self.model.worker_document() else {
@@ -2714,7 +2718,7 @@ mod demo {
             Ok(())
         }
 
-        fn submit_page_task(&self, event: BrowserTaskEvent) {
+        fn submit_page_task(&mut self, event: BrowserTaskEvent) {
             let Some(generation) = self.model.document_generation() else {
                 return;
             };
@@ -2722,7 +2726,7 @@ mod demo {
         }
 
         fn submit_page_effects(
-            &self,
+            &mut self,
             input_generation: Option<NavigationGeneration>,
             keydown: Option<BrowserTaskEvent>,
             keyup: Option<BrowserTaskEvent>,
@@ -2740,15 +2744,61 @@ mod demo {
         }
 
         fn submit_page_task_for_generation(
-            &self,
+            &mut self,
             generation: NavigationGeneration,
             event: BrowserTaskEvent,
         ) -> Option<PageWorkerSubmitOutcome> {
-            let worker = self
+            if !self
                 .page_worker
                 .as_ref()
-                .filter(|worker| worker.generation == generation)?;
-            let outcome = worker.worker.submit(BrowserTask::new(generation, event));
+                .is_some_and(|worker| worker.generation == generation)
+            {
+                return None;
+            }
+            let task = BrowserTask::new(generation, event);
+            self.flush_pending_page_tasks();
+            if let Some(pending) = self.pending_page_tasks.as_mut() {
+                let outcome = pending.push(task);
+                match outcome {
+                    BrowserTaskPushOutcome::Queued
+                    | BrowserTaskPushOutcome::CoalescedPointerMove
+                    | BrowserTaskPushOutcome::CoalescedTextInputSelection => {
+                        return Some(PageWorkerSubmitOutcome::QueueFull);
+                    }
+                    BrowserTaskPushOutcome::QueueFull => {
+                        eprintln!(
+                            "interactive demo: deferred page input queue full; dropping {task:?}"
+                        );
+                        return Some(PageWorkerSubmitOutcome::QueueFull);
+                    }
+                    other => {
+                        eprintln!("interactive demo: could not defer page input: {other:?}");
+                        return Some(PageWorkerSubmitOutcome::StaleGeneration);
+                    }
+                }
+            }
+
+            let outcome = self
+                .page_worker
+                .as_ref()
+                .filter(|worker| worker.generation == generation)?
+                .worker
+                .submit(task);
+            if matches!(
+                outcome,
+                PageWorkerSubmitOutcome::QueueFull | PageWorkerSubmitOutcome::Contended
+            ) {
+                let mut pending = BrowserTaskQueue::new(generation);
+                match pending.push(task) {
+                    BrowserTaskPushOutcome::Queued
+                    | BrowserTaskPushOutcome::CoalescedPointerMove
+                    | BrowserTaskPushOutcome::CoalescedTextInputSelection => {
+                        self.pending_page_tasks = Some(pending);
+                        return Some(outcome);
+                    }
+                    other => eprintln!("interactive demo: could not retain page input: {other:?}"),
+                }
+            }
             if !matches!(
                 outcome,
                 PageWorkerSubmitOutcome::Queued
@@ -2760,9 +2810,61 @@ mod demo {
             Some(outcome)
         }
 
+        fn flush_pending_page_tasks(&mut self) {
+            loop {
+                let Some(task) = self
+                    .pending_page_tasks
+                    .as_ref()
+                    .and_then(BrowserTaskQueue::front)
+                else {
+                    self.pending_page_tasks = None;
+                    return;
+                };
+                let generation = task.generation();
+                let Some(worker) = self
+                    .page_worker
+                    .as_ref()
+                    .filter(|worker| worker.generation == generation)
+                else {
+                    eprintln!("interactive demo: dropping deferred input for an inactive page");
+                    self.pending_page_tasks = None;
+                    return;
+                };
+                let outcome = worker.worker.submit(task);
+                match outcome {
+                    PageWorkerSubmitOutcome::Queued
+                    | PageWorkerSubmitOutcome::CoalescedPointerMove
+                    | PageWorkerSubmitOutcome::CoalescedTextInputSelection => {
+                        let pop = self
+                            .pending_page_tasks
+                            .as_mut()
+                            .expect("the pending task queue remains present")
+                            .pop(generation);
+                        if pop != BrowserTaskPopOutcome::Task(task) {
+                            eprintln!("interactive demo: deferred page input order changed");
+                            self.pending_page_tasks = None;
+                            return;
+                        }
+                    }
+                    PageWorkerSubmitOutcome::QueueFull | PageWorkerSubmitOutcome::Contended => {
+                        return;
+                    }
+                    other => {
+                        eprintln!("interactive demo: dropping deferred page input: {other:?}");
+                        let _ = self
+                            .pending_page_tasks
+                            .as_mut()
+                            .expect("the pending task queue remains present")
+                            .pop(generation);
+                    }
+                }
+            }
+        }
+
         fn consume_page_snapshot(&mut self) {
             let snapshot = self.take_page_snapshot();
             self.refresh_page_dispatch_diagnostics();
+            self.flush_pending_page_tasks();
             let Some(snapshot) = snapshot else {
                 return;
             };
@@ -3111,16 +3213,19 @@ mod demo {
         }
 
         fn submit_page_task_until_admitted(
-            application: &InteractiveDemo,
+            application: &mut InteractiveDemo,
             generation: acro_browser::NavigationGeneration,
             event: BrowserTaskEvent,
         ) {
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
             loop {
-                match application
+                let outcome = application
                     .submit_page_task_for_generation(generation, event)
-                    .expect("the matching page worker is active")
-                {
+                    .expect("the matching page worker is active");
+                if application.pending_page_tasks.is_some() {
+                    return;
+                }
+                match outcome {
                     PageWorkerSubmitOutcome::Queued
                     | PageWorkerSubmitOutcome::CoalescedPointerMove
                     | PageWorkerSubmitOutcome::CoalescedTextInputSelection => return,
@@ -3130,6 +3235,121 @@ mod demo {
                     outcome => panic!("page task was not admitted: {outcome:?}"),
                 }
             }
+        }
+
+        #[test]
+        fn deferred_input_retries_in_order_and_preserves_final_text_selection() {
+            let model = rendered_model(800.0);
+            let generation = model.document_generation().unwrap();
+            let text_input = model.fixture_keyboard_text_input().unwrap();
+            let document = model.worker_document().unwrap();
+            let blocking_event = BrowserTaskEvent::Click {
+                target: NodeId::from_index(90).unwrap(),
+            };
+            let later_click = BrowserTaskEvent::Click { target: text_input };
+            let (dispatch_started_sender, dispatch_started_receiver) =
+                std::sync::mpsc::sync_channel(1);
+            let (release_sender, release_receiver) = std::sync::mpsc::sync_channel(1);
+            let (click_sender, click_receiver) = std::sync::mpsc::sync_channel(1);
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let worker = PageWorker::spawn_with_update_wakeup(
+                generation,
+                document,
+                ScriptLimits::default(),
+                DocumentSnapshotLimits::default(),
+                move |task, runtime| {
+                    if task.event() == blocking_event {
+                        let _ = dispatch_started_sender.send(());
+                        let _ = release_receiver.recv();
+                    }
+                    if task.event() == later_click {
+                        let selection = runtime
+                            .with_document(|document| {
+                                document.text_input_selection_range(text_input)
+                            })
+                            .expect("the worker remains bound to the fixture document");
+                        let _ = click_sender.send(selection);
+                    }
+                    PageTaskDispatchOutcome::default()
+                },
+                move || {
+                    let _ = wake_sender.try_send(());
+                },
+            )
+            .expect("worker runtime starts");
+            let mut application = InteractiveDemo {
+                model,
+                page_worker: Some(LivePageWorker { generation, worker }),
+                ..InteractiveDemo::default()
+            };
+
+            assert_eq!(
+                application
+                    .submit_page_task_for_generation(generation, blocking_event)
+                    .expect("matching worker is active"),
+                PageWorkerSubmitOutcome::Queued
+            );
+            dispatch_started_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("first task blocks in its worker callback");
+            for index in 0..acro_browser::PAGE_WORKER_QUEUE_CAPACITY {
+                assert_eq!(
+                    application
+                        .page_worker
+                        .as_ref()
+                        .unwrap()
+                        .worker
+                        .submit(BrowserTask::new(
+                            generation,
+                            BrowserTaskEvent::Click {
+                                target: NodeId::from_index(index + 1000).unwrap(),
+                            },
+                        )),
+                    PageWorkerSubmitOutcome::Queued
+                );
+            }
+
+            assert_eq!(
+                application.submit_page_task_for_generation(
+                    generation,
+                    BrowserTaskEvent::SetTextInputSelection {
+                        target: text_input,
+                        anchor: 0,
+                        focus: 7,
+                    },
+                ),
+                Some(PageWorkerSubmitOutcome::QueueFull)
+            );
+            assert_eq!(
+                application.submit_page_task_for_generation(generation, later_click),
+                Some(PageWorkerSubmitOutcome::QueueFull)
+            );
+            assert_eq!(
+                application
+                    .pending_page_tasks
+                    .as_ref()
+                    .map(|queue| queue.len()),
+                Some(2)
+            );
+
+            release_sender.send(()).expect("worker remains active");
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while application.pending_page_tasks.is_some() {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("worker capacity wakes the owner to retry deferred input");
+                let _ = application.take_page_snapshot();
+                application.flush_pending_page_tasks();
+            }
+            let observed_selection = click_receiver
+                .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
+                .expect("the later click observes the earlier deferred selection");
+            assert_eq!(observed_selection, Some((0, 7)));
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown { .. })
+            ));
         }
 
         #[test]
@@ -4591,7 +4811,7 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            submit_page_task_until_admitted(&application, generation, press.page_task.unwrap());
+            submit_page_task_until_admitted(&mut application, generation, press.page_task.unwrap());
 
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
             loop {
@@ -4837,8 +5057,12 @@ mod demo {
                 release.page_task,
                 Some(BrowserTaskEvent::ClickWithTextInputCaret { target, offset: 0 })
             );
-            submit_page_task_until_admitted(&application, generation, press.page_task.unwrap());
-            submit_page_task_until_admitted(&application, generation, release.page_task.unwrap());
+            submit_page_task_until_admitted(&mut application, generation, press.page_task.unwrap());
+            submit_page_task_until_admitted(
+                &mut application,
+                generation,
+                release.page_task.unwrap(),
+            );
 
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
             while application

@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
-use std::sync::{Arc, Condvar, Mutex, TryLockError};
+use std::sync::{Arc, Mutex, OnceLock, TryLockError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -25,7 +25,9 @@ pub const PAGE_WORKER_QUEUE_CAPACITY: usize = BROWSER_TASK_QUEUE_CAPACITY;
 
 struct PageWorkerIngress {
     state: Mutex<PageWorkerIngressState>,
-    available: Condvar,
+    worker_thread: OnceLock<thread::Thread>,
+    retry_requested: AtomicBool,
+    retry_notification_pending: AtomicBool,
 }
 
 struct PageWorkerIngressState {
@@ -40,8 +42,21 @@ impl PageWorkerIngress {
                 queue: BrowserTaskQueue::new(generation),
                 stopped: false,
             }),
-            available: Condvar::new(),
+            worker_thread: OnceLock::new(),
+            retry_requested: AtomicBool::new(false),
+            retry_notification_pending: AtomicBool::new(false),
         }
+    }
+
+    fn wake_worker(&self) {
+        if let Some(worker_thread) = self.worker_thread.get() {
+            worker_thread.unpark();
+        }
+    }
+
+    fn request_capacity_retry(&self) {
+        self.retry_requested.store(true, Ordering::Release);
+        self.wake_worker();
     }
 }
 
@@ -55,7 +70,7 @@ pub enum PageWorkerSubmitOutcome {
     CoalescedPointerMove,
     /// An adjacent tail text-input selection update was replaced with this newer focus offset.
     CoalescedTextInputSelection,
-    /// The worker queue is full; the caller can retry or discard the input.
+    /// The worker queue is full; configured update-wakeup consumers can retry when space returns.
     QueueFull,
     /// The pointer position was not finite.
     InvalidPointerPosition,
@@ -163,6 +178,7 @@ struct PageWorkerCallbacks<Dispatch, Wake> {
     dispatch: Dispatch,
     update_ready: Wake,
     notify_diagnostics: bool,
+    notify_capacity: bool,
 }
 
 impl PageWorker {
@@ -194,11 +210,16 @@ impl PageWorker {
     }
 
     /// Creates a page runtime and calls `on_update_ready` when a changed snapshot or dispatch
-    /// diagnostic first occupies the bounded notification slot.
+    /// diagnostic first occupies the bounded notification slot, or when capacity becomes
+    /// available for a task whose prior submission was rejected by queue pressure or lock
+    /// contention.
     ///
     /// The callback runs on the worker thread, must return promptly, and should only signal the
-    /// worker-owning thread. Update notifications coalesce until a consumer takes the snapshot
-    /// slot; dispatch diagnostics remain available through [`Self::dispatch_diagnostics`]. A
+    /// worker-owning thread. Snapshot and diagnostic notifications coalesce in the one-slot
+    /// mailbox. Capacity retry wakes coalesce separately until a consumer calls
+    /// [`Self::take_snapshot`]. Dispatch diagnostics remain available through
+    /// [`Self::dispatch_diagnostics`]. A
+    /// capacity-only wake has no snapshot and does not satisfy [`Self::wait_for_snapshot`]. A
     /// panic retires the worker like a panic in `dispatch`.
     pub fn spawn_with_update_wakeup<DispatchOutcome>(
         generation: NavigationGeneration,
@@ -255,6 +276,7 @@ impl PageWorker {
             .name("acro-page-worker".into())
             .stack_size(PAGE_WORKER_STACK_SIZE_BYTES)
             .spawn(move || {
+                worker_ingress.worker_thread.get_or_init(thread::current);
                 let runner = match PageTaskRunner::new_with_dispatch_diagnostics(
                     generation,
                     document,
@@ -288,6 +310,7 @@ impl PageWorker {
                         dispatch,
                         update_ready: on_update_ready,
                         notify_diagnostics,
+                        notify_capacity: notify_diagnostics,
                     },
                 );
                 *worker_exit_state
@@ -351,13 +374,19 @@ impl PageWorker {
     }
 
     /// Attempts to enqueue one task without blocking the caller.
+    ///
+    /// Queue-full and lock-contention failures request a coalesced owner wake once ingress
+    /// capacity is available. The owner may retain and retry the task until that wake arrives.
     pub fn submit(&self, task: BrowserTask) -> PageWorkerSubmitOutcome {
         if task.generation() != self.generation {
             return PageWorkerSubmitOutcome::StaleGeneration;
         }
         let mut state = match self.ingress.state.try_lock() {
             Ok(state) => state,
-            Err(TryLockError::WouldBlock) => return PageWorkerSubmitOutcome::Contended,
+            Err(TryLockError::WouldBlock) => {
+                self.ingress.request_capacity_retry();
+                return PageWorkerSubmitOutcome::Contended;
+            }
             Err(TryLockError::Poisoned(error)) => error.into_inner(),
         };
         if state.stopped || self.stop_requested.load(Ordering::Acquire) {
@@ -365,16 +394,23 @@ impl PageWorker {
         }
         let outcome = state.queue.push(task);
         drop(state);
-        self.ingress.available.notify_one();
         match outcome {
-            BrowserTaskPushOutcome::Queued => PageWorkerSubmitOutcome::Queued,
+            BrowserTaskPushOutcome::Queued => {
+                self.ingress.wake_worker();
+                PageWorkerSubmitOutcome::Queued
+            }
             BrowserTaskPushOutcome::CoalescedPointerMove => {
+                self.ingress.wake_worker();
                 PageWorkerSubmitOutcome::CoalescedPointerMove
             }
             BrowserTaskPushOutcome::CoalescedTextInputSelection => {
+                self.ingress.wake_worker();
                 PageWorkerSubmitOutcome::CoalescedTextInputSelection
             }
-            BrowserTaskPushOutcome::QueueFull => PageWorkerSubmitOutcome::QueueFull,
+            BrowserTaskPushOutcome::QueueFull => {
+                self.ingress.request_capacity_retry();
+                PageWorkerSubmitOutcome::QueueFull
+            }
             BrowserTaskPushOutcome::StaleGeneration => PageWorkerSubmitOutcome::StaleGeneration,
             BrowserTaskPushOutcome::InvalidPointerPosition => {
                 PageWorkerSubmitOutcome::InvalidPointerPosition
@@ -388,15 +424,20 @@ impl PageWorker {
 
     /// Removes a ready snapshot without waiting.
     ///
-    /// This also drains a coalesced worker-update notification. A diagnostic-only update returns
-    /// [`DocumentSnapshotTakeOutcome::Empty`]; read [`Self::dispatch_diagnostics`] to observe it.
+    /// This also drains a coalesced worker-update notification and acknowledges one capacity-only
+    /// retry wake. A diagnostic-only or capacity-only update returns
+    /// [`DocumentSnapshotTakeOutcome::Empty`]; read [`Self::dispatch_diagnostics`] to observe a
+    /// diagnostic-only update.
     pub fn take_snapshot(
         &self,
         current_generation: NavigationGeneration,
     ) -> DocumentSnapshotTakeOutcome {
-        // Clear the coalesced wake token before reading the mailbox. A publication racing this
-        // read either lands in the take below or leaves a fresh token and wake callback behind.
+        // Clear coalesced owner-wake tokens before reading the mailbox. A publication racing this
+        // read either lands in the take below or leaves a fresh signal and callback behind.
         let _ = self.snapshot_notifications.try_recv();
+        self.ingress
+            .retry_notification_pending
+            .store(false, Ordering::Release);
         self.snapshots.take(current_generation)
     }
 
@@ -462,7 +503,7 @@ impl PageWorker {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         state.stopped = true;
         self.stop_requested.store(true, Ordering::Release);
-        self.ingress.available.notify_all();
+        self.ingress.wake_worker();
     }
 
     /// Requests shutdown when a navigation begins using a different page generation.
@@ -551,31 +592,35 @@ where
     Wake: FnMut(),
 {
     loop {
-        let task = {
+        let task = loop {
             let mut state = ingress
                 .state
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            loop {
-                if state.stopped || stop_requested.load(Ordering::Acquire) {
-                    return PageWorkerExit::Shutdown {
-                        discarded_queued_tasks: 0,
-                        discarded_active_task: false,
-                    };
+            if state.stopped || stop_requested.load(Ordering::Acquire) {
+                return PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                };
+            }
+            match state.queue.pop(generation) {
+                BrowserTaskPopOutcome::Task(task) => {
+                    drop(state);
+                    notify_capacity_available(ingress, callbacks);
+                    break task;
                 }
-                match state.queue.pop(generation) {
-                    BrowserTaskPopOutcome::Task(task) => break task,
-                    BrowserTaskPopOutcome::Empty => {
-                        state = ingress
-                            .available
-                            .wait(state)
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                BrowserTaskPopOutcome::Empty => {
+                    drop(state);
+                    notify_capacity_available(ingress, callbacks);
+                    if stop_requested.load(Ordering::Acquire) {
+                        continue;
                     }
-                    BrowserTaskPopOutcome::StaleGeneration { .. } => {
-                        return PageWorkerExit::QueueRetired {
-                            discarded_queued_tasks: 0,
-                        };
-                    }
+                    thread::park();
+                }
+                BrowserTaskPopOutcome::StaleGeneration { .. } => {
+                    return PageWorkerExit::QueueRetired {
+                        discarded_queued_tasks: 0,
+                    };
                 }
             }
         };
@@ -719,6 +764,22 @@ fn notify_update<Wake: FnMut()>(
     }
 }
 
+fn notify_capacity_available<Dispatch, Wake: FnMut()>(
+    ingress: &PageWorkerIngress,
+    callbacks: &mut PageWorkerCallbacks<Dispatch, Wake>,
+) {
+    if !callbacks.notify_capacity
+        || !ingress.retry_requested.swap(false, Ordering::AcqRel)
+        || ingress
+            .retry_notification_pending
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+    {
+        return;
+    }
+    (callbacks.update_ready)();
+}
+
 fn finish_worker(ingress: &PageWorkerIngress, mut exit: PageWorkerExit) -> PageWorkerExit {
     let mut state = ingress
         .state
@@ -726,7 +787,6 @@ fn finish_worker(ingress: &PageWorkerIngress, mut exit: PageWorkerExit) -> PageW
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     state.stopped = true;
     let discarded_queued_tasks = state.queue.retire();
-    ingress.available.notify_all();
     match &mut exit {
         PageWorkerExit::Shutdown {
             discarded_queued_tasks: discarded,
@@ -762,6 +822,7 @@ fn finish_worker(ingress: &PageWorkerIngress, mut exit: PageWorkerExit) -> PageW
 mod tests {
     use std::sync::mpsc;
     use std::sync::{Arc, Condvar, Mutex};
+    use std::time::Duration;
 
     use acro_dom::{Attribute, Document, NodeKind};
     use acro_foundation::NodeId;
@@ -1537,6 +1598,152 @@ mod tests {
                 discarded_queued_tasks: PAGE_WORKER_QUEUE_CAPACITY,
                 discarded_active_task: true,
             })
+        ));
+    }
+
+    #[test]
+    fn queue_full_submission_wakes_the_owner_after_ingress_capacity_returns() {
+        let generation = generation();
+        let first_task = click(generation, 1);
+        let (started_sender, started_receiver) = mpsc::sync_channel(1);
+        let (release_sender, release_receiver) = mpsc::sync_channel(1);
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let worker = PageWorker::spawn_with_update_wakeup(
+            generation,
+            Document::new(),
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |task, _| {
+                if task == first_task {
+                    let _ = started_sender.send(());
+                    let _ = release_receiver.recv();
+                }
+            },
+            move || {
+                let _ = wake_sender.try_send(());
+            },
+        )
+        .expect("worker runtime starts");
+
+        assert_eq!(worker.submit(first_task), PageWorkerSubmitOutcome::Queued);
+        started_receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("first task reaches the worker");
+        for index in 0..PAGE_WORKER_QUEUE_CAPACITY {
+            assert_eq!(
+                worker.submit(click(generation, index + 2)),
+                PageWorkerSubmitOutcome::Queued
+            );
+        }
+        assert_eq!(
+            worker.submit(click(generation, PAGE_WORKER_QUEUE_CAPACITY + 2)),
+            PageWorkerSubmitOutcome::QueueFull
+        );
+        assert!(wake_receiver.try_recv().is_err());
+
+        release_sender.send(()).expect("worker remains active");
+        wake_receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("capacity recovery wakes the owning thread");
+        assert!(matches!(
+            worker.take_snapshot(generation),
+            crate::DocumentSnapshotTakeOutcome::Empty
+        ));
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown { .. })
+        ));
+    }
+
+    #[test]
+    fn contended_submission_wakes_the_owner_when_the_worker_queue_is_empty() {
+        let generation = generation();
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let worker = PageWorker::spawn_with_update_wakeup(
+            generation,
+            Document::new(),
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            |_, _| (),
+            move || {
+                let _ = wake_sender.try_send(());
+            },
+        )
+        .expect("worker runtime starts");
+
+        let state = worker
+            .ingress
+            .state
+            .lock()
+            .expect("ingress lock is available");
+        assert_eq!(
+            worker.submit(click(generation, 1)),
+            PageWorkerSubmitOutcome::Contended
+        );
+        drop(state);
+        wake_receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("a missed non-blocking admission wakes the owner for retry");
+        assert!(matches!(
+            worker.take_snapshot(generation),
+            crate::DocumentSnapshotTakeOutcome::Empty
+        ));
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown { .. })
+        ));
+    }
+
+    #[test]
+    fn snapshot_only_wakeup_does_not_signal_capacity_retry() {
+        let generation = generation();
+        let (started_sender, started_receiver) = mpsc::sync_channel(1);
+        let (release_sender, release_receiver) = mpsc::sync_channel(1);
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let worker = PageWorker::spawn_with_snapshot_wakeup(
+            generation,
+            Document::new(),
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |task, _| {
+                if task == click(generation, 1) {
+                    let _ = started_sender.send(());
+                    let _ = release_receiver.recv();
+                }
+            },
+            move || {
+                let _ = wake_sender.try_send(());
+            },
+        )
+        .expect("worker runtime starts");
+
+        assert_eq!(
+            worker.submit(click(generation, 1)),
+            PageWorkerSubmitOutcome::Queued
+        );
+        started_receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("first task reaches the worker");
+        for index in 0..PAGE_WORKER_QUEUE_CAPACITY {
+            assert_eq!(
+                worker.submit(click(generation, index + 2)),
+                PageWorkerSubmitOutcome::Queued
+            );
+        }
+        assert_eq!(
+            worker.submit(click(generation, PAGE_WORKER_QUEUE_CAPACITY + 2)),
+            PageWorkerSubmitOutcome::QueueFull
+        );
+
+        release_sender.send(()).expect("worker remains active");
+        assert!(
+            wake_receiver
+                .recv_timeout(Duration::from_millis(50))
+                .is_err()
+        );
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown { .. })
         ));
     }
 

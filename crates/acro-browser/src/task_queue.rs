@@ -249,6 +249,16 @@ impl BrowserTaskQueue {
         BrowserTaskPopOutcome::Task(task)
     }
 
+    /// Returns the oldest retained task without removing it.
+    #[must_use]
+    pub fn front(&self) -> Option<BrowserTask> {
+        if self.len == 0 {
+            None
+        } else {
+            self.entries[self.head]
+        }
+    }
+
     /// Clears pending work and permanently prevents this queue from accepting tasks.
     pub fn retire(&mut self) -> usize {
         let discarded_tasks = self.len;
@@ -386,6 +396,24 @@ mod tests {
             BrowserTaskPopOutcome::Task(click(generation, 1))
         );
         assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(latest));
+    }
+
+    #[test]
+    fn front_inspects_the_oldest_task_without_changing_queue_order() {
+        let generation = generation();
+        let first = click(generation, 1);
+        let second = click(generation, 2);
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        assert_eq!(queue.front(), None);
+        assert_eq!(queue.push(first), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.push(second), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.front(), Some(first));
+        assert_eq!(queue.len(), 2);
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(first));
+        assert_eq!(queue.front(), Some(second));
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(second));
+        assert_eq!(queue.front(), None);
     }
 
     #[test]
