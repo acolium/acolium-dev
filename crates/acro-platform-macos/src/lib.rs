@@ -150,6 +150,27 @@ mod macos {
             Some(commit_id)
         }
 
+        fn submit_ime_commit(&mut self, window: WindowId, text: &str) {
+            if !self.handler.text_input_allowed() {
+                return;
+            }
+            let Some(chunks) = committed_text_chunks(text) else {
+                return;
+            };
+            let Some(commit_id) = self.allocate_text_input_commit_id() else {
+                return;
+            };
+            for chunk in chunks {
+                self.handler.event(PlatformEvent::TextInput {
+                    window,
+                    text: chunk.text,
+                    commit_id,
+                    chunk_index: chunk.index,
+                    chunk_count: chunk.count,
+                });
+            }
+        }
+
         fn report_pointer_sample(&mut self, window_scale_factor: f64) {
             if self.pointer_diagnostics {
                 self.handler
@@ -322,22 +343,9 @@ mod macos {
                             .event(key_up_event(acro_window, key, self.pressed_modifiers));
                     }
                 }
-                WindowEvent::Ime(Ime::Commit(text)) if self.handler.text_input_allowed() => {
-                    if let Some(chunks) = committed_text_chunks(&text) {
-                        if let Some(commit_id) = self.allocate_text_input_commit_id() {
-                            for text in chunks {
-                                self.handler.event(PlatformEvent::TextInput {
-                                    window: acro_window,
-                                    text: text.text,
-                                    commit_id,
-                                    chunk_index: text.index,
-                                    chunk_count: text.count,
-                                });
-                            }
-                        }
-                    }
+                WindowEvent::Ime(Ime::Commit(text)) => {
+                    self.submit_ime_commit(acro_window, &text);
                 }
-                WindowEvent::Ime(Ime::Commit(_)) => {}
                 WindowEvent::MouseWheel { delta, .. } => {
                     let scale_factor = self
                         .window
@@ -663,6 +671,26 @@ mod macos {
             wake_count: usize,
         }
 
+        #[derive(Default)]
+        struct InputRecorder {
+            ime_allowed: bool,
+            events: Vec<PlatformEvent>,
+        }
+
+        impl AcroApplicationHandler for InputRecorder {
+            fn event(&mut self, event: PlatformEvent) {
+                self.events.push(event);
+            }
+        }
+
+        impl MacWindowHandler for InputRecorder {
+            fn window_created(&mut self, _window: Arc<super::Window>) {}
+
+            fn text_input_allowed(&self) -> bool {
+                self.ime_allowed
+            }
+        }
+
         impl AcroApplicationHandler for WakeRecorder {
             fn event(&mut self, _event: PlatformEvent) {}
         }
@@ -773,6 +801,76 @@ mod macos {
             let chunk_pressure_witness = format!("{}xx", ("x".repeat(126) + "😀").repeat(63));
             assert_eq!(chunk_pressure_witness.len(), 8_192);
             assert!(committed_text_chunks(&chunk_pressure_witness).is_none());
+        }
+
+        #[test]
+        fn ime_commits_are_focus_gated_and_emit_one_bounded_ordered_transaction() {
+            let window = WindowId::new(7);
+            let text = format!("{}{}", ("x".repeat(126) + "😀").repeat(61), "x".repeat(70));
+            assert_eq!(text.len(), MAX_PLATFORM_TEXT_COMMIT_BYTES);
+            let mut unfocused_handler = InputRecorder::default();
+            let mut unfocused_application = NativeApplication {
+                handler: &mut unfocused_handler,
+                window: None,
+                pointer_position: NativePointerPosition::default(),
+                pressed_modifiers: PressedModifiers::default(),
+                cursor_style: CursorStyle::Default,
+                ime_allowed: false,
+                window_error: None,
+                pointer_diagnostics: false,
+                next_text_input_commit_id: 41,
+            };
+
+            unfocused_application.submit_ime_commit(window, &text);
+            assert_eq!(unfocused_application.next_text_input_commit_id, 41);
+            drop(unfocused_application);
+            assert!(unfocused_handler.events.is_empty());
+
+            let mut focused_handler = InputRecorder {
+                ime_allowed: true,
+                ..InputRecorder::default()
+            };
+            let oversized = "x".repeat(MAX_PLATFORM_TEXT_COMMIT_BYTES + 1);
+            let mut focused_application = NativeApplication {
+                handler: &mut focused_handler,
+                window: None,
+                pointer_position: NativePointerPosition::default(),
+                pressed_modifiers: PressedModifiers::default(),
+                cursor_style: CursorStyle::Default,
+                ime_allowed: true,
+                window_error: None,
+                pointer_diagnostics: false,
+                next_text_input_commit_id: 41,
+            };
+
+            focused_application.submit_ime_commit(window, &oversized);
+            assert!(focused_application.handler.text_input_allowed());
+            assert_eq!(focused_application.next_text_input_commit_id, 41);
+            focused_application.submit_ime_commit(window, &text);
+            assert_eq!(focused_application.next_text_input_commit_id, 42);
+            drop(focused_application);
+
+            assert!(!focused_handler.events.is_empty());
+            assert!(focused_handler.events.len() <= 64);
+            let mut joined = String::new();
+            for (index, event) in focused_handler.events.iter().enumerate() {
+                let PlatformEvent::TextInput {
+                    window: event_window,
+                    text: chunk,
+                    commit_id,
+                    chunk_index,
+                    chunk_count,
+                } = event
+                else {
+                    panic!("IME commit emits only committed-text events");
+                };
+                assert_eq!(*event_window, window);
+                assert_eq!(*commit_id, 41);
+                assert_eq!(usize::from(*chunk_index), index);
+                assert_eq!(usize::from(*chunk_count), focused_handler.events.len());
+                joined.push_str(chunk.as_str());
+            }
+            assert_eq!(joined, text);
         }
 
         #[test]
