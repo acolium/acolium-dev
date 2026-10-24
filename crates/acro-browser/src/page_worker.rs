@@ -971,7 +971,8 @@ mod tests {
                     listeners_registered = true;
                 }
                 match task.event() {
-                    BrowserTaskEvent::Click { target } => {
+                    BrowserTaskEvent::Click { target }
+                    | BrowserTaskEvent::ClickWithTextInputCaret { target, .. } => {
                         PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(target))
                     }
                     BrowserTaskEvent::KeyDown { target, .. } => PageTaskDispatchOutcome::from(
@@ -984,6 +985,9 @@ mod tests {
                     BrowserTaskEvent::KeyUp { .. } => PageTaskDispatchOutcome::default(),
                     BrowserTaskEvent::TextInput { target, .. } => {
                         PageTaskDispatchOutcome::from(runtime.dispatch_input(target))
+                    }
+                    BrowserTaskEvent::SetTextInputCaret { .. } => {
+                        PageTaskDispatchOutcome::default()
                     }
                 }
             },

@@ -77,11 +77,15 @@ impl PageDispatchDiagnosticsHandle {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let category = match event {
-            BrowserTaskEvent::Click { .. } => &mut counters.click_dispatch_errors,
+            BrowserTaskEvent::Click { .. } | BrowserTaskEvent::ClickWithTextInputCaret { .. } => {
+                &mut counters.click_dispatch_errors
+            }
             BrowserTaskEvent::KeyDown { .. }
             | BrowserTaskEvent::KeyUp { .. }
             | BrowserTaskEvent::TextInput { .. } => &mut counters.keyboard_dispatch_errors,
-            BrowserTaskEvent::PointerMove { .. } => &mut counters.other_dispatch_errors,
+            BrowserTaskEvent::PointerMove { .. } | BrowserTaskEvent::SetTextInputCaret { .. } => {
+                &mut counters.other_dispatch_errors
+            }
         };
         let category_changed = increment_saturating(category);
         let interruption_changed =
@@ -444,7 +448,12 @@ impl PageTaskRunner {
             if !matches!(task.event(), BrowserTaskEvent::TextInput { .. }) {
                 self.pending_text_input.clear();
             }
-            let disabled_checkbox_click = if let BrowserTaskEvent::Click { target } = task.event() {
+            let click_target = match task.event() {
+                BrowserTaskEvent::Click { target }
+                | BrowserTaskEvent::ClickWithTextInputCaret { target, .. } => Some(target),
+                _ => None,
+            };
+            let disabled_checkbox_click = click_target.is_some_and(|target| {
                 matches!(
                     self.runtime
                         .as_ref()
@@ -452,9 +461,7 @@ impl PageTaskRunner {
                         .with_document(|document| document.checkbox_is_disabled(target)),
                     Ok(Some(true))
                 )
-            } else {
-                false
-            };
+            });
             if disabled_checkbox_click {
                 self.checkpoint = Some(TaskCheckpoint {
                     task,
@@ -466,7 +473,7 @@ impl PageTaskRunner {
                 .runtime
                 .as_mut()
                 .expect("an active runner owns a script runtime");
-            let mut checkbox_activation = if let BrowserTaskEvent::Click { target } = task.event() {
+            let mut checkbox_activation = if let Some(target) = click_target {
                 match runtime.with_document_mut(|document| document.pre_activate_checkbox(target)) {
                     Ok(Ok(activation)) => activation,
                     _ => None,
@@ -495,11 +502,26 @@ impl PageTaskRunner {
                 false
             };
             let is_text_input_task = matches!(task.event(), BrowserTaskEvent::TextInput { .. });
-            let dispatch_outcome = if is_text_input_task && !text_input_changed {
-                PageTaskDispatchOutcome::default()
+            let is_text_input_caret_task =
+                matches!(task.event(), BrowserTaskEvent::SetTextInputCaret { .. });
+            let dispatch_task = if let BrowserTaskEvent::ClickWithTextInputCaret {
+                target,
+                offset,
+            } = task.event()
+            {
+                let _ = runtime.with_document_mut(|document| {
+                    document.set_text_input_caret_offset(target, offset as usize)
+                });
+                BrowserTask::new(task.generation(), BrowserTaskEvent::Click { target })
             } else {
-                dispatch(task, runtime).into()
+                task
             };
+            let dispatch_outcome =
+                if (is_text_input_task && !text_input_changed) || is_text_input_caret_task {
+                    PageTaskDispatchOutcome::default()
+                } else {
+                    dispatch(dispatch_task, runtime).into()
+                };
             let click_listener_error = dispatch_outcome
                 .click
                 .is_some_and(|click| click.listener_error);
@@ -520,6 +542,11 @@ impl PageTaskRunner {
                     0,
                     TaskRuntimeRetirementReason::Interrupted,
                 );
+            }
+            if let BrowserTaskEvent::SetTextInputCaret { target, offset } = task.event() {
+                let _ = runtime.with_document_mut(|document| {
+                    document.set_text_input_caret_offset(target, offset as usize)
+                });
             }
             let text_input_caret_move = match task.event() {
                 BrowserTaskEvent::KeyDown { target, key, .. } => {
@@ -579,9 +606,7 @@ impl PageTaskRunner {
                     });
                 }
             } else if activated_checkbox {
-                let BrowserTaskEvent::Click { target } = task.event() else {
-                    unreachable!("only click tasks activate checkboxes")
-                };
+                let target = click_target.expect("only click tasks activate checkboxes");
                 if let Err(error) = runtime.dispatch_input(target) {
                     self.dispatch_diagnostics
                         .record_error(task.event(), error == ScriptError::Interrupted);
@@ -1352,6 +1377,116 @@ mod tests {
                     "keydown:Backspace:{inserted}:true|input:{value}:true:true"
                 )),
             ))
+        );
+    }
+
+    #[test]
+    fn pointer_caret_task_updates_dom_without_script_dispatch_or_input_mutation() {
+        let generation = generation();
+        let (mut document, input, status_text) = document_with_text_input_and_status();
+        document
+            .set_text_input_value(input, "e\u{301}x")
+            .expect("fixture value fits the document budget");
+        let initial_revision = document.mutation_revision();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut dispatches = 0;
+
+        for (offset, expected_caret, expected_revision) in [
+            (3, Some(3), initial_revision + 1),
+            (3, Some(3), initial_revision + 1),
+            (2, Some(3), initial_revision + 1),
+        ] {
+            let task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::SetTextInputCaret {
+                    target: input,
+                    offset,
+                },
+            );
+            enqueue(&mut runner, task);
+            assert_eq!(
+                runner.run_next(generation, |_, _| {
+                    dispatches += 1;
+                    PageTaskDispatchOutcome::default()
+                }),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task,
+                    jobs_attempted: 0,
+                }
+            );
+            assert_eq!(
+                runner.with_document(|document| (
+                    document.text_input_caret_offset(input),
+                    document.mutation_revision(),
+                    document.text_input_value(input),
+                    document.node(status_text).map(|node| match node.kind() {
+                        NodeKind::Text(text) => text.to_string(),
+                        _ => String::new(),
+                    }),
+                )),
+                Ok((
+                    expected_caret,
+                    expected_revision,
+                    Some("e\u{301}x".to_owned()),
+                    Some("Ready".to_owned()),
+                ))
+            );
+        }
+        assert_eq!(dispatches, 0);
+    }
+
+    #[test]
+    fn input_pointer_click_places_caret_before_click_dispatch() {
+        let generation = generation();
+        let (mut document, input, _) = document_with_text_input_and_status();
+        document
+            .set_text_input_value(input, "abc")
+            .expect("fixture value fits the document budget");
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::ClickWithTextInputCaret {
+                target: input,
+                offset: 1,
+            },
+        );
+        enqueue(&mut runner, task);
+        let mut dispatches = 0;
+
+        assert_eq!(
+            runner.run_next(generation, |dispatch_task, runtime| {
+                dispatches += 1;
+                assert_eq!(
+                    dispatch_task.event(),
+                    BrowserTaskEvent::Click { target: input }
+                );
+                assert_eq!(
+                    runtime.with_document(|document| document.text_input_caret_offset(input)),
+                    Ok(Some(1)),
+                    "the click listener observes the pointer-positioned caret"
+                );
+                assert_eq!(
+                    runtime.with_document_mut(|document| {
+                        document.set_text_input_value(input, "after-click")
+                    }),
+                    Ok(Ok(true))
+                );
+                PageTaskDispatchOutcome::default()
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(dispatches, 1);
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_caret_offset(input),
+                document.text_input_value(input),
+            )),
+            Ok((Some("after-click".len()), Some("after-click".to_owned())))
         );
     }
 

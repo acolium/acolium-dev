@@ -1726,6 +1726,32 @@ fn hit_text_position(
     hit_text_caret(scene, viewport, window_position).map(|(position, _)| position)
 }
 
+/// Resolves a pointer position to a focused text input's nearest grapheme caret stop.
+#[must_use]
+pub fn hit_text_input_caret(
+    scene: &Scene,
+    viewport: ContentViewport,
+    window_position: Point,
+) -> Option<(NodeId, usize)> {
+    let point = viewport.page_position(window_position)?;
+    let region = scene.hit_test_text_input_region(point, Point::default())?;
+    let Some(source_id) = region.source else {
+        return (region.range.len == 0).then_some((region.node, 0));
+    };
+    let source = scene.text_source(source_id)?;
+    let start = region.range.start as usize;
+    let end = start.checked_add(region.range.len as usize)?;
+    let text = source.get(start..end)?;
+    let local_x = point.x - region.text_origin_x;
+    let offset = region
+        .shaped_text
+        .and_then(|shaped_id| scene.shaped_text(shaped_id))
+        .and_then(|shaped| shaped_caret_offset(shaped, region.range, local_x))
+        .or_else(|| fallback_caret_offset(text, start, region.text_width, local_x))?;
+    let offset = nearest_grapheme_boundary(source, offset, start, end)?;
+    (source.is_char_boundary(offset)).then_some((region.node, offset))
+}
+
 fn hit_text_caret(
     scene: &Scene,
     viewport: ContentViewport,
@@ -2592,7 +2618,7 @@ mod tests {
     use super::{ElementClickController, ElementKeyboardController};
     use acro_foundation::{Cursor, NodeId};
     use acro_geometry::{Point, Rect};
-    use acro_layout::CopyTextNode;
+    use acro_layout::{CopyTextNode, TextInputHitFragment};
     use acro_paint::{HitTestItem, ImageHitRegion, LinkHitRegion, TextHitRegion};
     use acro_platform::{CursorStyle, PointerButton};
     use acro_scene::Scene;
@@ -2604,7 +2630,8 @@ mod tests {
     use super::{
         ContentViewport, ImageSelectionController, LinkInteractionController, SemanticRole,
         TextNavigationKey, TextPosition, TextSelection, TextSelectionController,
-        build_selection_rects, copy_selected_text, hit_text_position, interaction_semantics,
+        build_selection_rects, copy_selected_text, hit_text_input_caret, hit_text_position,
+        interaction_semantics,
     };
 
     fn scene_with_links(links: &[(usize, &str, Rect)]) -> Scene {
@@ -2692,6 +2719,42 @@ mod tests {
                 node,
                 source,
                 hard_breaks_before: 0,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+        scene
+    }
+
+    fn scene_with_input_hit(
+        text: Option<&str>,
+        text_width: f32,
+        shaped: Option<ShapedText>,
+    ) -> Scene {
+        let mut resources = TextResourcesBuilder::default();
+        let source = text.map(|text| resources.push(text).unwrap());
+        let shaped_text = shaped.map(|shaped| resources.push_shaped(Arc::new(shaped)).unwrap());
+        let node = NodeId::from_index(1).unwrap();
+        let rect = Rect::new(10.0, 20.0, 40.0, 20.0);
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_input_hit_region: Some(TextInputHitFragment {
+                node,
+                rect,
+                text_origin_x: 12.0,
+                text_width,
+                source,
+                range: TextRange {
+                    start: 0,
+                    len: text.map_or(0, |text| u32::try_from(text.len()).unwrap()),
+                },
+                shaped_text,
+            }),
+            hit_test_items: vec![HitTestItem::Box {
+                node,
+                rect,
+                clip_rect: None,
+                cursor: Cursor::Auto,
             }],
             ..acro_paint::DisplayList::default()
         });
@@ -3403,6 +3466,78 @@ mod tests {
                 .unwrap()
                 .offset,
             6
+        );
+    }
+
+    #[test]
+    fn text_input_pointer_hits_choose_nearest_shaped_cluster_boundary() {
+        let shaped = ShapedText {
+            runs: vec![ShapedRun {
+                font_face: FontFaceId::new(1).unwrap(),
+                direction: TextDirection::LeftToRight,
+                source_range: TextRange { start: 0, len: 3 },
+                glyphs: vec![
+                    ShapedGlyph {
+                        glyph_id: 1,
+                        cluster: TextRange { start: 0, len: 2 },
+                        x_advance: 10.0,
+                        y_advance: 0.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    },
+                    ShapedGlyph {
+                        glyph_id: 2,
+                        cluster: TextRange { start: 2, len: 1 },
+                        x_advance: 10.0,
+                        y_advance: 0.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    },
+                ],
+            }],
+            advance: 20.0,
+            line_height: 10.0,
+            ascent: 8.0,
+            descent: 2.0,
+            primary_ascent: 8.0,
+            primary_descent: 2.0,
+        };
+        let scene = scene_with_input_hit(Some("fix"), 20.0, Some(shaped));
+        let node = NodeId::from_index(1).unwrap();
+        let viewport =
+            ContentViewport::new(Rect::new(100.0, 200.0, 100.0, 50.0), Point::new(5.0, 7.0));
+
+        assert_eq!(
+            hit_text_input_caret(&scene, viewport, Point::new(115.0, 218.0)),
+            Some((node, 2)),
+            "a pointer inside the fi ligature resolves to its nearest shaped cluster stop"
+        );
+        assert_eq!(
+            hit_text_input_caret(&scene, viewport, Point::new(130.0, 218.0)),
+            Some((node, 3)),
+            "the shaped suffix remains reachable after the ligature"
+        );
+        assert_eq!(
+            hit_text_input_caret(&scene, viewport, Point::new(99.0, 218.0)),
+            None,
+            "positions outside the content viewport are rejected"
+        );
+    }
+
+    #[test]
+    fn text_input_pointer_fallback_and_empty_value_keep_grapheme_offsets() {
+        let node = NodeId::from_index(1).unwrap();
+        let viewport = viewport();
+        let scene = scene_with_input_hit(Some("e\u{301}x"), 20.0, None);
+        assert_eq!(
+            hit_text_input_caret(&scene, viewport, Point::new(20.0, 25.0)),
+            Some((node, 3))
+        );
+
+        let empty = scene_with_input_hit(None, 0.0, None);
+        assert_eq!(
+            hit_text_input_caret(&empty, viewport, Point::new(20.0, 25.0)),
+            Some((node, 0))
         );
     }
 

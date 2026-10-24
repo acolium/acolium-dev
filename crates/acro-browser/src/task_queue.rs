@@ -61,6 +61,11 @@ pub enum BrowserTaskEvent {
     Click {
         target: NodeId,
     },
+    /// Sets a text input caret before dispatching a pointer click to the same input.
+    ClickWithTextInputCaret {
+        target: NodeId,
+        offset: u32,
+    },
     KeyDown {
         target: NodeId,
         key: BrowserKey,
@@ -70,6 +75,11 @@ pub enum BrowserTaskEvent {
         target: NodeId,
         key: BrowserKey,
         shift: bool,
+    },
+    /// Sets a focused text input's insertion caret to a validated grapheme boundary.
+    SetTextInputCaret {
+        target: NodeId,
+        offset: u32,
     },
     /// One bounded chunk of an OS text commit for an already focused input.
     ///
@@ -277,6 +287,69 @@ mod tests {
         assert_eq!(BrowserKey::PageUp.script_key(), ScriptKey::PageUp);
         assert_eq!(BrowserKey::PageDown.script_key(), ScriptKey::PageDown);
         assert_eq!(BrowserKey::Other.script_key(), ScriptKey::Unidentified);
+    }
+
+    #[test]
+    fn text_input_caret_task_preserves_target_and_byte_offset() {
+        let generation = generation();
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::SetTextInputCaret {
+                target: NodeId::from_index(7).unwrap(),
+                offset: 4096,
+            },
+        );
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        assert_eq!(queue.push(task), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(task));
+    }
+
+    #[test]
+    fn input_pointer_click_and_caret_share_one_queue_slot() {
+        let generation = generation();
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::ClickWithTextInputCaret {
+                target: NodeId::from_index(7).unwrap(),
+                offset: 4,
+            },
+        );
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        for _ in 0..BROWSER_TASK_QUEUE_CAPACITY - 1 {
+            assert_eq!(
+                queue.push(BrowserTask::new(
+                    generation,
+                    BrowserTaskEvent::Click {
+                        target: NodeId::from_index(6).unwrap(),
+                    },
+                )),
+                BrowserTaskPushOutcome::Queued
+            );
+        }
+        assert_eq!(queue.push(task), BrowserTaskPushOutcome::Queued);
+        assert_eq!(
+            queue.push(BrowserTask::new(
+                generation,
+                BrowserTaskEvent::Click {
+                    target: NodeId::from_index(8).unwrap(),
+                },
+            )),
+            BrowserTaskPushOutcome::QueueFull
+        );
+        for _ in 0..BROWSER_TASK_QUEUE_CAPACITY - 1 {
+            assert_eq!(
+                queue.pop(generation),
+                BrowserTaskPopOutcome::Task(BrowserTask::new(
+                    generation,
+                    BrowserTaskEvent::Click {
+                        target: NodeId::from_index(6).unwrap(),
+                    },
+                ))
+            );
+        }
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(task));
     }
 
     #[test]

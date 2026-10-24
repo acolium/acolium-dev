@@ -24,7 +24,7 @@ mod demo {
     use acro_interaction::{
         ContentViewport, ElementClickController, ElementKeyboardController,
         ImageSelectionController, LinkInteractionController, NavigationRequest, TextNavigationKey,
-        TextSelectionController,
+        TextSelectionController, hit_text_input_caret,
     };
     use acro_paint::{DisplayCommand, HitTestItem};
     use acro_platform::{
@@ -593,8 +593,19 @@ mod demo {
                         let mut style_changed = self.update_hover_at(position, font)?;
                         let focused_before = self.focus_target();
                         let viewport = self.content_viewport(metrics);
+                        let click_target = self.element_click_target(position);
+                        let text_input_target = if button == PointerButton::Primary {
+                            self.fixture_keyboard_text_input()
+                                .filter(|target| click_target == Some(*target))
+                        } else {
+                            None
+                        };
                         if button == PointerButton::Primary {
                             self.keyboard.set_focused_target(&self.scene, None);
+                            if let Some(target) = text_input_target {
+                                self.keyboard.set_focused_target(&self.scene, Some(target));
+                                self.links.set_focused_link(&self.scene, None);
+                            }
                         }
                         let hover =
                             self.links
@@ -603,7 +614,7 @@ mod demo {
                             &self.scene,
                             button,
                             position,
-                            self.element_click_target(position),
+                            click_target,
                         );
                         let focus_changed = self.focus_target() != focused_before;
                         let image =
@@ -684,6 +695,15 @@ mod demo {
                                 .set_focused_target(&self.scene, clicked_element);
                             self.links.set_focused_link(&self.scene, None);
                         }
+                        let text_input_caret_offset = if button == PointerButton::Primary
+                            && clicked_element == self.fixture_keyboard_text_input()
+                        {
+                            hit_text_input_caret(&self.scene, viewport, position)
+                                .filter(|(target, _)| Some(*target) == clicked_element)
+                                .and_then(|(_, offset)| u32::try_from(offset).ok())
+                        } else {
+                            None
+                        };
                         let focus_changed = self.focus_target() != focused_before;
                         let link_activated = outcome.activated_link.is_some();
                         let mut input_outcome = DemoInputOutcome {
@@ -728,6 +748,15 @@ mod demo {
                             }
                         } else if let Some(target) = clicked_element {
                             effects.page_task = self.fixture_element_click_task(target);
+                            if let (Some(offset), Some(BrowserTaskEvent::Click { target })) =
+                                (text_input_caret_offset, effects.page_task)
+                            {
+                                effects.page_task =
+                                    Some(BrowserTaskEvent::ClickWithTextInputCaret {
+                                        target,
+                                        offset,
+                                    });
+                            }
                         }
                         style_changed |= self.apply_pending_interaction_restyle(font)?;
                         let overlay_changed =
@@ -2075,7 +2104,8 @@ mod demo {
                     listener_registration_attempted = registration_result.is_ok();
                 }
                 match task.event() {
-                    BrowserTaskEvent::Click { target } => {
+                    BrowserTaskEvent::Click { target }
+                    | BrowserTaskEvent::ClickWithTextInputCaret { target, .. } => {
                         PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(target))
                     }
                     BrowserTaskEvent::KeyDown { target, key, shift } => {
@@ -2096,6 +2126,9 @@ mod demo {
                         PageTaskDispatchOutcome::from(runtime.dispatch_input(target))
                     }
                     BrowserTaskEvent::PointerMove { .. } => PageTaskDispatchOutcome::default(),
+                    BrowserTaskEvent::SetTextInputCaret { .. } => {
+                        PageTaskDispatchOutcome::default()
+                    }
                 }
             },
             move || event_loop_waker(),
@@ -2704,8 +2737,8 @@ mod demo {
             FixtureLocation, FixtureNavigationError, FixtureNavigator, FixturePage, INDEX_HTML,
             InteractiveDemo, LivePageWorker, SnapshotApplyOutcome, VerificationCounters,
             browser_key, element_with_id, event_kind, fixture_image_resources,
-            interactive_demo_window_title, resolve_fixture_href, verification_pointer_details,
-            verification_targets_changed,
+            hit_text_input_caret, interactive_demo_window_title, resolve_fixture_href,
+            verification_pointer_details, verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -4063,7 +4096,7 @@ mod demo {
             let focus_background = acro_style::Color::rgb(255, 237, 213);
             let window = WindowId::new(1);
 
-            model
+            let press = model
                 .event(
                     PlatformEvent::PointerDown {
                         window,
@@ -4074,6 +4107,16 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
+            assert_eq!(model.keyboard.focused_target(), Some(target));
+            let metrics = model.metrics.expect("fixture model has surface metrics");
+            let pointer_window_position = Point::new(position.x, position.y + CHROME_HEIGHT);
+            let expected_caret = hit_text_input_caret(
+                &model.scene,
+                model.content_viewport(metrics),
+                pointer_window_position,
+            )
+            .expect("focused text input exposes a caret hit region");
+            assert_eq!(expected_caret.0, target);
             let release = model
                 .event(
                     PlatformEvent::PointerUp {
@@ -4091,7 +4134,14 @@ mod demo {
                 model.styles.as_ref().unwrap().get(target).background,
                 focus_background
             );
-            assert_eq!(release.page_task, Some(BrowserTaskEvent::Click { target }));
+            assert_eq!(
+                release.page_task,
+                Some(BrowserTaskEvent::ClickWithTextInputCaret {
+                    target,
+                    offset: u32::try_from(expected_caret.1).unwrap(),
+                })
+            );
+            assert_eq!(press.page_task, None);
 
             let blur = model
                 .event(
@@ -4109,6 +4159,120 @@ mod demo {
                 model.styles.as_ref().unwrap().get(target).background,
                 base_background
             );
+        }
+
+        #[test]
+        fn pointer_caret_task_runs_before_click_listener_value_changes() {
+            let model = rendered_model(800.0);
+            let target = model.fixture_keyboard_text_input().unwrap();
+            let rect = fixture_text_input_rect(&model);
+            let position = Point::new(rect.origin.x + 1.0, rect.origin.y + rect.size.height * 0.5);
+            let generation = model.document_generation().unwrap();
+            let document = model.worker_document().unwrap();
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let worker = PageWorker::spawn_with_update_wakeup(
+                generation,
+                document,
+                ScriptLimits::default(),
+                DocumentSnapshotLimits::default(),
+                |task, runtime| {
+                    if matches!(task.event(), BrowserTaskEvent::Click { .. }) {
+                        let _ = runtime.evaluate(
+                            "document.getElementById('fixture-text-input').value = 'after-click';",
+                        );
+                    }
+                    PageTaskDispatchOutcome::default()
+                },
+                move || {
+                    let _ = wake_sender.try_send(());
+                },
+            )
+            .expect("worker runtime starts");
+            let mut application = InteractiveDemo {
+                model,
+                page_worker: Some(LivePageWorker { generation, worker }),
+                ..InteractiveDemo::default()
+            };
+            let window = WindowId::new(1);
+            let press = application
+                .model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(application.model.keyboard.focused_target(), Some(target));
+            let pointer_window_position = Point::new(position.x, position.y + CHROME_HEIGHT);
+            let expected_caret = hit_text_input_caret(
+                &application.model.scene,
+                application
+                    .model
+                    .content_viewport(application.model.metrics.unwrap()),
+                pointer_window_position,
+            )
+            .expect("focused text input exposes a caret hit region");
+            assert_eq!(expected_caret, (target, 0));
+
+            let release = application
+                .model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                release.page_task,
+                Some(BrowserTaskEvent::ClickWithTextInputCaret { target, offset: 0 })
+            );
+            application.submit_page_effects(
+                Some(generation),
+                press.page_keydown_task,
+                press.page_keyup_task,
+                release.page_task,
+            );
+
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while application
+                .model
+                .retained_document
+                .as_ref()
+                .and_then(|(_, document)| document.text_input_value(target))
+                .as_deref()
+                != Some("after-click")
+            {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("caret and click tasks publish their ordered final snapshot");
+                if let Some(snapshot) = application.take_page_snapshot() {
+                    application.apply_page_snapshot(snapshot, &TestMeasurer);
+                }
+            }
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(
+                document.text_input_caret_offset(target),
+                Some("after-click".len())
+            );
+            assert_eq!(
+                document.text_input_value(target).as_deref(),
+                Some("after-click")
+            );
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
         }
 
         #[test]
