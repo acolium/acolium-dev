@@ -1206,8 +1206,12 @@ impl Document {
             *slot = replacement_value;
         }
         if let Some(caret) = self.text_input_caret_offsets.get_mut(id.index()) {
+            let inserted_caret = insertion_offset + appended_value_bytes;
+            let current_value = self.text_input_values[id.index()]
+                .as_deref()
+                .expect("committed text leaves the input value dirty");
             *caret = Some(
-                u32::try_from(insertion_offset + appended_value_bytes)
+                u32::try_from(grapheme_boundary_at_or_after(current_value, inserted_caret))
                     .expect("text input values are bounded below the u32 byte limit"),
             );
         }
@@ -1863,6 +1867,17 @@ fn first_value_attribute(element_attributes: &[Attribute]) -> Option<&str> {
         .iter()
         .find(|attribute| attribute.name.eq_ignore_ascii_case("value"))
         .map(|attribute| attribute.value.as_ref())
+}
+
+fn grapheme_boundary_at_or_after(value: &str, offset: usize) -> usize {
+    let offset = offset.min(value.len());
+    value
+        .grapheme_indices(true)
+        .find_map(|(start, grapheme)| {
+            let end = start + grapheme.len();
+            (offset < end).then_some(if offset <= start { start } else { end })
+        })
+        .unwrap_or(value.len())
 }
 
 fn has_checked_attribute(element: &ElementData) -> bool {
@@ -2941,6 +2956,33 @@ mod tests {
             document.text_input_value(input).as_deref(),
             Some("A👨‍👩‍👧‍👦e\u{301}")
         );
+    }
+
+    #[test]
+    fn text_input_insertion_keeps_caret_outside_merged_graphemes() {
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![Attribute::new("type", "text"), Attribute::new("value", "🇧")],
+            )
+            .unwrap();
+        assert_eq!(
+            document.move_text_input_caret(input, TextInputCaretMove::Home),
+            Ok(true)
+        );
+
+        assert_eq!(
+            document.insert_text_input_value_at_caret(input, "🇦"),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_value(input).as_deref(), Some("🇦🇧"));
+        assert_eq!(document.text_input_caret_offset(input), Some("🇦🇧".len()));
+        assert_eq!(
+            document.delete_text_input_grapheme_backward(input),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_value(input).as_deref(), Some(""));
     }
 
     #[test]
