@@ -50,7 +50,7 @@ Every behavior should be reachable through deterministic tests below the platfor
 
 ## CSS emergency wrapping coverage
 
-`overflow-wrap` parser and cascade tests cover inherited `normal|anywhere`, explicit overrides and ignored unsupported values. Planner and layout tests cover ordinary opportunities before emergency breaks, forced breaks, source-range coverage, ASCII and multibyte graphemes, supplied shaping-cluster boundaries, narrow inline content and `white-space: nowrap` suppression. The line-planner benchmark records synthetic cost and retained capacity for one unbreakable token; it does not represent system shaping or general page performance.
+`overflow-wrap` and its legacy `word-wrap` alias cover inherited `normal|anywhere|break-word`, explicit overrides and ignored unsupported values. `break-word` retains a distinct computed value and shares the `anywhere` line-layout behavior; intrinsic min-content sizing is not implemented. Planner and layout tests cover ordinary opportunities before emergency breaks, forced breaks, source-range coverage, ASCII and multibyte graphemes, supplied shaping-cluster boundaries, narrow inline content and `white-space: nowrap` suppression. The line-planner benchmark records synthetic cost and retained capacity for one unbreakable token; it does not represent system shaping or general page performance.
 
 ## HTML text input value coverage
 

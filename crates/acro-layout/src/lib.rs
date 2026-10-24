@@ -3120,12 +3120,14 @@ fn layout_text(
     } else if white_space == WhiteSpace::PreWrap {
         match overflow_wrap {
             OverflowWrap::Normal => TextWrapMode::WrapPreservedWhitespace,
-            OverflowWrap::Anywhere => TextWrapMode::AnywherePreservedWhitespace,
+            OverflowWrap::Anywhere | OverflowWrap::BreakWord => {
+                TextWrapMode::AnywherePreservedWhitespace
+            }
         }
     } else {
         match overflow_wrap {
             OverflowWrap::Normal => TextWrapMode::Wrap,
-            OverflowWrap::Anywhere => TextWrapMode::Anywhere,
+            OverflowWrap::Anywhere | OverflowWrap::BreakWord => TextWrapMode::Anywhere,
         }
     };
     let mut planned_lines = plan_text_lines_with_edge_widths_and_wrap_mode(
@@ -6380,7 +6382,7 @@ mod tests {
     #[test]
     fn overflow_wrap_anywhere_breaks_long_tokens_but_respects_no_wrap() {
         let document = parse(
-            "<div id='anywhere' style='width:24px;overflow-wrap:anywhere'>abcdefgh</div><div id='normal' style='width:24px;overflow-wrap:normal'>abcdefgh</div><div id='nowrap' style='width:24px;white-space:nowrap;overflow-wrap:anywhere'>abcdefgh</div><div id='inline' style='width:24px'><span id='inline-anywhere' style='overflow-wrap:anywhere'>abcdefgh</span></div><div id='decorated' style='width:48px'><span id='decorated-anywhere' style='overflow-wrap:anywhere;padding-right:32px'>abcdefgh</span></div><div id='unicode' style='width:24px;overflow-wrap:anywhere'>Aé👨‍👩‍👧‍👦Z</div>",
+            "<div id='anywhere' style='width:24px;overflow-wrap:anywhere'>abcdefgh</div><div id='break-word' style='width:24px;overflow-wrap:break-word'>abcdefgh</div><div id='word-wrap' style='width:24px;word-wrap:anywhere'>abcdefgh</div><div id='normal' style='width:24px;overflow-wrap:normal'>abcdefgh</div><div id='nowrap' style='width:24px;white-space:nowrap;overflow-wrap:anywhere'>abcdefgh</div><div id='inline' style='width:24px'><span id='inline-anywhere' style='overflow-wrap:anywhere'>abcdefgh</span></div><div id='decorated' style='width:48px'><span id='decorated-anywhere' style='overflow-wrap:anywhere;padding-right:32px'>abcdefgh</span></div><div id='unicode' style='width:24px;overflow-wrap:anywhere'>Aé👨‍👩‍👧‍👦Z</div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -6424,6 +6426,8 @@ mod tests {
                 TextRange { start: 6, len: 2 },
             ]
         );
+        assert_eq!(ranges_for("break-word"), ranges_for("anywhere"));
+        assert_eq!(ranges_for("word-wrap"), ranges_for("anywhere"));
         assert_eq!(ranges_for("normal").len(), 1);
         assert_eq!(ranges_for("nowrap").len(), 1);
         assert_eq!(ranges_for("inline-anywhere").len(), 3);

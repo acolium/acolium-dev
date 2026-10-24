@@ -244,6 +244,7 @@ pub enum OverflowWrap {
     #[default]
     Normal,
     Anywhere,
+    BreakWord,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -2281,7 +2282,7 @@ mod tests {
     #[test]
     fn overflow_wrap_inherits_and_supported_values_override_ancestors() {
         let document = parse(
-            "<div id='outer' style='overflow-wrap:anywhere'><span id='inherited'>unbreakable</span><span id='reset' style='overflow-wrap:normal'><b id='deep'>unbreakable</b></span><span id='unsupported' style='overflow-wrap:break-word'>unbreakable</span></div><p id='initial'>unbreakable</p>",
+            "<div id='outer' style='overflow-wrap:anywhere'><span id='inherited'>unbreakable</span><span id='reset' style='overflow-wrap:normal'><b id='deep'>unbreakable</b></span><span id='break-word' style='overflow-wrap:break-word'><b id='break-word-inherited'>unbreakable</b></span><span id='alias' style='word-wrap:break-word'><b id='alias-inherited'>unbreakable</b></span><span id='unsupported' style='word-wrap:unsupported'>unbreakable</span></div><p id='initial'>unbreakable</p>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -2291,6 +2292,10 @@ mod tests {
         assert_eq!(style_for("inherited"), OverflowWrap::Anywhere);
         assert_eq!(style_for("deep"), OverflowWrap::Normal);
         assert_eq!(style_for("unsupported"), OverflowWrap::Anywhere);
+        assert_eq!(style_for("break-word"), OverflowWrap::BreakWord);
+        assert_eq!(style_for("break-word-inherited"), OverflowWrap::BreakWord);
+        assert_eq!(style_for("alias"), OverflowWrap::BreakWord);
+        assert_eq!(style_for("alias-inherited"), OverflowWrap::BreakWord);
         assert_eq!(style_for("initial"), OverflowWrap::Normal);
     }
 

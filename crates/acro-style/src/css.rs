@@ -2949,9 +2949,10 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             }
             .into_iter()
             .collect(),
-            "overflow-wrap" => match value.to_ascii_lowercase().as_str() {
+            "overflow-wrap" | "word-wrap" => match value.to_ascii_lowercase().as_str() {
                 "normal" => Some(Property::OverflowWrap(OverflowWrap::Normal)),
                 "anywhere" => Some(Property::OverflowWrap(OverflowWrap::Anywhere)),
+                "break-word" => Some(Property::OverflowWrap(OverflowWrap::BreakWord)),
                 _ => None,
             }
             .into_iter()
@@ -4310,11 +4311,14 @@ mod tests {
     fn parses_bounded_overflow_wrap_values() {
         assert_eq!(
             parse_declarations(
-                "overflow-wrap: ANYWHERE; overflow-wrap: normal; overflow-wrap: break-word; word-wrap: anywhere;"
+                "overflow-wrap: ANYWHERE; overflow-wrap: normal; overflow-wrap: break-word; word-wrap: anywhere; word-wrap: BREAK-WORD; word-wrap: unsupported;"
             ),
             [
                 Property::OverflowWrap(OverflowWrap::Anywhere),
                 Property::OverflowWrap(OverflowWrap::Normal),
+                Property::OverflowWrap(OverflowWrap::BreakWord),
+                Property::OverflowWrap(OverflowWrap::Anywhere),
+                Property::OverflowWrap(OverflowWrap::BreakWord),
             ]
         );
     }
