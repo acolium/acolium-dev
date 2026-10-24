@@ -6,7 +6,7 @@ use acro_foundation::{Cursor, NodeId};
 
 use crate::{
     AlignItems, BorderStyle, BoxSizing, Color, Display, JustifyContent, LengthPercentage,
-    LineHeight, MediaViewport, Overflow, OverflowWrap, Position, TextAlign, VerticalAlign,
+    LineHeight, MediaViewport, Overflow, OverflowWrap, Position, TabSize, TextAlign, VerticalAlign,
     Visibility, WhiteSpace, WordBreak,
 };
 
@@ -35,6 +35,7 @@ pub(super) enum Property {
     BoxSizing(BoxSizing),
     TextAlign(TextAlign),
     WhiteSpace(WhiteSpace),
+    TabSize(TabSize),
     OverflowWrap(OverflowWrap),
     WordBreak(WordBreak),
     VerticalAlign(VerticalAlign),
@@ -2951,6 +2952,10 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             }
             .into_iter()
             .collect(),
+            "tab-size" => parse_tab_size(value)
+                .map(Property::TabSize)
+                .into_iter()
+                .collect(),
             "overflow-wrap" | "word-wrap" => match value.to_ascii_lowercase().as_str() {
                 "normal" => Some(Property::OverflowWrap(OverflowWrap::Normal)),
                 "anywhere" => Some(Property::OverflowWrap(OverflowWrap::Anywhere)),
@@ -3223,6 +3228,14 @@ fn parse_length(source: &str, allow_negative: bool) -> Option<f32> {
     let value = number.parse::<f32>().ok()?;
     (value.is_finite() && (has_px || value == 0.0) && (allow_negative || value >= 0.0))
         .then_some(value)
+}
+
+fn parse_tab_size(source: &str) -> Option<TabSize> {
+    let source = trim_css_whitespace(source);
+    if let Ok(value) = source.parse::<f32>() {
+        return TabSize::number(value);
+    }
+    parse_length(source, false).and_then(TabSize::length)
 }
 
 fn parse_font_weight(source: &str) -> Option<u16> {
@@ -3751,8 +3764,8 @@ mod tests {
     };
     use crate::{
         BorderStyle, BoxSizing, Color, Cursor, LengthPercentage, LineHeight, MediaViewport,
-        Overflow, OverflowWrap, Position, TextAlign, VerticalAlign, Visibility, WhiteSpace,
-        WordBreak,
+        Overflow, OverflowWrap, Position, TabSize, TextAlign, VerticalAlign, Visibility,
+        WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -4314,6 +4327,24 @@ mod tests {
                 Property::WhiteSpace(WhiteSpace::Normal),
                 Property::WhiteSpace(WhiteSpace::PreWrap),
                 Property::WhiteSpace(WhiteSpace::BreakSpaces),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_non_negative_tab_size_numbers_and_pixel_lengths() {
+        let number = |value| TabSize::number(value).unwrap();
+        let length = |value| TabSize::length(value).unwrap();
+        assert_eq!(
+            parse_declarations(
+                "tab-size: 4; tab-size: 0.5; tab-size: 2px; tab-size: 0; tab-size: 0px; tab-size: -1; tab-size: 2em; tab-size: 2%; tab-size: NaN; tab-size: Infinity;"
+            ),
+            [
+                Property::TabSize(number(4.0)),
+                Property::TabSize(number(0.5)),
+                Property::TabSize(length(2.0)),
+                Property::TabSize(number(0.0)),
+                Property::TabSize(length(0.0)),
             ]
         );
     }

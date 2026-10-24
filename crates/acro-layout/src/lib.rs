@@ -9,7 +9,7 @@ use acro_geometry::{Point, Rect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignItems, Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display, JustifyContent,
-    LengthPercentage, LineHeight, Overflow, OverflowWrap, Position, StyleTree, TextAlign,
+    LengthPercentage, LineHeight, Overflow, OverflowWrap, Position, StyleTree, TabSize, TextAlign,
     VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 use acro_text::{
@@ -1524,6 +1524,7 @@ pub fn layout_document_with_images(
                             style.italic,
                             style.underline,
                             style.white_space,
+                            style.tab_size,
                             style.overflow_wrap,
                             style.word_break,
                             link_target.as_ref(),
@@ -2997,6 +2998,7 @@ fn layout_text(
     italic: bool,
     underline: bool,
     white_space: WhiteSpace,
+    tab_size: TabSize,
     overflow_wrap: OverflowWrap,
     word_break: WordBreak,
     link_target: Option<&ActiveLink>,
@@ -3044,7 +3046,9 @@ fn layout_text(
             italic,
         };
         let text_space_size = measurer.measure_styled(" ", font_size, font_weight, italic);
-        let tab_space_width = if text_font == flow.tab_stop_font {
+        let tab_space_width = if tab_size.is_length() {
+            0.0
+        } else if text_font == flow.tab_stop_font {
             text_space_size.width
         } else {
             measurer
@@ -3056,11 +3060,12 @@ fn layout_text(
                 )
                 .width
         };
+        let tab_interval = tab_size.interval(tab_space_width);
         let tab_ch_width = measurer
             .measure_styled("0", font_size, font_weight, italic)
             .width;
-        if !tab_space_width.is_finite()
-            || tab_space_width < 0.0
+        if !tab_interval.is_finite()
+            || tab_interval < 0.0
             || !tab_ch_width.is_finite()
             || tab_ch_width < 0.0
             || !text_space_size.height.is_finite()
@@ -3068,7 +3073,7 @@ fn layout_text(
         {
             return Err(LayoutError::InvalidTextMetrics);
         }
-        Some((tab_space_width, text_space_size.height, tab_ch_width))
+        Some((tab_interval, text_space_size.height, tab_ch_width))
     } else {
         None
     };
@@ -3325,9 +3330,9 @@ fn collect_cluster_metrics(
             continue;
         }
         if preserves_whitespace && character == '\t' {
-            let (tab_space_width, tab_line_height, tab_ch_width) =
+            let (tab_interval, tab_line_height, tab_ch_width) =
                 tab_metrics.ok_or(LayoutError::InvalidTextMetrics)?;
-            let tab_advance = tab_stop_advance(line_advance, tab_space_width, tab_ch_width)?;
+            let tab_advance = tab_stop_advance(line_advance, tab_interval, tab_ch_width)?;
             let end = offset + character.len_utf8();
             let direction = text_direction_at(bidi, offset);
             metrics.push(ShapedClusterMetric {
@@ -3839,10 +3844,9 @@ fn preserves_whitespace(white_space: WhiteSpace) -> bool {
 
 fn tab_stop_advance(
     line_advance: f32,
-    tab_space_width: f32,
+    tab_interval: f32,
     tab_ch_width: f32,
 ) -> Result<f32, LayoutError> {
-    let tab_interval = tab_space_width * 8.0;
     if !tab_interval.is_finite() {
         return Err(LayoutError::InvalidTextMetrics);
     }
@@ -6333,6 +6337,150 @@ mod tests {
             positioned_text(text_nodes[1]),
             [("\t".to_owned(), 8.0, 56.0), ("y".to_owned(), 64.0, 8.0),]
         );
+    }
+
+    #[test]
+    fn pre_tabs_use_author_number_or_pixel_tab_intervals() {
+        let document = parse(
+            "<pre style='tab-size:4'>a\tb</pre><pre style='tab-size:0.5'>a\tb</pre><pre style='tab-size:24px'>a\tb</pre>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 80.0), &FixedMeasurer).unwrap();
+        let positioned_text = layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                (
+                    source[start..end].to_owned(),
+                    fragment.rect.origin.x,
+                    fragment.rect.size.width,
+                )
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            positioned_text,
+            [
+                ("a".to_owned(), 0.0, 8.0),
+                ("\t".to_owned(), 8.0, 24.0),
+                ("b".to_owned(), 32.0, 8.0),
+                ("a".to_owned(), 0.0, 8.0),
+                ("\t".to_owned(), 8.0, 4.0),
+                ("b".to_owned(), 12.0, 8.0),
+                ("a".to_owned(), 0.0, 8.0),
+                ("\t".to_owned(), 8.0, 16.0),
+                ("b".to_owned(), 24.0, 8.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn zero_tab_size_keeps_the_tab_source_without_advancing() {
+        let document = parse("<pre style='tab-size:0'>a\tb</pre>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(80.0, 40.0), &FixedMeasurer).unwrap();
+        let positioned_text = layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                (
+                    source[start..end].to_owned(),
+                    fragment.rect.origin.x,
+                    fragment.rect.size.width,
+                )
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            positioned_text,
+            [
+                ("a".to_owned(), 0.0, 8.0),
+                ("\t".to_owned(), 8.0, 0.0),
+                ("b".to_owned(), 8.0, 8.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn inline_tab_size_override_and_inherited_value_use_the_block_space_width() {
+        let document = parse(
+            "<pre style='tab-size:4'><span style='tab-size:2'>a\tb</span><br><span>c\td</span></pre>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 80.0), &FixedMeasurer).unwrap();
+        let positioned_text = layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                (
+                    source[start..end].to_owned(),
+                    fragment.rect.origin.x,
+                    fragment.rect.size.width,
+                )
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            positioned_text,
+            [
+                ("a".to_owned(), 0.0, 8.0),
+                ("\t".to_owned(), 8.0, 8.0),
+                ("b".to_owned(), 16.0, 8.0),
+                ("c".to_owned(), 0.0, 8.0),
+                ("\t".to_owned(), 8.0, 24.0),
+                ("d".to_owned(), 32.0, 8.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn pre_wrap_recalculates_author_tab_size_after_a_soft_wrap() {
+        let document =
+            parse("<div style='width:40px;white-space:pre-wrap;tab-size:4'>wwww bb\tz</div>")
+                .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(80.0, 80.0), &FixedMeasurer).unwrap();
+        let tab = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                &source[fragment.range.start as usize
+                    ..fragment.range.start as usize + fragment.range.len as usize]
+                    == "\t"
+            })
+            .unwrap();
+        let following_word = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                &source[fragment.range.start as usize
+                    ..fragment.range.start as usize + fragment.range.len as usize]
+                    == "z"
+            })
+            .unwrap();
+
+        assert_eq!(tab.rect.origin.x, 16.0);
+        assert_eq!(tab.rect.size.width, 16.0);
+        assert_eq!(tab.rect.origin.y, 16.0);
+        assert_eq!(following_word.rect.origin.x, 32.0);
+        assert_eq!(following_word.rect.origin.y, 16.0);
     }
 
     #[test]

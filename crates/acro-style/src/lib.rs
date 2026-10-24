@@ -240,6 +240,67 @@ pub enum WhiteSpace {
     BreakSpaces,
 }
 
+/// A finite non-negative CSS `tab-size` value.
+// The sign bit records the unit because accepted values are finite and non-negative.
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq)]
+pub struct TabSize(u32);
+
+impl TabSize {
+    const LENGTH_BIT: u32 = 1 << 31;
+
+    /// Creates a tab interval measured in multiples of the block container's space advance.
+    pub fn number(value: f32) -> Option<Self> {
+        Self::new(value, false)
+    }
+
+    /// Creates a tab interval measured in CSS pixels.
+    pub fn length(value: f32) -> Option<Self> {
+        Self::new(value, true)
+    }
+
+    fn new(value: f32, is_length: bool) -> Option<Self> {
+        if !value.is_finite() || value < 0.0 {
+            return None;
+        }
+        let value_bits = value.to_bits() & !Self::LENGTH_BIT;
+        Some(Self(
+            value_bits | if is_length { Self::LENGTH_BIT } else { 0 },
+        ))
+    }
+
+    pub const fn is_length(self) -> bool {
+        self.0 & Self::LENGTH_BIT != 0
+    }
+
+    pub const fn value(self) -> f32 {
+        f32::from_bits(self.0 & !Self::LENGTH_BIT)
+    }
+
+    pub fn interval(self, space_advance: f32) -> f32 {
+        if self.is_length() {
+            self.value()
+        } else {
+            space_advance * self.value()
+        }
+    }
+}
+
+impl fmt::Debug for TabSize {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_tuple(if self.is_length() { "Length" } else { "Number" })
+            .field(&self.value())
+            .finish()
+    }
+}
+
+impl Default for TabSize {
+    fn default() -> Self {
+        Self(8.0_f32.to_bits())
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum OverflowWrap {
     #[default]
@@ -311,6 +372,7 @@ pub struct ComputedStyle {
     pub box_sizing: BoxSizing,
     pub text_align: TextAlign,
     pub white_space: WhiteSpace,
+    pub tab_size: TabSize,
     pub overflow_wrap: OverflowWrap,
     pub word_break: WordBreak,
     pub vertical_align: VerticalAlign,
@@ -357,6 +419,7 @@ impl Default for ComputedStyle {
             box_sizing: BoxSizing::ContentBox,
             text_align: TextAlign::Left,
             white_space: WhiteSpace::Normal,
+            tab_size: TabSize::default(),
             overflow_wrap: OverflowWrap::Normal,
             word_break: WordBreak::Normal,
             vertical_align: VerticalAlign::Baseline,
@@ -1101,6 +1164,7 @@ fn apply_property(
         Property::BoxSizing(value) => style.box_sizing = value,
         Property::TextAlign(value) => style.text_align = value,
         Property::WhiteSpace(value) => style.white_space = value,
+        Property::TabSize(value) => style.tab_size = value,
         Property::OverflowWrap(value) => style.overflow_wrap = value,
         Property::WordBreak(value) => style.word_break = value,
         Property::VerticalAlign(value) => style.vertical_align = value,
@@ -1172,6 +1236,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
         },
         text_align: inherited.text_align,
         white_space: inherited.white_space,
+        tab_size: inherited.tab_size,
         overflow_wrap: inherited.overflow_wrap,
         word_break: inherited.word_break,
         font_size: inherited.font_size,
@@ -1283,7 +1348,7 @@ mod tests {
         AlignItems, BorderStyle, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
         JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
         LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
-        MediaViewport, Overflow, OverflowWrap, Position, StyleInteractionState, TextAlign,
+        MediaViewport, Overflow, OverflowWrap, Position, StyleInteractionState, TabSize, TextAlign,
         VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
         compute_styles_with_hover_target, compute_styles_with_interaction_state,
         compute_styles_with_linked_stylesheets,
@@ -2290,6 +2355,29 @@ mod tests {
         assert_eq!(style_for("pre-line"), WhiteSpace::PreLine);
         assert_eq!(style_for("pre-line-inherited"), WhiteSpace::PreLine);
         assert_eq!(style_for("initial"), WhiteSpace::Normal);
+    }
+
+    #[test]
+    fn tab_size_inherits_and_author_values_override_ancestors() {
+        let document = parse(
+            "<div id='outer' style='tab-size:4'><span id='inherited'><i id='length' style='tab-size:2px'>text</i></span><span id='zero' style='tab-size:0'><b id='zero-inherited'>text</b></span><span id='invalid' style='tab-size:2em'><b id='invalid-inherited'>text</b></span><p id='default'>text</p></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target)).tab_size;
+
+        let number = |value| TabSize::number(value).unwrap();
+        let length = |value| TabSize::length(value).unwrap();
+        assert_eq!(style_for("outer"), number(4.0));
+        assert_eq!(style_for("inherited"), number(4.0));
+        assert_eq!(style_for("length"), length(2.0));
+        assert_eq!(style_for("zero"), number(0.0));
+        assert_eq!(style_for("zero-inherited"), number(0.0));
+        assert_eq!(style_for("invalid"), number(4.0));
+        assert_eq!(style_for("invalid-inherited"), number(4.0));
+        assert_eq!(style_for("default"), number(4.0));
+        assert_eq!(ComputedStyle::default().tab_size, number(8.0));
+        assert_eq!(std::mem::size_of::<TabSize>(), std::mem::size_of::<f32>());
     }
 
     #[test]
