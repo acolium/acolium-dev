@@ -180,6 +180,13 @@ pub enum Display {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FlexWrap {
+    #[default]
+    NoWrap,
+    Wrap,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Visibility {
     #[default]
     Visible,
@@ -379,6 +386,7 @@ pub enum LineHeight {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ComputedStyle {
     pub display: Display,
+    pub flex_wrap: FlexWrap,
     pub visibility: Visibility,
     pub overflow: Overflow,
     pub justify_content: JustifyContent,
@@ -427,6 +435,7 @@ impl Default for ComputedStyle {
     fn default() -> Self {
         Self {
             display: Display::Inline,
+            flex_wrap: FlexWrap::NoWrap,
             visibility: Visibility::Visible,
             overflow: Overflow::Visible,
             justify_content: JustifyContent::FlexStart,
@@ -1139,6 +1148,7 @@ fn apply_property(
         Property::BorderStyle(value) => style.border.style = value,
         Property::BorderWidths(value) => style.border.widths = value,
         Property::Display(value) => style.display = value,
+        Property::FlexWrap(value) => style.flex_wrap = value,
         Property::Visibility(value) => style.visibility = value,
         Property::Overflow(value) => style.overflow = value,
         Property::JustifyContent(value) => style.justify_content = value,
@@ -1332,7 +1342,7 @@ mod tests {
     use super::css;
     use super::{
         AlignItems, AlignSelf, BorderStyle, BoxSizing, CanvasBackground, Color, ComputedStyle,
-        Display, JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
+        Display, FlexWrap, JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
         LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
         MediaViewport, Overflow, OverflowWrap, Position, StyleInteractionState, TabSize, TextAlign,
         VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
@@ -1716,6 +1726,32 @@ mod tests {
         assert_eq!(
             styles.get(evenly).justify_content,
             JustifyContent::SpaceEvenly
+        );
+    }
+
+    #[test]
+    fn flex_wrap_is_non_inherited_and_ignores_unsupported_values() {
+        let document = parse(
+            "<style>.row{flex-wrap:wrap}</style><div id='row' class='row'><div id='child'></div></div><div id='nowrap' style='flex-wrap:nowrap'></div><div id='unsupported' style='flex-wrap:wrap-reverse'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(
+            styles.get(node_with_id(&document, "row")).flex_wrap,
+            FlexWrap::Wrap
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "child")).flex_wrap,
+            FlexWrap::NoWrap
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "nowrap")).flex_wrap,
+            FlexWrap::NoWrap
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "unsupported")).flex_wrap,
+            FlexWrap::NoWrap
         );
     }
 

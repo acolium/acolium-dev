@@ -20,11 +20,20 @@ fn median(mut samples: Vec<Duration>) -> Duration {
     samples[samples.len() / 2]
 }
 
-fn run_case(case: &str, display: &str, definite_height: bool, gap: bool, item_count: usize) {
+fn run_case(
+    case: &str,
+    display: &str,
+    definite_height: bool,
+    gap: bool,
+    wrapped: bool,
+    item_count: usize,
+) {
     let height = if definite_height { "height:40px;" } else { "" };
     let gap = if gap { "gap:8px;" } else { "" };
+    let width = if wrapped { 120 } else { 400 };
+    let wrap = if wrapped { "flex-wrap:wrap;" } else { "" };
     let mut source = format!(
-        "<div style='display:{display};width:400px;{height}{gap}justify-content:space-between'>"
+        "<div style='display:{display};width:{width}px;{height}{wrap}{gap}justify-content:space-between'>"
     );
     for _ in 0..item_count {
         source.push_str("<div style='width:12px;height:8px'></div>");
@@ -76,9 +85,11 @@ fn main() {
         "case,item_count,source_bytes,box_count,flex_item_capacity_bytes,median_microseconds_per_layout"
     );
     for item_count in [8, 32, 128] {
-        run_case("block", "block", true, false, item_count);
-        run_case("flex-definite", "flex", true, false, item_count);
-        run_case("flex-auto", "flex", false, false, item_count);
-        run_case("flex-gap", "flex", true, true, item_count);
+        run_case("block", "block", true, false, false, item_count);
+        run_case("flex-definite", "flex", true, false, false, item_count);
+        run_case("flex-auto", "flex", false, false, false, item_count);
+        run_case("flex-gap", "flex", true, true, false, item_count);
+        run_case("flex-wrap", "flex", false, false, true, item_count);
+        run_case("flex-wrap-gap", "flex", false, true, true, item_count);
     }
 }

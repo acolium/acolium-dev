@@ -5,7 +5,7 @@ use acro_dom::{Attribute, Document, ElementData, NodeKind};
 use acro_foundation::{Cursor, NodeId};
 
 use crate::{
-    AlignItems, AlignSelf, BorderStyle, BoxSizing, Color, Display, JustifyContent,
+    AlignItems, AlignSelf, BorderStyle, BoxSizing, Color, Display, FlexWrap, JustifyContent,
     LengthPercentage, LineHeight, MediaViewport, Overflow, OverflowWrap, Position, TabSize,
     TextAlign, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
@@ -25,6 +25,7 @@ pub(super) enum Property {
     BorderStyle(BorderStyle),
     BorderWidths([f32; 4]),
     Display(Display),
+    FlexWrap(FlexWrap),
     Visibility(Visibility),
     Overflow(Overflow),
     JustifyContent(JustifyContent),
@@ -2888,6 +2889,13 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
+            "flex-wrap" => match value.to_ascii_lowercase().as_str() {
+                "nowrap" => Some(Property::FlexWrap(FlexWrap::NoWrap)),
+                "wrap" => Some(Property::FlexWrap(FlexWrap::Wrap)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
             "visibility" => match value.to_ascii_lowercase().as_str() {
                 "visible" => Some(Property::Visibility(Visibility::Visible)),
                 "hidden" => Some(Property::Visibility(Visibility::Hidden)),
@@ -3804,9 +3812,9 @@ mod tests {
         parse_length, parse_selector, parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
-        BorderStyle, BoxSizing, Color, Cursor, LengthPercentage, LineHeight, MediaViewport,
-        Overflow, OverflowWrap, Position, TabSize, TextAlign, VerticalAlign, Visibility,
-        WhiteSpace, WordBreak,
+        BorderStyle, BoxSizing, Color, Cursor, FlexWrap, LengthPercentage, LineHeight,
+        MediaViewport, Overflow, OverflowWrap, Position, TabSize, TextAlign, VerticalAlign,
+        Visibility, WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -4300,6 +4308,19 @@ mod tests {
                 Property::ColumnGap(2.0),
                 Property::RowGap(0.0),
                 Property::ColumnGap(0.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_supported_flex_wrap_values_and_ignores_others() {
+        assert_eq!(
+            parse_declarations(
+                "flex-wrap: wrap; flex-wrap: NoWrap; flex-wrap: wrap-reverse; flex-wrap: inherit;"
+            ),
+            [
+                Property::FlexWrap(FlexWrap::Wrap),
+                Property::FlexWrap(FlexWrap::NoWrap),
             ]
         );
     }
