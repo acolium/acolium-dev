@@ -2338,9 +2338,7 @@ mod demo {
                             shift,
                         ))
                     }
-                    BrowserTaskEvent::TextInput { target, .. } => {
-                        PageTaskDispatchOutcome::from(runtime.dispatch_input(target))
-                    }
+                    BrowserTaskEvent::TextInput { .. } => PageTaskDispatchOutcome::default(),
                     BrowserTaskEvent::PointerMove { .. } => PageTaskDispatchOutcome::default(),
                     BrowserTaskEvent::SetTextInputCaret { .. }
                     | BrowserTaskEvent::SetTextInputSelection { .. } => {

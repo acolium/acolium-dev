@@ -1052,9 +1052,7 @@ mod tests {
                         ..PageTaskDispatchOutcome::default()
                     },
                     BrowserTaskEvent::KeyUp { .. } => PageTaskDispatchOutcome::default(),
-                    BrowserTaskEvent::TextInput { target, .. } => {
-                        PageTaskDispatchOutcome::from(runtime.dispatch_input(target))
-                    }
+                    BrowserTaskEvent::TextInput { .. } => PageTaskDispatchOutcome::default(),
                     BrowserTaskEvent::SetTextInputCaret { .. } => {
                         PageTaskDispatchOutcome::default()
                     }

@@ -128,6 +128,24 @@ pub enum ScriptKey {
     Unidentified,
 }
 
+/// A bounded text-edit input type accepted by trusted-fixture input dispatch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScriptInputType {
+    InsertText,
+    DeleteContentBackward,
+    DeleteContentForward,
+}
+
+impl ScriptInputType {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::InsertText => "insertText",
+            Self::DeleteContentBackward => "deleteContentBackward",
+            Self::DeleteContentForward => "deleteContentForward",
+        }
+    }
+}
+
 impl ScriptKey {
     const fn as_str(self) -> &'static str {
         match self {
@@ -185,6 +203,17 @@ pub struct ScriptKeyDownDispatchOutcome {
     pub listener_error: bool,
 }
 
+/// Result of dispatching one cancelable `beforeinput` event.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScriptBeforeInputDispatchOutcome {
+    /// Whether any registered listener on the target's ancestor path was invoked.
+    pub listeners_invoked: bool,
+    /// Whether a listener called `preventDefault()`.
+    pub default_prevented: bool,
+    /// Whether one or more listeners threw while dispatching.
+    pub listener_error: bool,
+}
+
 // Keep these bits aligned with the private click outcome encoding in DOM_BOOTSTRAP.
 const CLICK_DISPATCH_LISTENERS_INVOKED: u32 = 1;
 const CLICK_DISPATCH_DEFAULT_PREVENTED: u32 = 2;
@@ -193,6 +222,10 @@ const CLICK_DISPATCH_LISTENER_ERROR: u32 = 4;
 const KEY_DOWN_DISPATCH_LISTENERS_INVOKED: u32 = 1;
 const KEY_DOWN_DISPATCH_DEFAULT_PREVENTED: u32 = 2;
 const KEY_DOWN_DISPATCH_LISTENER_ERROR: u32 = 4;
+// Keep these bits aligned with the private beforeinput outcome encoding in DOM_BOOTSTRAP.
+const BEFORE_INPUT_DISPATCH_LISTENERS_INVOKED: u32 = 1;
+const BEFORE_INPUT_DISPATCH_DEFAULT_PREVENTED: u32 = 2;
+const BEFORE_INPUT_DISPATCH_LISTENER_ERROR: u32 = 4;
 
 /// Why a bounded pending-job batch stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -528,6 +561,90 @@ impl ScriptRuntime {
         self.dispatch_simple_event(target, "input")
     }
 
+    /// Dispatches one cancelable trusted-fixture `beforeinput` event for a text edit.
+    pub fn dispatch_before_input(
+        &mut self,
+        target: NodeId,
+        data: Option<&str>,
+        input_type: ScriptInputType,
+    ) -> Result<ScriptBeforeInputDispatchOutcome, ScriptError> {
+        let Some((runtime, generation, node)) = self.dom_binding.event_dispatch_target(target)
+        else {
+            return Ok(ScriptBeforeInputDispatchOutcome::default());
+        };
+        self.interrupt_state.set(InterruptState {
+            remaining_checks: self.limits.max_interrupt_checks,
+            tripped: false,
+        });
+        let result = self.dom_controls.dispatch_before_input(
+            &self.context,
+            runtime,
+            generation,
+            node,
+            data,
+            input_type.as_str(),
+        );
+        let interrupted = self.interrupt_state.get().tripped;
+        if result.is_err() {
+            self.clear_active_dispatch_after_error();
+        }
+        let outcome = result.map_err(|_| {
+            if interrupted {
+                ScriptError::Interrupted
+            } else {
+                ScriptError::EvaluationFailed
+            }
+        })?;
+        if interrupted {
+            return Err(ScriptError::Interrupted);
+        }
+        Ok(ScriptBeforeInputDispatchOutcome {
+            listeners_invoked: outcome & BEFORE_INPUT_DISPATCH_LISTENERS_INVOKED != 0,
+            default_prevented: outcome & BEFORE_INPUT_DISPATCH_DEFAULT_PREVENTED != 0,
+            listener_error: outcome & BEFORE_INPUT_DISPATCH_LISTENER_ERROR != 0,
+        })
+    }
+
+    /// Dispatches the non-cancelable `input` event after a text edit.
+    pub fn dispatch_input_for_text_edit(
+        &mut self,
+        target: NodeId,
+        data: Option<&str>,
+        input_type: ScriptInputType,
+    ) -> Result<bool, ScriptError> {
+        let Some((runtime, generation, node)) = self.dom_binding.event_dispatch_target(target)
+        else {
+            return Ok(false);
+        };
+        self.interrupt_state.set(InterruptState {
+            remaining_checks: self.limits.max_interrupt_checks,
+            tripped: false,
+        });
+        let result = self.dom_controls.dispatch_text_input(
+            &self.context,
+            runtime,
+            generation,
+            node,
+            data,
+            input_type.as_str(),
+        );
+        let interrupted = self.interrupt_state.get().tripped;
+        if result.is_err() {
+            self.clear_active_dispatch_after_error();
+        }
+        let outcome = result.map(|outcome| outcome != 0).map_err(|_| {
+            if interrupted {
+                ScriptError::Interrupted
+            } else {
+                ScriptError::EvaluationFailed
+            }
+        })?;
+        if interrupted {
+            return Err(ScriptError::Interrupted);
+        }
+        Ok(outcome)
+    }
+
     /// Dispatches one trusted-fixture `change` event synchronously on an existing element.
     ///
     /// The event bubbles, is not composed or cancelable. User activation dispatch is owned by
@@ -754,8 +871,9 @@ fn copy_primitive(value: Value<'_>, max_result_bytes: usize) -> Result<ScriptVal
 mod tests {
     use super::{
         JobPumpStopReason, MAX_CLICK_LISTENERS, MAX_EVENT_LISTENERS_PER_DOCUMENT,
-        MAX_JOBS_PER_PUMP, ScriptClickDispatchOutcome, ScriptError, ScriptKey,
-        ScriptKeyDownDispatchOutcome, ScriptLimits, ScriptRuntime, ScriptValue,
+        MAX_JOBS_PER_PUMP, ScriptBeforeInputDispatchOutcome, ScriptClickDispatchOutcome,
+        ScriptError, ScriptInputType, ScriptKey, ScriptKeyDownDispatchOutcome, ScriptLimits,
+        ScriptRuntime, ScriptValue,
     };
     use acro_dom::{Attribute, Document, DocumentLimits};
     use acro_foundation::NodeId;
@@ -2428,6 +2546,60 @@ mod tests {
     }
 
     #[test]
+    fn text_edit_events_expose_input_metadata_and_cancel_beforeinput_after_listener_errors() {
+        let (document, action) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.trace = []; const action = document.getElementById('action'); const middle = document.getElementById('middle'); globalThis.lastBeforeInput = null; globalThis.lastInput = null; action.addEventListener('beforeinput', event => { lastBeforeInput = event; trace.push(['before', event.data, event.inputType, event.isComposing, event.cancelable, event.bubbles, event.composed, event.target === action, event.currentTarget === action, Object.isFrozen(event)].join(':')); }); middle.addEventListener('beforeinput', event => trace.push('before-parent:' + (event.target === action) + ':' + (event.currentTarget === middle))); action.addEventListener('input', event => { lastInput = event; trace.push(['input', event.data, event.inputType, event.isComposing, event.cancelable, event.bubbles, event.composed].join(':')); });"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(
+            runtime.dispatch_before_input(action, Some("東京"), ScriptInputType::InsertText),
+            Ok(ScriptBeforeInputDispatchOutcome {
+                listeners_invoked: true,
+                default_prevented: false,
+                listener_error: false,
+            })
+        );
+        assert_eq!(
+            runtime
+                .dispatch_input_for_text_edit(action, Some("東京"), ScriptInputType::InsertText,),
+            Ok(true)
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "trace.join('|') + '|' + (lastBeforeInput.currentTarget === null) + ':' + (lastInput.currentTarget === null)"
+            ),
+            Ok(ScriptValue::String(
+                "before:東京:insertText:false:true:true:true:true:true:true|before-parent:true:true|input:東京:insertText:false:false:true:true|true:true".into()
+            ))
+        );
+
+        assert_eq!(
+            runtime.evaluate(
+                "action.addEventListener('beforeinput', event => { event.preventDefault(); throw new Error('listener failure'); }); action.addEventListener('beforeinput', event => trace.push('after-error:' + event.defaultPrevented));"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+        assert_eq!(
+            runtime.dispatch_before_input(action, None, ScriptInputType::DeleteContentBackward,),
+            Ok(ScriptBeforeInputDispatchOutcome {
+                listeners_invoked: true,
+                default_prevented: true,
+                listener_error: true,
+            })
+        );
+        assert_eq!(
+            runtime.evaluate("trace.includes('after-error:true')"),
+            Ok(ScriptValue::Boolean(true))
+        );
+    }
+
+    #[test]
     fn keydown_bubbles_with_frozen_key_fields_and_stable_targets() {
         let (document, action) = document_with_nested_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
@@ -2542,13 +2714,13 @@ mod tests {
     }
 
     #[test]
-    fn click_input_change_keydown_and_keyup_share_listener_cap_and_removal_slots() {
+    fn click_beforeinput_input_change_keydown_and_keyup_share_listener_cap_and_removal_slots() {
         let (document, action) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
         let source = format!(
-            "globalThis.calls = 0; const action = document.getElementById('action'); const duplicate = () => calls++; action.addEventListener('click', duplicate); action.addEventListener('click', duplicate); for (let index = 1; index < {}; index++) action.addEventListener('click', () => calls++); action.addEventListener('keydown', duplicate); action.addEventListener('keydown', duplicate); action.addEventListener('keyup', duplicate); action.addEventListener('keyup', duplicate); const keyListener = event => {{ calls++; globalThis.lastKey = event.key; }}; action.addEventListener('keyup', keyListener); let limited = false; try {{ action.addEventListener('input', () => calls++); }} catch (error) {{ limited = error instanceof RangeError; }} action.removeEventListener('click', duplicate); action.addEventListener('change', () => calls++); limited",
-            MAX_EVENT_LISTENERS_PER_DOCUMENT - 3
+            "globalThis.calls = 0; const action = document.getElementById('action'); const duplicate = () => calls++; action.addEventListener('click', duplicate); action.addEventListener('click', duplicate); for (let index = 1; index < {}; index++) action.addEventListener('click', () => calls++); action.addEventListener('keydown', duplicate); action.addEventListener('keyup', duplicate); const keyListener = event => {{ calls++; globalThis.lastKey = event.key; }}; action.addEventListener('keyup', keyListener); action.addEventListener('input', () => calls++); action.addEventListener('beforeinput', () => calls++); let limited = false; try {{ action.addEventListener('change', () => calls++); }} catch (error) {{ limited = error instanceof RangeError; }} action.removeEventListener('click', duplicate); action.addEventListener('change', () => calls++); limited",
+            MAX_EVENT_LISTENERS_PER_DOCUMENT - 5
         );
 
         assert_eq!(runtime.evaluate(&source), Ok(ScriptValue::Boolean(true)));

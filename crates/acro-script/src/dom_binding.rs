@@ -299,9 +299,11 @@ const DOM_BOOTSTRAP: &str = r#"
     wrapperRuntime = null;
     wrapperGeneration = null;
   };
-  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey) => {
+  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null) => {
     const isClick = type === "click";
     const isKeyDown = type === "keydown";
+    const isBeforeInput = type === "beforeinput";
+    const isTextEdit = textEdit !== null;
     clearDocument(false);
     const runtime = stringify(runtimeId);
     const generation = stringify(generationId);
@@ -341,13 +343,19 @@ const DOM_BOOTSTRAP: &str = r#"
       get currentTarget() { return dispatchState.currentTarget; },
       get defaultPrevented() { return dispatchState.defaultPrevented; },
       bubbles: true,
-      cancelable: isClick || isKeyDown,
+      cancelable: isClick || isKeyDown || isBeforeInput,
       preventDefault() {
         if (eventInit.cancelable) dispatchState.defaultPrevented = true;
       },
       stopPropagation() { propagationStopped = true; }
     };
-    if (type === "input" || type === "change") {
+    if (isTextEdit) {
+      eventInit.cancelable = isBeforeInput;
+      eventInit.composed = true;
+      eventInit.data = textEdit.hasData ? textEdit.data : null;
+      eventInit.inputType = textEdit.inputType;
+      eventInit.isComposing = false;
+    } else if (type === "input" || type === "change") {
       eventInit.cancelable = false;
       eventInit.composed = type === "input";
     }
@@ -406,8 +414,8 @@ const DOM_BOOTSTRAP: &str = r#"
     }
     dispatchState.currentTarget = null;
     activeDispatch = null;
-    if (failed && !isClick && !isKeyDown) throw firstError;
-    if (isClick || isKeyDown) {
+    if (failed && !isClick && !isKeyDown && !isBeforeInput) throw firstError;
+    if (isClick || isKeyDown || isBeforeInput) {
       return 1
         | (dispatchState.defaultPrevented ? 2 : 0)
         | (failed ? 4 : 0);
@@ -418,6 +426,8 @@ const DOM_BOOTSTRAP: &str = r#"
     dispatchEvent("click", runtimeId, generationId, node, "", false);
   const dispatchFixtureEvent = (type, runtimeId, generationId, node, key, shiftKey) =>
     dispatchEvent(type, runtimeId, generationId, node, key, shiftKey);
+  const dispatchTextEdit = (type, runtimeId, generationId, node, hasData, data, inputType) =>
+    dispatchEvent(type, runtimeId, generationId, node, "", false, { hasData, data, inputType });
   const nodePrototype = Object.create(null);
   const handleFor = node => {
     const handle = handles.get(node);
@@ -447,8 +457,8 @@ const DOM_BOOTSTRAP: &str = r#"
     firstChild: { get() { return wrap(bridge.firstChild(handleFor(this))); } },
     nextSibling: { get() { return wrap(bridge.nextSibling(handleFor(this))); } },
     addEventListener: { value(type, callback) {
-      if (type !== "click" && type !== "input" && type !== "change" && type !== "keydown" && type !== "keyup") {
-        throw new TypeErrorCtor("Only click, input, change, keydown and keyup listeners are supported");
+      if (type !== "click" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "keydown" && type !== "keyup") {
+        throw new TypeErrorCtor("Only click, input, beforeinput, change, keydown and keyup listeners are supported");
       }
       if (typeof callback !== "function") throw new TypeErrorCtor("Event listener must be a function");
       const handle = handleFor(this);
@@ -477,8 +487,8 @@ const DOM_BOOTSTRAP: &str = r#"
       eventListenerCount++;
     } },
     removeEventListener: { value(type, callback) {
-      if (type !== "click" && type !== "input" && type !== "change" && type !== "keydown" && type !== "keyup") {
-        throw new TypeErrorCtor("Only click, input, change, keydown and keyup listeners are supported");
+      if (type !== "click" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "keydown" && type !== "keyup") {
+        throw new TypeErrorCtor("Only click, input, beforeinput, change, keydown and keyup listeners are supported");
       }
       if (typeof callback !== "function") throw new TypeErrorCtor("Event listener must be a function");
       const handle = handleFor(this);
@@ -557,7 +567,7 @@ const DOM_BOOTSTRAP: &str = r#"
     value: document,
     writable: false
   });
-  return freeze({ dispatchClick, dispatchFixtureEvent, clearDocument });
+  return freeze({ dispatchClick, dispatchFixtureEvent, dispatchTextEdit, clearDocument });
 })();
 "#;
 
@@ -591,6 +601,7 @@ pub enum DocumentBindingError {
 pub(crate) struct DomBindingControls {
     dispatch_click: Persistent<Function<'static>>,
     dispatch_event: Persistent<Function<'static>>,
+    dispatch_text_edit: Persistent<Function<'static>>,
     clear_document: Persistent<Function<'static>>,
 }
 
@@ -605,10 +616,12 @@ impl DomBindingControls {
             let controls: Object = ctx.eval(DOM_BOOTSTRAP)?;
             let dispatch_click: Function = controls.get("dispatchClick")?;
             let dispatch_event: Function = controls.get("dispatchFixtureEvent")?;
+            let dispatch_text_edit: Function = controls.get("dispatchTextEdit")?;
             let clear_document: Function = controls.get("clearDocument")?;
             Ok(Self {
                 dispatch_click: Persistent::save(&ctx, dispatch_click),
                 dispatch_event: Persistent::save(&ctx, dispatch_event),
+                dispatch_text_edit: Persistent::save(&ctx, dispatch_text_edit),
                 clear_document: Persistent::save(&ctx, clear_document),
             })
         })
@@ -645,6 +658,50 @@ impl DomBindingControls {
                 node_id,
                 "",
                 false,
+            ))
+        })
+    }
+
+    pub(crate) fn dispatch_before_input(
+        &self,
+        context: &Context,
+        runtime_id: u64,
+        generation_id: u64,
+        node_id: usize,
+        data: Option<&str>,
+        input_type: &'static str,
+    ) -> JsResult<u32> {
+        context.with(|ctx| {
+            self.dispatch_text_edit.clone().restore(&ctx)?.call((
+                "beforeinput",
+                runtime_id,
+                generation_id,
+                node_id,
+                data.is_some(),
+                data.unwrap_or(""),
+                input_type,
+            ))
+        })
+    }
+
+    pub(crate) fn dispatch_text_input(
+        &self,
+        context: &Context,
+        runtime_id: u64,
+        generation_id: u64,
+        node_id: usize,
+        data: Option<&str>,
+        input_type: &'static str,
+    ) -> JsResult<u32> {
+        context.with(|ctx| {
+            self.dispatch_text_edit.clone().restore(&ctx)?.call((
+                "input",
+                runtime_id,
+                generation_id,
+                node_id,
+                data.is_some(),
+                data.unwrap_or(""),
+                input_type,
             ))
         })
     }
