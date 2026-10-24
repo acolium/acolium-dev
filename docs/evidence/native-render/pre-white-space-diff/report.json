@@ -3197,8 +3197,8 @@
   "audit": {
     "skill_name": "visual-diff-skill",
     "skill_version": "0.2.0",
-    "generated_at_utc": "2026-10-24T06:03:42.185996+00:00",
-    "elapsed_ms": 1299.205,
+    "generated_at_utc": "2026-10-24T06:19:10.195032+00:00",
+    "elapsed_ms": 1085.738,
     "platform": "macOS-14.7.1-arm64-arm-64bit-Mach-O",
     "dependencies": {
       "python": "3.13.2",
@@ -3218,8 +3218,8 @@
         ]
       },
       "image_b": {
-        "path": "docs/evidence/native-render/author-css-500x520.png",
-        "name": "author-css-500x520.png",
+        "path": "docs/evidence/native-render/author-css-500x520-before-tabs.png",
+        "name": "author-css-500x520-before-tabs.png",
         "size_bytes": 81080,
         "sha256": "b276c7efcf99f233a850209bab3d7fd4d0fe6cf40cf8fd9e7833df30460e3073",
         "original_size": [

@@ -934,6 +934,7 @@ pub fn layout_document_with_images(
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
+                        let previous_tab_stop_font = flow.tab_stop_font;
                         let previous_output_offset = flow.enter_position(
                             style.position,
                             style.relative_offset_x,
@@ -976,6 +977,7 @@ pub fn layout_document_with_images(
                             previous_line_start_x,
                             previous_width,
                             previous_text_align,
+                            previous_tab_stop_font,
                             previous_output_offset_x: previous_output_offset.0,
                             previous_output_offset_y: previous_output_offset.1,
                             role: BlockRole::TableCell(row_index),
@@ -983,6 +985,7 @@ pub fn layout_document_with_images(
                             last_child_is_block: false,
                             clips_overflow: false,
                         });
+                        flow.tab_stop_font = TabStopFont::from_style(style);
                         flow.block_depth += 1;
                         events.push(Event::ExitBlock {
                             node_id,
@@ -1126,6 +1129,7 @@ pub fn layout_document_with_images(
                             previous_line_start_x,
                             previous_width,
                             previous_text_align,
+                            previous_tab_stop_font: flow.tab_stop_font,
                             previous_output_offset_x: previous_output_offset.0,
                             previous_output_offset_y: previous_output_offset.1,
                             role: BlockRole::Normal,
@@ -1133,6 +1137,7 @@ pub fn layout_document_with_images(
                             last_child_is_block: false,
                             clips_overflow: false,
                         });
+                        flow.tab_stop_font = TabStopFont::from_style(style);
                         flow.block_depth += 1;
                         events.push(Event::ExitBlock {
                             node_id,
@@ -1211,6 +1216,7 @@ pub fn layout_document_with_images(
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
+                        let previous_tab_stop_font = flow.tab_stop_font;
                         flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
                         copy_hard_breaks_before_next_text =
                             copy_hard_breaks_before_next_text.max(1);
@@ -1315,6 +1321,7 @@ pub fn layout_document_with_images(
                             previous_line_start_x,
                             previous_width,
                             previous_text_align,
+                            previous_tab_stop_font,
                             previous_output_offset_x: previous_output_offset.0,
                             previous_output_offset_y: previous_output_offset.1,
                             role: if element.tag_name.as_ref() == "table" {
@@ -1327,6 +1334,7 @@ pub fn layout_document_with_images(
                             last_child_is_block: false,
                             clips_overflow,
                         });
+                        flow.tab_stop_font = TabStopFont::from_style(style);
                         flow.block_depth += 1;
                         events.push(Event::ExitBlock {
                             node_id,
@@ -3008,11 +3016,61 @@ fn layout_text(
     let bidi = BidiInfo::new(bidi_text, None);
     collect_logical_visual_runs(&bidi, &mut scratch.logical_runs);
     scratch.prepared_segments.clear();
+    let initial_line_advance = if white_space == WhiteSpace::Pre {
+        let mut advance = (flow.x - flow.line_start_x).max(0.0);
+        if flow.pending_space && flow.x > flow.line_start_x {
+            let pending_space = measurer
+                .measure_styled(" ", font_size, font_weight, italic)
+                .width;
+            if !pending_space.is_finite() || pending_space < 0.0 {
+                return Err(LayoutError::InvalidTextMetrics);
+            }
+            advance += pending_space;
+        }
+        if !advance.is_finite() {
+            return Err(LayoutError::InvalidTextMetrics);
+        }
+        advance
+    } else {
+        0.0
+    };
+    let tab_metrics = if white_space == WhiteSpace::Pre && text.contains('\t') {
+        let text_font = TabStopFont {
+            font_size,
+            font_weight,
+            italic,
+        };
+        let text_space_size = measurer.measure_styled(" ", font_size, font_weight, italic);
+        let tab_space_width = if text_font == flow.tab_stop_font {
+            text_space_size.width
+        } else {
+            measurer
+                .measure_styled(
+                    " ",
+                    flow.tab_stop_font.font_size,
+                    flow.tab_stop_font.font_weight,
+                    flow.tab_stop_font.italic,
+                )
+                .width
+        };
+        if !tab_space_width.is_finite()
+            || tab_space_width < 0.0
+            || !text_space_size.height.is_finite()
+            || text_space_size.height < 0.0
+        {
+            return Err(LayoutError::InvalidTextMetrics);
+        }
+        Some((tab_space_width, text_space_size.height))
+    } else {
+        None
+    };
     collect_cluster_metrics(
         bidi_text,
         &bidi,
         &scratch.logical_runs,
         white_space,
+        initial_line_advance,
+        tab_metrics,
         font_size,
         font_weight,
         italic,
@@ -3131,7 +3189,7 @@ fn layout_text(
                 source,
                 text,
                 &scratch.segments[first_segment..end_segment],
-                visual_index > 0 || original_space_before,
+                (white_space != WhiteSpace::Pre && visual_index > 0) || original_space_before,
                 font_size,
                 line_height,
                 color,
@@ -3204,6 +3262,8 @@ fn collect_cluster_metrics(
     bidi: &BidiInfo<'_>,
     logical_runs: &[DirectionalTextSegment],
     white_space: WhiteSpace,
+    initial_line_advance: f32,
+    tab_metrics: Option<(f32, f32)>,
     font_size: f32,
     font_weight: u16,
     italic: bool,
@@ -3216,6 +3276,7 @@ fn collect_cluster_metrics(
     prepared_segments.clear();
     *space_width = None;
     let mut offset = 0usize;
+    let mut line_advance = initial_line_advance;
     while offset < text.len() {
         let character = text[offset..]
             .chars()
@@ -3226,7 +3287,48 @@ fn collect_cluster_metrics(
                 range: cluster_range(offset, offset + character.len_utf8())?,
                 advance: 0.0,
             });
+            line_advance = 0.0;
             offset += character.len_utf8();
+            continue;
+        }
+        if white_space == WhiteSpace::Pre && character == '\t' {
+            let (tab_space_width, tab_line_height) =
+                tab_metrics.ok_or(LayoutError::InvalidTextMetrics)?;
+            let tab_interval = tab_space_width * 8.0;
+            if !tab_interval.is_finite() {
+                return Err(LayoutError::InvalidTextMetrics);
+            }
+            let mut tab_advance = if tab_interval == 0.0 {
+                0.0
+            } else {
+                let remainder = line_advance.rem_euclid(tab_interval);
+                if remainder == 0.0 {
+                    tab_interval
+                } else {
+                    tab_interval - remainder
+                }
+            };
+            if tab_space_width > 0.0 && tab_advance < tab_space_width * 0.5 {
+                tab_advance += tab_interval;
+            }
+            let end = offset + character.len_utf8();
+            let direction = text_direction_at(bidi, offset);
+            metrics.push(ShapedClusterMetric {
+                range: cluster_range(offset, end)?,
+                advance: tab_advance,
+            });
+            prepared_segments.push(PreparedTextSegment {
+                start: offset,
+                end,
+                direction,
+                shaped: None,
+                size: Size::new(tab_advance, tab_line_height),
+            });
+            line_advance += tab_advance;
+            if !line_advance.is_finite() {
+                return Err(LayoutError::InvalidTextMetrics);
+            }
+            offset = end;
             continue;
         }
         if white_space != WhiteSpace::Pre && is_collapsible_whitespace(character) {
@@ -3274,13 +3376,14 @@ fn collect_cluster_metrics(
         }
 
         let token_start = offset;
+        let first_metric = metrics.len();
         while offset < text.len() {
             let character = text[offset..]
                 .chars()
                 .next()
                 .ok_or(LayoutError::InvalidTextMetrics)?;
             let continues_token = if white_space == WhiteSpace::Pre {
-                character != '\n'
+                !matches!(character, '\n' | '\t')
             } else {
                 !is_collapsible_whitespace(character)
             };
@@ -3338,6 +3441,15 @@ fn collect_cluster_metrics(
                 metrics,
                 prepared_segments,
             )?;
+        }
+        if white_space == WhiteSpace::Pre {
+            line_advance += metrics[first_metric..]
+                .iter()
+                .map(|metric| metric.advance)
+                .sum::<f32>();
+            if !line_advance.is_finite() {
+                return Err(LayoutError::InvalidTextMetrics);
+            }
         }
     }
     Ok(())
@@ -3452,8 +3564,20 @@ fn collect_line_words(
         } else {
             range.end
         };
-        if range.start < line_end {
-            words.push((range.start, line_end, false));
+        let mut word_start = range.start;
+        for (relative_start, character) in text[range.start..line_end].char_indices() {
+            let offset = range.start + relative_start;
+            let end = offset + character.len_utf8();
+            if character == '\t' {
+                if word_start < offset {
+                    words.push((word_start, offset, false));
+                }
+                words.push((offset, end, false));
+                word_start = end;
+            }
+        }
+        if word_start < line_end {
+            words.push((word_start, line_end, false));
         }
         return;
     }
@@ -3816,12 +3940,30 @@ struct BlockContext {
     previous_line_start_x: f32,
     previous_width: f32,
     previous_text_align: TextAlign,
+    previous_tab_stop_font: TabStopFont,
     previous_output_offset_x: f32,
     previous_output_offset_y: f32,
     role: BlockRole,
     has_in_flow_content: bool,
     last_child_is_block: bool,
     clips_overflow: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct TabStopFont {
+    font_size: f32,
+    font_weight: u16,
+    italic: bool,
+}
+
+impl TabStopFont {
+    fn from_style(style: ComputedStyle) -> Self {
+        Self {
+            font_size: style.font_size,
+            font_weight: style.font_weight,
+            italic: style.italic,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -3929,6 +4071,7 @@ struct Flow {
     x: f32,
     line_start_x: f32,
     text_align: TextAlign,
+    tab_stop_font: TabStopFont,
     y: f32,
     line_height: f32,
     line_box: Option<LineBoxMetrics>,
@@ -4073,6 +4216,11 @@ impl Flow {
             x: 0.0,
             line_start_x: 0.0,
             text_align: TextAlign::Left,
+            tab_stop_font: TabStopFont {
+                font_size: 16.0,
+                font_weight: 400,
+                italic: false,
+            },
             y: 0.0,
             line_height: 0.0,
             line_box: None,
@@ -4899,6 +5047,7 @@ impl Flow {
         self.width = context.previous_width;
         self.line_start_x = context.previous_line_start_x;
         self.text_align = context.previous_text_align;
+        self.tab_stop_font = context.previous_tab_stop_font;
         self.output_offset_x = context.previous_output_offset_x;
         self.output_offset_y = context.previous_output_offset_y;
         self.x = context.previous_line_start_x;
@@ -5708,6 +5857,115 @@ mod tests {
             reset
                 .windows(2)
                 .any(|pair| pair[0].rect.origin.y < pair[1].rect.origin.y)
+        );
+    }
+
+    #[test]
+    fn pre_tabs_advance_to_eight_space_stops_from_the_block_edge() {
+        let document =
+            parse("<pre id='pre' style='width:200px'>a\tb\tc\nx<span>\ty</span></pre>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 80.0), &FixedMeasurer).unwrap();
+        let text_nodes = document
+            .node_ids()
+            .filter(|&node| {
+                matches!(
+                    document.node(node).map(|node| node.kind()),
+                    Some(NodeKind::Text(_))
+                )
+            })
+            .collect::<Vec<_>>();
+        let text_for = |fragment: &super::TextFragment| {
+            let source = layout.text_sources.source(fragment.source).unwrap();
+            let start = fragment.range.start as usize;
+            let end = start + fragment.range.len as usize;
+            source[start..end].to_owned()
+        };
+        let positioned_text = |node| {
+            layout
+                .text
+                .iter()
+                .filter(|fragment| fragment.node == node)
+                .map(|fragment| {
+                    (
+                        text_for(fragment),
+                        fragment.rect.origin.x,
+                        fragment.rect.size.width,
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(text_nodes.len(), 2);
+        assert_eq!(
+            positioned_text(text_nodes[0]),
+            [
+                ("a".to_owned(), 0.0, 8.0),
+                ("\t".to_owned(), 8.0, 56.0),
+                ("b".to_owned(), 64.0, 8.0),
+                ("\t".to_owned(), 72.0, 56.0),
+                ("c".to_owned(), 128.0, 8.0),
+                ("x".to_owned(), 0.0, 8.0),
+            ]
+        );
+        assert_eq!(
+            positioned_text(text_nodes[1]),
+            [("\t".to_owned(), 8.0, 56.0), ("y".to_owned(), 64.0, 8.0),]
+        );
+    }
+
+    #[test]
+    fn pre_tabs_use_the_nearest_block_container_space_width() {
+        let document = parse(
+            "<pre style='font-size:20px'><div style='font-size:12px'><span style='font-size:8px'>a\tb</span></div><span style='font-size:10px'>c\td</span></pre>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 80.0), &FixedMeasurer).unwrap();
+        let text_node_for = |expected| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    matches!(document.node(node).map(|node| node.kind()),
+                    Some(NodeKind::Text(text)) if &**text == expected)
+                })
+                .unwrap()
+        };
+        let positioned_text = |text_node| {
+            layout
+                .text
+                .iter()
+                .filter(|fragment| fragment.node == text_node)
+                .map(|fragment| {
+                    let source = layout.text_sources.source(fragment.source).unwrap();
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    (
+                        source[start..end].to_owned(),
+                        fragment.rect.origin.x,
+                        fragment.rect.size.width,
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            positioned_text(text_node_for("a\tb")),
+            [
+                ("a".to_owned(), 0.0, 4.0),
+                ("\t".to_owned(), 4.0, 44.0),
+                ("b".to_owned(), 48.0, 4.0),
+            ]
+        );
+        assert_eq!(
+            positioned_text(text_node_for("c\td")),
+            [
+                ("c".to_owned(), 0.0, 5.0),
+                ("\t".to_owned(), 5.0, 75.0),
+                ("d".to_owned(), 80.0, 5.0),
+            ]
         );
     }
 

@@ -1092,6 +1092,10 @@ impl WgpuRenderer {
         let mut previous = None;
 
         for character in text.chars() {
+            if character == '\t' {
+                previous = None;
+                continue;
+            }
             let id = font.raster.glyph_id(character);
             if let Some(previous) = previous {
                 cursor_x += logical_scale.kern(previous, id);
