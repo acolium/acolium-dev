@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Platform-neutral application/window/event contracts.
 
+use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8};
 use acro_geometry::{Point, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -20,6 +21,7 @@ impl WindowId {
 
 pub const MAX_PHYSICAL_SURFACE_DIMENSION: u32 = 32_768;
 pub const MAX_PHYSICAL_SURFACE_PIXELS: u64 = 64 * 1024 * 1024;
+pub const MAX_PLATFORM_TEXT_COMMIT_BYTES: usize = 8 * 1024;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PhysicalSize {
@@ -201,6 +203,11 @@ pub enum PlatformEvent {
         key: KeyboardKey,
         shift: bool,
     },
+    /// One complete bounded UTF-8 chunk from an OS committed-text event.
+    TextInput {
+        window: WindowId,
+        text: InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>,
+    },
     /// Scroll distance in logical pixels. Positive values reveal content farther right/down.
     Scroll {
         window: WindowId,
@@ -227,11 +234,30 @@ pub trait PlatformApplication {
 
 #[cfg(test)]
 mod tests {
+    use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8};
     use acro_geometry::Size;
 
     use super::{
-        MAX_PHYSICAL_SURFACE_DIMENSION, MAX_PHYSICAL_SURFACE_PIXELS, PhysicalSize, SurfaceMetrics,
+        MAX_PHYSICAL_SURFACE_DIMENSION, MAX_PHYSICAL_SURFACE_PIXELS,
+        MAX_PLATFORM_TEXT_COMMIT_BYTES, PhysicalSize, PlatformEvent, SurfaceMetrics, WindowId,
     };
+
+    #[test]
+    fn committed_text_platform_event_is_copyable_and_utf8_complete() {
+        let event = PlatformEvent::TextInput {
+            window: WindowId::new(4),
+            text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("東京")
+                .expect("text fits the platform payload"),
+        };
+        let copy = event;
+
+        assert_eq!(copy, event);
+        assert_eq!(MAX_PLATFORM_TEXT_COMMIT_BYTES, 8 * 1024);
+        assert!(matches!(
+            copy,
+            PlatformEvent::TextInput { text, .. } if text.as_str() == "東京"
+        ));
+    }
 
     #[test]
     fn surface_metrics_convert_logical_to_physical_pixels() {

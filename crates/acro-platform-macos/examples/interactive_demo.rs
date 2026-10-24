@@ -495,6 +495,14 @@ mod demo {
                     self.rebuild_scene(metrics.logical_viewport(), font, seek_fragment)?;
                     effects.redraw = true;
                 }
+                PlatformEvent::TextInput { text, .. } => {
+                    if self.chrome_focus.is_none() {
+                        effects.page_task = self
+                            .fixture_keyboard_text_input()
+                            .filter(|target| self.focus_target() == Some(*target))
+                            .map(|target| BrowserTaskEvent::TextInput { target, text });
+                    }
+                }
                 PlatformEvent::RedrawRequested { .. } | PlatformEvent::CloseRequested { .. } => {}
                 PlatformEvent::PointerMoved { position, .. } => {
                     if is_chrome_position(position) {
@@ -2038,7 +2046,7 @@ mod demo {
             move |task, runtime: &mut ScriptRuntime| {
                 if !listener_registration_attempted {
                     let registration_result = runtime.evaluate(
-                        "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Keyboard button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keyup ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; });",
+                        "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Keyboard button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keyup ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-text-input')) status.firstChild.data = 'Fixture text: ' + event.target.value; });",
                     );
                     listener_registration_attempted = registration_result.is_ok();
                 }
@@ -2165,6 +2173,7 @@ mod demo {
         scroll: usize,
         key_down: usize,
         key_up: usize,
+        text_input: usize,
         focus_changed: usize,
         resized: usize,
     }
@@ -2180,6 +2189,7 @@ mod demo {
                 PlatformEvent::Scroll { .. } => &mut self.scroll,
                 PlatformEvent::KeyDown { .. } => &mut self.key_down,
                 PlatformEvent::KeyUp { .. } => &mut self.key_up,
+                PlatformEvent::TextInput { .. } => &mut self.text_input,
                 PlatformEvent::FocusChanged { .. } => &mut self.focus_changed,
                 PlatformEvent::Resized { .. } => &mut self.resized,
                 PlatformEvent::RedrawRequested { .. } | PlatformEvent::CloseRequested { .. } => {
@@ -2213,6 +2223,7 @@ mod demo {
             PlatformEvent::Scroll { .. } => "scroll",
             PlatformEvent::KeyDown { .. } => "key-down",
             PlatformEvent::KeyUp { .. } => "key-up",
+            PlatformEvent::TextInput { .. } => "text-input",
         }
     }
 
@@ -2323,7 +2334,7 @@ mod demo {
                     )
                 });
                 eprintln!(
-                    "verify #{:04} {} pointer_button={:?} pointer_position={:?} native_pointer={:?} content_viewport={:?} topmost_hit={:?} controller={:?} counts={{move:{},down:{},up:{},left:{},scroll:{},key:{},focus:{},resize:{}}} route={} redraw={} clipboard_bytes={} hover={:?} focus_link={:?} pointer_active={:?} active_style={:?} rendered_active_style={:?} text={:?} image={:?} overlay_rects={} overlay_revision={} scene={:?} rebuilds={} scroll_y={:.1}",
+                    "verify #{:04} {} pointer_button={:?} pointer_position={:?} native_pointer={:?} content_viewport={:?} topmost_hit={:?} controller={:?} counts={{move:{},down:{},up:{},left:{},scroll:{},key:{},text:{},focus:{},resize:{}}} route={} redraw={} clipboard_bytes={} hover={:?} focus_link={:?} pointer_active={:?} active_style={:?} rendered_active_style={:?} text={:?} image={:?} overlay_rects={} overlay_revision={} scene={:?} rebuilds={} scroll_y={:.1}",
                     self.verification_counters.total,
                     event_kind(event),
                     pointer_button,
@@ -2338,6 +2349,7 @@ mod demo {
                     self.verification_counters.pointer_left,
                     self.verification_counters.scroll,
                     self.verification_counters.key_down,
+                    self.verification_counters.text_input,
                     self.verification_counters.focus_changed,
                     self.verification_counters.resized,
                     self.model.navigation.location().page.route(),
@@ -2424,6 +2436,14 @@ mod demo {
 
         fn pointer_sample(&mut self, sample: MacPointerSample) {
             self.native_pointer_sample = Some(sample);
+        }
+
+        fn text_input_allowed(&self) -> bool {
+            self.model.chrome_focus.is_none()
+                && self
+                    .model
+                    .fixture_keyboard_text_input()
+                    .is_some_and(|target| self.model.focus_target() == Some(target))
         }
 
         fn window_created(&mut self, window: Arc<MacWindow>) {
@@ -2643,7 +2663,7 @@ mod demo {
         use acro_engine::{
             render_document_with_linked_stylesheets_and_images, render_html_with_images,
         };
-        use acro_foundation::NodeId;
+        use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, NodeId};
         use acro_geometry::{Point, Rect, Size};
         use acro_interaction::NavigationRequest;
         use acro_layout::TextMeasurer;
@@ -2864,6 +2884,108 @@ mod demo {
                     _ => None,
                 })
                 .expect("the fixture status has a text node")
+        }
+
+        #[test]
+        fn committed_text_is_forwarded_only_to_the_focused_fixture_input() {
+            let mut model = rendered_model(800.0);
+            let window = WindowId::new(1);
+            let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("東京")
+                .expect("text fits the platform payload");
+            let event = PlatformEvent::TextInput { window, text };
+
+            assert_eq!(
+                model.event(event, &TestMeasurer).unwrap().page_task,
+                None,
+                "unfocused committed text is ignored",
+            );
+            focus_fixture_keyboard_button(&mut model);
+            assert_eq!(
+                model.event(event, &TestMeasurer).unwrap().page_task,
+                None,
+                "text is not sent to another focused control",
+            );
+            let target = focus_fixture_keyboard_text_input(&mut model);
+            model.chrome_focus = Some(ChromeControl::Back);
+            assert_eq!(
+                model.event(event, &TestMeasurer).unwrap().page_task,
+                None,
+                "browser chrome focus blocks page text input",
+            );
+
+            model.chrome_focus = None;
+            assert_eq!(
+                model.event(event, &TestMeasurer).unwrap().page_task,
+                Some(BrowserTaskEvent::TextInput { target, text }),
+            );
+        }
+
+        #[test]
+        fn focused_committed_text_updates_the_worker_snapshot_and_input_listener() {
+            let mut model = rendered_model(800.0);
+            let target = focus_fixture_keyboard_text_input(&mut model);
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let mut application = InteractiveDemo {
+                model,
+                event_loop_waker: Some(Arc::new(move || {
+                    let _ = wake_sender.try_send(());
+                })),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("東京")
+                .expect("text fits the task payload");
+            let effects = application
+                .model
+                .event(
+                    PlatformEvent::TextInput {
+                        window: WindowId::new(1),
+                        text,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let task = effects
+                .page_task
+                .expect("focused input creates a worker task");
+            assert_eq!(task, BrowserTaskEvent::TextInput { target, text });
+            application.submit_page_task(task);
+
+            wake_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("worker snapshot wakes the UI owner");
+            let snapshot = application
+                .take_page_snapshot()
+                .expect("the owner takes the changed document snapshot");
+            application.apply_page_snapshot(snapshot, &TestMeasurer);
+
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(
+                document.text_input_value(target).as_deref(),
+                Some("Acrolium input東京"),
+                "the worker snapshot contains the appended live value",
+            );
+            let scene = &application.model.scene;
+            assert!(
+                scene.commands().iter().any(|command| matches!(
+                    command,
+                    DisplayCommand::DrawText { source, .. }
+                        if scene.text_source(*source) == Some("Acrolium input東京")
+                )),
+                "the accepted worker snapshot renders the updated input value",
+            );
+            assert_eq!(
+                fixture_status_text(&application.model),
+                "Fixture text: Acrolium input東京",
+                "the bubbling input listener observes the updated value",
+            );
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
         }
 
         #[test]
@@ -5665,14 +5787,28 @@ mod demo {
                 key: KeyboardKey::Space,
                 shift: false,
             });
+            counters.observe(PlatformEvent::TextInput {
+                window,
+                text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("x")
+                    .expect("one byte fits the platform payload"),
+            });
             counters.observe(PlatformEvent::RedrawRequested { window });
 
-            assert_eq!(counters.total, 4);
+            assert_eq!(counters.total, 5);
             assert_eq!(counters.pointer_moved, 1);
             assert_eq!(counters.key_down, 1);
             assert_eq!(counters.key_up, 1);
+            assert_eq!(counters.text_input, 1);
             assert_eq!(counters.pointer_down, 0);
             assert_eq!(event_kind(move_event), "pointer-moved");
+            assert_eq!(
+                event_kind(PlatformEvent::TextInput {
+                    window,
+                    text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("x")
+                        .expect("one byte fits the platform payload"),
+                }),
+                "text-input"
+            );
             assert_eq!(
                 event_kind(PlatformEvent::KeyUp {
                     window,

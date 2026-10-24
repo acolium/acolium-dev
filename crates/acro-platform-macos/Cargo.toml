@@ -10,6 +10,7 @@ acro-geometry = { path = "../acro-geometry" }
 acro-platform = { path = "../acro-platform" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+acro-foundation = { path = "../acro-foundation" }
 acro-browser = { path = "../acro-browser" }
 acro-dom = { path = "../acro-dom" }
 acro-interaction = { path = "../acro-interaction" }
@@ -24,7 +25,6 @@ acro-style = { path = "../acro-style" }
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
-acro-foundation = { path = "../acro-foundation" }
 acro-html = { path = "../acro-html" }
 acro-paint = { path = "../acro-paint" }
 acro-script = { path = "../acro-script" }

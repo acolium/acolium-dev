@@ -13,15 +13,17 @@ mod macos {
     use std::process::{Command, Stdio};
     use std::sync::Arc;
 
+    use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8};
     use acro_geometry::{Point, Size};
     use acro_platform::{
         ApplicationHandler as AcroApplicationHandler, CursorStyle, KeyboardKey,
-        PlatformApplication, PlatformEvent, PointerButton, SurfaceMetrics, WindowId,
+        MAX_PLATFORM_TEXT_COMMIT_BYTES, PlatformApplication, PlatformEvent, PointerButton,
+        SurfaceMetrics, WindowId,
     };
     use winit::application::ApplicationHandler;
     use winit::dpi::{LogicalSize, PhysicalPosition};
     use winit::error::{EventLoopError, OsError};
-    use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+    use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent};
     use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
     use winit::keyboard::{KeyCode, PhysicalKey};
     use winit::window::{CursorIcon, Window, WindowAttributes, WindowId as WinitWindowId};
@@ -40,6 +42,10 @@ mod macos {
         }
 
         fn pointer_sample(&mut self, _sample: MacPointerSample) {}
+
+        fn text_input_allowed(&self) -> bool {
+            false
+        }
 
         fn should_exit(&self) -> bool {
             false
@@ -127,6 +133,7 @@ mod macos {
         pointer_position: NativePointerPosition,
         pressed_modifiers: PressedModifiers,
         cursor_style: CursorStyle,
+        ime_allowed: bool,
         window_error: Option<OsError>,
         pointer_diagnostics: bool,
     }
@@ -173,6 +180,7 @@ mod macos {
                     let window = Arc::new(window);
                     self.handler.window_created(Arc::clone(&window));
                     self.window = Some(window);
+                    self.sync_ime_allowed();
                     self.send_resize();
                     if let Some(window) = self.window.as_ref() {
                         window.request_redraw();
@@ -300,6 +308,17 @@ mod macos {
                             .event(key_up_event(acro_window, key, self.pressed_modifiers));
                     }
                 }
+                WindowEvent::Ime(Ime::Commit(text)) if self.handler.text_input_allowed() => {
+                    if let Some(chunks) = committed_text_chunks(&text) {
+                        for text in chunks {
+                            self.handler.event(PlatformEvent::TextInput {
+                                window: acro_window,
+                                text,
+                            });
+                        }
+                    }
+                }
+                WindowEvent::Ime(Ime::Commit(_)) => {}
                 WindowEvent::MouseWheel { delta, .. } => {
                     let scale_factor = self
                         .window
@@ -314,6 +333,7 @@ mod macos {
                 _ => {}
             }
             self.sync_cursor();
+            self.sync_ime_allowed();
             if self.handler.should_exit() {
                 self.window.take();
                 event_loop.exit();
@@ -333,6 +353,7 @@ mod macos {
         fn dispatch_user_wakeup(&mut self) {
             self.handler.user_wakeup();
             self.sync_cursor();
+            self.sync_ime_allowed();
             if let Some(window) = self.window.as_ref() {
                 window.request_redraw();
             }
@@ -349,6 +370,41 @@ mod macos {
             window.set_cursor(cursor_icon(next));
             self.cursor_style = next;
         }
+
+        fn sync_ime_allowed(&mut self) {
+            let Some(window) = self.window.as_ref() else {
+                return;
+            };
+            let next = self.handler.text_input_allowed();
+            if next == self.ime_allowed {
+                return;
+            }
+            window.set_ime_allowed(next);
+            self.ime_allowed = next;
+        }
+    }
+
+    type TextInputChunk = InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>;
+
+    fn committed_text_chunks(mut text: &str) -> Option<impl Iterator<Item = TextInputChunk> + '_> {
+        if text.len() > MAX_PLATFORM_TEXT_COMMIT_BYTES {
+            return None;
+        }
+        Some(std::iter::from_fn(move || {
+            if text.is_empty() {
+                return None;
+            }
+            let mut end = text.len().min(INLINE_TEXT_INPUT_CAPACITY_BYTES);
+            while !text.is_char_boundary(end) {
+                end -= 1;
+            }
+            let chunk = &text[..end];
+            text = &text[end..];
+            Some(
+                InlineUtf8::try_from_str(chunk)
+                    .expect("UTF-8 chunk is within the fixed payload capacity"),
+            )
+        }))
     }
 
     fn map_button(button: MouseButton) -> PointerButton {
@@ -491,6 +547,7 @@ mod macos {
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
                 cursor_style: CursorStyle::Default,
+                ime_allowed: false,
                 window_error: None,
                 pointer_diagnostics,
             };
@@ -526,6 +583,7 @@ mod macos {
 
     #[cfg(test)]
     mod tests {
+        use acro_foundation::INLINE_TEXT_INPUT_CAPACITY_BYTES;
         use acro_geometry::Point;
         use acro_platform::{
             ApplicationHandler as AcroApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent,
@@ -537,9 +595,10 @@ mod macos {
         use winit::keyboard::{KeyCode, PhysicalKey};
 
         use super::{
-            MacWindowHandler, NativeApplication, NativePointerPosition, PressedModifiers,
-            cursor_icon, key_up_event, logical_pointer_position, map_button, map_key,
-            map_scroll_delta, repeats_when_held,
+            MAX_PLATFORM_TEXT_COMMIT_BYTES, MacWindowHandler, NativeApplication,
+            NativePointerPosition, PressedModifiers, committed_text_chunks, cursor_icon,
+            key_up_event, logical_pointer_position, map_button, map_key, map_scroll_delta,
+            repeats_when_held,
         };
 
         #[derive(Default)]
@@ -568,6 +627,7 @@ mod macos {
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
                 cursor_style: CursorStyle::Default,
+                ime_allowed: false,
                 window_error: None,
                 pointer_diagnostics: false,
             };
@@ -576,6 +636,33 @@ mod macos {
 
             drop(application);
             assert_eq!(handler.wake_count, 1);
+        }
+
+        #[test]
+        fn committed_text_is_split_into_complete_bounded_utf8_chunks() {
+            let text = "a界🦀".repeat(100);
+            let chunks = committed_text_chunks(&text)
+                .expect("text is within the native commit bound")
+                .collect::<Vec<_>>();
+
+            assert!(chunks.len() > 1);
+            assert!(chunks.iter().all(|chunk| {
+                !chunk.is_empty() && chunk.as_str().len() <= INLINE_TEXT_INPUT_CAPACITY_BYTES
+            }));
+            assert_eq!(
+                chunks
+                    .iter()
+                    .map(|chunk| chunk.as_str())
+                    .collect::<String>(),
+                text
+            );
+        }
+
+        #[test]
+        fn oversized_committed_text_is_rejected_without_partial_chunks() {
+            let text = "x".repeat(MAX_PLATFORM_TEXT_COMMIT_BYTES + 1);
+
+            assert!(committed_text_chunks(&text).is_none());
         }
 
         #[test]
