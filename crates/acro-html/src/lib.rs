@@ -841,7 +841,7 @@ impl<'a> Parser<'a> {
         if text_start < text_end {
             let source_text = normalize_literal_line_endings(&self.source[text_start..text_end]);
             let text = match mode {
-                TextMode::RawText => Box::<str>::from(source_text.as_ref()),
+                TextMode::RawText => Box::<str>::from(source_text.into_owned()),
                 TextMode::RcData { .. } => decode_entities(source_text.as_ref(), false),
             };
             if !text.is_empty() {
@@ -1139,7 +1139,9 @@ impl<'a> Parser<'a> {
                 {
                     self.position += 1;
                 }
-                let value = decode_entities(&self.source[start..self.position], true);
+                let source_value =
+                    normalize_literal_line_endings(&self.source[start..self.position]);
+                let value = decode_entities(source_value.as_ref(), true);
                 if self.position < self.bytes.len() {
                     self.position += 1;
                 }
@@ -1153,7 +1155,9 @@ impl<'a> Parser<'a> {
                     }
                     self.position += 1;
                 }
-                decode_entities(&self.source[start..self.position], true)
+                let source_value =
+                    normalize_literal_line_endings(&self.source[start..self.position]);
+                decode_entities(source_value.as_ref(), true)
             }
         };
         Some(Attribute::new(name, value))
@@ -2178,7 +2182,7 @@ mod tests {
     }
 
     #[test]
-    fn normalizes_literal_line_endings_before_decoding_text_references() {
+    fn normalizes_literal_line_endings_before_decoding_text_and_attribute_references() {
         for (source, expected) in [
             ("<div>a\r\nb\rc&#13;d</div>", "a\nb\nc\rd"),
             ("<textarea>\r\nfirst\rsecond</textarea>", "first\nsecond"),
@@ -2193,6 +2197,20 @@ mod tests {
                 "missing normalized text {expected:?} from {source:?}"
             );
         }
+
+        let document = parse("<div title=\"a\r\nb\rc&#13;d\"></div>").unwrap();
+        let title = document
+            .node_ids()
+            .find_map(|node_id| match document.node(node_id)?.kind() {
+                NodeKind::Element(element) => element
+                    .attributes
+                    .iter()
+                    .find(|attribute| attribute.name.as_ref() == "title")
+                    .map(|attribute| attribute.value.as_ref()),
+                NodeKind::Document | NodeKind::Text(_) => None,
+            })
+            .expect("title attribute");
+        assert_eq!(title, "a\nb\nc\rd");
     }
 
     #[test]
