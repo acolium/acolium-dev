@@ -234,6 +234,7 @@ pub enum WhiteSpace {
     #[default]
     Normal,
     NoWrap,
+    Pre,
     PreLine,
 }
 
@@ -1178,6 +1179,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
     match tag_name {
         "b" | "strong" => style.font_weight = 700,
         "i" | "em" => style.italic = true,
+        "pre" => style.white_space = WhiteSpace::Pre,
         "p" => {
             style.margin_top = 8.0;
             style.margin_bottom = 8.0;
@@ -2253,7 +2255,7 @@ mod tests {
     #[test]
     fn white_space_inherits_and_supported_values_override_ancestors() {
         let document = parse(
-            "<style>#outer { white-space: nowrap; } #reset { white-space: normal; }</style><div id='outer'><span id='inherited'>wrapped words</span><span id='reset'><b id='deep'>normal words</b></span><span id='unsupported' style='white-space: pre'>inherited words</span></div><div id='pre-line' style='white-space:pre-line'><span id='pre-line-inherited'>line text</span></div><p id='initial'>normal words</p>",
+            "<style>#outer { white-space: nowrap; } #reset { white-space: normal; }</style><div id='outer'><span id='inherited'>wrapped words</span><span id='reset'><b id='deep'>normal words</b></span><span id='unsupported' style='white-space: pre-wrap'>inherited words</span><span id='pre' style='white-space: pre'>preserved words</span></div><pre id='default-pre'><span id='default-pre-inherited'>preserved words</span></pre><pre id='reset-pre' style='white-space:normal'><span id='reset-pre-child'>normal words</span></pre><div id='pre-line' style='white-space:pre-line'><span id='pre-line-inherited'>line text</span></div><p id='initial'>normal words</p>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -2263,6 +2265,11 @@ mod tests {
         assert_eq!(style_for("inherited"), WhiteSpace::NoWrap);
         assert_eq!(style_for("deep"), WhiteSpace::Normal);
         assert_eq!(style_for("unsupported"), WhiteSpace::NoWrap);
+        assert_eq!(style_for("pre"), WhiteSpace::Pre);
+        assert_eq!(style_for("default-pre"), WhiteSpace::Pre);
+        assert_eq!(style_for("default-pre-inherited"), WhiteSpace::Pre);
+        assert_eq!(style_for("reset-pre"), WhiteSpace::Normal);
+        assert_eq!(style_for("reset-pre-child"), WhiteSpace::Normal);
         assert_eq!(style_for("pre-line"), WhiteSpace::PreLine);
         assert_eq!(style_for("pre-line-inherited"), WhiteSpace::PreLine);
         assert_eq!(style_for("initial"), WhiteSpace::Normal);

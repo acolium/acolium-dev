@@ -2942,6 +2942,7 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             "white-space" => match value.to_ascii_lowercase().as_str() {
                 "normal" => Some(Property::WhiteSpace(WhiteSpace::Normal)),
                 "nowrap" => Some(Property::WhiteSpace(WhiteSpace::NoWrap)),
+                "pre" => Some(Property::WhiteSpace(WhiteSpace::Pre)),
                 "pre-line" => Some(Property::WhiteSpace(WhiteSpace::PreLine)),
                 _ => None,
             }
@@ -4289,7 +4290,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_white_space_normal_nowrap_and_pre_line() {
+    fn parses_supported_white_space_values() {
         assert_eq!(
             parse_declarations(
                 "white-space: PRE-LINE; white-space: NOWRAP; white-space: pre; white-space: normal; white-space: pre-wrap;"
@@ -4297,6 +4298,7 @@ mod tests {
             [
                 Property::WhiteSpace(WhiteSpace::PreLine),
                 Property::WhiteSpace(WhiteSpace::NoWrap),
+                Property::WhiteSpace(WhiteSpace::Pre),
                 Property::WhiteSpace(WhiteSpace::Normal),
             ]
         );
