@@ -5788,13 +5788,38 @@ mod demo {
                 application.model.element_click_target(label_text_position),
                 Some(label)
             );
-            application.submit_page_effects(
-                Some(generation),
-                None,
-                None,
-                Some(BrowserTaskEvent::Click { target: label }),
-                None,
+            let window = WindowId::new(1);
+            application
+                .model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: label_text_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                application.model.element_clicks.pressed_target(),
+                Some(label)
             );
+            let click = application
+                .model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: label_text_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_task
+                .expect("clicking label text routes its page click");
+            assert_eq!(click, BrowserTaskEvent::Click { target: label });
+            application.submit_page_effects(Some(generation), None, None, Some(click), None);
 
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
             while application.model.focus_target() != Some(input) {
