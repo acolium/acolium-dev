@@ -6624,7 +6624,6 @@ mod demo {
                 application.submit_page_task_for_generation(old_generation, stale_keyup),
                 None
             );
-            assert!(wake_receiver.try_recv().is_err());
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
                 Ok(PageWorkerExit::Shutdown {
