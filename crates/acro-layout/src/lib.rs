@@ -15,7 +15,7 @@ use acro_style::{
 use acro_text::{
     LineBreakPlanError, ShapedClusterMetric, ShapedText, ShapedTextId, TextDirection,
     TextLinePlanScratch, TextResourceId, TextResources, TextResourcesBuilder, TextWrapMode,
-    WordBreakMode, plan_text_lines_with_edge_widths_and_modes,
+    WordBreakMode, is_break_spaces_separator, plan_text_lines_with_edge_widths_and_modes,
 };
 use unicode_bidi::BidiInfo;
 use unicode_segmentation::UnicodeSegmentation;
@@ -3126,6 +3126,11 @@ fn layout_text(
                 TextWrapMode::AnywherePreservedWhitespace
             }
         }
+    } else if white_space == WhiteSpace::BreakSpaces {
+        match overflow_wrap {
+            OverflowWrap::Normal => TextWrapMode::WrapBreakSpaces,
+            OverflowWrap::Anywhere | OverflowWrap::BreakWord => TextWrapMode::AnywhereBreakSpaces,
+        }
     } else {
         match overflow_wrap {
             OverflowWrap::Normal => TextWrapMode::Wrap,
@@ -3251,7 +3256,7 @@ fn layout_text(
     }
     if matches!(
         white_space,
-        WhiteSpace::Pre | WhiteSpace::PreLine | WhiteSpace::PreWrap
+        WhiteSpace::Pre | WhiteSpace::PreLine | WhiteSpace::PreWrap | WhiteSpace::BreakSpaces
     ) && text.ends_with('\n')
     {
         if flow.x <= flow.line_start_x && flow.line_height == 0.0 {
@@ -3389,28 +3394,38 @@ fn collect_cluster_metrics(
 
         let token_start = offset;
         let first_metric = metrics.len();
-        while offset < text.len() {
-            let character = text[offset..]
-                .chars()
+        if white_space == WhiteSpace::BreakSpaces && is_break_spaces_separator(character) {
+            offset += text[offset..]
+                .graphemes(true)
                 .next()
-                .ok_or(LayoutError::InvalidTextMetrics)?;
-            let continues_token = if preserves_whitespace {
-                if white_space == WhiteSpace::PreWrap {
-                    if token_start < text.len() && text[token_start..].starts_with(' ') {
-                        character == ' '
+                .ok_or(LayoutError::InvalidTextMetrics)?
+                .len();
+        } else {
+            while offset < text.len() {
+                let character = text[offset..]
+                    .chars()
+                    .next()
+                    .ok_or(LayoutError::InvalidTextMetrics)?;
+                let continues_token = if preserves_whitespace {
+                    if white_space == WhiteSpace::PreWrap {
+                        if token_start < text.len() && text[token_start..].starts_with(' ') {
+                            character == ' '
+                        } else {
+                            !matches!(character, '\n' | '\t' | ' ')
+                        }
+                    } else if white_space == WhiteSpace::BreakSpaces {
+                        !is_break_spaces_separator(character)
                     } else {
-                        !matches!(character, '\n' | '\t' | ' ')
+                        !matches!(character, '\n' | '\t')
                     }
                 } else {
-                    !matches!(character, '\n' | '\t')
+                    !is_collapsible_whitespace(character)
+                };
+                if !continues_token {
+                    break;
                 }
-            } else {
-                !is_collapsible_whitespace(character)
-            };
-            if !continues_token {
-                break;
+                offset += character.len_utf8();
             }
-            offset += character.len_utf8();
         }
         let token_end = offset;
         let first_run = logical_runs.partition_point(|run| run.end <= token_start);
@@ -3578,6 +3593,34 @@ fn collect_line_words(
     words: &mut Vec<(usize, usize, bool)>,
 ) {
     words.clear();
+    if white_space == WhiteSpace::BreakSpaces {
+        let line_end = if text[range.clone()].ends_with('\n') {
+            range.end - '\n'.len_utf8()
+        } else {
+            range.end
+        };
+        let mut word_start = None;
+        for (relative_start, grapheme) in text[range.start..line_end].grapheme_indices(true) {
+            let start = range.start + relative_start;
+            let end = start + grapheme.len();
+            let is_space = grapheme
+                .chars()
+                .next()
+                .is_some_and(is_break_spaces_separator);
+            if is_space {
+                if let Some(word_start) = word_start.take() {
+                    words.push((word_start, start, false));
+                }
+                words.push((start, end, false));
+            } else if word_start.is_none() {
+                word_start = Some(start);
+            }
+        }
+        if let Some(word_start) = word_start {
+            words.push((word_start, line_end, false));
+        }
+        return;
+    }
     if white_space == WhiteSpace::PreWrap {
         let line_end = if text[range.clone()].ends_with('\n') {
             range.end - '\n'.len_utf8()
@@ -3788,7 +3831,10 @@ fn suppresses_soft_wrap(white_space: WhiteSpace) -> bool {
 }
 
 fn preserves_whitespace(white_space: WhiteSpace) -> bool {
-    matches!(white_space, WhiteSpace::Pre | WhiteSpace::PreWrap)
+    matches!(
+        white_space,
+        WhiteSpace::Pre | WhiteSpace::PreWrap | WhiteSpace::BreakSpaces
+    )
 }
 
 fn tab_stop_advance(
@@ -3855,7 +3901,10 @@ fn emit_directional_word(
     let mut word_width = 0.0;
     let preserves_whitespace = matches!(
         wrap_mode,
-        TextWrapMode::WrapPreservedWhitespace | TextWrapMode::AnywherePreservedWhitespace
+        TextWrapMode::WrapPreservedWhitespace
+            | TextWrapMode::AnywherePreservedWhitespace
+            | TextWrapMode::WrapBreakSpaces
+            | TextWrapMode::AnywhereBreakSpaces
     );
     let preserved_tab_word = preserves_whitespace
         && segments.len() == 1
@@ -3864,7 +3913,7 @@ fn emit_directional_word(
         && segments.iter().all(|segment| {
             text[segment.start..segment.end]
                 .chars()
-                .all(|character| matches!(character, ' ' | '\t'))
+                .all(is_break_spaces_separator)
         });
     for segment in segments {
         let prepared = find_prepared_segment(prepared_segments, *segment);
@@ -6112,6 +6161,86 @@ mod tests {
             .find(|fragment| fragment.node == spaces_node)
             .unwrap();
         assert_eq!(spaces_fragment.rect.size.width, 24.0);
+    }
+
+    #[test]
+    fn break_spaces_wraps_preserved_spaces_individually_and_counts_trailing_width() {
+        let document = parse(
+            "<div id='break' style='width:16px;white-space:break-spaces'>a   b</div><div id='pre-wrap' style='width:16px;white-space:pre-wrap'>a   b</div><div id='trailing' style='width:16px;white-space:break-spaces'>   </div><div id='forced' style='width:16px;white-space:break-spaces'>a\n\nb<br>c</div><div id='unicode' style='width:16px;white-space:break-spaces'>a\u{2003}b</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(80.0, 120.0), &FixedMeasurer).unwrap();
+        let fragments_for = |id: &str| {
+            let element = node_with_id(&document, id);
+            layout
+                .text
+                .iter()
+                .filter(|fragment| document.node(fragment.node).unwrap().parent() == Some(element))
+                .collect::<Vec<_>>()
+        };
+        let fragment_text = |fragment: &super::TextFragment| {
+            let source = layout.text_sources.source(fragment.source).unwrap();
+            let start = fragment.range.start as usize;
+            let end = start + fragment.range.len as usize;
+            source[start..end].to_owned()
+        };
+        let line_texts = |fragments: &[&super::TextFragment]| {
+            let mut lines = Vec::<(f32, String)>::new();
+            for fragment in fragments {
+                let text = fragment_text(fragment);
+                match lines.last_mut() {
+                    Some((y, line)) if *y == fragment.rect.origin.y => line.push_str(&text),
+                    _ => lines.push((fragment.rect.origin.y, text)),
+                }
+            }
+            lines.into_iter().map(|(_, text)| text).collect::<Vec<_>>()
+        };
+
+        let break_fragments = fragments_for("break");
+        assert_eq!(line_texts(&break_fragments), ["a ", "  ", "b"]);
+        assert!(break_fragments[0].rect.origin.y < break_fragments[2].rect.origin.y);
+
+        let pre_wrap_fragments = fragments_for("pre-wrap");
+        assert_eq!(line_texts(&pre_wrap_fragments), ["a   ", "b"]);
+        let hanging_spaces = pre_wrap_fragments
+            .iter()
+            .find(|fragment| fragment_text(fragment) == "   ")
+            .unwrap();
+        let preceding_word = pre_wrap_fragments
+            .iter()
+            .find(|fragment| fragment_text(fragment) == "a")
+            .unwrap();
+        assert_eq!(hanging_spaces.rect.origin.y, preceding_word.rect.origin.y);
+
+        let trailing_fragments = fragments_for("trailing");
+        assert_eq!(line_texts(&trailing_fragments), ["  ", " "]);
+        assert_eq!(trailing_fragments.len(), 3);
+        assert_eq!(
+            trailing_fragments[0].rect.origin.y,
+            trailing_fragments[1].rect.origin.y
+        );
+        assert!(trailing_fragments[1].rect.origin.y < trailing_fragments[2].rect.origin.y);
+        assert!(
+            trailing_fragments
+                .iter()
+                .all(|fragment| fragment.rect.size.width == 8.0)
+        );
+
+        let forced_fragments = fragments_for("forced");
+        assert_eq!(line_texts(&forced_fragments), ["a", "b", "c"]);
+        assert_eq!(
+            forced_fragments[1].rect.origin.y - forced_fragments[0].rect.origin.y,
+            32.0
+        );
+        assert_eq!(
+            forced_fragments[2].rect.origin.y - forced_fragments[1].rect.origin.y,
+            16.0
+        );
+
+        let unicode_fragments = fragments_for("unicode");
+        assert_eq!(line_texts(&unicode_fragments), ["a\u{2003}", "b"]);
     }
 
     #[test]

@@ -52,11 +52,18 @@ pub enum TextWrapMode {
     WrapPreservedWhitespace,
     /// Keep preserved space and tab sequences together while allowing emergency breaks.
     AnywherePreservedWhitespace,
+    /// Preserve space separators and allow a soft wrap after each one.
+    WrapBreakSpaces,
+    /// Preserve space separators and allow grapheme-safe emergency breaks.
+    AnywhereBreakSpaces,
 }
 
 impl TextWrapMode {
     fn allows_anywhere(self) -> bool {
-        matches!(self, Self::Anywhere | Self::AnywherePreservedWhitespace)
+        matches!(
+            self,
+            Self::Anywhere | Self::AnywherePreservedWhitespace | Self::AnywhereBreakSpaces
+        )
     }
 
     fn groups_preserved_whitespace(self) -> bool {
@@ -64,6 +71,10 @@ impl TextWrapMode {
             self,
             Self::WrapPreservedWhitespace | Self::AnywherePreservedWhitespace
         )
+    }
+
+    fn preserves_break_spaces(self) -> bool {
+        matches!(self, Self::WrapBreakSpaces | Self::AnywhereBreakSpaces)
     }
 }
 
@@ -434,6 +445,21 @@ fn plan_text_lines_in_scratch(
     };
     let line_fit_width = |start: usize, end: usize| {
         let line_text = &text[start..end];
+        if wrap_mode.preserves_break_spaces() {
+            let visible_end = if line_text.ends_with('\n') {
+                end - '\n'.len_utf8()
+            } else {
+                end
+            };
+            if start >= visible_end {
+                return (0.0, false);
+            }
+            return if is_cluster_boundary(start) && is_cluster_boundary(visible_end) {
+                (width_through(visible_end) - width_through(start), true)
+            } else {
+                (width_through(end) - width_through(start), true)
+            };
+        }
         let visible_start = start
             + (line_text.len()
                 - line_text
@@ -817,8 +843,11 @@ fn line_break_opportunities_for_mode(
     let mut ordinary = ordinary.peekable();
     let mut graphemes = text.grapheme_indices(true);
     let mut previous_is_letter_unit = false;
+    let mut previous_is_break_space = false;
     let mut added = std::iter::from_fn(move || {
-        if wrap_mode == TextWrapMode::NoWrap || word_break_mode == WordBreakMode::Normal {
+        if (wrap_mode == TextWrapMode::NoWrap || word_break_mode == WordBreakMode::Normal)
+            && !wrap_mode.preserves_break_spaces()
+        {
             return None;
         }
         for (byte_offset, grapheme) in graphemes.by_ref() {
@@ -826,8 +855,13 @@ fn line_break_opportunities_for_mode(
                 .chars()
                 .next()
                 .is_some_and(is_break_all_letter_unit);
-            let is_opportunity = byte_offset != 0 && previous_is_letter_unit && is_letter_unit;
+            let is_opportunity = byte_offset != 0
+                && ((previous_is_letter_unit
+                    && is_letter_unit
+                    && word_break_mode == WordBreakMode::BreakAll)
+                    || (previous_is_break_space && wrap_mode.preserves_break_spaces()));
             previous_is_letter_unit = is_letter_unit;
+            previous_is_break_space = grapheme.chars().any(is_break_spaces_separator);
             if is_opportunity {
                 return Some(LineBreakOpportunity {
                     byte_offset,
@@ -869,6 +903,17 @@ fn is_break_all_letter_unit(character: char) -> bool {
 
 fn is_preserved_space_or_tab(character: char) -> bool {
     matches!(character, ' ' | '\t')
+}
+
+/// Whether a character is a preserved space separator for `white-space: break-spaces`.
+///
+/// This covers horizontal tabs and Unicode `Zs` separators used by the text layout subset.
+pub fn is_break_spaces_separator(character: char) -> bool {
+    matches!(
+        character,
+        '\t' | ' ' | '\u{00a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
+    )
 }
 
 fn is_collapsible_line_edge_whitespace(character: char) -> bool {
@@ -1123,8 +1168,8 @@ mod tests {
     use super::{
         FontFaceId, LineBreakKind, LineBreakPlanError, PlannedTextLine, ShapedClusterMetric,
         ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextLinePlanScratch, TextRange,
-        TextResourcesBuilder, TextWrapMode, WordBreakMode, line_break_opportunities,
-        plan_text_lines, plan_text_lines_with_edge_widths,
+        TextResourcesBuilder, TextWrapMode, WordBreakMode, is_break_spaces_separator,
+        line_break_opportunities, plan_text_lines, plan_text_lines_with_edge_widths,
         plan_text_lines_with_edge_widths_and_modes, plan_text_lines_with_edge_widths_and_wrap_mode,
         plan_text_lines_with_first_line_width, plan_text_lines_with_scratch,
     };
@@ -1402,6 +1447,122 @@ mod tests {
             ]
         );
         assert_lines_cover_source(text, lines);
+    }
+
+    #[test]
+    fn break_spaces_wraps_after_each_preserved_separator_and_counts_trailing_space() {
+        let mut scratch = TextLinePlanScratch::default();
+        let text = "a   b";
+        let lines = plan_text_lines_with_edge_widths_and_wrap_mode(
+            text,
+            &one_cluster_per_character(text),
+            None,
+            None,
+            None,
+            2.0,
+            TextWrapMode::WrapBreakSpaces,
+            &mut scratch,
+        )
+        .unwrap();
+
+        assert_eq!(
+            lines
+                .iter()
+                .map(|line| {
+                    let start = line.range.start as usize;
+                    let end = start + line.range.len as usize;
+                    &text[start..end]
+                })
+                .collect::<Vec<_>>(),
+            ["a ", "  ", "b"]
+        );
+        assert!(lines.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(text, lines);
+
+        let text = "   ";
+        let lines = plan_text_lines_with_edge_widths_and_wrap_mode(
+            text,
+            &one_cluster_per_character(text),
+            None,
+            None,
+            None,
+            2.0,
+            TextWrapMode::WrapBreakSpaces,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            lines
+                .iter()
+                .map(|line| {
+                    let start = line.range.start as usize;
+                    let end = start + line.range.len as usize;
+                    &text[start..end]
+                })
+                .collect::<Vec<_>>(),
+            ["  ", " "]
+        );
+        assert!(lines.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(text, lines);
+
+        let text = "abcdef";
+        let lines = plan_text_lines_with_edge_widths_and_wrap_mode(
+            text,
+            &one_cluster_per_character(text),
+            None,
+            None,
+            None,
+            2.0,
+            TextWrapMode::AnywhereBreakSpaces,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            lines
+                .iter()
+                .map(|line| {
+                    let start = line.range.start as usize;
+                    let end = start + line.range.len as usize;
+                    &text[start..end]
+                })
+                .collect::<Vec<_>>(),
+            ["ab", "cd", "ef"]
+        );
+        assert_lines_cover_source(text, lines);
+
+        let text = "A👨‍👩‍👧‍👦Z";
+        let lines = plan_text_lines_with_edge_widths_and_wrap_mode(
+            text,
+            &one_cluster_per_character(text),
+            None,
+            None,
+            None,
+            1.0,
+            TextWrapMode::AnywhereBreakSpaces,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            lines
+                .iter()
+                .map(|line| {
+                    let start = line.range.start as usize;
+                    let end = start + line.range.len as usize;
+                    &text[start..end]
+                })
+                .collect::<Vec<_>>(),
+            ["A", "👨‍👩‍👧‍👦", "Z"]
+        );
+        assert_lines_cover_source(text, lines);
+    }
+
+    #[test]
+    fn break_spaces_separator_includes_unicode_space_separators() {
+        assert!(is_break_spaces_separator(' '));
+        assert!(is_break_spaces_separator('\t'));
+        assert!(is_break_spaces_separator('\u{2003}'));
+        assert!(!is_break_spaces_separator('\n'));
+        assert!(!is_break_spaces_separator('\u{2028}'));
     }
 
     #[test]
