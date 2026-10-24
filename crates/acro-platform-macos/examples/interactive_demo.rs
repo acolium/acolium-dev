@@ -48,7 +48,7 @@ mod demo {
         <p><input id=\"fixture-checkbox\" type=\"checkbox\"><label id=\"fixture-checkbox-label\" for=\"fixture-checkbox\">Toggle the fixture checkbox with a click or Space.</label></p>\
         <p><input id=\"fixture-radio-one\" type=\"radio\" name=\"fixture-choice\" value=\"one\" checked><label id=\"fixture-radio-one-label\" for=\"fixture-radio-one\">Choose the first fixture option with a click, Space, or an arrow key.</label></p>\
         <p><input id=\"fixture-radio-two\" type=\"radio\" name=\"fixture-choice\" value=\"two\"><label id=\"fixture-radio-two-label\" for=\"fixture-radio-two\">Choose the second fixture option with a click, Space, or an arrow key.</label></p>\
-        <p>Text input: <input id=\"fixture-text-input\" type=\"text\" value=\"Acrolium input\" size=\"20\"></p>\
+        <p><label id=\"fixture-text-input-label\" for=\"fixture-text-input\">Text input:</label> <input id=\"fixture-text-input\" type=\"text\" value=\"Acrolium input\" size=\"20\"></p>\
         <p id=\"script-status\">The trusted JavaScript fixture has not run.</p>\
         <h2 id=\"script-action\">Trusted JavaScript fixture</h2>\
         <p><a id=\"stable-hover\" href=\"#top\" style=\"color: #cc0000\">Scroll with the pointer over this link</a></p>\
@@ -5731,6 +5731,131 @@ mod demo {
             assert!(application.deferred_label_activation.is_none());
             assert!(application.deferred_label_events.is_empty());
             assert!(application.pending_tab_defaults.is_empty());
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn text_input_label_focuses_control_and_routes_committed_text() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            application.model.test_page_coordinates = false;
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            application.sync_page_worker().unwrap();
+
+            let (generation, label, input) = {
+                let (generation, document) = application.model.retained_document.as_ref().unwrap();
+                (
+                    *generation,
+                    element_with_id(document, "fixture-text-input-label").unwrap(),
+                    element_with_id(document, "fixture-text-input").unwrap(),
+                )
+            };
+            assert_eq!(
+                application.model.fixture_label_control(label),
+                Some(input),
+                "the visible explicit label resolves to the supported text input"
+            );
+            let text_region = application
+                .model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| {
+                    application.model.element_ancestor_from_document(
+                        &application.model.retained_document.as_ref().unwrap().1,
+                        region.node,
+                    ) == Some(label)
+                })
+                .copied()
+                .expect("the text-input label has a scene hit region");
+            let label_text_position = Point::new(
+                text_region.rect.origin.x + text_region.rect.size.width * 0.5,
+                CHROME_HEIGHT + text_region.rect.origin.y + text_region.rect.size.height * 0.5
+                    - application.model.scroll_offset.y,
+            );
+            assert_eq!(
+                application.model.element_click_target(label_text_position),
+                Some(label)
+            );
+            application.submit_page_effects(
+                Some(generation),
+                None,
+                None,
+                Some(BrowserTaskEvent::Click { target: label }),
+                None,
+            );
+
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while application.model.focus_target() != Some(input) {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("the correlated label click focuses its text input");
+                application.consume_page_updates(Some(&TestMeasurer));
+                assert_eq!(application.error, None);
+            }
+
+            let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("東京")
+                .expect("text fits the platform payload");
+            let effects = application
+                .model
+                .event(
+                    PlatformEvent::TextInput {
+                        window: WindowId::new(1),
+                        text,
+                        commit_id: 1,
+                        chunk_index: 0,
+                        chunk_count: 1,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let task = effects
+                .page_task
+                .expect("the label-focused input receives committed text");
+            assert!(matches!(
+                task,
+                BrowserTaskEvent::TextInput { target, .. } if target == input
+            ));
+            application.submit_page_task(task);
+            let edit_deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while application
+                .model
+                .retained_document
+                .as_ref()
+                .and_then(|(_, document)| document.text_input_value(input))
+                .as_deref()
+                == Some("Acrolium input")
+            {
+                let remaining = edit_deadline.saturating_duration_since(std::time::Instant::now());
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("committed text to the focused input publishes a worker snapshot");
+                application.consume_page_updates(Some(&TestMeasurer));
+                assert_eq!(application.error, None);
+            }
+
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(
+                document.text_input_value(input).as_deref(),
+                Some("Acrolium input東京")
+            );
+            assert_eq!(
+                fixture_status_text(&application.model),
+                "Fixture text: Acrolium input東京",
+                "the input listener observes the label-focused text commit"
+            );
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
                 Ok(PageWorkerExit::Shutdown {
