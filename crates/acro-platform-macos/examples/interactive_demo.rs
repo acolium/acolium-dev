@@ -485,6 +485,11 @@ mod demo {
                     effects.page_keyup_task = self.fixture_keyup_task(target, key, shift);
                 }
             }
+            let focused_text_input = matches!(event, PlatformEvent::KeyDown { .. })
+                && self.chrome_focus.is_none()
+                && self
+                    .fixture_keyboard_text_input()
+                    .is_some_and(|target| self.focus_target() == Some(target));
             match event {
                 PlatformEvent::Resized { metrics, .. } => {
                     if self.metrics == Some(metrics) {
@@ -821,36 +826,42 @@ mod demo {
                             .copy_selection(&self.scene)
                             .or_else(|| self.images.copy_alt_text(&self.scene));
                     }
+                    KeyboardKey::ArrowLeft if focused_text_input => {}
                     KeyboardKey::ArrowLeft => {
                         effects.redraw =
                             self.text
                                 .move_caret(&self.scene, TextNavigationKey::ArrowLeft, shift)
                                 && self.update_selection_overlay();
                     }
+                    KeyboardKey::ArrowRight if focused_text_input => {}
                     KeyboardKey::ArrowRight => {
                         effects.redraw =
                             self.text
                                 .move_caret(&self.scene, TextNavigationKey::ArrowRight, shift)
                                 && self.update_selection_overlay();
                     }
+                    KeyboardKey::ArrowUp if focused_text_input => {}
                     KeyboardKey::ArrowUp => {
                         effects.redraw =
                             self.text
                                 .move_caret(&self.scene, TextNavigationKey::ArrowUp, shift)
                                 && self.update_selection_overlay();
                     }
+                    KeyboardKey::ArrowDown if focused_text_input => {}
                     KeyboardKey::ArrowDown => {
                         effects.redraw =
                             self.text
                                 .move_caret(&self.scene, TextNavigationKey::ArrowDown, shift)
                                 && self.update_selection_overlay();
                     }
+                    KeyboardKey::Home if focused_text_input => {}
                     KeyboardKey::Home => {
                         effects.redraw =
                             self.text
                                 .move_caret(&self.scene, TextNavigationKey::Home, shift)
                                 && self.update_selection_overlay();
                     }
+                    KeyboardKey::End if focused_text_input => {}
                     KeyboardKey::End => {
                         effects.redraw =
                             self.text
@@ -2923,7 +2934,7 @@ mod demo {
         }
 
         #[test]
-        fn focused_committed_text_updates_the_worker_snapshot_and_input_listener() {
+        fn focused_caret_insertion_updates_the_worker_snapshot_and_input_listener() {
             let mut model = rendered_model(800.0);
             let target = focus_fixture_keyboard_text_input(&mut model);
             let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
@@ -2935,6 +2946,45 @@ mod demo {
                 ..InteractiveDemo::default()
             };
             application.sync_page_worker().unwrap();
+            let keydown = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::ArrowLeft,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_keydown_task
+                .expect("focused input sends navigation keys to its worker");
+            assert_eq!(
+                keydown,
+                BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::ArrowLeft,
+                    shift: false,
+                }
+            );
+            application.submit_page_task(keydown);
+            wake_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("caret movement publishes a worker snapshot");
+            let snapshot = application
+                .take_page_snapshot()
+                .expect("the owner takes the caret snapshot");
+            application.apply_page_snapshot(snapshot, &TestMeasurer);
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(
+                document.text_input_caret_offset(target),
+                Some("Acrolium inpu".len())
+            );
+            assert_eq!(
+                document.text_input_value(target).as_deref(),
+                Some("Acrolium input")
+            );
+
             let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("東京")
                 .expect("text fits the task payload");
             let effects = application
@@ -2964,21 +3014,21 @@ mod demo {
             let document = &application.model.retained_document.as_ref().unwrap().1;
             assert_eq!(
                 document.text_input_value(target).as_deref(),
-                Some("Acrolium input東京"),
-                "the worker snapshot contains the appended live value",
+                Some("Acrolium inpu東京t"),
+                "the worker snapshot contains the caret-relative live value",
             );
             let scene = &application.model.scene;
             assert!(
                 scene.commands().iter().any(|command| matches!(
                     command,
                     DisplayCommand::DrawText { source, .. }
-                        if scene.text_source(*source) == Some("Acrolium input東京")
+                        if scene.text_source(*source) == Some("Acrolium inpu東京t")
                 )),
                 "the accepted worker snapshot renders the updated input value",
             );
             assert_eq!(
                 fixture_status_text(&application.model),
-                "Fixture text: Acrolium input東京",
+                "Fixture text: Acrolium inpu東京t",
                 "the bubbling input listener observes the updated value",
             );
             assert!(matches!(
@@ -4137,6 +4187,71 @@ mod demo {
             assert!(
                 matches!(up.page_keyup_task, Some(BrowserTaskEvent::KeyUp { target: event_target, .. }) if event_target == target)
             );
+        }
+
+        #[test]
+        fn focused_fixture_text_input_keeps_navigation_keys_out_of_page_selection() {
+            let mut model = rendered_model(800.0);
+            let region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| {
+                    model
+                        .scene
+                        .text_source(region.source)
+                        .is_some_and(|source| source.contains("Drag across this sentence"))
+                })
+                .copied()
+                .expect("selection fixture text has a hit region");
+            let viewport = model.content_viewport(model.metrics.expect("model has metrics"));
+            let y = region.rect.origin.y + region.rect.size.height * 0.5;
+            let start = Point::new(region.rect.origin.x + 1.0, y + CHROME_HEIGHT);
+            let end = Point::new(
+                region.rect.origin.x + region.rect.size.width - 1.0,
+                y + CHROME_HEIGHT,
+            );
+            model
+                .text
+                .pointer_down(&model.scene, viewport, PointerButton::Primary, start, false);
+            model.text.pointer_moved(&model.scene, viewport, end);
+            model
+                .text
+                .pointer_up(&model.scene, viewport, PointerButton::Primary, end, false);
+            let target = focus_fixture_keyboard_text_input(&mut model);
+            let selection = model
+                .text
+                .selection()
+                .expect("page text selection survives focusing the input");
+            for key in [
+                KeyboardKey::ArrowLeft,
+                KeyboardKey::ArrowRight,
+                KeyboardKey::ArrowUp,
+                KeyboardKey::ArrowDown,
+                KeyboardKey::Home,
+                KeyboardKey::End,
+            ] {
+                let effects = model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window: WindowId::new(1),
+                            key,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert_eq!(model.text.selection(), Some(selection));
+                assert!(!effects.redraw);
+                assert_eq!(
+                    effects.page_keydown_task,
+                    Some(BrowserTaskEvent::KeyDown {
+                        target,
+                        key: browser_key(key).unwrap(),
+                        shift: false,
+                    })
+                );
+            }
         }
 
         #[test]

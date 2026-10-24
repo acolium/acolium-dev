@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use acro_dom::Document;
+use acro_dom::{Document, TextInputCaretMove};
 use acro_script::{
     DocumentBindingError, JobPumpStopReason, MAX_JOBS_PER_PUMP, ScriptClickDispatchOutcome,
     ScriptError, ScriptLimits, ScriptRuntime,
@@ -356,7 +356,7 @@ impl PageTaskRunner {
                 if let BrowserTaskEvent::TextInput { target, text } = task.event() {
                     matches!(
                         runtime.with_document_mut(|document| {
-                            document.append_text_input_value(target, text.as_str())
+                            document.insert_text_input_value_at_caret(target, text.as_str())
                         }),
                         Ok(Ok(true))
                     )
@@ -389,6 +389,23 @@ impl PageTaskRunner {
                     0,
                     TaskRuntimeRetirementReason::Interrupted,
                 );
+            }
+            let text_input_caret_move = match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, .. } => {
+                    let movement = match key {
+                        BrowserKey::ArrowLeft => Some(TextInputCaretMove::Left),
+                        BrowserKey::ArrowRight => Some(TextInputCaretMove::Right),
+                        BrowserKey::Home => Some(TextInputCaretMove::Home),
+                        BrowserKey::End => Some(TextInputCaretMove::End),
+                        _ => None,
+                    };
+                    movement.map(|movement| (target, movement))
+                }
+                _ => None,
+            };
+            if let Some((target, movement)) = text_input_caret_move {
+                let _ = runtime
+                    .with_document_mut(|document| document.move_text_input_caret(target, movement));
             }
             let backspace_target = match task.event() {
                 BrowserTaskEvent::KeyDown {
@@ -618,7 +635,7 @@ impl PageTaskRunner {
 mod tests {
     use acro_dom::{Attribute, Document, DocumentLimits, NodeKind};
     use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, NodeId};
-    use acro_script::{ScriptKey, ScriptLimits, ScriptValue};
+    use acro_script::{ScriptKey, ScriptLimits, ScriptRuntime, ScriptValue};
 
     use crate::{
         BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshotCaptureOutcome,
@@ -865,6 +882,164 @@ mod tests {
             Ok((
                 Some("seed 東京".to_owned()),
                 Some("seed 東京:true:true:true:true".to_owned()),
+            ))
+        );
+    }
+
+    #[test]
+    fn focused_text_input_keyboard_defaults_edit_at_grapheme_caret() {
+        let generation = generation();
+        let mut document = Document::new();
+        let value = "A👨‍👩‍👧‍👦B";
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", value),
+                ],
+            )
+            .expect("text input fits default document limits");
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("status fits default document limits");
+        let status_text = document.create_text("Ready").unwrap();
+        document.append_child(document.root(), input).unwrap();
+        document.append_child(document.root(), status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut listeners_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; input.addEventListener('keydown', event => { status.data = 'keydown:' + event.key + ':' + input.value + ':' + event.bubbles; }); input.addEventListener('input', event => { status.data += '|input:' + input.value + ':' + event.bubbles + ':' + event.composed; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, shift } => PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_down(target, key.script_key(), shift),
+                ),
+                BrowserTaskEvent::TextInput { target, .. } => {
+                    PageTaskDispatchOutcome::from(runtime.dispatch_input(target))
+                }
+                _ => PageTaskDispatchOutcome::default(),
+            }
+        };
+
+        for (key, expected_offset, key_name) in [
+            (BrowserKey::End, value.len(), "End"),
+            (BrowserKey::Home, 0, "Home"),
+            (BrowserKey::ArrowRight, "A".len(), "ArrowRight"),
+            (BrowserKey::ArrowRight, "A👨‍👩‍👧‍👦".len(), "ArrowRight"),
+            (BrowserKey::ArrowLeft, "A".len(), "ArrowLeft"),
+            (BrowserKey::ArrowRight, "A👨‍👩‍👧‍👦".len(), "ArrowRight"),
+        ] {
+            let task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::KeyDown {
+                    target: input,
+                    key,
+                    shift: false,
+                },
+            );
+            enqueue(&mut runner, task);
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task,
+                    jobs_attempted: 0,
+                }
+            );
+            assert_eq!(
+                runner.with_document(|document| (
+                    document.text_input_caret_offset(input),
+                    document.text_input_value(input),
+                )),
+                Ok((Some(expected_offset), Some(value.to_owned())))
+            );
+            assert_eq!(
+                runner.with_document(|document| document.node(status_text).map(|node| {
+                    match node.kind() {
+                        NodeKind::Text(text) => text.to_string(),
+                        _ => String::new(),
+                    }
+                })),
+                Ok(Some(format!("keydown:{key_name}:{value}:true")))
+            );
+        }
+
+        let after_family = "A👨‍👩‍👧‍👦";
+        let inserted = format!("{after_family}xB");
+        let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("x")
+            .expect("text commit fits the bounded task payload");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::TextInput {
+                target: input,
+                text,
+            },
+        );
+        enqueue(&mut runner, task);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_caret_offset(input),
+                document.text_input_value(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some(inserted.len() - 1),
+                Some(inserted.clone()),
+                Some(format!(
+                    "keydown:ArrowRight:{value}:true|input:{inserted}:true:true"
+                )),
+            ))
+        );
+
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: input,
+                key: BrowserKey::Backspace,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, task);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some(value.to_owned()),
+                Some(format!(
+                    "keydown:Backspace:{inserted}:true|input:{value}:true:true"
+                )),
             ))
         );
     }
