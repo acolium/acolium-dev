@@ -24,7 +24,7 @@ mod demo {
     use acro_interaction::{
         ContentViewport, ElementClickController, ElementKeyboardController,
         ImageSelectionController, LinkInteractionController, NavigationRequest, TextNavigationKey,
-        TextSelectionController, hit_text_input_caret,
+        TextSelectionController, hit_text_input_caret, pointer_drag_threshold_exceeded,
     };
     use acro_paint::{DisplayCommand, HitTestItem};
     use acro_platform::{
@@ -37,7 +37,7 @@ mod demo {
 
     const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
-        <p>Move over a link, select text, or drag across an image.</p>\
+        <p>Move over a link, select text, drag across an image, or drag within the text input to select its value.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
         <p><a href=\"#picture\">Jump to the image on this page</a>.</p>\
         <p><a id=\"run-script\" href=\"#script-action\">Run the trusted JavaScript fixture</a>.</p>\
@@ -379,6 +379,18 @@ mod demo {
         image_changed: bool,
         text_drag_started: bool,
         text_changed: bool,
+        text_input_selection_drag_started: bool,
+        text_input_selection_changed: bool,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct TextInputPointerGesture {
+        generation: NavigationGeneration,
+        target: acro_foundation::NodeId,
+        down_position: Point,
+        anchor: u32,
+        focus: u32,
+        dragging: bool,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -395,6 +407,7 @@ mod demo {
         keyboard: ElementKeyboardController,
         text: TextSelectionController,
         images: ImageSelectionController,
+        text_input_pointer_gesture: Option<TextInputPointerGesture>,
         hover_target: Option<acro_foundation::NodeId>,
         rendered_hover_target: Option<acro_foundation::NodeId>,
         rendered_focus_target: Option<acro_foundation::NodeId>,
@@ -432,6 +445,7 @@ mod demo {
                 keyboard: ElementKeyboardController::default(),
                 text: TextSelectionController::default(),
                 images: ImageSelectionController::default(),
+                text_input_pointer_gesture: None,
                 hover_target: None,
                 rendered_hover_target: None,
                 rendered_focus_target: None,
@@ -541,13 +555,21 @@ mod demo {
                         let hover = self.links.pointer_moved(&self.scene, viewport, position);
                         let element_click_drag_started =
                             self.element_clicks.pointer_moved(&self.scene, position);
+                        let (text_input_selection_drag_started, text_input_selection_task) =
+                            self.update_text_input_pointer_gesture(position);
+                        let text_input_selection_active = self.text_input_pointer_gesture.is_some();
                         let mut input_outcome = DemoInputOutcome {
                             link_hover_changed: hover.hover_changed,
                             link_drag_started: hover.drag_started,
                             element_click_drag_started,
+                            text_input_selection_drag_started,
+                            text_input_selection_changed: text_input_selection_task.is_some(),
                             ..DemoInputOutcome::default()
                         };
-                        let selection_changed = if self.images.has_pending_gesture() {
+                        let selection_changed = if text_input_selection_active {
+                            effects.page_task = text_input_selection_task;
+                            text_input_selection_task.is_some()
+                        } else if self.images.has_pending_gesture() {
                             let image = self.images.pointer_moved(&self.scene, position);
                             input_outcome.image_targeted = true;
                             input_outcome.image_drag_started = image.drag_started;
@@ -601,12 +623,48 @@ mod demo {
                             None
                         };
                         if button == PointerButton::Primary {
+                            self.text_input_pointer_gesture = None;
                             self.keyboard.set_focused_target(&self.scene, None);
                             if let Some(target) = text_input_target {
                                 self.keyboard.set_focused_target(&self.scene, Some(target));
                                 self.links.set_focused_link(&self.scene, None);
                             }
                         }
+                        if button == PointerButton::Primary && text_input_target.is_some() {
+                            self.active_target = self.hover_target;
+                            style_changed |=
+                                self.apply_pending_interaction_restyle_preserving_press(font)?;
+                        }
+                        let text_input_pointer_down = if button == PointerButton::Primary {
+                            text_input_target
+                                .and_then(|target| {
+                                    hit_text_input_caret(&self.scene, viewport, position)
+                                        .filter(|(hit_target, _)| *hit_target == target)
+                                })
+                                .and_then(|(target, offset)| {
+                                    Some((target, u32::try_from(offset).ok()?))
+                                })
+                                .and_then(|(target, offset)| {
+                                    let generation = self.document_generation()?;
+                                    let gesture = TextInputPointerGesture {
+                                        generation,
+                                        target,
+                                        down_position: position,
+                                        anchor: offset,
+                                        focus: offset,
+                                        dragging: false,
+                                    };
+                                    self.text_input_pointer_gesture = Some(gesture);
+                                    Some(BrowserTaskEvent::SetTextInputSelection {
+                                        target,
+                                        anchor: offset,
+                                        focus: offset,
+                                    })
+                                })
+                        } else {
+                            None
+                        };
+                        effects.page_task = text_input_pointer_down;
                         let hover =
                             self.links
                                 .pointer_down(&self.scene, viewport, button, position);
@@ -626,9 +684,10 @@ mod demo {
                             image_targeted: image.targeted_image,
                             image_drag_started: image.drag_started,
                             image_changed: image.changed,
+                            text_input_selection_changed: text_input_pointer_down.is_some(),
                             ..DemoInputOutcome::default()
                         };
-                        let text_changed = if image.targeted_image {
+                        let text_changed = if image.targeted_image || text_input_target.is_some() {
                             self.text.cancel()
                         } else {
                             let text = self.text.pointer_down(
@@ -677,6 +736,20 @@ mod demo {
                         let focused_before = self.focus_target();
                         let viewport = self.content_viewport(metrics);
                         let image_gesture = self.images.has_pending_gesture();
+                        let input_gesture_was_active = button == PointerButton::Primary
+                            && self.text_input_pointer_gesture.is_some();
+                        if input_gesture_was_active {
+                            let _ = self.element_clicks.pointer_moved(&self.scene, position);
+                        }
+                        let (text_input_selection_drag_started, text_input_selection_task) =
+                            if input_gesture_was_active {
+                                self.update_text_input_pointer_gesture(position)
+                            } else {
+                                (false, None)
+                            };
+                        let text_input_selection_dragged = self
+                            .text_input_pointer_gesture
+                            .is_some_and(|gesture| gesture.dragging);
                         let outcome =
                             self.links
                                 .pointer_up(&self.scene, viewport, button, position);
@@ -696,6 +769,7 @@ mod demo {
                             self.links.set_focused_link(&self.scene, None);
                         }
                         let text_input_caret_offset = if button == PointerButton::Primary
+                            && !text_input_selection_dragged
                             && clicked_element == self.fixture_keyboard_text_input()
                         {
                             hit_text_input_caret(&self.scene, viewport, position)
@@ -711,6 +785,8 @@ mod demo {
                             link_drag_started: outcome.drag_started,
                             link_activated,
                             image_targeted: image_gesture,
+                            text_input_selection_drag_started,
+                            text_input_selection_changed: text_input_selection_task.is_some(),
                             ..DemoInputOutcome::default()
                         };
                         let changed = if image_gesture {
@@ -724,6 +800,8 @@ mod demo {
                             input_outcome.image_drag_started = image.drag_started;
                             input_outcome.image_changed = image.changed;
                             image.changed
+                        } else if input_gesture_was_active {
+                            self.text.cancel()
                         } else {
                             let text = self.text.pointer_up(
                                 &self.scene,
@@ -739,6 +817,7 @@ mod demo {
                         effects.input_outcome = Some(input_outcome);
                         if button == PointerButton::Primary {
                             self.active_target = None;
+                            self.text_input_pointer_gesture = None;
                         }
                         if let Some(request) = outcome.activated_link {
                             effects.page_task = self.fixture_script_task(&request);
@@ -746,6 +825,8 @@ mod demo {
                                 effects.redraw = true;
                                 return Ok(effects);
                             }
+                        } else if text_input_selection_dragged {
+                            effects.page_task = text_input_selection_task;
                         } else if let Some(target) = clicked_element {
                             effects.page_task = self.fixture_element_click_task(target);
                             if let (Some(offset), Some(BrowserTaskEvent::Click { target })) =
@@ -759,9 +840,12 @@ mod demo {
                             }
                         }
                         style_changed |= self.apply_pending_interaction_restyle(font)?;
-                        let overlay_changed =
-                            (style_changed || focus_changed || changed || outcome.hover_changed)
-                                && self.update_selection_overlay();
+                        let overlay_changed = (style_changed
+                            || focus_changed
+                            || changed
+                            || text_input_selection_task.is_some()
+                            || outcome.hover_changed)
+                            && self.update_selection_overlay();
                         effects.redraw = chrome_changed || style_changed || overlay_changed;
                     } else {
                         effects.redraw = chrome_changed;
@@ -775,6 +859,7 @@ mod demo {
                     self.element_clicks.pointer_left();
                     self.images.pointer_left();
                     self.text.pointer_left();
+                    self.text_input_pointer_gesture = None;
                     self.hover_position = None;
                     self.hover_target = None;
                     self.active_target = None;
@@ -791,6 +876,7 @@ mod demo {
                     self.images.set_active(focused);
                     self.text.set_active(focused);
                     if !focused {
+                        self.text_input_pointer_gesture = None;
                         self.chrome_pointer_over = false;
                         self.chrome_hover = None;
                         self.chrome_focus = None;
@@ -1072,6 +1158,51 @@ mod demo {
                 .then_some(target)
         }
 
+        fn text_input_pointer_gesture_is_valid(&self, gesture: TextInputPointerGesture) -> bool {
+            self.document_generation() == Some(gesture.generation)
+                && self.keyboard.focused_target() == Some(gesture.target)
+                && self.fixture_keyboard_text_input() == Some(gesture.target)
+        }
+
+        fn update_text_input_pointer_gesture(
+            &mut self,
+            position: Point,
+        ) -> (bool, Option<BrowserTaskEvent>) {
+            let Some(mut gesture) = self.text_input_pointer_gesture else {
+                return (false, None);
+            };
+            if !self.text_input_pointer_gesture_is_valid(gesture) {
+                self.text_input_pointer_gesture = None;
+                return (false, None);
+            }
+
+            let crossed_drag_threshold =
+                pointer_drag_threshold_exceeded(gesture.down_position, position);
+            let drag_started = crossed_drag_threshold && !gesture.dragging;
+            gesture.dragging |= crossed_drag_threshold;
+            let selection_task = if gesture.dragging {
+                self.metrics
+                    .and_then(|metrics| {
+                        hit_text_input_caret(&self.scene, self.content_viewport(metrics), position)
+                    })
+                    .filter(|(target, _)| *target == gesture.target)
+                    .and_then(|(_, offset)| u32::try_from(offset).ok())
+                    .filter(|focus| *focus != gesture.focus)
+                    .map(|focus| {
+                        gesture.focus = focus;
+                        BrowserTaskEvent::SetTextInputSelection {
+                            target: gesture.target,
+                            anchor: gesture.anchor,
+                            focus,
+                        }
+                    })
+            } else {
+                None
+            };
+            self.text_input_pointer_gesture = Some(gesture);
+            (drag_started, selection_task)
+        }
+
         fn fixture_keyboard_space_target(&self, target: acro_foundation::NodeId) -> bool {
             Some(target) == self.fixture_keyboard_button()
                 || Some(target) == self.fixture_keyboard_checkbox()
@@ -1168,6 +1299,12 @@ mod demo {
                 .set_focused_target(&self.scene, keyboard_target);
             let link_changed = self.links.set_focused_link(&self.scene, link_target);
             let page_changed = previous_page != self.focus_target();
+            if self
+                .text_input_pointer_gesture
+                .is_some_and(|gesture| self.focus_target() != Some(gesture.target))
+            {
+                self.text_input_pointer_gesture = None;
+            }
             let chrome_changed = previous_chrome != self.chrome_focus;
             let feedback_changed = self.update_chrome_feedback();
             button_changed || link_changed || page_changed || chrome_changed || feedback_changed
@@ -1240,6 +1377,7 @@ mod demo {
             self.element_clicks.pointer_left();
             self.images.pointer_left();
             self.text.pointer_left();
+            self.text_input_pointer_gesture = None;
             self.hover_position = None;
             self.hover_target = None;
             self.active_target = None;
@@ -1452,6 +1590,7 @@ mod demo {
                 || self.element_clicks.has_pending_gesture()
                 || self.text.has_pending_gesture()
                 || self.images.has_pending_gesture()
+                || self.text_input_pointer_gesture.is_some()
         }
 
         fn apply_pending_interaction_restyle(
@@ -1753,7 +1892,15 @@ mod demo {
                 },
             )
             .map_err(|error| DemoError(format!("render snapshot failed: {error:?}")))?;
-            self.install_render_output(output, viewport, generation, false, true, false);
+            let preserve_pressed_gesture = self.text_input_pointer_gesture.is_some();
+            self.install_render_output(
+                output,
+                viewport,
+                generation,
+                false,
+                true,
+                preserve_pressed_gesture,
+            );
             let current_focus_target = self.focus_target();
             self.rendered_focus_target = focus_target;
             self.rendered_target_target = target_target;
@@ -1871,6 +2018,17 @@ mod demo {
                     self.images.scene_restyled(&self.scene);
                     self.text.scene_restyled(&self.scene);
                 }
+                if self.text_input_pointer_gesture.is_some_and(|gesture| {
+                    generation != gesture.generation
+                        || self.keyboard.focused_target() != Some(gesture.target)
+                        || output
+                            .document
+                            .text_input_caret_offset(gesture.target)
+                            .is_none()
+                        || !self.scene_has_element_hit_in_document(gesture.target, &output.document)
+                }) {
+                    self.text_input_pointer_gesture = None;
+                }
                 self.rendered_hover_target = self.hover_target;
                 self.rendered_active_target = self.active_style_target();
             } else {
@@ -1886,6 +2044,7 @@ mod demo {
                 self.images.scene_changed(&self.scene);
                 self.element_clicks.scene_changed(&self.scene);
                 self.text.scene_changed(&self.scene);
+                self.text_input_pointer_gesture = None;
             }
             self.rendered_page = Some(self.navigation.location().page);
             self.rendered_document_revision = Some((generation, revision));
@@ -2126,7 +2285,8 @@ mod demo {
                         PageTaskDispatchOutcome::from(runtime.dispatch_input(target))
                     }
                     BrowserTaskEvent::PointerMove { .. } => PageTaskDispatchOutcome::default(),
-                    BrowserTaskEvent::SetTextInputCaret { .. } => {
+                    BrowserTaskEvent::SetTextInputCaret { .. }
+                    | BrowserTaskEvent::SetTextInputSelection { .. } => {
                         PageTaskDispatchOutcome::default()
                     }
                 }
@@ -2589,7 +2749,12 @@ mod demo {
                 .as_ref()
                 .filter(|worker| worker.generation == generation)?;
             let outcome = worker.worker.submit(BrowserTask::new(generation, event));
-            if outcome != PageWorkerSubmitOutcome::Queued {
+            if !matches!(
+                outcome,
+                PageWorkerSubmitOutcome::Queued
+                    | PageWorkerSubmitOutcome::CoalescedPointerMove
+                    | PageWorkerSubmitOutcome::CoalescedTextInputSelection
+            ) {
                 eprintln!("interactive demo: page input was not queued: {outcome:?}");
             }
             Some(outcome)
@@ -2943,6 +3108,28 @@ mod demo {
                     _ => None,
                 })
                 .expect("the fixture status has a text node")
+        }
+
+        fn submit_page_task_until_admitted(
+            application: &InteractiveDemo,
+            generation: acro_browser::NavigationGeneration,
+            event: BrowserTaskEvent,
+        ) {
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            loop {
+                match application
+                    .submit_page_task_for_generation(generation, event)
+                    .expect("the matching page worker is active")
+                {
+                    PageWorkerSubmitOutcome::Queued
+                    | PageWorkerSubmitOutcome::CoalescedPointerMove
+                    | PageWorkerSubmitOutcome::CoalescedTextInputSelection => return,
+                    PageWorkerSubmitOutcome::Contended if std::time::Instant::now() < deadline => {
+                        std::thread::yield_now();
+                    }
+                    outcome => panic!("page task was not admitted: {outcome:?}"),
+                }
+            }
         }
 
         #[test]
@@ -4228,7 +4415,15 @@ mod demo {
                     offset: u32::try_from(expected_caret.1).unwrap(),
                 })
             );
-            assert_eq!(press.page_task, None);
+            assert_eq!(
+                press.page_task,
+                Some(BrowserTaskEvent::SetTextInputSelection {
+                    target,
+                    anchor: u32::try_from(expected_caret.1).unwrap(),
+                    focus: u32::try_from(expected_caret.1).unwrap(),
+                })
+            );
+            assert!(model.text_input_pointer_gesture.is_none());
 
             let blur = model
                 .event(
@@ -4246,6 +4441,320 @@ mod demo {
                 model.styles.as_ref().unwrap().get(target).background,
                 base_background
             );
+        }
+
+        #[test]
+        fn pointer_drag_selects_input_graphemes_without_starting_page_selection() {
+            let mut model = rendered_model(800.0);
+            let target = model.fixture_keyboard_text_input().unwrap();
+            let rect = fixture_text_input_rect(&model);
+            let down_position =
+                Point::new(rect.origin.x + 2.0, rect.origin.y + rect.size.height * 0.5);
+            let move_position = Point::new(rect.origin.x + rect.size.width * 0.5, down_position.y);
+            let release_position =
+                Point::new(rect.origin.x + rect.size.width - 2.0, down_position.y);
+            let window = WindowId::new(1);
+            let metrics = model.metrics.unwrap();
+
+            let press = model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: down_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let anchor = hit_text_input_caret(
+                &model.scene,
+                model.content_viewport(metrics),
+                Point::new(down_position.x, down_position.y + CHROME_HEIGHT),
+            )
+            .expect("focused input exposes a grapheme caret hit position")
+            .1 as u32;
+            assert_eq!(model.keyboard.focused_target(), Some(target));
+            assert_eq!(
+                press.page_task,
+                Some(BrowserTaskEvent::SetTextInputSelection {
+                    target,
+                    anchor,
+                    focus: anchor,
+                })
+            );
+            assert!(model.text.selection().is_none());
+            assert!(!model.text.has_pending_gesture());
+            assert!(!model.images.has_pending_gesture());
+
+            let moved = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: move_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let expected_focus = hit_text_input_caret(
+                &model.scene,
+                model.content_viewport(metrics),
+                Point::new(move_position.x, move_position.y + CHROME_HEIGHT),
+            )
+            .expect("pointer remains inside the focused text input")
+            .1 as u32;
+            assert_ne!(expected_focus, anchor);
+            assert!(
+                moved
+                    .input_outcome
+                    .is_some_and(|outcome| outcome.text_input_selection_drag_started)
+            );
+            assert_eq!(
+                moved.page_task,
+                Some(BrowserTaskEvent::SetTextInputSelection {
+                    target,
+                    anchor,
+                    focus: expected_focus,
+                })
+            );
+            assert!(model.text.selection().is_none());
+
+            let released = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: release_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let release_focus = hit_text_input_caret(
+                &model.scene,
+                model.content_viewport(metrics),
+                Point::new(release_position.x, release_position.y + CHROME_HEIGHT),
+            )
+            .expect("release remains inside the focused text input")
+            .1 as u32;
+            assert!(release_focus != anchor);
+            assert_eq!(
+                released.page_task,
+                Some(BrowserTaskEvent::SetTextInputSelection {
+                    target,
+                    anchor,
+                    focus: release_focus,
+                })
+            );
+            assert!(model.text_input_pointer_gesture.is_none());
+            assert!(model.text.selection().is_none());
+        }
+
+        #[test]
+        fn text_input_selection_snapshot_keeps_pointer_drag_active() {
+            let model = rendered_model(800.0);
+            let target = model.fixture_keyboard_text_input().unwrap();
+            let rect = fixture_text_input_rect(&model);
+            let down_position =
+                Point::new(rect.origin.x + 2.0, rect.origin.y + rect.size.height * 0.5);
+            let move_position = Point::new(rect.origin.x + rect.size.width * 0.5, down_position.y);
+            let release_position =
+                Point::new(rect.origin.x + rect.size.width - 2.0, down_position.y);
+            let generation = model.document_generation().unwrap();
+            let document = model.worker_document().unwrap();
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let worker = PageWorker::spawn_with_update_wakeup(
+                generation,
+                document,
+                ScriptLimits::default(),
+                DocumentSnapshotLimits::default(),
+                |_, _| PageTaskDispatchOutcome::default(),
+                move || {
+                    let _ = wake_sender.try_send(());
+                },
+            )
+            .expect("worker runtime starts");
+            let mut application = InteractiveDemo {
+                model,
+                page_worker: Some(LivePageWorker { generation, worker }),
+                ..InteractiveDemo::default()
+            };
+            let window = WindowId::new(1);
+            let press = application
+                .model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: down_position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            submit_page_task_until_admitted(&application, generation, press.page_task.unwrap());
+
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            loop {
+                if let Some(snapshot) = application.take_page_snapshot() {
+                    application.apply_page_snapshot(snapshot, &TestMeasurer);
+                    break;
+                }
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("the pointer-down selection publishes a snapshot");
+            }
+            assert!(application.model.text_input_pointer_gesture.is_some());
+            assert!(application.model.element_clicks.has_pending_gesture());
+
+            let moved = application
+                .model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: move_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(matches!(
+                moved.page_task,
+                Some(BrowserTaskEvent::SetTextInputSelection { target: moved_target, .. })
+                    if moved_target == target
+            ));
+            let released = application
+                .model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: release_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(matches!(
+                released.page_task,
+                Some(BrowserTaskEvent::SetTextInputSelection { target: released_target, .. })
+                    if released_target == target
+            ));
+            assert!(application.model.text_input_pointer_gesture.is_none());
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown { .. })
+            ));
+        }
+
+        #[test]
+        fn text_input_pointer_gesture_clears_on_focus_loss_pointer_exit_and_reload() {
+            let window = WindowId::new(1);
+            let mut model = rendered_model(800.0);
+            model.fixture_keyboard_text_input().unwrap();
+            let rect = fixture_text_input_rect(&model);
+            let position = Point::new(
+                rect.origin.x + rect.size.width * 0.5,
+                rect.origin.y + rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.text_input_pointer_gesture.is_some());
+            model
+                .event(
+                    PlatformEvent::FocusChanged {
+                        window,
+                        focused: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.text_input_pointer_gesture.is_none());
+
+            let mut model = rendered_model(800.0);
+            let target = model.fixture_keyboard_text_input().unwrap();
+            let rect = fixture_text_input_rect(&model);
+            let position = Point::new(
+                rect.origin.x + rect.size.width * 0.5,
+                rect.origin.y + rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Tab,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_ne!(model.focus_target(), Some(target));
+            assert!(model.text_input_pointer_gesture.is_none());
+
+            let mut model = rendered_model(800.0);
+            let rect = fixture_text_input_rect(&model);
+            let position = Point::new(
+                rect.origin.x + rect.size.width * 0.5,
+                rect.origin.y + rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.text_input_pointer_gesture.is_some());
+            model
+                .event(PlatformEvent::PointerLeft { window }, &TestMeasurer)
+                .unwrap();
+            assert!(model.text_input_pointer_gesture.is_none());
+
+            let mut model = rendered_model(800.0);
+            let rect = fixture_text_input_rect(&model);
+            let position = Point::new(
+                rect.origin.x + rect.size.width * 0.5,
+                rect.origin.y + rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.text_input_pointer_gesture.is_some());
+            let generation = model.document_generation().unwrap();
+            model.reload(&TestMeasurer).unwrap();
+            assert!(model.text_input_pointer_gesture.is_none());
+            assert_ne!(model.document_generation(), Some(generation));
+            assert_eq!(model.keyboard.focused_target(), None);
         }
 
         #[test]
@@ -4304,6 +4813,14 @@ mod demo {
             )
             .expect("focused text input exposes a caret hit region");
             assert_eq!(expected_caret, (target, 0));
+            assert_eq!(
+                press.page_task,
+                Some(BrowserTaskEvent::SetTextInputSelection {
+                    target,
+                    anchor: 0,
+                    focus: 0,
+                })
+            );
 
             let release = application
                 .model
@@ -4320,12 +4837,8 @@ mod demo {
                 release.page_task,
                 Some(BrowserTaskEvent::ClickWithTextInputCaret { target, offset: 0 })
             );
-            application.submit_page_effects(
-                Some(generation),
-                press.page_keydown_task,
-                press.page_keyup_task,
-                release.page_task,
-            );
+            submit_page_task_until_admitted(&application, generation, press.page_task.unwrap());
+            submit_page_task_until_admitted(&application, generation, release.page_task.unwrap());
 
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
             while application

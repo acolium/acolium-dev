@@ -2607,6 +2607,12 @@ fn exceeds_drag_threshold(start: Point, current: Point) -> bool {
     delta_x * delta_x + delta_y * delta_y > DRAG_CANCEL_DISTANCE * DRAG_CANCEL_DISTANCE
 }
 
+/// Returns whether pointer movement exceeds the shared click-cancel distance.
+#[must_use]
+pub fn pointer_drag_threshold_exceeded(start: Point, current: Point) -> bool {
+    exceeds_drag_threshold(start, current)
+}
+
 fn point_is_finite(point: Point) -> bool {
     point.x.is_finite() && point.y.is_finite()
 }

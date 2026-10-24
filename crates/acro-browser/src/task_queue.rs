@@ -83,6 +83,12 @@ pub enum BrowserTaskEvent {
         target: NodeId,
         offset: u32,
     },
+    /// Sets a text input's selection range to validated grapheme byte offsets.
+    SetTextInputSelection {
+        target: NodeId,
+        anchor: u32,
+        focus: u32,
+    },
     /// One bounded chunk of an OS text commit for an already focused input.
     ///
     /// All chunks for a commit share an ID that is unique within the page generation.
@@ -129,6 +135,7 @@ impl BrowserTask {
 pub enum BrowserTaskPushOutcome {
     Queued,
     CoalescedPointerMove,
+    CoalescedTextInputSelection,
     QueueFull,
     StaleGeneration,
     InvalidPointerPosition,
@@ -168,7 +175,7 @@ impl BrowserTaskQueue {
         }
     }
 
-    /// Enqueues a task, coalescing only an adjacent tail pointer move.
+    /// Enqueues a task, coalescing only adjacent tail pointer moves or selection updates.
     pub fn push(&mut self, task: BrowserTask) -> BrowserTaskPushOutcome {
         if self.retired || task.generation != self.generation {
             return BrowserTaskPushOutcome::StaleGeneration;
@@ -190,12 +197,27 @@ impl BrowserTaskQueue {
 
         if self.len > 0 {
             let tail = (self.head + self.len - 1) % BROWSER_TASK_QUEUE_CAPACITY;
-            if let (Some(previous), BrowserTaskEvent::PointerMove { .. }) =
-                (self.entries[tail], task.event)
-            {
-                if matches!(previous.event, BrowserTaskEvent::PointerMove { .. }) {
-                    self.entries[tail] = Some(task);
-                    return BrowserTaskPushOutcome::CoalescedPointerMove;
+            if let Some(previous) = self.entries[tail] {
+                match (previous.event, task.event) {
+                    (
+                        BrowserTaskEvent::PointerMove { .. },
+                        BrowserTaskEvent::PointerMove { .. },
+                    ) => {
+                        self.entries[tail] = Some(task);
+                        return BrowserTaskPushOutcome::CoalescedPointerMove;
+                    }
+                    (
+                        BrowserTaskEvent::SetTextInputSelection {
+                            target: previous_target,
+                            anchor: previous_anchor,
+                            ..
+                        },
+                        BrowserTaskEvent::SetTextInputSelection { target, anchor, .. },
+                    ) if previous_target == target && previous_anchor == anchor => {
+                        self.entries[tail] = Some(task);
+                        return BrowserTaskPushOutcome::CoalescedTextInputSelection;
+                    }
+                    _ => {}
                 }
             }
         }
@@ -306,6 +328,107 @@ mod tests {
 
         assert_eq!(queue.push(task), BrowserTaskPushOutcome::Queued);
         assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(task));
+    }
+
+    #[test]
+    fn adjacent_text_input_selection_updates_coalesce_only_for_same_anchor() {
+        let generation = generation();
+        let target = NodeId::from_index(7).unwrap();
+        let first = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::SetTextInputSelection {
+                target,
+                anchor: 2,
+                focus: 4,
+            },
+        );
+        let latest = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::SetTextInputSelection {
+                target,
+                anchor: 2,
+                focus: 9,
+            },
+        );
+        let changed_anchor = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::SetTextInputSelection {
+                target,
+                anchor: 4,
+                focus: 9,
+            },
+        );
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        assert_eq!(queue.push(first), BrowserTaskPushOutcome::Queued);
+        assert_eq!(
+            queue.push(latest),
+            BrowserTaskPushOutcome::CoalescedTextInputSelection
+        );
+        assert_eq!(queue.push(changed_anchor), BrowserTaskPushOutcome::Queued);
+        assert_eq!(
+            queue.push(click(generation, 1)),
+            BrowserTaskPushOutcome::Queued
+        );
+        assert_eq!(
+            queue.push(latest),
+            BrowserTaskPushOutcome::Queued,
+            "a non-selection task keeps its place in the queue"
+        );
+
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(latest));
+        assert_eq!(
+            queue.pop(generation),
+            BrowserTaskPopOutcome::Task(changed_anchor)
+        );
+        assert_eq!(
+            queue.pop(generation),
+            BrowserTaskPopOutcome::Task(click(generation, 1))
+        );
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(latest));
+    }
+
+    #[test]
+    fn full_queue_accepts_a_tail_text_input_selection_update_by_coalescing() {
+        let generation = generation();
+        let mut queue = BrowserTaskQueue::new(generation);
+        for index in 0..BROWSER_TASK_QUEUE_CAPACITY - 1 {
+            assert_eq!(
+                queue.push(click(generation, index)),
+                BrowserTaskPushOutcome::Queued
+            );
+        }
+        let target = NodeId::from_index(80).unwrap();
+        let first = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::SetTextInputSelection {
+                target,
+                anchor: 3,
+                focus: 4,
+            },
+        );
+        let latest = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::SetTextInputSelection {
+                target,
+                anchor: 3,
+                focus: 8,
+            },
+        );
+        assert_eq!(queue.push(first), BrowserTaskPushOutcome::Queued);
+        assert_eq!(
+            queue.push(latest),
+            BrowserTaskPushOutcome::CoalescedTextInputSelection
+        );
+
+        for index in 0..BROWSER_TASK_QUEUE_CAPACITY - 1 {
+            assert_eq!(
+                queue.pop(generation),
+                BrowserTaskPopOutcome::Task(click(generation, index))
+            );
+        }
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(latest));
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Empty);
     }
 
     #[test]

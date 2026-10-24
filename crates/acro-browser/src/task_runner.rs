@@ -83,9 +83,9 @@ impl PageDispatchDiagnosticsHandle {
             BrowserTaskEvent::KeyDown { .. }
             | BrowserTaskEvent::KeyUp { .. }
             | BrowserTaskEvent::TextInput { .. } => &mut counters.keyboard_dispatch_errors,
-            BrowserTaskEvent::PointerMove { .. } | BrowserTaskEvent::SetTextInputCaret { .. } => {
-                &mut counters.other_dispatch_errors
-            }
+            BrowserTaskEvent::PointerMove { .. }
+            | BrowserTaskEvent::SetTextInputCaret { .. }
+            | BrowserTaskEvent::SetTextInputSelection { .. } => &mut counters.other_dispatch_errors,
         };
         let category_changed = increment_saturating(category);
         let interruption_changed =
@@ -502,8 +502,11 @@ impl PageTaskRunner {
                 false
             };
             let is_text_input_task = matches!(task.event(), BrowserTaskEvent::TextInput { .. });
-            let is_text_input_caret_task =
-                matches!(task.event(), BrowserTaskEvent::SetTextInputCaret { .. });
+            let is_text_input_position_task = matches!(
+                task.event(),
+                BrowserTaskEvent::SetTextInputCaret { .. }
+                    | BrowserTaskEvent::SetTextInputSelection { .. }
+            );
             let dispatch_task = if let BrowserTaskEvent::ClickWithTextInputCaret {
                 target,
                 offset,
@@ -517,7 +520,7 @@ impl PageTaskRunner {
                 task
             };
             let dispatch_outcome =
-                if (is_text_input_task && !text_input_changed) || is_text_input_caret_task {
+                if (is_text_input_task && !text_input_changed) || is_text_input_position_task {
                     PageTaskDispatchOutcome::default()
                 } else {
                     dispatch(dispatch_task, runtime).into()
@@ -546,6 +549,20 @@ impl PageTaskRunner {
             if let BrowserTaskEvent::SetTextInputCaret { target, offset } = task.event() {
                 let _ = runtime.with_document_mut(|document| {
                     document.set_text_input_caret_offset(target, offset as usize)
+                });
+            }
+            if let BrowserTaskEvent::SetTextInputSelection {
+                target,
+                anchor,
+                focus,
+            } = task.event()
+            {
+                let _ = runtime.with_document_mut(|document| {
+                    document.set_text_input_selection_offsets(
+                        target,
+                        anchor as usize,
+                        focus as usize,
+                    )
                 });
             }
             let text_input_caret_move = match task.event() {
@@ -1708,6 +1725,90 @@ mod tests {
             );
         }
         assert_eq!(dispatches, 0);
+    }
+
+    #[test]
+    fn pointer_selection_task_updates_range_without_script_dispatch_or_input_mutation() {
+        let generation = generation();
+        let (mut document, input, status_text) = document_with_text_input_and_status();
+        let value = "A👨‍👩‍👧‍👦e\u{301}Z";
+        document
+            .set_text_input_value(input, value)
+            .expect("fixture value fits the document budget");
+        let family_start = "A".len();
+        let family_end = family_start + "👨‍👩‍👧‍👦".len();
+        let initial_revision = document.mutation_revision();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::SetTextInputSelection {
+                target: input,
+                anchor: family_start as u32,
+                focus: family_end as u32,
+            },
+        );
+        enqueue(&mut runner, task);
+        let mut dispatches = 0;
+
+        assert_eq!(
+            runner.run_next(generation, |_, _| {
+                dispatches += 1;
+                PageTaskDispatchOutcome::default()
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(dispatches, 0);
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.text_input_caret_offset(input),
+                document.text_input_selection_range(input),
+                document.mutation_revision(),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some(value.to_owned()),
+                Some(family_end),
+                Some((family_start, family_end)),
+                initial_revision + 1,
+                Some("Ready".to_owned()),
+            ))
+        );
+
+        let invalid_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::SetTextInputSelection {
+                target: input,
+                anchor: family_start as u32,
+                focus: (family_start + 4) as u32,
+            },
+        );
+        enqueue(&mut runner, invalid_task);
+        assert_eq!(
+            runner.run_next(generation, |_, _| {
+                dispatches += 1;
+                PageTaskDispatchOutcome::default()
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: invalid_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(dispatches, 0);
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_selection_range(input),
+                document.mutation_revision(),
+            )),
+            Ok((Some((family_start, family_end)), initial_revision + 1))
+        );
     }
 
     #[test]

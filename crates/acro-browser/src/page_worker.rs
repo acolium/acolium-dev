@@ -53,6 +53,8 @@ pub enum PageWorkerSubmitOutcome {
     Queued,
     /// An adjacent tail pointer move was replaced with this newer position.
     CoalescedPointerMove,
+    /// An adjacent tail text-input selection update was replaced with this newer focus offset.
+    CoalescedTextInputSelection,
     /// The worker queue is full; the caller can retry or discard the input.
     QueueFull,
     /// The pointer position was not finite.
@@ -368,6 +370,9 @@ impl PageWorker {
             BrowserTaskPushOutcome::Queued => PageWorkerSubmitOutcome::Queued,
             BrowserTaskPushOutcome::CoalescedPointerMove => {
                 PageWorkerSubmitOutcome::CoalescedPointerMove
+            }
+            BrowserTaskPushOutcome::CoalescedTextInputSelection => {
+                PageWorkerSubmitOutcome::CoalescedTextInputSelection
             }
             BrowserTaskPushOutcome::QueueFull => PageWorkerSubmitOutcome::QueueFull,
             BrowserTaskPushOutcome::StaleGeneration => PageWorkerSubmitOutcome::StaleGeneration,
@@ -987,6 +992,9 @@ mod tests {
                         PageTaskDispatchOutcome::from(runtime.dispatch_input(target))
                     }
                     BrowserTaskEvent::SetTextInputCaret { .. } => {
+                        PageTaskDispatchOutcome::default()
+                    }
+                    BrowserTaskEvent::SetTextInputSelection { .. } => {
                         PageTaskDispatchOutcome::default()
                     }
                 }

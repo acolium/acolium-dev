@@ -1129,6 +1129,55 @@ impl Document {
         Ok(true)
     }
 
+    /// Sets a supported text input's selection endpoints on extended grapheme boundaries.
+    ///
+    /// Equal endpoints produce a collapsed selection. Returns `false` for unsupported inputs or
+    /// when the requested range already matches the live selection.
+    pub fn set_text_input_selection_offsets(
+        &mut self,
+        id: NodeId,
+        anchor: usize,
+        focus: usize,
+    ) -> Result<bool, DomError> {
+        let Some(value) = self.text_input_value_cow(id) else {
+            return Ok(false);
+        };
+        let value = value.as_ref();
+        if anchor > value.len() || focus > value.len() {
+            return Err(DomError::InvalidTextInputCaretOffset);
+        }
+        let mut anchor_is_boundary = anchor == 0 || anchor == value.len();
+        let mut focus_is_boundary = focus == 0 || focus == value.len();
+        if !anchor_is_boundary || !focus_is_boundary {
+            let last_offset = anchor.max(focus);
+            for (start, _) in value.grapheme_indices(true) {
+                anchor_is_boundary |= start == anchor;
+                focus_is_boundary |= start == focus;
+                if anchor_is_boundary && focus_is_boundary || start > last_offset {
+                    break;
+                }
+            }
+        }
+        if !anchor_is_boundary || !focus_is_boundary {
+            return Err(DomError::InvalidTextInputCaretOffset);
+        }
+        let next_anchor = (anchor != focus).then_some(anchor);
+        let current_anchor = self
+            .text_input_caret_states
+            .get(id.index())
+            .and_then(|state| state.selection_anchor)
+            .map(|offset| offset as usize);
+        if self.text_input_caret_offset(id) == Some(focus) && current_anchor == next_anchor {
+            return Ok(false);
+        }
+
+        let revision = self.next_mutation_revision()?;
+        self.store_text_input_caret_offset(id, focus);
+        self.store_text_input_selection_anchor_offset(id, next_anchor);
+        self.mutation_revision = revision;
+        Ok(true)
+    }
+
     /// Sets the live value of a supported HTML text-state input without changing its attribute.
     ///
     /// CR and LF are stripped. The first write marks the value dirty even when it equals the
@@ -3267,6 +3316,58 @@ mod tests {
         );
         assert_eq!(document.text_input_selection_range(input), None);
         assert_eq!(document.text_input_caret_offset(input), Some(family_start));
+    }
+
+    #[test]
+    fn text_input_selection_offsets_validate_graphemes_and_set_reversed_ranges() {
+        let value = "A👨‍👩‍👧‍👦e\u{301}Z";
+        let family_start = "A".len();
+        let family_end = family_start + "👨‍👩‍👧‍👦".len();
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", value),
+                ],
+            )
+            .unwrap();
+
+        assert_eq!(
+            document.set_text_input_selection_offsets(input, family_end, family_start),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_caret_offset(input), Some(family_start));
+        assert_eq!(
+            document.text_input_selection_range(input),
+            Some((family_start, family_end))
+        );
+
+        let revision = document.mutation_revision();
+        assert_eq!(
+            document.set_text_input_selection_offsets(input, family_start + 1, family_end),
+            Err(DomError::InvalidTextInputCaretOffset),
+            "the anchor cannot split a UTF-8 grapheme"
+        );
+        assert_eq!(document.mutation_revision(), revision);
+        assert_eq!(
+            document.set_text_input_selection_offsets(input, family_start + 4, family_end),
+            Err(DomError::InvalidTextInputCaretOffset),
+            "the focus cannot split the family grapheme at a valid UTF-8 boundary"
+        );
+        assert_eq!(document.mutation_revision(), revision);
+
+        assert_eq!(
+            document.set_text_input_selection_offsets(input, value.len(), value.len()),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_caret_offset(input), Some(value.len()));
+        assert_eq!(document.text_input_selection_range(input), None);
+        assert_eq!(
+            document.set_text_input_selection_offsets(input, value.len(), value.len()),
+            Ok(false)
+        );
     }
 
     #[test]
