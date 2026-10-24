@@ -1064,8 +1064,8 @@ mod demo {
                     }
                     KeyboardKey::Copy => {
                         effects.clipboard_text = self
-                            .text
-                            .copy_selection(&self.scene)
+                            .focused_text_input_selection_text()
+                            .or_else(|| self.text.copy_selection(&self.scene))
                             .or_else(|| self.images.copy_alt_text(&self.scene));
                     }
                     KeyboardKey::ArrowLeft if focused_text_input => {}
@@ -1280,6 +1280,25 @@ mod demo {
                 && document.supported_form_control_is_disabled(target) != Some(true)
                 && self.scene_has_element_hit_in_document(target, document))
             .then_some(target)
+        }
+
+        fn focused_text_input_selection_text(&self) -> Option<String> {
+            if self.chrome_focus.is_some() {
+                return None;
+            }
+            let target = self.fixture_keyboard_text_input()?;
+            if self.focus_target() != Some(target) {
+                return None;
+            }
+            let (generation, document) = self.retained_document.as_ref()?;
+            if self.document_generation != Some(*generation) {
+                return None;
+            }
+            let (start, end) = document.text_input_selection_range(target)?;
+            document
+                .text_input_value(target)?
+                .get(start..end)
+                .map(str::to_owned)
         }
 
         fn text_input_pointer_gesture_is_valid(&self, gesture: TextInputPointerGesture) -> bool {
@@ -3840,6 +3859,39 @@ mod demo {
                     _ => None,
                 })
                 .expect("the styled text input has a hit-test box")
+        }
+
+        fn select_fixture_page_text(model: &mut DemoModel) -> String {
+            let region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| {
+                    model
+                        .scene
+                        .text_source(region.source)
+                        .is_some_and(|source| source.contains("Drag across this sentence"))
+                })
+                .copied()
+                .expect("selection fixture text has a hit region");
+            let viewport = model.content_viewport(model.metrics.expect("model has metrics"));
+            let y = region.rect.origin.y + region.rect.size.height * 0.5;
+            let start = Point::new(region.rect.origin.x + 1.0, y + CHROME_HEIGHT);
+            let end = Point::new(
+                region.rect.origin.x + region.rect.size.width - 1.0,
+                y + CHROME_HEIGHT,
+            );
+            model
+                .text
+                .pointer_down(&model.scene, viewport, PointerButton::Primary, start, false);
+            model.text.pointer_moved(&model.scene, viewport, end);
+            model
+                .text
+                .pointer_up(&model.scene, viewport, PointerButton::Primary, end, false);
+            model
+                .text
+                .copy_selection(&model.scene)
+                .expect("dragged fixture text has a copyable selection")
         }
 
         fn fixture_status_text(model: &DemoModel) -> &str {
@@ -10113,6 +10165,187 @@ mod demo {
             assert_eq!(copied.clipboard_text.as_deref(), Some("specimen"));
             assert_eq!(model.navigation.location().page, FixturePage::Index);
             assert_eq!(model.pipeline_rebuild_count, 2);
+        }
+
+        #[test]
+        fn focused_text_input_copy_prefers_its_selection_over_page_text() {
+            let mut model = rendered_model(800.0);
+            select_fixture_page_text(&mut model);
+            let target = focus_fixture_keyboard_text_input(&mut model);
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_text_input_selection_offsets(target, 0, "Acrolium".len())
+                .unwrap();
+            let rebuild_count = model.pipeline_rebuild_count;
+
+            let copied = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Copy,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(copied.clipboard_text.as_deref(), Some("Acrolium"));
+            assert!(model.text.selection().is_some());
+            assert_eq!(model.pipeline_rebuild_count, rebuild_count);
+        }
+
+        #[test]
+        fn focused_text_input_copy_prefers_its_selection_over_image_alt_text() {
+            let mut model = rendered_model(800.0);
+            let image = model.scene.image_hit_regions()[0];
+            let position = Point::new(
+                image.rect.origin.x + image.rect.size.width * 0.5,
+                image.rect.origin.y + image.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let target = focus_fixture_keyboard_text_input(&mut model);
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_text_input_selection_offsets(target, 0, "Acrolium".len())
+                .unwrap();
+            let rebuild_count = model.pipeline_rebuild_count;
+
+            let copied = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Copy,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(copied.clipboard_text.as_deref(), Some("Acrolium"));
+            assert!(model.images.selection().is_some());
+            assert_eq!(model.pipeline_rebuild_count, rebuild_count);
+        }
+
+        #[test]
+        fn focused_text_input_copy_orders_reverse_selection_endpoints() {
+            let mut model = rendered_model(800.0);
+            let target = focus_fixture_keyboard_text_input(&mut model);
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_text_input_selection_offsets(target, "Acrolium".len(), 0)
+                .unwrap();
+            let rebuild_count = model.pipeline_rebuild_count;
+
+            let copied = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Copy,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(copied.clipboard_text.as_deref(), Some("Acrolium"));
+            assert_eq!(model.pipeline_rebuild_count, rebuild_count);
+        }
+
+        #[test]
+        fn focused_text_input_without_selection_preserves_page_text_copy() {
+            let mut model = rendered_model(800.0);
+            let page_selection = select_fixture_page_text(&mut model);
+            let target = focus_fixture_keyboard_text_input(&mut model);
+            assert_eq!(
+                model
+                    .retained_document
+                    .as_ref()
+                    .unwrap()
+                    .1
+                    .text_input_selection_range(target),
+                None
+            );
+            let rebuild_count = model.pipeline_rebuild_count;
+
+            let copied = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Copy,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(
+                copied.clipboard_text.as_deref(),
+                Some(page_selection.as_str())
+            );
+            assert_eq!(model.pipeline_rebuild_count, rebuild_count);
+        }
+
+        #[test]
+        fn stale_focused_input_selection_falls_back_to_page_text_copy() {
+            let mut model = rendered_model(800.0);
+            let page_selection = select_fixture_page_text(&mut model);
+            let target = focus_fixture_keyboard_text_input(&mut model);
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_text_input_selection_offsets(target, 0, "Acrolium".len())
+                .unwrap();
+            model.document_generation = None;
+            let rebuild_count = model.pipeline_rebuild_count;
+
+            let copied = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Copy,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(
+                copied.clipboard_text.as_deref(),
+                Some(page_selection.as_str())
+            );
+            assert_eq!(model.pipeline_rebuild_count, rebuild_count);
         }
 
         #[test]
