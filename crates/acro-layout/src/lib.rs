@@ -2035,7 +2035,25 @@ fn text_input_caret_advance(
                     if !measured.width.is_finite() || measured.width < 0.0 {
                         return Err(LayoutError::InvalidTextMetrics);
                     }
-                    let upper_bound = measurement.text_size.width.max(advance);
+                    let mut cluster_advance = 0.0_f32;
+                    for cluster_glyph in run
+                        .glyphs
+                        .iter()
+                        .filter(|cluster_glyph| cluster_glyph.cluster == glyph.cluster)
+                    {
+                        let glyph_advance = cluster_glyph.x_advance.abs();
+                        if !glyph_advance.is_finite() {
+                            return Err(LayoutError::InvalidTextMetrics);
+                        }
+                        cluster_advance += glyph_advance;
+                        if !cluster_advance.is_finite() {
+                            return Err(LayoutError::InvalidTextMetrics);
+                        }
+                    }
+                    let upper_bound = advance + cluster_advance;
+                    if !upper_bound.is_finite() {
+                        return Err(LayoutError::InvalidTextMetrics);
+                    }
                     return Ok(Some(measured.width.max(advance).min(upper_bound)));
                 }
                 if end <= offset {
@@ -5169,7 +5187,9 @@ mod tests {
     }
 
     struct FixedMeasurer;
-    struct LigatureMeasurer;
+    struct LigatureMeasurer {
+        prefix_width: f32,
+    }
     struct OverflowBaselineMeasurer {
         preceding_ascent: f32,
         preceding_descent: f32,
@@ -5539,25 +5559,40 @@ mod tests {
             _italic: bool,
             direction: TextDirection,
         ) -> Option<Arc<ShapedText>> {
-            if text != "fi" {
+            if text != "fi" && text != "fix" {
                 return None;
             }
-            let range = TextRange { start: 0, len: 2 };
+            let source_range = TextRange {
+                start: 0,
+                len: u32::try_from(text.len()).ok()?,
+            };
+            let ligature_range = TextRange { start: 0, len: 2 };
+            let mut glyphs = vec![ShapedGlyph {
+                glyph_id: 1,
+                cluster: ligature_range,
+                x_advance: 10.0,
+                y_advance: 0.0,
+                x_offset: 0.0,
+                y_offset: 0.0,
+            }];
+            if text == "fix" {
+                glyphs.push(ShapedGlyph {
+                    glyph_id: 2,
+                    cluster: TextRange { start: 2, len: 1 },
+                    x_advance: 6.0,
+                    y_advance: 0.0,
+                    x_offset: 0.0,
+                    y_offset: 0.0,
+                });
+            }
             Some(Arc::new(ShapedText {
                 runs: vec![ShapedRun {
                     font_face: FontFaceId::new(1)?,
                     direction,
-                    source_range: range,
-                    glyphs: vec![ShapedGlyph {
-                        glyph_id: 1,
-                        cluster: range,
-                        x_advance: 10.0,
-                        y_advance: 0.0,
-                        x_offset: 0.0,
-                        y_offset: 0.0,
-                    }],
+                    source_range,
+                    glyphs,
                 }],
-                advance: 10.0,
+                advance: if text == "fix" { 16.0 } else { 10.0 },
                 line_height: font_size,
                 ascent: font_size * 0.75,
                 descent: font_size * 0.25,
@@ -5575,7 +5610,7 @@ mod tests {
         ) -> Size {
             Size::new(
                 if text == "f" {
-                    5.0
+                    self.prefix_width
                 } else {
                     self.measure(text, font_size).width
                 },
@@ -6860,7 +6895,7 @@ mod tests {
             &document,
             &styles,
             Size::new(200.0, 100.0),
-            &LigatureMeasurer,
+            &LigatureMeasurer { prefix_width: 5.0 },
         )
         .unwrap();
         let caret = layout.text_input_caret.unwrap();
@@ -6871,6 +6906,41 @@ mod tests {
             .unwrap();
 
         assert_eq!(caret.rect.origin.x, text.rect.origin.x + 5.0);
+    }
+
+    #[test]
+    fn focused_text_input_caret_stays_before_text_after_a_shaped_cluster() {
+        let mut document = parse("<input id='field' value='fix'>").unwrap();
+        let input = node_with_id(&document, "field");
+        for _ in 0..2 {
+            assert!(
+                document
+                    .move_text_input_caret(input, TextInputCaretMove::Left)
+                    .unwrap()
+            );
+        }
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &LigatureMeasurer { prefix_width: 15.0 },
+        )
+        .unwrap();
+        let caret = layout.text_input_caret.unwrap();
+        let text = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == input)
+            .unwrap();
+
+        assert_eq!(caret.rect.origin.x, text.rect.origin.x + 10.0);
     }
 
     #[test]
