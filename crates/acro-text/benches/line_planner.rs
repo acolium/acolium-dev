@@ -52,6 +52,7 @@ fn main() {
         ] {
             print_measurement(fixture);
         }
+        print_preserved_whitespace_measurement(source_size);
         print_overflow_wrap_measurement(source_size);
     }
 }
@@ -264,6 +265,65 @@ fn print_overflow_wrap_measurement(target_bytes: usize) {
             ),
         );
     }
+}
+
+fn print_preserved_whitespace_measurement(target_bytes: usize) {
+    let fixture = scalar_fixture(
+        "pre-wrap-whitespace",
+        "A   B\t  C 日本語 ",
+        target_bytes,
+        latin_advance,
+    );
+    let opportunities = line_break_opportunities(&fixture.source).count();
+    let iterations = if target_bytes < 8 * 1024 { 24 } else { 2 };
+    let workspace_capacity_lower_bound_bytes = fixture.clusters.len()
+        * (size_of::<ShapedClusterMetric>() + size_of::<(u32, f32)>() + size_of::<u32>());
+    let mut scratch = TextLinePlanScratch::default();
+    let line_count = plan_text_lines_with_edge_widths_and_wrap_mode(
+        &fixture.source,
+        &fixture.clusters,
+        None,
+        None,
+        None,
+        MAX_WIDTH,
+        TextWrapMode::WrapPreservedWhitespace,
+        &mut scratch,
+    )
+    .expect("synthetic clusters cover the source")
+    .len();
+    let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+    for _ in 0..SAMPLE_COUNT {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            black_box(
+                plan_text_lines_with_edge_widths_and_wrap_mode(
+                    black_box(&fixture.source),
+                    black_box(&fixture.clusters),
+                    None,
+                    None,
+                    None,
+                    black_box(MAX_WIDTH),
+                    TextWrapMode::WrapPreservedWhitespace,
+                    black_box(&mut scratch),
+                )
+                .expect("synthetic clusters cover the source"),
+            );
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / iterations as f64);
+    }
+    samples.sort_by(f64::total_cmp);
+    print_row(
+        "reused-scratch-pre-wrap",
+        &fixture,
+        opportunities,
+        line_count,
+        iterations,
+        samples[SAMPLE_COUNT / 2] / 1_000.0,
+        (
+            workspace_capacity_lower_bound_bytes,
+            scratch.retained_capacity_bytes(),
+        ),
+    );
 }
 
 fn print_row(

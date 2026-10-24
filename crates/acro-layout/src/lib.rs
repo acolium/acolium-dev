@@ -3008,7 +3008,8 @@ fn layout_text(
     closing_edge_width: f32,
 ) -> Result<(), LayoutError> {
     normalize_planner_whitespace(text, white_space, &mut scratch.planner_text);
-    let bidi_text = if white_space == WhiteSpace::Pre {
+    let preserves_whitespace = preserves_whitespace(white_space);
+    let bidi_text = if preserves_whitespace {
         scratch.planner_text.as_str()
     } else {
         text
@@ -3016,7 +3017,7 @@ fn layout_text(
     let bidi = BidiInfo::new(bidi_text, None);
     collect_logical_visual_runs(&bidi, &mut scratch.logical_runs);
     scratch.prepared_segments.clear();
-    let initial_line_advance = if white_space == WhiteSpace::Pre {
+    let initial_line_advance = if preserves_whitespace {
         let mut advance = (flow.x - flow.line_start_x).max(0.0);
         if flow.pending_space && flow.x > flow.line_start_x {
             let pending_space = measurer
@@ -3034,7 +3035,7 @@ fn layout_text(
     } else {
         0.0
     };
-    let tab_metrics = if white_space == WhiteSpace::Pre && text.contains('\t') {
+    let tab_metrics = if preserves_whitespace && text.contains('\t') {
         let text_font = TabStopFont {
             font_size,
             font_weight,
@@ -3087,7 +3088,7 @@ fn layout_text(
 
     if scratch.space_width.is_none()
         && (flow.pending_space
-            || (white_space != WhiteSpace::Pre && text.chars().any(is_collapsible_whitespace)))
+            || (!preserves_whitespace && text.chars().any(is_collapsible_whitespace)))
     {
         let width = measurer
             .measure_styled(" ", font_size, font_weight, italic)
@@ -3116,6 +3117,11 @@ fn layout_text(
         .and_then(|width| last_line_width.map(|_| (width - closing_edge_width).max(0.0)));
     let wrap_mode = if suppresses_soft_wrap(white_space) {
         TextWrapMode::NoWrap
+    } else if white_space == WhiteSpace::PreWrap {
+        match overflow_wrap {
+            OverflowWrap::Normal => TextWrapMode::WrapPreservedWhitespace,
+            OverflowWrap::Anywhere => TextWrapMode::AnywherePreservedWhitespace,
+        }
     } else {
         match overflow_wrap {
             OverflowWrap::Normal => TextWrapMode::Wrap,
@@ -3138,7 +3144,7 @@ fn layout_text(
             LayoutError::InvalidTextMetrics
         }
     })?;
-    if wrap_mode == TextWrapMode::Wrap
+    if wrap_mode != TextWrapMode::NoWrap
         && starts_midline
         && planned_lines.first().is_some_and(|line| line.overflows)
     {
@@ -3194,7 +3200,7 @@ fn layout_text(
                 source,
                 text,
                 &scratch.segments[first_segment..end_segment],
-                (white_space != WhiteSpace::Pre && visual_index > 0) || original_space_before,
+                !preserves_whitespace && (visual_index > 0 || original_space_before),
                 font_size,
                 line_height,
                 color,
@@ -3203,6 +3209,8 @@ fn layout_text(
                 italic,
                 underline,
                 wrap_mode,
+                !preserves_whitespace
+                    || (white_space == WhiteSpace::PreWrap && original_space_before),
                 link_target,
                 measurer,
                 text_resources,
@@ -3212,6 +3220,7 @@ fn layout_text(
                 images,
                 &scratch.prepared_segments,
                 scratch.space_width.unwrap_or(0.0),
+                tab_metrics,
                 &mut scratch.pending_segments,
             )?;
             emitted_word = true;
@@ -3227,11 +3236,14 @@ fn layout_text(
             flow.break_line(fragments, images, boxes);
         }
     }
-    if white_space != WhiteSpace::Pre && text.chars().last().is_some_and(is_collapsible_whitespace)
-    {
+    if !preserves_whitespace && text.chars().last().is_some_and(is_collapsible_whitespace) {
         flow.pending_space = true;
     }
-    if matches!(white_space, WhiteSpace::Pre | WhiteSpace::PreLine) && text.ends_with('\n') {
+    if matches!(
+        white_space,
+        WhiteSpace::Pre | WhiteSpace::PreLine | WhiteSpace::PreWrap
+    ) && text.ends_with('\n')
+    {
         if flow.x <= flow.line_start_x && flow.line_height == 0.0 {
             let measured_height = measurer
                 .measure_styled(" ", font_size, font_weight, italic)
@@ -3280,6 +3292,7 @@ fn collect_cluster_metrics(
     metrics.clear();
     prepared_segments.clear();
     *space_width = None;
+    let preserves_whitespace = preserves_whitespace(white_space);
     let mut offset = 0usize;
     let mut line_advance = initial_line_advance;
     while offset < text.len() {
@@ -3287,7 +3300,7 @@ fn collect_cluster_metrics(
             .chars()
             .next()
             .ok_or(LayoutError::InvalidTextMetrics)?;
-        if white_space == WhiteSpace::Pre && character == '\n' {
+        if preserves_whitespace && character == '\n' {
             metrics.push(ShapedClusterMetric {
                 range: cluster_range(offset, offset + character.len_utf8())?,
                 advance: 0.0,
@@ -3296,26 +3309,10 @@ fn collect_cluster_metrics(
             offset += character.len_utf8();
             continue;
         }
-        if white_space == WhiteSpace::Pre && character == '\t' {
+        if preserves_whitespace && character == '\t' {
             let (tab_space_width, tab_line_height, tab_ch_width) =
                 tab_metrics.ok_or(LayoutError::InvalidTextMetrics)?;
-            let tab_interval = tab_space_width * 8.0;
-            if !tab_interval.is_finite() {
-                return Err(LayoutError::InvalidTextMetrics);
-            }
-            let mut tab_advance = if tab_interval == 0.0 {
-                0.0
-            } else {
-                let remainder = line_advance.rem_euclid(tab_interval);
-                if remainder == 0.0 {
-                    tab_interval
-                } else {
-                    tab_interval - remainder
-                }
-            };
-            if tab_advance < tab_ch_width * 0.5 {
-                tab_advance += tab_interval;
-            }
+            let tab_advance = tab_stop_advance(line_advance, tab_space_width, tab_ch_width)?;
             let end = offset + character.len_utf8();
             let direction = text_direction_at(bidi, offset);
             metrics.push(ShapedClusterMetric {
@@ -3336,7 +3333,7 @@ fn collect_cluster_metrics(
             offset = end;
             continue;
         }
-        if white_space != WhiteSpace::Pre && is_collapsible_whitespace(character) {
+        if !preserves_whitespace && is_collapsible_whitespace(character) {
             let run_start = offset;
             while offset < text.len()
                 && text[offset..]
@@ -3387,8 +3384,16 @@ fn collect_cluster_metrics(
                 .chars()
                 .next()
                 .ok_or(LayoutError::InvalidTextMetrics)?;
-            let continues_token = if white_space == WhiteSpace::Pre {
-                !matches!(character, '\n' | '\t')
+            let continues_token = if preserves_whitespace {
+                if white_space == WhiteSpace::PreWrap {
+                    if token_start < text.len() && text[token_start..].starts_with(' ') {
+                        character == ' '
+                    } else {
+                        !matches!(character, '\n' | '\t' | ' ')
+                    }
+                } else {
+                    !matches!(character, '\n' | '\t')
+                }
             } else {
                 !is_collapsible_whitespace(character)
             };
@@ -3447,7 +3452,7 @@ fn collect_cluster_metrics(
                 prepared_segments,
             )?;
         }
-        if white_space == WhiteSpace::Pre {
+        if preserves_whitespace {
             line_advance += metrics[first_metric..]
                 .iter()
                 .map(|metric| metric.advance)
@@ -3563,6 +3568,39 @@ fn collect_line_words(
     words: &mut Vec<(usize, usize, bool)>,
 ) {
     words.clear();
+    if white_space == WhiteSpace::PreWrap {
+        let line_end = if text[range.clone()].ends_with('\n') {
+            range.end - '\n'.len_utf8()
+        } else {
+            range.end
+        };
+        let mut word_start = range.start;
+        let mut has_preceding_tab = false;
+        let mut is_space_sequence = text[range.start..line_end].starts_with(' ');
+        for (relative_start, character) in text[range.start..line_end].char_indices() {
+            let offset = range.start + relative_start;
+            let end = offset + character.len_utf8();
+            if character == '\t' {
+                if word_start < offset {
+                    words.push((word_start, offset, has_preceding_tab));
+                }
+                words.push((offset, end, has_preceding_tab));
+                word_start = end;
+                has_preceding_tab = true;
+                is_space_sequence = false;
+            } else if (character == ' ') != is_space_sequence {
+                if word_start < offset {
+                    words.push((word_start, offset, has_preceding_tab));
+                }
+                word_start = offset;
+                is_space_sequence = character == ' ';
+            }
+        }
+        if word_start < line_end {
+            words.push((word_start, line_end, has_preceding_tab));
+        }
+        return;
+    }
     if white_space == WhiteSpace::Pre {
         let line_end = if text[range.clone()].ends_with('\n') {
             range.end - '\n'.len_utf8()
@@ -3709,7 +3747,7 @@ fn is_collapsible_whitespace(character: char) -> bool {
 }
 
 fn has_in_flow_text_content(text: &str, white_space: WhiteSpace) -> bool {
-    if white_space == WhiteSpace::Pre {
+    if preserves_whitespace(white_space) {
         return !text.is_empty();
     }
     text.chars().any(|character| {
@@ -3723,7 +3761,7 @@ fn normalize_planner_whitespace(text: &str, white_space: WhiteSpace, planner_tex
     planner_text.extend(text.chars().map(|character| {
         if character == '\r' {
             ' '
-        } else if white_space == WhiteSpace::Pre {
+        } else if preserves_whitespace(white_space) {
             character
         } else if is_collapsible_whitespace(character)
             && !(white_space == WhiteSpace::PreLine && character == '\n')
@@ -3737,6 +3775,38 @@ fn normalize_planner_whitespace(text: &str, white_space: WhiteSpace, planner_tex
 
 fn suppresses_soft_wrap(white_space: WhiteSpace) -> bool {
     matches!(white_space, WhiteSpace::NoWrap | WhiteSpace::Pre)
+}
+
+fn preserves_whitespace(white_space: WhiteSpace) -> bool {
+    matches!(white_space, WhiteSpace::Pre | WhiteSpace::PreWrap)
+}
+
+fn tab_stop_advance(
+    line_advance: f32,
+    tab_space_width: f32,
+    tab_ch_width: f32,
+) -> Result<f32, LayoutError> {
+    let tab_interval = tab_space_width * 8.0;
+    if !tab_interval.is_finite() {
+        return Err(LayoutError::InvalidTextMetrics);
+    }
+    let mut tab_advance = if tab_interval == 0.0 {
+        0.0
+    } else {
+        let remainder = line_advance.rem_euclid(tab_interval);
+        if remainder == 0.0 {
+            tab_interval
+        } else {
+            tab_interval - remainder
+        }
+    };
+    if tab_advance < tab_ch_width * 0.5 {
+        tab_advance += tab_interval;
+    }
+    if !tab_advance.is_finite() || tab_advance < 0.0 {
+        return Err(LayoutError::InvalidTextMetrics);
+    }
+    Ok(tab_advance)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3754,6 +3824,7 @@ fn emit_directional_word(
     italic: bool,
     underline: bool,
     wrap_mode: TextWrapMode,
+    wrap_if_overflow: bool,
     link_target: Option<&ActiveLink>,
     measurer: &dyn TextMeasurer,
     text_resources: &mut TextResourcesBuilder,
@@ -3763,6 +3834,7 @@ fn emit_directional_word(
     images: &mut [ImageFragment],
     prepared_segments: &[PreparedTextSegment],
     collapsed_space_width: f32,
+    tab_metrics: Option<(f32, f32, f32)>,
     pending_segments: &mut Vec<PendingTextSegment>,
 ) -> Result<(), LayoutError> {
     if space_before {
@@ -3771,9 +3843,22 @@ fn emit_directional_word(
 
     pending_segments.clear();
     let mut word_width = 0.0;
+    let preserves_whitespace = matches!(
+        wrap_mode,
+        TextWrapMode::WrapPreservedWhitespace | TextWrapMode::AnywherePreservedWhitespace
+    );
+    let preserved_tab_word = preserves_whitespace
+        && segments.len() == 1
+        && &text[segments[0].start..segments[0].end] == "\t";
+    let preserved_whitespace_word = preserves_whitespace
+        && segments.iter().all(|segment| {
+            text[segment.start..segment.end]
+                .chars()
+                .all(|character| matches!(character, ' ' | '\t'))
+        });
     for segment in segments {
         let prepared = find_prepared_segment(prepared_segments, *segment);
-        let (shaped, size) = if let Some(prepared) = prepared {
+        let (shaped, mut size) = if let Some(prepared) = prepared {
             (prepared.shaped.clone(), prepared.size)
         } else {
             let segment_text = &text[segment.start..segment.end];
@@ -3790,6 +3875,18 @@ fn emit_directional_word(
             );
             (shaped, size)
         };
+        if preserved_tab_word {
+            let (tab_space_width, tab_line_height, tab_ch_width) =
+                tab_metrics.ok_or(LayoutError::InvalidTextMetrics)?;
+            let line_advance = (flow.x - flow.line_start_x).max(0.0)
+                + if flow.pending_space && flow.x > flow.line_start_x {
+                    collapsed_space_width
+                } else {
+                    0.0
+                };
+            size.width = tab_stop_advance(line_advance, tab_space_width, tab_ch_width)?;
+            size.height = tab_line_height;
+        }
         if !size.width.is_finite() || size.width < 0.0 {
             return Err(LayoutError::InvalidTextMetrics);
         }
@@ -3809,7 +3906,9 @@ fn emit_directional_word(
         0.0
     };
 
-    if wrap_mode == TextWrapMode::Wrap
+    if wrap_if_overflow
+        && !preserved_whitespace_word
+        && wrap_mode != TextWrapMode::NoWrap
         && flow.line_box.is_some()
         && flow.x + space_width + word_width > flow.width
     {
@@ -5864,6 +5963,179 @@ mod tests {
                 .windows(2)
                 .any(|pair| pair[0].rect.origin.y < pair[1].rect.origin.y)
         );
+    }
+
+    #[test]
+    fn pre_wrap_preserves_space_sequences_and_forced_line_feeds_while_wrapping() {
+        let document = parse(
+            "<div id='wrap' style='width:24px;white-space:pre-wrap'>aa   bb\ncc  dd</div><div id='anywhere' style='width:24px;white-space:pre-wrap;overflow-wrap:anywhere'>abcdef</div><div id='midline' style='width:40px'>xx<span style='white-space:pre-wrap'>bb   cc</span></div><div id='spaces' style='white-space:pre-wrap'>   </div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(80.0, 120.0), &FixedMeasurer).unwrap();
+        let node = document
+            .node_ids()
+            .find(|&node| {
+                matches!(document.node(node).map(|node| node.kind()),
+                    Some(NodeKind::Text(text)) if &**text == "aa   bb\ncc  dd")
+            })
+            .unwrap();
+        let fragments = layout
+            .text
+            .iter()
+            .filter(|fragment| fragment.node == node)
+            .collect::<Vec<_>>();
+        let fragment_text = |fragment: &super::TextFragment| {
+            let source = layout.text_sources.source(fragment.source).unwrap();
+            let start = fragment.range.start as usize;
+            let end = start + fragment.range.len as usize;
+            source[start..end].to_owned()
+        };
+
+        assert_eq!(
+            fragments
+                .iter()
+                .map(|fragment| fragment_text(fragment))
+                .collect::<Vec<_>>(),
+            ["aa", "   ", "bb", "cc", "  ", "dd"]
+        );
+        assert_eq!(fragments[1].rect.size.width, 24.0);
+        assert_eq!(
+            fragments[2].rect.origin.y - fragments[0].rect.origin.y,
+            16.0
+        );
+        assert_eq!(
+            fragments[3].rect.origin.y - fragments[2].rect.origin.y,
+            16.0
+        );
+        assert_eq!(
+            fragments[5].rect.origin.y - fragments[3].rect.origin.y,
+            16.0
+        );
+
+        let anywhere_node = document
+            .node_ids()
+            .find(|&node| {
+                matches!(document.node(node).map(|node| node.kind()),
+                    Some(NodeKind::Text(text)) if &**text == "abcdef")
+            })
+            .unwrap();
+        let anywhere_fragments = layout
+            .text
+            .iter()
+            .filter(|fragment| fragment.node == anywhere_node)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            anywhere_fragments
+                .iter()
+                .map(|fragment| {
+                    let source = layout.text_sources.source(fragment.source).unwrap();
+                    let start = fragment.range.start as usize;
+                    source[start..start + fragment.range.len as usize].to_owned()
+                })
+                .collect::<Vec<_>>(),
+            ["abc", "def"]
+        );
+
+        let midline_node = document
+            .node_ids()
+            .find(|&node| {
+                matches!(document.node(node).map(|node| node.kind()),
+                    Some(NodeKind::Text(text)) if &**text == "bb   cc")
+            })
+            .unwrap();
+        let midline_word = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                if fragment.node != midline_node {
+                    return false;
+                }
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                &source[start..start + fragment.range.len as usize] == "bb"
+            })
+            .unwrap();
+        let midline_spaces = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                if fragment.node != midline_node {
+                    return false;
+                }
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                &source[start..start + fragment.range.len as usize] == "   "
+            })
+            .unwrap();
+        let preceding_fragment = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                &source[start..start + fragment.range.len as usize] == "xx"
+            })
+            .unwrap();
+        assert_eq!(midline_word.rect.origin.x, 16.0);
+        assert_eq!(midline_word.rect.origin.y, preceding_fragment.rect.origin.y);
+        assert_eq!(midline_spaces.rect.origin.x, 32.0);
+        assert_eq!(
+            midline_spaces.rect.origin.y,
+            preceding_fragment.rect.origin.y
+        );
+
+        let spaces_element = node_with_id(&document, "spaces");
+        let spaces_node = document
+            .node_ids()
+            .find(|&node| {
+                document.node(node).is_some_and(|node| {
+                    node.parent() == Some(spaces_element)
+                        && matches!(node.kind(), NodeKind::Text(text) if &**text == "   ")
+                })
+            })
+            .unwrap();
+        let spaces_fragment = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == spaces_node)
+            .unwrap();
+        assert_eq!(spaces_fragment.rect.size.width, 24.0);
+    }
+
+    #[test]
+    fn pre_wrap_resets_tab_stops_after_a_soft_wrap() {
+        let document =
+            parse("<div style='width:40px;white-space:pre-wrap'>wwww bb\tz</div>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(80.0, 80.0), &FixedMeasurer).unwrap();
+        let tab = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                &source[fragment.range.start as usize
+                    ..fragment.range.start as usize + fragment.range.len as usize]
+                    == "\t"
+            })
+            .unwrap();
+        let following_word = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                &source[fragment.range.start as usize
+                    ..fragment.range.start as usize + fragment.range.len as usize]
+                    == "z"
+            })
+            .unwrap();
+
+        assert_eq!(tab.rect.origin.x, 16.0);
+        assert_eq!(tab.rect.size.width, 48.0);
+        assert_eq!(tab.rect.origin.y, 16.0);
+        assert_eq!(following_word.rect.origin.y, 32.0);
     }
 
     #[test]

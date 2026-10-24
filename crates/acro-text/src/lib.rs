@@ -48,6 +48,23 @@ pub enum TextWrapMode {
     NoWrap,
     /// Add grapheme-safe emergency breaks when no ordinary opportunity fits the line.
     Anywhere,
+    /// Keep preserved space and tab sequences together while allowing Unicode soft wraps.
+    WrapPreservedWhitespace,
+    /// Keep preserved space and tab sequences together while allowing emergency breaks.
+    AnywherePreservedWhitespace,
+}
+
+impl TextWrapMode {
+    fn allows_anywhere(self) -> bool {
+        matches!(self, Self::Anywhere | Self::AnywherePreservedWhitespace)
+    }
+
+    fn groups_preserved_whitespace(self) -> bool {
+        matches!(
+            self,
+            Self::WrapPreservedWhitespace | Self::AnywherePreservedWhitespace
+        )
+    }
 }
 
 /// A line-break opportunity at a UTF-8 byte boundary in the source string.
@@ -457,7 +474,7 @@ fn plan_text_lines_in_scratch(
             let first_width = first_line_width.unwrap_or(max_width);
             let final_first_width =
                 first_and_last_line_width.unwrap_or_else(|| last_width.min(first_width));
-            let final_line_floor = line_break_opportunities(text)
+            let final_line_floor = line_break_opportunities_for_mode(text, wrap_mode)
                 .filter(|opportunity| {
                     opportunity.kind == LineBreakKind::Mandatory
                         && opportunity.byte_offset < text.len()
@@ -478,7 +495,7 @@ fn plan_text_lines_in_scratch(
             } else {
                 let mut latest_candidate = final_line_floor;
                 let mut fitting_candidate = None;
-                for opportunity in line_break_opportunities(text) {
+                for opportunity in line_break_opportunities_for_mode(text, wrap_mode) {
                     let candidate = opportunity.byte_offset;
                     if candidate < final_line_floor
                         || candidate >= text.len()
@@ -501,7 +518,7 @@ fn plan_text_lines_in_scratch(
                 }
                 if let Some(candidate) = fitting_candidate {
                     candidate
-                } else if wrap_mode == TextWrapMode::Anywhere {
+                } else if wrap_mode.allows_anywhere() {
                     let mut latest_anywhere_candidate = None;
                     let mut fitting_anywhere_candidate = None;
                     for (relative_start, _) in text[final_line_floor..].grapheme_indices(true) {
@@ -528,7 +545,7 @@ fn plan_text_lines_in_scratch(
             }
         })
     };
-    let mut opportunities = line_break_opportunities(text);
+    let mut opportunities = line_break_opportunities_for_mode(text, wrap_mode);
     let mut next_opportunity = opportunities.next();
     let lines = &mut scratch.lines;
     let mut line_start = 0usize;
@@ -550,7 +567,7 @@ fn plan_text_lines_in_scratch(
             let offset = opportunity.byte_offset;
             if offset > prefix_end {
                 chosen = last_fitting_allowed.or_else(|| {
-                    if wrap_mode == TextWrapMode::Anywhere {
+                    if wrap_mode.allows_anywhere() {
                         find_anywhere_break(line_start, prefix_end, line_max_width)
                     } else {
                         None
@@ -592,7 +609,7 @@ fn plan_text_lines_in_scratch(
                     if let Some(last_fitting_allowed) = last_fitting_allowed {
                         chosen = Some(last_fitting_allowed);
                     } else {
-                        let anywhere_break = if wrap_mode == TextWrapMode::Anywhere {
+                        let anywhere_break = if wrap_mode.allows_anywhere() {
                             find_anywhere_break(line_start, offset, line_max_width)
                         } else {
                             None
@@ -615,7 +632,7 @@ fn plan_text_lines_in_scratch(
                     if let Some(last_fitting_allowed) = last_fitting_allowed {
                         chosen = Some(last_fitting_allowed);
                     } else {
-                        let anywhere_break = if wrap_mode == TextWrapMode::Anywhere {
+                        let anywhere_break = if wrap_mode.allows_anywhere() {
                             find_anywhere_break(line_start, offset, line_max_width)
                         } else {
                             None
@@ -695,6 +712,26 @@ pub fn line_break_opportunities(text: &str) -> impl Iterator<Item = LineBreakOpp
             unicode_linebreak::BreakOpportunity::Mandatory => LineBreakKind::Mandatory,
         },
     })
+}
+
+fn line_break_opportunities_for_mode(
+    text: &str,
+    wrap_mode: TextWrapMode,
+) -> impl Iterator<Item = LineBreakOpportunity> + '_ {
+    line_break_opportunities(text).filter(move |opportunity| {
+        if !wrap_mode.groups_preserved_whitespace() || opportunity.kind != LineBreakKind::Allowed {
+            return true;
+        }
+        let offset = opportunity.byte_offset;
+        let previous = text[..offset].chars().next_back();
+        let next = text[offset..].chars().next();
+        !(previous.is_some_and(is_preserved_space_or_tab)
+            && next.is_some_and(is_preserved_space_or_tab))
+    })
+}
+
+fn is_preserved_space_or_tab(character: char) -> bool {
+    matches!(character, ' ' | '\t')
 }
 
 fn is_collapsible_line_edge_whitespace(character: char) -> bool {
@@ -1173,6 +1210,56 @@ mod tests {
         );
         assert!(lines.iter().all(|line| !line.overflows));
         assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn line_planner_keeps_preserved_whitespace_sequences_together() {
+        let text = "a   b";
+        let clusters = one_cluster_per_character(text);
+        let mut scratch = TextLinePlanScratch::default();
+
+        let lines = plan_text_lines_with_edge_widths_and_wrap_mode(
+            text,
+            &clusters,
+            None,
+            None,
+            None,
+            2.0,
+            TextWrapMode::WrapPreservedWhitespace,
+            &mut scratch,
+        )
+        .unwrap();
+
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 4 },
+                TextRange { start: 4, len: 1 }
+            ]
+        );
+        assert_lines_cover_source(text, lines);
+
+        let text = "a \t  b";
+        let clusters = one_cluster_per_character(text);
+        let lines = plan_text_lines_with_edge_widths_and_wrap_mode(
+            text,
+            &clusters,
+            None,
+            None,
+            None,
+            1.0,
+            TextWrapMode::WrapPreservedWhitespace,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 5 },
+                TextRange { start: 5, len: 1 }
+            ]
+        );
+        assert_lines_cover_source(text, lines);
     }
 
     #[test]
