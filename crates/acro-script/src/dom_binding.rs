@@ -337,6 +337,7 @@ const DOM_BOOTSTRAP: &str = r#"
     };
     activeDispatch = dispatchState;
     let propagationStopped = false;
+    let immediatePropagationStopped = false;
     const eventInit = {
       type,
       target,
@@ -347,7 +348,11 @@ const DOM_BOOTSTRAP: &str = r#"
       preventDefault() {
         if (eventInit.cancelable) dispatchState.defaultPrevented = true;
       },
-      stopPropagation() { propagationStopped = true; }
+      stopPropagation() { propagationStopped = true; },
+      stopImmediatePropagation() {
+        propagationStopped = true;
+        immediatePropagationStopped = true;
+      }
     };
     if (isTextEdit) {
       eventInit.cancelable = isBeforeInput;
@@ -390,6 +395,7 @@ const DOM_BOOTSTRAP: &str = r#"
               firstError = error;
             }
           }
+          if (immediatePropagationStopped) break;
         }
         for (let index = 0; index < entry.callbacks.length; index++) {
           entry.callbacks[index].dispatchEligible = false;

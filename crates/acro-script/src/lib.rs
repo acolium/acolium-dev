@@ -2714,6 +2714,42 @@ mod tests {
     }
 
     #[test]
+    fn stop_immediate_propagation_stops_all_listener_types() {
+        let (document, action) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.calls = []; const action = document.getElementById('action'); const middle = document.getElementById('middle'); const observe = type => { action.addEventListener(type, event => { calls.push(type + '-first'); event.stopImmediatePropagation(); }); action.addEventListener(type, () => calls.push(type + '-second')); middle.addEventListener(type, () => calls.push(type + '-middle')); }; ['click', 'beforeinput', 'input', 'change', 'keydown', 'keyup'].forEach(observe)"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        let before_input = runtime
+            .dispatch_before_input(action, Some("x"), ScriptInputType::InsertText)
+            .expect("beforeinput dispatch succeeds");
+        assert!(before_input.listeners_invoked);
+        assert_eq!(runtime.dispatch_input(action), Ok(true));
+        assert_eq!(runtime.dispatch_change(action), Ok(true));
+        assert_eq!(
+            runtime.dispatch_key_down(action, ScriptKey::Enter, false),
+            Ok(true)
+        );
+        assert_eq!(
+            runtime.dispatch_key_up(action, ScriptKey::Enter, false),
+            Ok(true)
+        );
+        assert_eq!(
+            runtime.evaluate("calls.join(',')"),
+            Ok(ScriptValue::String(
+                "click-first,beforeinput-first,input-first,change-first,keydown-first,keyup-first"
+                    .into()
+            ))
+        );
+    }
+
+    #[test]
     fn click_beforeinput_input_change_keydown_and_keyup_share_listener_cap_and_removal_slots() {
         let (document, action) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
