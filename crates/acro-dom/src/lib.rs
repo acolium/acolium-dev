@@ -1535,17 +1535,21 @@ impl Document {
         Ok(true)
     }
 
-    /// Returns whether an existing checkbox input is disabled by itself or an ancestor fieldset.
+    /// Returns whether a supported button or input is disabled by itself or an ancestor fieldset.
     ///
-    /// The first legend element child of each disabled fieldset exempts its descendants from
-    /// that fieldset's disabled state. Returns `None` when `id` is not a checkbox input.
+    /// Supported inputs are checkbox and the bounded text-value state. The first legend element
+    /// child of each disabled fieldset exempts its descendants from that fieldset's disabled
+    /// state. Returns `None` for other nodes and unsupported controls.
     #[must_use]
-    pub fn checkbox_is_disabled(&self, id: NodeId) -> Option<bool> {
+    pub fn supported_form_control_is_disabled(&self, id: NodeId) -> Option<bool> {
         let node = self.node(id)?;
         let NodeKind::Element(element) = node.kind() else {
             return None;
         };
-        if !is_checkbox_input(element) {
+        if !(is_checkbox_input(element)
+            || is_text_input(element)
+            || element.tag_name.eq_ignore_ascii_case("button"))
+        {
             return None;
         }
         if has_attribute(element, "disabled") {
@@ -1575,6 +1579,30 @@ impl Document {
             parent = parent_node.parent();
         }
         Some(false)
+    }
+
+    /// Returns whether a node is inside a supported form control disabled for user interaction.
+    #[must_use]
+    pub fn is_within_disabled_supported_form_control(&self, id: NodeId) -> bool {
+        let mut current = Some(id);
+        while let Some(node_id) = current {
+            if self.supported_form_control_is_disabled(node_id) == Some(true) {
+                return true;
+            }
+            current = self.node(node_id).and_then(Node::parent);
+        }
+        false
+    }
+
+    /// Returns whether an existing checkbox is disabled by itself or an ancestor fieldset.
+    #[must_use]
+    pub fn checkbox_is_disabled(&self, id: NodeId) -> Option<bool> {
+        self.node(id)
+            .is_some_and(|node| {
+                matches!(node.kind(), NodeKind::Element(element) if is_checkbox_input(element))
+            })
+            .then(|| self.supported_form_control_is_disabled(id))
+            .flatten()
     }
 
     /// Toggles a checkbox and marks its checkedness dirty without changing its attributes.
@@ -4008,6 +4036,79 @@ mod tests {
             "only the first legend child receives the disabled-fieldset exemption"
         );
         assert_eq!(document.checkbox_is_disabled(fieldset), None);
+    }
+
+    #[test]
+    fn supported_form_control_disabled_state_covers_buttons_and_text_inputs() {
+        let mut document = Document::new();
+        let direct_button = document
+            .create_element("button", vec![Attribute::new("DISABLED", "false")])
+            .unwrap();
+        let fieldset = document
+            .create_element("fieldset", vec![Attribute::new("disabled", "")])
+            .unwrap();
+        let first_legend = document.create_element("legend", vec![]).unwrap();
+        let wrapper = document.create_element("span", vec![]).unwrap();
+        let legend_input = document
+            .create_element("input", vec![Attribute::new("type", "text")])
+            .unwrap();
+        let disabled_button = document.create_element("button", vec![]).unwrap();
+        let disabled_button_child = document.create_element("span", vec![]).unwrap();
+        let disabled_text_input = document
+            .create_element("input", vec![Attribute::new("type", "text")])
+            .unwrap();
+        let unsupported_input = document
+            .create_element("input", vec![Attribute::new("type", "search")])
+            .unwrap();
+        let other_element = document.create_element("div", vec![]).unwrap();
+
+        document
+            .append_child(document.root(), direct_button)
+            .unwrap();
+        document.append_child(document.root(), fieldset).unwrap();
+        document.append_child(fieldset, first_legend).unwrap();
+        document.append_child(first_legend, wrapper).unwrap();
+        document.append_child(wrapper, legend_input).unwrap();
+        document.append_child(fieldset, disabled_button).unwrap();
+        document
+            .append_child(disabled_button, disabled_button_child)
+            .unwrap();
+        document
+            .append_child(fieldset, disabled_text_input)
+            .unwrap();
+        document
+            .append_child(document.root(), unsupported_input)
+            .unwrap();
+        document
+            .append_child(document.root(), other_element)
+            .unwrap();
+
+        assert_eq!(
+            document.supported_form_control_is_disabled(direct_button),
+            Some(true)
+        );
+        assert_eq!(
+            document.supported_form_control_is_disabled(legend_input),
+            Some(false),
+            "descendants of the first legend remain enabled"
+        );
+        assert_eq!(
+            document.supported_form_control_is_disabled(disabled_button),
+            Some(true)
+        );
+        assert!(document.is_within_disabled_supported_form_control(disabled_button_child));
+        assert_eq!(
+            document.supported_form_control_is_disabled(disabled_text_input),
+            Some(true)
+        );
+        assert_eq!(
+            document.supported_form_control_is_disabled(unsupported_input),
+            None
+        );
+        assert_eq!(
+            document.supported_form_control_is_disabled(other_element),
+            None
+        );
     }
 
     #[test]

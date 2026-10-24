@@ -632,7 +632,7 @@ mod demo {
                             }
                         }
                         if button == PointerButton::Primary && text_input_target.is_some() {
-                            self.active_target = self.hover_target;
+                            self.active_target = self.fixture_active_target();
                             style_changed |=
                                 self.apply_pending_interaction_restyle_preserving_press(font)?;
                         }
@@ -704,7 +704,7 @@ mod demo {
                         input_outcome.text_changed = text_changed;
                         effects.input_outcome = Some(input_outcome);
                         if button == PointerButton::Primary {
-                            self.active_target = self.hover_target;
+                            self.active_target = self.fixture_active_target();
                             style_changed |=
                                 self.apply_pending_interaction_restyle_preserving_press(font)?;
                         }
@@ -1129,8 +1129,10 @@ mod demo {
                 document.node(target)?.kind(),
                 NodeKind::Element(element) if element.tag_name.as_ref() == "button"
             );
-            (is_button && self.scene_has_element_hit_in_document(target, document))
-                .then_some(target)
+            (is_button
+                && document.supported_form_control_is_disabled(target) != Some(true)
+                && self.scene_has_element_hit_in_document(target, document))
+            .then_some(target)
         }
 
         fn fixture_keyboard_checkbox(&self) -> Option<acro_foundation::NodeId> {
@@ -1145,8 +1147,10 @@ mod demo {
                 document.node(target)?.kind(),
                 NodeKind::Element(element) if is_checkbox_element(element)
             );
-            (is_checkbox && self.scene_has_element_hit_in_document(target, document))
-                .then_some(target)
+            (is_checkbox
+                && document.supported_form_control_is_disabled(target) != Some(true)
+                && self.scene_has_element_hit_in_document(target, document))
+            .then_some(target)
         }
 
         fn fixture_keyboard_text_input(&self) -> Option<acro_foundation::NodeId> {
@@ -1161,8 +1165,10 @@ mod demo {
                 document.node(target)?.kind(),
                 NodeKind::Element(element) if is_text_input_element(element)
             );
-            (is_text_input && self.scene_has_element_hit_in_document(target, document))
-                .then_some(target)
+            (is_text_input
+                && document.supported_form_control_is_disabled(target) != Some(true)
+                && self.scene_has_element_hit_in_document(target, document))
+            .then_some(target)
         }
 
         fn text_input_pointer_gesture_is_valid(&self, gesture: TextInputPointerGesture) -> bool {
@@ -1509,7 +1515,9 @@ mod demo {
             }
             let (_, document) = self.retained_document.as_ref()?;
             matches!(document.node(target)?.kind(), NodeKind::Element(_))
-                .then_some(BrowserTaskEvent::Click { target })
+                .then_some(target)
+                .filter(|target| !document.is_within_disabled_supported_form_control(*target))
+                .map(|target| BrowserTaskEvent::Click { target })
         }
 
         fn fixture_keyboard_activation_task(
@@ -1546,6 +1554,7 @@ mod demo {
             }
             let (_, document) = self.retained_document.as_ref()?;
             if !matches!(document.node(target)?.kind(), NodeKind::Element(_))
+                || document.is_within_disabled_supported_form_control(target)
                 || !self.scene_has_element_hit_in_document(target, document)
             {
                 return None;
@@ -1572,6 +1581,7 @@ mod demo {
             }
             let (_, document) = self.retained_document.as_ref()?;
             if !matches!(document.node(target)?.kind(), NodeKind::Element(_))
+                || document.is_within_disabled_supported_form_control(target)
                 || !self.scene_has_element_hit_in_document(target, document)
             {
                 return None;
@@ -1595,6 +1605,25 @@ mod demo {
                 return None;
             }
             self.element_hover_target(position)
+                .filter(|target| !self.fixture_form_control_is_disabled(*target))
+        }
+
+        fn fixture_form_control_is_disabled(&self, target: acro_foundation::NodeId) -> bool {
+            if self.navigation.location().page != FixturePage::Index
+                || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
+            {
+                return false;
+            }
+            self.retained_document
+                .as_ref()
+                .is_some_and(|(_, document)| {
+                    document.is_within_disabled_supported_form_control(target)
+                })
+        }
+
+        fn fixture_active_target(&self) -> Option<acro_foundation::NodeId> {
+            self.hover_target
+                .filter(|target| !self.fixture_form_control_is_disabled(*target))
         }
 
         fn element_ancestor_from_document(
@@ -2203,6 +2232,7 @@ mod demo {
         Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("button")
                 || is_checkbox_element(element)
                 || is_text_input_element(element))
+            && document.supported_form_control_is_disabled(node_id) != Some(true)
     }
 
     fn is_checkbox_element(element: &ElementData) -> bool {
@@ -4625,6 +4655,86 @@ mod demo {
                 assert_eq!(model.chrome_focus, expected_chrome_focus);
                 assert_eq!(model.rendered_focus_target, expected_focus);
             }
+        }
+
+        #[test]
+        fn disabled_fixture_controls_leave_tab_order_and_drop_user_routes() {
+            let mut model = rendered_model(800.0);
+            let button = model.fixture_keyboard_button().unwrap();
+            let checkbox = model.fixture_keyboard_checkbox().unwrap();
+            let text_input = model.fixture_keyboard_text_input().unwrap();
+            let (_, document) = model.retained_document.as_mut().unwrap();
+            for target in [button, checkbox, text_input] {
+                document
+                    .set_element_attribute(target, "disabled", "")
+                    .unwrap();
+            }
+            assert_eq!(model.fixture_keyboard_button(), None);
+            assert_eq!(model.fixture_keyboard_checkbox(), None);
+            assert_eq!(model.fixture_keyboard_text_input(), None);
+            assert_eq!(model.focus_target(), None);
+            for target in [button, checkbox, text_input] {
+                assert_eq!(model.fixture_element_click_task(target), None);
+            }
+
+            let first_link = model.scene.link_hit_regions()[0].target_node;
+            for expected in [None, Some(first_link)] {
+                model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window: WindowId::new(1),
+                            key: KeyboardKey::Tab,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert_eq!(model.focus_target(), expected);
+                assert_ne!(model.focus_target(), Some(button));
+                assert_ne!(model.focus_target(), Some(checkbox));
+                assert_ne!(model.focus_target(), Some(text_input));
+            }
+
+            model.links.set_focused_link(&model.scene, None);
+            model
+                .keyboard
+                .set_focused_target(&model.scene, Some(button));
+            assert_eq!(model.focus_target(), Some(button));
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(effects.page_keydown_task, None);
+            assert_eq!(effects.page_task, None);
+
+            model.keyboard.set_focused_target(&model.scene, None);
+            let button_text = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| {
+                    model
+                        .scene
+                        .text_source(region.source)
+                        .is_some_and(|source| source.contains("Run the fixture from the keyboard"))
+                })
+                .copied()
+                .expect("fixture button has a text hit region");
+            let position = Point::new(
+                button_text.rect.origin.x + button_text.rect.size.width * 0.5,
+                CHROME_HEIGHT + button_text.rect.origin.y + button_text.rect.size.height * 0.5
+                    - model.scroll_offset.y,
+            );
+            assert_eq!(model.element_hover_target(position), Some(button));
+            assert_eq!(model.element_click_target(position), None);
+            model.hover_target = Some(button);
+            assert_eq!(model.fixture_active_target(), None);
         }
 
         #[test]

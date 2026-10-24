@@ -430,9 +430,9 @@ impl PageTaskRunner {
 
     /// Advances one synchronous task or one bounded slice of its microtask checkpoint.
     ///
-    /// `dispatch` runs once for each dequeued task except clicks targeting disabled checkboxes,
-    /// prevented keyboard-activation clicks and text-input tasks that cannot change a supported
-    /// input value. Complete text commits are
+    /// `dispatch` runs once for each dequeued task except user tasks targeting disabled supported
+    /// controls or their descendants, prevented keyboard-activation clicks and text-input tasks
+    /// that cannot change a supported input value. Complete text commits are
     /// inserted at the caret before the callback, which dispatches one corresponding `input`
     /// event after all their ordered chunks arrive. While a checkpoint
     /// remains pending, later calls pump that checkpoint without dequeuing or dispatching another
@@ -487,16 +487,32 @@ impl PageTaskRunner {
                 }
                 _ => None,
             };
-            let disabled_checkbox_click = click_target.is_some_and(|target| {
+            let form_control_target = match task.event() {
+                BrowserTaskEvent::Click { target }
+                | BrowserTaskEvent::ClickWithTextInputCaret { target, .. }
+                | BrowserTaskEvent::KeyboardActivate { target, .. }
+                | BrowserTaskEvent::KeyDown { target, .. }
+                | BrowserTaskEvent::KeyUp { target, .. }
+                | BrowserTaskEvent::SetTextInputCaret { target, .. }
+                | BrowserTaskEvent::SetTextInputSelection { target, .. }
+                | BrowserTaskEvent::TextInput { target, .. } => Some(target),
+                BrowserTaskEvent::PointerMove { .. } => None,
+            };
+            let disabled_form_control_task = form_control_target.is_some_and(|target| {
                 matches!(
                     self.runtime
                         .as_ref()
                         .expect("an active runner owns a script runtime")
-                        .with_document(|document| document.checkbox_is_disabled(target)),
-                    Ok(Some(true))
+                        .with_document(|document| {
+                            document.is_within_disabled_supported_form_control(target)
+                        }),
+                    Ok(true)
                 )
             });
-            if disabled_checkbox_click {
+            if disabled_form_control_task {
+                if let BrowserTaskEvent::TextInput { commit_id, .. } = task.event() {
+                    self.pending_text_input.remove(commit_id);
+                }
                 self.checkpoint = Some(TaskCheckpoint {
                     task,
                     jobs_attempted: 0,
@@ -1178,6 +1194,131 @@ mod tests {
         assert_eq!(
             runner.with_document(|document| document.input_checkedness(checkbox)),
             Ok(Some(true))
+        );
+    }
+
+    #[test]
+    fn disabled_supported_controls_drop_click_keyboard_and_text_input_tasks() {
+        let generation = generation();
+        let mut document = Document::new();
+        let button = document
+            .create_element("button", vec![Attribute::new("disabled", "")])
+            .expect("button fits default document limits");
+        let button_child = document
+            .create_element("span", vec![])
+            .expect("button child fits default document limits");
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("disabled", ""),
+                    Attribute::new("value", "x"),
+                ],
+            )
+            .expect("text input fits default document limits");
+        document.append_child(document.root(), button).unwrap();
+        document.append_child(button, button_child).unwrap();
+        document.append_child(document.root(), input).unwrap();
+        document.set_text_input_caret_offset(input, 0).unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("y")
+            .expect("text commit fits the bounded task payload");
+        let tasks = [
+            BrowserTask::new(generation, BrowserTaskEvent::Click { target: button }),
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::Click {
+                    target: button_child,
+                },
+            ),
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::ClickWithTextInputCaret {
+                    target: input,
+                    offset: 1,
+                },
+            ),
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::KeyDown {
+                    target: button,
+                    key: BrowserKey::Enter,
+                    shift: false,
+                },
+            ),
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::KeyUp {
+                    target: button,
+                    key: BrowserKey::Escape,
+                    shift: false,
+                },
+            ),
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::KeyboardActivate {
+                    target: button,
+                    key: KeyboardActivationKey::Enter,
+                },
+            ),
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::KeyDown {
+                    target: input,
+                    key: BrowserKey::ArrowRight,
+                    shift: false,
+                },
+            ),
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::SetTextInputCaret {
+                    target: input,
+                    offset: 1,
+                },
+            ),
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::SetTextInputSelection {
+                    target: input,
+                    anchor: 0,
+                    focus: 1,
+                },
+            ),
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::TextInput {
+                    target: input,
+                    text,
+                    commit_id: 1,
+                    chunk_index: 0,
+                    chunk_count: 1,
+                },
+            ),
+        ];
+        for task in tasks {
+            enqueue(&mut runner, task);
+        }
+
+        for task in tasks {
+            assert_eq!(
+                runner.run_next(generation, |_, _| -> () {
+                    panic!("disabled supported controls must not dispatch user tasks")
+                }),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task,
+                    jobs_attempted: 0,
+                }
+            );
+        }
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.text_input_caret_offset(input),
+                document.text_input_selection_range(input),
+            )),
+            Ok((Some("x".to_owned()), Some(0), None))
         );
     }
 
