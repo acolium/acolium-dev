@@ -71,10 +71,14 @@ pub enum BrowserTaskEvent {
         key: BrowserKey,
         shift: bool,
     },
-    /// A complete, bounded OS text commit for an already focused input.
+    /// One bounded chunk of an OS text commit for an already focused input.
+    ///
+    /// All chunks for a commit share an ID that is unique within the page generation.
     TextInput {
         target: NodeId,
         text: InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>,
+        /// Identifies one logical commit across its chunks.
+        commit_id: u64,
         chunk_index: u8,
         chunk_count: u8,
     },
@@ -322,6 +326,7 @@ mod tests {
             BrowserTaskEvent::TextInput {
                 target,
                 text,
+                commit_id: 7,
                 chunk_index: 0,
                 chunk_count: 1,
             },
@@ -335,10 +340,12 @@ mod tests {
             BrowserTaskEvent::TextInput {
                 target: actual,
                 text: actual_text,
+                commit_id,
                 chunk_index,
                 chunk_count,
             } if actual == target
                 && actual_text.as_str() == "東京"
+                && commit_id == 7
                 && chunk_index == 0
                 && chunk_count == 1
         ));
@@ -358,6 +365,7 @@ mod tests {
                 BrowserTaskEvent::TextInput {
                     target,
                     text,
+                    commit_id: 1,
                     chunk_index: 0,
                     chunk_count: 1,
                 },
@@ -382,6 +390,7 @@ mod tests {
                     BrowserTaskEvent::TextInput {
                         target,
                         text,
+                        commit_id: 1,
                         chunk_index,
                         chunk_count,
                     },

@@ -16,6 +16,8 @@ use crate::{
 
 /// Maximum microtasks allowed in one browser-task checkpoint.
 pub const MAX_MICROTASKS_PER_CHECKPOINT: usize = 4_096;
+/// Bounds retained text buffers to 64 KB per page runner.
+const MAX_PENDING_TEXT_INPUT_COMMITS: usize = 8;
 
 /// Fixed-size counts of script dispatch operations that reported an error.
 ///
@@ -185,71 +187,115 @@ pub struct PageTaskDispatchOutcome {
 
 #[derive(Default)]
 struct PendingTextInputCommit {
+    commit_id: u64,
     target: Option<NodeId>,
     chunk_count: u8,
     next_chunk_index: u8,
     text: String,
+    active: bool,
 }
 
 impl PendingTextInputCommit {
+    fn reset(&mut self) {
+        self.target = None;
+        self.chunk_count = 0;
+        self.next_chunk_index = 0;
+        self.text.clear();
+        self.active = false;
+    }
+}
+
+#[derive(Default)]
+struct PendingTextInputCommits {
+    commits: [PendingTextInputCommit; MAX_PENDING_TEXT_INPUT_COMMITS],
+}
+
+impl PendingTextInputCommits {
     fn insert_chunk(
         &mut self,
         runtime: &mut ScriptRuntime,
         target: NodeId,
         text: &str,
+        commit_id: u64,
         chunk_index: u8,
         chunk_count: u8,
     ) -> bool {
         if chunk_count == 1 {
-            self.clear();
+            self.remove(commit_id);
             let result = runtime.with_document_mut(|document| {
                 document.insert_text_input_value_at_caret(target, text)
             });
             return matches!(result, Ok(Ok(true)));
         }
 
+        let matching_slot = self
+            .commits
+            .iter()
+            .position(|pending| pending.active && pending.commit_id == commit_id);
         if chunk_index == 0 {
-            self.clear();
-            self.target = Some(target);
-            self.chunk_count = chunk_count;
-            self.next_chunk_index = 1;
-        } else if self.target != Some(target)
-            || self.chunk_count != chunk_count
-            || self.next_chunk_index != chunk_index
-        {
-            self.clear();
-            return false;
-        } else {
-            self.next_chunk_index += 1;
-        }
-
-        if self.text.len().saturating_add(text.len()) > MAX_TEXT_INPUT_COMMIT_BYTES
-            || (self.text.capacity() < MAX_TEXT_INPUT_COMMIT_BYTES
-                && self
+            let Some(slot) =
+                matching_slot.or_else(|| self.commits.iter().position(|pending| !pending.active))
+            else {
+                return false;
+            };
+            let pending = &mut self.commits[slot];
+            pending.reset();
+            if pending.text.capacity() < MAX_TEXT_INPUT_COMMIT_BYTES
+                && pending
                     .text
-                    .try_reserve_exact(MAX_TEXT_INPUT_COMMIT_BYTES - self.text.len())
-                    .is_err())
-        {
-            self.clear();
+                    .try_reserve_exact(MAX_TEXT_INPUT_COMMIT_BYTES)
+                    .is_err()
+            {
+                return false;
+            }
+            pending.commit_id = commit_id;
+            pending.target = Some(target);
+            pending.chunk_count = chunk_count;
+            pending.next_chunk_index = 1;
+            pending.text.push_str(text);
+            pending.active = true;
             return false;
         }
-        self.text.push_str(text);
 
-        if self.next_chunk_index != self.chunk_count {
+        let Some(slot) = matching_slot else {
+            return false;
+        };
+        let pending = &mut self.commits[slot];
+        if pending.target != Some(target)
+            || pending.chunk_count != chunk_count
+            || pending.next_chunk_index != chunk_index
+            || pending.text.len().saturating_add(text.len()) > MAX_TEXT_INPUT_COMMIT_BYTES
+        {
+            pending.reset();
+            return false;
+        }
+        pending.text.push_str(text);
+        pending.next_chunk_index += 1;
+
+        if pending.next_chunk_index != pending.chunk_count {
             return false;
         }
         let result = runtime.with_document_mut(|document| {
-            document.insert_text_input_value_at_caret(target, self.text.as_str())
+            document.insert_text_input_value_at_caret(target, pending.text.as_str())
         });
-        self.clear();
+        pending.reset();
         matches!(result, Ok(Ok(true)))
     }
 
     fn clear(&mut self) {
-        self.target = None;
-        self.chunk_count = 0;
-        self.next_chunk_index = 0;
-        self.text.clear();
+        for commit in &mut self.commits {
+            commit.reset();
+        }
+    }
+
+    fn remove(&mut self, commit_id: u64) {
+        if let Some(pending) = self
+            .commits
+            .iter_mut()
+            .find(|pending| pending.active && pending.commit_id == commit_id)
+        {
+            pending.reset();
+        }
     }
 }
 
@@ -294,7 +340,7 @@ pub struct PageTaskRunner {
     runtime: Option<ScriptRuntime>,
     retired_document: Option<Document>,
     checkpoint: Option<TaskCheckpoint>,
-    pending_text_input: PendingTextInputCommit,
+    pending_text_input: PendingTextInputCommits,
     dispatch_diagnostics: PageDispatchDiagnosticsHandle,
 }
 
@@ -329,7 +375,7 @@ impl PageTaskRunner {
             runtime: Some(runtime),
             retired_document: None,
             checkpoint: None,
-            pending_text_input: PendingTextInputCommit::default(),
+            pending_text_input: PendingTextInputCommits::default(),
             dispatch_diagnostics,
         })
     }
@@ -432,6 +478,7 @@ impl PageTaskRunner {
             let text_input_changed = if let BrowserTaskEvent::TextInput {
                 target,
                 text,
+                commit_id,
                 chunk_index,
                 chunk_count,
             } = task.event()
@@ -440,6 +487,7 @@ impl PageTaskRunner {
                     runtime,
                     target,
                     text.as_str(),
+                    commit_id,
                     chunk_index,
                     chunk_count,
                 )
@@ -717,6 +765,7 @@ impl PageTaskRunner {
 
 #[cfg(test)]
 mod tests {
+    use super::MAX_PENDING_TEXT_INPUT_COMMITS;
     use acro_dom::{Attribute, Document, DocumentLimits, NodeKind, TextInputCaretMove};
     use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, NodeId};
     use acro_script::{ScriptKey, ScriptLimits, ScriptRuntime, ScriptValue};
@@ -934,6 +983,7 @@ mod tests {
             BrowserTaskEvent::TextInput {
                 target: input,
                 text,
+                commit_id: 1,
                 chunk_index: 0,
                 chunk_count: 1,
             },
@@ -973,7 +1023,7 @@ mod tests {
     }
 
     #[test]
-    fn chunked_text_commit_preserves_insertion_order_and_dispatches_once() {
+    fn interleaved_chunked_text_commits_preserve_order_and_dispatch_once_each() {
         use std::cell::Cell;
 
         let generation = generation();
@@ -1007,19 +1057,24 @@ mod tests {
             .with_document(|document| document.mutation_revision())
             .unwrap();
         let input_dispatches = Cell::new(0);
+        let mut listener_registered = false;
         let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
             assert!(matches!(task.event(), BrowserTaskEvent::TextInput { .. }));
             input_dispatches.set(input_dispatches.get() + 1);
-            assert_eq!(
-                runtime.evaluate(
-                    "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; input.addEventListener('input', event => { status.data = input.value + ':' + event.bubbles + ':' + event.composed; });"
-                ),
-                Ok(ScriptValue::Undefined)
-            );
+            if !listener_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; input.addEventListener('input', event => { status.data = input.value + ':' + event.bubbles + ':' + event.composed; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listener_registered = true;
+            }
             runtime.dispatch_input(input)
         };
 
-        for (chunk_index, chunk) in ["a", "b"].into_iter().enumerate() {
+        for (commit_id, chunk_index, chunk) in [(1, 0, "a"), (2, 0, "X"), (1, 1, "b"), (2, 1, "Y")]
+        {
             let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str(chunk)
                 .expect("test chunk fits the fixed task payload");
             let task = BrowserTask::new(
@@ -1027,7 +1082,8 @@ mod tests {
                 BrowserTaskEvent::TextInput {
                     target: input,
                     text,
-                    chunk_index: chunk_index as u8,
+                    commit_id,
+                    chunk_index,
                     chunk_count: 2,
                 },
             );
@@ -1060,7 +1116,7 @@ mod tests {
             }
         }
 
-        assert_eq!(input_dispatches.get(), 1);
+        assert_eq!(input_dispatches.get(), 2);
         assert_eq!(
             runner.with_document(|document| (
                 document.text_input_value(input),
@@ -1071,10 +1127,70 @@ mod tests {
                 }),
             )),
             Ok((
-                Some("ab\u{301}S".to_owned()),
-                Some("ab\u{301}".len()),
-                Some("ab\u{301}S:true:true".to_owned()),
+                Some("ab\u{301}XYS".to_owned()),
+                Some("ab\u{301}XY".len()),
+                Some("ab\u{301}XYS:true:true".to_owned()),
             ))
+        );
+    }
+
+    #[test]
+    fn pending_text_input_commits_stay_within_the_fixed_transaction_limit() {
+        let generation = generation();
+        let (document, input, _) = document_with_text_input_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let make_task = |commit_id, chunk_index, value| {
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::TextInput {
+                    target: input,
+                    text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str(value)
+                        .expect("test chunk fits the fixed task payload"),
+                    commit_id,
+                    chunk_index,
+                    chunk_count: 2,
+                },
+            )
+        };
+        let mut dispatches = 0;
+
+        for commit_id in 1..=MAX_PENDING_TEXT_INPUT_COMMITS as u64 + 1 {
+            let task = make_task(commit_id, 0, "a");
+            enqueue(&mut runner, task);
+            assert_eq!(
+                runner.run_next(generation, |_, runtime| {
+                    PageTaskDispatchOutcome::from(runtime.dispatch_input(input))
+                }),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task,
+                    jobs_attempted: 0,
+                }
+            );
+        }
+
+        for commit_id in 1..=MAX_PENDING_TEXT_INPUT_COMMITS as u64 + 1 {
+            let task = make_task(commit_id, 1, "b");
+            enqueue(&mut runner, task);
+            assert_eq!(
+                runner.run_next(generation, |_, runtime| {
+                    dispatches += 1;
+                    PageTaskDispatchOutcome::from(runtime.dispatch_input(input))
+                }),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task,
+                    jobs_attempted: 0,
+                }
+            );
+        }
+
+        assert_eq!(dispatches, MAX_PENDING_TEXT_INPUT_COMMITS);
+        assert_eq!(
+            runner.with_document(|document| document.text_input_value(input)),
+            Ok(Some(format!(
+                "seed{}",
+                "ab".repeat(MAX_PENDING_TEXT_INPUT_COMMITS)
+            )))
         );
     }
 
@@ -1175,6 +1291,7 @@ mod tests {
             BrowserTaskEvent::TextInput {
                 target: input,
                 text,
+                commit_id: 1,
                 chunk_index: 0,
                 chunk_count: 1,
             },
@@ -1263,6 +1380,7 @@ mod tests {
             BrowserTaskEvent::TextInput {
                 target: input,
                 text,
+                commit_id: 1,
                 chunk_index: 0,
                 chunk_count: 1,
             },

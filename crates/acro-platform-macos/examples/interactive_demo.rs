@@ -502,6 +502,7 @@ mod demo {
                 }
                 PlatformEvent::TextInput {
                     text,
+                    commit_id,
                     chunk_index,
                     chunk_count,
                     ..
@@ -513,6 +514,7 @@ mod demo {
                             .map(|target| BrowserTaskEvent::TextInput {
                                 target,
                                 text,
+                                commit_id,
                                 chunk_index,
                                 chunk_count,
                             });
@@ -2918,6 +2920,7 @@ mod demo {
             let event = PlatformEvent::TextInput {
                 window,
                 text,
+                commit_id: 1,
                 chunk_index: 0,
                 chunk_count: 1,
             };
@@ -2947,6 +2950,7 @@ mod demo {
                 Some(BrowserTaskEvent::TextInput {
                     target,
                     text,
+                    commit_id: 1,
                     chunk_index: 0,
                     chunk_count: 1,
                 }),
@@ -3013,6 +3017,7 @@ mod demo {
                     PlatformEvent::TextInput {
                         window: WindowId::new(1),
                         text,
+                        commit_id: 2,
                         chunk_index: 0,
                         chunk_count: 1,
                     },
@@ -3027,6 +3032,7 @@ mod demo {
                 BrowserTaskEvent::TextInput {
                     target,
                     text,
+                    commit_id: 2,
                     chunk_index: 0,
                     chunk_count: 1,
                 }
@@ -6029,6 +6035,7 @@ mod demo {
                 window,
                 text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("x")
                     .expect("one byte fits the platform payload"),
+                commit_id: 1,
                 chunk_index: 0,
                 chunk_count: 1,
             });
@@ -6046,6 +6053,7 @@ mod demo {
                     window,
                     text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("x")
                         .expect("one byte fits the platform payload"),
+                    commit_id: 1,
                     chunk_index: 0,
                     chunk_count: 1,
                 }),

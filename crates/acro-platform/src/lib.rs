@@ -205,9 +205,13 @@ pub enum PlatformEvent {
         shift: bool,
     },
     /// One UTF-8 chunk from a bounded OS committed-text event.
+    ///
+    /// Every chunk in one commit carries the same ID, unique among commits submitted to a page
+    /// worker, so concurrent producers cannot combine separate text commits.
     TextInput {
         window: WindowId,
         text: InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>,
+        commit_id: u64,
         chunk_index: u8,
         chunk_count: u8,
     },
@@ -251,6 +255,7 @@ mod tests {
             window: WindowId::new(4),
             text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("東京")
                 .expect("text fits the platform payload"),
+            commit_id: 7,
             chunk_index: 0,
             chunk_count: 1,
         };

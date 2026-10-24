@@ -140,9 +140,16 @@ mod macos {
         ime_allowed: bool,
         window_error: Option<OsError>,
         pointer_diagnostics: bool,
+        next_text_input_commit_id: u64,
     }
 
     impl NativeApplication<'_> {
+        fn allocate_text_input_commit_id(&mut self) -> Option<u64> {
+            let commit_id = self.next_text_input_commit_id;
+            self.next_text_input_commit_id = commit_id.checked_add(1)?;
+            Some(commit_id)
+        }
+
         fn report_pointer_sample(&mut self, window_scale_factor: f64) {
             if self.pointer_diagnostics {
                 self.handler
@@ -317,13 +324,16 @@ mod macos {
                 }
                 WindowEvent::Ime(Ime::Commit(text)) if self.handler.text_input_allowed() => {
                     if let Some(chunks) = committed_text_chunks(&text) {
-                        for text in chunks {
-                            self.handler.event(PlatformEvent::TextInput {
-                                window: acro_window,
-                                text: text.text,
-                                chunk_index: text.index,
-                                chunk_count: text.count,
-                            });
+                        if let Some(commit_id) = self.allocate_text_input_commit_id() {
+                            for text in chunks {
+                                self.handler.event(PlatformEvent::TextInput {
+                                    window: acro_window,
+                                    text: text.text,
+                                    commit_id,
+                                    chunk_index: text.index,
+                                    chunk_count: text.count,
+                                });
+                            }
                         }
                     }
                 }
@@ -592,6 +602,7 @@ mod macos {
                 ime_allowed: false,
                 window_error: None,
                 pointer_diagnostics,
+                next_text_input_commit_id: 1,
             };
             event_loop
                 .run_app(&mut application)
@@ -672,12 +683,35 @@ mod macos {
                 ime_allowed: false,
                 window_error: None,
                 pointer_diagnostics: false,
+                next_text_input_commit_id: 1,
             };
 
             application.dispatch_user_wakeup();
 
             drop(application);
             assert_eq!(handler.wake_count, 1);
+        }
+
+        #[test]
+        fn committed_text_ids_are_unique_and_stop_before_wrapping() {
+            let mut handler = WakeRecorder::default();
+            let mut application = NativeApplication {
+                handler: &mut handler,
+                window: None,
+                pointer_position: NativePointerPosition::default(),
+                pressed_modifiers: PressedModifiers::default(),
+                cursor_style: CursorStyle::Default,
+                ime_allowed: false,
+                window_error: None,
+                pointer_diagnostics: false,
+                next_text_input_commit_id: 41,
+            };
+
+            assert_eq!(application.allocate_text_input_commit_id(), Some(41));
+            assert_eq!(application.allocate_text_input_commit_id(), Some(42));
+            application.next_text_input_commit_id = u64::MAX;
+            assert_eq!(application.allocate_text_input_commit_id(), None);
+            assert_eq!(application.allocate_text_input_commit_id(), None);
         }
 
         #[test]
