@@ -1229,6 +1229,30 @@ mod tests {
     }
 
     #[test]
+    fn line_planner_covers_consecutive_and_trailing_mandatory_breaks() {
+        let text = "a\n\nb";
+        let lines = plan_text_lines(text, &one_cluster_per_character(text), 100.0).unwrap();
+
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 2 },
+                TextRange { start: 2, len: 1 },
+                TextRange { start: 3, len: 1 },
+            ]
+        );
+        assert_lines_cover_source(text, &lines);
+
+        let text = "a\n";
+        let lines = plan_text_lines(text, &one_cluster_per_character(text), 100.0).unwrap();
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [TextRange { start: 0, len: 2 }]
+        );
+        assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
     fn line_planner_streams_pending_mandatory_breaks_after_backtracking() {
         let text = "a b\nc";
         let lines = plan_text_lines(text, &one_cluster_per_character(text), 1.5).unwrap();
