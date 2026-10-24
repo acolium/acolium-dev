@@ -34,7 +34,7 @@ mod demo {
     };
     use acro_platform_macos::{MacApplication, MacPointerSample, MacWindow, MacWindowHandler};
     use acro_scene::{Scene, SceneHit};
-    use acro_script::{ScriptLimits, ScriptRuntime};
+    use acro_script::{ScriptLimits, ScriptRuntime, ScriptValue};
     use acro_style::Color;
 
     const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; }</style></head><body id=\"fixture-page\">\
@@ -67,7 +67,7 @@ mod demo {
         <p>History is held in memory and has a fixed entry limit.</p>\
         <h2 id=\"destination\">Destination</h2>\
         <p>The fragment target is resolved against this trusted fixture page.</p>\
-        <p><a href=\"index.html#top\">Return to the demo page</a></p>\
+        <p><a id=\"return-demo\" href=\"index.html#top\">Return to the demo page</a></p>\
         </body></html>";
 
     const MAX_HREF_BYTES: usize = 512;
@@ -969,9 +969,7 @@ mod demo {
                             .activate_focused_link(&self.scene)
                             .filter(|request| self.focus_target() == Some(request.source_node))
                         {
-                            if self.navigation.location().page == FixturePage::Index
-                                && effects.page_keydown_task.is_some()
-                            {
+                            if effects.page_keydown_task.is_some() {
                                 effects.pending_link_default = Some(request);
                             } else {
                                 effects.page_task = self.fixture_script_task(&request);
@@ -1606,9 +1604,9 @@ mod demo {
             key: KeyboardKey,
             shift: bool,
         ) -> Option<BrowserTaskEvent> {
+            let current_page = self.navigation.location().page;
             if self.chrome_focus.is_some()
-                || self.navigation.location().page != FixturePage::Index
-                || self.rendered_page != Some(FixturePage::Index)
+                || self.rendered_page != Some(current_page)
                 || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
             {
                 return None;
@@ -1818,9 +1816,9 @@ mod demo {
             generation: NavigationGeneration,
             request: &NavigationRequest,
         ) -> Option<NavigationRequest> {
+            let current_page = self.navigation.location().page;
             if self.document_generation() != Some(generation)
-                || self.navigation.location().page != FixturePage::Index
-                || self.rendered_page != Some(FixturePage::Index)
+                || self.rendered_page != Some(current_page)
                 || self.focus_target() != Some(request.source_node)
                 || self.links.focused_link() != Some(request.source_node)
                 || !self.scene.link_hit_regions().iter().any(|region| {
@@ -2398,10 +2396,16 @@ mod demo {
             DocumentSnapshotLimits::default(),
             move |task, runtime: &mut ScriptRuntime| {
                 if !listener_registration_attempted {
-                    let registration_result = runtime.evaluate(
-                        "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Keyboard button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keyup ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-text-input')) status.firstChild.data = 'Fixture text: ' + event.target.value; });",
-                    );
-                    listener_registration_attempted = registration_result.is_ok();
+                    match runtime.evaluate("document.getElementById('fixture-page') !== null") {
+                        Ok(ScriptValue::Boolean(false)) => listener_registration_attempted = true,
+                        Ok(ScriptValue::Boolean(true)) => {
+                            let registration_result = runtime.evaluate(
+                                "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Keyboard button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keyup ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-text-input')) status.firstChild.data = 'Fixture text: ' + event.target.value; });",
+                            );
+                            listener_registration_attempted = registration_result.is_ok();
+                        }
+                        _ => {}
+                    }
                 }
                 match task.event() {
                     BrowserTaskEvent::Click { target }
@@ -4912,6 +4916,183 @@ mod demo {
             assert_eq!(
                 application.model.navigation.location().page,
                 FixturePage::Index
+            );
+            assert!(application.pending_link_defaults.is_empty());
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn details_fixture_enter_navigates_after_an_uncancelled_keydown_result() {
+            let mut application = InteractiveDemo {
+                model: rendered_model_at(
+                    FixtureLocation {
+                        page: FixturePage::Details,
+                        fragment: None,
+                    },
+                    800.0,
+                ),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            let generation = application.model.document_generation().unwrap();
+            let document = application.model.worker_document().unwrap();
+            let worker_waker = application.event_loop_waker.clone().unwrap();
+            let worker = super::spawn_fixture_worker(generation, document, worker_waker).unwrap();
+            application.page_worker = Some(LivePageWorker { generation, worker });
+            application.next_dispatch_result_id = Some(0);
+
+            let target = application.model.scene.link_hit_regions()[0].target_node;
+            assert!(
+                application
+                    .model
+                    .links
+                    .focus_next_link(&application.model.scene, false)
+            );
+            assert_eq!(application.model.links.focused_link(), Some(target));
+            let effects = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                application.model.navigation.location().page,
+                FixturePage::Details
+            );
+            assert_eq!(effects.page_task, None);
+            assert!(effects.pending_link_default.is_some());
+            application.submit_page_effects(
+                Some(generation),
+                effects.page_keydown_task,
+                effects.page_keyup_task,
+                effects.page_task,
+                effects.pending_link_default,
+            );
+
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while application.model.navigation.location().page != FixturePage::Index {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("allowed Details keydown publishes its result");
+                application.consume_page_updates(Some(&TestMeasurer));
+            }
+            assert_eq!(
+                application.model.navigation.location().page,
+                FixturePage::Index
+            );
+            assert_ne!(application.model.document_generation(), Some(generation));
+            assert!(application.pending_link_defaults.is_empty());
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn details_fixture_enter_respects_prevent_default() {
+            let mut application = InteractiveDemo {
+                model: rendered_model_at(
+                    FixtureLocation {
+                        page: FixturePage::Details,
+                        fragment: None,
+                    },
+                    800.0,
+                ),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            let generation = application.model.document_generation().unwrap();
+            let document = application.model.worker_document().unwrap();
+            let worker_waker = application.event_loop_waker.clone().unwrap();
+            let mut listener_registration_attempted = false;
+            let worker = PageWorker::spawn_with_update_wakeup(
+                generation,
+                document,
+                ScriptLimits::default(),
+                DocumentSnapshotLimits::default(),
+                move |task, runtime| {
+                    if !listener_registration_attempted {
+                        listener_registration_attempted = runtime
+                            .evaluate("document.getElementById('return-demo').addEventListener('keydown', function(event) { event.preventDefault(); });")
+                            .is_ok();
+                    }
+                    match task.event() {
+                        BrowserTaskEvent::KeyDown { target, key, shift } => {
+                            PageTaskDispatchOutcome::from(runtime.dispatch_key_down_with_outcome(
+                                target,
+                                key.script_key(),
+                                shift,
+                            ))
+                        }
+                        _ => PageTaskDispatchOutcome::default(),
+                    }
+                },
+                move || worker_waker(),
+            )
+            .unwrap();
+            application.page_worker = Some(LivePageWorker { generation, worker });
+            application.next_dispatch_result_id = Some(0);
+
+            let target = application.model.scene.link_hit_regions()[0].target_node;
+            assert!(
+                application
+                    .model
+                    .links
+                    .focus_next_link(&application.model.scene, false)
+            );
+            assert_eq!(application.model.links.focused_link(), Some(target));
+            let effects = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                application.model.navigation.location().page,
+                FixturePage::Details
+            );
+            assert!(effects.pending_link_default.is_some());
+            application.submit_page_effects(
+                Some(generation),
+                effects.page_keydown_task,
+                effects.page_keyup_task,
+                effects.page_task,
+                effects.pending_link_default,
+            );
+
+            wake_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("preventDefault publishes the Details keydown result");
+            application.consume_page_updates(Some(&TestMeasurer));
+            assert_eq!(
+                application.model.navigation.location().page,
+                FixturePage::Details
             );
             assert!(application.pending_link_defaults.is_empty());
             assert!(matches!(
