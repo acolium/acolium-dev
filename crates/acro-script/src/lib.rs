@@ -2166,6 +2166,68 @@ mod tests {
     }
 
     #[test]
+    fn checked_radio_attribute_mutations_normalize_through_element_methods() {
+        let mut document = Document::new();
+        let first = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "first"),
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .expect("first radio fits default document limits");
+        let moved = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "moved"),
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "other"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .expect("moved radio fits default document limits");
+        let checked_peer = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "checked-peer"),
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "checked-choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .expect("checked peer fits default document limits");
+        let checked_target = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "checked-target"),
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "checked-choice"),
+                ],
+            )
+            .expect("checked target fits default document limits");
+        for id in [first, moved, checked_peer, checked_target] {
+            document
+                .append_child(document.root(), id)
+                .expect("radio is connected");
+        }
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "const first = document.getElementById('first'); const moved = document.getElementById('moved'); const checkedPeer = document.getElementById('checked-peer'); const checkedTarget = document.getElementById('checked-target'); moved.setAttribute('NAME', 'choice'); const afterName = `${first.checked}|${moved.checked}`; checkedTarget.setAttribute('checked', ''); const afterChecked = `${checkedPeer.checked}|${checkedTarget.checked}`; checkedTarget.removeAttribute('CHECKED'); `${afterName}|${afterChecked}|${checkedTarget.checked}`"
+            ),
+            Ok(ScriptValue::String("false|true|false|true|false".into()))
+        );
+    }
+
+    #[test]
     fn text_input_value_property_tracks_dirty_value_and_dom_string_conversion() {
         let mut document = Document::new();
         let input = document

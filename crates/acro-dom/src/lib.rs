@@ -3,6 +3,7 @@
 
 use acro_foundation::NodeId;
 use std::borrow::Cow;
+use std::collections::HashMap;
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Maximum UTF-8 payload accepted by one text-node replacement.
@@ -87,6 +88,24 @@ struct TextInputCaretState {
     selection_anchor: Option<u32>,
 }
 
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+struct RadioGroupScope {
+    tree_root: NodeId,
+    form_owner: Option<NodeId>,
+}
+
+#[derive(Clone, Debug)]
+struct RadioGroupIndexKey {
+    scope: RadioGroupScope,
+    name: Box<str>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct RadioIndex {
+    node_ids: Vec<NodeId>,
+    checked_groups: HashMap<RadioGroupScope, HashMap<Box<str>, NodeId>>,
+}
+
 impl Node {
     #[must_use]
     pub fn kind(&self) -> &NodeKind {
@@ -138,7 +157,7 @@ pub enum TextInputCaretMove {
 #[derive(Clone, Debug)]
 pub struct Document {
     nodes: Vec<Node>,
-    radio_node_ids: Vec<NodeId>,
+    radio_index: Option<Box<RadioIndex>>,
     checkedness_states: Vec<u8>,
     text_input_values: Vec<Option<String>>,
     text_input_caret_states: Vec<TextInputCaretState>,
@@ -175,6 +194,8 @@ pub struct DomMemoryStats {
     pub node_count: usize,
     pub node_buffer_capacity_bytes: usize,
     pub radio_node_index_buffer_capacity_bytes: usize,
+    pub checked_radio_group_index_buffer_capacity_bytes: usize,
+    pub checked_radio_group_index_key_bytes: usize,
     pub checkedness_state_bytes: usize,
     pub checkedness_state_buffer_capacity_bytes: usize,
     pub text_input_value_state_bytes: usize,
@@ -197,6 +218,8 @@ impl DomMemoryStats {
     pub fn accounted_bytes(self) -> usize {
         self.node_buffer_capacity_bytes
             .saturating_add(self.radio_node_index_buffer_capacity_bytes)
+            .saturating_add(self.checked_radio_group_index_buffer_capacity_bytes)
+            .saturating_add(self.checked_radio_group_index_key_bytes)
             .saturating_add(self.checkedness_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_value_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_caret_state_buffer_capacity_bytes)
@@ -242,7 +265,7 @@ impl Document {
                 last_child: None,
                 next_sibling: None,
             }],
-            radio_node_ids: Vec::new(),
+            radio_index: None,
             checkedness_states: Vec::new(),
             text_input_values: Vec::new(),
             text_input_caret_states: Vec::new(),
@@ -284,10 +307,26 @@ impl Document {
         let mut stats = DomMemoryStats {
             node_count: self.nodes.len(),
             node_buffer_capacity_bytes: self.nodes.capacity() * std::mem::size_of::<Node>(),
-            radio_node_index_buffer_capacity_bytes: self
-                .radio_node_ids
-                .capacity()
-                .saturating_mul(std::mem::size_of::<NodeId>()),
+            radio_node_index_buffer_capacity_bytes: self.radio_index.as_ref().map_or(0, |index| {
+                index
+                    .node_ids
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<NodeId>())
+            }),
+            checked_radio_group_index_buffer_capacity_bytes: self.radio_index.as_ref().map_or(
+                0,
+                |index| {
+                    std::mem::size_of::<RadioIndex>().saturating_add(
+                        index
+                            .checked_groups
+                            .capacity()
+                            .saturating_mul(std::mem::size_of::<(
+                                RadioGroupScope,
+                                HashMap<Box<str>, NodeId>,
+                            )>()),
+                    )
+                },
+            ),
             checkedness_state_bytes: self.checkedness_states.len(),
             checkedness_state_buffer_capacity_bytes: self.checkedness_states.capacity(),
             text_input_value_state_bytes: self
@@ -316,6 +355,22 @@ impl Document {
                 .saturating_mul(std::mem::size_of::<Option<u32>>()),
             ..DomMemoryStats::default()
         };
+        for groups in self
+            .radio_index
+            .iter()
+            .flat_map(|index| index.checked_groups.values())
+        {
+            stats.checked_radio_group_index_buffer_capacity_bytes = stats
+                .checked_radio_group_index_buffer_capacity_bytes
+                .saturating_add(
+                    groups
+                        .capacity()
+                        .saturating_mul(std::mem::size_of::<(Box<str>, NodeId)>()),
+                );
+            stats.checked_radio_group_index_key_bytes = stats
+                .checked_radio_group_index_key_bytes
+                .saturating_add(groups.keys().map(|name| name.len()).sum::<usize>());
+        }
         for node in &self.nodes {
             match node.kind() {
                 NodeKind::Element(element) => {
@@ -394,6 +449,24 @@ impl Document {
 
         let previous_radio = is_radio_input(element);
         let next_radio = is_radio_input_with_attributes(&element.tag_name, &attributes);
+        let radio_name_changed = element_attribute_value(element, "name")
+            != attributes
+                .iter()
+                .find(|attribute| attribute.name.eq_ignore_ascii_case("name"))
+                .map(|attribute| attribute.value.as_ref());
+        let checked_attribute_changed = has_checked_attribute(element)
+            != attributes
+                .iter()
+                .any(|attribute| attribute.name.eq_ignore_ascii_case("checked"));
+        let form_attribute_changed = has_attribute(element, "form")
+            != attributes
+                .iter()
+                .any(|attribute| attribute.name.eq_ignore_ascii_case("form"));
+        let radio_group_changed = previous_radio != next_radio
+            || radio_name_changed
+            || checked_attribute_changed
+            || form_attribute_changed;
+        let normalize_radio_group = next_radio && radio_group_changed;
         let old_value_mode = input_value_mode(element);
         let new_value_mode = element.tag_name.eq_ignore_ascii_case("input").then(|| {
             input_value_mode_for_type(
@@ -467,6 +540,9 @@ impl Document {
             self.text_input_value_buffer_capacity_bytes
         };
         let next_revision = self.next_mutation_revision()?;
+        let previous_checked_radio_group = radio_group_changed
+            .then(|| self.checked_radio_group_index_key(id))
+            .flatten();
         let node = &mut self.nodes[id.index()];
         let NodeKind::Element(element) = &mut node.kind else {
             unreachable!("element kind was checked before mutation");
@@ -494,6 +570,12 @@ impl Document {
         self.text_input_value_buffer_capacity_bytes = next_value_buffer_capacity_bytes;
         self.mutation_revision = next_revision;
         self.update_radio_node_index(id, previous_radio, next_radio);
+        if let Some(key) = previous_checked_radio_group {
+            self.remove_checked_radio_group_index_key(id, &key);
+        }
+        if normalize_radio_group {
+            self.normalize_checked_radio_group(id);
+        }
         Ok(())
     }
 
@@ -547,6 +629,11 @@ impl Document {
             .filter(|&bytes| bytes <= self.limits.max_string_payload_bytes)
             .ok_or(DomError::StringPayloadLimitExceeded)?;
         let next_revision = self.next_mutation_revision()?;
+        let previous_checked_radio_group = (name.eq_ignore_ascii_case("name")
+            || name.eq_ignore_ascii_case("checked")
+            || name.eq_ignore_ascii_case("form"))
+        .then(|| self.checked_radio_group_index_key(id))
+        .flatten();
 
         let node = &mut self.nodes[id.index()];
         let NodeKind::Element(element) = &mut node.kind else {
@@ -562,6 +649,15 @@ impl Document {
         self.mutation_revision = next_revision;
         if name.eq_ignore_ascii_case("value") {
             self.reset_clean_text_input_caret(id);
+        }
+        if name.eq_ignore_ascii_case("name")
+            || name.eq_ignore_ascii_case("checked")
+            || name.eq_ignore_ascii_case("form")
+        {
+            if let Some(key) = previous_checked_radio_group {
+                self.remove_checked_radio_group_index_key(id, &key);
+            }
+            self.normalize_checked_radio_group(id);
         }
         Ok(())
     }
@@ -675,6 +771,11 @@ impl Document {
             .filter(|&bytes| bytes <= self.limits.max_string_payload_bytes)
             .ok_or(DomError::StringPayloadLimitExceeded)?;
         let next_revision = self.next_mutation_revision()?;
+        let previous_checked_radio_group = (name.eq_ignore_ascii_case("name")
+            || name.eq_ignore_ascii_case("checked")
+            || name.eq_ignore_ascii_case("form"))
+        .then(|| self.checked_radio_group_index_key(id))
+        .flatten();
 
         let node = &mut self.nodes[id.index()];
         let NodeKind::Element(element) = &mut node.kind else {
@@ -695,6 +796,15 @@ impl Document {
         self.mutation_revision = next_revision;
         if name.eq_ignore_ascii_case("value") {
             self.reset_clean_text_input_caret(id);
+        }
+        if name.eq_ignore_ascii_case("name")
+            || name.eq_ignore_ascii_case("checked")
+            || name.eq_ignore_ascii_case("form")
+        {
+            if let Some(key) = previous_checked_radio_group {
+                self.remove_checked_radio_group_index_key(id, &key);
+            }
+            self.normalize_checked_radio_group(id);
         }
         Ok(())
     }
@@ -736,6 +846,11 @@ impl Document {
             .checked_sub(removed_string_bytes)
             .ok_or(DomError::StringPayloadLimitExceeded)?;
         let next_revision = self.next_mutation_revision()?;
+        let previous_checked_radio_group = (name.eq_ignore_ascii_case("name")
+            || name.eq_ignore_ascii_case("checked")
+            || name.eq_ignore_ascii_case("form"))
+        .then(|| self.checked_radio_group_index_key(id))
+        .flatten();
 
         let node = &mut self.nodes[id.index()];
         let NodeKind::Element(element) = &mut node.kind else {
@@ -747,6 +862,15 @@ impl Document {
         self.mutation_revision = next_revision;
         if removed_value_attribute {
             self.reset_clean_text_input_caret(id);
+        }
+        if name.eq_ignore_ascii_case("name")
+            || name.eq_ignore_ascii_case("checked")
+            || name.eq_ignore_ascii_case("form")
+        {
+            if let Some(key) = previous_checked_radio_group {
+                self.remove_checked_radio_group_index_key(id, &key);
+            }
+            self.normalize_checked_radio_group(id);
         }
         Ok(true)
     }
@@ -826,6 +950,10 @@ impl Document {
         if !present && matching_count == 0 {
             return Ok(());
         }
+        let previous_checked_radio_group = (name.eq_ignore_ascii_case("checked")
+            || name.eq_ignore_ascii_case("form"))
+        .then(|| self.checked_radio_group_index_key(id))
+        .flatten();
 
         if present {
             if matching_count > 0 {
@@ -890,6 +1018,12 @@ impl Document {
             self.attribute_count = next_attribute_count;
             self.string_payload_bytes = next_string_payload_bytes;
             self.mutation_revision = next_revision;
+        }
+        if name.eq_ignore_ascii_case("checked") || name.eq_ignore_ascii_case("form") {
+            if let Some(key) = previous_checked_radio_group {
+                self.remove_checked_radio_group_index_key(id, &key);
+            }
+            self.normalize_checked_radio_group(id);
         }
         Ok(())
     }
@@ -1797,12 +1931,7 @@ impl Document {
             if !checked {
                 return Ok(false);
             }
-            let checked_group_member = self.radio_node_ids.iter().copied().any(|candidate| {
-                candidate != id
-                    && self.same_radio_group(id, candidate)
-                    && self.input_checkedness(candidate) == Some(true)
-            });
-            if !checked_group_member {
+            if !self.has_checked_radio_group_peer(id) {
                 return Ok(false);
             }
         }
@@ -1820,18 +1949,9 @@ impl Document {
             },
         );
         if checked {
-            for candidate in self.radio_node_ids.iter().copied() {
-                if candidate != id
-                    && self.same_radio_group(id, candidate)
-                    && self.input_checkedness(candidate) == Some(true)
-                {
-                    set_checkedness_state(
-                        &mut self.checkedness_states,
-                        candidate.index(),
-                        CHECKEDNESS_DIRTY_UNCHECKED,
-                    );
-                }
-            }
+            self.normalize_checked_radio_group(id);
+        } else {
+            self.remove_checked_radio_group_index_for_node(id);
         }
         self.mutation_revision = next_revision;
         Ok(true)
@@ -1863,7 +1983,7 @@ impl Document {
         }
 
         let revision_before_activation = self.mutation_revision;
-        let previous_checked = self.radio_node_ids.iter().copied().find(|candidate| {
+        let previous_checked = self.checked_radio_group_member(id).filter(|candidate| {
             self.same_radio_group(id, *candidate)
                 && self.input_checkedness(*candidate) == Some(true)
         });
@@ -1929,12 +2049,7 @@ impl Document {
             if !checked {
                 return Ok(false);
             }
-            let has_checked_group_member = self.radio_node_ids.iter().copied().any(|candidate| {
-                candidate != id
-                    && self.same_radio_group(id, candidate)
-                    && self.input_checkedness(candidate) == Some(true)
-            });
-            if !has_checked_group_member {
+            if !self.has_checked_radio_group_peer(id) {
                 return Ok(false);
             }
         }
@@ -1951,18 +2066,9 @@ impl Document {
             },
         );
         if checked {
-            for candidate in self.radio_node_ids.iter().copied() {
-                if candidate != id
-                    && self.same_radio_group(id, candidate)
-                    && self.input_checkedness(candidate) == Some(true)
-                {
-                    set_checkedness_state(
-                        &mut self.checkedness_states,
-                        candidate.index(),
-                        CHECKEDNESS_DIRTY_UNCHECKED,
-                    );
-                }
-            }
+            self.normalize_checked_radio_group(id);
+        } else {
+            self.remove_checked_radio_group_index_for_node(id);
         }
         Ok(true)
     }
@@ -1992,6 +2098,259 @@ impl Document {
         }
 
         self.nearest_ancestor_form(first) == self.nearest_ancestor_form(second)
+    }
+
+    fn normalize_checked_radio_group(&mut self, id: NodeId) {
+        let checked_radio = self.node(id).is_some_and(
+            |node| matches!(node.kind(), NodeKind::Element(element) if is_radio_input(element)),
+        ) && self.input_checkedness(id) == Some(true);
+        if !checked_radio {
+            return;
+        }
+
+        if self.tree_root(id) == Some(self.root()) {
+            let scope = RadioGroupScope {
+                tree_root: self.root(),
+                form_owner: self.nearest_ancestor_form(id),
+            };
+            let name = self.nodes.get(id.index()).and_then(|node| {
+                let NodeKind::Element(element) = node.kind() else {
+                    return None;
+                };
+                if !is_radio_input(element) || has_attribute(element, "form") {
+                    return None;
+                }
+                element_attribute_value(element, "name").filter(|name| !name.is_empty())
+            });
+            let Some(name) = name else {
+                return;
+            };
+            let previous = self
+                .radio_index
+                .as_ref()
+                .and_then(|index| index.checked_groups.get(&scope))
+                .and_then(|groups| groups.get(name))
+                .copied();
+            if let Some(previous) = previous.filter(|previous| *previous != id) {
+                let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
+                self.checkedness_states.resize(state_bytes, 0);
+                set_checkedness_state(
+                    &mut self.checkedness_states,
+                    previous.index(),
+                    CHECKEDNESS_DIRTY_UNCHECKED,
+                );
+            }
+            let groups = self
+                .radio_index
+                .get_or_insert_with(Box::default)
+                .checked_groups
+                .entry(scope)
+                .or_default();
+            if let Some(member) = groups.get_mut(name) {
+                *member = id;
+            } else {
+                groups.insert(name.into(), id);
+            }
+            return;
+        }
+
+        let radio_node_ids = self
+            .radio_index
+            .as_ref()
+            .map_or(&[][..], |index| index.node_ids.as_slice());
+        for candidate in radio_node_ids.iter().copied() {
+            if candidate != id
+                && self.same_radio_group(id, candidate)
+                && self.input_checkedness(candidate) == Some(true)
+            {
+                let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
+                self.checkedness_states.resize(state_bytes, 0);
+                set_checkedness_state(
+                    &mut self.checkedness_states,
+                    candidate.index(),
+                    CHECKEDNESS_DIRTY_UNCHECKED,
+                );
+            }
+        }
+    }
+
+    fn connected_radio_group(&self, id: NodeId) -> Option<(RadioGroupScope, &str)> {
+        let tree_root = self.tree_root(id)?;
+        if tree_root != self.root() {
+            return None;
+        }
+        let node = self.node(id)?;
+        let NodeKind::Element(element) = node.kind() else {
+            return None;
+        };
+        if !is_radio_input(element) || has_attribute(element, "form") {
+            return None;
+        }
+        let name = element_attribute_value(element, "name")?;
+        if name.is_empty() {
+            return None;
+        }
+        Some((
+            RadioGroupScope {
+                tree_root,
+                form_owner: self.nearest_ancestor_form(id),
+            },
+            name,
+        ))
+    }
+
+    fn checked_radio_group_index_key(&self, id: NodeId) -> Option<RadioGroupIndexKey> {
+        if self.input_checkedness(id) != Some(true) {
+            return None;
+        }
+        let (scope, name) = self.connected_radio_group(id)?;
+        Some(RadioGroupIndexKey {
+            scope,
+            name: name.into(),
+        })
+    }
+
+    fn remove_checked_radio_group_index_key(&mut self, id: NodeId, key: &RadioGroupIndexKey) {
+        let Some(index) = self.radio_index.as_mut() else {
+            return;
+        };
+        let remove_scope = index
+            .checked_groups
+            .get_mut(&key.scope)
+            .is_some_and(|groups| {
+                if groups.get(&*key.name) == Some(&id) {
+                    groups.remove(&*key.name);
+                }
+                groups.is_empty()
+            });
+        if remove_scope {
+            index.checked_groups.remove(&key.scope);
+        }
+    }
+
+    fn remove_checked_radio_group_index_for_node(&mut self, id: NodeId) {
+        if self.tree_root(id) != Some(self.root()) {
+            return;
+        }
+        let scope = RadioGroupScope {
+            tree_root: self.root(),
+            form_owner: self.nearest_ancestor_form(id),
+        };
+        let name = self.nodes.get(id.index()).and_then(|node| {
+            let NodeKind::Element(element) = node.kind() else {
+                return None;
+            };
+            if !is_radio_input(element) || has_attribute(element, "form") {
+                return None;
+            }
+            element_attribute_value(element, "name").filter(|name| !name.is_empty())
+        });
+        let Some(name) = name else {
+            return;
+        };
+        let Some(index) = self.radio_index.as_mut() else {
+            return;
+        };
+        let remove_scope = index.checked_groups.get_mut(&scope).is_some_and(|groups| {
+            if groups.get(name) == Some(&id) {
+                groups.remove(name);
+            }
+            groups.is_empty()
+        });
+        if remove_scope {
+            index.checked_groups.remove(&scope);
+        }
+    }
+
+    fn checked_radio_group_member(&self, id: NodeId) -> Option<NodeId> {
+        if let Some((scope, name)) = self.connected_radio_group(id) {
+            return self
+                .radio_index
+                .as_ref()
+                .and_then(|index| index.checked_groups.get(&scope))
+                .and_then(|groups| groups.get(name))
+                .copied();
+        }
+        if self.tree_root(id) == Some(self.root()) {
+            return None;
+        }
+        self.radio_node_ids().iter().copied().find(|candidate| {
+            self.same_radio_group(id, *candidate)
+                && self.input_checkedness(*candidate) == Some(true)
+        })
+    }
+
+    fn has_checked_radio_group_peer(&self, id: NodeId) -> bool {
+        if let Some((scope, name)) = self.connected_radio_group(id) {
+            return self
+                .radio_index
+                .as_ref()
+                .and_then(|index| index.checked_groups.get(&scope))
+                .and_then(|groups| groups.get(name))
+                .is_some_and(|candidate| *candidate != id);
+        }
+        if self.tree_root(id) == Some(self.root()) {
+            return false;
+        }
+        self.radio_node_ids().iter().copied().any(|candidate| {
+            candidate != id
+                && self.same_radio_group(id, candidate)
+                && self.input_checkedness(candidate) == Some(true)
+        })
+    }
+
+    fn normalize_connected_radio_subtree(&mut self, subtree_root: NodeId) {
+        if self.tree_root(subtree_root) != Some(self.root()) {
+            return;
+        }
+
+        let mut first_checked_radio = None;
+        let mut checked_radios = Vec::new();
+        let mut current = Some(subtree_root);
+        while let Some(id) = current {
+            let is_checked_radio = self.node(id).is_some_and(
+                |node| matches!(node.kind(), NodeKind::Element(element) if is_radio_input(element)),
+            ) && self.input_checkedness(id) == Some(true);
+            if is_checked_radio {
+                if let Some(first) = first_checked_radio {
+                    if checked_radios.is_empty() {
+                        checked_radios.push(first);
+                    }
+                    checked_radios.push(id);
+                } else {
+                    first_checked_radio = Some(id);
+                }
+            }
+            current = self.next_node_within_subtree(id, subtree_root);
+        }
+
+        if checked_radios.is_empty() {
+            if let Some(id) = first_checked_radio {
+                self.normalize_checked_radio_group(id);
+            }
+        } else {
+            for id in checked_radios.into_iter().rev() {
+                self.normalize_checked_radio_group(id);
+            }
+        }
+    }
+
+    fn next_node_within_subtree(&self, id: NodeId, subtree_root: NodeId) -> Option<NodeId> {
+        if let Some(first_child) = self.node(id)?.first_child() {
+            return Some(first_child);
+        }
+
+        let mut current = id;
+        loop {
+            if current == subtree_root {
+                return None;
+            }
+            let node = self.node(current)?;
+            if let Some(next_sibling) = node.next_sibling() {
+                return Some(next_sibling);
+            }
+            current = node.parent()?;
+        }
     }
 
     fn tree_root(&self, mut id: NodeId) -> Option<NodeId> {
@@ -2047,7 +2406,10 @@ impl Document {
             next_sibling: None,
         });
         if is_radio_element {
-            self.radio_node_ids.push(id);
+            self.radio_index
+                .get_or_insert_with(Box::default)
+                .node_ids
+                .push(id);
         }
         if !self.checkedness_states.is_empty() {
             self.checkedness_states
@@ -2068,18 +2430,30 @@ impl Document {
 
     fn update_radio_node_index(&mut self, id: NodeId, was_radio: bool, is_radio: bool) {
         match (was_radio, is_radio) {
-            (false, true) => self.radio_node_ids.push(id),
+            (false, true) => self
+                .radio_index
+                .get_or_insert_with(Box::default)
+                .node_ids
+                .push(id),
             (true, false) => {
-                if let Some(index) = self
-                    .radio_node_ids
-                    .iter()
-                    .position(|candidate| *candidate == id)
-                {
-                    self.radio_node_ids.remove(index);
+                if let Some(radio_index) = self.radio_index.as_mut() {
+                    if let Some(index) = radio_index
+                        .node_ids
+                        .iter()
+                        .position(|candidate| *candidate == id)
+                    {
+                        radio_index.node_ids.remove(index);
+                    }
                 }
             }
             _ => {}
         }
+    }
+
+    fn radio_node_ids(&self) -> &[NodeId] {
+        self.radio_index
+            .as_deref()
+            .map_or(&[], |index| index.node_ids.as_slice())
     }
 
     fn next_mutation_revision(&self) -> Result<u64, DomError> {
@@ -2151,6 +2525,7 @@ impl Document {
         }
         self.nodes[parent.index()].last_child = Some(child);
         self.mutation_revision = next_revision;
+        self.normalize_connected_radio_subtree(child);
         Ok(())
     }
 
@@ -2243,6 +2618,7 @@ impl Document {
         } else {
             self.nodes[parent.index()].first_child = Some(child);
         }
+        self.normalize_connected_radio_subtree(child);
     }
 
     fn would_create_cycle(&self, parent: NodeId, child: NodeId) -> bool {
@@ -4629,10 +5005,233 @@ mod tests {
     }
 
     #[test]
+    fn radio_group_mutations_normalize_checked_members() {
+        let mut document = Document::new();
+        let checked_radio = |document: &mut Document, name: &str| {
+            document
+                .create_element(
+                    "input",
+                    vec![
+                        Attribute::new("type", "radio"),
+                        Attribute::new("name", name),
+                        Attribute::new("checked", ""),
+                    ],
+                )
+                .unwrap()
+        };
+        let name_peer = checked_radio(&mut document, "destination");
+        let moved_radio = checked_radio(&mut document, "source");
+        document.append_child(document.root(), name_peer).unwrap();
+        document.append_child(document.root(), moved_radio).unwrap();
+
+        let revision = document.mutation_revision();
+        document
+            .set_element_attribute_value(moved_radio, "name", "destination")
+            .unwrap();
+        assert_eq!(document.input_checkedness(moved_radio), Some(true));
+        assert_eq!(document.input_checkedness(name_peer), Some(false));
+        assert_eq!(document.mutation_revision(), revision + 1);
+        assert_eq!(
+            document
+                .radio_index
+                .as_ref()
+                .unwrap()
+                .checked_groups
+                .values()
+                .find_map(|groups| groups.get("destination")),
+            Some(&moved_radio)
+        );
+
+        let source_peer = checked_radio(&mut document, "source");
+        document.append_child(document.root(), source_peer).unwrap();
+        assert_eq!(document.input_checkedness(moved_radio), Some(true));
+        assert_eq!(document.input_checkedness(source_peer), Some(true));
+
+        let type_peer = checked_radio(&mut document, "type-destination");
+        let type_target = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "checkbox"),
+                    Attribute::new("name", "type-destination"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), type_peer).unwrap();
+        document.append_child(document.root(), type_target).unwrap();
+        document
+            .set_element_attribute(type_target, "type", "radio")
+            .unwrap();
+        assert_eq!(document.input_checkedness(type_target), Some(true));
+        assert_eq!(document.input_checkedness(type_peer), Some(false));
+
+        let checked_peer = checked_radio(&mut document, "checked-choice");
+        let checked_target = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "checked-choice"),
+                ],
+            )
+            .unwrap();
+        document
+            .append_child(document.root(), checked_peer)
+            .unwrap();
+        document
+            .append_child(document.root(), checked_target)
+            .unwrap();
+        document
+            .set_element_boolean_attribute(checked_target, "checked", true)
+            .unwrap();
+        assert_eq!(document.input_checkedness(checked_target), Some(true));
+        assert_eq!(document.input_checkedness(checked_peer), Some(false));
+        document
+            .remove_element_attribute(checked_target, "checked")
+            .unwrap();
+        assert_eq!(document.input_checkedness(checked_target), Some(false));
+        let checked_replacement = checked_radio(&mut document, "checked-choice");
+        document
+            .append_child(document.root(), checked_replacement)
+            .unwrap();
+        assert_eq!(document.input_checkedness(checked_replacement), Some(true));
+        assert!(
+            !document
+                .radio_index
+                .as_ref()
+                .unwrap()
+                .checked_groups
+                .values()
+                .any(|groups| groups.get("checked-choice") == Some(&checked_target))
+        );
+
+        let form_target = checked_radio(&mut document, "form-choice");
+        document.append_child(document.root(), form_target).unwrap();
+        document
+            .set_element_attribute(form_target, "form", "external-form")
+            .unwrap();
+        let form_peer = checked_radio(&mut document, "form-choice");
+        document.append_child(document.root(), form_peer).unwrap();
+        assert_eq!(document.input_checkedness(form_target), Some(true));
+        assert_eq!(document.input_checkedness(form_peer), Some(true));
+        document
+            .remove_element_attribute(form_target, "form")
+            .unwrap();
+        assert_eq!(document.input_checkedness(form_target), Some(true));
+        assert_eq!(document.input_checkedness(form_peer), Some(false));
+
+        let dirty_peer = checked_radio(&mut document, "dirty-choice");
+        let dirty_target = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "dirty-choice"),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), dirty_peer).unwrap();
+        document
+            .append_child(document.root(), dirty_target)
+            .unwrap();
+        assert_eq!(
+            document.set_radio_checkedness(dirty_target, false),
+            Ok(true)
+        );
+        document
+            .set_element_boolean_attribute(dirty_target, "checked", true)
+            .unwrap();
+        assert_eq!(document.input_checkedness(dirty_target), Some(false));
+        assert_eq!(document.input_checkedness(dirty_peer), Some(true));
+    }
+
+    #[test]
+    fn checked_radio_subtree_normalizes_in_tree_order_when_connected() {
+        let mut document = Document::new();
+        let container = document.create_element("div", vec![]).unwrap();
+        let first_created = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let second_created = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        document.append_child(container, second_created).unwrap();
+        document.append_child(container, first_created).unwrap();
+        assert_eq!(document.input_checkedness(first_created), Some(true));
+        assert_eq!(document.input_checkedness(second_created), Some(true));
+
+        let revision = document.mutation_revision();
+        document.append_child(document.root(), container).unwrap();
+        assert_eq!(document.input_checkedness(second_created), Some(true));
+        assert_eq!(document.input_checkedness(first_created), Some(false));
+        assert_eq!(document.mutation_revision(), revision + 1);
+    }
+
+    #[test]
+    fn insert_before_paths_normalize_newly_connected_checked_radios() {
+        let mut document = Document::new();
+        let parent = document.create_element("div", vec![]).unwrap();
+        let checked_radio = |document: &mut Document| {
+            document
+                .create_element(
+                    "input",
+                    vec![
+                        Attribute::new("type", "radio"),
+                        Attribute::new("name", "choice"),
+                        Attribute::new("checked", ""),
+                    ],
+                )
+                .unwrap()
+        };
+        let first = checked_radio(&mut document);
+        let reference = document.create_element("span", vec![]).unwrap();
+        document.append_child(document.root(), parent).unwrap();
+        document.append_child(parent, first).unwrap();
+        document.append_child(parent, reference).unwrap();
+
+        let inserted = checked_radio(&mut document);
+        document.insert_before(parent, reference, inserted).unwrap();
+        assert_eq!(document.input_checkedness(first), Some(false));
+        assert_eq!(document.input_checkedness(inserted), Some(true));
+
+        let inserted_last = checked_radio(&mut document);
+        document
+            .insert_before_with_predecessor(parent, reference, Some(inserted), inserted_last)
+            .unwrap();
+        assert_eq!(document.input_checkedness(inserted), Some(false));
+        assert_eq!(document.input_checkedness(inserted_last), Some(true));
+    }
+
+    #[test]
     fn radio_candidate_index_tracks_type_changes_and_is_accounted_in_snapshots() {
         let mut document = Document::new();
+        let checked_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "selection"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
         document
-            .create_element("input", vec![Attribute::new("type", "radio")])
+            .append_child(document.root(), checked_radio)
             .unwrap();
         document
             .create_element("input", vec![Attribute::new("type", "text")])
@@ -4640,37 +5239,67 @@ mod tests {
         document.create_element("div", vec![]).unwrap();
 
         let stats = document.memory_stats();
-        assert_eq!(document.radio_node_ids.len(), 1);
+        assert_eq!(document.radio_node_ids().len(), 1);
         assert_eq!(
             stats.radio_node_index_buffer_capacity_bytes,
-            document.radio_node_ids.capacity() * std::mem::size_of::<acro_foundation::NodeId>()
+            document.radio_index.as_ref().unwrap().node_ids.capacity()
+                * std::mem::size_of::<acro_foundation::NodeId>()
         );
         assert!(
             stats.radio_node_index_buffer_capacity_bytes
-                >= document.radio_node_ids.len() * std::mem::size_of::<acro_foundation::NodeId>()
+                >= std::mem::size_of_val(document.radio_node_ids())
         );
         assert!(stats.accounted_bytes() >= stats.radio_node_index_buffer_capacity_bytes);
+        assert_eq!(stats.checked_radio_group_index_key_bytes, "selection".len());
+        assert!(stats.checked_radio_group_index_buffer_capacity_bytes > 0);
+        assert!(stats.accounted_bytes() >= stats.checked_radio_group_index_key_bytes);
+        let checked_snapshot = document.clone();
+        assert_eq!(
+            checked_snapshot
+                .radio_index
+                .as_ref()
+                .unwrap()
+                .checked_groups
+                .values()
+                .find_map(|groups| groups.get("selection")),
+            Some(&checked_radio)
+        );
+        assert_eq!(
+            checked_snapshot
+                .memory_stats()
+                .checked_radio_group_index_key_bytes,
+            "selection".len()
+        );
 
         let text = document.node_ids().nth(2).unwrap();
         document
             .set_element_attribute(text, "type", "radio")
             .unwrap();
-        assert_eq!(document.radio_node_ids.len(), 2);
+        assert_eq!(document.radio_node_ids().len(), 2);
         let radio = document.node_ids().nth(1).unwrap();
         document
             .set_element_attribute(radio, "type", "text")
             .unwrap();
-        assert_eq!(document.radio_node_ids, [text]);
+        assert_eq!(document.radio_node_ids(), [text]);
 
         let snapshot = document.clone();
-        assert_eq!(snapshot.radio_node_ids.len(), 1);
+        assert_eq!(snapshot.radio_node_ids().len(), 1);
         assert_eq!(
             snapshot
                 .memory_stats()
                 .radio_node_index_buffer_capacity_bytes,
-            snapshot.radio_node_ids.capacity() * std::mem::size_of::<acro_foundation::NodeId>()
+            snapshot.radio_index.as_ref().unwrap().node_ids.capacity()
+                * std::mem::size_of::<acro_foundation::NodeId>()
         );
-        assert_eq!(snapshot.radio_node_ids, [text]);
+        assert_eq!(snapshot.radio_node_ids(), [text]);
+        assert!(
+            snapshot
+                .radio_index
+                .as_ref()
+                .unwrap()
+                .checked_groups
+                .is_empty()
+        );
     }
 
     #[test]

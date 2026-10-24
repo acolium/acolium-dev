@@ -93,6 +93,99 @@ fn run_case(node_count: usize, radio_node_count: usize) {
     );
 }
 
+fn run_connected_subtree_case(radio_count: usize, same_group: bool) {
+    let mut samples = Vec::with_capacity(7);
+    let mut group_index_capacity_bytes = 0;
+    let mut group_index_key_bytes = 0;
+    for _ in 0..7 {
+        let mut document = Document::new();
+        let container = document.create_element("div", vec![]).unwrap();
+        for index in 0..radio_count {
+            let name = if same_group {
+                "choice".to_owned()
+            } else {
+                format!("choice-{index}")
+            };
+            let radio = document
+                .create_element(
+                    "input",
+                    vec![
+                        Attribute::new("type", "radio"),
+                        Attribute::new("name", name),
+                        Attribute::new("checked", ""),
+                    ],
+                )
+                .unwrap();
+            document.append_child(container, radio).unwrap();
+        }
+
+        let started = Instant::now();
+        document.append_child(document.root(), container).unwrap();
+        samples.push(started.elapsed());
+        let stats = document.memory_stats();
+        group_index_capacity_bytes = stats.checked_radio_group_index_buffer_capacity_bytes;
+        group_index_key_bytes = stats.checked_radio_group_index_key_bytes;
+    }
+
+    println!(
+        "connected_subtree,{radio_count},{},{:.3},{group_index_capacity_bytes},{group_index_key_bytes}",
+        if same_group {
+            "same_group"
+        } else {
+            "unique_groups"
+        },
+        median(samples).as_secs_f64() * 1_000.0,
+    );
+}
+
+fn run_individual_insert_case(radio_count: usize, same_group: bool) {
+    let mut samples = Vec::with_capacity(7);
+    let mut group_index_capacity_bytes = 0;
+    let mut group_index_key_bytes = 0;
+    for _ in 0..7 {
+        let mut document = Document::new();
+        let mut radios = Vec::with_capacity(radio_count);
+        for index in 0..radio_count {
+            let name = if same_group {
+                "choice".to_owned()
+            } else {
+                format!("choice-{index}")
+            };
+            radios.push(
+                document
+                    .create_element(
+                        "input",
+                        vec![
+                            Attribute::new("type", "radio"),
+                            Attribute::new("name", name),
+                            Attribute::new("checked", ""),
+                        ],
+                    )
+                    .unwrap(),
+            );
+        }
+
+        let started = Instant::now();
+        for radio in radios {
+            document.append_child(document.root(), radio).unwrap();
+        }
+        samples.push(started.elapsed());
+        let stats = document.memory_stats();
+        group_index_capacity_bytes = stats.checked_radio_group_index_buffer_capacity_bytes;
+        group_index_key_bytes = stats.checked_radio_group_index_key_bytes;
+    }
+
+    println!(
+        "individual_insert,{radio_count},{},{:.3},{group_index_capacity_bytes},{group_index_key_bytes}",
+        if same_group {
+            "same_group"
+        } else {
+            "unique_groups"
+        },
+        median(samples).as_secs_f64() * 1_000.0,
+    );
+}
+
 fn main() {
     println!(
         "document_nodes,radio_nodes,median_microseconds_per_selection,radio_index_capacity_bytes,checkedness_state_bytes"
@@ -101,4 +194,14 @@ fn main() {
         run_case(node_count, 2);
     }
     run_case(32_768, 32_767);
+
+    println!(
+        "operation,radio_nodes,group_shape,median_milliseconds,group_index_capacity_bytes,group_index_key_bytes"
+    );
+    for radio_count in [16, 64, 256, 512, 1_024] {
+        run_connected_subtree_case(radio_count, true);
+        run_connected_subtree_case(radio_count, false);
+        run_individual_insert_case(radio_count, true);
+        run_individual_insert_case(radio_count, false);
+    }
 }
