@@ -281,7 +281,12 @@ impl TabSize {
         if self.is_length() {
             self.value()
         } else {
-            space_advance * self.value()
+            let interval = f64::from(space_advance) * f64::from(self.value());
+            if interval.is_finite() && interval > f64::from(f32::MAX) {
+                f32::MAX
+            } else {
+                interval as f32
+            }
         }
     }
 }
@@ -2378,6 +2383,21 @@ mod tests {
         assert_eq!(style_for("default"), number(4.0));
         assert_eq!(ComputedStyle::default().tab_size, number(8.0));
         assert_eq!(std::mem::size_of::<TabSize>(), std::mem::size_of::<f32>());
+    }
+
+    #[test]
+    fn tab_size_number_interval_saturates_at_finite_geometry_limit() {
+        let interval = TabSize::number(f32::MAX).unwrap().interval(8.0);
+
+        assert_eq!(interval, f32::MAX);
+        assert!(interval.is_finite());
+        assert!(TabSize::number(2.0).unwrap().interval(f32::NAN).is_nan());
+        assert!(
+            TabSize::number(2.0)
+                .unwrap()
+                .interval(f32::INFINITY)
+                .is_infinite()
+        );
     }
 
     #[test]

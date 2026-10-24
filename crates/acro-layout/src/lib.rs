@@ -13,9 +13,10 @@ use acro_style::{
     VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 use acro_text::{
-    LineBreakPlanError, ShapedClusterMetric, ShapedText, ShapedTextId, TextDirection,
-    TextLinePlanScratch, TextResourceId, TextResources, TextResourcesBuilder, TextWrapMode,
-    WordBreakMode, is_break_spaces_separator, plan_text_lines_with_edge_widths_and_modes,
+    LineBreakPlanError, PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId,
+    TextDirection, TextLinePlanScratch, TextResourceId, TextResources, TextResourcesBuilder,
+    TextWrapMode, WordBreakMode, is_break_spaces_separator,
+    plan_text_lines_with_edge_widths_and_modes,
 };
 use unicode_bidi::BidiInfo;
 use unicode_segmentation::UnicodeSegmentation;
@@ -2949,6 +2950,8 @@ struct LayoutTextScratch {
     pending_segments: Vec<PendingTextSegment>,
 }
 
+const MAX_TAB_PLAN_REFINEMENTS: usize = 8;
+
 fn text_inline_metrics(
     shaped: Option<&ShapedText>,
     line_height: LineHeight,
@@ -3146,7 +3149,11 @@ fn layout_text(
         WordBreak::Normal => WordBreakMode::Normal,
         WordBreak::BreakAll => WordBreakMode::BreakAll,
     };
-    let mut planned_lines = plan_text_lines_with_edge_widths_and_modes(
+    let mut planner_line_advance = initial_line_advance;
+    let mut midline_line_break = false;
+    let mut first_line_width = first_line_width;
+    let mut first_and_last_line_width = first_and_last_line_width;
+    let mut planned_lines = plan_layout_text_lines(
         &scratch.planner_text,
         &scratch.cluster_metrics,
         first_line_width,
@@ -3156,36 +3163,75 @@ fn layout_text(
         wrap_mode,
         word_break_mode,
         &mut scratch.line_plan,
-    )
-    .map_err(|error| match error {
-        LineBreakPlanError::TextTooLarge => LayoutError::TextNodeTooLarge,
-        LineBreakPlanError::InvalidWidth | LineBreakPlanError::InvalidCluster => {
-            LayoutError::InvalidTextMetrics
-        }
-    })?;
+    )?;
     if wrap_mode != TextWrapMode::NoWrap
         && starts_midline
         && planned_lines.first().is_some_and(|line| line.overflows)
     {
         flow.break_line(fragments, images, boxes);
-        let first_line_width = (flow.width - flow.x).max(0.0);
-        planned_lines = plan_text_lines_with_edge_widths_and_modes(
+        planner_line_advance = 0.0;
+        midline_line_break = true;
+        first_line_width = Some((flow.width - flow.x).max(0.0));
+        first_and_last_line_width = last_line_width
+            .map(|_| (first_line_width.unwrap_or(0.0) - closing_edge_width).max(0.0));
+        planned_lines = plan_layout_text_lines(
             &scratch.planner_text,
             &scratch.cluster_metrics,
-            Some(first_line_width),
+            first_line_width,
             last_line_width,
-            last_line_width.map(|_| (first_line_width - closing_edge_width).max(0.0)),
+            first_and_last_line_width,
             available_width,
             wrap_mode,
             word_break_mode,
             &mut scratch.line_plan,
-        )
-        .map_err(|error| match error {
-            LineBreakPlanError::TextTooLarge => LayoutError::TextNodeTooLarge,
-            LineBreakPlanError::InvalidWidth | LineBreakPlanError::InvalidCluster => {
-                LayoutError::InvalidTextMetrics
+        )?;
+    }
+    if tab_metrics.is_some() && wrap_mode != TextWrapMode::NoWrap {
+        for _ in 0..MAX_TAB_PLAN_REFINEMENTS {
+            let changed = refresh_planned_tab_advances(
+                &scratch.planner_text,
+                planned_lines,
+                &mut scratch.cluster_metrics,
+                planner_line_advance,
+                tab_metrics.ok_or(LayoutError::InvalidTextMetrics)?,
+            )?;
+            if !changed {
+                break;
             }
-        })?;
+            planned_lines = plan_layout_text_lines(
+                &scratch.planner_text,
+                &scratch.cluster_metrics,
+                first_line_width,
+                last_line_width,
+                first_and_last_line_width,
+                available_width,
+                wrap_mode,
+                word_break_mode,
+                &mut scratch.line_plan,
+            )?;
+            if !midline_line_break
+                && starts_midline
+                && planned_lines.first().is_some_and(|line| line.overflows)
+            {
+                flow.break_line(fragments, images, boxes);
+                planner_line_advance = 0.0;
+                midline_line_break = true;
+                first_line_width = Some((flow.width - flow.x).max(0.0));
+                first_and_last_line_width = last_line_width
+                    .map(|_| (first_line_width.unwrap_or(0.0) - closing_edge_width).max(0.0));
+                planned_lines = plan_layout_text_lines(
+                    &scratch.planner_text,
+                    &scratch.cluster_metrics,
+                    first_line_width,
+                    last_line_width,
+                    first_and_last_line_width,
+                    available_width,
+                    wrap_mode,
+                    word_break_mode,
+                    &mut scratch.line_plan,
+                )?;
+            }
+        }
     }
     let line_count = planned_lines.len();
 
@@ -3273,6 +3319,94 @@ fn layout_text(
         flow.break_line(fragments, images, boxes);
     }
     Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn plan_layout_text_lines<'a>(
+    text: &str,
+    clusters: &[ShapedClusterMetric],
+    first_line_width: Option<f32>,
+    last_line_width: Option<f32>,
+    first_and_last_line_width: Option<f32>,
+    max_width: f32,
+    wrap_mode: TextWrapMode,
+    word_break_mode: WordBreakMode,
+    scratch: &'a mut TextLinePlanScratch,
+) -> Result<&'a [PlannedTextLine], LayoutError> {
+    plan_text_lines_with_edge_widths_and_modes(
+        text,
+        clusters,
+        first_line_width,
+        last_line_width,
+        first_and_last_line_width,
+        max_width,
+        wrap_mode,
+        word_break_mode,
+        scratch,
+    )
+    .map_err(|error| match error {
+        LineBreakPlanError::TextTooLarge => LayoutError::TextNodeTooLarge,
+        LineBreakPlanError::InvalidWidth | LineBreakPlanError::InvalidCluster => {
+            LayoutError::InvalidTextMetrics
+        }
+    })
+}
+
+fn refresh_planned_tab_advances(
+    text: &str,
+    lines: &[PlannedTextLine],
+    clusters: &mut [ShapedClusterMetric],
+    initial_line_advance: f32,
+    tab_metrics: (f32, f32, f32),
+) -> Result<bool, LayoutError> {
+    let (tab_interval, _, tab_ch_width) = tab_metrics;
+    let mut changed = false;
+    let mut cluster_index = 0;
+    for (line_index, line) in lines.iter().enumerate() {
+        let line_start = line.range.start as usize;
+        let line_end = line_start
+            .checked_add(line.range.len as usize)
+            .ok_or(LayoutError::InvalidTextMetrics)?;
+        let mut line_advance = if line_index == 0 {
+            initial_line_advance
+        } else {
+            0.0
+        };
+        while cluster_index < clusters.len() {
+            let cluster = clusters[cluster_index];
+            let cluster_start = cluster.range.start as usize;
+            let cluster_end = cluster_start
+                .checked_add(cluster.range.len as usize)
+                .ok_or(LayoutError::InvalidTextMetrics)?;
+            if cluster_start >= line_end {
+                break;
+            }
+            if cluster_end > line_end || cluster_start < line_start {
+                return Err(LayoutError::InvalidTextMetrics);
+            }
+            let cluster_text = text
+                .get(cluster_start..cluster_end)
+                .ok_or(LayoutError::InvalidTextMetrics)?;
+            if cluster_text == "\n" {
+                line_advance = 0.0;
+            } else if cluster_text == "\t" {
+                let advance = tab_stop_advance(line_advance, tab_interval, tab_ch_width)?;
+                changed |= advance.to_bits() != cluster.advance.to_bits();
+                clusters[cluster_index].advance = advance;
+                line_advance += advance;
+            } else {
+                line_advance += cluster.advance;
+            }
+            if !line_advance.is_finite() {
+                return Err(LayoutError::InvalidTextMetrics);
+            }
+            cluster_index += 1;
+        }
+    }
+    if cluster_index != clusters.len() {
+        return Err(LayoutError::InvalidTextMetrics);
+    }
+    Ok(changed)
 }
 
 fn collect_logical_visual_runs(bidi: &BidiInfo<'_>, runs: &mut Vec<DirectionalTextSegment>) {
@@ -3847,21 +3981,40 @@ fn tab_stop_advance(
     tab_interval: f32,
     tab_ch_width: f32,
 ) -> Result<f32, LayoutError> {
-    if !tab_interval.is_finite() {
+    if !line_advance.is_finite()
+        || line_advance < 0.0
+        || !tab_interval.is_finite()
+        || tab_interval < 0.0
+        || !tab_ch_width.is_finite()
+        || tab_ch_width < 0.0
+    {
         return Err(LayoutError::InvalidTextMetrics);
     }
     let mut tab_advance = if tab_interval == 0.0 {
         0.0
     } else {
-        let remainder = line_advance.rem_euclid(tab_interval);
+        let interval = f64::from(tab_interval);
+        let remainder = f64::from(line_advance).rem_euclid(interval);
         if remainder == 0.0 {
-            tab_interval
+            interval as f32
         } else {
-            tab_interval - remainder
+            (interval - remainder) as f32
         }
     };
     if tab_advance < tab_ch_width * 0.5 {
-        tab_advance += tab_interval;
+        tab_advance =
+            (f64::from(tab_advance) + f64::from(tab_interval)).min(f64::from(f32::MAX)) as f32;
+    }
+    let remaining_line_range = f64::from(f32::MAX) - f64::from(line_advance);
+    if f64::from(tab_advance) > remaining_line_range {
+        tab_advance = remaining_line_range.max(0.0) as f32;
+    }
+    while !(line_advance + tab_advance).is_finite() {
+        let bits = tab_advance.to_bits();
+        if bits == 0 {
+            return Err(LayoutError::InvalidTextMetrics);
+        }
+        tab_advance = f32::from_bits(bits - 1);
     }
     if !tab_advance.is_finite() || tab_advance < 0.0 {
         return Err(LayoutError::InvalidTextMetrics);
@@ -5383,12 +5536,14 @@ mod tests {
         compute_styles_with_interaction_state,
     };
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
+    use unicode_bidi::BidiInfo;
     use unicode_segmentation::UnicodeSegmentation;
 
     use super::{
-        InlineMetrics, LayoutError, TextMeasurer, constrain_replaced_intrinsic_size,
-        is_collapsible_whitespace, layout_document, layout_document_with_images, line_box_metrics,
-        normalize_planner_whitespace,
+        InlineMetrics, LayoutError, TextMeasurer, collect_cluster_metrics,
+        collect_logical_visual_runs, constrain_replaced_intrinsic_size, is_collapsible_whitespace,
+        layout_document, layout_document_with_images, line_box_metrics,
+        normalize_planner_whitespace, plan_layout_text_lines, refresh_planned_tab_advances,
     };
     use acro_image::ImageResourcesBuilder;
 
@@ -6481,6 +6636,111 @@ mod tests {
         assert_eq!(tab.rect.origin.y, 16.0);
         assert_eq!(following_word.rect.origin.x, 32.0);
         assert_eq!(following_word.rect.origin.y, 16.0);
+    }
+
+    #[test]
+    fn pre_wrap_planner_recalculates_tab_advance_for_the_selected_line() {
+        let text = "wwww bb\tz";
+        let bidi = BidiInfo::new(text, None);
+        let mut logical_runs = Vec::new();
+        collect_logical_visual_runs(&bidi, &mut logical_runs);
+        let mut cluster_metrics = Vec::new();
+        let mut prepared_segments = Vec::new();
+        let mut space_width = None;
+        collect_cluster_metrics(
+            text,
+            &bidi,
+            &logical_runs,
+            WhiteSpace::PreWrap,
+            0.0,
+            Some((32.0, 16.0, 8.0)),
+            16.0,
+            400,
+            false,
+            &FixedMeasurer,
+            &mut cluster_metrics,
+            &mut prepared_segments,
+            &mut space_width,
+        )
+        .unwrap();
+        let tab_start = text.find('\t').unwrap();
+        let tab_advance = |metrics: &[acro_text::ShapedClusterMetric]| {
+            metrics
+                .iter()
+                .find(|metric| metric.range.start as usize == tab_start)
+                .unwrap()
+                .advance
+        };
+        assert_eq!(tab_advance(&cluster_metrics), 8.0);
+
+        let mut line_plan = acro_text::TextLinePlanScratch::default();
+        let lines = plan_layout_text_lines(
+            text,
+            &cluster_metrics,
+            None,
+            None,
+            None,
+            40.0,
+            acro_text::TextWrapMode::WrapPreservedWhitespace,
+            acro_text::WordBreakMode::Normal,
+            &mut line_plan,
+        )
+        .unwrap();
+        assert!(refresh_planned_tab_advances(
+            text,
+            lines,
+            &mut cluster_metrics,
+            0.0,
+            (32.0, 16.0, 8.0),
+        )
+        .unwrap());
+        assert_eq!(tab_advance(&cluster_metrics), 16.0);
+
+        let lines = plan_layout_text_lines(
+            text,
+            &cluster_metrics,
+            None,
+            None,
+            None,
+            40.0,
+            acro_text::TextWrapMode::WrapPreservedWhitespace,
+            acro_text::WordBreakMode::Normal,
+            &mut line_plan,
+        )
+        .unwrap();
+        let tab_line = lines
+            .iter()
+            .find(|line| {
+                let start = line.range.start as usize;
+                start <= tab_start && tab_start < start + line.range.len as usize
+            })
+            .unwrap();
+        let line_start = tab_line.range.start as usize;
+        let line_end = line_start + tab_line.range.len as usize;
+        let line_advance: f32 = cluster_metrics
+            .iter()
+            .filter(|metric| {
+                let start = metric.range.start as usize;
+                line_start <= start && start + metric.range.len as usize <= line_end
+            })
+            .map(|metric| metric.advance)
+            .sum();
+        assert!(line_advance <= 40.0);
+    }
+
+    #[test]
+    fn large_finite_tab_size_keeps_layout_coordinates_finite() {
+        let document = parse("<pre style='tab-size:3e38'>a\tb</pre>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(80.0, 40.0), &FixedMeasurer).unwrap();
+
+        assert!(layout.content_size.width.is_finite());
+        assert!(layout.text.iter().all(|fragment| {
+            fragment.rect.origin.x.is_finite()
+                && fragment.rect.size.width.is_finite()
+                && (fragment.rect.origin.x + fragment.rect.size.width).is_finite()
+        }));
     }
 
     #[test]
