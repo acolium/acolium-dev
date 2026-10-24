@@ -3187,6 +3187,7 @@ fn layout_text(
         )?;
     }
     if tab_metrics.is_some() && wrap_mode != TextWrapMode::NoWrap {
+        let mut tab_plan_converged = false;
         for _ in 0..MAX_TAB_PLAN_REFINEMENTS {
             let changed = refresh_planned_tab_advances(
                 &scratch.planner_text,
@@ -3196,6 +3197,7 @@ fn layout_text(
                 tab_metrics.ok_or(LayoutError::InvalidTextMetrics)?,
             )?;
             if !changed {
+                tab_plan_converged = true;
                 break;
             }
             planned_lines = plan_layout_text_lines(
@@ -3228,6 +3230,43 @@ fn layout_text(
                     available_width,
                     wrap_mode,
                     word_break_mode,
+                    &mut scratch.line_plan,
+                )?;
+            }
+        }
+        if !tab_plan_converged {
+            let tab_metrics = tab_metrics.ok_or(LayoutError::InvalidTextMetrics)?;
+            planned_lines = plan_text_lines_without_soft_wrap(
+                &scratch.planner_text,
+                &mut scratch.cluster_metrics,
+                first_line_width,
+                last_line_width,
+                first_and_last_line_width,
+                available_width,
+                word_break_mode,
+                planner_line_advance,
+                tab_metrics,
+                &mut scratch.line_plan,
+            )?;
+            if !midline_line_break
+                && starts_midline
+                && planned_lines.first().is_some_and(|line| line.overflows)
+            {
+                flow.break_line(fragments, images, boxes);
+                planner_line_advance = 0.0;
+                first_line_width = Some((flow.width - flow.x).max(0.0));
+                first_and_last_line_width = last_line_width
+                    .map(|_| (first_line_width.unwrap_or(0.0) - closing_edge_width).max(0.0));
+                planned_lines = plan_text_lines_without_soft_wrap(
+                    &scratch.planner_text,
+                    &mut scratch.cluster_metrics,
+                    first_line_width,
+                    last_line_width,
+                    first_and_last_line_width,
+                    available_width,
+                    word_break_mode,
+                    planner_line_advance,
+                    tab_metrics,
                     &mut scratch.line_plan,
                 )?;
             }
@@ -3407,6 +3446,44 @@ fn refresh_planned_tab_advances(
         return Err(LayoutError::InvalidTextMetrics);
     }
     Ok(changed)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn plan_text_lines_without_soft_wrap<'a>(
+    text: &str,
+    clusters: &mut [ShapedClusterMetric],
+    first_line_width: Option<f32>,
+    last_line_width: Option<f32>,
+    first_and_last_line_width: Option<f32>,
+    max_width: f32,
+    word_break_mode: WordBreakMode,
+    initial_line_advance: f32,
+    tab_metrics: (f32, f32, f32),
+    scratch: &'a mut TextLinePlanScratch,
+) -> Result<&'a [PlannedTextLine], LayoutError> {
+    let lines = plan_layout_text_lines(
+        text,
+        clusters,
+        first_line_width,
+        last_line_width,
+        first_and_last_line_width,
+        max_width,
+        TextWrapMode::NoWrap,
+        word_break_mode,
+        scratch,
+    )?;
+    refresh_planned_tab_advances(text, lines, clusters, initial_line_advance, tab_metrics)?;
+    plan_layout_text_lines(
+        text,
+        clusters,
+        first_line_width,
+        last_line_width,
+        first_and_last_line_width,
+        max_width,
+        TextWrapMode::NoWrap,
+        word_break_mode,
+        scratch,
+    )
 }
 
 fn collect_logical_visual_runs(bidi: &BidiInfo<'_>, runs: &mut Vec<DirectionalTextSegment>) {
@@ -5543,7 +5620,8 @@ mod tests {
         InlineMetrics, LayoutError, TextMeasurer, collect_cluster_metrics,
         collect_logical_visual_runs, constrain_replaced_intrinsic_size, is_collapsible_whitespace,
         layout_document, layout_document_with_images, line_box_metrics,
-        normalize_planner_whitespace, plan_layout_text_lines, refresh_planned_tab_advances,
+        normalize_planner_whitespace, plan_layout_text_lines, plan_text_lines_without_soft_wrap,
+        refresh_planned_tab_advances,
     };
     use acro_image::ImageResourcesBuilder;
 
@@ -6726,6 +6804,23 @@ mod tests {
             .map(|metric| metric.advance)
             .sum();
         assert!(line_advance <= 40.0);
+
+        let lines = plan_text_lines_without_soft_wrap(
+            text,
+            &mut cluster_metrics,
+            None,
+            None,
+            None,
+            76.0,
+            acro_text::WordBreakMode::Normal,
+            0.0,
+            (32.0, 16.0, 8.0),
+            &mut line_plan,
+        )
+        .unwrap();
+        assert_eq!(lines.len(), 1);
+        assert!(!lines[0].overflows);
+        assert_eq!(tab_advance(&cluster_metrics), 8.0);
     }
 
     #[test]
