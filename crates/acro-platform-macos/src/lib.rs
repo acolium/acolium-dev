@@ -659,10 +659,33 @@ mod macos {
         }
 
         #[test]
+        fn maximum_committed_text_fits_the_task_queue_with_adversarial_utf8_boundaries() {
+            let text = format!("{}{}", ("x".repeat(126) + "😀").repeat(61), "x".repeat(70));
+            assert_eq!(text.len(), MAX_PLATFORM_TEXT_COMMIT_BYTES);
+
+            let chunks = committed_text_chunks(&text)
+                .expect("text is at the native commit bound")
+                .collect::<Vec<_>>();
+
+            assert!(chunks.len() <= 64);
+            assert_eq!(
+                chunks
+                    .iter()
+                    .map(|chunk| chunk.as_str())
+                    .collect::<String>(),
+                text
+            );
+        }
+
+        #[test]
         fn oversized_committed_text_is_rejected_without_partial_chunks() {
             let text = "x".repeat(MAX_PLATFORM_TEXT_COMMIT_BYTES + 1);
 
             assert!(committed_text_chunks(&text).is_none());
+
+            let chunk_pressure_witness = format!("{}xx", ("x".repeat(126) + "😀").repeat(63));
+            assert_eq!(chunk_pressure_witness.len(), 8_192);
+            assert!(committed_text_chunks(&chunk_pressure_witness).is_none());
         }
 
         #[test]

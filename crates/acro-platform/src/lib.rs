@@ -21,7 +21,9 @@ impl WindowId {
 
 pub const MAX_PHYSICAL_SURFACE_DIMENSION: u32 = 32_768;
 pub const MAX_PHYSICAL_SURFACE_PIXELS: u64 = 64 * 1024 * 1024;
-pub const MAX_PLATFORM_TEXT_COMMIT_BYTES: usize = 8 * 1024;
+// Non-final UTF-8-safe 128-byte chunks are at least 125 bytes, so 65 chunks
+// need at least 8,001 bytes; this stays within the demo's 64-task queue.
+pub const MAX_PLATFORM_TEXT_COMMIT_BYTES: usize = 8_000;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PhysicalSize {
@@ -252,7 +254,7 @@ mod tests {
         let copy = event;
 
         assert_eq!(copy, event);
-        assert_eq!(MAX_PLATFORM_TEXT_COMMIT_BYTES, 8 * 1024);
+        assert_eq!(MAX_PLATFORM_TEXT_COMMIT_BYTES, 8_000);
         assert!(matches!(
             copy,
             PlatformEvent::TextInput { text, .. } if text.as_str() == "東京"
