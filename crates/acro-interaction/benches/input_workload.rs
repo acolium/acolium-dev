@@ -9,7 +9,7 @@ use acro_interaction::{
     TextSelectionController,
 };
 use acro_layout::CopyTextNode;
-use acro_paint::{DisplayList, HitTestItem, LinkHitRegion, TextHitRegion};
+use acro_paint::{DisplayList, HitTestItem, LinkHitRegion, NO_CLIP_CONTEXT_ID, TextHitRegion};
 use acro_platform::PointerButton;
 use acro_scene::Scene;
 use acro_text::{
@@ -74,6 +74,7 @@ fn build_scene(fragments: usize, overlap_links: bool) -> Scene {
         hit_items.push(HitTestItem::Text {
             region_index: text_index,
             link_region_index: Some(link_index),
+            clip_context_id: NO_CLIP_CONTEXT_ID,
         });
     }
 
@@ -176,6 +177,7 @@ fn build_mixed_bidi_shaped_line(graphemes: usize) -> Scene {
         hit_test_items: vec![HitTestItem::Text {
             region_index: 0,
             link_region_index: None,
+            clip_context_id: NO_CLIP_CONTEXT_ID,
         }],
         ..DisplayList::default()
     });

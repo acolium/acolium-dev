@@ -4,10 +4,10 @@
 use acro_foundation::{Cursor, NodeId};
 use acro_geometry::{CornerMask, Point, Rect, RoundedRect};
 use acro_image::{DecodedImage, ImageResourceId, ImageResourceStats, ImageResources};
-use acro_layout::CopyTextNode;
-use acro_layout::TextInputHitFragment;
+use acro_layout::{ClipContext, CopyTextNode, MAX_CLIP_CONTEXT_DEPTH, TextInputHitFragment};
 use acro_paint::{
-    DisplayCommand, DisplayList, HitTestItem, ImageHitRegion, LinkHitRegion, TextHitRegion,
+    DisplayCommand, DisplayList, HitTestItem, ImageHitRegion, LinkHitRegion, NO_CLIP_CONTEXT_ID,
+    TextHitRegion,
 };
 use acro_style::Color;
 use acro_text::{ShapedText, ShapedTextId, TextResourceId, TextResources};
@@ -41,6 +41,8 @@ pub struct SceneResourceStats {
     pub text_hit_region_capacity: usize,
     pub hit_test_item_count: usize,
     pub hit_test_item_capacity: usize,
+    pub clip_context_count: usize,
+    pub clip_context_capacity: usize,
     pub copy_text_node_count: usize,
     pub copy_text_node_capacity: usize,
     pub selection_rect_count: usize,
@@ -60,6 +62,7 @@ pub struct SceneResourceStats {
 pub struct Scene {
     generation: SceneGeneration,
     commands: Vec<DisplayCommand>,
+    clip_contexts: Vec<ClipContext>,
     text_sources: TextResources,
     image_resources: ImageResources,
     link_hit_regions: Vec<LinkHitRegion>,
@@ -85,6 +88,11 @@ impl Scene {
     #[must_use]
     pub fn commands(&self) -> &[DisplayCommand] {
         &self.commands
+    }
+
+    #[must_use]
+    pub fn clip_contexts(&self) -> &[ClipContext] {
+        &self.clip_contexts
     }
 
     #[must_use]
@@ -287,6 +295,7 @@ impl Scene {
                     node,
                     rect,
                     clip_rect,
+                    clip_context_id,
                     border_radius,
                     border_radius_corners,
                     cursor: item_cursor,
@@ -295,7 +304,9 @@ impl Scene {
                     border_radius,
                     border_radius_corners,
                     clip_rect,
+                    clip_context_id,
                     document_point,
+                    &self.clip_contexts,
                 ) =>
                 {
                     let link = self.link_hit_regions.iter().rev().find(|region| {
@@ -308,7 +319,12 @@ impl Scene {
                 HitTestItem::Text {
                     region_index,
                     link_region_index,
+                    clip_context_id,
                 } => {
+                    if !contains_clip_context(clip_context_id, document_point, &self.clip_contexts)
+                    {
+                        continue;
+                    }
                     let Some(text_region) = self.text_hit_regions.get(region_index) else {
                         continue;
                     };
@@ -326,7 +342,12 @@ impl Scene {
                 HitTestItem::Image {
                     region_index,
                     link_region_index,
+                    clip_context_id,
                 } => {
+                    if !contains_clip_context(clip_context_id, document_point, &self.clip_contexts)
+                    {
+                        continue;
+                    }
                     if let Some(region) = self.image_hit_regions.get(region_index) {
                         if contains_with_clip(region.rect, region.clip_rect, document_point) {
                             let link = link_region_index
@@ -411,6 +432,7 @@ impl Scene {
                 HitTestItem::Box {
                     rect,
                     clip_rect,
+                    clip_context_id,
                     border_radius,
                     border_radius_corners,
                     ..
@@ -419,32 +441,41 @@ impl Scene {
                     *border_radius,
                     *border_radius_corners,
                     *clip_rect,
+                    *clip_context_id,
                     document_point,
+                    &self.clip_contexts,
                 ),
                 HitTestItem::Text {
                     region_index,
                     link_region_index,
+                    clip_context_id,
                 } => self
                     .text_hit_regions
                     .get(*region_index)
                     .is_some_and(|region| {
-                        contains_with_clip(region.rect, region.clip_rect, document_point)
-                            || (include_linked_text_gaps
-                                && link_region_index
-                                    .and_then(|index| self.link_hit_regions.get(index))
-                                    .is_some_and(|link| {
-                                        contains_with_clip(
-                                            link.rect,
-                                            link.clip_rect,
-                                            document_point,
-                                        )
-                                    }))
+                        contains_clip_context(*clip_context_id, document_point, &self.clip_contexts)
+                            && (contains_with_clip(region.rect, region.clip_rect, document_point)
+                                || (include_linked_text_gaps
+                                    && link_region_index
+                                        .and_then(|index| self.link_hit_regions.get(index))
+                                        .is_some_and(|link| {
+                                            contains_with_clip(
+                                                link.rect,
+                                                link.clip_rect,
+                                                document_point,
+                                            )
+                                        })))
                     }),
-                HitTestItem::Image { region_index, .. } => self
+                HitTestItem::Image {
+                    region_index,
+                    clip_context_id,
+                    ..
+                } => self
                     .image_hit_regions
                     .get(*region_index)
                     .is_some_and(|region| {
-                        contains_with_clip(region.rect, region.clip_rect, document_point)
+                        contains_clip_context(*clip_context_id, document_point, &self.clip_contexts)
+                            && contains_with_clip(region.rect, region.clip_rect, document_point)
                     }),
             })
     }
@@ -493,6 +524,8 @@ impl Scene {
             text_hit_region_capacity: self.text_hit_regions.capacity(),
             hit_test_item_count: self.hit_test_items.len(),
             hit_test_item_capacity: self.hit_test_items.capacity(),
+            clip_context_count: self.clip_contexts.len(),
+            clip_context_capacity: self.clip_contexts.capacity(),
             copy_text_node_count: self.copy_text_nodes.len(),
             copy_text_node_capacity: self.copy_text_nodes.capacity(),
             selection_rect_count: self.selection_rects.len(),
@@ -534,6 +567,10 @@ impl Scene {
                 .hit_test_items
                 .capacity()
                 .saturating_mul(std::mem::size_of::<HitTestItem>()),
+            clip_context_capacity_bytes: self
+                .clip_contexts
+                .capacity()
+                .saturating_mul(std::mem::size_of::<ClipContext>()),
             copy_text_node_capacity_bytes: self
                 .copy_text_nodes
                 .capacity()
@@ -566,6 +603,9 @@ impl Scene {
     pub fn replace(&mut self, display_list: &DisplayList) -> SceneGeneration {
         self.commands.clear();
         self.commands.extend_from_slice(&display_list.commands);
+        self.clip_contexts.clear();
+        self.clip_contexts
+            .extend_from_slice(&display_list.clip_contexts);
         self.text_sources = display_list.text_sources.clone();
         self.image_resources = display_list.image_resources.clone();
         self.link_hit_regions.clear();
@@ -603,6 +643,7 @@ impl Scene {
         self.image_hit_regions.shrink_to_fit();
         self.text_hit_regions.shrink_to_fit();
         self.hit_test_items.shrink_to_fit();
+        self.clip_contexts.shrink_to_fit();
         self.copy_text_nodes.shrink_to_fit();
         self.selection_rects.shrink_to_fit();
         self.viewport_feedback_rects.shrink_to_fit();
@@ -616,6 +657,7 @@ pub struct SceneMemoryStats {
     pub image_hit_region_capacity_bytes: usize,
     pub text_hit_region_capacity_bytes: usize,
     pub hit_test_item_capacity_bytes: usize,
+    pub clip_context_capacity_bytes: usize,
     pub copy_text_node_capacity_bytes: usize,
     pub selection_rect_capacity_bytes: usize,
     pub viewport_feedback_capacity_bytes: usize,
@@ -629,6 +671,7 @@ impl SceneMemoryStats {
             .saturating_add(self.image_hit_region_capacity_bytes)
             .saturating_add(self.text_hit_region_capacity_bytes)
             .saturating_add(self.hit_test_item_capacity_bytes)
+            .saturating_add(self.clip_context_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
             .saturating_add(self.selection_rect_capacity_bytes)
             .saturating_add(self.viewport_feedback_capacity_bytes)
@@ -648,14 +691,44 @@ fn contains_box(
     border_radius: f32,
     border_radius_corners: CornerMask,
     clip_rect: Option<Rect>,
+    clip_context_id: u32,
     point: Point,
+    clip_contexts: &[ClipContext],
 ) -> bool {
     let inside_shape = if border_radius > 0.0 && border_radius.is_finite() {
         RoundedRect::uniform_masked(rect, border_radius, border_radius_corners).contains(point)
     } else {
         rect.contains(point)
     };
-    inside_shape && clip_rect.is_none_or(|clip| clip.contains(point))
+    inside_shape
+        && clip_rect.is_none_or(|clip| clip.contains(point))
+        && contains_clip_context(clip_context_id, point, clip_contexts)
+}
+
+fn contains_clip_context(
+    clip_context_id: u32,
+    point: Point,
+    clip_contexts: &[ClipContext],
+) -> bool {
+    if clip_context_id == NO_CLIP_CONTEXT_ID {
+        return true;
+    }
+    let Ok(mut index) = usize::try_from(clip_context_id) else {
+        return false;
+    };
+    for _ in 0..MAX_CLIP_CONTEXT_DEPTH {
+        let Some(context) = clip_contexts.get(index) else {
+            return false;
+        };
+        if !context.shape.contains(point) {
+            return false;
+        }
+        let Some(parent) = context.parent_clip else {
+            return true;
+        };
+        index = parent;
+    }
+    false
 }
 
 fn resolve_cursor(cursor: Cursor, text_target: bool) -> Cursor {
@@ -671,12 +744,12 @@ mod tests {
     use std::sync::Arc;
 
     use acro_foundation::{Cursor, NodeId};
-    use acro_geometry::{CornerMask, Point, Rect, Size};
+    use acro_geometry::{CornerMask, Point, Rect, RoundedRect, Size};
     use acro_html::parse;
-    use acro_layout::{TextMeasurer, layout_document};
+    use acro_layout::{ClipContext, TextMeasurer, layout_document};
     use acro_paint::{
-        DisplayCommand, DisplayList, HitTestItem, ImageHitRegion, LinkHitRegion, TextHitRegion,
-        build_display_list,
+        DisplayCommand, DisplayList, HitTestItem, ImageHitRegion, LinkHitRegion,
+        NO_CLIP_CONTEXT_ID, TextHitRegion, build_display_list,
     };
     use acro_style::{
         Color, StyleInteractionState, compute_styles, compute_styles_with_interaction_state,
@@ -758,6 +831,7 @@ mod tests {
             node: cover,
             rect: region.rect,
             clip_rect: None,
+            clip_context_id: NO_CLIP_CONTEXT_ID,
             border_radius: 0.0,
             border_radius_corners: CornerMask::ALL,
             cursor: Cursor::Default,
@@ -829,6 +903,7 @@ mod tests {
                 node: NodeId::from_index(0).unwrap(),
                 rect: Rect::new(1.0, 1.0, 4.0, 4.0),
                 clip_rect: None,
+                clip_context_id: NO_CLIP_CONTEXT_ID,
                 border_radius: 0.0,
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Auto,
@@ -893,6 +968,7 @@ mod tests {
                 node: target_node,
                 rect: link_rect,
                 clip_rect: None,
+                clip_context_id: NO_CLIP_CONTEXT_ID,
                 border_radius: 0.0,
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Pointer,
@@ -920,6 +996,7 @@ mod tests {
                 node: target,
                 rect,
                 clip_rect: None,
+                clip_context_id: NO_CLIP_CONTEXT_ID,
                 border_radius: 10.0,
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Pointer,
@@ -942,6 +1019,122 @@ mod tests {
     }
 
     #[test]
+    fn rounded_overflow_hit_testing_checks_the_full_parent_clip_chain() {
+        let target = NodeId::from_index(1).unwrap();
+        let rect = Rect::new(0.0, 0.0, 40.0, 40.0);
+        let display_list = DisplayList {
+            clip_contexts: vec![
+                ClipContext {
+                    start_order: 0,
+                    end_order: 2,
+                    shape: RoundedRect::uniform(rect, 20.0),
+                    parent_clip: None,
+                    depth: 1,
+                },
+                ClipContext {
+                    start_order: 1,
+                    end_order: 2,
+                    shape: RoundedRect::uniform(rect, 0.0),
+                    parent_clip: Some(0),
+                    depth: 2,
+                },
+            ],
+            hit_test_items: vec![HitTestItem::Box {
+                node: target,
+                rect,
+                clip_rect: None,
+                clip_context_id: 1,
+                border_radius: 0.0,
+                border_radius_corners: CornerMask::ALL,
+                cursor: Cursor::Pointer,
+            }],
+            ..DisplayList::default()
+        };
+        let mut scene = Scene::default();
+        scene.replace(&display_list);
+
+        assert_eq!(scene.clip_contexts(), display_list.clip_contexts);
+        assert_eq!(scene.resource_stats().clip_context_count, 2);
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(20.0, 20.0), Point::default()),
+            Some(SceneHit::Box(target))
+        );
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(2.0, 2.0), Point::default()),
+            None
+        );
+
+        let mut text_sources = acro_text::TextResourcesBuilder::default();
+        let source = text_sources.push("linked").unwrap();
+        let mut text_display_list = display_list.clone();
+        text_display_list.text_sources = text_sources.finish();
+        text_display_list.text_hit_regions = vec![TextHitRegion {
+            node: target,
+            source,
+            range: acro_layout::TextRange { start: 0, len: 6 },
+            shaped_text: None,
+            rect,
+            clip_rect: None,
+            cursor: Cursor::Pointer,
+        }];
+        text_display_list.link_hit_regions = vec![LinkHitRegion {
+            target_node: target,
+            rect,
+            clip_rect: None,
+            target: Arc::from("/clipped"),
+        }];
+        text_display_list.hit_test_items = vec![HitTestItem::Text {
+            region_index: 0,
+            link_region_index: Some(0),
+            clip_context_id: 1,
+        }];
+        scene.replace(&text_display_list);
+        assert_eq!(
+            scene.hit_test_text_region(Point::new(20.0, 20.0), Point::default()),
+            text_display_list.text_hit_regions.first()
+        );
+        assert_eq!(
+            scene.hit_test_link(Point::new(20.0, 20.0), Point::default()),
+            Some("/clipped")
+        );
+        assert_eq!(
+            scene.hit_test_text_region(Point::new(2.0, 2.0), Point::default()),
+            None
+        );
+        assert_eq!(
+            scene.hit_test_link(Point::new(2.0, 2.0), Point::default()),
+            None
+        );
+
+        let mut image_display_list = display_list;
+        image_display_list.image_hit_regions = vec![ImageHitRegion {
+            node: target,
+            resource: None,
+            alt_text: None,
+            rect,
+            clip_rect: None,
+            cursor: Cursor::Pointer,
+        }];
+        image_display_list.hit_test_items = vec![HitTestItem::Image {
+            region_index: 0,
+            link_region_index: None,
+            clip_context_id: 1,
+        }];
+        scene.replace(&image_display_list);
+        assert_eq!(
+            scene
+                .hit_test_image_region(Point::new(20.0, 20.0), Point::default())
+                .map(|region| region.node),
+            Some(target)
+        );
+        assert!(
+            scene
+                .hit_test_image_region(Point::new(2.0, 2.0), Point::default())
+                .is_none()
+        );
+    }
+
+    #[test]
     fn hit_testing_keeps_unselected_inline_fragment_corners_square() {
         let target = NodeId::from_index(1).unwrap();
         let rect = Rect::new(10.0, 20.0, 40.0, 20.0);
@@ -951,6 +1144,7 @@ mod tests {
                 node: target,
                 rect,
                 clip_rect: None,
+                clip_context_id: NO_CLIP_CONTEXT_ID,
                 border_radius: 10.0,
                 border_radius_corners: CornerMask::new(true, false, false, true),
                 cursor: Cursor::Pointer,
@@ -995,6 +1189,7 @@ mod tests {
             hit_test_items: vec![HitTestItem::Text {
                 region_index: 0,
                 link_region_index: Some(0),
+                clip_context_id: NO_CLIP_CONTEXT_ID,
             }],
             ..DisplayList::default()
         });
@@ -1039,6 +1234,7 @@ mod tests {
             hit_test_items: vec![HitTestItem::Text {
                 region_index: 0,
                 link_region_index: Some(0),
+                clip_context_id: NO_CLIP_CONTEXT_ID,
             }],
             ..DisplayList::default()
         });
@@ -1211,19 +1407,23 @@ mod tests {
                 HitTestItem::Text {
                     region_index: 0,
                     link_region_index: None,
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
                 },
                 HitTestItem::Image {
                     region_index: 0,
                     link_region_index: None,
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
                 },
                 HitTestItem::Image {
                     region_index: 1,
                     link_region_index: None,
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
                 },
                 HitTestItem::Box {
                     node: NodeId::from_index(3).unwrap(),
                     rect: blocker_rect,
                     clip_rect: None,
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
                     border_radius: 0.0,
                     border_radius_corners: CornerMask::ALL,
                     cursor: Cursor::Default,
@@ -1439,11 +1639,13 @@ mod tests {
                 HitTestItem::Image {
                     region_index: 0,
                     link_region_index: Some(0),
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
                 },
                 HitTestItem::Box {
                     node: NodeId::from_index(2).unwrap(),
                     rect,
                     clip_rect: None,
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
                     border_radius: 0.0,
                     border_radius_corners: CornerMask::ALL,
                     cursor: Cursor::Default,

@@ -1584,6 +1584,7 @@ pub fn interaction_semantics<'a>(
             HitTestItem::Text {
                 region_index,
                 link_region_index,
+                ..
             } => {
                 let Some(region) = scene.text_hit_regions().get(region_index) else {
                     continue;
@@ -1608,6 +1609,7 @@ pub fn interaction_semantics<'a>(
             HitTestItem::Image {
                 region_index,
                 link_region_index,
+                ..
             } => {
                 let Some(region) = scene.image_hit_regions().get(region_index) else {
                     continue;
@@ -2780,6 +2782,7 @@ mod tests {
                 node,
                 rect,
                 clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 border_radius: 0.0,
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Auto,
@@ -2958,6 +2961,7 @@ mod tests {
                 node: target,
                 rect,
                 clip_rect: Some(clip),
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 border_radius: 0.0,
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Default,
@@ -3125,10 +3129,12 @@ mod tests {
                 HitTestItem::Text {
                     region_index: 0,
                     link_region_index: Some(0),
+                    clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 },
                 HitTestItem::Image {
                     region_index: 0,
                     link_region_index: Some(1),
+                    clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 },
             ],
             copy_text_nodes: vec![CopyTextNode {
@@ -4064,6 +4070,7 @@ mod tests {
             hit_test_items: vec![HitTestItem::Image {
                 region_index: 0,
                 link_region_index: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
             }],
             ..acro_paint::DisplayList::default()
         });

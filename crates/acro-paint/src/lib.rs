@@ -7,7 +7,8 @@ use acro_foundation::{Cursor, NodeId};
 use acro_geometry::{CornerMask, Point, Rect, RoundedRect};
 use acro_image::{ImageResourceId, ImageResources};
 use acro_layout::{
-    ClipContextCursor, CopyTextNode, LayoutOutput, PaintItemKind, TextInputHitFragment, TextRange,
+    ClipContext, ClipContextCursor, CopyTextNode, LayoutOutput, PaintItemKind,
+    TextInputHitFragment, TextRange,
 };
 use acro_style::Color;
 use acro_text::{ShapedTextId, TextResourceId, TextResources};
@@ -21,6 +22,9 @@ pub enum DisplayCommand {
     BeginViewportOverlay,
     SetClip {
         rect: Option<Rect>,
+    },
+    SetClipContext {
+        context_id: Option<usize>,
     },
     FillRect {
         rect: Rect,
@@ -167,6 +171,7 @@ pub enum HitTestItem {
         node: NodeId,
         rect: Rect,
         clip_rect: Option<Rect>,
+        clip_context_id: u32,
         border_radius: f32,
         border_radius_corners: CornerMask,
         cursor: Cursor,
@@ -174,16 +179,21 @@ pub enum HitTestItem {
     Text {
         region_index: usize,
         link_region_index: Option<usize>,
+        clip_context_id: u32,
     },
     Image {
         region_index: usize,
         link_region_index: Option<usize>,
+        clip_context_id: u32,
     },
 }
+
+pub const NO_CLIP_CONTEXT_ID: u32 = u32::MAX;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DisplayList {
     pub commands: Vec<DisplayCommand>,
+    pub clip_contexts: Vec<ClipContext>,
     pub text_sources: TextResources,
     pub image_resources: ImageResources,
     pub link_hit_regions: Vec<LinkHitRegion>,
@@ -256,6 +266,10 @@ impl DisplayList {
                 .text_hit_regions
                 .capacity()
                 .saturating_mul(std::mem::size_of::<TextHitRegion>()),
+            clip_context_capacity_bytes: self
+                .clip_contexts
+                .capacity()
+                .saturating_mul(std::mem::size_of::<ClipContext>()),
             hit_test_item_capacity_bytes: self
                 .hit_test_items
                 .capacity()
@@ -275,6 +289,7 @@ pub struct DisplayListMemoryStats {
     pub link_region_capacity_bytes: usize,
     pub image_hit_region_capacity_bytes: usize,
     pub text_hit_region_capacity_bytes: usize,
+    pub clip_context_capacity_bytes: usize,
     pub hit_test_item_capacity_bytes: usize,
     pub copy_text_node_capacity_bytes: usize,
     pub peak_clip_stack_capacity_bytes: usize,
@@ -287,6 +302,7 @@ impl DisplayListMemoryStats {
             .saturating_add(self.link_region_capacity_bytes)
             .saturating_add(self.image_hit_region_capacity_bytes)
             .saturating_add(self.text_hit_region_capacity_bytes)
+            .saturating_add(self.clip_context_capacity_bytes)
             .saturating_add(self.hit_test_item_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
     }
@@ -330,9 +346,11 @@ pub fn build_display_list_with_images(
     let mut underline_command = None;
     let mut link_merge_allowed = false;
     let mut current_clip = None;
+    let mut current_clip_context = None;
     let mut clip_cursor = ClipContextCursor::new(&layout.clip_contexts);
     for item in &layout.paint_order {
-        let clip_rect = clip_cursor.clip_for_order(item.node_order);
+        let clip_state = clip_cursor.clip_for_order(item.node_order);
+        let clip_rect = clip_state.rect;
         if !item.visible {
             underline_command = None;
             link_merge_allowed = false;
@@ -341,6 +359,14 @@ pub fn build_display_list_with_images(
         if clip_rect != current_clip {
             commands.push(DisplayCommand::SetClip { rect: clip_rect });
             current_clip = clip_rect;
+            underline_command = None;
+            link_merge_allowed = false;
+        }
+        if clip_state.context_id != current_clip_context {
+            commands.push(DisplayCommand::SetClipContext {
+                context_id: clip_state.context_id,
+            });
+            current_clip_context = clip_state.context_id;
             underline_command = None;
             link_merge_allowed = false;
         }
@@ -359,6 +385,7 @@ pub fn build_display_list_with_images(
                         node: fragment.node,
                         rect: fragment.rect,
                         clip_rect,
+                        clip_context_id: encoded_clip_context_id(clip_state.context_id),
                         border_radius: fragment.border_radius,
                         border_radius_corners: fragment.border_radius_corners,
                         cursor: fragment.cursor,
@@ -404,6 +431,7 @@ pub fn build_display_list_with_images(
                     hit_test_items.push(HitTestItem::Image {
                         region_index,
                         link_region_index,
+                        clip_context_id: encoded_clip_context_id(clip_state.context_id),
                     });
                 }
                 if let Some(resource) = fragment
@@ -473,6 +501,7 @@ pub fn build_display_list_with_images(
                     hit_test_items.push(HitTestItem::Text {
                         region_index,
                         link_region_index,
+                        clip_context_id: encoded_clip_context_id(clip_state.context_id),
                     });
                 }
                 let mut underline_merged = false;
@@ -576,6 +605,7 @@ pub fn build_display_list_with_images(
 
     DisplayList {
         commands,
+        clip_contexts: layout.clip_contexts.clone(),
         text_sources: layout.text_sources.clone(),
         image_resources: image_resources.clone(),
         link_hit_regions,
@@ -586,6 +616,12 @@ pub fn build_display_list_with_images(
         copy_text_nodes: layout.copy_text_nodes.clone(),
         peak_clip_stack_capacity_bytes: clip_cursor.capacity_bytes(),
     }
+}
+
+fn encoded_clip_context_id(context_id: Option<usize>) -> u32 {
+    context_id
+        .and_then(|id| u32::try_from(id).ok())
+        .unwrap_or(NO_CLIP_CONTEXT_ID)
 }
 
 fn push_box_commands(
@@ -899,15 +935,25 @@ mod tests {
             .iter()
             .find(|item| item.kind == PaintItemKind::Text)
             .unwrap();
-        let clip_rect = ClipContextCursor::new(&layout.clip_contexts)
-            .clip_for_order(text_item.node_order)
-            .unwrap();
+        let clip_state =
+            ClipContextCursor::new(&layout.clip_contexts).clip_for_order(text_item.node_order);
+        let clip_rect = clip_state.rect.unwrap();
         let expected_clip = layout.clip_contexts[0]
+            .shape
             .rect
-            .intersection(layout.clip_contexts[1].rect)
+            .intersection(layout.clip_contexts[1].shape.rect)
             .unwrap();
 
         assert_eq!(layout.clip_contexts.len(), 2);
+        assert_eq!(clip_state.context_id, Some(1));
+        assert_eq!(display.clip_contexts, layout.clip_contexts);
+        assert!(display.hit_test_items.iter().any(|item| matches!(
+            item,
+            HitTestItem::Text {
+                clip_context_id: 1,
+                ..
+            }
+        )));
         assert_eq!(clip_rect, expected_clip);
         assert!(!display.text_hit_regions.is_empty());
         assert!(!display.link_hit_regions.is_empty());
@@ -921,6 +967,12 @@ mod tests {
                 .iter()
                 .any(|command| matches!(command, DisplayCommand::SetClip { rect: None }))
         );
+        assert!(display.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::SetClipContext {
+                context_id: Some(1)
+            }
+        )));
         assert!(
             display
                 .text_hit_regions
@@ -1380,7 +1432,7 @@ mod tests {
                         | DisplayCommand::FillRoundedBorder { .. }
                 ))
                 .count(),
-            2
+            3
         );
     }
 

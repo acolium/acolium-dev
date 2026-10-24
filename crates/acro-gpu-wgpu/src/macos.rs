@@ -8,6 +8,7 @@ use acro_gpu::{
     CaptureError, FrameCapture, FrameDescriptor, FrameStats, GpuRenderer, PixelFormat, ScissorRect,
 };
 use acro_image::{DecodedImage, ImageResourceId};
+use acro_layout::{MAX_CLIP_CONTEXT_DEPTH, MAX_CLIP_CONTEXTS};
 use acro_paint::{DisplayCommand, ViewportOverlayError, viewport_overlay_start};
 use acro_platform::{PhysicalSize, SurfaceMetrics};
 use acro_scene::Scene;
@@ -26,6 +27,8 @@ const MAX_RENDER_VERTICES: usize = 1_000_000;
 const MAX_ROUNDED_SEGMENTS_PER_CORNER: usize = 32;
 const MAX_ROUNDED_OUTLINE_POINTS: usize = 4 * MAX_ROUNDED_SEGMENTS_PER_CORNER + 4;
 const MAX_IMAGE_TEXTURE_BYTES: u64 = 32 * 1024 * 1024;
+const GPU_CLIP_CONTEXT_BYTES: u64 = 64;
+const MAX_CLIP_CONTEXT_BUFFER_BYTES: u64 = 8 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WgpuFrameMetrics {
@@ -69,6 +72,10 @@ pub struct WgpuFrameMetrics {
     pub viewport_feedback_rect_count: usize,
     pub viewport_feedback_vertex_buffer_capacity_bytes: u64,
     pub viewport_feedback_vertex_scratch_capacity_bytes: u64,
+    pub clip_context_count: usize,
+    pub clip_context_buffer_bytes: u64,
+    pub clip_context_scratch_capacity_bytes: u64,
+    pub clip_context_upload_bytes: u64,
     pub blit_buffer_bytes: u64,
     pub gpu_capacity_bytes: u64,
     pub draw_call_count: u32,
@@ -104,6 +111,7 @@ struct DrawBatch {
     start_vertex: u32,
     vertex_count: u32,
     clip_rect: Option<Rect>,
+    clip_instance: u32,
     viewport_overlay: bool,
 }
 
@@ -135,6 +143,17 @@ struct SceneTransform {
     padding: [f32; 2],
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+struct GpuRoundedClip {
+    bounds: [f32; 4],
+    radius_x: [f32; 4],
+    radius_y: [f32; 4],
+    parent_instance: u32,
+    depth: u32,
+    padding: [u32; 2],
+}
+
 const SCENE_ATTRIBUTES: &[wgpu::VertexAttribute] =
     &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32];
 const BLIT_ATTRIBUTES: &[wgpu::VertexAttribute] =
@@ -160,6 +179,8 @@ pub enum WgpuRendererError {
     MissingFontFace,
     InvalidTextRange,
     InvalidViewportOverlay(ViewportOverlayError),
+    InvalidClipContext,
+    ClipContextBufferTooLarge,
     SceneTooLarge,
     InvalidFrameSize,
     Capture(CaptureError),
@@ -181,6 +202,10 @@ impl std::fmt::Display for WgpuRendererError {
             Self::InvalidTextRange => f.write_str("scene text range is invalid"),
             Self::InvalidViewportOverlay(error) => {
                 write!(f, "scene viewport overlay is invalid: {error:?}")
+            }
+            Self::InvalidClipContext => f.write_str("scene rounded clip context is invalid"),
+            Self::ClipContextBufferTooLarge => {
+                f.write_str("scene rounded clip contexts exceed the bounded GPU buffer")
             }
             Self::SceneTooLarge => f.write_str("scene exceeds the bounded vertex capacity"),
             Self::InvalidFrameSize => f.write_str("frame size overflows capture storage"),
@@ -234,6 +259,10 @@ pub struct WgpuRenderer {
     atlas_bind_group: wgpu::BindGroup,
     frame_target: Option<FrameTarget>,
     texture_layout: wgpu::BindGroupLayout,
+    clip_context_layout: wgpu::BindGroupLayout,
+    clip_context_buffer: wgpu::Buffer,
+    clip_context_bind_group: wgpu::BindGroup,
+    clip_context_records: Vec<GpuRoundedClip>,
     transform_buffer: wgpu::Buffer,
     transform_bind_group: wgpu::BindGroup,
     viewport_transform_bind_group: wgpu::BindGroup,
@@ -371,6 +400,34 @@ impl WgpuRenderer {
                 resource: transform_buffer.as_entire_binding(),
             }],
         });
+        let clip_context_layout =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("Acrolium rounded clip context layout"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(GPU_CLIP_CONTEXT_BYTES),
+                    },
+                    count: None,
+                }],
+            });
+        let initial_clip_context = GpuRoundedClip::zeroed();
+        let clip_context_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Acrolium rounded clip contexts"),
+            contents: bytemuck::bytes_of(&initial_clip_context),
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        });
+        let clip_context_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Acrolium rounded clip context bind group"),
+            layout: &clip_context_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: clip_context_buffer.as_entire_binding(),
+            }],
+        });
         let viewport_transform_buffer =
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("Acrolium viewport identity transform"),
@@ -410,10 +467,20 @@ impl WgpuRenderer {
         });
         let atlas_view = atlas_texture.create_view(&Default::default());
         let atlas_bind_group = texture_bind_group(&device, &texture_layout, &atlas_view, &sampler);
-        let scene_pipeline =
-            create_scene_pipeline(&device, &texture_layout, &transform_layout, FRAME_FORMAT);
-        let direct_scene_pipeline =
-            create_scene_pipeline(&device, &texture_layout, &transform_layout, surface_format);
+        let scene_pipeline = create_scene_pipeline(
+            &device,
+            &texture_layout,
+            &transform_layout,
+            &clip_context_layout,
+            FRAME_FORMAT,
+        );
+        let direct_scene_pipeline = create_scene_pipeline(
+            &device,
+            &texture_layout,
+            &transform_layout,
+            &clip_context_layout,
+            surface_format,
+        );
         let blit_pipeline = create_blit_pipeline(&device, &texture_layout, surface_format);
         let blit_vertices = [
             BlitVertex {
@@ -448,6 +515,7 @@ impl WgpuRenderer {
         });
         let initial_gpu_capacity_bytes = u64::from(ATLAS_SIZE) * u64::from(ATLAS_SIZE)
             + 2 * std::mem::size_of::<SceneTransform>() as u64
+            + clip_context_buffer.size()
             + blit_buffer.size();
         let mut renderer = Self {
             window,
@@ -461,6 +529,10 @@ impl WgpuRenderer {
             atlas_bind_group,
             frame_target: None,
             texture_layout,
+            clip_context_layout,
+            clip_context_buffer,
+            clip_context_bind_group,
+            clip_context_records: Vec::new(),
             transform_buffer,
             transform_bind_group,
             viewport_transform_bind_group,
@@ -544,6 +616,13 @@ impl WgpuRenderer {
         self.last_frame_metrics.glyph_atlas_extent_height = extent.1;
         self.last_frame_metrics.glyph_atlas_accounted_bytes = extent.0 as usize * extent.1 as usize;
         self.last_frame_metrics.glyph_atlas_capacity_bytes = self.atlas.capacity_bytes();
+        self.last_frame_metrics.clip_context_buffer_bytes = self.clip_context_buffer.size();
+        self.last_frame_metrics.clip_context_scratch_capacity_bytes = u64::try_from(
+            self.clip_context_records
+                .capacity()
+                .saturating_mul(std::mem::size_of::<GpuRoundedClip>()),
+        )
+        .unwrap_or(u64::MAX);
         self.last_frame_metrics.frame_target_bytes = self.frame_target_bytes;
         self.last_frame_metrics.vertex_buffer_used_bytes =
             u64::from(self.vertex_count) * std::mem::size_of::<Vertex>() as u64;
@@ -595,6 +674,7 @@ impl WgpuRenderer {
         self.gpu_capacity_bytes = u64::from(ATLAS_SIZE) * u64::from(ATLAS_SIZE)
             + self.frame_target_bytes
             + 2 * std::mem::size_of::<SceneTransform>() as u64
+            + self.clip_context_buffer.size()
             + self.blit_buffer.size()
             + self.image_texture_bytes
             + self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size)
@@ -813,6 +893,7 @@ impl WgpuRenderer {
         frame: FrameDescriptor,
     ) -> Result<TextProcessingMetrics, WgpuRendererError> {
         let mut pending_image_textures = self.retain_scene_image_textures(scene);
+        self.prepare_clip_contexts(scene, frame.logical_viewport)?;
         for attempt in 0..2 {
             self.vertices.clear();
             self.draw_batches.clear();
@@ -890,6 +971,149 @@ impl WgpuRenderer {
         Err(WgpuRendererError::AtlasFull)
     }
 
+    fn prepare_clip_contexts(
+        &mut self,
+        scene: &Scene,
+        viewport: Size,
+    ) -> Result<(), WgpuRendererError> {
+        let contexts = scene.clip_contexts();
+        if contexts.len() > MAX_CLIP_CONTEXTS {
+            return Err(WgpuRendererError::ClipContextBufferTooLarge);
+        }
+        self.clip_context_records.clear();
+        self.clip_context_records.push(GpuRoundedClip::zeroed());
+        let can_project = viewport.width.is_finite()
+            && viewport.height.is_finite()
+            && viewport.width > 0.0
+            && viewport.height > 0.0;
+        for (index, context) in contexts.iter().enumerate() {
+            let expected_depth = match context.parent_clip {
+                Some(parent) if parent < index => self
+                    .clip_context_records
+                    .get(parent + 1)
+                    .and_then(|parent| parent.depth.checked_add(1))
+                    .ok_or(WgpuRendererError::InvalidClipContext)?,
+                Some(_) => return Err(WgpuRendererError::InvalidClipContext),
+                None => 1,
+            };
+            if context.depth != expected_depth || context.depth > MAX_CLIP_CONTEXT_DEPTH {
+                return Err(WgpuRendererError::InvalidClipContext);
+            }
+            let shape = context.shape;
+            let rect = shape.rect;
+            let right = rect.origin.x + rect.size.width;
+            let bottom = rect.origin.y + rect.size.height;
+            if ![
+                rect.origin.x,
+                rect.origin.y,
+                rect.size.width,
+                rect.size.height,
+                right,
+                bottom,
+            ]
+            .into_iter()
+            .all(f32::is_finite)
+            {
+                return Err(WgpuRendererError::InvalidClipContext);
+            }
+            let (left_ndc, right_ndc, bottom_ndc, top_ndc, radius_scale_x, radius_scale_y) =
+                if can_project {
+                    (
+                        rect.origin.x * 2.0 / viewport.width - 1.0,
+                        right * 2.0 / viewport.width - 1.0,
+                        1.0 - bottom * 2.0 / viewport.height,
+                        1.0 - rect.origin.y * 2.0 / viewport.height,
+                        2.0 / viewport.width,
+                        2.0 / viewport.height,
+                    )
+                } else {
+                    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+                };
+            let radii = [
+                shape.top_left,
+                shape.top_right,
+                shape.bottom_right,
+                shape.bottom_left,
+            ];
+            let radius_x = radii.map(|radius| radius.x * radius_scale_x);
+            let radius_y = radii.map(|radius| radius.y * radius_scale_y);
+            if ![
+                left_ndc,
+                right_ndc,
+                bottom_ndc,
+                top_ndc,
+                radius_x[0],
+                radius_x[1],
+                radius_x[2],
+                radius_x[3],
+                radius_y[0],
+                radius_y[1],
+                radius_y[2],
+                radius_y[3],
+            ]
+            .into_iter()
+            .all(f32::is_finite)
+            {
+                return Err(WgpuRendererError::InvalidClipContext);
+            }
+            let parent_instance = context
+                .parent_clip
+                .and_then(|parent| u32::try_from(parent).ok())
+                .and_then(|parent| parent.checked_add(1))
+                .unwrap_or(0);
+            self.clip_context_records.push(GpuRoundedClip {
+                bounds: [left_ndc, right_ndc, bottom_ndc, top_ndc],
+                radius_x,
+                radius_y,
+                parent_instance,
+                depth: context.depth,
+                padding: [0; 2],
+            });
+        }
+
+        let required_bytes = u64::try_from(self.clip_context_records.len())
+            .ok()
+            .and_then(|count| count.checked_mul(GPU_CLIP_CONTEXT_BYTES))
+            .ok_or(WgpuRendererError::ClipContextBufferTooLarge)?;
+        if required_bytes > MAX_CLIP_CONTEXT_BUFFER_BYTES {
+            return Err(WgpuRendererError::ClipContextBufferTooLarge);
+        }
+        let current_bytes = self.clip_context_buffer.size();
+        if current_bytes < required_bytes {
+            let capacity_bytes = required_bytes
+                .checked_next_power_of_two()
+                .filter(|capacity| *capacity <= MAX_CLIP_CONTEXT_BUFFER_BYTES)
+                .ok_or(WgpuRendererError::ClipContextBufferTooLarge)?;
+            self.clip_context_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Acrolium bounded rounded clip contexts"),
+                size: capacity_bytes,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.clip_context_bind_group =
+                self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("Acrolium rounded clip context bind group"),
+                    layout: &self.clip_context_layout,
+                    entries: &[wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: self.clip_context_buffer.as_entire_binding(),
+                    }],
+                });
+            self.update_gpu_capacity_bytes();
+        }
+        if contexts.is_empty() {
+            return Ok(());
+        }
+        self.queue.write_buffer(
+            &self.clip_context_buffer,
+            0,
+            bytemuck::cast_slice(&self.clip_context_records),
+        );
+        self.last_frame_metrics.clip_context_upload_bytes = required_bytes;
+        self.last_upload_bytes = self.last_upload_bytes.saturating_add(required_bytes);
+        Ok(())
+    }
+
     fn build_scene_vertices(
         &mut self,
         scene: &Scene,
@@ -902,12 +1126,14 @@ impl WgpuRenderer {
             .map_err(WgpuRendererError::InvalidViewportOverlay)?;
         let mut text_metrics = TextProcessingMetrics::default();
         let mut clip_rect = None;
+        let mut clip_instance = 0;
         let mut viewport_overlay = false;
 
         for command in scene.commands() {
             if matches!(command, DisplayCommand::BeginViewportOverlay) {
                 viewport_overlay = true;
                 clip_rect = None;
+                clip_instance = 0;
                 continue;
             }
             let vertex_start = self.vertices.len();
@@ -919,6 +1145,16 @@ impl WgpuRenderer {
                 DisplayCommand::BeginViewportOverlay => unreachable!("marker handled above"),
                 DisplayCommand::ClearCanvas { .. } => {}
                 DisplayCommand::SetClip { rect } => clip_rect = *rect,
+                DisplayCommand::SetClipContext { context_id } => {
+                    clip_instance = match context_id {
+                        Some(id) => u32::try_from(*id)
+                            .ok()
+                            .and_then(|id| id.checked_add(1))
+                            .filter(|id| (*id as usize) <= scene.clip_contexts().len())
+                            .ok_or(WgpuRendererError::InvalidClipContext)?,
+                        None => 0,
+                    };
+                }
                 DisplayCommand::FillRect { rect, color } => {
                     if !append_quad(&mut self.vertices, *rect, [0.0; 4], *color, 0.0, viewport) {
                         return Err(WgpuRendererError::SceneTooLarge);
@@ -1049,7 +1285,13 @@ impl WgpuRenderer {
                         text_metrics.duration_ns.saturating_add(elapsed_ns(started));
                 }
             }
-            self.append_draw_batch(texture, vertex_start, clip_rect, viewport_overlay)?;
+            self.append_draw_batch(
+                texture,
+                vertex_start,
+                clip_rect,
+                clip_instance,
+                viewport_overlay,
+            )?;
         }
         Ok(text_metrics)
     }
@@ -1059,6 +1301,7 @@ impl WgpuRenderer {
         texture: BatchTexture,
         start_vertex: usize,
         clip_rect: Option<Rect>,
+        clip_instance: u32,
         viewport_overlay: bool,
     ) -> Result<(), WgpuRendererError> {
         let Some(vertex_count) = self.vertices.len().checked_sub(start_vertex) else {
@@ -1074,6 +1317,7 @@ impl WgpuRenderer {
         if let Some(previous) = self.draw_batches.last_mut() {
             if previous.texture == texture
                 && previous.clip_rect == clip_rect
+                && previous.clip_instance == clip_instance
                 && previous.viewport_overlay == viewport_overlay
                 && previous.start_vertex + previous.vertex_count == start_vertex
             {
@@ -1089,6 +1333,7 @@ impl WgpuRenderer {
             start_vertex,
             vertex_count,
             clip_rect,
+            clip_instance,
             viewport_overlay,
         });
         Ok(())
@@ -1420,6 +1665,7 @@ impl GpuRenderer for WgpuRenderer {
         let resources = scene.resource_stats();
         self.last_frame_metrics = WgpuFrameMetrics {
             scene_command_count: resources.command_count,
+            clip_context_count: resources.clip_context_count,
             selection_rect_count: resources.selection_rect_count,
             viewport_feedback_rect_count: resources.viewport_feedback_rect_count,
             text_resource_count: resources.text_resource_count,
@@ -1547,6 +1793,7 @@ impl GpuRenderer for WgpuRenderer {
             pass.set_pipeline(scene_pipeline);
             pass.set_bind_group(0, &self.atlas_bind_group, &[]);
             pass.set_bind_group(1, &self.transform_bind_group, &[]);
+            pass.set_bind_group(2, &self.clip_context_bind_group, &[]);
             pass.set_vertex_buffer(0, vertex_buffer.slice(..));
             if scene_drawn {
                 pass.set_scissor_rect(
@@ -1586,7 +1833,7 @@ impl GpuRenderer for WgpuRenderer {
                     pass.set_bind_group(0, bind_group, &[]);
                     pass.draw(
                         batch.start_vertex..batch.start_vertex + batch.vertex_count,
-                        0..1,
+                        batch.clip_instance..batch.clip_instance + 1,
                     );
                 }
             }
@@ -1631,7 +1878,7 @@ impl GpuRenderer for WgpuRenderer {
                     pass.set_bind_group(0, bind_group, &[]);
                     pass.draw(
                         batch.start_vertex..batch.start_vertex + batch.vertex_count,
-                        0..1,
+                        batch.clip_instance..batch.clip_instance + 1,
                     );
                 }
             }
@@ -1734,6 +1981,26 @@ impl GpuRenderer for WgpuRenderer {
     fn trim_memory(&mut self) {
         self.atlas.release();
         self.font.trim_memory();
+        self.clip_context_records = Vec::new();
+        if self.clip_context_buffer.size() > GPU_CLIP_CONTEXT_BYTES {
+            let empty_clip_context = GpuRoundedClip::zeroed();
+            self.clip_context_buffer =
+                self.device
+                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("Acrolium rounded clip contexts"),
+                        contents: bytemuck::bytes_of(&empty_clip_context),
+                        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                    });
+            self.clip_context_bind_group =
+                self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("Acrolium rounded clip context bind group"),
+                    layout: &self.clip_context_layout,
+                    entries: &[wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: self.clip_context_buffer.as_entire_binding(),
+                    }],
+                });
+        }
         self.vertices = Vec::new();
         self.selection_vertices = Vec::new();
         self.viewport_feedback_vertices = Vec::new();
@@ -1795,6 +2062,7 @@ fn create_scene_pipeline(
     device: &wgpu::Device,
     texture_layout: &wgpu::BindGroupLayout,
     transform_layout: &wgpu::BindGroupLayout,
+    clip_context_layout: &wgpu::BindGroupLayout,
     format: wgpu::TextureFormat,
 ) -> wgpu::RenderPipeline {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -1803,7 +2071,7 @@ fn create_scene_pipeline(
     });
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("Acrolium scene pipeline layout"),
-        bind_group_layouts: &[texture_layout, transform_layout],
+        bind_group_layouts: &[texture_layout, transform_layout, clip_context_layout],
         push_constant_ranges: &[],
     });
     let targets = [Some(wgpu::ColorTargetState {
@@ -2404,6 +2672,7 @@ mod tests {
     use acro_style::Color;
 
     use super::{
+        GPU_CLIP_CONTEXT_BYTES, GpuRoundedClip, MAX_CLIP_CONTEXT_BUFFER_BYTES,
         MAX_RENDER_VERTEX_BYTES, MAX_RENDER_VERTICES, MAX_ROUNDED_OUTLINE_POINTS,
         append_rounded_fill, append_rounded_fill_with_limit, clip_scissor, color_to_linear_array,
         color_to_wgpu, image_texture_plan, next_vertex_buffer_capacity, rounded_outline,
@@ -2430,6 +2699,15 @@ mod tests {
             next_vertex_buffer_capacity(262_144, MAX_RENDER_VERTEX_BYTES),
             MAX_RENDER_VERTEX_BYTES
         );
+    }
+
+    #[test]
+    fn rounded_clip_records_match_the_bounded_storage_buffer_stride() {
+        assert_eq!(
+            std::mem::size_of::<GpuRoundedClip>() as u64,
+            GPU_CLIP_CONTEXT_BYTES
+        );
+        assert_eq!(MAX_CLIP_CONTEXT_BUFFER_BYTES, 8 * 1024 * 1024);
     }
 
     #[test]

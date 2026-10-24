@@ -311,6 +311,9 @@ fn verify_repeated_reloads(
             metrics.vertex_buffer_used_bytes,
             metrics.vertex_buffer_capacity_bytes,
             metrics.blit_buffer_bytes,
+            metrics.clip_context_count,
+            metrics.clip_context_buffer_bytes,
+            metrics.clip_context_scratch_capacity_bytes,
         );
         if expected_renderer_storage.is_some_and(|previous| previous != renderer_storage) {
             return Err("same-size page reload changed retained renderer capacities".into());
@@ -338,11 +341,14 @@ fn verify_repeated_reloads(
         || trim_metrics.vertex_scratch_capacity_bytes != 0
         || trim_metrics.vertex_buffer_used_bytes != 0
         || trim_metrics.vertex_buffer_capacity_bytes != 0
+        || trim_metrics.clip_context_buffer_bytes != 64
+        || trim_metrics.clip_context_scratch_capacity_bytes != 0
         || trim_metrics.frame_target_bytes != 0
         || trim_gpu_capacity_bytes
             != gpu_capacity_before_trim
                 .saturating_sub(before_trim.frame_target_bytes)
                 .saturating_sub(before_trim.vertex_buffer_capacity_bytes)
+                .saturating_sub(before_trim.clip_context_buffer_bytes.saturating_sub(64))
     {
         return Err(
             format!("trim did not release accounted cold resources: {trim_metrics:?}").into(),
@@ -370,6 +376,8 @@ fn verify_repeated_reloads(
         || restore_metrics.vertex_scratch_capacity_bytes == 0
         || restore_metrics.vertex_buffer_used_bytes == 0
         || restore_metrics.vertex_buffer_capacity_bytes == 0
+        || restore_metrics.clip_context_buffer_bytes <= 64
+        || restore_metrics.clip_context_scratch_capacity_bytes == 0
     {
         return Err(format!(
             "render after trim did not restore cold resources: {restore_metrics:?}"
@@ -1169,6 +1177,18 @@ fn write_capture_metadata(
         viewport_feedback_rebuilt = renderer.viewport_feedback_rebuilt,
         gpu_capacity_bytes = renderer.gpu_capacity_bytes,
         draw_calls = renderer.draw_call_count,
+    );
+    let clip_stats = format!(
+        "  \"scene_clip_context_count\": {},\n  \"renderer_clip_context_count\": {},\n  \"renderer_clip_context_buffer_bytes\": {},\n  \"renderer_clip_context_scratch_capacity_bytes\": {},\n  \"renderer_clip_context_upload_bytes\": {},\n",
+        scene.clip_context_count,
+        renderer.clip_context_count,
+        renderer.clip_context_buffer_bytes,
+        renderer.clip_context_scratch_capacity_bytes,
+        renderer.clip_context_upload_bytes,
+    );
+    let json = json.replace(
+        "  \"scene_command_count\":",
+        &format!("{clip_stats}  \"scene_command_count\":"),
     );
     let image_stats = format!(
         "  \"pipeline_image_resource_count\": {},\n  \"pipeline_image_decoded_bytes\": {},\n  \"scene_image_resource_count\": {},\n  \"scene_image_decoded_bytes\": {},\n  \"renderer_image_texture_count\": {},\n  \"renderer_image_texture_bytes\": {},\n  \"renderer_image_texture_upload_bytes\": {},\n  \"renderer_image_draw_call_count\": {},\n",

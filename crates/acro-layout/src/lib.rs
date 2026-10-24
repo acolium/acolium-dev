@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use acro_dom::{Document, NodeKind};
 use acro_foundation::{Cursor, NodeId};
-use acro_geometry::{CornerMask, Point, Rect, Size};
+use acro_geometry::{CornerMask, Point, Rect, RoundedRect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
@@ -117,8 +117,23 @@ pub struct ClipContext {
     pub start_order: u32,
     /// Exclusive end of the block's descendant subtree.
     pub end_order: u32,
-    /// The block's padding box in document coordinates.
-    pub rect: Rect,
+    /// The block's rounded padding edge in document coordinates.
+    pub shape: RoundedRect,
+    /// Parent clip index, or `None` for the outermost clip.
+    pub parent_clip: Option<usize>,
+    /// Number of nested rounded clips ending at this context, including itself.
+    pub depth: u32,
+}
+
+pub const MAX_CLIP_CONTEXT_DEPTH: u32 = 64;
+pub const MAX_CLIP_CONTEXTS: usize = 65_536;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ClipState {
+    /// Intersection bounds used for coarse visibility and GPU scissors.
+    pub rect: Option<Rect>,
+    /// Innermost clip context, whose parent links cover the full rounded chain.
+    pub context_id: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -157,6 +172,7 @@ pub struct ClipContextCursor<'a> {
 struct ActiveClip {
     end_order: u32,
     rect: Rect,
+    context_id: usize,
 }
 
 impl<'a> ClipContextCursor<'a> {
@@ -170,7 +186,7 @@ impl<'a> ClipContextCursor<'a> {
     }
 
     #[must_use]
-    pub fn clip_for_order(&mut self, order: u32) -> Option<Rect> {
+    pub fn clip_for_order(&mut self, order: u32) -> ClipState {
         while self
             .active
             .last()
@@ -187,22 +203,31 @@ impl<'a> ClipContextCursor<'a> {
                 continue;
             }
             self.active.reserve(1);
-            let rect = self.active.last().map_or(context.rect, |parent| {
-                parent.rect.intersection(context.rect).unwrap_or_else(|| {
-                    Rect::new(
-                        parent.rect.origin.x.max(context.rect.origin.x),
-                        parent.rect.origin.y.max(context.rect.origin.y),
-                        0.0,
-                        0.0,
-                    )
-                })
+            let rect = self.active.last().map_or(context.shape.rect, |parent| {
+                parent
+                    .rect
+                    .intersection(context.shape.rect)
+                    .unwrap_or_else(|| {
+                        Rect::new(
+                            parent.rect.origin.x.max(context.shape.rect.origin.x),
+                            parent.rect.origin.y.max(context.shape.rect.origin.y),
+                            0.0,
+                            0.0,
+                        )
+                    })
             });
             self.active.push(ActiveClip {
                 end_order: context.end_order,
                 rect,
+                context_id: self.next_context - 1,
             });
         }
-        self.active.last().map(|clip| clip.rect)
+        self.active
+            .last()
+            .map_or(ClipState::default(), |clip| ClipState {
+                rect: Some(clip.rect),
+                context_id: Some(clip.context_id),
+            })
     }
 
     #[must_use]
@@ -436,6 +461,8 @@ impl LayoutOutput {
 pub enum LayoutError {
     TextNodeTooLarge,
     TooManyTextResources,
+    TooManyClipContexts,
+    ClipContextDepthExceeded,
     InvalidTextMetrics,
 }
 
@@ -823,7 +850,7 @@ fn layout_document_with_tab_refinement_limit(
                             rect: outer_rect,
                             background: style.background,
                             border: style.border,
-                            border_radius: visible_border_radius(style),
+                            border_radius: used_border_radius(style),
                             border_radius_corners: CornerMask::ALL,
                             cursor: style.cursor,
                         });
@@ -971,7 +998,7 @@ fn layout_document_with_tab_refinement_limit(
                             rect,
                             background: style.background,
                             border: style.border,
-                            border_radius: visible_border_radius(style),
+                            border_radius: used_border_radius(style),
                             border_radius_corners: CornerMask::ALL,
                             cursor: style.cursor,
                         });
@@ -1318,7 +1345,7 @@ fn layout_document_with_tab_refinement_limit(
                             rect: box_rect,
                             background: style.background,
                             border: style.border,
-                            border_radius: visible_border_radius(style),
+                            border_radius: used_border_radius(style),
                             border_radius_corners: CornerMask::ALL,
                             cursor: style.cursor,
                         });
@@ -1578,17 +1605,15 @@ fn layout_document_with_tab_refinement_limit(
                 flow.finish_block(&mut output.boxes, &mut output.text, &mut output.images);
                 if let Some(box_index) = clip_box_index {
                     if let Some(fragment) = output.boxes.get(box_index) {
-                        let border = styles.get(node_id).border.used_widths();
+                        let style = styles.get(node_id);
+                        let border = style.border.used_widths();
                         let rect = fragment.rect;
                         output.clip_contexts.push(ClipContext {
                             start_order: block_order.saturating_add(1),
                             end_order: next_node_order,
-                            rect: Rect::new(
-                                rect.origin.x + border[3],
-                                rect.origin.y + border[0],
-                                (rect.size.width - border[1] - border[3]).max(0.0),
-                                (rect.size.height - border[0] - border[2]).max(0.0),
-                            ),
+                            shape: RoundedRect::uniform(rect, style.border_radius).inset(border),
+                            parent_clip: None,
+                            depth: 0,
                         });
                     }
                 }
@@ -1698,6 +1723,7 @@ fn layout_document_with_tab_refinement_limit(
     output
         .clip_contexts
         .sort_unstable_by_key(|context| context.start_order);
+    let clip_parent_stack_capacity_bytes = assign_clip_context_parents(&mut output.clip_contexts)?;
     let (paint_order, order_scratch_bytes) = build_paint_order(
         &output.boxes,
         &output.images,
@@ -1738,10 +1764,8 @@ fn layout_document_with_tab_refinement_limit(
             let Some(rect) = rect else {
                 return (visible_right, visible_bottom);
             };
-            let Some(rect) = clip_cursor
-                .clip_for_order(item.node_order)
-                .map_or(Some(rect), |clip| rect.intersection(clip))
-            else {
+            let clip = clip_cursor.clip_for_order(item.node_order).rect;
+            let Some(rect) = clip.map_or(Some(rect), |clip| rect.intersection(clip)) else {
                 return (visible_right, visible_bottom);
             };
             let right = rect.origin.x + rect.size.width;
@@ -1765,7 +1789,8 @@ fn layout_document_with_tab_refinement_limit(
         .capacity()
         .saturating_mul(std::mem::size_of::<u32>())
         .saturating_add(order_scratch_bytes);
-    output.peak_clip_stack_capacity_bytes = clip_cursor.capacity_bytes();
+    output.peak_clip_stack_capacity_bytes =
+        clip_parent_stack_capacity_bytes.max(clip_cursor.capacity_bytes());
     output.text_sources = text_sources.finish();
     Ok(output)
 }
@@ -4718,12 +4743,41 @@ fn inline_style_affects_layout(style: ComputedStyle) -> bool {
         || style.padding_left != 0.0
 }
 
-fn visible_border_radius(style: ComputedStyle) -> f32 {
-    if style.overflow == Overflow::Visible && style.border_radius.is_finite() {
+fn used_border_radius(style: ComputedStyle) -> f32 {
+    if style.border_radius.is_finite() {
         style.border_radius.max(0.0)
     } else {
         0.0
     }
+}
+
+fn assign_clip_context_parents(contexts: &mut [ClipContext]) -> Result<usize, LayoutError> {
+    if contexts.len() > MAX_CLIP_CONTEXTS {
+        return Err(LayoutError::TooManyClipContexts);
+    }
+
+    let mut active = Vec::<(u32, usize)>::new();
+    for (index, context) in contexts.iter_mut().enumerate() {
+        while active
+            .last()
+            .is_some_and(|(end_order, _)| *end_order <= context.start_order)
+        {
+            active.pop();
+        }
+        let depth = u32::try_from(active.len())
+            .ok()
+            .and_then(|depth| depth.checked_add(1))
+            .ok_or(LayoutError::ClipContextDepthExceeded)?;
+        if depth > MAX_CLIP_CONTEXT_DEPTH {
+            return Err(LayoutError::ClipContextDepthExceeded);
+        }
+        context.parent_clip = active.last().map(|(_, parent_index)| *parent_index);
+        context.depth = depth;
+        active.push((context.end_order, index));
+    }
+    Ok(active
+        .capacity()
+        .saturating_mul(std::mem::size_of::<(u32, usize)>()))
 }
 
 fn inline_fragment_corner_mask(first_fragment: bool, include_right_edge: bool) -> CornerMask {
@@ -5424,7 +5478,7 @@ impl Flow {
             node,
             background: style.background,
             border: style.border,
-            border_radius: visible_border_radius(style),
+            border_radius: used_border_radius(style),
             cursor: style.cursor,
             padding_top: style.padding_top,
             padding_right: style.padding_right,
@@ -5848,7 +5902,7 @@ mod tests {
     use unicode_segmentation::UnicodeSegmentation;
 
     use super::{
-        InlineMetrics, LayoutError, TextMeasurer, collect_cluster_metrics,
+        InlineMetrics, LayoutError, MAX_CLIP_CONTEXT_DEPTH, TextMeasurer, collect_cluster_metrics,
         collect_logical_visual_runs, constrain_replaced_intrinsic_size, is_collapsible_whitespace,
         layout_document, layout_document_with_images, layout_document_with_tab_refinement_limit,
         line_box_metrics, normalize_planner_whitespace, plan_layout_text_lines,
@@ -10115,7 +10169,7 @@ mod tests {
         let border = clip_box.border.used_widths();
 
         assert_eq!(
-            context.rect,
+            context.shape.rect,
             Rect::new(
                 clip_box.rect.origin.x + border[3],
                 clip_box.rect.origin.y + border[0],
@@ -10126,7 +10180,7 @@ mod tests {
         assert!(context.end_order > context.start_order);
         assert!(
             child_box.rect.origin.y + child_box.rect.size.height
-                > context.rect.origin.y + context.rect.size.height
+                > context.shape.rect.origin.y + context.shape.rect.size.height
         );
         assert!(layout.content_size.height < child_box.rect.origin.y + child_box.rect.size.height);
         assert_eq!(layout.memory_stats().clip_context_count, 1);
@@ -10138,7 +10192,7 @@ mod tests {
     }
 
     #[test]
-    fn border_radius_reaches_visible_boxes_but_not_overflow_clips_or_images() {
+    fn border_radius_reaches_overflow_clip_boxes_but_not_replaced_images() {
         let document = parse(
             "<div id='visible' style='width:20px;height:12px;background-color:red;border-radius:8px'></div><div id='clip' style='width:20px;height:12px;overflow:hidden;border-radius:8px;background-color:blue'></div><img id='image' style='width:20px;height:12px;border-radius:8px;border-style:solid;border-width:1px'>",
         )
@@ -10156,8 +10210,64 @@ mod tests {
         };
 
         assert_eq!(radius_for("visible"), 8.0);
-        assert_eq!(radius_for("clip"), 0.0);
+        assert_eq!(radius_for("clip"), 8.0);
         assert_eq!(radius_for("image"), 0.0);
+
+        let clip_context = layout.clip_contexts.first().unwrap();
+        assert_eq!(clip_context.shape.top_left.x, 6.0);
+        assert_eq!(clip_context.shape.top_left.y, 6.0);
+    }
+
+    #[test]
+    fn nested_rounded_overflow_clips_keep_their_parent_chain_and_padding_radii() {
+        let document = parse(
+            "<div id='outer' style='width:80px;height:60px;padding:4px;border-style:solid;border-width:2px;overflow:hidden;border-radius:18px'><div id='inner' style='width:40px;height:30px;padding:2px;border-style:solid;border-width:1px;overflow:clip;border-radius:9px'><span>content</span></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let outer_index = layout
+            .clip_contexts
+            .iter()
+            .position(|context| context.depth == 1)
+            .unwrap();
+        let inner_index = layout
+            .clip_contexts
+            .iter()
+            .position(|context| context.depth == 2)
+            .unwrap();
+        let outer = layout.clip_contexts[outer_index];
+        let inner = layout.clip_contexts[inner_index];
+
+        assert_eq!(outer.parent_clip, None);
+        assert_eq!(inner.parent_clip, Some(outer_index));
+        assert_eq!(outer.shape.top_left.x, 16.0);
+        assert_eq!(outer.shape.top_left.y, 16.0);
+        assert_eq!(inner.shape.top_left.x, 8.0);
+        assert_eq!(inner.shape.top_left.y, 8.0);
+    }
+
+    #[test]
+    fn rounded_overflow_clip_depth_fails_at_its_explicit_bound() {
+        let mut html = String::new();
+        for _ in 0..=MAX_CLIP_CONTEXT_DEPTH {
+            html.push_str(
+                "<div style='width:100px;height:100px;overflow:hidden;border-radius:4px'>",
+            );
+        }
+        html.push_str("content");
+        for _ in 0..=MAX_CLIP_CONTEXT_DEPTH {
+            html.push_str("</div>");
+        }
+        let document = parse(&html).unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer)
+                .unwrap_err(),
+            LayoutError::ClipContextDepthExceeded
+        );
     }
 
     #[test]
@@ -10209,9 +10319,9 @@ mod tests {
             .find(|fragment| fragment.node == node_with_id(&document, "child"))
             .unwrap();
 
-        assert_eq!(clip.rect.size, Size::new(20.0, 16.0));
-        assert!(child.rect.size.width > clip.rect.size.width);
-        assert!(child.rect.size.height > clip.rect.size.height);
+        assert_eq!(clip.shape.rect.size, Size::new(20.0, 16.0));
+        assert!(child.rect.size.width > clip.shape.rect.size.width);
+        assert!(child.rect.size.height > clip.shape.rect.size.height);
         assert!(layout.content_size.height <= 16.0);
     }
 

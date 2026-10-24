@@ -142,6 +142,7 @@ for key in (
 assert status["trim_gpu_capacity_bytes"] == (
     status["reload_gpu_capacity_before"]
     - author_css_metadata["renderer_vertex_buffer_capacity_bytes"]
+    - (author_css_metadata["renderer_clip_context_buffer_bytes"] - 64)
 ), status
 assert status["trim_idempotent"] is True, status
 assert status["restore_uploaded_bytes"] > 0, status
@@ -213,6 +214,16 @@ for name in names:
     assert metadata["renderer_shaping_cache_retained_bytes"] <= 4 * 1024 * 1024, (name, metadata)
     assert metadata["renderer_fallback_font_face_count"] <= 8, (name, metadata)
     assert metadata["renderer_fallback_font_retained_bytes"] <= 32 * 1024 * 1024, (name, metadata)
+    assert metadata["renderer_clip_context_count"] == metadata["scene_clip_context_count"], (name, metadata)
+    assert metadata["renderer_clip_context_buffer_bytes"] >= 64, (name, metadata)
+    assert metadata["renderer_clip_context_buffer_bytes"] % 64 == 0, (name, metadata)
+    assert metadata["renderer_clip_context_scratch_capacity_bytes"] >= (
+        metadata["renderer_clip_context_count"] + 1
+    ) * 64, (name, metadata)
+    expected_clip_upload = (
+        metadata["renderer_clip_context_count"] + 1
+    ) * 64 if metadata["renderer_scene_rebuilt"] and metadata["renderer_clip_context_count"] else 0
+    assert metadata["renderer_clip_context_upload_bytes"] == expected_clip_upload, (name, metadata)
     assert metadata["renderer_glyph_atlas_accounted_bytes"] <= metadata["renderer_glyph_atlas_capacity_bytes"], (name, metadata)
     assert metadata["renderer_glyph_atlas_upload_bytes"] <= metadata["renderer_glyph_atlas_accounted_bytes"], (name, metadata)
     assert metadata["renderer_glyph_rasterization_count"] <= metadata["renderer_glyph_count"], (name, metadata)
@@ -226,6 +237,7 @@ for name in names:
         + metadata["renderer_vertex_buffer_capacity_bytes"]
         + metadata["renderer_selection_vertex_buffer_capacity_bytes"]
         + metadata["renderer_viewport_feedback_vertex_buffer_capacity_bytes"]
+        + metadata["renderer_clip_context_buffer_bytes"]
         + metadata["renderer_image_texture_bytes"]
     ), (name, metadata)
     assert metadata["submission_count"] == 1, (name, metadata)
@@ -291,6 +303,28 @@ def ppm_pixels(name):
     width, height = map(int, lines[1].split())
     return width, height, lines[3]
 
+author_width, author_height, author_pixels = ppm_pixels("author-css-500x520")
+
+def author_pixel(x, y):
+    offset = (y * author_width + x) * 3
+    return tuple(author_pixels[offset : offset + 3])
+
+
+rounded_child_red = {
+    (x, y)
+    for y in range(400, author_height)
+    for x in range(200)
+    if author_pixel(x, y) == (204, 0, 0)
+}
+assert rounded_child_red, "rounded overflow fixture did not render its child"
+red_top = min(y for _, y in rounded_child_red)
+red_bottom = max(y for _, y in rounded_child_red)
+red_middle = (red_top + red_bottom) // 2
+top_row_red = [x for x, y in rounded_child_red if y == red_top]
+middle_row_red = [x for x, y in rounded_child_red if y == red_middle]
+assert min(top_row_red) > min(middle_row_red), "rounded overflow clip kept a square top-left corner"
+assert max(top_row_red) < max(middle_row_red), "rounded overflow clip kept a square top-right corner"
+
 top_width, top_height, top_pixels = ppm_pixels("tall-top-320x480")
 scrolled_width, scrolled_height, scrolled_pixels = ppm_pixels("tall-scrolled-320x480")
 assert (top_width, top_height) == (scrolled_width, scrolled_height) == (640, 960)
@@ -323,6 +357,9 @@ css = json.loads((directory / "author-css-500x520.json").read_text())
 assert css["logical_viewport"] == [500, 520], css
 assert css["physical_size"] == [1000, 1040], css
 assert css["scene_generation"] == 9, css
+assert css["scene_clip_context_count"] == 1, css
+assert css["renderer_clip_context_count"] == 1, css
+assert css["renderer_clip_context_upload_bytes"] == 128, css
 assert css["renderer_image_texture_count"] == 0, css
 assert css["renderer_image_texture_bytes"] == 0, css
 small = json.loads((directory / "basic-320x480.json").read_text())

@@ -1588,6 +1588,7 @@ mod tests {
             DisplayCommand::ClearCanvas { .. } => true,
             DisplayCommand::BeginViewportOverlay => true,
             DisplayCommand::SetClip { .. } => true,
+            DisplayCommand::SetClipContext { .. } => true,
             DisplayCommand::DrawViewportText { .. } => true,
         }));
 
@@ -1618,6 +1619,7 @@ mod tests {
             DisplayCommand::ClearCanvas { .. } => true,
             DisplayCommand::BeginViewportOverlay => true,
             DisplayCommand::SetClip { .. } => true,
+            DisplayCommand::SetClipContext { .. } => true,
             DisplayCommand::DrawViewportText { .. } => true,
         }));
     }
