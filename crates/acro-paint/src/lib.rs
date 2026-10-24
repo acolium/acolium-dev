@@ -301,6 +301,12 @@ pub fn build_display_list_with_images(
         } else {
             0
         });
+    let command_capacity =
+        command_capacity.saturating_add(if layout.text_input_selection.is_some() {
+            3
+        } else {
+            0
+        });
     let mut commands = Vec::with_capacity(command_capacity);
     let mut link_hit_regions: Vec<LinkHitRegion> = Vec::new();
     let mut image_hit_regions = Vec::with_capacity(layout.images.len());
@@ -516,6 +522,25 @@ pub fn build_display_list_with_images(
                 }
                 link_merge_allowed = link_region_index.is_some();
             }
+            PaintItemKind::TextInputSelection => {
+                if let Some(selection) = layout.text_input_selection {
+                    let selection_clip = clip_rect.map_or(Some(selection.clip_rect), |parent| {
+                        parent.intersection(selection.clip_rect)
+                    });
+                    if is_visible_rect(selection.rect, selection_clip) {
+                        commands.push(DisplayCommand::SetClip {
+                            rect: selection_clip,
+                        });
+                        commands.push(DisplayCommand::FillRect {
+                            rect: selection.rect,
+                            color: Color::rgb(173, 216, 255),
+                        });
+                        commands.push(DisplayCommand::SetClip { rect: clip_rect });
+                    }
+                }
+                underline_command = None;
+                link_merge_allowed = false;
+            }
             PaintItemKind::TextInputCaret => {
                 if let Some(caret) = layout.text_input_caret {
                     let caret_clip = clip_rect.map_or(Some(caret.clip_rect), |parent| {
@@ -662,6 +687,7 @@ fn push_border_rect(commands: &mut Vec<DisplayCommand>, rect: Rect, color: Color
 
 #[cfg(test)]
 mod tests {
+    use acro_dom::TextInputCaretMove;
     use acro_geometry::Size;
     use acro_html::parse;
     use acro_image::ImageResourcesBuilder;
@@ -1147,6 +1173,60 @@ mod tests {
         )
         .unwrap();
         assert!(blurred.text_input_caret.is_none());
+    }
+
+    #[test]
+    fn focused_text_input_selection_is_clipped_and_painted_behind_text() {
+        let mut document = parse("<input id='field' value='ab'>").unwrap();
+        let input = document
+            .node_ids()
+            .find(|&node| document.text_input_caret_offset(node).is_some())
+            .unwrap();
+        assert_eq!(document.set_text_input_caret_offset(input, 0), Ok(true));
+        assert_eq!(
+            document.move_text_input_caret_with_selection(input, TextInputCaretMove::Right, true,),
+            Ok(true)
+        );
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let selection = layout.text_input_selection.unwrap();
+        let display = build_display_list(&layout);
+        let fill_index = display
+            .commands
+            .iter()
+            .position(|command| {
+                matches!(command, DisplayCommand::FillRect { rect, color }
+                    if *rect == selection.rect && *color == Color::rgb(173, 216, 255))
+            })
+            .unwrap();
+        let text_index = display
+            .commands
+            .iter()
+            .position(|command| matches!(command, DisplayCommand::DrawText { .. }))
+            .unwrap();
+
+        assert!(matches!(
+            display.commands.get(fill_index - 1),
+            Some(DisplayCommand::SetClip { rect: Some(rect) }) if *rect == selection.clip_rect
+        ));
+        assert!(matches!(
+            display.commands.get(fill_index + 1),
+            Some(DisplayCommand::SetClip { rect: None })
+        ));
+        assert!(fill_index < text_index);
+        assert!(
+            display
+                .text_hit_regions
+                .iter()
+                .all(|region| region.node != input)
+        );
     }
 
     #[test]

@@ -4539,6 +4539,25 @@ mod demo {
                     })
                 );
             }
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::ArrowLeft,
+                        shift: true,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.text.selection(), Some(selection));
+            assert_eq!(
+                effects.page_keydown_task,
+                Some(BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::ArrowLeft,
+                    shift: true,
+                })
+            );
         }
 
         #[test]

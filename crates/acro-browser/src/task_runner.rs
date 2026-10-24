@@ -549,7 +549,7 @@ impl PageTaskRunner {
                 });
             }
             let text_input_caret_move = match task.event() {
-                BrowserTaskEvent::KeyDown { target, key, .. } => {
+                BrowserTaskEvent::KeyDown { target, key, shift } => {
                     let movement = match key {
                         BrowserKey::ArrowLeft => Some(TextInputCaretMove::Left),
                         BrowserKey::ArrowRight => Some(TextInputCaretMove::Right),
@@ -557,13 +557,22 @@ impl PageTaskRunner {
                         BrowserKey::End => Some(TextInputCaretMove::End),
                         _ => None,
                     };
-                    movement.map(|movement| (target, movement))
+                    movement.map(|movement| {
+                        let extend_selection =
+                            shift && matches!(key, BrowserKey::ArrowLeft | BrowserKey::ArrowRight);
+                        (target, movement, extend_selection)
+                    })
                 }
                 _ => None,
             };
-            if let Some((target, movement)) = text_input_caret_move {
-                let _ = runtime
-                    .with_document_mut(|document| document.move_text_input_caret(target, movement));
+            if let Some((target, movement, extend_selection)) = text_input_caret_move {
+                let _ = runtime.with_document_mut(|document| {
+                    document.move_text_input_caret_with_selection(
+                        target,
+                        movement,
+                        extend_selection,
+                    )
+                });
             }
             let text_input_deletion = match task.event() {
                 BrowserTaskEvent::KeyDown {
@@ -1415,6 +1424,232 @@ mod tests {
             Ok((
                 Some("A👨‍👩‍👧‍👦".to_owned()),
                 Some(format!("keydown:Delete:{value}:true|input:A👨‍👩‍👧‍👦:true:true")),
+            ))
+        );
+    }
+
+    #[test]
+    fn shifted_text_input_selection_replaces_and_deletes_after_keydown() {
+        let generation = generation();
+        let mut document = Document::new();
+        let value = "A👨‍👩‍👧‍👦B";
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", value),
+                ],
+            )
+            .unwrap();
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .unwrap();
+        let status_text = document.create_text("Ready").unwrap();
+        document.append_child(document.root(), input).unwrap();
+        document.append_child(document.root(), status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut listeners_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; input.addEventListener('keydown', event => { status.data = 'keydown:' + event.key + ':' + input.value; }); input.addEventListener('input', event => { status.data += '|input:' + input.value + ':' + event.composed; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, shift } => PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_down(target, key.script_key(), shift),
+                ),
+                BrowserTaskEvent::TextInput { target, .. } => {
+                    PageTaskDispatchOutcome::from(runtime.dispatch_input(target))
+                }
+                _ => PageTaskDispatchOutcome::default(),
+            }
+        };
+
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: input,
+                key: BrowserKey::ArrowLeft,
+                shift: true,
+            },
+        );
+        enqueue(&mut runner, task);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_selection_range(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some(("A👨‍👩‍👧‍👦".len(), value.len())),
+                Some(format!("keydown:ArrowLeft:{value}")),
+            ))
+        );
+
+        let replacement = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("中")
+            .expect("test commit fits the fixed task payload");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::TextInput {
+                target: input,
+                text: replacement,
+                commit_id: 1,
+                chunk_index: 0,
+                chunk_count: 1,
+            },
+        );
+        enqueue(&mut runner, task);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        let replaced = "A👨‍👩‍👧‍👦中";
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.text_input_selection_range(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some(replaced.to_owned()),
+                None,
+                Some(format!("keydown:ArrowLeft:{value}|input:{replaced}:true")),
+            ))
+        );
+
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: input,
+                key: BrowserKey::ArrowLeft,
+                shift: true,
+            },
+        );
+        enqueue(&mut runner, task);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| document.text_input_selection_range(input)),
+            Ok(Some(("A👨‍👩‍👧‍👦".len(), replaced.len())))
+        );
+
+        let identical = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("中")
+            .expect("test commit fits the fixed task payload");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::TextInput {
+                target: input,
+                text: identical,
+                commit_id: 2,
+                chunk_index: 0,
+                chunk_count: 1,
+            },
+        );
+        enqueue(&mut runner, task);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.text_input_caret_offset(input),
+                document.text_input_selection_range(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some(replaced.to_owned()),
+                Some(replaced.len()),
+                None,
+                Some(format!("keydown:ArrowLeft:{replaced}")),
+            ))
+        );
+
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: input,
+                key: BrowserKey::ArrowLeft,
+                shift: true,
+            },
+        );
+        enqueue(&mut runner, task);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| document.text_input_selection_range(input)),
+            Ok(Some(("A👨‍👩‍👧‍👦".len(), replaced.len())))
+        );
+
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: input,
+                key: BrowserKey::Delete,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, task);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.text_input_selection_range(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some("A👨‍👩‍👧‍👦".to_owned()),
+                None,
+                Some(format!("keydown:Delete:{replaced}|input:A👨‍👩‍👧‍👦:true")),
             ))
         );
     }

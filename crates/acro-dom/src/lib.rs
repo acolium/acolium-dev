@@ -81,6 +81,12 @@ pub struct Node {
     next_sibling: Option<NodeId>,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+struct TextInputCaretState {
+    offset: Option<u32>,
+    selection_anchor: Option<u32>,
+}
+
 impl Node {
     #[must_use]
     pub fn kind(&self) -> &NodeKind {
@@ -134,7 +140,7 @@ pub struct Document {
     nodes: Vec<Node>,
     checkedness_states: Vec<u8>,
     text_input_values: Vec<Option<String>>,
-    text_input_caret_offsets: Vec<Option<u32>>,
+    text_input_caret_states: Vec<TextInputCaretState>,
     text_input_value_buffer_capacity_bytes: usize,
     root: NodeId,
     limits: DocumentLimits,
@@ -164,6 +170,8 @@ pub struct DomMemoryStats {
     pub text_input_value_state_buffer_capacity_bytes: usize,
     pub text_input_caret_state_bytes: usize,
     pub text_input_caret_state_buffer_capacity_bytes: usize,
+    pub text_input_selection_state_bytes: usize,
+    pub text_input_selection_state_buffer_capacity_bytes: usize,
     /// Dirty text-input string bytes, also included in `string_payload_bytes`.
     pub text_input_value_payload_bytes: usize,
     /// Allocated capacities of dirty input value strings.
@@ -180,6 +188,7 @@ impl DomMemoryStats {
             .saturating_add(self.checkedness_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_value_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_caret_state_buffer_capacity_bytes)
+            .saturating_add(self.text_input_selection_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_value_buffer_capacity_bytes)
             .saturating_add(self.attribute_buffer_capacity_bytes)
             .saturating_add(
@@ -224,7 +233,7 @@ impl Document {
             }],
             checkedness_states: Vec::new(),
             text_input_values: Vec::new(),
-            text_input_caret_offsets: Vec::new(),
+            text_input_caret_states: Vec::new(),
             text_input_value_buffer_capacity_bytes: 0,
             root,
             limits,
@@ -272,11 +281,19 @@ impl Document {
                 .capacity()
                 .saturating_mul(std::mem::size_of::<Option<String>>()),
             text_input_caret_state_bytes: self
-                .text_input_caret_offsets
+                .text_input_caret_states
                 .len()
                 .saturating_mul(std::mem::size_of::<Option<u32>>()),
             text_input_caret_state_buffer_capacity_bytes: self
-                .text_input_caret_offsets
+                .text_input_caret_states
+                .capacity()
+                .saturating_mul(std::mem::size_of::<Option<u32>>()),
+            text_input_selection_state_bytes: self
+                .text_input_caret_states
+                .len()
+                .saturating_mul(std::mem::size_of::<Option<u32>>()),
+            text_input_selection_state_buffer_capacity_bytes: self
+                .text_input_caret_states
                 .capacity()
                 .saturating_mul(std::mem::size_of::<Option<u32>>()),
             ..DomMemoryStats::default()
@@ -447,9 +464,10 @@ impl Document {
                     .get(id.index())
                     .is_none_or(Option::is_none));
         if reset_caret {
-            if let Some(slot) = self.text_input_caret_offsets.get_mut(id.index()) {
-                *slot = None;
+            if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
+                state.offset = None;
             }
+            self.store_text_input_selection_anchor_offset(id, None);
         }
         self.attribute_count = next_attribute_count;
         self.string_payload_bytes = next_string_payload_bytes;
@@ -968,11 +986,24 @@ impl Document {
                 str::len,
             );
         Some(
-            self.text_input_caret_offsets
+            self.text_input_caret_states
                 .get(id.index())
-                .and_then(|offset| *offset)
+                .and_then(|state| state.offset)
                 .map_or(value_len, |offset| (offset as usize).min(value_len)),
         )
+    }
+
+    /// Returns the ordered selected UTF-8 byte range for a supported text-state input.
+    ///
+    /// Both endpoints are extended grapheme boundaries. Collapsed selections return `None`.
+    #[must_use]
+    pub fn text_input_selection_range(&self, id: NodeId) -> Option<(usize, usize)> {
+        let anchor = self
+            .text_input_caret_states
+            .get(id.index())
+            .and_then(|state| state.selection_anchor)? as usize;
+        let focus = self.text_input_caret_offset(id)?;
+        (anchor != focus).then_some((anchor.min(focus), anchor.max(focus)))
     }
 
     /// Moves the insertion caret by grapheme boundaries or to a value endpoint.
@@ -983,6 +1014,19 @@ impl Document {
         id: NodeId,
         movement: TextInputCaretMove,
     ) -> Result<bool, DomError> {
+        self.move_text_input_caret_with_selection(id, movement, false)
+    }
+
+    /// Moves a text input caret and optionally extends its selection from the current anchor.
+    ///
+    /// Without extension, Left and Right collapse a non-empty selection to the corresponding
+    /// edge. Home and End move to a value endpoint and collapse any selection.
+    pub fn move_text_input_caret_with_selection(
+        &mut self,
+        id: NodeId,
+        movement: TextInputCaretMove,
+        extend_selection: bool,
+    ) -> Result<bool, DomError> {
         let Some(value) = self.text_input_value_cow(id) else {
             return Ok(false);
         };
@@ -990,23 +1034,59 @@ impl Document {
         let current = self
             .text_input_caret_offset(id)
             .expect("the text input value belongs to a supported input");
-        let next = match movement {
-            TextInputCaretMove::Left => value
-                .grapheme_indices(true)
-                .rfind(|(start, _)| *start < current)
-                .map_or(0, |(start, _)| start),
-            TextInputCaretMove::Right => value
-                .grapheme_indices(true)
-                .find(|(start, _)| *start >= current)
-                .map_or(value.len(), |(start, grapheme)| start + grapheme.len()),
-            TextInputCaretMove::Home => 0,
-            TextInputCaretMove::End => value.len(),
+        let current_anchor = self
+            .text_input_caret_states
+            .get(id.index())
+            .and_then(|state| state.selection_anchor)
+            .map(|offset| offset as usize);
+        let next = if !extend_selection {
+            match (current_anchor, movement) {
+                (Some(anchor), TextInputCaretMove::Left) if anchor != current => {
+                    anchor.min(current)
+                }
+                (Some(anchor), TextInputCaretMove::Right) if anchor != current => {
+                    anchor.max(current)
+                }
+                _ => match movement {
+                    TextInputCaretMove::Left => value
+                        .grapheme_indices(true)
+                        .rfind(|(start, _)| *start < current)
+                        .map_or(0, |(start, _)| start),
+                    TextInputCaretMove::Right => value
+                        .grapheme_indices(true)
+                        .find(|(start, _)| *start >= current)
+                        .map_or(value.len(), |(start, grapheme)| start + grapheme.len()),
+                    TextInputCaretMove::Home => 0,
+                    TextInputCaretMove::End => value.len(),
+                },
+            }
+        } else {
+            match movement {
+                TextInputCaretMove::Left => value
+                    .grapheme_indices(true)
+                    .rfind(|(start, _)| *start < current)
+                    .map_or(0, |(start, _)| start),
+                TextInputCaretMove::Right => value
+                    .grapheme_indices(true)
+                    .find(|(start, _)| *start >= current)
+                    .map_or(value.len(), |(start, grapheme)| start + grapheme.len()),
+                TextInputCaretMove::Home => 0,
+                TextInputCaretMove::End => value.len(),
+            }
         };
-        if next == current {
+        let next_anchor = if extend_selection {
+            current_anchor
+                .or(Some(current))
+                .filter(|anchor| *anchor != next)
+        } else {
+            None
+        };
+        if next == current && next_anchor == current_anchor {
             return Ok(false);
         }
         let revision = self.next_mutation_revision()?;
         self.store_text_input_caret_offset(id, next);
+        self.store_text_input_selection_anchor_offset(id, next_anchor);
         self.mutation_revision = revision;
         Ok(true)
     }
@@ -1014,7 +1094,7 @@ impl Document {
     /// Places the insertion caret at a UTF-8 byte offset on an extended grapheme boundary.
     ///
     /// Returns `false` for nodes and input types outside the supported text-input subset and
-    /// when the caret is already at `offset`.
+    /// when the caret is already at `offset` with no active selection.
     pub fn set_text_input_caret_offset(
         &mut self,
         id: NodeId,
@@ -1033,12 +1113,18 @@ impl Document {
         {
             return Err(DomError::InvalidTextInputCaretOffset);
         }
-        if self.text_input_caret_offset(id) == Some(offset) {
+        if self.text_input_caret_offset(id) == Some(offset)
+            && self
+                .text_input_caret_states
+                .get(id.index())
+                .is_none_or(|state| state.selection_anchor.is_none())
+        {
             return Ok(false);
         }
 
         let revision = self.next_mutation_revision()?;
         self.store_text_input_caret_offset(id, offset);
+        self.store_text_input_selection_anchor_offset(id, None);
         self.mutation_revision = revision;
         Ok(true)
     }
@@ -1108,12 +1194,13 @@ impl Document {
         } else {
             *slot = replacement_value;
         }
-        if let Some(caret) = self.text_input_caret_offsets.get_mut(id.index()) {
-            *caret = Some(
+        if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
+            state.offset = Some(
                 u32::try_from(next_value_bytes)
                     .expect("text input values are bounded below the u32 byte limit"),
             );
         }
+        self.store_text_input_selection_anchor_offset(id, None);
         self.string_payload_bytes = next_string_payload_bytes;
         self.text_input_value_buffer_capacity_bytes = next_value_buffer_capacity_bytes;
         self.mutation_revision = next_revision;
@@ -1176,15 +1263,44 @@ impl Document {
         if appended_value_bytes == 0 {
             return Ok(false);
         }
-        let insertion_offset = if append_to_end {
-            current_value_bytes
+        let (insertion_offset, selection_end) = if append_to_end {
+            (current_value_bytes, current_value_bytes)
+        } else if let Some((start, end)) = self.text_input_selection_range(id) {
+            (start.min(current_value_bytes), end.min(current_value_bytes))
         } else {
-            self.text_input_caret_offset(id)
+            let caret = self
+                .text_input_caret_offset(id)
                 .expect("the input was checked before reading its caret")
-                .min(current_value_bytes)
+                .min(current_value_bytes);
+            (caret, caret)
         };
+        let replaced_value_bytes = selection_end.saturating_sub(insertion_offset);
+        if !append_to_end && replaced_value_bytes == appended_value_bytes {
+            let current_value = self
+                .text_input_value_cow(id)
+                .expect("the input was checked before reading its value");
+            let replacement_is_identical = current_value
+                .get(insertion_offset..selection_end)
+                .is_some_and(|selected| selected == sanitized_text.as_ref());
+            if replacement_is_identical {
+                let collapsed_caret = grapheme_boundary_at_or_after(
+                    current_value.as_ref(),
+                    insertion_offset + appended_value_bytes,
+                );
+                let selection_is_active = self.text_input_selection_range(id).is_some();
+                let caret_changed = self.text_input_caret_offset(id) != Some(collapsed_caret);
+                if selection_is_active || caret_changed {
+                    let next_revision = self.next_mutation_revision()?;
+                    self.store_text_input_caret_offset(id, collapsed_caret);
+                    self.store_text_input_selection_anchor_offset(id, None);
+                    self.mutation_revision = next_revision;
+                }
+                return Ok(false);
+            }
+        }
         let next_value_bytes = current_value_bytes
-            .checked_add(appended_value_bytes)
+            .checked_sub(replaced_value_bytes)
+            .and_then(|bytes| bytes.checked_add(appended_value_bytes))
             .ok_or(DomError::StringPayloadLimitExceeded)?;
         let previous_value_bytes = current_dirty_value.map_or(0, str::len);
         let next_string_payload_bytes = self
@@ -1213,7 +1329,7 @@ impl Document {
                         .filter(|character| !matches!(*character, '\r' | '\n')),
                 );
             }
-            value.insert_str(insertion_offset, &sanitized_text);
+            value.replace_range(insertion_offset..selection_end, &sanitized_text);
             Some(value)
         };
         let next_value_buffer_capacity_bytes = if let Some(replacement) = &replacement_value {
@@ -1234,20 +1350,21 @@ impl Document {
             let current = slot
                 .as_mut()
                 .expect("a reusable value buffer has a dirty slot");
-            current.insert_str(insertion_offset, &sanitized_text);
+            current.replace_range(insertion_offset..selection_end, &sanitized_text);
         } else {
             *slot = replacement_value;
         }
-        if let Some(caret) = self.text_input_caret_offsets.get_mut(id.index()) {
+        if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
             let inserted_caret = insertion_offset + appended_value_bytes;
             let current_value = self.text_input_values[id.index()]
                 .as_deref()
                 .expect("committed text leaves the input value dirty");
-            *caret = Some(
+            state.offset = Some(
                 u32::try_from(grapheme_boundary_at_or_after(current_value, inserted_caret))
                     .expect("text input values are bounded below the u32 byte limit"),
             );
         }
+        self.store_text_input_selection_anchor_offset(id, None);
         self.string_payload_bytes = next_string_payload_bytes;
         self.text_input_value_buffer_capacity_bytes = next_value_buffer_capacity_bytes;
         self.mutation_revision = next_revision;
@@ -1312,17 +1429,19 @@ impl Document {
             .text_input_caret_offset(id)
             .expect("the supported input node has a caret")
             .min(current_value.len());
-        let delete_range = if forward {
-            current_value
-                .grapheme_indices(true)
-                .find(|(start, _)| *start == caret_offset)
-                .map(|(start, grapheme)| (start, start + grapheme.len()))
-        } else {
-            current_value
-                .grapheme_indices(true)
-                .rfind(|(start, _)| *start < caret_offset)
-                .map(|(start, _)| (start, caret_offset))
-        };
+        let delete_range = self.text_input_selection_range(id).or_else(|| {
+            if forward {
+                current_value
+                    .grapheme_indices(true)
+                    .find(|(start, _)| *start == caret_offset)
+                    .map(|(start, grapheme)| (start, start + grapheme.len()))
+            } else {
+                current_value
+                    .grapheme_indices(true)
+                    .rfind(|(start, _)| *start < caret_offset)
+                    .map(|(start, _)| (start, caret_offset))
+            }
+        });
         let Some((delete_from, delete_to)) = delete_range else {
             return Ok(false);
         };
@@ -1340,12 +1459,13 @@ impl Document {
                 .and_then(Option::as_mut)
                 .expect("the input retains its dirty value slot");
             current_value.replace_range(delete_from..delete_to, "");
-            if let Some(caret) = self.text_input_caret_offsets.get_mut(id.index()) {
-                *caret = Some(
+            if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
+                state.offset = Some(
                     u32::try_from(delete_from)
                         .expect("text input values are bounded below the u32 byte limit"),
                 );
             }
+            self.store_text_input_selection_anchor_offset(id, None);
             self.string_payload_bytes = next_payload_bytes;
             self.mutation_revision = next_revision;
             return Ok(true);
@@ -1356,12 +1476,13 @@ impl Document {
             .expect("a clean input value was sanitized");
         value.replace_range(delete_from..delete_to, "");
         self.set_text_input_value(id, value)?;
-        if let Some(caret) = self.text_input_caret_offsets.get_mut(id.index()) {
-            *caret = Some(
+        if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
+            state.offset = Some(
                 u32::try_from(delete_from)
                     .expect("text input values are bounded below the u32 byte limit"),
             );
         }
+        self.store_text_input_selection_anchor_offset(id, None);
         Ok(true)
     }
 
@@ -1586,8 +1707,9 @@ impl Document {
         if !self.text_input_values.is_empty() {
             self.text_input_values.resize(self.nodes.len(), None);
         }
-        if !self.text_input_caret_offsets.is_empty() {
-            self.text_input_caret_offsets.resize(self.nodes.len(), None);
+        if !self.text_input_caret_states.is_empty() {
+            self.text_input_caret_states
+                .resize(self.nodes.len(), TextInputCaretState::default());
         }
         self.attribute_count = next_attribute_count;
         self.string_payload_bytes = next_string_payload_bytes;
@@ -1602,10 +1724,27 @@ impl Document {
     }
 
     fn store_text_input_caret_offset(&mut self, id: NodeId, offset: usize) {
-        if self.text_input_caret_offsets.len() < self.nodes.len() {
-            self.text_input_caret_offsets.resize(self.nodes.len(), None);
+        if self.text_input_caret_states.len() < self.nodes.len() {
+            self.text_input_caret_states
+                .resize(self.nodes.len(), TextInputCaretState::default());
         }
-        self.text_input_caret_offsets[id.index()] = Some(
+        self.text_input_caret_states[id.index()].offset = Some(
+            u32::try_from(offset).expect("text input values are bounded below the u32 byte limit"),
+        );
+    }
+
+    fn store_text_input_selection_anchor_offset(&mut self, id: NodeId, offset: Option<usize>) {
+        let Some(offset) = offset else {
+            if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
+                state.selection_anchor = None;
+            }
+            return;
+        };
+        if self.text_input_caret_states.len() < self.nodes.len() {
+            self.text_input_caret_states
+                .resize(self.nodes.len(), TextInputCaretState::default());
+        }
+        self.text_input_caret_states[id.index()].selection_anchor = Some(
             u32::try_from(offset).expect("text input values are bounded below the u32 byte limit"),
         );
     }
@@ -1616,9 +1755,10 @@ impl Document {
             .get(id.index())
             .is_none_or(Option::is_none)
         {
-            if let Some(caret) = self.text_input_caret_offsets.get_mut(id.index()) {
-                *caret = None;
+            if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
+                state.offset = None;
             }
+            self.store_text_input_selection_anchor_offset(id, None);
         }
     }
 
@@ -2804,6 +2944,7 @@ mod tests {
                 + stats.checkedness_state_buffer_capacity_bytes
                 + stats.text_input_value_state_buffer_capacity_bytes
                 + stats.text_input_caret_state_buffer_capacity_bytes
+                + stats.text_input_selection_state_buffer_capacity_bytes
                 + stats.text_input_value_buffer_capacity_bytes
                 + stats.attribute_buffer_capacity_bytes
                 + stats.string_payload_bytes
@@ -3019,6 +3160,116 @@ mod tests {
     }
 
     #[test]
+    fn text_input_selection_extends_collapses_and_replaces_grapheme_ranges() {
+        let value = "A👨‍👩‍👧‍👦e\u{301}Z";
+        let family_start = "A".len();
+        let family_end = family_start + "👨‍👩‍👧‍👦".len();
+        let combining_end = family_end + "e\u{301}".len();
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", value),
+                ],
+            )
+            .unwrap();
+
+        assert_eq!(
+            document.set_text_input_caret_offset(input, family_start),
+            Ok(true)
+        );
+        assert_eq!(
+            document.move_text_input_caret_with_selection(input, TextInputCaretMove::Right, true,),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_selection_range(input),
+            Some((family_start, family_end))
+        );
+        assert_eq!(
+            document.move_text_input_caret_with_selection(input, TextInputCaretMove::Right, true,),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_selection_range(input),
+            Some((family_start, combining_end))
+        );
+        let selection_stats = document.memory_stats();
+        assert_eq!(
+            selection_stats.text_input_selection_state_bytes,
+            document.len() * std::mem::size_of::<Option<u32>>()
+        );
+        assert!(
+            selection_stats.text_input_selection_state_buffer_capacity_bytes
+                >= selection_stats.text_input_selection_state_bytes
+        );
+        assert!(selection_stats.accounted_bytes() > 0);
+
+        assert_eq!(
+            document.move_text_input_caret(input, TextInputCaretMove::Left),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_selection_range(input), None);
+        assert_eq!(document.text_input_caret_offset(input), Some(family_start));
+
+        assert_eq!(
+            document.set_text_input_caret_offset(input, combining_end),
+            Ok(true)
+        );
+        assert_eq!(
+            document.move_text_input_caret_with_selection(input, TextInputCaretMove::Left, true,),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_selection_range(input),
+            Some((family_end, combining_end))
+        );
+        assert_eq!(
+            document.move_text_input_caret(input, TextInputCaretMove::Right),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_caret_offset(input), Some(combining_end));
+        assert_eq!(document.text_input_selection_range(input), None);
+
+        assert_eq!(
+            document.set_text_input_caret_offset(input, family_start),
+            Ok(true)
+        );
+        assert_eq!(
+            document.move_text_input_caret_with_selection(input, TextInputCaretMove::Right, true,),
+            Ok(true)
+        );
+        assert_eq!(
+            document.insert_text_input_value_at_caret(input, "中"),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_value(input).as_deref(),
+            Some("A中e\u{301}Z")
+        );
+        assert_eq!(document.text_input_selection_range(input), None);
+        assert_eq!(document.text_input_caret_offset(input), Some("A中".len()));
+
+        assert_eq!(
+            document.set_text_input_caret_offset(input, family_start),
+            Ok(true)
+        );
+        assert_eq!(
+            document.move_text_input_caret_with_selection(input, TextInputCaretMove::Right, true,),
+            Ok(true)
+        );
+        assert_eq!(document.delete_text_input_grapheme_forward(input), Ok(true));
+        assert_eq!(
+            document.text_input_value(input).as_deref(),
+            Some("Ae\u{301}Z")
+        );
+        assert_eq!(document.text_input_selection_range(input), None);
+        assert_eq!(document.text_input_caret_offset(input), Some(family_start));
+    }
+
+    #[test]
     fn text_input_delete_forward_removes_the_next_grapheme_at_the_caret() {
         let value = "A👨‍👩‍👧‍👦e\u{301}Z";
         let after_first = "Ae\u{301}Z";
@@ -3173,9 +3424,24 @@ mod tests {
         assert_eq!(
             stats.text_input_caret_state_buffer_capacity_bytes,
             document
-                .text_input_caret_offsets
+                .text_input_caret_states
                 .capacity()
                 .saturating_mul(std::mem::size_of::<Option<u32>>())
+        );
+        assert_eq!(
+            stats.text_input_selection_state_bytes,
+            document.len() * std::mem::size_of::<Option<u32>>()
+        );
+        assert_eq!(
+            stats.text_input_selection_state_buffer_capacity_bytes,
+            document
+                .text_input_caret_states
+                .capacity()
+                .saturating_mul(std::mem::size_of::<Option<u32>>())
+        );
+        assert_eq!(
+            std::mem::size_of::<super::TextInputCaretState>(),
+            2 * std::mem::size_of::<Option<u32>>()
         );
         assert_eq!(
             stats.accounted_bytes(),
@@ -3183,6 +3449,7 @@ mod tests {
                 + stats.checkedness_state_buffer_capacity_bytes
                 + stats.text_input_value_state_buffer_capacity_bytes
                 + stats.text_input_caret_state_buffer_capacity_bytes
+                + stats.text_input_selection_state_buffer_capacity_bytes
                 + stats.text_input_value_buffer_capacity_bytes
                 + stats.attribute_buffer_capacity_bytes
                 + stats.string_payload_bytes

@@ -146,6 +146,7 @@ dependencies = [
 name = "acro-paint"
 version = "0.0.1"
 dependencies = [
+ "acro-dom",
  "acro-foundation",
  "acro-geometry",
  "acro-html",
