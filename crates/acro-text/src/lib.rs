@@ -39,6 +39,14 @@ pub enum LineBreakKind {
     Mandatory,
 }
 
+/// Whether the line planner may use Unicode soft-wrap opportunities.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum TextWrapMode {
+    #[default]
+    Wrap,
+    NoWrap,
+}
+
 /// A line-break opportunity at a UTF-8 byte boundary in the source string.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LineBreakOpportunity {
@@ -143,7 +151,16 @@ pub fn plan_text_lines(
     max_width: f32,
 ) -> Result<Vec<PlannedTextLine>, LineBreakPlanError> {
     let mut scratch = TextLinePlanScratch::default();
-    plan_text_lines_in_scratch(text, clusters, max_width, None, None, None, &mut scratch)?;
+    plan_text_lines_in_scratch(
+        text,
+        clusters,
+        max_width,
+        None,
+        None,
+        None,
+        TextWrapMode::Wrap,
+        &mut scratch,
+    )?;
     Ok(std::mem::take(&mut scratch.lines))
 }
 
@@ -157,7 +174,16 @@ pub fn plan_text_lines_with_scratch<'a>(
     max_width: f32,
     scratch: &'a mut TextLinePlanScratch,
 ) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
-    plan_text_lines_in_scratch(text, clusters, max_width, None, None, None, scratch)?;
+    plan_text_lines_in_scratch(
+        text,
+        clusters,
+        max_width,
+        None,
+        None,
+        None,
+        TextWrapMode::Wrap,
+        scratch,
+    )?;
     Ok(&scratch.lines)
 }
 
@@ -179,6 +205,7 @@ pub fn plan_text_lines_with_first_line_width<'a>(
         Some(first_line_width),
         None,
         None,
+        TextWrapMode::Wrap,
         scratch,
     )?;
     Ok(&scratch.lines)
@@ -201,6 +228,32 @@ pub fn plan_text_lines_with_edge_widths<'a>(
     max_width: f32,
     scratch: &'a mut TextLinePlanScratch,
 ) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
+    plan_text_lines_with_edge_widths_and_wrap_mode(
+        text,
+        clusters,
+        first_line_width,
+        last_line_width,
+        first_and_last_line_width,
+        max_width,
+        TextWrapMode::Wrap,
+        scratch,
+    )
+}
+
+/// Plan line ranges with optional width constraints and soft wrapping control.
+///
+/// `NoWrap` ignores allowed soft-wrap opportunities but still ends lines at mandatory breaks.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_text_lines_with_edge_widths_and_wrap_mode<'a>(
+    text: &str,
+    clusters: &[ShapedClusterMetric],
+    first_line_width: Option<f32>,
+    last_line_width: Option<f32>,
+    first_and_last_line_width: Option<f32>,
+    max_width: f32,
+    wrap_mode: TextWrapMode,
+    scratch: &'a mut TextLinePlanScratch,
+) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
     plan_text_lines_in_scratch(
         text,
         clusters,
@@ -208,11 +261,13 @@ pub fn plan_text_lines_with_edge_widths<'a>(
         first_line_width,
         last_line_width,
         first_and_last_line_width,
+        wrap_mode,
         scratch,
     )?;
     Ok(&scratch.lines)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn plan_text_lines_in_scratch(
     text: &str,
     clusters: &[ShapedClusterMetric],
@@ -220,6 +275,7 @@ fn plan_text_lines_in_scratch(
     first_line_width: Option<f32>,
     last_line_width: Option<f32>,
     first_and_last_line_width: Option<f32>,
+    wrap_mode: TextWrapMode,
     scratch: &mut TextLinePlanScratch,
 ) -> Result<(), LineBreakPlanError> {
     scratch.ordered_clusters.clear();
@@ -334,54 +390,59 @@ fn plan_text_lines_in_scratch(
             (width_through(end) - width_through(start), true)
         }
     };
-    let terminal_start = last_line_width.map(|last_width| {
-        let first_width = first_line_width.unwrap_or(max_width);
-        let final_first_width =
-            first_and_last_line_width.unwrap_or_else(|| last_width.min(first_width));
-        let final_line_floor = line_break_opportunities(text)
-            .filter(|opportunity| {
-                opportunity.kind == LineBreakKind::Mandatory && opportunity.byte_offset < text.len()
-            })
-            .map(|opportunity| opportunity.byte_offset)
-            .last()
-            .unwrap_or(0);
-        // Do not force an optional break when the entire final segment already fits.
-        // Mandatory breaks before the segment remain owned by the normal planner.
-        let (tail_width, has_tail_content) = line_fit_width(final_line_floor, text.len());
-        let unsplit_width = if final_line_floor == 0 {
-            final_first_width
-        } else {
-            last_width
-        };
-        if !has_tail_content || tail_width <= unsplit_width {
-            final_line_floor
-        } else {
-            let mut latest_candidate = final_line_floor;
-            let mut fitting_candidate = None;
-            for opportunity in line_break_opportunities(text) {
-                let candidate = opportunity.byte_offset;
-                if candidate < final_line_floor
-                    || candidate >= text.len()
-                    || opportunity.kind != LineBreakKind::Allowed
-                    || !is_cluster_boundary(candidate)
-                {
-                    continue;
+    let terminal_start = if wrap_mode == TextWrapMode::NoWrap {
+        None
+    } else {
+        last_line_width.map(|last_width| {
+            let first_width = first_line_width.unwrap_or(max_width);
+            let final_first_width =
+                first_and_last_line_width.unwrap_or_else(|| last_width.min(first_width));
+            let final_line_floor = line_break_opportunities(text)
+                .filter(|opportunity| {
+                    opportunity.kind == LineBreakKind::Mandatory
+                        && opportunity.byte_offset < text.len()
+                })
+                .map(|opportunity| opportunity.byte_offset)
+                .last()
+                .unwrap_or(0);
+            // Do not force an optional break when the entire final segment already fits.
+            // Mandatory breaks before the segment remain owned by the normal planner.
+            let (tail_width, has_tail_content) = line_fit_width(final_line_floor, text.len());
+            let unsplit_width = if final_line_floor == 0 {
+                final_first_width
+            } else {
+                last_width
+            };
+            if !has_tail_content || tail_width <= unsplit_width {
+                final_line_floor
+            } else {
+                let mut latest_candidate = final_line_floor;
+                let mut fitting_candidate = None;
+                for opportunity in line_break_opportunities(text) {
+                    let candidate = opportunity.byte_offset;
+                    if candidate < final_line_floor
+                        || candidate >= text.len()
+                        || opportunity.kind != LineBreakKind::Allowed
+                        || !is_cluster_boundary(candidate)
+                    {
+                        continue;
+                    }
+                    latest_candidate = candidate;
+                    let (width, has_content) = line_fit_width(candidate, text.len());
+                    let candidate_width = if candidate == 0 {
+                        final_first_width
+                    } else {
+                        last_width
+                    };
+                    if has_content && width <= candidate_width {
+                        fitting_candidate = Some(candidate);
+                        break;
+                    }
                 }
-                latest_candidate = candidate;
-                let (width, has_content) = line_fit_width(candidate, text.len());
-                let candidate_width = if candidate == 0 {
-                    final_first_width
-                } else {
-                    last_width
-                };
-                if has_content && width <= candidate_width {
-                    fitting_candidate = Some(candidate);
-                    break;
-                }
+                fitting_candidate.unwrap_or(latest_candidate)
             }
-            fitting_candidate.unwrap_or(latest_candidate)
-        }
-    });
+        })
+    };
     let mut opportunities = line_break_opportunities(text);
     let mut next_opportunity = opportunities.next();
     let lines = &mut scratch.lines;
@@ -407,6 +468,10 @@ fn plan_text_lines_in_scratch(
                 break;
             }
             if offset <= line_start || offset > text.len() || !text.is_char_boundary(offset) {
+                next_opportunity = opportunities.next();
+                continue;
+            }
+            if opportunity.kind == LineBreakKind::Allowed && wrap_mode == TextWrapMode::NoWrap {
                 next_opportunity = opportunities.next();
                 continue;
             }
@@ -760,9 +825,9 @@ mod tests {
     use super::{
         FontFaceId, LineBreakKind, LineBreakPlanError, PlannedTextLine, ShapedClusterMetric,
         ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextLinePlanScratch, TextRange,
-        TextResourcesBuilder, line_break_opportunities, plan_text_lines,
-        plan_text_lines_with_edge_widths, plan_text_lines_with_first_line_width,
-        plan_text_lines_with_scratch,
+        TextResourcesBuilder, TextWrapMode, line_break_opportunities, plan_text_lines,
+        plan_text_lines_with_edge_widths, plan_text_lines_with_edge_widths_and_wrap_mode,
+        plan_text_lines_with_first_line_width, plan_text_lines_with_scratch,
     };
 
     fn one_cluster_per_character(text: &str) -> Vec<ShapedClusterMetric> {
@@ -1074,6 +1139,60 @@ mod tests {
         );
         assert!(lines[0].overflows);
         assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn no_wrap_planner_suppresses_soft_breaks_but_keeps_mandatory_breaks() {
+        let text = "aa bb\ncc";
+        let mut scratch = TextLinePlanScratch::default();
+        let wrapped = plan_text_lines_with_edge_widths(
+            text,
+            &one_cluster_per_character(text),
+            None,
+            None,
+            None,
+            2.0,
+            &mut scratch,
+        )
+        .unwrap();
+        assert!(wrapped.len() > 2);
+
+        let unwrapped = plan_text_lines_with_edge_widths_and_wrap_mode(
+            text,
+            &one_cluster_per_character(text),
+            None,
+            None,
+            None,
+            2.0,
+            TextWrapMode::NoWrap,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            unwrapped.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 6 },
+                TextRange { start: 6, len: 2 },
+            ]
+        );
+        assert!(unwrapped[0].overflows);
+        assert!(!unwrapped[1].overflows);
+        assert_lines_cover_source(text, unwrapped);
+
+        let text = "aa bb";
+        let fitting = plan_text_lines_with_edge_widths_and_wrap_mode(
+            text,
+            &one_cluster_per_character(text),
+            None,
+            None,
+            None,
+            5.0,
+            TextWrapMode::NoWrap,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(fitting.len(), 1);
+        assert!(!fitting[0].overflows);
     }
 
     #[test]

@@ -10,12 +10,12 @@ use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignItems, Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display, JustifyContent,
     LengthPercentage, LineHeight, Overflow, Position, StyleTree, TextAlign, VerticalAlign,
-    Visibility,
+    Visibility, WhiteSpace,
 };
 use acro_text::{
     LineBreakPlanError, ShapedClusterMetric, ShapedText, ShapedTextId, TextDirection,
-    TextLinePlanScratch, TextResourceId, TextResources, TextResourcesBuilder,
-    plan_text_lines_with_edge_widths,
+    TextLinePlanScratch, TextResourceId, TextResources, TextResourcesBuilder, TextWrapMode,
+    plan_text_lines_with_edge_widths_and_wrap_mode,
 };
 use unicode_bidi::BidiInfo;
 use unicode_segmentation::UnicodeSegmentation;
@@ -655,7 +655,8 @@ pub fn layout_document_with_images(
                         if !space_width.is_finite() || space_width < 0.0 {
                             return Err(LayoutError::InvalidTextMetrics);
                         }
-                        if flow.x > flow.line_start_x
+                        if style.white_space == WhiteSpace::Normal
+                            && flow.x > flow.line_start_x
                             && flow.x
                                 + space_width
                                 + left_advance
@@ -1452,6 +1453,7 @@ pub fn layout_document_with_images(
                             style.font_weight,
                             style.italic,
                             style.underline,
+                            style.white_space,
                             link_target.as_ref(),
                             measurer,
                             &mut text_sources,
@@ -2681,7 +2683,8 @@ fn place_inline_image(
     let outer_height =
         height + style.padding_top + style.padding_bottom + border_top + border_bottom;
     let right_advance = border_right + style.padding_right + style.margin_right;
-    if flow.x > flow.line_start_x
+    if style.white_space == WhiteSpace::Normal
+        && flow.x > flow.line_start_x
         && flow.x + space_width + left_advance + width + right_advance + closing_edge_width
             > flow.width
     {
@@ -2851,6 +2854,7 @@ fn layout_text(
     font_weight: u16,
     italic: bool,
     underline: bool,
+    white_space: WhiteSpace,
     link_target: Option<&ActiveLink>,
     measurer: &dyn TextMeasurer,
     text_resources: &mut TextResourcesBuilder,
@@ -2907,13 +2911,18 @@ fn layout_text(
         .then(|| (available_width - closing_edge_width).max(0.0));
     let first_and_last_line_width = first_line_width
         .and_then(|width| last_line_width.map(|_| (width - closing_edge_width).max(0.0)));
-    let mut planned_lines = plan_text_lines_with_edge_widths(
+    let wrap_mode = match white_space {
+        WhiteSpace::Normal => TextWrapMode::Wrap,
+        WhiteSpace::NoWrap => TextWrapMode::NoWrap,
+    };
+    let mut planned_lines = plan_text_lines_with_edge_widths_and_wrap_mode(
         &scratch.planner_text,
         &scratch.cluster_metrics,
         first_line_width,
         last_line_width,
         first_and_last_line_width,
         available_width,
+        wrap_mode,
         &mut scratch.line_plan,
     )
     .map_err(|error| match error {
@@ -2922,16 +2931,20 @@ fn layout_text(
             LayoutError::InvalidTextMetrics
         }
     })?;
-    if starts_midline && planned_lines.first().is_some_and(|line| line.overflows) {
+    if wrap_mode == TextWrapMode::Wrap
+        && starts_midline
+        && planned_lines.first().is_some_and(|line| line.overflows)
+    {
         flow.break_line(fragments, images, boxes);
         let first_line_width = (flow.width - flow.x).max(0.0);
-        planned_lines = plan_text_lines_with_edge_widths(
+        planned_lines = plan_text_lines_with_edge_widths_and_wrap_mode(
             &scratch.planner_text,
             &scratch.cluster_metrics,
             Some(first_line_width),
             last_line_width,
             last_line_width.map(|_| (first_line_width - closing_edge_width).max(0.0)),
             available_width,
+            wrap_mode,
             &mut scratch.line_plan,
         )
         .map_err(|error| match error {
@@ -2982,6 +2995,7 @@ fn layout_text(
                 font_weight,
                 italic,
                 underline,
+                wrap_mode,
                 link_target,
                 measurer,
                 text_resources,
@@ -3412,6 +3426,7 @@ fn emit_directional_word(
     font_weight: u16,
     italic: bool,
     underline: bool,
+    wrap_mode: TextWrapMode,
     link_target: Option<&ActiveLink>,
     measurer: &dyn TextMeasurer,
     text_resources: &mut TextResourcesBuilder,
@@ -3467,7 +3482,10 @@ fn emit_directional_word(
         0.0
     };
 
-    if flow.line_box.is_some() && flow.x + space_width + word_width > flow.width {
+    if wrap_mode == TextWrapMode::Wrap
+        && flow.line_box.is_some()
+        && flow.x + space_width + word_width > flow.width
+    {
         flow.break_line(fragments, images, boxes);
     }
     if flow.pending_space && flow.x > flow.line_start_x {
@@ -5341,6 +5359,49 @@ mod tests {
         assert_eq!(text_x("xy"), 24.0);
         assert_eq!(text_x("st"), 0.0);
         assert_eq!(text_x("en"), 24.0);
+    }
+
+    #[test]
+    fn nowrap_suppresses_soft_wraps_across_inline_descendants_and_keeps_br_breaks() {
+        let document = parse(
+            "<div id='normal'>aa bb cc</div><div style='white-space:nowrap'>xx <span>yy zz</span><span style='white-space:normal'>aa bb cc</span><br>dd ee</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(24.0, 120.0), &FixedMeasurer).unwrap();
+        let text_node = |content: &str| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    matches!(document.node(node).map(|node| node.kind()),
+                        Some(NodeKind::Text(text)) if &**text == content)
+                })
+                .unwrap_or_else(|| panic!("missing text node {content:?}"))
+        };
+        let y_positions = |node| {
+            layout
+                .text
+                .iter()
+                .filter(|fragment| fragment.node == node)
+                .map(|fragment| fragment.rect.origin.y)
+                .collect::<Vec<_>>()
+        };
+
+        let normal_positions = y_positions(text_node("aa bb cc"));
+        assert!(normal_positions.windows(2).any(|pair| pair[0] < pair[1]));
+
+        let before_break_y = y_positions(text_node("xx "))[0];
+        let nested_y = y_positions(text_node("yy zz"))[0];
+        let overridden_positions = y_positions(text_node("aa bb cc"));
+        let after_break_y = y_positions(text_node("dd ee"))[0];
+        assert_eq!(before_break_y, nested_y);
+        assert!(
+            overridden_positions
+                .windows(2)
+                .any(|pair| pair[0] < pair[1])
+        );
+        assert!(after_break_y > before_break_y);
     }
 
     #[test]

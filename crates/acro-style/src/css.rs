@@ -7,6 +7,7 @@ use acro_foundation::{Cursor, NodeId};
 use crate::{
     AlignItems, BorderStyle, BoxSizing, Color, Display, JustifyContent, LengthPercentage,
     LineHeight, MediaViewport, Overflow, Position, TextAlign, VerticalAlign, Visibility,
+    WhiteSpace,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -33,6 +34,7 @@ pub(super) enum Property {
     Cursor(Cursor),
     BoxSizing(BoxSizing),
     TextAlign(TextAlign),
+    WhiteSpace(WhiteSpace),
     VerticalAlign(VerticalAlign),
     Position(Position),
     Left(Option<f32>),
@@ -2936,6 +2938,13 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             }
             .into_iter()
             .collect(),
+            "white-space" => match value.to_ascii_lowercase().as_str() {
+                "normal" => Some(Property::WhiteSpace(WhiteSpace::Normal)),
+                "nowrap" => Some(Property::WhiteSpace(WhiteSpace::NoWrap)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
             "vertical-align" => match value.to_ascii_lowercase().as_str() {
                 "baseline" => Some(Property::VerticalAlign(VerticalAlign::Baseline)),
                 "top" => Some(Property::VerticalAlign(VerticalAlign::Top)),
@@ -3721,7 +3730,7 @@ mod tests {
     };
     use crate::{
         BorderStyle, BoxSizing, Color, Cursor, LengthPercentage, LineHeight, MediaViewport,
-        Overflow, Position, TextAlign, VerticalAlign, Visibility,
+        Overflow, Position, TextAlign, VerticalAlign, Visibility, WhiteSpace,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -4266,6 +4275,19 @@ mod tests {
                 Property::TextAlign(TextAlign::Right),
                 Property::TextAlign(TextAlign::Start),
                 Property::TextAlign(TextAlign::End),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_white_space_normal_and_nowrap_only() {
+        assert_eq!(
+            parse_declarations(
+                "white-space: NOWRAP; white-space: pre; white-space: normal; white-space: pre-wrap;"
+            ),
+            [
+                Property::WhiteSpace(WhiteSpace::NoWrap),
+                Property::WhiteSpace(WhiteSpace::Normal),
             ]
         );
     }

@@ -230,6 +230,13 @@ pub enum TextAlign {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WhiteSpace {
+    #[default]
+    Normal,
+    NoWrap,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VerticalAlign {
     #[default]
     Baseline,
@@ -284,6 +291,7 @@ pub struct ComputedStyle {
     pub cursor: Cursor,
     pub box_sizing: BoxSizing,
     pub text_align: TextAlign,
+    pub white_space: WhiteSpace,
     pub vertical_align: VerticalAlign,
     pub position: Position,
     pub relative_offset_x: f32,
@@ -327,6 +335,7 @@ impl Default for ComputedStyle {
             cursor: Cursor::Auto,
             box_sizing: BoxSizing::ContentBox,
             text_align: TextAlign::Left,
+            white_space: WhiteSpace::Normal,
             vertical_align: VerticalAlign::Baseline,
             position: Position::Static,
             relative_offset_x: 0.0,
@@ -1068,6 +1077,7 @@ fn apply_property(
         Property::Cursor(value) => style.cursor = value,
         Property::BoxSizing(value) => style.box_sizing = value,
         Property::TextAlign(value) => style.text_align = value,
+        Property::WhiteSpace(value) => style.white_space = value,
         Property::VerticalAlign(value) => style.vertical_align = value,
         Property::Position(value) => style.position = value,
         Property::Left(value) => position_offsets.left = value,
@@ -1136,6 +1146,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
             inherited.cursor
         },
         text_align: inherited.text_align,
+        white_space: inherited.white_space,
         font_size: inherited.font_size,
         line_height: inherited.line_height,
         font_weight: inherited.font_weight,
@@ -1245,7 +1256,7 @@ mod tests {
         JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
         LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
         MediaViewport, Overflow, Position, StyleInteractionState, TextAlign, VerticalAlign,
-        Visibility, author_styles, compute_styles, compute_styles_with_hover_target,
+        Visibility, WhiteSpace, author_styles, compute_styles, compute_styles_with_hover_target,
         compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
@@ -2224,6 +2235,22 @@ mod tests {
         assert_eq!(style_for("right").text_align, TextAlign::Start);
         assert_eq!(style_for("end").text_align, TextAlign::End);
         assert_eq!(style_for("invalid").text_align, TextAlign::Center);
+    }
+
+    #[test]
+    fn white_space_inherits_and_supported_values_override_ancestors() {
+        let document = parse(
+            "<style>#outer { white-space: nowrap; } #reset { white-space: normal; }</style><div id='outer'><span id='inherited'>wrapped words</span><span id='reset'><b id='deep'>normal words</b></span><span id='unsupported' style='white-space: pre'>inherited words</span></div><p id='initial'>normal words</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target)).white_space;
+
+        assert_eq!(style_for("outer"), WhiteSpace::NoWrap);
+        assert_eq!(style_for("inherited"), WhiteSpace::NoWrap);
+        assert_eq!(style_for("deep"), WhiteSpace::Normal);
+        assert_eq!(style_for("unsupported"), WhiteSpace::NoWrap);
+        assert_eq!(style_for("initial"), WhiteSpace::Normal);
     }
 
     #[test]
