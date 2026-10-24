@@ -1871,6 +1871,9 @@ fn first_value_attribute(element_attributes: &[Attribute]) -> Option<&str> {
 
 fn grapheme_boundary_at_or_after(value: &str, offset: usize) -> usize {
     let offset = offset.min(value.len());
+    if offset == value.len() {
+        return value.len();
+    }
     value
         .grapheme_indices(true)
         .find_map(|(start, grapheme)| {
