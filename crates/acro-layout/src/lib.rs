@@ -3053,14 +3053,19 @@ fn layout_text(
                 )
                 .width
         };
+        let tab_ch_width = measurer
+            .measure_styled("0", font_size, font_weight, italic)
+            .width;
         if !tab_space_width.is_finite()
             || tab_space_width < 0.0
+            || !tab_ch_width.is_finite()
+            || tab_ch_width < 0.0
             || !text_space_size.height.is_finite()
             || text_space_size.height < 0.0
         {
             return Err(LayoutError::InvalidTextMetrics);
         }
-        Some((tab_space_width, text_space_size.height))
+        Some((tab_space_width, text_space_size.height, tab_ch_width))
     } else {
         None
     };
@@ -3263,7 +3268,7 @@ fn collect_cluster_metrics(
     logical_runs: &[DirectionalTextSegment],
     white_space: WhiteSpace,
     initial_line_advance: f32,
-    tab_metrics: Option<(f32, f32)>,
+    tab_metrics: Option<(f32, f32, f32)>,
     font_size: f32,
     font_weight: u16,
     italic: bool,
@@ -3292,7 +3297,7 @@ fn collect_cluster_metrics(
             continue;
         }
         if white_space == WhiteSpace::Pre && character == '\t' {
-            let (tab_space_width, tab_line_height) =
+            let (tab_space_width, tab_line_height, tab_ch_width) =
                 tab_metrics.ok_or(LayoutError::InvalidTextMetrics)?;
             let tab_interval = tab_space_width * 8.0;
             if !tab_interval.is_finite() {
@@ -3308,7 +3313,7 @@ fn collect_cluster_metrics(
                     tab_interval - remainder
                 }
             };
-            if tab_space_width > 0.0 && tab_advance < tab_space_width * 0.5 {
+            if tab_advance < tab_ch_width * 0.5 {
                 tab_advance += tab_interval;
             }
             let end = offset + character.len_utf8();
@@ -5613,6 +5618,7 @@ mod tests {
     }
 
     struct FixedMeasurer;
+    struct TabBoundaryMeasurer;
     struct LigatureMeasurer {
         prefix_width: f32,
     }
@@ -5965,6 +5971,44 @@ mod tests {
                 ("c".to_owned(), 0.0, 5.0),
                 ("\t".to_owned(), 5.0, 75.0),
                 ("d".to_owned(), 80.0, 5.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn pre_tabs_skip_a_nearby_stop_when_gap_is_under_half_a_ch() {
+        let document =
+            parse("<pre style='width:200px'><span style='font-size:32px'>aaaaaaaa\tb</span></pre>")
+                .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(200.0, 80.0),
+            &TabBoundaryMeasurer,
+        )
+        .unwrap();
+        let positioned_text = layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                (
+                    source[start..end].to_owned(),
+                    fragment.rect.origin.x,
+                    fragment.rect.size.width,
+                )
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            positioned_text,
+            [
+                ("aaaaaaaa".to_owned(), 0.0, 120.0),
+                ("\t".to_owned(), 120.0, 72.0),
+                ("b".to_owned(), 192.0, 15.0),
             ]
         );
     }
@@ -6441,6 +6485,20 @@ mod tests {
     impl TextMeasurer for FixedMeasurer {
         fn measure(&self, text: &str, font_size: f32) -> Size {
             Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+        }
+    }
+
+    impl TextMeasurer for TabBoundaryMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            let width = text
+                .chars()
+                .map(|character| match character {
+                    ' ' => font_size * 0.5,
+                    '0' => font_size * 0.75,
+                    _ => font_size * 0.46875,
+                })
+                .sum();
+            Size::new(width, font_size)
         }
     }
 
