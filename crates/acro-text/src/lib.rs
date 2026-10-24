@@ -907,12 +907,11 @@ fn is_preserved_space_or_tab(character: char) -> bool {
 
 /// Whether a character is a preserved space separator for `white-space: break-spaces`.
 ///
-/// This covers horizontal tabs and Unicode `Zs` separators used by the text layout subset.
+/// This covers horizontal tabs, U+0020, and Unicode `Zs` separators other than U+00A0.
 pub fn is_break_spaces_separator(character: char) -> bool {
     matches!(
         character,
-        '\t' | ' ' | '\u{00a0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
+        '\t' | ' ' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
     )
 }
 
@@ -1557,12 +1556,34 @@ mod tests {
     }
 
     #[test]
-    fn break_spaces_separator_includes_unicode_space_separators() {
+    fn break_spaces_separator_includes_wrap_permitted_unicode_space_separators() {
         assert!(is_break_spaces_separator(' '));
         assert!(is_break_spaces_separator('\t'));
         assert!(is_break_spaces_separator('\u{2003}'));
+        assert!(!is_break_spaces_separator('\u{00a0}'));
         assert!(!is_break_spaces_separator('\n'));
         assert!(!is_break_spaces_separator('\u{2028}'));
+    }
+
+    #[test]
+    fn break_spaces_does_not_add_a_wrap_opportunity_after_non_breaking_space() {
+        let mut scratch = TextLinePlanScratch::default();
+        let text = "A\u{00a0}B";
+        let lines = plan_text_lines_with_edge_widths_and_wrap_mode(
+            text,
+            &one_cluster_per_character(text),
+            None,
+            None,
+            None,
+            2.0,
+            TextWrapMode::WrapBreakSpaces,
+            &mut scratch,
+        )
+        .unwrap();
+
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].overflows);
+        assert_lines_cover_source(text, lines);
     }
 
     #[test]

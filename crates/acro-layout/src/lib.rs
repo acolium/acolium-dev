@@ -6166,7 +6166,7 @@ mod tests {
     #[test]
     fn break_spaces_wraps_preserved_spaces_individually_and_counts_trailing_width() {
         let document = parse(
-            "<div id='break' style='width:16px;white-space:break-spaces'>a   b</div><div id='pre-wrap' style='width:16px;white-space:pre-wrap'>a   b</div><div id='trailing' style='width:16px;white-space:break-spaces'>   </div><div id='forced' style='width:16px;white-space:break-spaces'>a\n\nb<br>c</div><div id='unicode' style='width:16px;white-space:break-spaces'>a\u{2003}b</div>",
+            "<div id='break' style='width:16px;white-space:break-spaces'>a   b</div><div id='pre-wrap' style='width:16px;white-space:pre-wrap'>a   b</div><div id='trailing' style='width:16px;white-space:break-spaces'>   </div><div id='forced' style='width:16px;white-space:break-spaces'>a\n\nb<br>c</div><div id='unicode' style='width:16px;white-space:break-spaces'>a\u{2003}b</div><div id='nbsp' style='width:16px;white-space:break-spaces'>a&#160;b</div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -6241,6 +6241,9 @@ mod tests {
 
         let unicode_fragments = fragments_for("unicode");
         assert_eq!(line_texts(&unicode_fragments), ["a\u{2003}", "b"]);
+
+        let nbsp_fragments = fragments_for("nbsp");
+        assert_eq!(line_texts(&nbsp_fragments), ["a\u{00a0}b"]);
     }
 
     #[test]
