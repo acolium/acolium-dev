@@ -1416,9 +1416,7 @@ pub fn layout_document_with_images(
                         }
                     }
                     NodeKind::Text(text) => {
-                        let has_in_flow_content = text
-                            .chars()
-                            .any(|character| !is_collapsible_whitespace(character));
+                        let has_in_flow_content = has_in_flow_text_content(text, style.white_space);
                         if has_in_flow_content {
                             flow.flush_pending_margin();
                             flow.mark_block_content();
@@ -2683,7 +2681,7 @@ fn place_inline_image(
     let outer_height =
         height + style.padding_top + style.padding_bottom + border_top + border_bottom;
     let right_advance = border_right + style.padding_right + style.margin_right;
-    if style.white_space == WhiteSpace::Normal
+    if style.white_space != WhiteSpace::NoWrap
         && flow.x > flow.line_start_x
         && flow.x + space_width + left_advance + width + right_advance + closing_edge_width
             > flow.width
@@ -2893,7 +2891,7 @@ fn layout_text(
         scratch.space_width = Some(width);
     }
 
-    normalize_planner_whitespace(text, &mut scratch.planner_text);
+    normalize_planner_whitespace(text, white_space, &mut scratch.planner_text);
 
     let available_width = (flow.width - flow.line_start_x).max(0.0);
     let starts_midline = flow.x > flow.line_start_x;
@@ -2912,8 +2910,8 @@ fn layout_text(
     let first_and_last_line_width = first_line_width
         .and_then(|width| last_line_width.map(|_| (width - closing_edge_width).max(0.0)));
     let wrap_mode = match white_space {
-        WhiteSpace::Normal => TextWrapMode::Wrap,
         WhiteSpace::NoWrap => TextWrapMode::NoWrap,
+        WhiteSpace::Normal | WhiteSpace::PreLine => TextWrapMode::Wrap,
     };
     let mut planned_lines = plan_text_lines_with_edge_widths_and_wrap_mode(
         &scratch.planner_text,
@@ -3022,6 +3020,15 @@ fn layout_text(
     }
     if text.chars().last().is_some_and(is_collapsible_whitespace) {
         flow.pending_space = true;
+    }
+    if white_space == WhiteSpace::PreLine && text.ends_with('\n') {
+        if flow.x <= flow.line_start_x && flow.line_height == 0.0 {
+            let measured_height = measurer
+                .measure_styled(" ", font_size, font_weight, italic)
+                .height;
+            flow.line_height = used_line_height(line_height, font_size, measured_height);
+        }
+        flow.break_line(fragments, images, boxes);
     }
     Ok(())
 }
@@ -3401,10 +3408,19 @@ fn is_collapsible_whitespace(character: char) -> bool {
     matches!(character, '\t' | '\n' | '\u{000c}' | '\r' | ' ')
 }
 
-fn normalize_planner_whitespace(text: &str, planner_text: &mut String) {
+fn has_in_flow_text_content(text: &str, white_space: WhiteSpace) -> bool {
+    text.chars().any(|character| {
+        !is_collapsible_whitespace(character)
+            || (white_space == WhiteSpace::PreLine && character == '\n')
+    })
+}
+
+fn normalize_planner_whitespace(text: &str, white_space: WhiteSpace, planner_text: &mut String) {
     planner_text.clear();
     planner_text.extend(text.chars().map(|character| {
-        if is_collapsible_whitespace(character) {
+        if is_collapsible_whitespace(character)
+            && !(white_space == WhiteSpace::PreLine && character == '\n')
+        {
             ' '
         } else {
             character
@@ -3842,9 +3858,7 @@ fn node_has_in_flow_content(document: &Document, styles: &StyleTree, root: NodeI
             return true;
         }
         if match node.kind() {
-            NodeKind::Text(text) => text
-                .chars()
-                .any(|character| !is_collapsible_whitespace(character)),
+            NodeKind::Text(text) => has_in_flow_text_content(text, style.white_space),
             NodeKind::Element(element) => matches!(element.tag_name.as_ref(), "br" | "img"),
             NodeKind::Document => false,
         } {
@@ -5412,6 +5426,128 @@ mod tests {
                 .any(|pair| pair[0] < pair[1])
         );
         assert!(after_break_y > before_break_y);
+    }
+
+    #[test]
+    fn pre_line_collapses_spaces_and_preserves_lf_and_br_breaks() {
+        let document = parse(
+            "<div id='collapsed' style='white-space:pre-line'>aa   bb</div><div style='white-space:pre-line'>a\n\nb\n<span>c</span><br>d</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(16.0, 200.0), &FixedMeasurer).unwrap();
+        let text_node = |content: &str| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    matches!(document.node(node).map(|node| node.kind()),
+                        Some(NodeKind::Text(text)) if &**text == content)
+                })
+                .unwrap_or_else(|| panic!("missing text node {content:?}"))
+        };
+        let y_for_text = |content: &str| {
+            let node = text_node(content);
+            layout
+                .text
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap_or_else(|| panic!("missing text fragment for {content:?}"))
+                .rect
+                .origin
+                .y
+        };
+
+        let collapsed_node = text_node("aa   bb");
+        let collapsed_fragments = layout
+            .text
+            .iter()
+            .filter(|fragment| fragment.node == collapsed_node)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            collapsed_fragments
+                .iter()
+                .map(|fragment| {
+                    let source = layout.text_sources.source(fragment.source).unwrap();
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    assert!(source.is_char_boundary(start));
+                    assert!(source.is_char_boundary(end));
+                    &source[start..end]
+                })
+                .collect::<Vec<_>>(),
+            ["aa", "bb"]
+        );
+        assert!(y_for_text("aa   bb") < collapsed_fragments[1].rect.origin.y);
+
+        let a_y = y_for_text("a\n\nb\n");
+        let b_node = text_node("a\n\nb\n");
+        let b_fragment = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                fragment.node == b_node
+                    && layout
+                        .text_sources
+                        .source(fragment.source)
+                        .is_some_and(|source| {
+                            let start = fragment.range.start as usize;
+                            let end = start + fragment.range.len as usize;
+                            &source[start..end] == "b"
+                        })
+            })
+            .expect("missing text after consecutive LF breaks");
+        let b_y = b_fragment.rect.origin.y;
+        assert_eq!(b_y - a_y, 32.0);
+        assert_eq!(y_for_text("c") - b_y, 16.0);
+        assert_eq!(y_for_text("d") - y_for_text("c"), 16.0);
+
+        assert_source_ranges_cover_non_whitespace(
+            "aa   bb",
+            &collapsed_fragments
+                .iter()
+                .map(|fragment| fragment.range)
+                .collect::<Vec<_>>(),
+        );
+        assert_source_ranges_cover_non_whitespace(
+            "a\n\nb\n",
+            &layout
+                .text
+                .iter()
+                .filter(|fragment| fragment.node == b_node)
+                .map(|fragment| fragment.range)
+                .collect::<Vec<_>>(),
+        );
+    }
+
+    #[test]
+    fn pre_line_only_lf_is_in_flow_block_content() {
+        let document = parse(
+            "<div style='margin-bottom:16px'>a</div><div style='white-space:pre-line;margin-top:8px;margin-bottom:8px'>\n</div><div>b</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 200.0), &FixedMeasurer).unwrap();
+        let text_y = |content: &str| {
+            let node = document
+                .node_ids()
+                .find(|&node| {
+                    matches!(document.node(node).map(|node| node.kind()),
+                        Some(NodeKind::Text(text)) if &**text == content)
+                })
+                .unwrap();
+            layout
+                .text
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+                .rect
+                .origin
+                .y
+        };
+
+        assert_eq!(text_y("b") - text_y("a"), 56.0);
     }
 
     #[test]
