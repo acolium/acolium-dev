@@ -973,6 +973,7 @@ fn finish_worker(ingress: &PageWorkerIngress, mut exit: PageWorkerExit) -> PageW
 }
 
 #[cfg(test)]
+#[allow(clippy::unused_unit)]
 mod tests {
     use std::sync::mpsc;
     use std::sync::{Arc, Condvar, Mutex};

@@ -1063,6 +1063,7 @@ impl PageTaskRunner {
 }
 
 #[cfg(test)]
+#[allow(clippy::unused_unit)]
 mod tests {
     use super::MAX_PENDING_TEXT_INPUT_COMMITS;
     use acro_dom::{Attribute, Document, DocumentLimits, NodeKind, TextInputCaretMove};
