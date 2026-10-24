@@ -1437,23 +1437,30 @@ fn is_void_element(name: &str) -> bool {
 }
 
 fn decode_normalized_entities(input: Cow<'_, str>, in_attribute: bool) -> Box<str> {
-    if !input.as_bytes().contains(&b'&') {
+    let text = input.as_ref();
+    let Some(first_ampersand) = text.find('&') else {
         return match input {
             Cow::Borrowed(input) => input.into(),
             Cow::Owned(input) => input.into_boxed_str(),
         };
-    }
+    };
 
-    decode_entities(input.as_ref(), in_attribute)
+    decode_entities_from(text, first_ampersand, in_attribute)
 }
 
+#[cfg(test)]
 fn decode_entities(input: &str, in_attribute: bool) -> Box<str> {
-    if !input.as_bytes().contains(&b'&') {
+    let Some(first_ampersand) = input.find('&') else {
         return input.into();
-    }
+    };
 
+    decode_entities_from(input, first_ampersand, in_attribute)
+}
+
+fn decode_entities_from(input: &str, first_ampersand: usize, in_attribute: bool) -> Box<str> {
     let mut decoded = String::with_capacity(input.len());
-    let mut cursor = 0;
+    decoded.push_str(&input[..first_ampersand]);
+    let mut cursor = first_ampersand;
     while let Some(relative_ampersand) = input[cursor..].find('&') {
         let ampersand = cursor + relative_ampersand;
         decoded.push_str(&input[cursor..ampersand]);
