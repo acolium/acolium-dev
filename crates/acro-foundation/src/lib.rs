@@ -5,6 +5,10 @@ use core::{fmt, num::NonZeroU32};
 
 /// Maximum payload bytes for one fixed-size native text-input task.
 pub const INLINE_TEXT_INPUT_CAPACITY_BYTES: usize = 128;
+/// Maximum UTF-8 bytes retained for one committed text-input transaction.
+pub const MAX_TEXT_INPUT_COMMIT_BYTES: usize = 8_000;
+/// Maximum number of fixed-size chunks needed to carry one committed text input.
+pub const MAX_TEXT_INPUT_COMMIT_CHUNKS: usize = 64;
 
 /// Fixed-capacity UTF-8 value for text that crosses bounded input queues.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

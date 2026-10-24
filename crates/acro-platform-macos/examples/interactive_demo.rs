@@ -500,12 +500,22 @@ mod demo {
                     self.rebuild_scene(metrics.logical_viewport(), font, seek_fragment)?;
                     effects.redraw = true;
                 }
-                PlatformEvent::TextInput { text, .. } => {
+                PlatformEvent::TextInput {
+                    text,
+                    chunk_index,
+                    chunk_count,
+                    ..
+                } => {
                     if self.chrome_focus.is_none() {
                         effects.page_task = self
                             .fixture_keyboard_text_input()
                             .filter(|target| self.focus_target() == Some(*target))
-                            .map(|target| BrowserTaskEvent::TextInput { target, text });
+                            .map(|target| BrowserTaskEvent::TextInput {
+                                target,
+                                text,
+                                chunk_index,
+                                chunk_count,
+                            });
                     }
                 }
                 PlatformEvent::RedrawRequested { .. } | PlatformEvent::CloseRequested { .. } => {}
@@ -2905,7 +2915,12 @@ mod demo {
             let window = WindowId::new(1);
             let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("東京")
                 .expect("text fits the platform payload");
-            let event = PlatformEvent::TextInput { window, text };
+            let event = PlatformEvent::TextInput {
+                window,
+                text,
+                chunk_index: 0,
+                chunk_count: 1,
+            };
 
             assert_eq!(
                 model.event(event, &TestMeasurer).unwrap().page_task,
@@ -2929,7 +2944,12 @@ mod demo {
             model.chrome_focus = None;
             assert_eq!(
                 model.event(event, &TestMeasurer).unwrap().page_task,
-                Some(BrowserTaskEvent::TextInput { target, text }),
+                Some(BrowserTaskEvent::TextInput {
+                    target,
+                    text,
+                    chunk_index: 0,
+                    chunk_count: 1,
+                }),
             );
         }
 
@@ -2993,6 +3013,8 @@ mod demo {
                     PlatformEvent::TextInput {
                         window: WindowId::new(1),
                         text,
+                        chunk_index: 0,
+                        chunk_count: 1,
                     },
                     &TestMeasurer,
                 )
@@ -3000,7 +3022,15 @@ mod demo {
             let task = effects
                 .page_task
                 .expect("focused input creates a worker task");
-            assert_eq!(task, BrowserTaskEvent::TextInput { target, text });
+            assert_eq!(
+                task,
+                BrowserTaskEvent::TextInput {
+                    target,
+                    text,
+                    chunk_index: 0,
+                    chunk_count: 1,
+                }
+            );
             application.submit_page_task(task);
 
             wake_receiver
@@ -5999,6 +6029,8 @@ mod demo {
                 window,
                 text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("x")
                     .expect("one byte fits the platform payload"),
+                chunk_index: 0,
+                chunk_count: 1,
             });
             counters.observe(PlatformEvent::RedrawRequested { window });
 
@@ -6014,6 +6046,8 @@ mod demo {
                     window,
                     text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("x")
                         .expect("one byte fits the platform payload"),
+                    chunk_index: 0,
+                    chunk_count: 1,
                 }),
                 "text-input"
             );

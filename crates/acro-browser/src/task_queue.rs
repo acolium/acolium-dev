@@ -1,4 +1,6 @@
-use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, NodeId};
+use acro_foundation::{
+    INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, MAX_TEXT_INPUT_COMMIT_CHUNKS, NodeId,
+};
 use acro_geometry::Point;
 use acro_script::ScriptKey;
 
@@ -73,6 +75,8 @@ pub enum BrowserTaskEvent {
     TextInput {
         target: NodeId,
         text: InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>,
+        chunk_index: u8,
+        chunk_count: u8,
     },
 }
 
@@ -113,6 +117,7 @@ pub enum BrowserTaskPushOutcome {
     StaleGeneration,
     InvalidPointerPosition,
     EmptyTextInput,
+    InvalidTextInputChunk,
 }
 
 /// Observable result of dequeuing one page task.
@@ -158,6 +163,13 @@ impl BrowserTaskQueue {
         }
         if matches!(task.event, BrowserTaskEvent::TextInput { text, .. } if text.is_empty()) {
             return BrowserTaskPushOutcome::EmptyTextInput;
+        }
+        if matches!(task.event, BrowserTaskEvent::TextInput { chunk_index, chunk_count, .. }
+            if chunk_count == 0
+                || usize::from(chunk_count) > MAX_TEXT_INPUT_COMMIT_CHUNKS
+                || chunk_index >= chunk_count)
+        {
+            return BrowserTaskPushOutcome::InvalidTextInputChunk;
         }
 
         if self.len > 0 {
@@ -305,15 +317,30 @@ mod tests {
         let target = NodeId::from_index(4).expect("small index fits");
         let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("東京")
             .expect("text fits its fixed task payload");
-        let task = BrowserTask::new(generation, BrowserTaskEvent::TextInput { target, text });
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::TextInput {
+                target,
+                text,
+                chunk_index: 0,
+                chunk_count: 1,
+            },
+        );
         let mut queue = BrowserTaskQueue::new(generation);
 
         assert_eq!(queue.push(task), BrowserTaskPushOutcome::Queued);
         assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(task));
         assert!(matches!(
             task.event(),
-            BrowserTaskEvent::TextInput { target: actual, text: actual_text }
-                if actual == target && actual_text.as_str() == "東京"
+            BrowserTaskEvent::TextInput {
+                target: actual,
+                text: actual_text,
+                chunk_index,
+                chunk_count,
+            } if actual == target
+                && actual_text.as_str() == "東京"
+                && chunk_index == 0
+                && chunk_count == 1
         ));
     }
 
@@ -328,10 +355,40 @@ mod tests {
         assert_eq!(
             queue.push(BrowserTask::new(
                 generation,
-                BrowserTaskEvent::TextInput { target, text },
+                BrowserTaskEvent::TextInput {
+                    target,
+                    text,
+                    chunk_index: 0,
+                    chunk_count: 1,
+                },
             )),
             BrowserTaskPushOutcome::EmptyTextInput
         );
+        assert!(queue.is_empty());
+    }
+
+    #[test]
+    fn text_input_queue_rejects_invalid_chunk_sequences() {
+        let generation = generation();
+        let target = NodeId::from_index(4).expect("small index fits");
+        let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("x")
+            .expect("text fits its fixed task payload");
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        for (chunk_index, chunk_count) in [(0, 0), (1, 1), (0, 65)] {
+            assert_eq!(
+                queue.push(BrowserTask::new(
+                    generation,
+                    BrowserTaskEvent::TextInput {
+                        target,
+                        text,
+                        chunk_index,
+                        chunk_count,
+                    },
+                )),
+                BrowserTaskPushOutcome::InvalidTextInputChunk
+            );
+        }
         assert!(queue.is_empty());
     }
 

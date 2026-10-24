@@ -3,6 +3,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use acro_dom::{Document, TextInputCaretMove};
+use acro_foundation::{MAX_TEXT_INPUT_COMMIT_BYTES, NodeId};
 use acro_script::{
     DocumentBindingError, JobPumpStopReason, MAX_JOBS_PER_PUMP, ScriptClickDispatchOutcome,
     ScriptError, ScriptLimits, ScriptRuntime,
@@ -182,6 +183,76 @@ pub struct PageTaskDispatchOutcome {
     pub script_error: Option<ScriptError>,
 }
 
+#[derive(Default)]
+struct PendingTextInputCommit {
+    target: Option<NodeId>,
+    chunk_count: u8,
+    next_chunk_index: u8,
+    text: String,
+}
+
+impl PendingTextInputCommit {
+    fn insert_chunk(
+        &mut self,
+        runtime: &mut ScriptRuntime,
+        target: NodeId,
+        text: &str,
+        chunk_index: u8,
+        chunk_count: u8,
+    ) -> bool {
+        if chunk_count == 1 {
+            self.clear();
+            let result = runtime.with_document_mut(|document| {
+                document.insert_text_input_value_at_caret(target, text)
+            });
+            return matches!(result, Ok(Ok(true)));
+        }
+
+        if chunk_index == 0 {
+            self.clear();
+            self.target = Some(target);
+            self.chunk_count = chunk_count;
+            self.next_chunk_index = 1;
+        } else if self.target != Some(target)
+            || self.chunk_count != chunk_count
+            || self.next_chunk_index != chunk_index
+        {
+            self.clear();
+            return false;
+        } else {
+            self.next_chunk_index += 1;
+        }
+
+        if self.text.len().saturating_add(text.len()) > MAX_TEXT_INPUT_COMMIT_BYTES
+            || (self.text.capacity() < MAX_TEXT_INPUT_COMMIT_BYTES
+                && self
+                    .text
+                    .try_reserve_exact(MAX_TEXT_INPUT_COMMIT_BYTES - self.text.len())
+                    .is_err())
+        {
+            self.clear();
+            return false;
+        }
+        self.text.push_str(text);
+
+        if self.next_chunk_index != self.chunk_count {
+            return false;
+        }
+        let result = runtime.with_document_mut(|document| {
+            document.insert_text_input_value_at_caret(target, self.text.as_str())
+        });
+        self.clear();
+        matches!(result, Ok(Ok(true)))
+    }
+
+    fn clear(&mut self) {
+        self.target = None;
+        self.chunk_count = 0;
+        self.next_chunk_index = 0;
+        self.text.clear();
+    }
+}
+
 impl From<()> for PageTaskDispatchOutcome {
     fn from((): ()) -> Self {
         Self::default()
@@ -223,6 +294,7 @@ pub struct PageTaskRunner {
     runtime: Option<ScriptRuntime>,
     retired_document: Option<Document>,
     checkpoint: Option<TaskCheckpoint>,
+    pending_text_input: PendingTextInputCommit,
     dispatch_diagnostics: PageDispatchDiagnosticsHandle,
 }
 
@@ -257,6 +329,7 @@ impl PageTaskRunner {
             runtime: Some(runtime),
             retired_document: None,
             checkpoint: None,
+            pending_text_input: PendingTextInputCommit::default(),
             dispatch_diagnostics,
         })
     }
@@ -282,8 +355,9 @@ impl PageTaskRunner {
     /// Advances one synchronous task or one bounded slice of its microtask checkpoint.
     ///
     /// `dispatch` runs once for each dequeued task except clicks targeting disabled checkboxes and
-    /// text-input tasks that cannot change a supported input value. Accepted text is appended
-    /// before the callback, which dispatches the corresponding `input` event. While a checkpoint
+    /// text-input tasks that cannot change a supported input value. Complete text commits are
+    /// inserted at the caret before the callback, which dispatches one corresponding `input`
+    /// event after all their ordered chunks arrive. While a checkpoint
     /// remains pending, later calls pump that checkpoint without dequeuing or dispatching another
     /// task. Its return value may be `()` for legacy dispatch or a
     /// [`PageTaskDispatchOutcome`] for script event results.
@@ -321,6 +395,9 @@ impl PageTaskRunner {
                     };
                 }
             };
+            if !matches!(task.event(), BrowserTaskEvent::TextInput { .. }) {
+                self.pending_text_input.clear();
+            }
             let disabled_checkbox_click = if let BrowserTaskEvent::Click { target } = task.event() {
                 matches!(
                     self.runtime
@@ -352,17 +429,23 @@ impl PageTaskRunner {
                 None
             };
             let activated_checkbox = checkbox_activation.is_some();
-            let text_input_changed =
-                if let BrowserTaskEvent::TextInput { target, text } = task.event() {
-                    matches!(
-                        runtime.with_document_mut(|document| {
-                            document.insert_text_input_value_at_caret(target, text.as_str())
-                        }),
-                        Ok(Ok(true))
-                    )
-                } else {
-                    false
-                };
+            let text_input_changed = if let BrowserTaskEvent::TextInput {
+                target,
+                text,
+                chunk_index,
+                chunk_count,
+            } = task.event()
+            {
+                self.pending_text_input.insert_chunk(
+                    runtime,
+                    target,
+                    text.as_str(),
+                    chunk_index,
+                    chunk_count,
+                )
+            } else {
+                false
+            };
             let is_text_input_task = matches!(task.event(), BrowserTaskEvent::TextInput { .. });
             let dispatch_outcome = if is_text_input_task && !text_input_changed {
                 PageTaskDispatchOutcome::default()
@@ -618,6 +701,7 @@ impl PageTaskRunner {
     }
 
     fn retire_runtime(&mut self) -> bool {
+        self.pending_text_input.clear();
         let Some(mut runtime) = self.runtime.take() else {
             return self.retired_document.is_some();
         };
@@ -633,7 +717,7 @@ impl PageTaskRunner {
 
 #[cfg(test)]
 mod tests {
-    use acro_dom::{Attribute, Document, DocumentLimits, NodeKind};
+    use acro_dom::{Attribute, Document, DocumentLimits, NodeKind, TextInputCaretMove};
     use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, NodeId};
     use acro_script::{ScriptKey, ScriptLimits, ScriptRuntime, ScriptValue};
 
@@ -850,6 +934,8 @@ mod tests {
             BrowserTaskEvent::TextInput {
                 target: input,
                 text,
+                chunk_index: 0,
+                chunk_count: 1,
             },
         );
         enqueue(&mut runner, task);
@@ -882,6 +968,112 @@ mod tests {
             Ok((
                 Some("seed 東京".to_owned()),
                 Some("seed 東京:true:true:true:true".to_owned()),
+            ))
+        );
+    }
+
+    #[test]
+    fn chunked_text_commit_preserves_insertion_order_and_dispatches_once() {
+        use std::cell::Cell;
+
+        let generation = generation();
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "\u{301}S"),
+                ],
+            )
+            .expect("text input fits default document limits");
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("status fits default document limits");
+        let status_text = document.create_text("Ready").unwrap();
+        document.append_child(document.root(), input).unwrap();
+        document.append_child(document.root(), status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        assert_eq!(
+            runner.with_document_mut(|document| {
+                document.move_text_input_caret(input, TextInputCaretMove::Home)
+            }),
+            Ok(Ok(true))
+        );
+        let revision = runner
+            .with_document(|document| document.mutation_revision())
+            .unwrap();
+        let input_dispatches = Cell::new(0);
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            assert!(matches!(task.event(), BrowserTaskEvent::TextInput { .. }));
+            input_dispatches.set(input_dispatches.get() + 1);
+            assert_eq!(
+                runtime.evaluate(
+                    "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; input.addEventListener('input', event => { status.data = input.value + ':' + event.bubbles + ':' + event.composed; });"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+            runtime.dispatch_input(input)
+        };
+
+        for (chunk_index, chunk) in ["a", "b"].into_iter().enumerate() {
+            let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str(chunk)
+                .expect("test chunk fits the fixed task payload");
+            let task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::TextInput {
+                    target: input,
+                    text,
+                    chunk_index: chunk_index as u8,
+                    chunk_count: 2,
+                },
+            );
+            enqueue(&mut runner, task);
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task,
+                    jobs_attempted: 0,
+                }
+            );
+
+            if chunk_index == 0 {
+                assert_eq!(input_dispatches.get(), 0);
+                assert_eq!(
+                    runner.with_document(|document| (
+                        document.text_input_value(input),
+                        document.mutation_revision(),
+                        document.node(status_text).map(|node| match node.kind() {
+                            NodeKind::Text(text) => text.to_string(),
+                            _ => String::new(),
+                        }),
+                    )),
+                    Ok((
+                        Some("\u{301}S".to_owned()),
+                        revision,
+                        Some("Ready".to_owned())
+                    ))
+                );
+            }
+        }
+
+        assert_eq!(input_dispatches.get(), 1);
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.text_input_caret_offset(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some("ab\u{301}S".to_owned()),
+                Some("ab\u{301}".len()),
+                Some("ab\u{301}S:true:true".to_owned()),
             ))
         );
     }
@@ -983,6 +1175,8 @@ mod tests {
             BrowserTaskEvent::TextInput {
                 target: input,
                 text,
+                chunk_index: 0,
+                chunk_count: 1,
             },
         );
         enqueue(&mut runner, task);
@@ -1069,6 +1263,8 @@ mod tests {
             BrowserTaskEvent::TextInput {
                 target: input,
                 text,
+                chunk_index: 0,
+                chunk_count: 1,
             },
         );
         enqueue(&mut runner, task);

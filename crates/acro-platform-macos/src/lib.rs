@@ -13,7 +13,9 @@ mod macos {
     use std::process::{Command, Stdio};
     use std::sync::Arc;
 
-    use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8};
+    use acro_foundation::{
+        INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, MAX_TEXT_INPUT_COMMIT_CHUNKS,
+    };
     use acro_geometry::{Point, Size};
     use acro_platform::{
         ApplicationHandler as AcroApplicationHandler, CursorStyle, KeyboardKey,
@@ -318,7 +320,9 @@ mod macos {
                         for text in chunks {
                             self.handler.event(PlatformEvent::TextInput {
                                 window: acro_window,
-                                text,
+                                text: text.text,
+                                chunk_index: text.index,
+                                chunk_count: text.count,
                             });
                         }
                     }
@@ -389,27 +393,56 @@ mod macos {
         }
     }
 
-    type TextInputChunk = InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>;
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct TextInputChunk {
+        text: InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>,
+        index: u8,
+        count: u8,
+    }
 
     fn committed_text_chunks(mut text: &str) -> Option<impl Iterator<Item = TextInputChunk> + '_> {
         if text.len() > MAX_PLATFORM_TEXT_COMMIT_BYTES {
             return None;
         }
+        let mut remaining = text;
+        let mut count = 0usize;
+        while !remaining.is_empty() {
+            let end = text_input_chunk_end(remaining);
+            if end == 0 {
+                return None;
+            }
+            remaining = &remaining[end..];
+            count += 1;
+            if count > MAX_TEXT_INPUT_COMMIT_CHUNKS {
+                return None;
+            }
+        }
+        let count = u8::try_from(count).ok()?;
+        let mut index = 0u8;
         Some(std::iter::from_fn(move || {
             if text.is_empty() {
                 return None;
             }
-            let mut end = text.len().min(INLINE_TEXT_INPUT_CAPACITY_BYTES);
-            while !text.is_char_boundary(end) {
-                end -= 1;
-            }
+            let end = text_input_chunk_end(text);
             let chunk = &text[..end];
             text = &text[end..];
-            Some(
-                InlineUtf8::try_from_str(chunk)
+            let chunk = TextInputChunk {
+                text: InlineUtf8::try_from_str(chunk)
                     .expect("UTF-8 chunk is within the fixed payload capacity"),
-            )
+                index,
+                count,
+            };
+            index += 1;
+            Some(chunk)
         }))
+    }
+
+    fn text_input_chunk_end(text: &str) -> usize {
+        let mut end = text.len().min(INLINE_TEXT_INPUT_CAPACITY_BYTES);
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        end
     }
 
     fn map_button(button: MouseButton) -> PointerButton {
@@ -656,12 +689,16 @@ mod macos {
 
             assert!(chunks.len() > 1);
             assert!(chunks.iter().all(|chunk| {
-                !chunk.is_empty() && chunk.as_str().len() <= INLINE_TEXT_INPUT_CAPACITY_BYTES
+                !chunk.text.is_empty()
+                    && chunk.text.as_str().len() <= INLINE_TEXT_INPUT_CAPACITY_BYTES
+            }));
+            assert!(chunks.iter().enumerate().all(|(index, chunk)| {
+                chunk.index == index as u8 && usize::from(chunk.count) == chunks.len()
             }));
             assert_eq!(
                 chunks
                     .iter()
-                    .map(|chunk| chunk.as_str())
+                    .map(|chunk| chunk.text.as_str())
                     .collect::<String>(),
                 text
             );
@@ -677,10 +714,13 @@ mod macos {
                 .collect::<Vec<_>>();
 
             assert!(chunks.len() <= 64);
+            assert!(chunks.iter().enumerate().all(|(index, chunk)| {
+                chunk.index == index as u8 && usize::from(chunk.count) == chunks.len()
+            }));
             assert_eq!(
                 chunks
                     .iter()
-                    .map(|chunk| chunk.as_str())
+                    .map(|chunk| chunk.text.as_str())
                     .collect::<String>(),
                 text
             );

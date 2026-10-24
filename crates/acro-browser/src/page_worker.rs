@@ -59,6 +59,8 @@ pub enum PageWorkerSubmitOutcome {
     InvalidPointerPosition,
     /// The text-input task had no committed text.
     EmptyTextInput,
+    /// The text-input chunk sequence metadata was invalid.
+    InvalidTextInputChunk,
     /// Another non-blocking submit or shutdown operation currently holds the admission gate.
     Contended,
     /// The task belongs to a different navigation generation.
@@ -373,6 +375,9 @@ impl PageWorker {
                 PageWorkerSubmitOutcome::InvalidPointerPosition
             }
             BrowserTaskPushOutcome::EmptyTextInput => PageWorkerSubmitOutcome::EmptyTextInput,
+            BrowserTaskPushOutcome::InvalidTextInputChunk => {
+                PageWorkerSubmitOutcome::InvalidTextInputChunk
+            }
         }
     }
 

@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 //! Platform-neutral application/window/event contracts.
 
-use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8};
+use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, MAX_TEXT_INPUT_COMMIT_BYTES};
 use acro_geometry::{Point, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -21,9 +21,7 @@ impl WindowId {
 
 pub const MAX_PHYSICAL_SURFACE_DIMENSION: u32 = 32_768;
 pub const MAX_PHYSICAL_SURFACE_PIXELS: u64 = 64 * 1024 * 1024;
-// Non-final UTF-8-safe 128-byte chunks are at least 125 bytes, so 65 chunks
-// need at least 8,001 bytes; this stays within the demo's 64-task queue.
-pub const MAX_PLATFORM_TEXT_COMMIT_BYTES: usize = 8_000;
+pub const MAX_PLATFORM_TEXT_COMMIT_BYTES: usize = MAX_TEXT_INPUT_COMMIT_BYTES;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PhysicalSize {
@@ -206,10 +204,12 @@ pub enum PlatformEvent {
         key: KeyboardKey,
         shift: bool,
     },
-    /// One complete bounded UTF-8 chunk from an OS committed-text event.
+    /// One UTF-8 chunk from a bounded OS committed-text event.
     TextInput {
         window: WindowId,
         text: InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>,
+        chunk_index: u8,
+        chunk_count: u8,
     },
     /// Scroll distance in logical pixels. Positive values reveal content farther right/down.
     Scroll {
@@ -251,6 +251,8 @@ mod tests {
             window: WindowId::new(4),
             text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("東京")
                 .expect("text fits the platform payload"),
+            chunk_index: 0,
+            chunk_count: 1,
         };
         let copy = event;
 
