@@ -125,6 +125,16 @@ pub struct TextInputCaretFragment {
     pub color: Color,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextInputHitFragment {
+    pub node: NodeId,
+    pub rect: Rect,
+    pub text_origin_x: f32,
+    pub source: Option<TextResourceId>,
+    pub range: TextRange,
+    pub shaped_text: Option<ShapedTextId>,
+}
+
 pub struct ClipContextCursor<'a> {
     contexts: &'a [ClipContext],
     next_context: usize,
@@ -312,6 +322,7 @@ pub struct LayoutOutput {
     pub text: Vec<TextFragment>,
     pub images: Vec<ImageFragment>,
     pub text_input_caret: Option<TextInputCaretFragment>,
+    pub text_input_hit_fragment: Option<TextInputHitFragment>,
     pub paint_order: Vec<PaintItem>,
     pub clip_contexts: Vec<ClipContext>,
     pub copy_text_nodes: Vec<CopyTextNode>,
@@ -497,6 +508,7 @@ pub fn layout_document_with_images(
         ..LayoutOutput::default()
     };
     let mut text_input_caret_seed = None;
+    let mut text_input_hit_seed = None;
     let mut text_sources = TextResourcesBuilder::default();
     let mut flow = Flow::new(viewport.width.max(0.0));
     let mut text_scratch = LayoutTextScratch::default();
@@ -780,6 +792,21 @@ pub fn layout_document_with_images(
                             &mut text_sources,
                             &mut output.text,
                         )?;
+                        if styles.focus_target() == Some(node_id) {
+                            let (source, range, shaped_text) = text_index
+                                .and_then(|index| output.text.get(index))
+                                .map_or((None, TextRange { start: 0, len: 0 }, None), |fragment| {
+                                    (Some(fragment.source), fragment.range, fragment.shaped_text)
+                                });
+                            text_input_hit_seed = Some(TextInputHitSeed {
+                                node: node_id,
+                                box_index,
+                                text_origin_x_from_outer: text_rect.origin.x - outer_origin_x,
+                                source,
+                                range,
+                                shaped_text,
+                            });
+                        }
                         flow.inline_image_alignments.push(InlineImageAlignment {
                             image_index: None,
                             text_index,
@@ -1514,6 +1541,18 @@ pub fn layout_document_with_images(
             && caret.clip_rect.size.height.is_finite())
         .then_some(caret)
     });
+    output.text_input_hit_fragment = text_input_hit_seed.and_then(|seed| {
+        let outer_rect = output.boxes.get(seed.box_index)?.rect;
+        let fragment = TextInputHitFragment {
+            node: seed.node,
+            rect: outer_rect,
+            text_origin_x: outer_rect.origin.x + seed.text_origin_x_from_outer,
+            source: seed.source,
+            range: seed.range,
+            shaped_text: seed.shaped_text,
+        };
+        (fragment.text_origin_x.is_finite()).then_some(fragment)
+    });
     output.peak_table_grid_capacity_bytes = flow.peak_table_grid_capacity_bytes;
     output.peak_inline_box_context_capacity_bytes = flow.peak_inline_box_context_capacity_bytes;
     output.peak_inline_image_alignment_capacity_bytes =
@@ -1864,6 +1903,16 @@ struct TextInputCaretSeed {
     content_top_from_outer: f32,
     content_size: Size,
     color: Color,
+}
+
+#[derive(Clone, Copy)]
+struct TextInputHitSeed {
+    node: NodeId,
+    box_index: usize,
+    text_origin_x_from_outer: f32,
+    source: Option<TextResourceId>,
+    range: TextRange,
+    shaped_text: Option<ShapedTextId>,
 }
 
 fn measure_text_input(
@@ -6779,7 +6828,14 @@ mod tests {
             "<input id='field' size='256' value='{value}' style='width:100000px'>"
         ))
         .unwrap();
-        let styles = compute_styles(&document);
+        let input = node_with_id(&document, "field");
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
         let measurer = ShapingMeasurer::default();
         let layout =
             layout_document(&document, &styles, Size::new(120_000.0, 100.0), &measurer).unwrap();
@@ -6797,6 +6853,11 @@ mod tests {
                 .iter()
                 .all(|(shaped, _)| shaped.len() <= 4096)
         );
+        assert!(layout.text_input_caret.is_none());
+        let hit = layout.text_input_hit_fragment.unwrap();
+        assert_eq!(hit.node, input);
+        assert_eq!(hit.source, Some(fragment.source));
+        assert_eq!(hit.range.len, 4096);
     }
 
     #[test]
@@ -6823,6 +6884,7 @@ mod tests {
         )
         .unwrap();
         let caret = layout.text_input_caret.unwrap();
+        let hit = layout.text_input_hit_fragment.unwrap();
         let text = layout
             .text
             .iter()
@@ -6834,6 +6896,20 @@ mod tests {
         assert_eq!(caret.rect.origin.x, text.rect.origin.x + 8.0);
         assert_eq!(caret.rect.size.height, text.rect.size.height);
         assert_eq!(caret.clip_rect, text.clip_rect.unwrap());
+        assert_eq!(hit.node, input);
+        assert_eq!(
+            hit.rect,
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == input)
+                .unwrap()
+                .rect
+        );
+        assert_eq!(hit.text_origin_x, text.rect.origin.x);
+        assert_eq!(hit.source, Some(text.source));
+        assert_eq!(hit.range, text.range);
+        assert_eq!(hit.shaped_text, text.shaped_text);
         assert_eq!(
             layout.paint_order.last().unwrap().kind,
             super::PaintItemKind::TextInputCaret
@@ -6865,6 +6941,7 @@ mod tests {
         )
         .unwrap();
         let empty_caret = empty_layout.text_input_caret.unwrap();
+        let empty_hit = empty_layout.text_input_hit_fragment.unwrap();
         assert!(
             empty_layout
                 .text
@@ -6872,6 +6949,10 @@ mod tests {
                 .all(|fragment| fragment.node != empty_input)
         );
         assert_eq!(empty_caret.rect.origin.x, empty_caret.clip_rect.origin.x);
+        assert_eq!(empty_hit.node, empty_input);
+        assert_eq!(empty_hit.source, None);
+        assert_eq!(empty_hit.range.len, 0);
+        assert_eq!(empty_hit.text_origin_x, empty_caret.rect.origin.x);
         assert!(empty_caret.rect.size.height > 0.0);
     }
 

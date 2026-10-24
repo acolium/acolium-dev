@@ -5,6 +5,7 @@ use acro_foundation::{Cursor, NodeId};
 use acro_geometry::{Point, Rect};
 use acro_image::{DecodedImage, ImageResourceId, ImageResourceStats, ImageResources};
 use acro_layout::CopyTextNode;
+use acro_layout::TextInputHitFragment;
 use acro_paint::{
     DisplayCommand, DisplayList, HitTestItem, ImageHitRegion, LinkHitRegion, TextHitRegion,
 };
@@ -64,6 +65,7 @@ pub struct Scene {
     link_hit_regions: Vec<LinkHitRegion>,
     image_hit_regions: Vec<ImageHitRegion>,
     text_hit_regions: Vec<TextHitRegion>,
+    text_input_hit_region: Option<TextInputHitFragment>,
     hit_test_items: Vec<HitTestItem>,
     copy_text_nodes: Vec<CopyTextNode>,
     selection_rects: Vec<acro_geometry::Rect>,
@@ -355,6 +357,24 @@ impl Scene {
         }
     }
 
+    /// Returns focused text-input metadata only when its box is the topmost visible hit target.
+    #[must_use]
+    pub fn hit_test_text_input_region(
+        &self,
+        point: Point,
+        scroll_offset: Point,
+    ) -> Option<&TextInputHitFragment> {
+        let region = self.text_input_hit_region.as_ref()?;
+        let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
+        if !region.rect.contains(document_point) {
+            return None;
+        }
+        match self.topmost_hit_test_item(document_point, false)? {
+            HitTestItem::Box { node, .. } if node == region.node => Some(region),
+            HitTestItem::Box { .. } | HitTestItem::Text { .. } | HitTestItem::Image { .. } => None,
+        }
+    }
+
     fn topmost_hit_test_item(
         &self,
         document_point: Point,
@@ -524,6 +544,7 @@ impl Scene {
         self.text_hit_regions.clear();
         self.text_hit_regions
             .extend_from_slice(&display_list.text_hit_regions);
+        self.text_input_hit_region = display_list.text_input_hit_region;
         self.hit_test_items.clear();
         self.hit_test_items
             .extend_from_slice(&display_list.hit_test_items);
@@ -607,8 +628,11 @@ mod tests {
     use acro_layout::{TextMeasurer, layout_document};
     use acro_paint::{
         DisplayCommand, DisplayList, HitTestItem, ImageHitRegion, LinkHitRegion, TextHitRegion,
+        build_display_list,
     };
-    use acro_style::{Color, compute_styles};
+    use acro_style::{
+        Color, StyleInteractionState, compute_styles, compute_styles_with_interaction_state,
+    };
 
     use super::{MAX_VIEWPORT_FEEDBACK_RECTS, Scene, SceneHit};
 
@@ -626,6 +650,111 @@ mod tests {
         let first = scene.replace(&DisplayList::default());
         let second = scene.replace(&DisplayList::default());
         assert!(second > first);
+    }
+
+    #[test]
+    fn focused_input_hit_region_obeys_topmost_box_and_clip_order() {
+        let document = parse("<div id='cover'></div><input id='field' value='ab'>").unwrap();
+        let input = document
+            .node_ids()
+            .find(|&node| document.text_input_caret_offset(node).is_some())
+            .unwrap();
+        let cover = document
+            .node_ids()
+            .find(|&node| {
+                document
+                    .get_element_attribute_value(node, "id")
+                    .ok()
+                    .flatten()
+                    .as_deref()
+                    == Some("cover")
+            })
+            .unwrap();
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let region = layout.text_input_hit_fragment.unwrap();
+        let point = Point::new(
+            region.rect.origin.x + region.rect.size.width * 0.5,
+            region.rect.origin.y + region.rect.size.height * 0.5,
+        );
+        let mut display_list = build_display_list(&layout);
+        let mut scene = Scene::default();
+        scene.replace(&display_list);
+
+        assert_eq!(
+            scene
+                .hit_test_text_input_region(point, Point::default())
+                .map(|hit| hit.node),
+            Some(input)
+        );
+        assert!(
+            scene
+                .hit_test_text_region(point, Point::default())
+                .is_none()
+        );
+        assert!(
+            scene
+                .copy_text_nodes()
+                .iter()
+                .all(|node| { scene.text_source(node.source) != Some("ab") })
+        );
+
+        display_list.hit_test_items.push(HitTestItem::Box {
+            node: cover,
+            rect: region.rect,
+            clip_rect: None,
+            cursor: Cursor::Default,
+        });
+        scene.replace(&display_list);
+        assert!(
+            scene
+                .hit_test_text_input_region(point, Point::default())
+                .is_none()
+        );
+
+        let mut clipped = build_display_list(&layout);
+        let visible_clip = Rect::new(
+            region.rect.origin.x,
+            region.rect.origin.y,
+            region.rect.size.width * 0.5,
+            region.rect.size.height,
+        );
+        for item in &mut clipped.hit_test_items {
+            if let HitTestItem::Box {
+                node, clip_rect, ..
+            } = item
+            {
+                if *node == input {
+                    *clip_rect = Some(visible_clip);
+                }
+            }
+        }
+        scene.replace(&clipped);
+        let visible_point = Point::new(
+            region.rect.origin.x + region.rect.size.width * 0.25,
+            point.y,
+        );
+        let clipped_point = Point::new(
+            region.rect.origin.x + region.rect.size.width * 0.75,
+            point.y,
+        );
+        assert!(
+            scene
+                .hit_test_text_input_region(visible_point, Point::default())
+                .is_some()
+        );
+        assert!(
+            scene
+                .hit_test_text_input_region(clipped_point, Point::default())
+                .is_none()
+        );
     }
 
     #[test]

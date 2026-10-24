@@ -6,7 +6,9 @@ use std::sync::Arc;
 use acro_foundation::{Cursor, NodeId};
 use acro_geometry::{Point, Rect};
 use acro_image::{ImageResourceId, ImageResources};
-use acro_layout::{ClipContextCursor, CopyTextNode, LayoutOutput, PaintItemKind, TextRange};
+use acro_layout::{
+    ClipContextCursor, CopyTextNode, LayoutOutput, PaintItemKind, TextInputHitFragment, TextRange,
+};
 use acro_style::Color;
 use acro_text::{ShapedTextId, TextResourceId, TextResources};
 
@@ -176,6 +178,7 @@ pub struct DisplayList {
     pub link_hit_regions: Vec<LinkHitRegion>,
     pub image_hit_regions: Vec<ImageHitRegion>,
     pub text_hit_regions: Vec<TextHitRegion>,
+    pub text_input_hit_region: Option<TextInputHitFragment>,
     pub hit_test_items: Vec<HitTestItem>,
     pub copy_text_nodes: Vec<CopyTextNode>,
     /// Peak temporary capacity used to combine nested overflow clips during paint-list creation.
@@ -540,6 +543,7 @@ pub fn build_display_list_with_images(
         link_hit_regions,
         image_hit_regions,
         text_hit_regions,
+        text_input_hit_region: layout.text_input_hit_fragment,
         hit_test_items,
         copy_text_nodes: layout.copy_text_nodes.clone(),
         peak_clip_stack_capacity_bytes: clip_cursor.capacity_bytes(),
