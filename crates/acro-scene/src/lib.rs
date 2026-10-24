@@ -204,6 +204,15 @@ impl Scene {
 
     /// Replaces the transient selection overlay without invalidating retained page content.
     pub fn set_selection_rects(&mut self, rects: &[acro_geometry::Rect]) -> bool {
+        self.set_selection_rects_with_additional(rects, &[])
+    }
+
+    /// Replaces the transient selection overlay and appends extra visible rectangles.
+    pub fn set_selection_rects_with_additional(
+        &mut self,
+        rects: &[acro_geometry::Rect],
+        additional_rects: &[acro_geometry::Rect],
+    ) -> bool {
         let is_drawable = |rect: &&acro_geometry::Rect| {
             rect.origin.x.is_finite()
                 && rect.origin.y.is_finite()
@@ -213,7 +222,7 @@ impl Scene {
                 && rect.size.height > 0.0
         };
         let mut current = self.selection_rects.iter();
-        let mut next = rects.iter().filter(is_drawable);
+        let mut next = rects.iter().chain(additional_rects).filter(is_drawable);
         let same = loop {
             match (current.next(), next.next()) {
                 (Some(current), Some(next)) if current == next => {}
@@ -225,8 +234,13 @@ impl Scene {
             return false;
         }
         self.selection_rects.clear();
-        self.selection_rects
-            .extend(rects.iter().filter(is_drawable).copied());
+        self.selection_rects.extend(
+            rects
+                .iter()
+                .chain(additional_rects)
+                .filter(is_drawable)
+                .copied(),
+        );
         self.selection_overlay_revision = self.selection_overlay_revision.wrapping_add(1);
         true
     }
@@ -964,6 +978,29 @@ mod tests {
         assert!(scene.selection_rects().is_empty());
         assert_eq!(scene.generation().get(), generation.get() + 1);
         assert_eq!(scene.selection_overlay_revision(), revision + 2);
+    }
+
+    #[test]
+    fn selection_overlay_appends_focus_outline_without_losing_selection() {
+        let mut scene = Scene::default();
+        let selection = [Rect::new(2.0, 3.0, 12.0, 16.0)];
+        let focus_outline = [
+            Rect::new(1.0, 1.0, 20.0, 2.0),
+            Rect::new(1.0, 19.0, 20.0, 2.0),
+            Rect::new(1.0, 3.0, 2.0, 16.0),
+            Rect::new(19.0, 3.0, 2.0, 16.0),
+        ];
+        let combined = [
+            selection[0],
+            focus_outline[0],
+            focus_outline[1],
+            focus_outline[2],
+            focus_outline[3],
+        ];
+
+        assert!(scene.set_selection_rects_with_additional(&selection, &focus_outline));
+        assert_eq!(scene.selection_rects(), combined);
+        assert!(!scene.set_selection_rects_with_additional(&selection, &focus_outline));
     }
 
     #[test]

@@ -265,6 +265,24 @@ impl ElementKeyboardController {
         self.focused_target
     }
 
+    /// Returns a clipped focus outline when the current target has a visible box hit item.
+    #[must_use]
+    pub fn focused_target_outline(&self, scene: &Scene) -> Option<[Rect; 4]> {
+        if self.scene_generation != Some(scene.generation()) || !self.active {
+            return None;
+        }
+        let target = self.focused_target?;
+        scene.hit_test_items().iter().find_map(|item| match *item {
+            HitTestItem::Box {
+                node,
+                rect,
+                clip_rect,
+                ..
+            } if node == target => clipped_outline_rects(rect, clip_rect),
+            HitTestItem::Box { .. } | HitTestItem::Text { .. } | HitTestItem::Image { .. } => None,
+        })
+    }
+
     #[must_use]
     pub const fn space_pressed_target(&self) -> Option<NodeId> {
         self.space_pressed_target
@@ -1706,7 +1724,9 @@ fn outline_rects(rect: Rect) -> Option<[Rect; 4]> {
     ])
 }
 
-fn clipped_outline_rects(rect: Rect, clip_rect: Option<Rect>) -> Option<[Rect; 4]> {
+/// Returns four rectangles forming a clipped outline up to two logical pixels wide.
+#[must_use]
+pub fn clipped_outline_rects(rect: Rect, clip_rect: Option<Rect>) -> Option<[Rect; 4]> {
     let mut rects = outline_rects(rect)?;
     if let Some(clip) = clip_rect {
         for outline in &mut rects {
@@ -2923,6 +2943,43 @@ mod tests {
         assert_eq!(controller.space_pressed_target(), Some(target));
         assert_eq!(controller.space_key_up(&scene), Some(target));
         assert_eq!(controller.space_pressed_target(), None);
+    }
+
+    #[test]
+    fn element_keyboard_focus_outline_uses_visible_clipped_box_geometry() {
+        let target = NodeId::from_index(1).unwrap();
+        let rect = Rect::new(10.0, 20.0, 30.0, 12.0);
+        let clip = Rect::new(10.0, 20.0, 20.0, 12.0);
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            hit_test_items: vec![HitTestItem::Box {
+                node: target,
+                rect,
+                clip_rect: Some(clip),
+                cursor: Cursor::Default,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+        let mut controller = ElementKeyboardController::default();
+
+        assert!(controller.set_focused_target(&scene, Some(target)));
+        assert_eq!(
+            controller.focused_target_outline(&scene),
+            Some([
+                Rect::new(10.0, 20.0, 20.0, 2.0),
+                Rect::new(10.0, 30.0, 20.0, 2.0),
+                Rect::new(10.0, 22.0, 2.0, 8.0),
+                Rect::new(10.0, 20.0, 0.0, 0.0),
+            ])
+        );
+
+        controller.set_active(false);
+        assert_eq!(controller.focused_target_outline(&scene), None);
+        controller.set_active(true);
+        assert_eq!(controller.focused_target_outline(&scene), None);
+        assert!(controller.set_focused_target(&scene, Some(target)));
+        scene.replace(&acro_paint::DisplayList::default());
+        assert_eq!(controller.focused_target_outline(&scene), None);
     }
 
     #[test]

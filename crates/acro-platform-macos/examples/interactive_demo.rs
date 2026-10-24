@@ -26,7 +26,8 @@ mod demo {
     use acro_interaction::{
         ContentViewport, ElementClickController, ElementKeyboardController,
         ImageSelectionController, LinkInteractionController, NavigationRequest, TextNavigationKey,
-        TextSelectionController, hit_text_input_caret, pointer_drag_threshold_exceeded,
+        TextSelectionController, clipped_outline_rects, hit_text_input_caret,
+        pointer_drag_threshold_exceeded,
     };
     use acro_paint::{DisplayCommand, HitTestItem};
     use acro_platform::{
@@ -2358,13 +2359,21 @@ mod demo {
         }
 
         fn update_selection_overlay(&mut self) -> bool {
-            if self.images.selection().is_some() {
+            let image_selection_active = self.images.selection().is_some();
+            let selection_rects = if image_selection_active {
+                self.images.selection_rects()
+            } else {
+                self.text.selection_rects()
+            };
+            let selection_active = image_selection_active || !selection_rects.is_empty();
+            let focus_outline = self.focused_control_outline();
+            if let Some(outline) = focus_outline {
                 return self
                     .scene
-                    .set_selection_rects(self.images.selection_rects());
+                    .set_selection_rects_with_additional(selection_rects, &outline);
             }
-            if !self.text.selection_rects().is_empty() {
-                return self.scene.set_selection_rects(self.text.selection_rects());
+            if selection_active {
+                return self.scene.set_selection_rects(selection_rects);
             }
             let outline = self
                 .links
@@ -2372,6 +2381,48 @@ mod demo {
                 .or_else(|| self.links.hovered_link_outline(&self.scene));
             self.scene
                 .set_selection_rects(outline.as_ref().map_or(&[], |rects| rects.as_slice()))
+        }
+
+        fn focused_control_outline(&self) -> Option<[Rect; 4]> {
+            let target = self.keyboard.focused_target()?;
+            if self.rendered_focus_target != Some(target) {
+                return None;
+            }
+            if let Some(outline) = self.keyboard.focused_target_outline(&self.scene) {
+                return Some(outline);
+            }
+
+            let (generation, document) = self.retained_document.as_ref()?;
+            if self.document_generation != Some(*generation) {
+                return None;
+            }
+            let mut bounds = None;
+            for item in self.scene.hit_test_items() {
+                let geometry = match *item {
+                    HitTestItem::Box {
+                        node,
+                        rect,
+                        clip_rect,
+                        ..
+                    } => Some((node, rect, clip_rect)),
+                    HitTestItem::Text { region_index, .. } => self
+                        .scene
+                        .text_hit_regions()
+                        .get(region_index)
+                        .map(|region| (region.node, region.rect, region.clip_rect)),
+                    HitTestItem::Image { region_index, .. } => self
+                        .scene
+                        .image_hit_regions()
+                        .get(region_index)
+                        .map(|region| (region.node, region.rect, region.clip_rect)),
+                };
+                if let Some((_, rect, clip_rect)) =
+                    geometry.filter(|(node, _, _)| node_is_within(document, *node, target))
+                {
+                    extend_visible_bounds(&mut bounds, rect, clip_rect);
+                }
+            }
+            clipped_outline_rects(bounds?, None)
         }
     }
 
@@ -2412,6 +2463,48 @@ mod demo {
                 || is_checkbox_element(element)
                 || is_text_input_element(element))
             && document.supported_form_control_is_disabled(node_id) != Some(true)
+    }
+
+    fn node_is_within(
+        document: &Document,
+        mut node_id: acro_foundation::NodeId,
+        ancestor: acro_foundation::NodeId,
+    ) -> bool {
+        loop {
+            if node_id == ancestor {
+                return true;
+            }
+            let Some(parent) = document.node(node_id).and_then(|node| node.parent()) else {
+                return false;
+            };
+            node_id = parent;
+        }
+    }
+
+    fn extend_visible_bounds(bounds: &mut Option<Rect>, rect: Rect, clip_rect: Option<Rect>) {
+        let Some(rect) = clip_rect.map_or(Some(rect), |clip| rect.intersection(clip)) else {
+            return;
+        };
+        let right = rect.origin.x + rect.size.width;
+        let bottom = rect.origin.y + rect.size.height;
+        if !rect.origin.x.is_finite()
+            || !rect.origin.y.is_finite()
+            || !rect.size.width.is_finite()
+            || !rect.size.height.is_finite()
+            || rect.size.width <= 0.0
+            || rect.size.height <= 0.0
+            || !right.is_finite()
+            || !bottom.is_finite()
+        {
+            return;
+        }
+        *bounds = Some(bounds.map_or(rect, |current| {
+            let left = current.origin.x.min(rect.origin.x);
+            let top = current.origin.y.min(rect.origin.y);
+            let right = (current.origin.x + current.size.width).max(right);
+            let bottom = (current.origin.y + current.size.height).max(bottom);
+            Rect::new(left, top, right - left, bottom - top)
+        }));
     }
 
     fn is_checkbox_element(element: &ElementData) -> bool {
@@ -3680,6 +3773,17 @@ mod demo {
             }
             assert_eq!(model.keyboard.focused_target(), Some(target));
             target
+        }
+
+        fn tab_to_keyboard_control(model: &mut DemoModel, target: NodeId) {
+            let limit = model.scene.link_hit_regions().len() + CHROME_CONTROLS.len() + 4;
+            for _ in 0..=limit {
+                if model.keyboard.focused_target() == Some(target) {
+                    return;
+                }
+                assert!(model.advance_tab_focus(false, &TestMeasurer).unwrap());
+            }
+            panic!("Tab traversal did not reach the requested fixture control");
         }
 
         fn press_tab(model: &mut DemoModel, backwards: bool) -> bool {
@@ -9210,6 +9314,44 @@ mod demo {
                 model.styles.as_ref().unwrap().get(first).background,
                 base_background
             );
+        }
+
+        #[test]
+        fn focused_fixture_controls_show_clipped_outlines_on_the_selection_overlay() {
+            let mut button_model = rendered_model(800.0);
+            let button = button_model.fixture_keyboard_button().unwrap();
+            tab_to_keyboard_control(&mut button_model, button);
+            let button_outline = button_model
+                .focused_control_outline()
+                .expect("the focused button has visible scene geometry");
+            assert_eq!(button_model.scene.selection_rects(), button_outline);
+
+            let mut checkbox_model = rendered_model(800.0);
+            let checkbox = checkbox_model.fixture_keyboard_checkbox().unwrap();
+            tab_to_keyboard_control(&mut checkbox_model, checkbox);
+            let checkbox_outline = checkbox_model
+                .focused_control_outline()
+                .expect("the focused checkbox has visible scene geometry");
+            assert_eq!(checkbox_model.scene.selection_rects(), checkbox_outline);
+
+            let mut input_model = rendered_model(800.0);
+            let input = input_model.fixture_keyboard_text_input().unwrap();
+            tab_to_keyboard_control(&mut input_model, input);
+            let input_outline = input_model
+                .focused_control_outline()
+                .expect("the focused text input has visible scene geometry");
+            assert_eq!(input_model.scene.selection_rects(), input_outline);
+
+            input_model
+                .event(
+                    PlatformEvent::FocusChanged {
+                        window: WindowId::new(1),
+                        focused: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(input_model.scene.selection_rects().is_empty());
         }
 
         #[test]
