@@ -46,8 +46,8 @@ mod demo {
         <p><a id=\"run-script\" href=\"#script-action\">Run the trusted JavaScript fixture</a>.</p>\
         <p><button id=\"fixture-button\">Run the fixture from the keyboard</button></p>\
         <p><input id=\"fixture-checkbox\" type=\"checkbox\"><span>Toggle the fixture checkbox with a click or Space.</span></p>\
-        <p><input id=\"fixture-radio-one\" type=\"radio\" name=\"fixture-choice\" value=\"one\" checked><span>Choose the first fixture option with a click or Space.</span></p>\
-        <p><input id=\"fixture-radio-two\" type=\"radio\" name=\"fixture-choice\" value=\"two\"><span>Choose the second fixture option with a click or Space.</span></p>\
+        <p><input id=\"fixture-radio-one\" type=\"radio\" name=\"fixture-choice\" value=\"one\" checked><span>Choose the first fixture option with a click, Space, or an arrow key.</span></p>\
+        <p><input id=\"fixture-radio-two\" type=\"radio\" name=\"fixture-choice\" value=\"two\"><span>Choose the second fixture option with a click, Space, or an arrow key.</span></p>\
         <p>Text input: <input id=\"fixture-text-input\" type=\"text\" value=\"Acrolium input\" size=\"20\"></p>\
         <p id=\"script-status\">The trusted JavaScript fixture has not run.</p>\
         <h2 id=\"script-action\">Trusted JavaScript fixture</h2>\
@@ -78,6 +78,7 @@ mod demo {
     const CHROME_HEIGHT: f32 = 48.0;
     const PENDING_DEFAULT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_TAB_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
+    const PENDING_RADIO_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
     enum ChromeControl {
@@ -399,6 +400,22 @@ mod demo {
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct PendingRadioDefault {
+        dispatch_result_id: u64,
+        generation: NavigationGeneration,
+        target: acro_foundation::NodeId,
+        key: BrowserKey,
+        shift: bool,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct CompletedRadioDefault {
+        pending: PendingRadioDefault,
+        event_matches: bool,
+        allowed: bool,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     struct PageTaskSubmission {
         outcome: PageWorkerSubmitOutcome,
         accepted: bool,
@@ -467,6 +484,39 @@ mod demo {
                 .keydown
                 .is_some_and(|keydown| !keydown.default_prevented);
         Some(CompletedTabDefault {
+            pending,
+            event_matches,
+            allowed,
+        })
+    }
+
+    fn take_completed_radio_default(
+        pending_defaults: &mut VecDeque<PendingRadioDefault>,
+        generation: NavigationGeneration,
+        result: PageWorkerDispatchResult,
+    ) -> Option<CompletedRadioDefault> {
+        let dispatch_result_id = result.task.dispatch_result_id()?;
+        let index = pending_defaults
+            .iter()
+            .position(|pending| pending.dispatch_result_id == dispatch_result_id)?;
+        let pending = pending_defaults.remove(index)?;
+        let event_matches = pending.generation == generation
+            && result.task.generation() == pending.generation
+            && matches!(
+                result.task.event(),
+                BrowserTaskEvent::KeyDown {
+                    target,
+                    key,
+                    shift,
+                } if target == pending.target && key == pending.key && shift == pending.shift
+            );
+        let allowed = event_matches
+            && result.outcome.script_error.is_none()
+            && result
+                .outcome
+                .keydown
+                .is_some_and(|keydown| !keydown.default_prevented);
+        Some(CompletedRadioDefault {
             pending,
             event_matches,
             allowed,
@@ -609,6 +659,10 @@ mod demo {
                 && self
                     .fixture_keyboard_text_input()
                     .is_some_and(|target| self.focus_target() == Some(target));
+            let focused_radio = self.focus_target().is_some_and(|target| {
+                self.fixture_radio_element("fixture-radio-one") == Some(target)
+                    || self.fixture_radio_element("fixture-radio-two") == Some(target)
+            });
             match event {
                 PlatformEvent::Resized { metrics, .. } => {
                     if self.metrics == Some(metrics) {
@@ -1074,28 +1128,28 @@ mod demo {
                             .or_else(|| self.text.copy_selection(&self.scene))
                             .or_else(|| self.images.copy_alt_text(&self.scene));
                     }
-                    KeyboardKey::ArrowLeft if focused_text_input => {}
+                    KeyboardKey::ArrowLeft if focused_text_input || focused_radio => {}
                     KeyboardKey::ArrowLeft => {
                         effects.redraw =
                             self.text
                                 .move_caret(&self.scene, TextNavigationKey::ArrowLeft, shift)
                                 && self.update_selection_overlay();
                     }
-                    KeyboardKey::ArrowRight if focused_text_input => {}
+                    KeyboardKey::ArrowRight if focused_text_input || focused_radio => {}
                     KeyboardKey::ArrowRight => {
                         effects.redraw =
                             self.text
                                 .move_caret(&self.scene, TextNavigationKey::ArrowRight, shift)
                                 && self.update_selection_overlay();
                     }
-                    KeyboardKey::ArrowUp if focused_text_input => {}
+                    KeyboardKey::ArrowUp if focused_text_input || focused_radio => {}
                     KeyboardKey::ArrowUp => {
                         effects.redraw =
                             self.text
                                 .move_caret(&self.scene, TextNavigationKey::ArrowUp, shift)
                                 && self.update_selection_overlay();
                     }
-                    KeyboardKey::ArrowDown if focused_text_input => {}
+                    KeyboardKey::ArrowDown if focused_text_input || focused_radio => {}
                     KeyboardKey::ArrowDown => {
                         effects.redraw =
                             self.text
@@ -1271,6 +1325,14 @@ mod demo {
         }
 
         fn fixture_keyboard_radio(&self, id: &str) -> Option<acro_foundation::NodeId> {
+            let target = self.fixture_radio_element(id)?;
+            let (_, document) = self.retained_document.as_ref()?;
+            (document.supported_form_control_is_disabled(target) != Some(true)
+                && self.scene_has_element_hit_in_document(target, document))
+            .then_some(target)
+        }
+
+        fn fixture_radio_element(&self, id: &str) -> Option<acro_foundation::NodeId> {
             if self.navigation.location().page != FixturePage::Index
                 || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
             {
@@ -1282,10 +1344,99 @@ mod demo {
                 document.node(target)?.kind(),
                 NodeKind::Element(element) if is_radio_element(element)
             );
-            (is_radio
-                && document.supported_form_control_is_disabled(target) != Some(true)
-                && self.scene_has_element_hit_in_document(target, document))
-            .then_some(target)
+            is_radio.then_some(target)
+        }
+
+        fn fixture_radio_nodes(&self) -> [Option<acro_foundation::NodeId>; 2] {
+            [
+                self.fixture_radio_element("fixture-radio-one"),
+                self.fixture_radio_element("fixture-radio-two"),
+            ]
+        }
+
+        fn fixture_radio_tab_targets(&self) -> [Option<acro_foundation::NodeId>; 2] {
+            let [first, second] = self.fixture_radio_nodes();
+            let first_focusable = first
+                .filter(|node| self.fixture_keyboard_radio("fixture-radio-one") == Some(*node));
+            let second_focusable = second
+                .filter(|node| self.fixture_keyboard_radio("fixture-radio-two") == Some(*node));
+            let same_group = first
+                .zip(second)
+                .is_some_and(|(first, second)| self.fixture_radios_share_group(first, second));
+            if same_group {
+                let checked = [first_focusable, second_focusable]
+                    .into_iter()
+                    .flatten()
+                    .find(|node| {
+                        self.retained_document
+                            .as_ref()
+                            .and_then(|(_, document)| document.input_checkedness(*node))
+                            == Some(true)
+                    });
+                [checked.or(first_focusable).or(second_focusable), None]
+            } else {
+                [first_focusable, second_focusable]
+            }
+        }
+
+        fn fixture_radios_share_group(
+            &self,
+            first: acro_foundation::NodeId,
+            second: acro_foundation::NodeId,
+        ) -> bool {
+            self.retained_document
+                .as_ref()
+                .is_some_and(|(_, document)| radio_nodes_share_group(document, first, second))
+        }
+
+        fn fixture_radio_neighbor(
+            &self,
+            target: acro_foundation::NodeId,
+            key: BrowserKey,
+        ) -> Option<acro_foundation::NodeId> {
+            let [first, second] = self.fixture_radio_nodes();
+            let (first, second) = first.zip(second)?;
+            if !self.fixture_radios_share_group(first, second) {
+                return None;
+            }
+            let neighbor = if target == first {
+                second
+            } else if target == second {
+                first
+            } else {
+                return None;
+            };
+            let id = if neighbor == first {
+                "fixture-radio-one"
+            } else {
+                "fixture-radio-two"
+            };
+            let neighbor = self.fixture_keyboard_radio(id)?;
+            matches!(
+                key,
+                BrowserKey::ArrowLeft
+                    | BrowserKey::ArrowRight
+                    | BrowserKey::ArrowUp
+                    | BrowserKey::ArrowDown
+            )
+            .then_some(neighbor)
+        }
+
+        fn fixture_radio_tab_target_for(
+            &self,
+            target: acro_foundation::NodeId,
+        ) -> Option<acro_foundation::NodeId> {
+            let [first, second] = self.fixture_radio_nodes();
+            let (first, second) = first.zip(second)?;
+            if target != first && target != second {
+                return None;
+            }
+            let radio_tab_targets = self.fixture_radio_tab_targets();
+            if self.fixture_radios_share_group(first, second) || target == first {
+                radio_tab_targets[0]
+            } else {
+                radio_tab_targets[1]
+            }
         }
 
         fn fixture_keyboard_text_input(&self) -> Option<acro_foundation::NodeId> {
@@ -1380,9 +1531,12 @@ mod demo {
         fn focus_next_keyboard_target(&mut self, backwards: bool) -> bool {
             let button = self.fixture_keyboard_button();
             let checkbox = self.fixture_keyboard_checkbox();
-            let radio_one = self.fixture_keyboard_radio("fixture-radio-one");
-            let radio_two = self.fixture_keyboard_radio("fixture-radio-two");
+            let radio_tab_targets = self.fixture_radio_tab_targets();
             let text_input = self.fixture_keyboard_text_input();
+            let current_page_target = self.focus_target().map(|current| {
+                self.fixture_radio_tab_target_for(current)
+                    .unwrap_or(current)
+            });
             let page_candidates = || {
                 self.scene
                     .link_hit_regions()
@@ -1390,8 +1544,7 @@ mod demo {
                     .map(|region| region.target_node)
                     .chain(button)
                     .chain(checkbox)
-                    .chain(radio_one)
-                    .chain(radio_two)
+                    .chain(radio_tab_targets.iter().flatten().copied())
                     .chain(text_input)
             };
             let enabled_controls = || {
@@ -1419,7 +1572,7 @@ mod demo {
                             .flatten(),
                     )
                 }
-            } else if let Some(current) = self.focus_target() {
+            } else if let Some(current) = current_page_target {
                 if backwards {
                     let previous_page_target =
                         page_candidates().filter(|node| *node < current).max();
@@ -1461,8 +1614,7 @@ mod demo {
             let keyboard_target = target.filter(|node| {
                 Some(*node) == button
                     || Some(*node) == checkbox
-                    || Some(*node) == radio_one
-                    || Some(*node) == radio_two
+                    || radio_tab_targets.contains(&Some(*node))
                     || Some(*node) == text_input
             });
             let previous_chrome = self.chrome_focus;
@@ -1530,6 +1682,42 @@ mod demo {
                 return Ok(false);
             }
             self.advance_tab_focus(backwards, font)
+        }
+
+        fn radio_arrow_default_is_current(
+            &self,
+            generation: NavigationGeneration,
+            target: acro_foundation::NodeId,
+        ) -> bool {
+            self.document_generation() == Some(generation)
+                && self.focus_target() == Some(target)
+                && (self.fixture_keyboard_radio("fixture-radio-one") == Some(target)
+                    || self.fixture_keyboard_radio("fixture-radio-two") == Some(target))
+        }
+
+        fn apply_radio_arrow_default(
+            &mut self,
+            generation: NavigationGeneration,
+            target: acro_foundation::NodeId,
+            key: BrowserKey,
+            font: &dyn TextMeasurer,
+        ) -> Result<(bool, Option<BrowserTaskEvent>), DemoError> {
+            if !self.radio_arrow_default_is_current(generation, target) {
+                return Ok((false, None));
+            }
+            let Some(neighbor) = self.fixture_radio_neighbor(target, key) else {
+                return Ok((false, None));
+            };
+            let focus_changed = self
+                .keyboard
+                .set_focused_target(&self.scene, Some(neighbor));
+            self.links.set_focused_link(&self.scene, None);
+            let style_changed = focus_changed && self.apply_pending_interaction_restyle(font)?;
+            let overlay_changed = self.update_selection_overlay();
+            Ok((
+                focus_changed || style_changed || overlay_changed,
+                Some(BrowserTaskEvent::Click { target: neighbor }),
+            ))
         }
 
         fn chrome_control_enabled(&self, control: ChromeControl) -> bool {
@@ -2579,6 +2767,64 @@ mod demo {
                 .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("radio"))
     }
 
+    fn radio_nodes_share_group(
+        document: &Document,
+        first: acro_foundation::NodeId,
+        second: acro_foundation::NodeId,
+    ) -> bool {
+        fn group_key(
+            document: &Document,
+            target: acro_foundation::NodeId,
+        ) -> Option<(
+            acro_foundation::NodeId,
+            Option<acro_foundation::NodeId>,
+            &str,
+        )> {
+            let NodeKind::Element(element) = document.node(target)?.kind() else {
+                return None;
+            };
+            if !is_radio_element(element)
+                || element
+                    .attributes
+                    .iter()
+                    .any(|attribute| attribute.name.eq_ignore_ascii_case("form"))
+            {
+                return None;
+            }
+            let name = element
+                .attributes
+                .iter()
+                .find(|attribute| attribute.name.eq_ignore_ascii_case("name"))?
+                .value
+                .as_ref();
+            if name.is_empty() {
+                return None;
+            }
+
+            let mut tree_root = target;
+            let mut form_owner = None;
+            let mut current = target;
+            while let Some(parent) = document.node(current)?.parent() {
+                tree_root = parent;
+                if form_owner.is_none()
+                    && matches!(
+                        document.node(parent)?.kind(),
+                        NodeKind::Element(parent_element)
+                            if parent_element.tag_name.eq_ignore_ascii_case("form")
+                    )
+                {
+                    form_owner = Some(parent);
+                }
+                current = parent;
+            }
+            Some((tree_root, form_owner, name))
+        }
+
+        group_key(document, first)
+            .zip(group_key(document, second))
+            .is_some_and(|(first, second)| first == second)
+    }
+
     fn is_text_input_element(element: &ElementData) -> bool {
         element.tag_name.eq_ignore_ascii_case("input")
             && element
@@ -2897,6 +3143,8 @@ mod demo {
         pending_link_defaults: VecDeque<PendingLinkDefault>,
         pending_tab_defaults: VecDeque<PendingTabDefault>,
         deferred_tab_events: VecDeque<PlatformEvent>,
+        pending_radio_defaults: VecDeque<PendingRadioDefault>,
+        deferred_radio_events: VecDeque<PlatformEvent>,
     }
 
     impl ApplicationHandler for InteractiveDemo {
@@ -2920,6 +3168,35 @@ mod demo {
                     return;
                 }
                 self.deferred_tab_events.clear();
+            }
+            if !self.pending_radio_defaults.is_empty() {
+                let is_radio_navigation_event = matches!(
+                    event,
+                    PlatformEvent::KeyDown {
+                        key: KeyboardKey::ArrowLeft
+                            | KeyboardKey::ArrowRight
+                            | KeyboardKey::ArrowUp
+                            | KeyboardKey::ArrowDown,
+                        ..
+                    } | PlatformEvent::KeyUp {
+                        key: KeyboardKey::ArrowLeft
+                            | KeyboardKey::ArrowRight
+                            | KeyboardKey::ArrowUp
+                            | KeyboardKey::ArrowDown,
+                        ..
+                    }
+                );
+                if is_radio_navigation_event {
+                    if self.deferred_radio_events.len() < PENDING_RADIO_EVENT_CAPACITY {
+                        self.deferred_radio_events.push_back(event);
+                    } else {
+                        eprintln!(
+                            "interactive demo: dropping excess pending radio navigation input"
+                        );
+                    }
+                    return;
+                }
+                self.deferred_radio_events.clear();
             }
             let Some(font) = self.font.as_ref() else {
                 return;
@@ -3116,6 +3393,8 @@ mod demo {
                 self.pending_link_defaults.clear();
                 self.pending_tab_defaults.clear();
                 self.deferred_tab_events.clear();
+                self.pending_radio_defaults.clear();
+                self.deferred_radio_events.clear();
                 self.next_dispatch_result_id = None;
                 self.page_worker.take();
                 self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
@@ -3131,6 +3410,8 @@ mod demo {
                     self.pending_link_defaults.clear();
                     self.pending_tab_defaults.clear();
                     self.deferred_tab_events.clear();
+                    self.pending_radio_defaults.clear();
+                    self.deferred_radio_events.clear();
                 }
                 return Ok(());
             }
@@ -3138,6 +3419,8 @@ mod demo {
             self.pending_link_defaults.clear();
             self.pending_tab_defaults.clear();
             self.deferred_tab_events.clear();
+            self.pending_radio_defaults.clear();
+            self.deferred_radio_events.clear();
             self.next_dispatch_result_id = None;
             self.page_worker.take();
             self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
@@ -3187,12 +3470,35 @@ mod demo {
                     } => Some((target, shift)),
                     _ => None,
                 };
+                let matching_radio = match event {
+                    BrowserTaskEvent::KeyDown {
+                        target,
+                        key:
+                            key @ (BrowserKey::ArrowLeft
+                            | BrowserKey::ArrowRight
+                            | BrowserKey::ArrowUp
+                            | BrowserKey::ArrowDown),
+                        shift,
+                    } if self.model.focus_target() == Some(target)
+                        && (self.model.fixture_keyboard_radio("fixture-radio-one")
+                            == Some(target)
+                            || self.model.fixture_keyboard_radio("fixture-radio-two")
+                                == Some(target)) =>
+                    {
+                        Some((target, key, shift))
+                    }
+                    _ => None,
+                };
                 let tracks_tab_default = matching_tab.is_some()
                     && self.pending_tab_defaults.len() < PENDING_TAB_EVENT_CAPACITY;
+                let tracks_radio_default = matching_radio.is_some()
+                    && self.pending_radio_defaults.len() < PENDING_DEFAULT_CAPACITY;
                 let has_pending_capacity = self.pending_link_defaults.len()
                     + self.pending_tab_defaults.len()
+                    + self.pending_radio_defaults.len()
                     < PENDING_DEFAULT_CAPACITY;
-                let result_id = if (is_matching_enter || tracks_tab_default) && has_pending_capacity
+                let result_id = if (is_matching_enter || tracks_tab_default || tracks_radio_default)
+                    && has_pending_capacity
                 {
                     self.reserve_dispatch_result_id()
                 } else {
@@ -3222,6 +3528,17 @@ mod demo {
                                 generation,
                                 target,
                                 backwards,
+                            });
+                        }
+                        if let (Some(dispatch_result_id), Some((target, key, shift))) =
+                            (result_id.filter(|_| tracks_radio_default), matching_radio)
+                        {
+                            self.pending_radio_defaults.push_back(PendingRadioDefault {
+                                dispatch_result_id,
+                                generation,
+                                target,
+                                key,
+                                shift,
                             });
                         }
                     }
@@ -3395,6 +3712,8 @@ mod demo {
                 self.pending_link_defaults.clear();
                 self.pending_tab_defaults.clear();
                 self.deferred_tab_events.clear();
+                self.pending_radio_defaults.clear();
+                self.deferred_radio_events.clear();
                 return;
             };
             let Some(worker) = self
@@ -3405,14 +3724,18 @@ mod demo {
                 self.pending_link_defaults.clear();
                 self.pending_tab_defaults.clear();
                 self.deferred_tab_events.clear();
+                self.pending_radio_defaults.clear();
+                self.deferred_radio_events.clear();
                 return;
             };
 
             let mut ready_default = None;
             let mut completed_tab_default = None;
+            let mut completed_radio_default = None;
             let model = &self.model;
             let pending_link_defaults = &mut self.pending_link_defaults;
             let pending_tab_defaults = &mut self.pending_tab_defaults;
+            let pending_radio_defaults = &mut self.pending_radio_defaults;
             let update = worker.worker.take_updates(generation, |result| {
                 if let Some(pending) =
                     take_ready_link_default(model, pending_link_defaults, generation, result)
@@ -3428,14 +3751,24 @@ mod demo {
                         completed_tab_default = Some(completed);
                     }
                 }
+                if let Some(completed) =
+                    take_completed_radio_default(pending_radio_defaults, generation, result)
+                {
+                    if completed_radio_default.is_none() {
+                        completed_radio_default = Some(completed);
+                    }
+                }
             });
             let worker_exited = worker.worker.exit_reason().is_some();
             if worker_exited {
                 self.pending_link_defaults.clear();
                 self.pending_tab_defaults.clear();
                 self.deferred_tab_events.clear();
+                self.pending_radio_defaults.clear();
+                self.deferred_radio_events.clear();
                 ready_default = None;
                 completed_tab_default = None;
+                completed_radio_default = None;
             }
 
             let snapshot = match update {
@@ -3445,7 +3778,10 @@ mod demo {
                 | DocumentSnapshotTakeOutcome::Retired => None,
             };
             let Some(font) = font else {
-                if snapshot.is_some() || ready_default.is_some() || completed_tab_default.is_some()
+                if snapshot.is_some()
+                    || ready_default.is_some()
+                    || completed_tab_default.is_some()
+                    || completed_radio_default.is_some()
                 {
                     self.error = Some("page update arrived before the demo font was ready".into());
                 }
@@ -3490,6 +3826,38 @@ mod demo {
                     self.deferred_tab_events.clear();
                 }
             }
+            let mut replay_radio_events = false;
+            if let Some(completed) = completed_radio_default {
+                let current = self
+                    .model
+                    .radio_arrow_default_is_current(generation, completed.pending.target);
+                if completed.event_matches && current {
+                    if completed.allowed {
+                        match self.model.apply_radio_arrow_default(
+                            generation,
+                            completed.pending.target,
+                            completed.pending.key,
+                            font,
+                        ) {
+                            Ok((changed, click)) => {
+                                redraw |= changed;
+                                replay_radio_events = true;
+                                if let Some(click) = click {
+                                    let _ = self.submit_page_task_for_generation(generation, click);
+                                }
+                            }
+                            Err(error) => {
+                                self.error = Some(error.to_string());
+                                self.deferred_radio_events.clear();
+                            }
+                        }
+                    } else {
+                        replay_radio_events = true;
+                    }
+                } else {
+                    self.deferred_radio_events.clear();
+                }
+            }
             if let Some(pending) = ready_default {
                 if let Some(request) = self
                     .model
@@ -3511,6 +3879,9 @@ mod demo {
             }
             if replay_tab_events {
                 self.replay_deferred_tab_events(font);
+            }
+            if replay_radio_events {
+                self.replay_deferred_radio_events(font);
             }
             self.refresh_page_dispatch_diagnostics();
             self.flush_pending_page_tasks();
@@ -3566,6 +3937,46 @@ mod demo {
                 let focused_after = (self.model.chrome_focus, self.model.focus_target());
                 if focused_after == focused_before {
                     self.deferred_tab_events.clear();
+                    return;
+                }
+            }
+        }
+
+        fn replay_deferred_radio_events(&mut self, font: &dyn TextMeasurer) {
+            while self.pending_radio_defaults.is_empty() {
+                let Some(event) = self.deferred_radio_events.pop_front() else {
+                    return;
+                };
+                let input_generation = self.model.document_generation();
+                let effects = match self.model.event(event, font) {
+                    Ok(effects) => effects,
+                    Err(error) => {
+                        self.error = Some(error.to_string());
+                        self.deferred_radio_events.clear();
+                        return;
+                    }
+                };
+                if let Err(error) = self.sync_page_worker() {
+                    self.error = Some(error.to_string());
+                    self.deferred_radio_events.clear();
+                    return;
+                }
+                self.submit_page_effects(
+                    input_generation,
+                    effects.page_keydown_task,
+                    effects.page_keyup_task,
+                    effects.page_task,
+                    effects.pending_link_default,
+                );
+                if self.verify_interactions {
+                    self.verification_counters.observe(event);
+                }
+                if effects.redraw {
+                    if let Some(renderer) = self.renderer.as_ref() {
+                        renderer.request_redraw();
+                    }
+                }
+                if !self.pending_radio_defaults.is_empty() {
                     return;
                 }
             }
@@ -3692,7 +4103,9 @@ mod demo {
         use acro_interaction::NavigationRequest;
         use acro_layout::TextMeasurer;
         use acro_paint::{DisplayCommand, HitTestItem};
-        use acro_platform::{KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics, WindowId};
+        use acro_platform::{
+            ApplicationHandler, KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics, WindowId,
+        };
         use acro_scene::Scene;
         use acro_script::{ScriptError, ScriptLimits, ScriptValue};
         use std::collections::VecDeque;
@@ -3702,11 +4115,12 @@ mod demo {
         use super::{
             CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl, DemoInputOutcome, DemoModel, Document,
             FixtureLocation, FixtureNavigationError, FixtureNavigator, FixturePage, INDEX_HTML,
-            InteractiveDemo, LivePageWorker, PendingLinkDefault, PendingTabDefault,
-            SnapshotApplyOutcome, VerificationCounters, browser_key, element_with_id, event_kind,
-            fixture_image_resources, hit_text_input_caret, interactive_demo_window_title,
-            resolve_fixture_href, take_completed_tab_default, take_ready_link_default,
-            verification_pointer_details, verification_targets_changed,
+            InteractiveDemo, LivePageWorker, PendingLinkDefault, PendingRadioDefault,
+            PendingTabDefault, SnapshotApplyOutcome, VerificationCounters, browser_key,
+            element_with_id, event_kind, fixture_image_resources, hit_text_input_caret,
+            interactive_demo_window_title, resolve_fixture_href, take_completed_radio_default,
+            take_completed_tab_default, take_ready_link_default, verification_pointer_details,
+            verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -3828,12 +4242,9 @@ mod demo {
             let target = model
                 .fixture_keyboard_radio(id)
                 .expect("the radio fixture control is visible");
-            for _ in 0..=model.scene.link_hit_regions().len() + CHROME_CONTROLS.len() + 6 {
-                if model.keyboard.focused_target() == Some(target) {
-                    break;
-                }
-                assert!(model.focus_next_keyboard_target(false));
-            }
+            model
+                .keyboard
+                .set_focused_target(&model.scene, Some(target));
             assert_eq!(model.keyboard.focused_target(), Some(target));
             target
         }
@@ -4773,6 +5184,93 @@ mod demo {
         }
 
         #[test]
+        fn radio_arrow_waits_for_keydown_then_activates_and_replays_keyup_on_new_focus() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            application.sync_page_worker().unwrap();
+            let first = application
+                .model
+                .fixture_keyboard_radio("fixture-radio-one")
+                .unwrap();
+            let second = application
+                .model
+                .fixture_keyboard_radio("fixture-radio-two")
+                .unwrap();
+            focus_fixture_keyboard_radio(&mut application.model, "fixture-radio-one");
+            let generation = application.model.document_generation().unwrap();
+            let down = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::ArrowRight,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            application.submit_page_effects(
+                Some(generation),
+                down.page_keydown_task,
+                down.page_keyup_task,
+                down.page_task,
+                down.pending_link_default,
+            );
+            ApplicationHandler::event(
+                &mut application,
+                PlatformEvent::KeyUp {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::ArrowRight,
+                    shift: false,
+                },
+            );
+            assert_eq!(application.deferred_radio_events.len(), 1);
+            assert_eq!(application.model.focus_target(), Some(first));
+
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            loop {
+                let checked_second = application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .and_then(|(_, document)| document.input_checkedness(second))
+                    == Some(true);
+                let keyup_observed = fixture_status_text(&application.model)
+                    == "Trusted fixture received keyup ArrowRight on another element.";
+                if application.model.focus_target() == Some(second)
+                    && checked_second
+                    && keyup_observed
+                {
+                    break;
+                }
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                wake_receiver.recv_timeout(remaining).expect(
+                    "the keydown result, radio activation and replayed keyup wake the owner",
+                );
+                application.consume_page_updates(Some(&TestMeasurer));
+                assert_eq!(application.error, None);
+            }
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(document.input_checkedness(first), Some(false));
+            assert_eq!(document.input_checkedness(second), Some(true));
+            assert!(application.pending_radio_defaults.is_empty());
+            assert!(application.deferred_radio_events.is_empty());
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
         fn focused_tab_keydown_keeps_its_target_until_default_is_allowed() {
             let mut model = rendered_model(800.0);
             let target = focus_fixture_keyboard_button(&mut model);
@@ -5020,6 +5518,122 @@ mod demo {
                     })
                 );
             }
+        }
+
+        #[test]
+        fn radio_arrows_wrap_focus_and_stage_click_after_cancelable_keydown() {
+            let mut model = rendered_model(800.0);
+            let first = model.fixture_keyboard_radio("fixture-radio-one").unwrap();
+            let second = model.fixture_keyboard_radio("fixture-radio-two").unwrap();
+            let generation = model.document_generation().unwrap();
+            focus_fixture_keyboard_radio(&mut model, "fixture-radio-one");
+
+            let down = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::ArrowLeft,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.focus_target(), Some(first));
+            assert_eq!(
+                down.page_keydown_task,
+                Some(BrowserTaskEvent::KeyDown {
+                    target: first,
+                    key: BrowserKey::ArrowLeft,
+                    shift: false,
+                })
+            );
+            assert_eq!(down.page_task, None);
+
+            let (changed, click) = model
+                .apply_radio_arrow_default(generation, first, BrowserKey::ArrowLeft, &TestMeasurer)
+                .unwrap();
+            assert!(changed);
+            assert_eq!(model.focus_target(), Some(second));
+            assert_eq!(click, Some(BrowserTaskEvent::Click { target: second }));
+
+            let (changed, click) = model
+                .apply_radio_arrow_default(
+                    generation,
+                    second,
+                    BrowserKey::ArrowRight,
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(changed);
+            assert_eq!(model.focus_target(), Some(first));
+            assert_eq!(click, Some(BrowserTaskEvent::Click { target: first }));
+        }
+
+        #[test]
+        fn radio_arrow_default_result_respects_cancellation_and_target_correlation() {
+            let mut model = rendered_model(800.0);
+            let target = focus_fixture_keyboard_radio(&mut model, "fixture-radio-one");
+            let generation = model.document_generation().unwrap();
+            let pending = PendingRadioDefault {
+                dispatch_result_id: 31,
+                generation,
+                target,
+                key: BrowserKey::ArrowRight,
+                shift: true,
+            };
+            let result = |key, shift, outcome| PageWorkerDispatchResult {
+                task: BrowserTask::new(
+                    generation,
+                    BrowserTaskEvent::KeyDown { target, key, shift },
+                )
+                .with_dispatch_result_id(pending.dispatch_result_id),
+                outcome,
+            };
+            let allowed = result(
+                BrowserKey::ArrowRight,
+                true,
+                PageTaskDispatchOutcome {
+                    keydown: Some(acro_script::ScriptKeyDownDispatchOutcome::default()),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            );
+            let mut pending_defaults = VecDeque::from([pending]);
+            let completed =
+                take_completed_radio_default(&mut pending_defaults, generation, allowed).unwrap();
+            assert!(completed.event_matches);
+            assert!(completed.allowed);
+            assert!(pending_defaults.is_empty());
+
+            let prevented = result(
+                BrowserKey::ArrowRight,
+                true,
+                PageTaskDispatchOutcome {
+                    keydown: Some(acro_script::ScriptKeyDownDispatchOutcome {
+                        default_prevented: true,
+                        ..acro_script::ScriptKeyDownDispatchOutcome::default()
+                    }),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            );
+            let mut pending_defaults = VecDeque::from([pending]);
+            let completed =
+                take_completed_radio_default(&mut pending_defaults, generation, prevented).unwrap();
+            assert!(completed.event_matches);
+            assert!(!completed.allowed);
+
+            let wrong_key = result(
+                BrowserKey::ArrowLeft,
+                true,
+                PageTaskDispatchOutcome {
+                    keydown: Some(acro_script::ScriptKeyDownDispatchOutcome::default()),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            );
+            let mut pending_defaults = VecDeque::from([pending]);
+            let completed =
+                take_completed_radio_default(&mut pending_defaults, generation, wrong_key).unwrap();
+            assert!(!completed.event_matches);
+            assert!(!completed.allowed);
         }
 
         #[test]
@@ -6026,6 +6640,7 @@ mod demo {
             let checkbox = model.fixture_keyboard_checkbox().unwrap();
             let radio_one = model.fixture_keyboard_radio("fixture-radio-one").unwrap();
             let radio_two = model.fixture_keyboard_radio("fixture-radio-two").unwrap();
+            let radio_tab_targets = model.fixture_radio_tab_targets();
             let text_input = model.fixture_keyboard_text_input().unwrap();
             let mut expected = model
                 .scene
@@ -6034,12 +6649,13 @@ mod demo {
                 .map(|region| region.target_node)
                 .chain(Some(button))
                 .chain(Some(checkbox))
-                .chain(Some(radio_one))
-                .chain(Some(radio_two))
+                .chain(radio_tab_targets.iter().flatten().copied())
                 .chain(Some(text_input))
                 .collect::<Vec<_>>();
             expected.sort_unstable();
             assert!(expected.contains(&text_input));
+            assert!(expected.contains(&radio_one));
+            assert!(!expected.contains(&radio_two));
 
             for control in [ChromeControl::Reload] {
                 press_tab(&mut model, false);
