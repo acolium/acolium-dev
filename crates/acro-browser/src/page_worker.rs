@@ -241,8 +241,9 @@ impl PageWorker {
     /// The callback runs on the worker thread, must return promptly, and should only signal the
     /// worker-owning thread. Snapshot and diagnostic notifications coalesce in the one-slot
     /// mailbox. Capacity retry wakes coalesce separately until a consumer calls
-    /// [`Self::take_snapshot`] or [`Self::take_dispatch_results`]. Dispatch diagnostics remain
-    /// available through [`Self::dispatch_diagnostics`]. A
+    /// [`Self::take_updates`], or drains both update channels with [`Self::take_snapshot`] and
+    /// [`Self::take_dispatch_results`]. Dispatch diagnostics remain available through
+    /// [`Self::dispatch_diagnostics`]. A
     /// capacity-only wake has no snapshot and does not satisfy [`Self::wait_for_snapshot`]. A
     /// panic retires the worker like a panic in `dispatch`.
     pub fn spawn_with_update_wakeup<DispatchOutcome>(
@@ -463,20 +464,33 @@ impl PageWorker {
 
     /// Removes a ready snapshot without waiting.
     ///
-    /// This also drains a coalesced worker-update notification and acknowledges one capacity-only
-    /// retry wake. A diagnostic-only or capacity-only update returns
+    /// This also drains the shared worker-update notification and acknowledges one capacity-only
+    /// retry wake. Because the notification covers both snapshots and dispatch results, call
+    /// [`Self::take_dispatch_results`] after each update wake as well. Prefer [`Self::take_updates`]
+    /// to drain both channels together. A diagnostic-only or capacity-only update returns
     /// [`DocumentSnapshotTakeOutcome::Empty`]; read [`Self::dispatch_diagnostics`] to observe a
     /// diagnostic-only update.
     pub fn take_snapshot(
         &self,
         current_generation: NavigationGeneration,
     ) -> DocumentSnapshotTakeOutcome {
-        // Clear coalesced owner-wake tokens before reading the mailbox. A publication racing this
-        // read either lands in the take below or leaves a fresh signal and callback behind.
-        let _ = self.snapshot_notifications.try_recv();
-        self.ingress
-            .retry_notification_pending
-            .store(false, Ordering::Release);
+        self.acknowledge_update_notification();
+        self.snapshots.take(current_generation)
+    }
+
+    /// Drains the data covered by one coalesced worker update wake.
+    ///
+    /// The snapshot mailbox retains only its newest revision, while the callback receives every
+    /// currently queued dispatch result. Draining results wakes a worker waiting for result
+    /// capacity. Use this after the update callback when the worker can publish both kinds of
+    /// data, so acknowledging the shared notification cannot strand either mailbox.
+    pub fn take_updates(
+        &self,
+        current_generation: NavigationGeneration,
+        on_result: impl FnMut(PageWorkerDispatchResult),
+    ) -> DocumentSnapshotTakeOutcome {
+        self.acknowledge_update_notification();
+        self.drain_dispatch_results(on_result);
         self.snapshots.take(current_generation)
     }
 
@@ -484,13 +498,22 @@ impl PageWorker {
     ///
     /// Call this from the owner thread after the update wake callback. Results use bounded
     /// storage, and the worker applies backpressure if that storage fills. Draining results wakes
-    /// a worker waiting for capacity. The shared update notification is acknowledged before the
-    /// drain, so a result published concurrently either appears here or schedules another wake.
+    /// a worker waiting for capacity. This acknowledges the shared update notification, so also
+    /// call [`Self::take_snapshot`] after each update wake. Prefer [`Self::take_updates`] to drain
+    /// both channels together.
     pub fn take_dispatch_results(&self, mut on_result: impl FnMut(PageWorkerDispatchResult)) {
+        self.acknowledge_update_notification();
+        self.drain_dispatch_results(&mut on_result);
+    }
+
+    fn acknowledge_update_notification(&self) {
         let _ = self.snapshot_notifications.try_recv();
         self.ingress
             .retry_notification_pending
             .store(false, Ordering::Release);
+    }
+
+    fn drain_dispatch_results(&self, mut on_result: impl FnMut(PageWorkerDispatchResult)) {
         while let Ok(result) = self.dispatch_results.try_recv() {
             self.ingress.wake_worker();
             on_result(result);
@@ -499,8 +522,9 @@ impl PageWorker {
 
     /// Waits up to `timeout` for a snapshot and returns the latest pending revision.
     ///
-    /// Diagnostic-only updates do not satisfy this snapshot wait; their counts remain available
-    /// through [`Self::dispatch_diagnostics`].
+    /// Diagnostic-only updates and dispatch-result-only updates do not satisfy this snapshot
+    /// wait. Owners that request dispatch results should drain both channels with
+    /// [`Self::take_updates`] from their update callback.
     pub fn wait_for_snapshot(
         &self,
         current_generation: NavigationGeneration,
@@ -1136,12 +1160,13 @@ mod tests {
     }
 
     #[test]
-    fn requested_keydown_result_wakes_owner_without_a_document_snapshot() {
+    fn requested_keydown_result_and_snapshot_share_one_owner_update() {
         let generation = generation();
         let document = acro_html::parse(
-            "<!doctype html><html><body><a id='link' href='#next'>Next</a></body></html>",
+            "<!doctype html><html><body><a id='link' href='#next'>Next</a><p id='status'>Ready</p></body></html>",
         )
         .expect("trusted fixture parses");
+        let initial_revision = document.mutation_revision();
         let target = document
             .node_ids()
             .find(|node_id| {
@@ -1160,7 +1185,7 @@ mod tests {
                 if !listener_registered {
                     assert_eq!(
                         runtime.evaluate(
-                            "document.getElementById('link').addEventListener('keydown', event => event.preventDefault())"
+                            "document.getElementById('link').addEventListener('keydown', event => { event.preventDefault(); document.getElementById('status').firstChild.data = 'Handled'; })"
                         ),
                         Ok(ScriptValue::Undefined)
                     );
@@ -1194,17 +1219,28 @@ mod tests {
             submit_after_transient_contention(&worker, task),
             PageWorkerSubmitOutcome::Queued
         );
-        wake_receiver
-            .recv_timeout(Duration::from_secs(5))
-            .expect("the dispatch result wakes the owner");
-        assert!(matches!(
-            worker.take_snapshot(generation),
-            crate::DocumentSnapshotTakeOutcome::Empty
-        ));
-
         let mut received = None;
-        worker.take_dispatch_results(|result| received = Some(result));
+        let mut received_snapshot = None;
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while received.is_none() || received_snapshot.is_none() {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            assert!(
+                !remaining.is_zero(),
+                "the worker publishes both update values"
+            );
+            wake_receiver
+                .recv_timeout(remaining)
+                .expect("a worker update wakes the owner");
+            match worker.take_updates(generation, |result| received = Some(result)) {
+                crate::DocumentSnapshotTakeOutcome::Snapshot(snapshot) => {
+                    received_snapshot = Some(snapshot);
+                }
+                crate::DocumentSnapshotTakeOutcome::Empty => {}
+                outcome => panic!("the worker update remains current: {outcome:?}"),
+            }
+        }
         let result = received.expect("the requested result is returned");
+        let snapshot = received_snapshot.expect("the changed document snapshot is returned");
         assert_eq!(result.task, task);
         assert_eq!(result.task.dispatch_result_id(), Some(42));
         assert_eq!(
@@ -1215,6 +1251,11 @@ mod tests {
                 listener_error: false,
             })
         );
+        assert!(snapshot.revision() > initial_revision);
+        assert!(snapshot.document().node_ids().any(|node_id| matches!(
+            snapshot.document().node(node_id).map(acro_dom::Node::kind),
+            Some(NodeKind::Text(text)) if text.as_ref() == "Handled"
+        )));
         assert!(matches!(
             worker.shutdown(),
             Ok(PageWorkerExit::Shutdown {
