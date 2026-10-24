@@ -585,7 +585,15 @@ impl PageTaskRunner {
             } else {
                 None
             };
-            let activated_checkbox = checkbox_activation.is_some();
+            let mut radio_activation = if let Some(target) = click_target {
+                match runtime.with_document_mut(|document| document.pre_activate_radio(target)) {
+                    Ok(Ok(activation)) => activation,
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            let activated_checkable = checkbox_activation.is_some() || radio_activation.is_some();
             let text_input_commit = if let BrowserTaskEvent::TextInput {
                 target,
                 text,
@@ -678,6 +686,10 @@ impl PageTaskRunner {
                     let _ = runtime.with_document_mut(|document| {
                         document.cancel_checkbox_activation(activation)
                     });
+                }
+                if let Some(activation) = radio_activation.take() {
+                    let _ = runtime
+                        .with_document_mut(|document| document.cancel_radio_activation(activation));
                 }
                 return self.retire_for_task_failure(
                     task,
@@ -839,8 +851,12 @@ impl PageTaskRunner {
                         document.cancel_checkbox_activation(activation)
                     });
                 }
-            } else if activated_checkbox {
-                let target = click_target.expect("only click tasks activate checkboxes");
+                if let Some(activation) = radio_activation.take() {
+                    let _ = runtime
+                        .with_document_mut(|document| document.cancel_radio_activation(activation));
+                }
+            } else if activated_checkable {
+                let target = click_target.expect("only click tasks activate checkable inputs");
                 if let Err(error) = runtime.dispatch_input(target) {
                     self.dispatch_diagnostics
                         .record_error(task.event(), error == ScriptError::Interrupted);
@@ -1174,6 +1190,46 @@ mod tests {
             .append_child(status, status_text)
             .expect("status text is detached");
         (document, checkbox, status_text)
+    }
+
+    fn document_with_radio_group_and_status() -> (Document, NodeId, NodeId, NodeId) {
+        let mut document = Document::new();
+        let first = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "first"),
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .expect("first radio fits default document limits");
+        let second = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "second"),
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                ],
+            )
+            .expect("second radio fits default document limits");
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("status fits default document limits");
+        let status_text = document
+            .create_text("Ready")
+            .expect("status text fits default document limits");
+        for target in [first, second, status] {
+            document
+                .append_child(document.root(), target)
+                .expect("fixture element is detached");
+        }
+        document
+            .append_child(status, status_text)
+            .expect("status text is detached");
+        (document, first, second, status_text)
     }
 
     fn document_with_text_input_and_status() -> (Document, NodeId, NodeId) {
@@ -3131,6 +3187,192 @@ mod tests {
                 })
             }),
             Ok(Some("Ready".to_owned()))
+        );
+    }
+
+    #[test]
+    fn radio_click_pre_activates_then_dispatches_input_and_change_in_order() {
+        let generation = generation();
+        let (document, first, second, status_text) = document_with_radio_group_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, second.index());
+        enqueue(&mut runner, task);
+
+        let outcome = runner.run_next(generation, |_, runtime| {
+            assert_eq!(
+                runtime.evaluate(
+                    "const first = document.getElementById('first'); const second = document.getElementById('second'); const status = document.getElementById('status'); second.addEventListener('click', () => { status.firstChild.data = `click:${first.checked}:${second.checked}`; }); second.addEventListener('input', () => { status.firstChild.data += '|input'; }); second.addEventListener('change', () => { status.firstChild.data += '|change'; });"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+            PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(second))
+        });
+
+        assert!(matches!(
+            outcome,
+            PageTaskRunOutcome::CheckpointComplete { task: completed, .. } if completed == task
+        ));
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(first),
+                document.input_checkedness(second),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((
+                Some(false),
+                Some(true),
+                Some("click:false:true|input|change".to_owned())
+            ))
+        );
+    }
+
+    #[test]
+    fn radio_space_activation_uses_the_same_group_and_event_defaults() {
+        let generation = generation();
+        let (document, first, second, status_text) = document_with_radio_group_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyboardActivate {
+                target: second,
+                key: KeyboardActivationKey::Space,
+            },
+        );
+        enqueue(&mut runner, task);
+
+        let outcome = runner.run_next(generation, |_, runtime| {
+            assert_eq!(
+                runtime.evaluate(
+                    "const first = document.getElementById('first'); const second = document.getElementById('second'); const status = document.getElementById('status'); second.addEventListener('click', () => { status.firstChild.data = `click:${first.checked}:${second.checked}`; }); second.addEventListener('input', () => { status.firstChild.data += '|input'; }); second.addEventListener('change', () => { status.firstChild.data += '|change'; });"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+            PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(second))
+        });
+
+        assert!(matches!(
+            outcome,
+            PageTaskRunOutcome::CheckpointComplete { task: completed, .. } if completed == task
+        ));
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(first),
+                document.input_checkedness(second),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((
+                Some(false),
+                Some(true),
+                Some("click:false:true|input|change".to_owned())
+            ))
+        );
+    }
+
+    #[test]
+    fn canceled_and_interrupted_radio_clicks_restore_the_previous_selection() {
+        let generation = generation();
+        let (document, first, second, status_text) = document_with_radio_group_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, second.index());
+        enqueue(&mut runner, task);
+
+        let outcome = runner.run_next(generation, |_, runtime| {
+            assert_eq!(
+                runtime.evaluate(
+                    "const second = document.getElementById('second'); const status = document.getElementById('status'); second.addEventListener('click', event => event.preventDefault()); second.addEventListener('input', () => { status.firstChild.data = 'input'; }); second.addEventListener('change', () => { status.firstChild.data = 'change'; });"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+            PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(second))
+        });
+        assert!(matches!(
+            outcome,
+            PageTaskRunOutcome::CheckpointComplete { .. }
+        ));
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(first),
+                document.input_checkedness(second),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((Some(true), Some(false), Some("Ready".to_owned())))
+        );
+
+        let (document, first, second, _) = document_with_radio_group_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, second.index());
+        enqueue(&mut runner, task);
+        let outcome = runner.run_next(generation, |_, runtime| {
+            assert_eq!(
+                runtime.evaluate(
+                    "document.getElementById('second').addEventListener('click', () => { while (true) {} });"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+            PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(second))
+        });
+        assert_eq!(
+            outcome,
+            PageTaskRunOutcome::RuntimeRetired {
+                task,
+                reason: TaskRuntimeRetirementReason::Interrupted,
+                jobs_attempted: 0,
+                discarded_tasks: 0,
+                document_preserved: true,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(first),
+                document.input_checkedness(second)
+            )),
+            Ok((Some(true), Some(false)))
+        );
+    }
+
+    #[test]
+    fn disabled_radio_click_is_dropped_before_script_dispatch() {
+        let generation = generation();
+        let (mut document, first, second, _) = document_with_radio_group_and_status();
+        document
+            .set_element_attribute_value(second, "disabled", "")
+            .expect("disabled attribute is valid");
+        let revision = document.mutation_revision();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, second.index());
+        enqueue(&mut runner, task);
+
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> () {
+                panic!("disabled radio clicks must not dispatch")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(first),
+                document.input_checkedness(second),
+                document.mutation_revision(),
+                document.supported_form_control_is_disabled(second)
+            )),
+            Ok((Some(true), Some(false), revision, Some(true)))
         );
     }
 

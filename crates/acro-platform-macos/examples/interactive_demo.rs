@@ -38,7 +38,7 @@ mod demo {
     use acro_script::{ScriptLimits, ScriptRuntime, ScriptValue};
     use acro_style::Color;
 
-    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; }</style></head><body id=\"fixture-page\">\
+    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-radio-one, #fixture-radio-two { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-radio-one:checked, #fixture-radio-two:checked { background-color: #16a34a; } #fixture-radio-one:focus, #fixture-radio-two:focus { background-color: #facc15; } #fixture-radio-one:checked:focus, #fixture-radio-two:checked:focus { background-color: #16a34a; } #fixture-radio-one:active, #fixture-radio-two:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, drag across an image, or drag within the text input to select its value.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
@@ -46,6 +46,8 @@ mod demo {
         <p><a id=\"run-script\" href=\"#script-action\">Run the trusted JavaScript fixture</a>.</p>\
         <p><button id=\"fixture-button\">Run the fixture from the keyboard</button></p>\
         <p><input id=\"fixture-checkbox\" type=\"checkbox\"><span>Toggle the fixture checkbox with a click or Space.</span></p>\
+        <p><input id=\"fixture-radio-one\" type=\"radio\" name=\"fixture-choice\" value=\"one\" checked><span>Choose the first fixture option with a click or Space.</span></p>\
+        <p><input id=\"fixture-radio-two\" type=\"radio\" name=\"fixture-choice\" value=\"two\"><span>Choose the second fixture option with a click or Space.</span></p>\
         <p>Text input: <input id=\"fixture-text-input\" type=\"text\" value=\"Acrolium input\" size=\"20\"></p>\
         <p id=\"script-status\">The trusted JavaScript fixture has not run.</p>\
         <h2 id=\"script-action\">Trusted JavaScript fixture</h2>\
@@ -865,6 +867,10 @@ mod demo {
                         if button == PointerButton::Primary
                             && (clicked_element == self.fixture_keyboard_button()
                                 || clicked_element == self.fixture_keyboard_checkbox()
+                                || clicked_element
+                                    == self.fixture_keyboard_radio("fixture-radio-one")
+                                || clicked_element
+                                    == self.fixture_keyboard_radio("fixture-radio-two")
                                 || clicked_element == self.fixture_keyboard_text_input())
                         {
                             self.keyboard
@@ -1264,6 +1270,24 @@ mod demo {
             .then_some(target)
         }
 
+        fn fixture_keyboard_radio(&self, id: &str) -> Option<acro_foundation::NodeId> {
+            if self.navigation.location().page != FixturePage::Index
+                || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
+            {
+                return None;
+            }
+            let (_, document) = self.retained_document.as_ref()?;
+            let target = element_with_id(document, id)?;
+            let is_radio = matches!(
+                document.node(target)?.kind(),
+                NodeKind::Element(element) if is_radio_element(element)
+            );
+            (is_radio
+                && document.supported_form_control_is_disabled(target) != Some(true)
+                && self.scene_has_element_hit_in_document(target, document))
+            .then_some(target)
+        }
+
         fn fixture_keyboard_text_input(&self) -> Option<acro_foundation::NodeId> {
             if self.navigation.location().page != FixturePage::Index
                 || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
@@ -1349,11 +1373,15 @@ mod demo {
         fn fixture_keyboard_space_target(&self, target: acro_foundation::NodeId) -> bool {
             Some(target) == self.fixture_keyboard_button()
                 || Some(target) == self.fixture_keyboard_checkbox()
+                || Some(target) == self.fixture_keyboard_radio("fixture-radio-one")
+                || Some(target) == self.fixture_keyboard_radio("fixture-radio-two")
         }
 
         fn focus_next_keyboard_target(&mut self, backwards: bool) -> bool {
             let button = self.fixture_keyboard_button();
             let checkbox = self.fixture_keyboard_checkbox();
+            let radio_one = self.fixture_keyboard_radio("fixture-radio-one");
+            let radio_two = self.fixture_keyboard_radio("fixture-radio-two");
             let text_input = self.fixture_keyboard_text_input();
             let page_candidates = || {
                 self.scene
@@ -1362,6 +1390,8 @@ mod demo {
                     .map(|region| region.target_node)
                     .chain(button)
                     .chain(checkbox)
+                    .chain(radio_one)
+                    .chain(radio_two)
                     .chain(text_input)
             };
             let enabled_controls = || {
@@ -1429,7 +1459,11 @@ mod demo {
                     .any(|region| region.target_node == *node)
             });
             let keyboard_target = target.filter(|node| {
-                Some(*node) == button || Some(*node) == checkbox || Some(*node) == text_input
+                Some(*node) == button
+                    || Some(*node) == checkbox
+                    || Some(*node) == radio_one
+                    || Some(*node) == radio_two
+                    || Some(*node) == text_input
             });
             let previous_chrome = self.chrome_focus;
             let previous_page = self.focus_target();
@@ -1705,7 +1739,7 @@ mod demo {
                 || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
                 || !(Some(target) == self.fixture_keyboard_button()
                     || (key == KeyboardActivationKey::Space
-                        && Some(target) == self.fixture_keyboard_checkbox()))
+                        && self.fixture_keyboard_space_target(target)))
             {
                 return None;
             }
@@ -2480,6 +2514,7 @@ mod demo {
         matches!(document.node(node_id).map(|node| node.kind()),
         Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("button")
                 || is_checkbox_element(element)
+                || is_radio_element(element)
                 || is_text_input_element(element))
             && document.supported_form_control_is_disabled(node_id) != Some(true)
     }
@@ -2533,6 +2568,15 @@ mod demo {
                 .iter()
                 .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
                 .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("checkbox"))
+    }
+
+    fn is_radio_element(element: &ElementData) -> bool {
+        element.tag_name.eq_ignore_ascii_case("input")
+            && element
+                .attributes
+                .iter()
+                .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+                .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("radio"))
     }
 
     fn is_text_input_element(element: &ElementData) -> bool {
@@ -3756,7 +3800,7 @@ mod demo {
             let target = model
                 .fixture_keyboard_button()
                 .expect("the keyboard fixture button is visible");
-            for _ in 0..=model.scene.link_hit_regions().len() + CHROME_CONTROLS.len() {
+            for _ in 0..=model.scene.link_hit_regions().len() + CHROME_CONTROLS.len() + 6 {
                 if model.keyboard.focused_target() == Some(target) {
                     break;
                 }
@@ -3770,7 +3814,21 @@ mod demo {
             let target = model
                 .fixture_keyboard_checkbox()
                 .expect("the checkbox fixture control is visible");
-            for _ in 0..=model.scene.link_hit_regions().len() + CHROME_CONTROLS.len() {
+            for _ in 0..=model.scene.link_hit_regions().len() + CHROME_CONTROLS.len() + 6 {
+                if model.keyboard.focused_target() == Some(target) {
+                    break;
+                }
+                assert!(model.focus_next_keyboard_target(false));
+            }
+            assert_eq!(model.keyboard.focused_target(), Some(target));
+            target
+        }
+
+        fn focus_fixture_keyboard_radio(model: &mut DemoModel, id: &str) -> NodeId {
+            let target = model
+                .fixture_keyboard_radio(id)
+                .expect("the radio fixture control is visible");
+            for _ in 0..=model.scene.link_hit_regions().len() + CHROME_CONTROLS.len() + 6 {
                 if model.keyboard.focused_target() == Some(target) {
                     break;
                 }
@@ -3784,7 +3842,7 @@ mod demo {
             let target = model
                 .fixture_keyboard_text_input()
                 .expect("the text input fixture control is visible");
-            for _ in 0..=model.scene.link_hit_regions().len() + CHROME_CONTROLS.len() + 4 {
+            for _ in 0..=model.scene.link_hit_regions().len() + CHROME_CONTROLS.len() + 6 {
                 if model.keyboard.focused_target() == Some(target) {
                     break;
                 }
@@ -3795,7 +3853,7 @@ mod demo {
         }
 
         fn tab_to_keyboard_control(model: &mut DemoModel, target: NodeId) {
-            let limit = model.scene.link_hit_regions().len() + CHROME_CONTROLS.len() + 4;
+            let limit = model.scene.link_hit_regions().len() + CHROME_CONTROLS.len() + 6;
             for _ in 0..=limit {
                 if model.keyboard.focused_target() == Some(target) {
                     return;
@@ -3844,6 +3902,18 @@ mod demo {
                     _ => None,
                 })
                 .expect("the styled checkbox has a hit-test box")
+        }
+
+        fn fixture_radio_rect(model: &DemoModel, target: NodeId) -> Rect {
+            model
+                .scene
+                .hit_test_items()
+                .iter()
+                .find_map(|item| match item {
+                    HitTestItem::Box { node, rect, .. } if *node == target => Some(*rect),
+                    _ => None,
+                })
+                .expect("the styled radio has a hit-test box")
         }
 
         fn fixture_text_input_rect(model: &DemoModel) -> Rect {
@@ -4896,6 +4966,63 @@ mod demo {
         }
 
         #[test]
+        fn each_focused_fixture_radio_activates_with_space_and_not_enter() {
+            for id in ["fixture-radio-one", "fixture-radio-two"] {
+                let mut model = rendered_model(800.0);
+                let target = focus_fixture_keyboard_radio(&mut model, id);
+                let window = WindowId::new(1);
+
+                let enter = model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window,
+                            key: KeyboardKey::Enter,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert_eq!(enter.page_task, None);
+
+                let down = model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window,
+                            key: KeyboardKey::Space,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert_eq!(
+                    down.page_keydown_task,
+                    Some(BrowserTaskEvent::KeyDown {
+                        target,
+                        key: BrowserKey::Space,
+                        shift: false,
+                    })
+                );
+                let up = model
+                    .event(
+                        PlatformEvent::KeyUp {
+                            window,
+                            key: KeyboardKey::Space,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert_eq!(
+                    up.page_task,
+                    Some(BrowserTaskEvent::KeyboardActivate {
+                        target,
+                        key: KeyboardActivationKey::Space,
+                    })
+                );
+            }
+        }
+
+        #[test]
         fn primary_pointer_activates_the_fixture_checkbox_through_its_hit_box() {
             let mut model = rendered_model(800.0);
             let target = model.fixture_keyboard_checkbox().unwrap();
@@ -5343,6 +5470,10 @@ mod demo {
             let generation = application.model.document_generation().unwrap();
             let button = focus_fixture_keyboard_button(&mut application.model);
             let checkbox = application.model.fixture_keyboard_checkbox().unwrap();
+            let radio_one = application
+                .model
+                .fixture_keyboard_radio("fixture-radio-one")
+                .unwrap();
             let text_input = application.model.fixture_keyboard_text_input().unwrap();
             let effects = application
                 .model
@@ -5389,8 +5520,9 @@ mod demo {
                     .expect("each allowed Tab default wakes the UI owner");
                 application.consume_page_updates(Some(&TestMeasurer));
             }
-            assert_eq!(application.model.focus_target(), Some(text_input));
+            assert_eq!(application.model.focus_target(), Some(radio_one));
             assert_ne!(application.model.focus_target(), Some(checkbox));
+            assert_ne!(application.model.focus_target(), Some(text_input));
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
                 Ok(PageWorkerExit::Shutdown {
@@ -5892,6 +6024,8 @@ mod demo {
             let mut model = rendered_model(800.0);
             let button = model.fixture_keyboard_button().unwrap();
             let checkbox = model.fixture_keyboard_checkbox().unwrap();
+            let radio_one = model.fixture_keyboard_radio("fixture-radio-one").unwrap();
+            let radio_two = model.fixture_keyboard_radio("fixture-radio-two").unwrap();
             let text_input = model.fixture_keyboard_text_input().unwrap();
             let mut expected = model
                 .scene
@@ -5900,6 +6034,8 @@ mod demo {
                 .map(|region| region.target_node)
                 .chain(Some(button))
                 .chain(Some(checkbox))
+                .chain(Some(radio_one))
+                .chain(Some(radio_two))
                 .chain(Some(text_input))
                 .collect::<Vec<_>>();
             expected.sort_unstable();
@@ -5937,18 +6073,22 @@ mod demo {
             let mut model = rendered_model(800.0);
             let button = model.fixture_keyboard_button().unwrap();
             let checkbox = model.fixture_keyboard_checkbox().unwrap();
+            let radio_one = model.fixture_keyboard_radio("fixture-radio-one").unwrap();
+            let radio_two = model.fixture_keyboard_radio("fixture-radio-two").unwrap();
             let text_input = model.fixture_keyboard_text_input().unwrap();
             let (_, document) = model.retained_document.as_mut().unwrap();
-            for target in [button, checkbox, text_input] {
+            for target in [button, checkbox, radio_one, radio_two, text_input] {
                 document
                     .set_element_attribute(target, "disabled", "")
                     .unwrap();
             }
             assert_eq!(model.fixture_keyboard_button(), None);
             assert_eq!(model.fixture_keyboard_checkbox(), None);
+            assert_eq!(model.fixture_keyboard_radio("fixture-radio-one"), None);
+            assert_eq!(model.fixture_keyboard_radio("fixture-radio-two"), None);
             assert_eq!(model.fixture_keyboard_text_input(), None);
             assert_eq!(model.focus_target(), None);
-            for target in [button, checkbox, text_input] {
+            for target in [button, checkbox, radio_one, radio_two, text_input] {
                 assert_eq!(model.fixture_element_click_task(target), None);
             }
 
@@ -5958,6 +6098,8 @@ mod demo {
                 assert_eq!(model.focus_target(), expected);
                 assert_ne!(model.focus_target(), Some(button));
                 assert_ne!(model.focus_target(), Some(checkbox));
+                assert_ne!(model.focus_target(), Some(radio_one));
+                assert_ne!(model.focus_target(), Some(radio_two));
                 assert_ne!(model.focus_target(), Some(text_input));
             }
 
@@ -7262,6 +7404,85 @@ mod demo {
                     .unwrap()
                     .get(target)
                     .background,
+                acro_style::Color::rgb(22, 163, 74)
+            );
+            assert!(application.model.scene_has_element_hit(target));
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn radio_pointer_click_updates_group_and_checked_paint() {
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                event_loop_waker: Some(Arc::new(move || {
+                    let _ = wake_sender.try_send(());
+                })),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            let first = application
+                .model
+                .fixture_keyboard_radio("fixture-radio-one")
+                .unwrap();
+            let target = application
+                .model
+                .fixture_keyboard_radio("fixture-radio-two")
+                .unwrap();
+            let position = {
+                let rect = fixture_radio_rect(&application.model, target);
+                Point::new(
+                    rect.origin.x + rect.size.width * 0.5,
+                    rect.origin.y + rect.size.height * 0.5,
+                )
+            };
+            let window = WindowId::new(1);
+            application
+                .model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let click = application
+                .model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_task
+                .expect("primary release activates the fixture radio");
+            assert_eq!(click, BrowserTaskEvent::Click { target });
+            assert_eq!(application.model.keyboard.focused_target(), Some(target));
+            application.submit_page_task(click);
+            apply_next_worker_snapshot(&mut application, &wake_receiver);
+
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(document.input_checkedness(first), Some(false));
+            assert_eq!(document.input_checkedness(target), Some(true));
+            let styles = application.model.styles.as_ref().unwrap();
+            assert_eq!(
+                styles.get(first).background,
+                acro_style::Color::rgb(229, 231, 235)
+            );
+            assert_eq!(
+                styles.get(target).background,
                 acro_style::Color::rgb(22, 163, 74)
             );
             assert!(application.model.scene_has_element_hit(target));
@@ -9386,6 +9607,16 @@ mod demo {
                 .expect("the focused checkbox has visible scene geometry");
             assert_eq!(checkbox_model.scene.selection_rects(), checkbox_outline);
 
+            let mut radio_model = rendered_model(800.0);
+            let radio = radio_model
+                .fixture_keyboard_radio("fixture-radio-one")
+                .unwrap();
+            tab_to_keyboard_control(&mut radio_model, radio);
+            let radio_outline = radio_model
+                .focused_control_outline()
+                .expect("the focused radio has visible scene geometry");
+            assert_eq!(radio_model.scene.selection_rects(), radio_outline);
+
             let mut input_model = rendered_model(800.0);
             let input = input_model.fixture_keyboard_text_input().unwrap();
             tab_to_keyboard_control(&mut input_model, input);
@@ -9658,7 +9889,7 @@ mod demo {
 
         #[test]
         fn scroll_and_fragment_changes_refresh_link_hover_under_stationary_pointer() {
-            let viewport_height = 400.0;
+            let viewport_height = 600.0;
             let mut model = rendered_model(viewport_height);
             let stable_link_node =
                 element_with_id(&model.retained_document.as_ref().unwrap().1, "stable-hover")

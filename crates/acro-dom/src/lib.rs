@@ -138,11 +138,11 @@ pub enum TextInputCaretMove {
 #[derive(Clone, Debug)]
 pub struct Document {
     nodes: Vec<Node>,
+    radio_node_ids: Vec<NodeId>,
     checkedness_states: Vec<u8>,
     text_input_values: Vec<Option<String>>,
     text_input_caret_states: Vec<TextInputCaretState>,
     text_input_value_buffer_capacity_bytes: usize,
-    root: NodeId,
     limits: DocumentLimits,
     attribute_count: usize,
     string_payload_bytes: usize,
@@ -160,10 +160,21 @@ pub struct CheckboxActivation {
     revision_before_activation: u64,
 }
 
+/// Reversible pre-activation state for one radio click.
+///
+/// The token is consumed by [`Document::cancel_radio_activation`] when activation is canceled.
+#[must_use]
+pub struct RadioActivation {
+    node: NodeId,
+    previous_checked: Option<NodeId>,
+    revision_before_activation: u64,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DomMemoryStats {
     pub node_count: usize,
     pub node_buffer_capacity_bytes: usize,
+    pub radio_node_index_buffer_capacity_bytes: usize,
     pub checkedness_state_bytes: usize,
     pub checkedness_state_buffer_capacity_bytes: usize,
     pub text_input_value_state_bytes: usize,
@@ -185,6 +196,7 @@ impl DomMemoryStats {
     #[must_use]
     pub fn accounted_bytes(self) -> usize {
         self.node_buffer_capacity_bytes
+            .saturating_add(self.radio_node_index_buffer_capacity_bytes)
             .saturating_add(self.checkedness_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_value_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_caret_state_buffer_capacity_bytes)
@@ -222,7 +234,6 @@ impl Document {
         {
             return Err(DomError::InvalidLimits);
         }
-        let root = NodeId::from_index(0).expect("zero always fits in NodeId");
         Ok(Self {
             nodes: vec![Node {
                 kind: NodeKind::Document,
@@ -231,11 +242,11 @@ impl Document {
                 last_child: None,
                 next_sibling: None,
             }],
+            radio_node_ids: Vec::new(),
             checkedness_states: Vec::new(),
             text_input_values: Vec::new(),
             text_input_caret_states: Vec::new(),
             text_input_value_buffer_capacity_bytes: 0,
-            root,
             limits,
             attribute_count: 0,
             string_payload_bytes: 0,
@@ -251,7 +262,10 @@ impl Document {
 
     #[must_use]
     pub const fn root(&self) -> NodeId {
-        self.root
+        match NodeId::from_index(0) {
+            Some(root) => root,
+            None => panic!("zero always fits in NodeId"),
+        }
     }
 
     /// Returns the revision of effective document-owned mutations.
@@ -270,6 +284,10 @@ impl Document {
         let mut stats = DomMemoryStats {
             node_count: self.nodes.len(),
             node_buffer_capacity_bytes: self.nodes.capacity() * std::mem::size_of::<Node>(),
+            radio_node_index_buffer_capacity_bytes: self
+                .radio_node_ids
+                .capacity()
+                .saturating_mul(std::mem::size_of::<NodeId>()),
             checkedness_state_bytes: self.checkedness_states.len(),
             checkedness_state_buffer_capacity_bytes: self.checkedness_states.capacity(),
             text_input_value_state_bytes: self
@@ -374,6 +392,8 @@ impl Document {
             return Ok(());
         }
 
+        let previous_radio = is_radio_input(element);
+        let next_radio = is_radio_input_with_attributes(&element.tag_name, &attributes);
         let old_value_mode = input_value_mode(element);
         let new_value_mode = element.tag_name.eq_ignore_ascii_case("input").then(|| {
             input_value_mode_for_type(
@@ -473,6 +493,7 @@ impl Document {
         self.string_payload_bytes = next_string_payload_bytes;
         self.text_input_value_buffer_capacity_bytes = next_value_buffer_capacity_bytes;
         self.mutation_revision = next_revision;
+        self.update_radio_node_index(id, previous_radio, next_radio);
         Ok(())
     }
 
@@ -1537,9 +1558,9 @@ impl Document {
 
     /// Returns whether a supported button or input is disabled by itself or an ancestor fieldset.
     ///
-    /// Supported inputs are checkbox and the bounded text-value state. The first legend element
-    /// child of each disabled fieldset exempts its descendants from that fieldset's disabled
-    /// state. Returns `None` for other nodes and unsupported controls.
+    /// Supported inputs are checkbox, radio and the bounded text-value state. The first legend
+    /// element child of each disabled fieldset exempts its descendants from that fieldset's
+    /// disabled state. Returns `None` for other nodes and unsupported controls.
     #[must_use]
     pub fn supported_form_control_is_disabled(&self, id: NodeId) -> Option<bool> {
         let node = self.node(id)?;
@@ -1547,6 +1568,7 @@ impl Document {
             return None;
         };
         if !(is_checkbox_input(element)
+            || is_radio_input(element)
             || is_text_input(element)
             || element.tag_name.eq_ignore_ascii_case("button"))
         {
@@ -1753,11 +1775,258 @@ impl Document {
         Ok(true)
     }
 
+    /// Sets radio checkedness and enforces exclusivity within its supported group.
+    ///
+    /// Groups use a non-empty, exact `name` match, the same tree and the nearest ancestor form
+    /// owner. Explicit `form` association is not implemented. Returns `false` for a valid
+    /// non-radio node or when the dirty state already matches and no group member must change.
+    pub fn set_radio_checkedness(&mut self, id: NodeId, checked: bool) -> Result<bool, DomError> {
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
+            return Ok(false);
+        };
+        if !is_radio_input(element) {
+            return Ok(false);
+        }
+
+        let current = self
+            .input_checkedness(id)
+            .expect("radio inputs expose checkedness");
+        let state = checkedness_state(&self.checkedness_states, id.index());
+        if state != CHECKEDNESS_CLEAN && current == checked {
+            if !checked {
+                return Ok(false);
+            }
+            let checked_group_member = self.radio_node_ids.iter().copied().any(|candidate| {
+                candidate != id
+                    && self.same_radio_group(id, candidate)
+                    && self.input_checkedness(candidate) == Some(true)
+            });
+            if !checked_group_member {
+                return Ok(false);
+            }
+        }
+
+        let next_revision = self.next_mutation_revision()?;
+        let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
+        self.checkedness_states.resize(state_bytes, 0);
+        set_checkedness_state(
+            &mut self.checkedness_states,
+            id.index(),
+            if checked {
+                CHECKEDNESS_DIRTY_CHECKED
+            } else {
+                CHECKEDNESS_DIRTY_UNCHECKED
+            },
+        );
+        if checked {
+            for candidate in self.radio_node_ids.iter().copied() {
+                if candidate != id
+                    && self.same_radio_group(id, candidate)
+                    && self.input_checkedness(candidate) == Some(true)
+                {
+                    set_checkedness_state(
+                        &mut self.checkedness_states,
+                        candidate.index(),
+                        CHECKEDNESS_DIRTY_UNCHECKED,
+                    );
+                }
+            }
+        }
+        self.mutation_revision = next_revision;
+        Ok(true)
+    }
+
+    /// Sets checkedness for a supported checkbox or radio input.
+    pub fn set_input_checkedness(&mut self, id: NodeId, checked: bool) -> Result<bool, DomError> {
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
+            return Ok(false);
+        };
+        if is_checkbox_input(element) {
+            self.set_checkbox_checkedness(id, checked)
+        } else if is_radio_input(element) {
+            self.set_radio_checkedness(id, checked)
+        } else {
+            Ok(false)
+        }
+    }
+
+    /// Applies radio pre-activation and returns a token that can restore the previous selection.
+    pub fn pre_activate_radio(&mut self, id: NodeId) -> Result<Option<RadioActivation>, DomError> {
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
+            return Ok(None);
+        };
+        if !is_radio_input(element) {
+            return Ok(None);
+        }
+
+        let revision_before_activation = self.mutation_revision;
+        let previous_checked = self.radio_node_ids.iter().copied().find(|candidate| {
+            self.same_radio_group(id, *candidate)
+                && self.input_checkedness(*candidate) == Some(true)
+        });
+        self.set_radio_checkedness(id, true)?;
+        Ok(Some(RadioActivation {
+            node: id,
+            previous_checked,
+            revision_before_activation,
+        }))
+    }
+
+    /// Restores the prior radio group selection from a canceled activation token.
+    pub fn cancel_radio_activation(
+        &mut self,
+        activation: RadioActivation,
+    ) -> Result<bool, DomError> {
+        let node = self
+            .nodes
+            .get(activation.node.index())
+            .ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
+            return Err(DomError::InvalidNode);
+        };
+        if !is_radio_input(element) {
+            return Err(DomError::InvalidNode);
+        }
+
+        let restore = if let Some(previous) = activation
+            .previous_checked
+            .filter(|previous| self.same_radio_group(activation.node, *previous))
+        {
+            (previous, true)
+        } else {
+            (activation.node, false)
+        };
+        match self.set_radio_checkedness(restore.0, restore.1) {
+            Err(DomError::MutationRevisionExhausted)
+                if self.mutation_revision > activation.revision_before_activation =>
+            {
+                self.restore_radio_checkedness_without_revision(restore.0, restore.1)
+            }
+            result => result,
+        }
+    }
+
+    fn restore_radio_checkedness_without_revision(
+        &mut self,
+        id: NodeId,
+        checked: bool,
+    ) -> Result<bool, DomError> {
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
+            return Err(DomError::InvalidNode);
+        };
+        if !is_radio_input(element) {
+            return Err(DomError::InvalidNode);
+        }
+
+        let current = self
+            .input_checkedness(id)
+            .expect("radio inputs expose checkedness");
+        if current == checked {
+            if !checked {
+                return Ok(false);
+            }
+            let has_checked_group_member = self.radio_node_ids.iter().copied().any(|candidate| {
+                candidate != id
+                    && self.same_radio_group(id, candidate)
+                    && self.input_checkedness(candidate) == Some(true)
+            });
+            if !has_checked_group_member {
+                return Ok(false);
+            }
+        }
+
+        let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
+        self.checkedness_states.resize(state_bytes, 0);
+        set_checkedness_state(
+            &mut self.checkedness_states,
+            id.index(),
+            if checked {
+                CHECKEDNESS_DIRTY_CHECKED
+            } else {
+                CHECKEDNESS_DIRTY_UNCHECKED
+            },
+        );
+        if checked {
+            for candidate in self.radio_node_ids.iter().copied() {
+                if candidate != id
+                    && self.same_radio_group(id, candidate)
+                    && self.input_checkedness(candidate) == Some(true)
+                {
+                    set_checkedness_state(
+                        &mut self.checkedness_states,
+                        candidate.index(),
+                        CHECKEDNESS_DIRTY_UNCHECKED,
+                    );
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    fn same_radio_group(&self, first: NodeId, second: NodeId) -> bool {
+        let (Some(first_node), Some(second_node)) = (self.node(first), self.node(second)) else {
+            return false;
+        };
+        let (NodeKind::Element(first_element), NodeKind::Element(second_element)) =
+            (first_node.kind(), second_node.kind())
+        else {
+            return false;
+        };
+        if !is_radio_input(first_element) || !is_radio_input(second_element) {
+            return false;
+        }
+
+        let first_name = element_attribute_value(first_element, "name");
+        let second_name = element_attribute_value(second_element, "name");
+        if first_name.is_none_or(str::is_empty)
+            || first_name != second_name
+            || has_attribute(first_element, "form")
+            || has_attribute(second_element, "form")
+            || self.tree_root(first) != self.tree_root(second)
+        {
+            return false;
+        }
+
+        self.nearest_ancestor_form(first) == self.nearest_ancestor_form(second)
+    }
+
+    fn tree_root(&self, mut id: NodeId) -> Option<NodeId> {
+        loop {
+            let node = self.node(id)?;
+            if let Some(parent) = node.parent() {
+                id = parent;
+            } else {
+                return Some(id);
+            }
+        }
+    }
+
+    fn nearest_ancestor_form(&self, id: NodeId) -> Option<NodeId> {
+        let mut ancestor = self.node(id)?.parent();
+        while let Some(ancestor_id) = ancestor {
+            let node = self.node(ancestor_id)?;
+            if matches!(node.kind(), NodeKind::Element(element) if element.tag_name.eq_ignore_ascii_case("form"))
+            {
+                return Some(ancestor_id);
+            }
+            ancestor = node.parent();
+        }
+        None
+    }
+
     fn push_node(&mut self, kind: NodeKind) -> Result<NodeId, DomError> {
         if self.nodes.len() >= self.limits.max_nodes {
             return Err(DomError::NodeLimitExceeded);
         }
         let id = NodeId::from_index(self.nodes.len()).ok_or(DomError::NodeCapacityExceeded)?;
+        let is_radio_element = matches!(
+            &kind,
+            NodeKind::Element(element) if is_radio_input(element)
+        );
         let (added_attributes, added_string_bytes) = node_kind_usage(&kind)?;
         let next_attribute_count = self
             .attribute_count
@@ -1777,6 +2046,9 @@ impl Document {
             last_child: None,
             next_sibling: None,
         });
+        if is_radio_element {
+            self.radio_node_ids.push(id);
+        }
         if !self.checkedness_states.is_empty() {
             self.checkedness_states
                 .resize(self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE), 0);
@@ -1792,6 +2064,22 @@ impl Document {
         self.string_payload_bytes = next_string_payload_bytes;
         self.mutation_revision = next_revision;
         Ok(id)
+    }
+
+    fn update_radio_node_index(&mut self, id: NodeId, was_radio: bool, is_radio: bool) {
+        match (was_radio, is_radio) {
+            (false, true) => self.radio_node_ids.push(id),
+            (true, false) => {
+                if let Some(index) = self
+                    .radio_node_ids
+                    .iter()
+                    .position(|candidate| *candidate == id)
+                {
+                    self.radio_node_ids.remove(index);
+                }
+            }
+            _ => {}
+        }
     }
 
     fn next_mutation_revision(&self) -> Result<u64, DomError> {
@@ -1846,7 +2134,7 @@ impl Document {
         if parent == child || matches!(&self.nodes[parent.index()].kind, NodeKind::Text(_)) {
             return Err(DomError::InvalidParent);
         }
-        if self.nodes[child.index()].parent.is_some() || child == self.root {
+        if self.nodes[child.index()].parent.is_some() || child == self.root() {
             return Err(DomError::AlreadyParented);
         }
         if self.would_create_cycle(parent, child) {
@@ -1932,7 +2220,7 @@ impl Document {
         if self.nodes[reference.index()].parent != Some(parent) {
             return Err(DomError::InvalidParent);
         }
-        if self.nodes[child.index()].parent.is_some() || child == self.root {
+        if self.nodes[child.index()].parent.is_some() || child == self.root() {
             return Err(DomError::AlreadyParented);
         }
         if self.would_create_cycle(parent, child) {
@@ -2035,6 +2323,26 @@ fn is_checkable_input(element: &ElementData) -> bool {
 fn is_checkbox_input(element: &ElementData) -> bool {
     element.tag_name.eq_ignore_ascii_case("input")
         && input_type(element).is_some_and(|input_type| input_type.eq_ignore_ascii_case("checkbox"))
+}
+
+fn is_radio_input(element: &ElementData) -> bool {
+    is_radio_input_with_attributes(&element.tag_name, &element.attributes)
+}
+
+fn is_radio_input_with_attributes(tag_name: &str, attributes: &[Attribute]) -> bool {
+    tag_name.eq_ignore_ascii_case("input")
+        && attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+            .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("radio"))
+}
+
+fn element_attribute_value<'a>(element: &'a ElementData, name: &str) -> Option<&'a str> {
+    element
+        .attributes
+        .iter()
+        .find(|attribute| attribute.name.eq_ignore_ascii_case(name))
+        .map(|attribute| attribute.value.as_ref())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4039,7 +4347,7 @@ mod tests {
     }
 
     #[test]
-    fn supported_form_control_disabled_state_covers_buttons_and_text_inputs() {
+    fn supported_form_control_disabled_state_covers_radio_and_text_inputs() {
         let mut document = Document::new();
         let direct_button = document
             .create_element("button", vec![Attribute::new("DISABLED", "false")])
@@ -4056,6 +4364,18 @@ mod tests {
         let disabled_button_child = document.create_element("span", vec![]).unwrap();
         let disabled_text_input = document
             .create_element("input", vec![Attribute::new("type", "text")])
+            .unwrap();
+        let disabled_radio = document
+            .create_element("input", vec![Attribute::new("type", "radio")])
+            .unwrap();
+        let direct_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("disabled", "false"),
+                ],
+            )
             .unwrap();
         let unsupported_input = document
             .create_element("input", vec![Attribute::new("type", "search")])
@@ -4075,6 +4395,10 @@ mod tests {
             .unwrap();
         document
             .append_child(fieldset, disabled_text_input)
+            .unwrap();
+        document.append_child(fieldset, disabled_radio).unwrap();
+        document
+            .append_child(document.root(), direct_radio)
             .unwrap();
         document
             .append_child(document.root(), unsupported_input)
@@ -4099,6 +4423,14 @@ mod tests {
         assert!(document.is_within_disabled_supported_form_control(disabled_button_child));
         assert_eq!(
             document.supported_form_control_is_disabled(disabled_text_input),
+            Some(true)
+        );
+        assert_eq!(
+            document.supported_form_control_is_disabled(disabled_radio),
+            Some(true)
+        );
+        assert_eq!(
+            document.supported_form_control_is_disabled(direct_radio),
             Some(true)
         );
         assert_eq!(
@@ -4168,6 +4500,269 @@ mod tests {
         let snapshot = document.clone();
         assert_eq!(snapshot.input_checkedness(checked), Some(false));
         assert_eq!(snapshot.input_checkedness(unchecked), Some(false));
+    }
+
+    #[test]
+    fn radio_checkedness_is_dirty_and_exclusive_within_named_groups() {
+        let mut document = Document::new();
+        let form = document.create_element("form", vec![]).unwrap();
+        let first = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let second = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), form).unwrap();
+        document.append_child(form, first).unwrap();
+        document.append_child(form, second).unwrap();
+
+        let initial_revision = document.mutation_revision();
+        assert_eq!(document.set_radio_checkedness(second, true), Ok(true));
+        assert_eq!(document.input_checkedness(first), Some(false));
+        assert_eq!(document.input_checkedness(second), Some(true));
+        assert_eq!(document.mutation_revision(), initial_revision + 1);
+        assert_eq!(document.memory_stats().checkedness_state_bytes, 1);
+        assert!(matches!(
+            document.node(first).unwrap().kind(),
+            NodeKind::Element(element)
+                if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "checked")
+        ));
+
+        document
+            .set_element_attributes(
+                first,
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                ],
+            )
+            .unwrap();
+        assert_eq!(
+            document.input_checkedness(first),
+            Some(false),
+            "removing the content attribute does not override dirty checkedness"
+        );
+        let dirty_revision = document.mutation_revision();
+        assert_eq!(document.set_radio_checkedness(second, true), Ok(false));
+        assert_eq!(document.mutation_revision(), dirty_revision);
+        assert_eq!(document.set_radio_checkedness(second, false), Ok(true));
+        assert_eq!(document.input_checkedness(second), Some(false));
+    }
+
+    #[test]
+    fn radio_groups_respect_name_form_owner_and_explicit_form_boundary() {
+        let mut document = Document::new();
+        let first_form = document.create_element("form", vec![]).unwrap();
+        let nested = document.create_element("div", vec![]).unwrap();
+        let second_form = document.create_element("form", vec![]).unwrap();
+        let radio = |document: &mut Document, name: Option<&str>, extra: Vec<Attribute>| {
+            let mut attributes = vec![Attribute::new("type", "radio")];
+            if let Some(name) = name {
+                attributes.push(Attribute::new("name", name));
+            }
+            attributes.extend(extra);
+            document.create_element("input", attributes).unwrap()
+        };
+        let first = radio(&mut document, Some("choice"), vec![]);
+        let second = radio(&mut document, Some("choice"), vec![]);
+        let other_form = radio(
+            &mut document,
+            Some("choice"),
+            vec![Attribute::new("checked", "")],
+        );
+        let other_name = radio(
+            &mut document,
+            Some("other"),
+            vec![Attribute::new("checked", "")],
+        );
+        let unnamed_first = radio(&mut document, None, vec![Attribute::new("checked", "")]);
+        let unnamed_second = radio(&mut document, None, vec![]);
+        let explicit_form = radio(
+            &mut document,
+            Some("choice"),
+            vec![
+                Attribute::new("form", "first"),
+                Attribute::new("checked", ""),
+            ],
+        );
+        document
+            .set_element_attribute_value(first_form, "id", "first")
+            .unwrap();
+        document.append_child(document.root(), first_form).unwrap();
+        document.append_child(first_form, nested).unwrap();
+        document.append_child(nested, first).unwrap();
+        document.append_child(first_form, second).unwrap();
+        document.append_child(document.root(), second_form).unwrap();
+        document.append_child(second_form, other_form).unwrap();
+        document.append_child(first_form, other_name).unwrap();
+        document.append_child(first_form, unnamed_first).unwrap();
+        document.append_child(first_form, unnamed_second).unwrap();
+        document.append_child(first_form, explicit_form).unwrap();
+
+        assert_eq!(document.set_radio_checkedness(second, true), Ok(true));
+        for unaffected in [other_form, other_name, unnamed_first, explicit_form] {
+            assert_eq!(
+                document.input_checkedness(unaffected),
+                Some(true),
+                "different form owners, names, unnamed inputs and explicit form associations stay independent"
+            );
+        }
+        assert_eq!(document.input_checkedness(first), Some(false));
+        assert_eq!(
+            document.set_radio_checkedness(unnamed_second, true),
+            Ok(true)
+        );
+        assert_eq!(document.input_checkedness(unnamed_first), Some(true));
+    }
+
+    #[test]
+    fn radio_candidate_index_tracks_type_changes_and_is_accounted_in_snapshots() {
+        let mut document = Document::new();
+        document
+            .create_element("input", vec![Attribute::new("type", "radio")])
+            .unwrap();
+        document
+            .create_element("input", vec![Attribute::new("type", "text")])
+            .unwrap();
+        document.create_element("div", vec![]).unwrap();
+
+        let stats = document.memory_stats();
+        assert_eq!(document.radio_node_ids.len(), 1);
+        assert_eq!(
+            stats.radio_node_index_buffer_capacity_bytes,
+            document.radio_node_ids.capacity() * std::mem::size_of::<acro_foundation::NodeId>()
+        );
+        assert!(
+            stats.radio_node_index_buffer_capacity_bytes
+                >= document.radio_node_ids.len() * std::mem::size_of::<acro_foundation::NodeId>()
+        );
+        assert!(stats.accounted_bytes() >= stats.radio_node_index_buffer_capacity_bytes);
+
+        let text = document.node_ids().nth(2).unwrap();
+        document
+            .set_element_attribute(text, "type", "radio")
+            .unwrap();
+        assert_eq!(document.radio_node_ids.len(), 2);
+        let radio = document.node_ids().nth(1).unwrap();
+        document
+            .set_element_attribute(radio, "type", "text")
+            .unwrap();
+        assert_eq!(document.radio_node_ids, [text]);
+
+        let snapshot = document.clone();
+        assert_eq!(snapshot.radio_node_ids.len(), 1);
+        assert_eq!(
+            snapshot
+                .memory_stats()
+                .radio_node_index_buffer_capacity_bytes,
+            snapshot.radio_node_ids.capacity() * std::mem::size_of::<acro_foundation::NodeId>()
+        );
+        assert_eq!(snapshot.radio_node_ids, [text]);
+    }
+
+    #[test]
+    fn canceled_radio_activation_restores_selection_and_handles_group_changes() {
+        let mut document = Document::new();
+        let first = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let second = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), first).unwrap();
+        document.append_child(document.root(), second).unwrap();
+
+        let activation = document
+            .pre_activate_radio(second)
+            .unwrap()
+            .expect("radio pre-activation returns a rollback token");
+        assert_eq!(document.input_checkedness(first), Some(false));
+        assert_eq!(document.input_checkedness(second), Some(true));
+        assert_eq!(document.cancel_radio_activation(activation), Ok(true));
+        assert_eq!(document.input_checkedness(first), Some(true));
+        assert_eq!(document.input_checkedness(second), Some(false));
+
+        let activation = document.pre_activate_radio(second).unwrap().unwrap();
+        document
+            .set_element_attribute_value(second, "name", "changed")
+            .unwrap();
+        assert_eq!(document.cancel_radio_activation(activation), Ok(true));
+        assert_eq!(document.input_checkedness(first), Some(false));
+        assert_eq!(document.input_checkedness(second), Some(false));
+
+        let unnamed = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), unnamed).unwrap();
+        let activation = document.pre_activate_radio(unnamed).unwrap().unwrap();
+        assert_eq!(document.cancel_radio_activation(activation), Ok(true));
+        assert_eq!(document.input_checkedness(unnamed), Some(false));
+    }
+
+    #[test]
+    fn canceled_radio_activation_rolls_back_when_revision_counter_is_exhausted() {
+        let mut document = Document::new();
+        let first = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let second = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), first).unwrap();
+        document.append_child(document.root(), second).unwrap();
+        document.mutation_revision = u64::MAX - 1;
+
+        let activation = document.pre_activate_radio(second).unwrap().unwrap();
+        assert_eq!(document.mutation_revision(), u64::MAX);
+        assert_eq!(document.cancel_radio_activation(activation), Ok(true));
+        assert_eq!(document.mutation_revision(), u64::MAX);
+        assert_eq!(document.input_checkedness(first), Some(true));
+        assert_eq!(document.input_checkedness(second), Some(false));
     }
 
     #[test]

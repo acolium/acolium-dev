@@ -1121,7 +1121,7 @@ impl DomBinding {
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
                     parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
-                read_checkbox_checkedness(&state, handle)
+                read_checkable_checkedness(&state, handle)
                     .map_err(|error| throw_binding_error(&ctx, error))
             })?,
         )?;
@@ -1134,7 +1134,7 @@ impl DomBinding {
                 move |ctx: Ctx<'js>, token: Object<'js>, checked: bool| {
                     let handle =
                         parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
-                    set_checkbox_checkedness(&state, handle, checked)
+                    set_checkable_checkedness(&state, handle, checked)
                         .map_err(|error| throw_binding_error(&ctx, error))
                 },
             )?,
@@ -1380,7 +1380,7 @@ fn read_class_name(
         .to_owned())
 }
 
-fn read_checkbox_checkedness(
+fn read_checkable_checkedness(
     state: &Rc<RefCell<BindingState>>,
     handle: NodeHandle,
 ) -> Result<bool, DocumentBindingError> {
@@ -1389,7 +1389,7 @@ fn read_checkbox_checkedness(
     let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
         return Err(DocumentBindingError::WrongNodeKind);
     };
-    if !is_checkbox_input(element) {
+    if !is_checkable_input(element) {
         return Err(DocumentBindingError::WrongNodeKind);
     }
     document
@@ -1397,7 +1397,7 @@ fn read_checkbox_checkedness(
         .ok_or(DocumentBindingError::WrongNodeKind)
 }
 
-fn set_checkbox_checkedness(
+fn set_checkable_checkedness(
     state: &Rc<RefCell<BindingState>>,
     handle: NodeHandle,
     checked: bool,
@@ -1407,11 +1407,11 @@ fn set_checkbox_checkedness(
     let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
         return Err(DocumentBindingError::WrongNodeKind);
     };
-    if !is_checkbox_input(element) {
+    if !is_checkable_input(element) {
         return Err(DocumentBindingError::WrongNodeKind);
     }
     document
-        .set_checkbox_checkedness(handle.node_id, checked)
+        .set_input_checkedness(handle.node_id, checked)
         .map(|_| ())
         .map_err(DocumentBindingError::Dom)
 }
@@ -1490,6 +1490,19 @@ fn is_checkbox_input(element: &ElementData) -> bool {
             .iter()
             .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
             .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("checkbox"))
+}
+
+fn is_radio_input(element: &ElementData) -> bool {
+    element.tag_name.eq_ignore_ascii_case("input")
+        && element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+            .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("radio"))
+}
+
+fn is_checkable_input(element: &ElementData) -> bool {
+    is_checkbox_input(element) || is_radio_input(element)
 }
 
 fn set_class_name(

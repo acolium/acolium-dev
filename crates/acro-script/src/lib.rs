@@ -2097,12 +2097,71 @@ mod tests {
         );
         assert_eq!(
             runtime.evaluate("document.getElementById('radio').checked"),
-            Err(ScriptError::EvaluationFailed),
-            "radio checkedness remains outside this checkbox-only bridge"
+            Ok(ScriptValue::Boolean(true)),
+            "radio controls share the live checkedness bridge"
         );
         assert_eq!(
             runtime.with_document(|document| document.input_checkedness(radio)),
             Ok(Some(true))
+        );
+    }
+
+    #[test]
+    fn checked_property_enforces_radio_exclusivity_without_synthesizing_events() {
+        let mut document = Document::new();
+        let form = document
+            .create_element("form", vec![Attribute::new("id", "form")])
+            .expect("form fits default document limits");
+        let first = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "first"),
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .expect("first radio fits default document limits");
+        let second = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "second"),
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                ],
+            )
+            .expect("second radio fits default document limits");
+        document
+            .append_child(document.root(), form)
+            .expect("form is detached");
+        document
+            .append_child(form, first)
+            .expect("first radio is detached");
+        document
+            .append_child(form, second)
+            .expect("second radio is detached");
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.first = document.getElementById('first'); globalThis.second = document.getElementById('second'); globalThis.events = 0; first.addEventListener('input', () => events++); first.addEventListener('change', () => events++); second.addEventListener('input', () => events++); second.addEventListener('change', () => events++); second.checked = 'yes'; `${first.checked}|${second.checked}|${events}`"
+            ),
+            Ok(ScriptValue::String("false|true|0".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| (
+                document.input_checkedness(first),
+                document.input_checkedness(second)
+            )),
+            Ok((Some(false), Some(true)))
+        );
+        assert_eq!(
+            runtime
+                .evaluate("second.checked = false; `${first.checked}|${second.checked}|${events}`"),
+            Ok(ScriptValue::String("false|false|0".into()))
         );
     }
 

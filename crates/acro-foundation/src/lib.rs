@@ -75,11 +75,14 @@ impl NodeId {
     /// Builds an ID from an arena index. The highest `u32` index is reserved by
     /// the non-zero encoding and therefore rejected.
     #[must_use]
-    pub fn from_index(index: usize) -> Option<Self> {
-        let encoded = index
-            .checked_add(1)
-            .and_then(|value| u32::try_from(value).ok())?;
-        NonZeroU32::new(encoded).map(Self)
+    pub const fn from_index(index: usize) -> Option<Self> {
+        if index >= u32::MAX as usize {
+            return None;
+        }
+        match NonZeroU32::new((index + 1) as u32) {
+            Some(encoded) => Some(Self(encoded)),
+            None => None,
+        }
     }
 
     /// Returns the arena index represented by this ID.
@@ -105,6 +108,12 @@ mod tests {
     fn node_id_round_trips_index() {
         let id = NodeId::from_index(42).expect("small index fits");
         assert_eq!(id.index(), 42);
+    }
+
+    #[test]
+    fn node_id_rejects_the_reserved_maximum_index() {
+        assert!(NodeId::from_index(u32::MAX as usize - 1).is_some());
+        assert!(NodeId::from_index(u32::MAX as usize).is_none());
     }
 
     #[test]

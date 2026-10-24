@@ -9,5 +9,9 @@ repository.workspace = true
 acro-foundation = { path = "../acro-foundation" }
 unicode-segmentation = "1.13.3"
 
+[[bench]]
+name = "radio_groups"
+harness = false
+
 [lints]
 workspace = true

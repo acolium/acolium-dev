@@ -1,0 +1,104 @@
+use std::hint::black_box;
+use std::time::{Duration, Instant};
+
+use acro_dom::{Attribute, Document};
+use acro_foundation::NodeId;
+
+fn document_with_radio_group(
+    node_count: usize,
+    radio_node_count: usize,
+) -> (Document, NodeId, NodeId) {
+    let mut document = Document::new();
+    let first = document
+        .create_element(
+            "input",
+            vec![
+                Attribute::new("type", "radio"),
+                Attribute::new("name", "choice"),
+                Attribute::new("checked", ""),
+            ],
+        )
+        .unwrap();
+    let second = document
+        .create_element(
+            "input",
+            vec![
+                Attribute::new("type", "radio"),
+                Attribute::new("name", "choice"),
+            ],
+        )
+        .unwrap();
+    document.append_child(document.root(), first).unwrap();
+    document.append_child(document.root(), second).unwrap();
+
+    for index in 3..node_count {
+        let other = if index <= radio_node_count {
+            document
+                .create_element(
+                    "input",
+                    vec![
+                        Attribute::new("type", "radio"),
+                        Attribute::new("name", "choice"),
+                    ],
+                )
+                .unwrap()
+        } else {
+            document.create_element("input", vec![]).unwrap()
+        };
+        document.append_child(document.root(), other).unwrap();
+    }
+    (document, first, second)
+}
+
+fn median(mut values: Vec<Duration>) -> Duration {
+    values.sort_unstable();
+    values[values.len() / 2]
+}
+
+fn iterations(node_count: usize) -> usize {
+    match node_count {
+        0..=256 => 2_000,
+        257..=1_024 => 500,
+        1_025..=16_384 => 50,
+        _ => 10,
+    }
+}
+
+fn run_case(node_count: usize, radio_node_count: usize) {
+    let (mut document, first, second) = document_with_radio_group(node_count, radio_node_count);
+    let repetitions = iterations(node_count);
+    for index in 0..4 {
+        let target = if index % 2 == 0 { second } else { first };
+        black_box(document.set_radio_checkedness(target, true).unwrap());
+    }
+
+    let mut samples = Vec::with_capacity(7);
+    for _ in 0..7 {
+        let started = Instant::now();
+        for index in 0..repetitions {
+            let target = if index % 2 == 0 { second } else { first };
+            black_box(document.set_radio_checkedness(target, true).unwrap());
+        }
+        samples.push(started.elapsed() / repetitions as u32);
+    }
+
+    let stats = document.memory_stats();
+    let state_bytes = stats.checkedness_state_bytes;
+    let radio_index_capacity_bytes = stats.radio_node_index_buffer_capacity_bytes;
+    assert!(radio_index_capacity_bytes >= radio_node_count * std::mem::size_of::<NodeId>());
+    assert_eq!(state_bytes, node_count.div_ceil(4));
+    println!(
+        "{node_count},{radio_node_count},{:.3},{radio_index_capacity_bytes},{state_bytes}",
+        median(samples).as_secs_f64() * 1_000_000.0,
+    );
+}
+
+fn main() {
+    println!(
+        "document_nodes,radio_nodes,median_microseconds_per_selection,radio_index_capacity_bytes,checkedness_state_bytes"
+    );
+    for node_count in [64, 256, 1_024, 16_384, 65_536] {
+        run_case(node_count, 2);
+    }
+    run_case(32_768, 32_767);
+}
