@@ -6,7 +6,7 @@ use acro_dom::{Document, TextInputCaretMove};
 use acro_foundation::{MAX_TEXT_INPUT_COMMIT_BYTES, NodeId};
 use acro_script::{
     DocumentBindingError, JobPumpStopReason, MAX_JOBS_PER_PUMP, ScriptClickDispatchOutcome,
-    ScriptError, ScriptLimits, ScriptRuntime,
+    ScriptError, ScriptKeyDownDispatchOutcome, ScriptLimits, ScriptRuntime,
 };
 
 use crate::{
@@ -184,8 +184,10 @@ pub enum PageTaskRunOutcome {
 pub struct PageTaskDispatchOutcome {
     /// Detailed click result when the callback dispatched a cancelable click.
     pub click: Option<ScriptClickDispatchOutcome>,
-    /// Script dispatch error, separate from the click listener-error bit; interruption retires the
-    /// task, while other errors do not imply cancellation.
+    /// Detailed keydown result when the callback dispatched a cancelable keydown.
+    pub keydown: Option<ScriptKeyDownDispatchOutcome>,
+    /// Script dispatch error, separate from detailed click/keydown listener-error bits;
+    /// interruption retires the task, while other errors do not imply cancellation.
     pub script_error: Option<ScriptError>,
 }
 
@@ -314,10 +316,29 @@ impl From<Result<ScriptClickDispatchOutcome, ScriptError>> for PageTaskDispatchO
         match result {
             Ok(click) => Self {
                 click: Some(click),
+                keydown: None,
                 script_error: None,
             },
             Err(script_error) => Self {
                 click: None,
+                keydown: None,
+                script_error: Some(script_error),
+            },
+        }
+    }
+}
+
+impl From<Result<ScriptKeyDownDispatchOutcome, ScriptError>> for PageTaskDispatchOutcome {
+    fn from(result: Result<ScriptKeyDownDispatchOutcome, ScriptError>) -> Self {
+        match result {
+            Ok(keydown) => Self {
+                click: None,
+                keydown: Some(keydown),
+                script_error: None,
+            },
+            Err(script_error) => Self {
+                click: None,
+                keydown: None,
                 script_error: Some(script_error),
             },
         }
@@ -328,6 +349,7 @@ impl From<Result<bool, ScriptError>> for PageTaskDispatchOutcome {
     fn from(result: Result<bool, ScriptError>) -> Self {
         Self {
             click: None,
+            keydown: None,
             script_error: result.err(),
         }
     }
@@ -528,7 +550,13 @@ impl PageTaskRunner {
             let click_listener_error = dispatch_outcome
                 .click
                 .is_some_and(|click| click.listener_error);
-            if dispatch_outcome.script_error.is_some() || click_listener_error {
+            let keydown_listener_error = dispatch_outcome
+                .keydown
+                .is_some_and(|keydown| keydown.listener_error);
+            if dispatch_outcome.script_error.is_some()
+                || click_listener_error
+                || keydown_listener_error
+            {
                 self.dispatch_diagnostics.record_error(
                     task.event(),
                     dispatch_outcome.script_error == Some(ScriptError::Interrupted),
@@ -565,22 +593,29 @@ impl PageTaskRunner {
                     )
                 });
             }
-            let text_input_caret_move = match task.event() {
-                BrowserTaskEvent::KeyDown { target, key, shift } => {
-                    let movement = match key {
-                        BrowserKey::ArrowLeft => Some(TextInputCaretMove::Left),
-                        BrowserKey::ArrowRight => Some(TextInputCaretMove::Right),
-                        BrowserKey::Home => Some(TextInputCaretMove::Home),
-                        BrowserKey::End => Some(TextInputCaretMove::End),
-                        _ => None,
-                    };
-                    movement.map(|movement| {
-                        let extend_selection =
-                            shift && matches!(key, BrowserKey::ArrowLeft | BrowserKey::ArrowRight);
-                        (target, movement, extend_selection)
-                    })
+            let keydown_default_allowed = !dispatch_outcome
+                .keydown
+                .is_some_and(|keydown| keydown.default_prevented);
+            let text_input_caret_move = if keydown_default_allowed {
+                match task.event() {
+                    BrowserTaskEvent::KeyDown { target, key, shift } => {
+                        let movement = match key {
+                            BrowserKey::ArrowLeft => Some(TextInputCaretMove::Left),
+                            BrowserKey::ArrowRight => Some(TextInputCaretMove::Right),
+                            BrowserKey::Home => Some(TextInputCaretMove::Home),
+                            BrowserKey::End => Some(TextInputCaretMove::End),
+                            _ => None,
+                        };
+                        movement.map(|movement| {
+                            let extend_selection = shift
+                                && matches!(key, BrowserKey::ArrowLeft | BrowserKey::ArrowRight);
+                            (target, movement, extend_selection)
+                        })
+                    }
+                    _ => None,
                 }
-                _ => None,
+            } else {
+                None
             };
             if let Some((target, movement, extend_selection)) = text_input_caret_move {
                 let _ = runtime.with_document_mut(|document| {
@@ -591,18 +626,22 @@ impl PageTaskRunner {
                     )
                 });
             }
-            let text_input_deletion = match task.event() {
-                BrowserTaskEvent::KeyDown {
-                    target,
-                    key: BrowserKey::Backspace,
-                    ..
-                } => Some((target, false)),
-                BrowserTaskEvent::KeyDown {
-                    target,
-                    key: BrowserKey::Delete,
-                    ..
-                } => Some((target, true)),
-                _ => None,
+            let text_input_deletion = if keydown_default_allowed {
+                match task.event() {
+                    BrowserTaskEvent::KeyDown {
+                        target,
+                        key: BrowserKey::Backspace,
+                        ..
+                    } => Some((target, false)),
+                    BrowserTaskEvent::KeyDown {
+                        target,
+                        key: BrowserKey::Delete,
+                        ..
+                    } => Some((target, true)),
+                    _ => None,
+                }
+            } else {
+                None
             };
             if let Some((target, forward)) = text_input_deletion {
                 // Text deletion defaults run after keydown and before the checkpoint.
@@ -1446,6 +1485,90 @@ mod tests {
     }
 
     #[test]
+    fn prevented_keydown_skips_text_input_caret_and_deletion_defaults() {
+        let generation = generation();
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "abc"),
+                ],
+            )
+            .expect("text input fits default document limits");
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("status fits default document limits");
+        let status_text = document.create_text("Ready").unwrap();
+        document.append_child(document.root(), input).unwrap();
+        document.append_child(document.root(), status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        document
+            .set_text_input_caret_offset(input, 1)
+            .expect("caret offset is inside the value");
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut listeners_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; input.addEventListener('keydown', event => { status.data = event.key + ':' + event.cancelable; event.preventDefault(); status.data += ':' + event.defaultPrevented; }); input.addEventListener('input', () => { status.data += ':input'; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, shift } => PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_down_with_outcome(target, key.script_key(), shift),
+                ),
+                _ => PageTaskDispatchOutcome::default(),
+            }
+        };
+
+        for (key, key_name) in [
+            (BrowserKey::ArrowRight, "ArrowRight"),
+            (BrowserKey::Backspace, "Backspace"),
+            (BrowserKey::Delete, "Delete"),
+        ] {
+            let task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::KeyDown {
+                    target: input,
+                    key,
+                    shift: false,
+                },
+            );
+            enqueue(&mut runner, task);
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task,
+                    jobs_attempted: 0,
+                }
+            );
+            assert_eq!(
+                runner.with_document(|document| (
+                    document.text_input_value(input),
+                    document.text_input_caret_offset(input),
+                    document.node(status_text).map(|node| match node.kind() {
+                        NodeKind::Text(text) => text.to_string(),
+                        _ => String::new(),
+                    }),
+                )),
+                Ok((
+                    Some("abc".to_owned()),
+                    Some(1),
+                    Some(format!("{key_name}:true:true")),
+                ))
+            );
+        }
+    }
+
+    #[test]
     fn shifted_text_input_selection_replaces_and_deletes_after_keydown() {
         let generation = generation();
         let mut document = Document::new();
@@ -2228,7 +2351,11 @@ mod tests {
                 ),
                 Ok(ScriptValue::Undefined)
             );
-            PageTaskDispatchOutcome::from(runtime.dispatch_key_down(target, ScriptKey::Enter, false))
+            PageTaskDispatchOutcome::from(runtime.dispatch_key_down_with_outcome(
+                target,
+                ScriptKey::Enter,
+                false,
+            ))
         });
 
         assert!(matches!(

@@ -174,10 +174,25 @@ pub struct ScriptClickDispatchOutcome {
     pub listener_error: bool,
 }
 
+/// Result of dispatching one cancelable keydown through the trusted-fixture listeners.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScriptKeyDownDispatchOutcome {
+    /// Whether any registered listener on the target's ancestor path was invoked.
+    pub listeners_invoked: bool,
+    /// Whether a keydown listener called `preventDefault()`.
+    pub default_prevented: bool,
+    /// Whether one or more listeners threw while dispatching.
+    pub listener_error: bool,
+}
+
 // Keep these bits aligned with the private click outcome encoding in DOM_BOOTSTRAP.
 const CLICK_DISPATCH_LISTENERS_INVOKED: u32 = 1;
 const CLICK_DISPATCH_DEFAULT_PREVENTED: u32 = 2;
 const CLICK_DISPATCH_LISTENER_ERROR: u32 = 4;
+// Keep these bits aligned with the private keydown outcome encoding in DOM_BOOTSTRAP.
+const KEY_DOWN_DISPATCH_LISTENERS_INVOKED: u32 = 1;
+const KEY_DOWN_DISPATCH_DEFAULT_PREVENTED: u32 = 2;
+const KEY_DOWN_DISPATCH_LISTENER_ERROR: u32 = 4;
 
 /// Why a bounded pending-job batch stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -400,19 +415,37 @@ impl ScriptRuntime {
         })
     }
 
-    /// Dispatches one non-cancelable keydown synchronously on an existing element.
+    /// Dispatches one cancelable keydown synchronously on an existing element.
     ///
     /// The event bubbles through the target's ancestors and exposes only the bounded key set in
-    /// [`ScriptKey`]. It does not provide `preventDefault`, composition or text input.
+    /// [`ScriptKey`]. Listener errors are reported as [`ScriptError::EvaluationFailed`].
     pub fn dispatch_key_down(
         &mut self,
         target: NodeId,
         key: ScriptKey,
         shift_key: bool,
     ) -> Result<bool, ScriptError> {
+        let outcome = self.dispatch_key_down_with_outcome(target, key, shift_key)?;
+        if outcome.listener_error {
+            return Err(ScriptError::EvaluationFailed);
+        }
+        Ok(outcome.listeners_invoked)
+    }
+
+    /// Dispatches one cancelable keydown and returns listener, cancellation and error outcomes.
+    ///
+    /// The runtime runs all listeners allowed by propagation even when one throws, so this
+    /// method reports callback errors in the outcome while [`Self::dispatch_key_down`] preserves
+    /// the legacy error result.
+    pub fn dispatch_key_down_with_outcome(
+        &mut self,
+        target: NodeId,
+        key: ScriptKey,
+        shift_key: bool,
+    ) -> Result<ScriptKeyDownDispatchOutcome, ScriptError> {
         let Some((runtime, generation, node)) = self.dom_binding.event_dispatch_target(target)
         else {
-            return Ok(false);
+            return Ok(ScriptKeyDownDispatchOutcome::default());
         };
         self.interrupt_state.set(InterruptState {
             remaining_checks: self.limits.max_interrupt_checks,
@@ -430,12 +463,20 @@ impl ScriptRuntime {
         if result.is_err() {
             self.clear_active_dispatch_after_error();
         }
-        result.map(|outcome| outcome != 0).map_err(|_| {
+        let outcome = result.map_err(|_| {
             if interrupted {
                 ScriptError::Interrupted
             } else {
                 ScriptError::EvaluationFailed
             }
+        })?;
+        if interrupted {
+            return Err(ScriptError::Interrupted);
+        }
+        Ok(ScriptKeyDownDispatchOutcome {
+            listeners_invoked: outcome & KEY_DOWN_DISPATCH_LISTENERS_INVOKED != 0,
+            default_prevented: outcome & KEY_DOWN_DISPATCH_DEFAULT_PREVENTED != 0,
+            listener_error: outcome & KEY_DOWN_DISPATCH_LISTENER_ERROR != 0,
         })
     }
 
@@ -713,8 +754,8 @@ fn copy_primitive(value: Value<'_>, max_result_bytes: usize) -> Result<ScriptVal
 mod tests {
     use super::{
         JobPumpStopReason, MAX_CLICK_LISTENERS, MAX_EVENT_LISTENERS_PER_DOCUMENT,
-        MAX_JOBS_PER_PUMP, ScriptClickDispatchOutcome, ScriptError, ScriptKey, ScriptLimits,
-        ScriptRuntime, ScriptValue,
+        MAX_JOBS_PER_PUMP, ScriptClickDispatchOutcome, ScriptError, ScriptKey,
+        ScriptKeyDownDispatchOutcome, ScriptLimits, ScriptRuntime, ScriptValue,
     };
     use acro_dom::{Attribute, Document, DocumentLimits};
     use acro_foundation::NodeId;
@@ -2418,6 +2459,36 @@ mod tests {
         assert_eq!(
             runtime.evaluate("lastKeyEvent.key"),
             Ok(ScriptValue::String("Delete".into()))
+        );
+    }
+
+    #[test]
+    fn keydown_is_cancelable_and_reports_prevention_after_listener_errors() {
+        let (document, action) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.trace = []; const action = document.getElementById('action'); action.addEventListener('keydown', event => { trace.push(event.cancelable + ':' + event.defaultPrevented); event.preventDefault(); trace.push(event.defaultPrevented); throw new Error('listener failure'); }); action.addEventListener('keydown', event => trace.push(event.defaultPrevented));"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(
+            runtime.dispatch_key_down_with_outcome(action, ScriptKey::ArrowLeft, false),
+            Ok(ScriptKeyDownDispatchOutcome {
+                listeners_invoked: true,
+                default_prevented: true,
+                listener_error: true,
+            })
+        );
+        assert_eq!(
+            runtime.evaluate("trace.join(',')"),
+            Ok(ScriptValue::String("true:false,true,true".into()))
+        );
+        assert_eq!(
+            runtime.dispatch_key_down(action, ScriptKey::ArrowLeft, false),
+            Err(ScriptError::EvaluationFailed)
         );
     }
 

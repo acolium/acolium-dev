@@ -188,7 +188,7 @@ impl PageWorker {
     /// must not perform network or UI-thread round trips; JavaScript itself remains subject to
     /// `ScriptLimits` and the bounded microtask checkpoint. Return `()` to preserve legacy
     /// uncanceled behavior, or return a [`PageTaskDispatchOutcome`] to propagate script dispatch
-    /// results such as click cancellation or interruption.
+    /// results such as click/keydown cancellation or interruption.
     pub fn spawn<DispatchOutcome>(
         generation: NavigationGeneration,
         document: Document,

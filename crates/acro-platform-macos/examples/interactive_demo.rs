@@ -2269,7 +2269,7 @@ mod demo {
                         PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(target))
                     }
                     BrowserTaskEvent::KeyDown { target, key, shift } => {
-                        PageTaskDispatchOutcome::from(runtime.dispatch_key_down(
+                        PageTaskDispatchOutcome::from(runtime.dispatch_key_down_with_outcome(
                             target,
                             key.script_key(),
                             shift,

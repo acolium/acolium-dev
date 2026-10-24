@@ -301,6 +301,7 @@ const DOM_BOOTSTRAP: &str = r#"
   };
   const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey) => {
     const isClick = type === "click";
+    const isKeyDown = type === "keydown";
     clearDocument(false);
     const runtime = stringify(runtimeId);
     const generation = stringify(generationId);
@@ -340,7 +341,7 @@ const DOM_BOOTSTRAP: &str = r#"
       get currentTarget() { return dispatchState.currentTarget; },
       get defaultPrevented() { return dispatchState.defaultPrevented; },
       bubbles: true,
-      cancelable: isClick,
+      cancelable: isClick || isKeyDown,
       preventDefault() {
         if (eventInit.cancelable) dispatchState.defaultPrevented = true;
       },
@@ -405,8 +406,8 @@ const DOM_BOOTSTRAP: &str = r#"
     }
     dispatchState.currentTarget = null;
     activeDispatch = null;
-    if (failed && !isClick) throw firstError;
-    if (isClick) {
+    if (failed && !isClick && !isKeyDown) throw firstError;
+    if (isClick || isKeyDown) {
       return 1
         | (dispatchState.defaultPrevented ? 2 : 0)
         | (failed ? 4 : 0);
