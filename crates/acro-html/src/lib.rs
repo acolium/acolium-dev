@@ -89,7 +89,8 @@ fn normalize_literal_line_endings(input: &str) -> Cow<'_, str> {
         return Cow::Borrowed(input);
     };
 
-    let mut normalized = String::with_capacity(input.len());
+    let normalized_capacity = input.len() - input.match_indices("\r\n").count();
+    let mut normalized = String::with_capacity(normalized_capacity);
     normalized.push_str(&input[..first_carriage_return]);
     let mut characters = input[first_carriage_return..].chars().peekable();
     while let Some(character) = characters.next() {
@@ -842,7 +843,7 @@ impl<'a> Parser<'a> {
             let source_text = normalize_literal_line_endings(&self.source[text_start..text_end]);
             let text = match mode {
                 TextMode::RawText => Box::<str>::from(source_text.into_owned()),
-                TextMode::RcData { .. } => decode_entities(source_text.as_ref(), false),
+                TextMode::RcData { .. } => decode_normalized_entities(source_text, false),
             };
             if !text.is_empty() {
                 let text = self
@@ -1141,7 +1142,7 @@ impl<'a> Parser<'a> {
                 }
                 let source_value =
                     normalize_literal_line_endings(&self.source[start..self.position]);
-                let value = decode_entities(source_value.as_ref(), true);
+                let value = decode_normalized_entities(source_value, true);
                 if self.position < self.bytes.len() {
                     self.position += 1;
                 }
@@ -1157,7 +1158,7 @@ impl<'a> Parser<'a> {
                 }
                 let source_value =
                     normalize_literal_line_endings(&self.source[start..self.position]);
-                decode_entities(source_value.as_ref(), true)
+                decode_normalized_entities(source_value, true)
             }
         };
         Some(Attribute::new(name, value))
@@ -1172,7 +1173,7 @@ impl<'a> Parser<'a> {
             return Ok(());
         }
         let source_text = normalize_literal_line_endings(&self.source[start..self.position]);
-        let decoded = decode_entities(source_text.as_ref(), false);
+        let decoded = decode_normalized_entities(source_text, false);
         if decoded.is_empty() {
             return Ok(());
         }
@@ -1433,6 +1434,17 @@ fn is_void_element(name: &str) -> bool {
             | "track"
             | "wbr"
     )
+}
+
+fn decode_normalized_entities(input: Cow<'_, str>, in_attribute: bool) -> Box<str> {
+    if !input.as_bytes().contains(&b'&') {
+        return match input {
+            Cow::Borrowed(input) => input.into(),
+            Cow::Owned(input) => input.into_boxed_str(),
+        };
+    }
+
+    decode_entities(input.as_ref(), in_attribute)
 }
 
 fn decode_entities(input: &str, in_attribute: bool) -> Box<str> {
@@ -2198,19 +2210,27 @@ mod tests {
             );
         }
 
-        let document = parse("<div title=\"a\r\nb\rc&#13;d\"></div>").unwrap();
-        let title = document
+        let document =
+            parse("<div title=\"a\r\nb\rc&#13;d\" data-line=\"x\r\ny\rz\"></div>").unwrap();
+        let element = document
             .node_ids()
             .find_map(|node_id| match document.node(node_id)?.kind() {
-                NodeKind::Element(element) => element
-                    .attributes
-                    .iter()
-                    .find(|attribute| attribute.name.as_ref() == "title")
-                    .map(|attribute| attribute.value.as_ref()),
-                NodeKind::Document | NodeKind::Text(_) => None,
+                NodeKind::Element(element) if element.tag_name.as_ref() == "div" => Some(element),
+                NodeKind::Document | NodeKind::Text(_) | NodeKind::Element(_) => None,
             })
+            .expect("div element");
+        let title = element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.as_ref() == "title")
             .expect("title attribute");
-        assert_eq!(title, "a\nb\nc\rd");
+        let data_line = element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.as_ref() == "data-line")
+            .expect("data-line attribute");
+        assert_eq!(title.value.as_ref(), "a\nb\nc\rd");
+        assert_eq!(data_line.value.as_ref(), "x\ny\nz");
     }
 
     #[test]
