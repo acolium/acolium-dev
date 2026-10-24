@@ -1,6 +1,6 @@
 #[cfg(target_os = "macos")]
 mod demo {
-    use std::collections::HashMap;
+    use std::collections::{HashMap, VecDeque};
     use std::error::Error;
     use std::fmt;
     use std::sync::{Arc, OnceLock};
@@ -9,8 +9,9 @@ mod demo {
     use acro_browser::{
         BrowserKey, BrowserTask, BrowserTaskEvent, BrowserTaskPopOutcome, BrowserTaskPushOutcome,
         BrowserTaskQueue, DocumentSnapshot, DocumentSnapshotLimits, DocumentSnapshotTakeOutcome,
-        KeyboardActivationKey, NavigationController, NavigationGeneration, PageDispatchDiagnostics,
-        PageTaskDispatchOutcome, PageWorker, PageWorkerSubmitOutcome,
+        KeyboardActivationKey, NavigationController, NavigationGeneration,
+        PAGE_WORKER_DISPATCH_RESULT_CAPACITY, PageDispatchDiagnostics, PageTaskDispatchOutcome,
+        PageWorker, PageWorkerDispatchResult, PageWorkerSubmitOutcome,
     };
     use acro_dom::{Document, ElementData, NodeKind};
     use acro_engine::{
@@ -72,6 +73,7 @@ mod demo {
     const MAX_HREF_BYTES: usize = 512;
     const MAX_FRAGMENT_BYTES: usize = 128;
     const CHROME_HEIGHT: f32 = 48.0;
+    const PENDING_LINK_DEFAULT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
     enum ChromeControl {
@@ -367,6 +369,56 @@ mod demo {
         page_keydown_task: Option<BrowserTaskEvent>,
         page_keyup_task: Option<BrowserTaskEvent>,
         page_task: Option<BrowserTaskEvent>,
+        pending_link_default: Option<NavigationRequest>,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    struct PendingLinkDefault {
+        dispatch_result_id: u64,
+        generation: NavigationGeneration,
+        request: NavigationRequest,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct PageTaskSubmission {
+        outcome: PageWorkerSubmitOutcome,
+        accepted: bool,
+    }
+
+    fn take_ready_link_default(
+        model: &DemoModel,
+        pending_defaults: &mut VecDeque<PendingLinkDefault>,
+        generation: NavigationGeneration,
+        result: PageWorkerDispatchResult,
+    ) -> Option<PendingLinkDefault> {
+        let dispatch_result_id = result.task.dispatch_result_id()?;
+        let index = pending_defaults
+            .iter()
+            .position(|pending| pending.dispatch_result_id == dispatch_result_id)?;
+        let pending = pending_defaults.remove(index)?;
+        let matches_keydown = matches!(
+            result.task.event(),
+            BrowserTaskEvent::KeyDown {
+                target,
+                key: BrowserKey::Enter,
+                ..
+            } if target == pending.request.source_node
+        );
+        if pending.generation != generation
+            || result.task.generation() != pending.generation
+            || !matches_keydown
+            || result.outcome.script_error.is_some()
+            || result
+                .outcome
+                .keydown
+                .is_none_or(|keydown| keydown.default_prevented)
+            || model
+                .current_link_default_request(generation, &pending.request)
+                .is_none()
+        {
+            return None;
+        }
+        Some(pending)
     }
 
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -912,10 +964,19 @@ mod demo {
                     KeyboardKey::Enter => {
                         if let Some(control) = self.chrome_focus {
                             effects.redraw = self.activate_chrome_control(control, font)?;
-                        } else if let Some(request) = self.links.activate_focused_link(&self.scene)
+                        } else if let Some(request) = self
+                            .links
+                            .activate_focused_link(&self.scene)
+                            .filter(|request| self.focus_target() == Some(request.source_node))
                         {
-                            effects.page_task = self.fixture_script_task(&request);
-                            effects.redraw = self.navigate_request(request, font)?;
+                            if self.navigation.location().page == FixturePage::Index
+                                && effects.page_keydown_task.is_some()
+                            {
+                                effects.pending_link_default = Some(request);
+                            } else {
+                                effects.page_task = self.fixture_script_task(&request);
+                                effects.redraw = self.navigate_request(request, font)?;
+                            }
                         } else if let Some(target) = self.keyboard.activate_enter(&self.scene) {
                             if Some(target) == self.fixture_keyboard_button() {
                                 effects.page_task = self.fixture_keyboard_activation_task(
@@ -1752,6 +1813,30 @@ mod demo {
             self.apply_location(old_page, font)
         }
 
+        fn current_link_default_request(
+            &self,
+            generation: NavigationGeneration,
+            request: &NavigationRequest,
+        ) -> Option<NavigationRequest> {
+            if self.document_generation() != Some(generation)
+                || self.navigation.location().page != FixturePage::Index
+                || self.rendered_page != Some(FixturePage::Index)
+                || self.focus_target() != Some(request.source_node)
+                || self.links.focused_link() != Some(request.source_node)
+                || !self.scene.link_hit_regions().iter().any(|region| {
+                    region.target_node == request.source_node
+                        && region.target.as_ref() == request.href.as_ref()
+                })
+            {
+                return None;
+            }
+            Some(NavigationRequest {
+                href: Arc::clone(&request.href),
+                source_node: request.source_node,
+                scene_generation: self.scene.generation(),
+            })
+        }
+
         fn fixture_script_task(&self, request: &NavigationRequest) -> Option<BrowserTaskEvent> {
             if request.scene_generation != self.scene.generation()
                 || self.navigation.location().page != FixturePage::Index
@@ -2552,6 +2637,8 @@ mod demo {
         event_loop_waker: Option<Arc<dyn Fn() + Send + Sync>>,
         page_worker: Option<LivePageWorker>,
         pending_page_tasks: Option<BrowserTaskQueue>,
+        next_dispatch_result_id: Option<u64>,
+        pending_link_defaults: VecDeque<PendingLinkDefault>,
     }
 
     impl ApplicationHandler for InteractiveDemo {
@@ -2597,6 +2684,7 @@ mod demo {
                 effects.page_keydown_task,
                 effects.page_keyup_task,
                 effects.page_task,
+                effects.pending_link_default,
             );
             if self.verify_interactions {
                 self.verification_counters.observe(event);
@@ -2747,18 +2835,26 @@ mod demo {
         fn sync_page_worker(&mut self) -> Result<(), DemoError> {
             let Some(generation) = self.model.document_generation() else {
                 self.pending_page_tasks = None;
+                self.pending_link_defaults.clear();
+                self.next_dispatch_result_id = None;
                 self.page_worker.take();
                 self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
                 return Ok(());
             };
-            if self
+            if let Some(worker) = self
                 .page_worker
                 .as_ref()
-                .is_some_and(|worker| worker.generation == generation)
+                .filter(|worker| worker.generation == generation)
             {
+                if worker.worker.exit_reason().is_some() {
+                    self.pending_page_tasks = None;
+                    self.pending_link_defaults.clear();
+                }
                 return Ok(());
             }
             self.pending_page_tasks = None;
+            self.pending_link_defaults.clear();
+            self.next_dispatch_result_id = None;
             self.page_worker.take();
             self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
             let Some(document) = self.model.worker_document() else {
@@ -2769,6 +2865,7 @@ mod demo {
             };
             let worker = spawn_fixture_worker(generation, document, event_loop_waker)?;
             self.page_worker = Some(LivePageWorker { generation, worker });
+            self.next_dispatch_result_id = Some(0);
             Ok(())
         }
 
@@ -2785,9 +2882,44 @@ mod demo {
             keydown: Option<BrowserTaskEvent>,
             keyup: Option<BrowserTaskEvent>,
             page_task: Option<BrowserTaskEvent>,
+            pending_link_default: Option<NavigationRequest>,
         ) {
             if let (Some(generation), Some(event)) = (input_generation, keydown) {
-                let _ = self.submit_page_task_for_generation(generation, event);
+                let is_matching_enter = pending_link_default.as_ref().is_some_and(|request| {
+                    matches!(
+                        event,
+                        BrowserTaskEvent::KeyDown {
+                            target,
+                            key: BrowserKey::Enter,
+                            ..
+                        } if target == request.source_node
+                    )
+                });
+                let result_id = if is_matching_enter
+                    && self.pending_link_defaults.len() < PENDING_LINK_DEFAULT_CAPACITY
+                {
+                    self.reserve_dispatch_result_id()
+                } else {
+                    None
+                };
+                let task = result_id.map_or_else(
+                    || BrowserTask::new(generation, event),
+                    |id| BrowserTask::new(generation, event).with_dispatch_result_id(id),
+                );
+                if let Some(submission) = self.submit_browser_task(task) {
+                    if submission.accepted {
+                        if let (Some(dispatch_result_id), Some(request)) = (
+                            result_id,
+                            pending_link_default.filter(|_| is_matching_enter),
+                        ) {
+                            self.pending_link_defaults.push_back(PendingLinkDefault {
+                                dispatch_result_id,
+                                generation,
+                                request,
+                            });
+                        }
+                    }
+                }
             }
             if let (Some(generation), Some(event)) = (input_generation, keyup) {
                 let _ = self.submit_page_task_for_generation(generation, event);
@@ -2802,6 +2934,18 @@ mod demo {
             generation: NavigationGeneration,
             event: BrowserTaskEvent,
         ) -> Option<PageWorkerSubmitOutcome> {
+            self.submit_browser_task(BrowserTask::new(generation, event))
+                .map(|submission| submission.outcome)
+        }
+
+        fn reserve_dispatch_result_id(&mut self) -> Option<u64> {
+            let dispatch_result_id = self.next_dispatch_result_id?;
+            self.next_dispatch_result_id = dispatch_result_id.checked_add(1);
+            Some(dispatch_result_id)
+        }
+
+        fn submit_browser_task(&mut self, task: BrowserTask) -> Option<PageTaskSubmission> {
+            let generation = task.generation();
             if !self
                 .page_worker
                 .as_ref()
@@ -2809,7 +2953,6 @@ mod demo {
             {
                 return None;
             }
-            let task = BrowserTask::new(generation, event);
             self.flush_pending_page_tasks();
             if let Some(pending) = self.pending_page_tasks.as_mut() {
                 let outcome = pending.push(task);
@@ -2817,17 +2960,26 @@ mod demo {
                     BrowserTaskPushOutcome::Queued
                     | BrowserTaskPushOutcome::CoalescedPointerMove
                     | BrowserTaskPushOutcome::CoalescedTextInputSelection => {
-                        return Some(PageWorkerSubmitOutcome::QueueFull);
+                        return Some(PageTaskSubmission {
+                            outcome: PageWorkerSubmitOutcome::QueueFull,
+                            accepted: true,
+                        });
                     }
                     BrowserTaskPushOutcome::QueueFull => {
                         eprintln!(
                             "interactive demo: deferred page input queue full; dropping {task:?}"
                         );
-                        return Some(PageWorkerSubmitOutcome::QueueFull);
+                        return Some(PageTaskSubmission {
+                            outcome: PageWorkerSubmitOutcome::QueueFull,
+                            accepted: false,
+                        });
                     }
                     other => {
                         eprintln!("interactive demo: could not defer page input: {other:?}");
-                        return Some(PageWorkerSubmitOutcome::StaleGeneration);
+                        return Some(PageTaskSubmission {
+                            outcome: PageWorkerSubmitOutcome::StaleGeneration,
+                            accepted: false,
+                        });
                     }
                 }
             }
@@ -2848,7 +3000,10 @@ mod demo {
                     | BrowserTaskPushOutcome::CoalescedPointerMove
                     | BrowserTaskPushOutcome::CoalescedTextInputSelection => {
                         self.pending_page_tasks = Some(pending);
-                        return Some(outcome);
+                        return Some(PageTaskSubmission {
+                            outcome,
+                            accepted: true,
+                        });
                     }
                     other => eprintln!("interactive demo: could not retain page input: {other:?}"),
                 }
@@ -2861,7 +3016,15 @@ mod demo {
             ) {
                 eprintln!("interactive demo: page input was not queued: {outcome:?}");
             }
-            Some(outcome)
+            Some(PageTaskSubmission {
+                outcome,
+                accepted: matches!(
+                    outcome,
+                    PageWorkerSubmitOutcome::Queued
+                        | PageWorkerSubmitOutcome::CoalescedPointerMove
+                        | PageWorkerSubmitOutcome::CoalescedTextInputSelection
+                ),
+            })
         }
 
         fn flush_pending_page_tasks(&mut self) {
@@ -2916,17 +3079,86 @@ mod demo {
         }
 
         fn consume_page_snapshot(&mut self) {
-            let snapshot = self.take_page_snapshot();
+            let owned_font = self.font.clone();
+            let font = owned_font.as_ref().map(|font| font as &dyn TextMeasurer);
+            self.consume_page_updates(font);
+        }
+
+        fn consume_page_updates(&mut self, font: Option<&dyn TextMeasurer>) {
+            let Some(generation) = self.model.document_generation() else {
+                self.pending_link_defaults.clear();
+                return;
+            };
+            let Some(worker) = self
+                .page_worker
+                .as_ref()
+                .filter(|worker| worker.generation == generation)
+            else {
+                self.pending_link_defaults.clear();
+                return;
+            };
+
+            let mut ready_default = None;
+            let model = &self.model;
+            let pending_defaults = &mut self.pending_link_defaults;
+            let update = worker.worker.take_updates(generation, |result| {
+                if let Some(pending) =
+                    take_ready_link_default(model, pending_defaults, generation, result)
+                {
+                    if ready_default.is_none() {
+                        ready_default = Some(pending);
+                    }
+                }
+            });
+            let worker_exited = worker.worker.exit_reason().is_some();
+            if worker_exited {
+                self.pending_link_defaults.clear();
+                ready_default = None;
+            }
+
+            let snapshot = match update {
+                DocumentSnapshotTakeOutcome::Snapshot(snapshot) => Some(snapshot),
+                DocumentSnapshotTakeOutcome::Empty
+                | DocumentSnapshotTakeOutcome::StaleGeneration { .. }
+                | DocumentSnapshotTakeOutcome::Retired => None,
+            };
+            let Some(font) = font else {
+                if snapshot.is_some() || ready_default.is_some() {
+                    self.error = Some("page update arrived before the demo font was ready".into());
+                }
+                self.refresh_page_dispatch_diagnostics();
+                return;
+            };
+            let mut redraw = snapshot.is_some();
+            if let Some(snapshot) = snapshot {
+                self.apply_page_snapshot(snapshot, font);
+            }
+            if let Some(pending) = ready_default {
+                if let Some(request) = self
+                    .model
+                    .current_link_default_request(generation, &pending.request)
+                {
+                    if let Some(click) = self.model.fixture_script_task(&request) {
+                        let _ = self.submit_page_task_for_generation(generation, click);
+                    }
+                    match self.model.navigate_request(request, font) {
+                        Ok(navigated) => {
+                            redraw |= navigated;
+                            if let Err(error) = self.sync_page_worker() {
+                                self.error = Some(error.to_string());
+                            }
+                        }
+                        Err(error) => self.error = Some(error.to_string()),
+                    }
+                }
+            }
             self.refresh_page_dispatch_diagnostics();
             self.flush_pending_page_tasks();
-            let Some(snapshot) = snapshot else {
-                return;
-            };
-            let Some(font) = self.font.clone() else {
-                self.error = Some("snapshot arrived before the demo font was ready".into());
-                return;
-            };
-            self.apply_page_snapshot(snapshot, &font);
+            if redraw {
+                if let Some(renderer) = self.renderer.as_ref() {
+                    renderer.request_redraw();
+                }
+            }
         }
 
         fn refresh_page_dispatch_diagnostics(&mut self) {
@@ -2961,6 +3193,7 @@ mod demo {
             }
         }
 
+        #[cfg(test)]
         fn take_page_snapshot(&self) -> Option<DocumentSnapshot> {
             let generation = self.model.document_generation()?;
             let worker = self
@@ -3038,7 +3271,8 @@ mod demo {
         use acro_browser::{
             BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
             KeyboardActivationKey, PageDispatchDiagnostics, PageTaskDispatchOutcome, PageWorker,
-            PageWorkerExit, PageWorkerSnapshotWaitOutcome, PageWorkerSubmitOutcome,
+            PageWorkerDispatchResult, PageWorkerExit, PageWorkerSnapshotWaitOutcome,
+            PageWorkerSubmitOutcome,
         };
         use acro_engine::{
             render_document_with_linked_stylesheets_and_images, render_html_with_images,
@@ -3051,16 +3285,18 @@ mod demo {
         use acro_platform::{KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics, WindowId};
         use acro_scene::Scene;
         use acro_script::{ScriptError, ScriptLimits, ScriptValue};
+        use std::collections::VecDeque;
         use std::sync::Arc;
         use std::time::Duration;
 
         use super::{
             CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl, DemoInputOutcome, DemoModel, Document,
             FixtureLocation, FixtureNavigationError, FixtureNavigator, FixturePage, INDEX_HTML,
-            InteractiveDemo, LivePageWorker, SnapshotApplyOutcome, VerificationCounters,
-            browser_key, element_with_id, event_kind, fixture_image_resources,
-            hit_text_input_caret, interactive_demo_window_title, resolve_fixture_href,
-            verification_pointer_details, verification_targets_changed,
+            InteractiveDemo, LivePageWorker, PendingLinkDefault, SnapshotApplyOutcome,
+            VerificationCounters, browser_key, element_with_id, event_kind,
+            fixture_image_resources, hit_text_input_caret, interactive_demo_window_title,
+            resolve_fixture_href, take_ready_link_default, verification_pointer_details,
+            verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -4333,6 +4569,7 @@ mod demo {
                 effects.page_keydown_task,
                 effects.page_keyup_task,
                 effects.page_task,
+                effects.pending_link_default,
             );
 
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
@@ -4390,6 +4627,7 @@ mod demo {
                 down.page_keydown_task,
                 down.page_keyup_task,
                 down.page_task,
+                down.pending_link_default,
             );
 
             let up = application
@@ -4423,6 +4661,7 @@ mod demo {
                 up.page_keydown_task,
                 up.page_keyup_task,
                 up.page_task,
+                up.pending_link_default,
             );
 
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
@@ -4495,18 +4734,14 @@ mod demo {
                 .find(|region| region.target.starts_with("details.html"))
                 .expect("the cross-page fixture link is visible")
                 .target_node;
-            for _ in 0..application.model.scene.link_hit_regions().len() {
-                if application.model.links.focused_link() == Some(details_link) {
+            for _ in 0..application.model.scene.link_hit_regions().len() + 3 {
+                if application.model.focus_target() == Some(details_link) {
                     break;
                 }
-                assert!(
-                    application
-                        .model
-                        .links
-                        .focus_next_link(&application.model.scene, false)
-                );
+                assert!(application.model.focus_next_keyboard_target(true));
             }
             assert_eq!(application.model.links.focused_link(), Some(details_link));
+            assert_eq!(application.model.focus_target(), Some(details_link));
 
             let effects = application
                 .model
@@ -4521,11 +4756,59 @@ mod demo {
                 .unwrap();
             let stale_keydown = effects.page_keydown_task.unwrap();
             assert_eq!(effects.page_task, None);
+            assert!(effects.pending_link_default.is_some());
+            assert!(matches!(
+                stale_keydown,
+                BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::Enter,
+                    ..
+                } if effects.pending_link_default.as_ref().is_some_and(|request| request.source_node == target)
+            ));
+            assert_eq!(application.next_dispatch_result_id, Some(0));
+            assert_eq!(
+                application.page_worker.as_ref().unwrap().generation,
+                old_generation
+            );
+            assert_eq!(
+                application.model.navigation.location().page,
+                FixturePage::Index
+            );
+            application.submit_page_effects(
+                Some(old_generation),
+                Some(stale_keydown),
+                effects.page_keyup_task,
+                effects.page_task,
+                effects.pending_link_default,
+            );
+            assert_eq!(application.pending_link_defaults.len(), 1);
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while application.model.navigation.location().page != FixturePage::Details {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                if let Err(error) = wake_receiver.recv_timeout(remaining) {
+                    panic!(
+                        "the matching allowed keydown result releases link navigation: {error:?}; pending_defaults={} diagnostics={:?} exit={:?}",
+                        application.pending_link_defaults.len(),
+                        application
+                            .page_worker
+                            .as_ref()
+                            .unwrap()
+                            .worker
+                            .dispatch_diagnostics(),
+                        application
+                            .page_worker
+                            .as_ref()
+                            .unwrap()
+                            .worker
+                            .exit_reason(),
+                    );
+                }
+                application.consume_page_updates(Some(&TestMeasurer));
+            }
             assert_eq!(
                 application.model.navigation.location().page,
                 FixturePage::Details
             );
-            application.sync_page_worker().unwrap();
             assert_ne!(
                 application.page_worker.as_ref().unwrap().generation,
                 old_generation
@@ -4549,7 +4832,99 @@ mod demo {
         }
 
         #[test]
-        fn keyboard_activated_fixture_link_becomes_a_click_task() {
+        fn prevented_enter_keydown_keeps_the_focused_link_on_the_current_page() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            let generation = application.model.document_generation().unwrap();
+            let document = application.model.worker_document().unwrap();
+            let worker_waker = application.event_loop_waker.clone().unwrap();
+            let mut listener_registration_attempted = false;
+            let worker = PageWorker::spawn_with_update_wakeup(
+                generation,
+                document,
+                ScriptLimits::default(),
+                DocumentSnapshotLimits::default(),
+                move |task, runtime| {
+                    if !listener_registration_attempted {
+                        listener_registration_attempted = runtime
+                            .evaluate("document.getElementById('fixture-page').addEventListener('keydown', function(event) { event.preventDefault(); });")
+                            .is_ok();
+                    }
+                    match task.event() {
+                        BrowserTaskEvent::KeyDown { target, key, shift } => {
+                            PageTaskDispatchOutcome::from(runtime.dispatch_key_down_with_outcome(
+                                target,
+                                key.script_key(),
+                                shift,
+                            ))
+                        }
+                        _ => PageTaskDispatchOutcome::default(),
+                    }
+                },
+                move || worker_waker(),
+            )
+            .unwrap();
+            application.page_worker = Some(LivePageWorker { generation, worker });
+            application.next_dispatch_result_id = Some(0);
+
+            let target = application.model.scene.link_hit_regions()[0].target_node;
+            for _ in 0..application.model.scene.link_hit_regions().len() {
+                if application.model.links.focused_link() == Some(target) {
+                    break;
+                }
+                assert!(
+                    application
+                        .model
+                        .links
+                        .focus_next_link(&application.model.scene, false)
+                );
+            }
+            let effects = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(effects.pending_link_default.is_some());
+            application.submit_page_effects(
+                Some(generation),
+                effects.page_keydown_task,
+                effects.page_keyup_task,
+                effects.page_task,
+                effects.pending_link_default,
+            );
+
+            wake_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("preventDefault publishes a correlated keydown result");
+            application.consume_page_updates(Some(&TestMeasurer));
+            assert_eq!(
+                application.model.navigation.location().page,
+                FixturePage::Index
+            );
+            assert!(application.pending_link_defaults.is_empty());
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn keyboard_activated_fixture_link_defers_navigation_until_worker_result() {
             let mut model = rendered_model(800.0);
             let action_target = model
                 .scene
@@ -4580,7 +4955,112 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            assert_eq!(effects.page_task, Some(BrowserTaskEvent::Click { target }));
+            assert_eq!(effects.page_task, None);
+            let request = effects
+                .pending_link_default
+                .expect("focused link navigation waits for its keydown result");
+            assert_eq!(request.source_node, action_target);
+            assert_eq!(request.href.as_ref(), "#script-action");
+            assert!(matches!(
+                effects.page_keydown_task,
+                Some(BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::Enter,
+                    shift: false,
+                }) if target == action_target
+            ));
+            assert_eq!(model.navigation.location().page, FixturePage::Index);
+            assert_eq!(
+                model
+                    .worker_document()
+                    .and_then(|document| element_with_id(&document, "run-script")),
+                Some(target)
+            );
+        }
+
+        #[test]
+        fn link_default_requires_a_matching_uncancelled_current_keydown_result() {
+            let mut model = rendered_model(800.0);
+            let target = model.scene.link_hit_regions()[0].target_node;
+            for _ in 0..model.scene.link_hit_regions().len() {
+                if model.links.focused_link() == Some(target) {
+                    break;
+                }
+                assert!(model.links.focus_next_link(&model.scene, false));
+            }
+            assert_eq!(model.links.focused_link(), Some(target));
+            let generation = model.document_generation().unwrap();
+            let request = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .pending_link_default
+                .expect("focused link Enter creates a pending default");
+            let pending = PendingLinkDefault {
+                dispatch_result_id: 17,
+                generation,
+                request,
+            };
+            let result = |outcome| PageWorkerDispatchResult {
+                task: BrowserTask::new(
+                    generation,
+                    BrowserTaskEvent::KeyDown {
+                        target,
+                        key: BrowserKey::Enter,
+                        shift: false,
+                    },
+                )
+                .with_dispatch_result_id(17),
+                outcome,
+            };
+            let allowed = result(PageTaskDispatchOutcome {
+                keydown: Some(acro_script::ScriptKeyDownDispatchOutcome::default()),
+                ..PageTaskDispatchOutcome::default()
+            });
+            let mut pending_defaults = VecDeque::from([pending.clone()]);
+            assert_eq!(
+                take_ready_link_default(&model, &mut pending_defaults, generation, allowed,),
+                Some(pending.clone())
+            );
+            assert!(pending_defaults.is_empty());
+
+            let prevented = result(PageTaskDispatchOutcome {
+                keydown: Some(acro_script::ScriptKeyDownDispatchOutcome {
+                    default_prevented: true,
+                    ..acro_script::ScriptKeyDownDispatchOutcome::default()
+                }),
+                ..PageTaskDispatchOutcome::default()
+            });
+            let mut pending_defaults = VecDeque::from([pending.clone()]);
+            assert_eq!(
+                take_ready_link_default(&model, &mut pending_defaults, generation, prevented,),
+                None
+            );
+            assert!(pending_defaults.is_empty());
+
+            let interrupted = result(PageTaskDispatchOutcome {
+                keydown: Some(acro_script::ScriptKeyDownDispatchOutcome::default()),
+                script_error: Some(acro_script::ScriptError::Interrupted),
+                ..PageTaskDispatchOutcome::default()
+            });
+            let mut pending_defaults = VecDeque::from([pending.clone()]);
+            assert_eq!(
+                take_ready_link_default(&model, &mut pending_defaults, generation, interrupted,),
+                None
+            );
+
+            assert!(model.links.focus_next_link(&model.scene, false));
+            let mut pending_defaults = VecDeque::from([pending]);
+            assert_eq!(
+                take_ready_link_default(&model, &mut pending_defaults, generation, allowed,),
+                None
+            );
         }
 
         #[test]
@@ -7153,11 +7633,14 @@ mod demo {
                 std::thread::sleep(Duration::from_millis(1));
             };
             assert_eq!(submit_outcome, PageWorkerSubmitOutcome::Queued);
-            wake_receiver
-                .recv_timeout(Duration::from_secs(5))
-                .expect("diagnostic-only update wakes the demo owner");
-
-            demo.consume_page_snapshot();
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while demo.dispatch_diagnostics.click_dispatch_errors == 0 {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("diagnostic-only update wakes the demo owner");
+                demo.consume_page_snapshot();
+            }
 
             assert_eq!(
                 demo.dispatch_diagnostics.click_dispatch_errors, 1,
@@ -8822,7 +9305,14 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            assert!(enter.redraw);
+            assert!(!enter.redraw);
+            assert_eq!(enter.page_task, None);
+            let request = enter
+                .pending_link_default
+                .expect("Enter retains its link default until worker approval");
+            assert_eq!(model.navigation.location().page, FixturePage::Index);
+            assert_eq!(model.pipeline_rebuild_count, 2);
+            assert!(model.navigate_request(request, &TestMeasurer).unwrap());
             assert_eq!(model.navigation.location().page, FixturePage::Details);
             assert_eq!(model.pipeline_rebuild_count, 3);
 
