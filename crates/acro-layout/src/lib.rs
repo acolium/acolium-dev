@@ -2026,7 +2026,17 @@ fn text_input_caret_advance(
                     return Err(LayoutError::InvalidTextMetrics);
                 }
                 if start < offset && offset < end {
-                    return Ok(None);
+                    let measured = measurer.measure_styled(
+                        &value[..offset],
+                        style.font_size,
+                        style.font_weight,
+                        style.italic,
+                    );
+                    if !measured.width.is_finite() || measured.width < 0.0 {
+                        return Err(LayoutError::InvalidTextMetrics);
+                    }
+                    let upper_bound = measurement.text_size.width.max(advance);
+                    return Ok(Some(measured.width.max(advance).min(upper_bound)));
                 }
                 if end <= offset {
                     let glyph_advance = glyph.x_advance.abs();
@@ -5159,6 +5169,7 @@ mod tests {
     }
 
     struct FixedMeasurer;
+    struct LigatureMeasurer;
     struct OverflowBaselineMeasurer {
         preceding_ascent: f32,
         preceding_descent: f32,
@@ -5512,6 +5523,64 @@ mod tests {
     impl TextMeasurer for FixedMeasurer {
         fn measure(&self, text: &str, font_size: f32) -> Size {
             Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+        }
+    }
+
+    impl TextMeasurer for LigatureMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+        }
+
+        fn shape_styled(
+            &self,
+            text: &str,
+            font_size: f32,
+            _font_weight: u16,
+            _italic: bool,
+            direction: TextDirection,
+        ) -> Option<Arc<ShapedText>> {
+            if text != "fi" {
+                return None;
+            }
+            let range = TextRange { start: 0, len: 2 };
+            Some(Arc::new(ShapedText {
+                runs: vec![ShapedRun {
+                    font_face: FontFaceId::new(1)?,
+                    direction,
+                    source_range: range,
+                    glyphs: vec![ShapedGlyph {
+                        glyph_id: 1,
+                        cluster: range,
+                        x_advance: 10.0,
+                        y_advance: 0.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    }],
+                }],
+                advance: 10.0,
+                line_height: font_size,
+                ascent: font_size * 0.75,
+                descent: font_size * 0.25,
+                primary_ascent: font_size * 0.75,
+                primary_descent: font_size * 0.25,
+            }))
+        }
+
+        fn measure_styled(
+            &self,
+            text: &str,
+            font_size: f32,
+            _font_weight: u16,
+            _italic: bool,
+        ) -> Size {
+            Size::new(
+                if text == "f" {
+                    5.0
+                } else {
+                    self.measure(text, font_size).width
+                },
+                font_size,
+            )
         }
     }
 
@@ -6769,6 +6838,39 @@ mod tests {
         );
         assert_eq!(empty_caret.rect.origin.x, empty_caret.clip_rect.origin.x);
         assert!(empty_caret.rect.size.height > 0.0);
+    }
+
+    #[test]
+    fn focused_text_input_caret_stays_visible_inside_a_shaped_cluster() {
+        let mut document = parse("<input id='field' value='fi'>").unwrap();
+        let input = node_with_id(&document, "field");
+        assert!(
+            document
+                .move_text_input_caret(input, TextInputCaretMove::Left)
+                .unwrap()
+        );
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &LigatureMeasurer,
+        )
+        .unwrap();
+        let caret = layout.text_input_caret.unwrap();
+        let text = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == input)
+            .unwrap();
+
+        assert_eq!(caret.rect.origin.x, text.rect.origin.x + 5.0);
     }
 
     #[test]
