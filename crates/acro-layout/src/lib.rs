@@ -2659,13 +2659,18 @@ fn build_flex_context(
             JustifyContent::FlexStart | JustifyContent::SpaceBetween => 0.0,
             JustifyContent::Center => free_space / 2.0,
             JustifyContent::FlexEnd => free_space,
+            JustifyContent::SpaceAround if !items.is_empty() => {
+                free_space / (2.0 * item_count as f32)
+            }
+            JustifyContent::SpaceAround => 0.0,
         }
     };
-    let between_space = if free_space > 0.0
-        && style.justify_content == JustifyContent::SpaceBetween
-        && items.len() > 1
-    {
-        free_space / (items.len() - 1) as f32
+    let between_space = if free_space > 0.0 && items.len() > 1 {
+        match style.justify_content {
+            JustifyContent::SpaceBetween => free_space / (items.len() - 1) as f32,
+            JustifyContent::SpaceAround => free_space / item_count as f32,
+            JustifyContent::FlexStart | JustifyContent::Center | JustifyContent::FlexEnd => 0.0,
+        }
     } else {
         0.0
     };
@@ -5873,6 +5878,7 @@ mod tests {
             ("center", [30.0, 50.0]),
             ("flex-end", [60.0, 80.0]),
             ("space-between", [0.0, 80.0]),
+            ("space-around", [15.0, 65.0]),
         ] {
             let source = format!(
                 "<div style='display:flex;width:100px;height:30px;justify-content:{justify}'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div></div>"
@@ -5923,6 +5929,7 @@ mod tests {
             ("center", [25.0, 55.0]),
             ("flex-end", [50.0, 80.0]),
             ("space-between", [0.0, 80.0]),
+            ("space-around", [12.5, 67.5]),
         ] {
             let source = format!(
                 "<div style='display:flex;width:100px;height:30px;column-gap:10px;justify-content:{justify}'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div></div>"
@@ -5945,6 +5952,30 @@ mod tests {
 
             assert_eq!([x("first"), x("second")], expected, "{justify}");
         }
+    }
+
+    #[test]
+    fn single_line_flex_space_around_centers_one_item_and_starts_overflow() {
+        let document = parse(
+            "<div id='single' style='display:flex;width:100px;height:20px;justify-content:space-around'><div id='single-item' style='width:20px;height:10px'></div></div><div id='overflow' style='display:flex;width:30px;height:20px;justify-content:space-around'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 80.0), &FixedMeasurer).unwrap();
+        let x = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+                .origin
+                .x
+        };
+
+        assert_eq!(x("single-item"), 40.0);
+        assert_eq!([x("first"), x("second")], [0.0, 20.0]);
     }
 
     #[test]

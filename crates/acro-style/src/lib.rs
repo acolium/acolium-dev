@@ -201,6 +201,7 @@ pub enum JustifyContent {
     Center,
     FlexEnd,
     SpaceBetween,
+    SpaceAround,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1640,7 +1641,7 @@ mod tests {
     #[test]
     fn flex_display_and_alignment_properties_cascade() {
         let document = parse(
-            "<style>.row { display:flex; justify-content:space-between; align-items:center; }</style><div class='row'><div id='item'>x</div></div><div id='aliases' style='display:flex;justify-content:start;align-items:end'></div>",
+            "<style>.row { display:flex; justify-content:space-between; align-items:center; }</style><div class='row'><div id='item'>x</div></div><div id='aliases' style='display:flex;justify-content:start;align-items:end'></div><div id='around' style='display:flex;justify-content:space-around'></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -1665,6 +1666,13 @@ mod tests {
                     Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "aliases"))
             })
             .unwrap();
+        let around = document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "around"))
+            })
+            .unwrap();
 
         assert_eq!(styles.get(row).display, Display::Flex);
         assert_eq!(
@@ -1679,6 +1687,10 @@ mod tests {
             JustifyContent::FlexStart
         );
         assert_eq!(styles.get(aliases).align_items, AlignItems::FlexEnd);
+        assert_eq!(
+            styles.get(around).justify_content,
+            JustifyContent::SpaceAround
+        );
     }
 
     #[test]
