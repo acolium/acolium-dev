@@ -38,16 +38,16 @@ mod demo {
     use acro_script::{ScriptLimits, ScriptRuntime, ScriptValue};
     use acro_style::Color;
 
-    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-radio-one, #fixture-radio-two { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-radio-one:checked, #fixture-radio-two:checked { background-color: #16a34a; } #fixture-radio-one:focus, #fixture-radio-two:focus { background-color: #facc15; } #fixture-radio-one:checked:focus, #fixture-radio-two:checked:focus { background-color: #16a34a; } #fixture-radio-one:active, #fixture-radio-two:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; }</style></head><body id=\"fixture-page\">\
+    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-radio-one, #fixture-radio-two { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-radio-one:checked, #fixture-radio-two:checked { background-color: #16a34a; } #fixture-radio-one:focus, #fixture-radio-two:focus { background-color: #facc15; } #fixture-radio-one:checked:focus, #fixture-radio-two:checked:focus { background-color: #16a34a; } #fixture-radio-one:active, #fixture-radio-two:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; } label[for] { cursor: pointer; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, drag across an image, or drag within the text input to select its value.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
         <p><a href=\"#picture\">Jump to the image on this page</a>.</p>\
         <p><a id=\"run-script\" href=\"#script-action\">Run the trusted JavaScript fixture</a>.</p>\
         <p><button id=\"fixture-button\">Run the fixture from the keyboard</button></p>\
-        <p><input id=\"fixture-checkbox\" type=\"checkbox\"><span>Toggle the fixture checkbox with a click or Space.</span></p>\
-        <p><input id=\"fixture-radio-one\" type=\"radio\" name=\"fixture-choice\" value=\"one\" checked><span>Choose the first fixture option with a click, Space, or an arrow key.</span></p>\
-        <p><input id=\"fixture-radio-two\" type=\"radio\" name=\"fixture-choice\" value=\"two\"><span>Choose the second fixture option with a click, Space, or an arrow key.</span></p>\
+        <p><input id=\"fixture-checkbox\" type=\"checkbox\"><label id=\"fixture-checkbox-label\" for=\"fixture-checkbox\">Toggle the fixture checkbox with a click or Space.</label></p>\
+        <p><input id=\"fixture-radio-one\" type=\"radio\" name=\"fixture-choice\" value=\"one\" checked><label id=\"fixture-radio-one-label\" for=\"fixture-radio-one\">Choose the first fixture option with a click, Space, or an arrow key.</label></p>\
+        <p><input id=\"fixture-radio-two\" type=\"radio\" name=\"fixture-choice\" value=\"two\"><label id=\"fixture-radio-two-label\" for=\"fixture-radio-two\">Choose the second fixture option with a click, Space, or an arrow key.</label></p>\
         <p>Text input: <input id=\"fixture-text-input\" type=\"text\" value=\"Acrolium input\" size=\"20\"></p>\
         <p id=\"script-status\">The trusted JavaScript fixture has not run.</p>\
         <h2 id=\"script-action\">Trusted JavaScript fixture</h2>\
@@ -79,6 +79,7 @@ mod demo {
     const PENDING_DEFAULT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_TAB_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_RADIO_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
+    const PENDING_LABEL_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
     enum ChromeControl {
@@ -416,6 +417,21 @@ mod demo {
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct PendingLabelDefault {
+        dispatch_result_id: u64,
+        generation: NavigationGeneration,
+        label: acro_foundation::NodeId,
+        focused_before: Option<acro_foundation::NodeId>,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct CompletedLabelDefault {
+        pending: PendingLabelDefault,
+        event_matches: bool,
+        allowed: bool,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     struct PageTaskSubmission {
         outcome: PageWorkerSubmitOutcome,
         accepted: bool,
@@ -517,6 +533,35 @@ mod demo {
                 .keydown
                 .is_some_and(|keydown| !keydown.default_prevented);
         Some(CompletedRadioDefault {
+            pending,
+            event_matches,
+            allowed,
+        })
+    }
+
+    fn take_completed_label_default(
+        pending_defaults: &mut VecDeque<PendingLabelDefault>,
+        generation: NavigationGeneration,
+        result: PageWorkerDispatchResult,
+    ) -> Option<CompletedLabelDefault> {
+        let dispatch_result_id = result.task.dispatch_result_id()?;
+        let index = pending_defaults
+            .iter()
+            .position(|pending| pending.dispatch_result_id == dispatch_result_id)?;
+        let pending = pending_defaults.remove(index)?;
+        let event_matches = pending.generation == generation
+            && result.task.generation() == pending.generation
+            && matches!(
+                result.task.event(),
+                BrowserTaskEvent::Click { target } if target == pending.label
+            );
+        let allowed = event_matches
+            && result.outcome.script_error.is_none()
+            && result
+                .outcome
+                .click
+                .is_some_and(|click| !click.default_prevented);
+        Some(CompletedLabelDefault {
             pending,
             event_matches,
             allowed,
@@ -1261,6 +1306,9 @@ mod demo {
         fn element_hover_target(&self, position: Point) -> Option<acro_foundation::NodeId> {
             let metrics = self.metrics?;
             let page_position = self.content_pointer_position(metrics, position)?;
+            if let Some(label) = self.label_at_page_position(page_position) {
+                return Some(label);
+            }
             let hit = self
                 .scene
                 .hit_test_topmost(page_position, self.scroll_offset)?;
@@ -1917,6 +1965,94 @@ mod demo {
                 .map(|target| BrowserTaskEvent::Click { target })
         }
 
+        fn fixture_label_element(&self, label: acro_foundation::NodeId) -> bool {
+            if self.navigation.location().page != FixturePage::Index
+                || self.rendered_page != Some(FixturePage::Index)
+                || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
+            {
+                return false;
+            }
+            self.retained_document
+                .as_ref()
+                .and_then(|(_, document)| document.node(label))
+                .is_some_and(|node| {
+                    matches!(
+                        node.kind(),
+                        NodeKind::Element(element)
+                            if element.tag_name.eq_ignore_ascii_case("label")
+                    )
+                })
+        }
+
+        fn fixture_label_control(
+            &self,
+            label: acro_foundation::NodeId,
+        ) -> Option<acro_foundation::NodeId> {
+            if !self.fixture_label_element(label) {
+                return None;
+            }
+            let (_, document) = self.retained_document.as_ref()?;
+            let control = document.explicit_supported_label_control(label)?;
+            if document.is_within_disabled_supported_form_control(control)
+                || !self.scene_has_element_hit_in_document(control, document)
+            {
+                return None;
+            }
+            [
+                self.fixture_keyboard_button(),
+                self.fixture_keyboard_checkbox(),
+                self.fixture_keyboard_radio("fixture-radio-one"),
+                self.fixture_keyboard_radio("fixture-radio-two"),
+                self.fixture_keyboard_text_input(),
+            ]
+            .into_iter()
+            .flatten()
+            .any(|supported| supported == control)
+            .then_some(control)
+        }
+
+        fn label_click_default_is_current(
+            &self,
+            generation: NavigationGeneration,
+            label: acro_foundation::NodeId,
+            focused_before: Option<acro_foundation::NodeId>,
+        ) -> bool {
+            self.document_generation() == Some(generation)
+                && self.chrome_focus.is_none()
+                && self.focus_target() == focused_before
+                && self.fixture_label_element(label)
+        }
+
+        fn apply_label_click_default(
+            &mut self,
+            generation: NavigationGeneration,
+            label: acro_foundation::NodeId,
+            focused_before: Option<acro_foundation::NodeId>,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            if !self.label_click_default_is_current(generation, label, focused_before) {
+                return Ok(false);
+            }
+            let Some(control) = self.fixture_label_control(label) else {
+                return Ok(false);
+            };
+            let focus_changed = self.keyboard.set_focused_target(&self.scene, Some(control));
+            self.links.set_focused_link(&self.scene, None);
+            if self
+                .text_input_pointer_gesture
+                .is_some_and(|gesture| self.focus_target() != Some(gesture.target))
+            {
+                self.text_input_pointer_gesture = None;
+            }
+            let style_changed = if focus_changed {
+                self.apply_pending_interaction_restyle(font)?
+            } else {
+                false
+            };
+            let overlay_changed = self.update_selection_overlay();
+            Ok(focus_changed || style_changed || overlay_changed)
+        }
+
         fn fixture_keyboard_activation_task(
             &self,
             target: acro_foundation::NodeId,
@@ -2005,6 +2141,20 @@ mod demo {
                 .filter(|target| !self.fixture_form_control_is_disabled(*target))
         }
 
+        fn label_at_page_position(&self, page_position: Point) -> Option<acro_foundation::NodeId> {
+            let document_position = Point::new(
+                page_position.x + self.scroll_offset.x,
+                page_position.y + self.scroll_offset.y,
+            );
+            let (_, document) = self.retained_document.as_ref()?;
+            self.scene
+                .text_hit_regions()
+                .iter()
+                .rev()
+                .filter(|region| region.rect.contains(document_position))
+                .find_map(|region| self.label_ancestor_from_document(document, region.node))
+        }
+
         fn fixture_form_control_is_disabled(&self, target: acro_foundation::NodeId) -> bool {
             if self.navigation.location().page != FixturePage::Index
                 || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
@@ -2031,6 +2181,24 @@ mod demo {
             loop {
                 let node = document.node(node_id)?;
                 if matches!(node.kind(), NodeKind::Element(_)) {
+                    return Some(node_id);
+                }
+                node_id = node.parent()?;
+            }
+        }
+
+        fn label_ancestor_from_document(
+            &self,
+            document: &Document,
+            mut node_id: acro_foundation::NodeId,
+        ) -> Option<acro_foundation::NodeId> {
+            loop {
+                let node = document.node(node_id)?;
+                if matches!(
+                    node.kind(),
+                    NodeKind::Element(element)
+                        if element.tag_name.eq_ignore_ascii_case("label")
+                ) {
                     return Some(node_id);
                 }
                 node_id = node.parent()?;
@@ -3145,6 +3313,8 @@ mod demo {
         deferred_tab_events: VecDeque<PlatformEvent>,
         pending_radio_defaults: VecDeque<PendingRadioDefault>,
         deferred_radio_events: VecDeque<PlatformEvent>,
+        pending_label_defaults: VecDeque<PendingLabelDefault>,
+        deferred_label_events: VecDeque<PlatformEvent>,
     }
 
     impl ApplicationHandler for InteractiveDemo {
@@ -3197,6 +3367,14 @@ mod demo {
                     return;
                 }
                 self.deferred_radio_events.clear();
+            }
+            if !self.pending_label_defaults.is_empty() {
+                if self.deferred_label_events.len() < PENDING_LABEL_EVENT_CAPACITY {
+                    self.deferred_label_events.push_back(event);
+                } else {
+                    eprintln!("interactive demo: dropping excess input during label activation");
+                }
+                return;
             }
             let Some(font) = self.font.as_ref() else {
                 return;
@@ -3395,6 +3573,8 @@ mod demo {
                 self.deferred_tab_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
+                self.pending_label_defaults.clear();
+                self.deferred_label_events.clear();
                 self.next_dispatch_result_id = None;
                 self.page_worker.take();
                 self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
@@ -3412,6 +3592,8 @@ mod demo {
                     self.deferred_tab_events.clear();
                     self.pending_radio_defaults.clear();
                     self.deferred_radio_events.clear();
+                    self.pending_label_defaults.clear();
+                    self.deferred_label_events.clear();
                 }
                 return Ok(());
             }
@@ -3421,6 +3603,8 @@ mod demo {
             self.deferred_tab_events.clear();
             self.pending_radio_defaults.clear();
             self.deferred_radio_events.clear();
+            self.pending_label_defaults.clear();
+            self.deferred_label_events.clear();
             self.next_dispatch_result_id = None;
             self.page_worker.take();
             self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
@@ -3496,6 +3680,7 @@ mod demo {
                 let has_pending_capacity = self.pending_link_defaults.len()
                     + self.pending_tab_defaults.len()
                     + self.pending_radio_defaults.len()
+                    + self.pending_label_defaults.len()
                     < PENDING_DEFAULT_CAPACITY;
                 let result_id = if (is_matching_enter || tracks_tab_default || tracks_radio_default)
                     && has_pending_capacity
@@ -3548,7 +3733,50 @@ mod demo {
                 let _ = self.submit_page_task_for_generation(generation, event);
             }
             if let Some(event) = page_task {
-                self.submit_page_task(event);
+                let label = match event {
+                    BrowserTaskEvent::Click { target }
+                        if self.model.fixture_label_element(target) =>
+                    {
+                        Some(target)
+                    }
+                    _ => None,
+                };
+                if let Some(label) = label {
+                    let Some(generation) =
+                        input_generation.or_else(|| self.model.document_generation())
+                    else {
+                        return;
+                    };
+                    let can_track_default = self.pending_label_defaults.is_empty()
+                        && self.pending_link_defaults.len()
+                            + self.pending_tab_defaults.len()
+                            + self.pending_radio_defaults.len()
+                            + self.pending_label_defaults.len()
+                            < PENDING_DEFAULT_CAPACITY;
+                    let result_id = if can_track_default {
+                        self.reserve_dispatch_result_id()
+                    } else {
+                        None
+                    };
+                    let task = result_id.map_or_else(
+                        || BrowserTask::new(generation, event),
+                        |id| BrowserTask::new(generation, event).with_dispatch_result_id(id),
+                    );
+                    if let Some(submission) = self.submit_browser_task(task) {
+                        if submission.accepted {
+                            if let Some(dispatch_result_id) = result_id {
+                                self.pending_label_defaults.push_back(PendingLabelDefault {
+                                    dispatch_result_id,
+                                    generation,
+                                    label,
+                                    focused_before: self.model.focus_target(),
+                                });
+                            }
+                        }
+                    }
+                } else {
+                    self.submit_page_task(event);
+                }
             }
         }
 
@@ -3714,6 +3942,8 @@ mod demo {
                 self.deferred_tab_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
+                self.pending_label_defaults.clear();
+                self.deferred_label_events.clear();
                 return;
             };
             let Some(worker) = self
@@ -3726,16 +3956,20 @@ mod demo {
                 self.deferred_tab_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
+                self.pending_label_defaults.clear();
+                self.deferred_label_events.clear();
                 return;
             };
 
             let mut ready_default = None;
             let mut completed_tab_default = None;
             let mut completed_radio_default = None;
+            let mut completed_label_default = None;
             let model = &self.model;
             let pending_link_defaults = &mut self.pending_link_defaults;
             let pending_tab_defaults = &mut self.pending_tab_defaults;
             let pending_radio_defaults = &mut self.pending_radio_defaults;
+            let pending_label_defaults = &mut self.pending_label_defaults;
             let update = worker.worker.take_updates(generation, |result| {
                 if let Some(pending) =
                     take_ready_link_default(model, pending_link_defaults, generation, result)
@@ -3758,6 +3992,13 @@ mod demo {
                         completed_radio_default = Some(completed);
                     }
                 }
+                if let Some(completed) =
+                    take_completed_label_default(pending_label_defaults, generation, result)
+                {
+                    if completed_label_default.is_none() {
+                        completed_label_default = Some(completed);
+                    }
+                }
             });
             let worker_exited = worker.worker.exit_reason().is_some();
             if worker_exited {
@@ -3766,9 +4007,12 @@ mod demo {
                 self.deferred_tab_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
+                self.pending_label_defaults.clear();
+                self.deferred_label_events.clear();
                 ready_default = None;
                 completed_tab_default = None;
                 completed_radio_default = None;
+                completed_label_default = None;
             }
 
             let snapshot = match update {
@@ -3782,6 +4026,7 @@ mod demo {
                     || ready_default.is_some()
                     || completed_tab_default.is_some()
                     || completed_radio_default.is_some()
+                    || completed_label_default.is_some()
                 {
                     self.error = Some("page update arrived before the demo font was ready".into());
                 }
@@ -3858,6 +4103,37 @@ mod demo {
                     self.deferred_radio_events.clear();
                 }
             }
+            let mut replay_label_events = false;
+            if let Some(completed) = completed_label_default {
+                let current = self.model.label_click_default_is_current(
+                    generation,
+                    completed.pending.label,
+                    completed.pending.focused_before,
+                );
+                if completed.event_matches && current {
+                    if completed.allowed {
+                        match self.model.apply_label_click_default(
+                            generation,
+                            completed.pending.label,
+                            completed.pending.focused_before,
+                            font,
+                        ) {
+                            Ok(applied) => {
+                                redraw |= applied;
+                                replay_label_events = true;
+                            }
+                            Err(error) => {
+                                self.error = Some(error.to_string());
+                                self.deferred_label_events.clear();
+                            }
+                        }
+                    } else {
+                        replay_label_events = true;
+                    }
+                } else {
+                    self.deferred_label_events.clear();
+                }
+            }
             if let Some(pending) = ready_default {
                 if let Some(request) = self
                     .model
@@ -3882,6 +4158,9 @@ mod demo {
             }
             if replay_radio_events {
                 self.replay_deferred_radio_events(font);
+            }
+            if replay_label_events {
+                self.replay_deferred_label_events(font);
             }
             self.refresh_page_dispatch_diagnostics();
             self.flush_pending_page_tasks();
@@ -3977,6 +4256,46 @@ mod demo {
                     }
                 }
                 if !self.pending_radio_defaults.is_empty() {
+                    return;
+                }
+            }
+        }
+
+        fn replay_deferred_label_events(&mut self, font: &dyn TextMeasurer) {
+            while self.pending_label_defaults.is_empty() {
+                let Some(event) = self.deferred_label_events.pop_front() else {
+                    return;
+                };
+                let input_generation = self.model.document_generation();
+                let effects = match self.model.event(event, font) {
+                    Ok(effects) => effects,
+                    Err(error) => {
+                        self.error = Some(error.to_string());
+                        self.deferred_label_events.clear();
+                        return;
+                    }
+                };
+                if let Err(error) = self.sync_page_worker() {
+                    self.error = Some(error.to_string());
+                    self.deferred_label_events.clear();
+                    return;
+                }
+                self.submit_page_effects(
+                    input_generation,
+                    effects.page_keydown_task,
+                    effects.page_keyup_task,
+                    effects.page_task,
+                    effects.pending_link_default,
+                );
+                if self.verify_interactions {
+                    self.verification_counters.observe(event);
+                }
+                if effects.redraw {
+                    if let Some(renderer) = self.renderer.as_ref() {
+                        renderer.request_redraw();
+                    }
+                }
+                if !self.pending_label_defaults.is_empty() {
                     return;
                 }
             }
@@ -4115,12 +4434,12 @@ mod demo {
         use super::{
             CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl, DemoInputOutcome, DemoModel, Document,
             FixtureLocation, FixtureNavigationError, FixtureNavigator, FixturePage, INDEX_HTML,
-            InteractiveDemo, LivePageWorker, PendingLinkDefault, PendingRadioDefault,
-            PendingTabDefault, SnapshotApplyOutcome, VerificationCounters, browser_key,
-            element_with_id, event_kind, fixture_image_resources, hit_text_input_caret,
-            interactive_demo_window_title, resolve_fixture_href, take_completed_radio_default,
-            take_completed_tab_default, take_ready_link_default, verification_pointer_details,
-            verification_targets_changed,
+            InteractiveDemo, LivePageWorker, PendingLabelDefault, PendingLinkDefault,
+            PendingRadioDefault, PendingTabDefault, SnapshotApplyOutcome, VerificationCounters,
+            browser_key, element_with_id, event_kind, fixture_image_resources,
+            hit_text_input_caret, interactive_demo_window_title, resolve_fixture_href,
+            take_completed_label_default, take_completed_radio_default, take_completed_tab_default,
+            take_ready_link_default, verification_pointer_details, verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -5271,6 +5590,129 @@ mod demo {
         }
 
         #[test]
+        fn label_text_click_activates_then_focuses_its_control_before_replaying_input() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            application.model.test_page_coordinates = false;
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            application.sync_page_worker().unwrap();
+
+            let (generation, document) = application.model.retained_document.as_ref().unwrap();
+            let generation = *generation;
+            let label = element_with_id(document, "fixture-checkbox-label").unwrap();
+            let checkbox = element_with_id(document, "fixture-checkbox").unwrap();
+            assert_eq!(
+                application.model.styles.as_ref().unwrap().get(label).cursor,
+                acro_foundation::Cursor::Pointer
+            );
+            let region = application
+                .model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| {
+                    application
+                        .model
+                        .element_ancestor_from_document(document, region.node)
+                        == Some(label)
+                })
+                .copied()
+                .expect("label text has a hit region");
+            let position = Point::new(
+                region.rect.origin.x + region.rect.size.width * 0.5,
+                CHROME_HEIGHT + region.rect.origin.y + region.rect.size.height * 0.5
+                    - application.model.scroll_offset.y,
+            );
+            assert_eq!(
+                application.model.element_click_target(position),
+                Some(label)
+            );
+            let window = WindowId::new(1);
+            application
+                .model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                application.model.element_clicks.pressed_target(),
+                Some(label)
+            );
+            assert_eq!(
+                application.model.element_click_target(position),
+                Some(label)
+            );
+            let click = application
+                .model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_task
+                .expect("label text click becomes a page click task");
+            assert_eq!(
+                click,
+                BrowserTaskEvent::Click { target: label },
+                "clicked checkbox={checkbox:?}, label={label:?}"
+            );
+            application.submit_page_effects(Some(generation), None, None, Some(click), None);
+            assert_eq!(application.pending_label_defaults.len(), 1);
+
+            ApplicationHandler::event(
+                &mut application,
+                PlatformEvent::KeyDown {
+                    window,
+                    key: KeyboardKey::Tab,
+                    shift: false,
+                },
+            );
+            assert_eq!(application.deferred_label_events.len(), 1);
+
+            let first_radio = application
+                .model
+                .fixture_keyboard_radio("fixture-radio-one")
+                .unwrap();
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while application.model.focus_target() != Some(first_radio) {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("label activation and deferred Tab input wake the owner");
+                application.consume_page_updates(Some(&TestMeasurer));
+                assert_eq!(application.error, None);
+            }
+
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(document.input_checkedness(checkbox), Some(true));
+            assert!(application.pending_label_defaults.is_empty());
+            assert!(application.deferred_label_events.is_empty());
+            assert!(application.pending_tab_defaults.is_empty());
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
         fn focused_tab_keydown_keeps_its_target_until_default_is_allowed() {
             let mut model = rendered_model(800.0);
             let target = focus_fixture_keyboard_button(&mut model);
@@ -5632,6 +6074,69 @@ mod demo {
             let mut pending_defaults = VecDeque::from([pending]);
             let completed =
                 take_completed_radio_default(&mut pending_defaults, generation, wrong_key).unwrap();
+            assert!(!completed.event_matches);
+            assert!(!completed.allowed);
+        }
+
+        #[test]
+        fn label_default_result_respects_cancellation_and_target_correlation() {
+            let model = rendered_model(800.0);
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let label = element_with_id(document, "fixture-checkbox-label").unwrap();
+            let other_label = element_with_id(document, "fixture-radio-one-label").unwrap();
+            let generation = model.document_generation().unwrap();
+            let pending = PendingLabelDefault {
+                dispatch_result_id: 41,
+                generation,
+                label,
+                focused_before: None,
+            };
+            let result = |target, outcome| PageWorkerDispatchResult {
+                task: BrowserTask::new(generation, BrowserTaskEvent::Click { target })
+                    .with_dispatch_result_id(pending.dispatch_result_id),
+                outcome,
+            };
+            let allowed = result(
+                label,
+                PageTaskDispatchOutcome {
+                    click: Some(acro_script::ScriptClickDispatchOutcome::default()),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            );
+            let mut pending_defaults = VecDeque::from([pending]);
+            let completed =
+                take_completed_label_default(&mut pending_defaults, generation, allowed).unwrap();
+            assert!(completed.event_matches);
+            assert!(completed.allowed);
+            assert!(pending_defaults.is_empty());
+
+            let prevented = result(
+                label,
+                PageTaskDispatchOutcome {
+                    click: Some(acro_script::ScriptClickDispatchOutcome {
+                        default_prevented: true,
+                        ..acro_script::ScriptClickDispatchOutcome::default()
+                    }),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            );
+            let mut pending_defaults = VecDeque::from([pending]);
+            let completed =
+                take_completed_label_default(&mut pending_defaults, generation, prevented).unwrap();
+            assert!(completed.event_matches);
+            assert!(!completed.allowed);
+
+            let wrong_target = result(
+                other_label,
+                PageTaskDispatchOutcome {
+                    click: Some(acro_script::ScriptClickDispatchOutcome::default()),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            );
+            let mut pending_defaults = VecDeque::from([pending]);
+            let completed =
+                take_completed_label_default(&mut pending_defaults, generation, wrong_target)
+                    .unwrap();
             assert!(!completed.event_matches);
             assert!(!completed.allowed);
         }

@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use acro_dom::{Document, TextInputCaretMove};
+use acro_dom::{Document, NodeKind, TextInputCaretMove};
 use acro_foundation::{MAX_TEXT_INPUT_COMMIT_BYTES, NodeId};
 use acro_script::{
     DocumentBindingError, JobPumpStopReason, MAX_JOBS_PER_PUMP, ScriptBeforeInputDispatchOutcome,
@@ -225,6 +225,13 @@ fn is_supported_text_input_target(runtime: &ScriptRuntime, target: NodeId) -> bo
     matches!(
         runtime.with_document(|document| document.text_input_caret_offset(target)),
         Ok(Some(_))
+    )
+}
+
+fn is_label_element(document: &Document, target: NodeId) -> bool {
+    matches!(
+        document.node(target).map(|node| node.kind()),
+        Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("label")
     )
 }
 
@@ -541,6 +548,19 @@ impl PageTaskRunner {
                 }
                 _ => None,
             };
+            let label_click_target = match task.event() {
+                BrowserTaskEvent::Click { target }
+                    if self
+                        .runtime
+                        .as_ref()
+                        .expect("an active runner owns a script runtime")
+                        .with_document(|document| is_label_element(document, target))
+                        .unwrap_or(false) =>
+                {
+                    Some(target)
+                }
+                _ => None,
+            };
             let form_control_target = match task.event() {
                 BrowserTaskEvent::Click { target }
                 | BrowserTaskEvent::ClickWithTextInputCaret { target, .. }
@@ -577,7 +597,9 @@ impl PageTaskRunner {
                 .runtime
                 .as_mut()
                 .expect("an active runner owns a script runtime");
-            let mut checkbox_activation = if let Some(target) = click_target {
+            let mut activation_target =
+                click_target.filter(|target| label_click_target != Some(*target));
+            let mut checkbox_activation = if let Some(target) = activation_target {
                 match runtime.with_document_mut(|document| document.pre_activate_checkbox(target)) {
                     Ok(Ok(activation)) => activation,
                     _ => None,
@@ -585,7 +607,7 @@ impl PageTaskRunner {
             } else {
                 None
             };
-            let mut radio_activation = if let Some(target) = click_target {
+            let mut radio_activation = if let Some(target) = activation_target {
                 match runtime.with_document_mut(|document| document.pre_activate_radio(target)) {
                     Ok(Ok(activation)) => activation,
                     _ => None,
@@ -593,7 +615,8 @@ impl PageTaskRunner {
             } else {
                 None
             };
-            let activated_checkable = checkbox_activation.is_some() || radio_activation.is_some();
+            let mut activated_checkable =
+                checkbox_activation.is_some() || radio_activation.is_some();
             let text_input_commit = if let BrowserTaskEvent::TextInput {
                 target,
                 text,
@@ -696,6 +719,73 @@ impl PageTaskRunner {
                     0,
                     TaskRuntimeRetirementReason::Interrupted,
                 );
+            }
+            let mut activation_click_canceled = dispatch_outcome
+                .click
+                .is_some_and(|click| click.default_prevented);
+            if let Some(label) = label_click_target.filter(|_| !activation_click_canceled) {
+                let associated_control = runtime
+                    .with_document(|document| {
+                        let control = document.explicit_supported_label_control(label)?;
+                        (!document.is_within_disabled_supported_form_control(control))
+                            .then_some(control)
+                    })
+                    .ok()
+                    .flatten();
+                if let Some(control) = associated_control {
+                    activation_target = Some(control);
+                    checkbox_activation = match runtime
+                        .with_document_mut(|document| document.pre_activate_checkbox(control))
+                    {
+                        Ok(Ok(activation)) => activation,
+                        _ => None,
+                    };
+                    radio_activation = match runtime
+                        .with_document_mut(|document| document.pre_activate_radio(control))
+                    {
+                        Ok(Ok(activation)) => activation,
+                        _ => None,
+                    };
+                    activated_checkable =
+                        checkbox_activation.is_some() || radio_activation.is_some();
+                    let control_outcome = dispatch(
+                        BrowserTask::new(
+                            task.generation(),
+                            BrowserTaskEvent::Click { target: control },
+                        ),
+                        runtime,
+                    )
+                    .into();
+                    let control_click_listener_error = control_outcome
+                        .click
+                        .is_some_and(|click| click.listener_error);
+                    if control_outcome.script_error.is_some() || control_click_listener_error {
+                        self.dispatch_diagnostics.record_error(
+                            task.event(),
+                            control_outcome.script_error == Some(ScriptError::Interrupted),
+                        );
+                    }
+                    if control_outcome.script_error == Some(ScriptError::Interrupted) {
+                        if let Some(activation) = checkbox_activation.take() {
+                            let _ = runtime.with_document_mut(|document| {
+                                document.cancel_checkbox_activation(activation)
+                            });
+                        }
+                        if let Some(activation) = radio_activation.take() {
+                            let _ = runtime.with_document_mut(|document| {
+                                document.cancel_radio_activation(activation)
+                            });
+                        }
+                        return self.retire_for_task_failure(
+                            task,
+                            0,
+                            TaskRuntimeRetirementReason::Interrupted,
+                        );
+                    }
+                    activation_click_canceled = control_outcome
+                        .click
+                        .is_some_and(|click| click.default_prevented);
+                }
             }
             if let BrowserTaskEvent::SetTextInputCaret { target, offset } = task.event() {
                 let _ = runtime.with_document_mut(|document| {
@@ -842,10 +932,7 @@ impl PageTaskRunner {
                     }
                 }
             }
-            let click_canceled = dispatch_outcome
-                .click
-                .is_some_and(|click| click.default_prevented);
-            if click_canceled {
+            if activation_click_canceled {
                 if let Some(activation) = checkbox_activation.take() {
                     let _ = runtime.with_document_mut(|document| {
                         document.cancel_checkbox_activation(activation)
@@ -856,7 +943,7 @@ impl PageTaskRunner {
                         .with_document_mut(|document| document.cancel_radio_activation(activation));
                 }
             } else if activated_checkable {
-                let target = click_target.expect("only click tasks activate checkable inputs");
+                let target = activation_target.expect("only click tasks activate checkable inputs");
                 if let Err(error) = runtime.dispatch_input(target) {
                     self.dispatch_diagnostics
                         .record_error(task.event(), error == ScriptError::Interrupted);
@@ -1191,6 +1278,57 @@ mod tests {
             .append_child(status, status_text)
             .expect("status text is detached");
         (document, checkbox, status_text)
+    }
+
+    fn document_with_label_checkbox_and_status(
+        disabled: bool,
+    ) -> (Document, NodeId, NodeId, NodeId) {
+        let mut document = Document::new();
+        let label = document
+            .create_element(
+                "label",
+                vec![
+                    Attribute::new("id", "label"),
+                    Attribute::new("for", "checkbox"),
+                ],
+            )
+            .expect("label fits default document limits");
+        let checkbox_attributes = if disabled {
+            vec![
+                Attribute::new("id", "checkbox"),
+                Attribute::new("type", "checkbox"),
+                Attribute::new("disabled", ""),
+            ]
+        } else {
+            vec![
+                Attribute::new("id", "checkbox"),
+                Attribute::new("type", "checkbox"),
+            ]
+        };
+        let checkbox = document
+            .create_element("input", checkbox_attributes)
+            .expect("checkbox fits default document limits");
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("status fits default document limits");
+        let status_text = document
+            .create_text("Ready")
+            .expect("status text fits default document limits");
+        document.append_child(document.root(), label).unwrap();
+        document.append_child(document.root(), checkbox).unwrap();
+        document.append_child(document.root(), status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        (document, label, checkbox, status_text)
+    }
+
+    fn dispatch_page_click(
+        task: BrowserTask,
+        runtime: &mut ScriptRuntime,
+    ) -> PageTaskDispatchOutcome {
+        let BrowserTaskEvent::Click { target } = task.event() else {
+            return PageTaskDispatchOutcome::default();
+        };
+        PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(target))
     }
 
     fn document_with_radio_group_and_status() -> (Document, NodeId, NodeId, NodeId) {
@@ -3153,6 +3291,162 @@ mod tests {
             )),
             Ok((Some(false), Some(true), disabled_revision)),
             "the dropped click does not activate the checkbox or mutate the document"
+        );
+    }
+
+    #[test]
+    fn label_click_dispatches_label_then_control_input_and_change() {
+        let generation = generation();
+        let (document, label, checkbox, status_text) =
+            document_with_label_checkbox_and_status(false);
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, label.index());
+        enqueue(&mut runner, task);
+        let mut listeners_registered = false;
+        let mut click_dispatches = 0;
+
+        assert!(matches!(
+            runner.run_next(generation, |dispatch_task, runtime| {
+                click_dispatches += 1;
+                if !listeners_registered {
+                    assert_eq!(
+                        runtime.evaluate(
+                            "const label = document.getElementById('label'); const checkbox = document.getElementById('checkbox'); const status = document.getElementById('status').firstChild; label.addEventListener('click', () => { status.data = 'label:' + checkbox.checked; }); checkbox.addEventListener('click', () => { status.data += '|control:' + checkbox.checked; }); checkbox.addEventListener('input', () => { status.data += '|input'; }); checkbox.addEventListener('change', () => { status.data += '|change'; });"
+                        ),
+                        Ok(ScriptValue::Undefined)
+                    );
+                    listeners_registered = true;
+                }
+                dispatch_page_click(dispatch_task, runtime)
+            }),
+            PageTaskRunOutcome::CheckpointComplete { task: completed, .. } if completed == task
+        ));
+        assert_eq!(click_dispatches, 2);
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(checkbox),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some(true),
+                Some("label:false|control:true|input|change".to_owned()),
+            ))
+        );
+    }
+
+    #[test]
+    fn prevented_label_click_suppresses_associated_control_activation() {
+        let generation = generation();
+        let (document, label, checkbox, status_text) =
+            document_with_label_checkbox_and_status(false);
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, label.index());
+        enqueue(&mut runner, task);
+        let mut click_dispatches = 0;
+
+        assert!(matches!(
+            runner.run_next(generation, |dispatch_task, runtime| {
+                click_dispatches += 1;
+                assert_eq!(
+                    runtime.evaluate(
+                        "const label = document.getElementById('label'); const checkbox = document.getElementById('checkbox'); const status = document.getElementById('status').firstChild; label.addEventListener('click', event => { status.data = 'label'; event.preventDefault(); }); checkbox.addEventListener('click', () => { status.data += '|control'; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                dispatch_page_click(dispatch_task, runtime)
+            }),
+            PageTaskRunOutcome::CheckpointComplete { task: completed, .. } if completed == task
+        ));
+        assert_eq!(click_dispatches, 1);
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(checkbox),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((Some(false), Some("label".to_owned())))
+        );
+    }
+
+    #[test]
+    fn prevented_control_click_rolls_back_label_activation_and_skips_default_events() {
+        let generation = generation();
+        let (document, label, checkbox, status_text) =
+            document_with_label_checkbox_and_status(false);
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, label.index());
+        enqueue(&mut runner, task);
+        let mut listeners_registered = false;
+
+        assert!(matches!(
+            runner.run_next(generation, |dispatch_task, runtime| {
+                if !listeners_registered {
+                    assert_eq!(
+                        runtime.evaluate(
+                            "const label = document.getElementById('label'); const checkbox = document.getElementById('checkbox'); const status = document.getElementById('status').firstChild; label.addEventListener('click', () => { status.data = 'label'; }); checkbox.addEventListener('click', event => { status.data += '|control:' + checkbox.checked; event.preventDefault(); }); checkbox.addEventListener('input', () => { status.data += '|input'; }); checkbox.addEventListener('change', () => { status.data += '|change'; });"
+                        ),
+                        Ok(ScriptValue::Undefined)
+                    );
+                    listeners_registered = true;
+                }
+                dispatch_page_click(dispatch_task, runtime)
+            }),
+            PageTaskRunOutcome::CheckpointComplete { task: completed, .. } if completed == task
+        ));
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(checkbox),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((Some(false), Some("label|control:true".to_owned())))
+        );
+    }
+
+    #[test]
+    fn disabled_label_control_receives_no_synthetic_click() {
+        let generation = generation();
+        let (document, label, checkbox, status_text) =
+            document_with_label_checkbox_and_status(true);
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, label.index());
+        enqueue(&mut runner, task);
+        let mut click_dispatches = 0;
+
+        assert!(matches!(
+            runner.run_next(generation, |dispatch_task, runtime| {
+                click_dispatches += 1;
+                assert_eq!(
+                    runtime.evaluate(
+                        "const label = document.getElementById('label'); const checkbox = document.getElementById('checkbox'); const status = document.getElementById('status').firstChild; label.addEventListener('click', () => { status.data = 'label'; }); checkbox.addEventListener('click', () => { status.data += '|control'; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                dispatch_page_click(dispatch_task, runtime)
+            }),
+            PageTaskRunOutcome::CheckpointComplete { task: completed, .. } if completed == task
+        ));
+        assert_eq!(click_dispatches, 1);
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(checkbox),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((Some(false), Some("label".to_owned())))
         );
     }
 

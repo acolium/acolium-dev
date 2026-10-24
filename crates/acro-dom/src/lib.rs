@@ -1737,6 +1737,33 @@ impl Document {
         Some(false)
     }
 
+    /// Resolves an explicit `<label for>` reference to a supported control in the same tree.
+    ///
+    /// The first element with the referenced ID in tree order decides the result. This bounded
+    /// helper supports buttons, checkable inputs and the fixture's text-input state.
+    #[must_use]
+    pub fn explicit_supported_label_control(&self, label_id: NodeId) -> Option<NodeId> {
+        let NodeKind::Element(label) = self.node(label_id)?.kind() else {
+            return None;
+        };
+        if !label.tag_name.eq_ignore_ascii_case("label") {
+            return None;
+        }
+        let referenced_id = element_attribute_value(label, "for")?;
+        let tree_root = self.tree_root(label_id)?;
+        let mut current = Some(tree_root);
+        while let Some(node_id) = current {
+            let node = self.node(node_id)?;
+            if let NodeKind::Element(element) = node.kind() {
+                if element_attribute_value(element, "id") == Some(referenced_id) {
+                    return is_supported_label_control(element).then_some(node_id);
+                }
+            }
+            current = self.next_node_within_subtree(node_id, tree_root);
+        }
+        None
+    }
+
     /// Returns whether a node is inside a supported form control disabled for user interaction.
     #[must_use]
     pub fn is_within_disabled_supported_form_control(&self, id: NodeId) -> bool {
@@ -2694,6 +2721,13 @@ fn is_checkable_input(element: &ElementData) -> bool {
         && input_type(element).is_some_and(|input_type| {
             input_type.eq_ignore_ascii_case("checkbox") || input_type.eq_ignore_ascii_case("radio")
         })
+}
+
+fn is_supported_label_control(element: &ElementData) -> bool {
+    element.tag_name.eq_ignore_ascii_case("button")
+        || is_checkbox_input(element)
+        || is_radio_input(element)
+        || is_text_input(element)
 }
 
 fn is_checkbox_input(element: &ElementData) -> bool {
@@ -4720,6 +4754,106 @@ mod tests {
             "only the first legend child receives the disabled-fieldset exemption"
         );
         assert_eq!(document.checkbox_is_disabled(fieldset), None);
+    }
+
+    #[test]
+    fn explicit_supported_label_control_uses_first_same_tree_id_in_tree_order() {
+        let mut document = Document::new();
+        let choice_label = document
+            .create_element("label", vec![Attribute::new("FOR", "choice")])
+            .unwrap();
+        let later_choice = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "choice"),
+                    Attribute::new("type", "checkbox"),
+                ],
+            )
+            .unwrap();
+        let first_choice = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "choice"),
+                    Attribute::new("type", "radio"),
+                ],
+            )
+            .unwrap();
+        let blocked_label = document
+            .create_element("label", vec![Attribute::new("for", "blocked")])
+            .unwrap();
+        let first_blocked = document
+            .create_element("div", vec![Attribute::new("id", "blocked")])
+            .unwrap();
+        let later_blocked = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "blocked"),
+                    Attribute::new("type", "checkbox"),
+                ],
+            )
+            .unwrap();
+        let missing_label = document
+            .create_element("label", vec![Attribute::new("for", "missing")])
+            .unwrap();
+        let detached_label = document
+            .create_element("label", vec![Attribute::new("for", "detached")])
+            .unwrap();
+        let detached_control = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "detached"),
+                    Attribute::new("type", "checkbox"),
+                ],
+            )
+            .unwrap();
+        let implicit_label = document.create_element("label", vec![]).unwrap();
+        let implicit_control = document
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+
+        for node in [
+            choice_label,
+            first_choice,
+            later_choice,
+            blocked_label,
+            first_blocked,
+            later_blocked,
+            missing_label,
+            detached_label,
+            implicit_label,
+        ] {
+            document.append_child(document.root(), node).unwrap();
+        }
+        document
+            .append_child(implicit_label, implicit_control)
+            .unwrap();
+
+        assert_eq!(
+            document.explicit_supported_label_control(choice_label),
+            Some(first_choice),
+            "tree order, not arena allocation order, chooses among duplicate IDs"
+        );
+        assert_eq!(
+            document.explicit_supported_label_control(blocked_label),
+            None
+        );
+        assert_eq!(
+            document.explicit_supported_label_control(missing_label),
+            None
+        );
+        assert_eq!(
+            document.explicit_supported_label_control(detached_label),
+            None
+        );
+        assert_eq!(
+            document.explicit_supported_label_control(implicit_label),
+            None
+        );
+        assert!(document.node(detached_control).is_some());
     }
 
     #[test]
