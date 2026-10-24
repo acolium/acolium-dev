@@ -19,9 +19,9 @@ pub use navigation::{
 };
 pub use navigation_url::{MAX_NAVIGATION_URL_BYTES, NavigationUrl, NavigationUrlError};
 pub use page_worker::{
-    PAGE_WORKER_QUEUE_CAPACITY, PAGE_WORKER_STACK_SIZE_BYTES, PageWorker, PageWorkerExit,
-    PageWorkerPanicked, PageWorkerSnapshotWaitOutcome, PageWorkerSpawnError,
-    PageWorkerSubmitOutcome,
+    PAGE_WORKER_DISPATCH_RESULT_CAPACITY, PAGE_WORKER_QUEUE_CAPACITY, PAGE_WORKER_STACK_SIZE_BYTES,
+    PageWorker, PageWorkerDispatchResult, PageWorkerExit, PageWorkerPanicked,
+    PageWorkerSnapshotWaitOutcome, PageWorkerSpawnError, PageWorkerSubmitOutcome,
 };
 pub use stylesheet::{
     MAX_STYLESHEET_HEAD_CHILDREN, MAX_STYLESHEET_HEAD_LOOKUP_CHILDREN,

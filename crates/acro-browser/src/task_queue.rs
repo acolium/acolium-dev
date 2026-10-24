@@ -121,13 +121,34 @@ pub enum BrowserTaskEvent {
 pub struct BrowserTask {
     generation: NavigationGeneration,
     event: BrowserTaskEvent,
+    dispatch_result_id: Option<u64>,
 }
 
 impl BrowserTask {
     /// Creates a typed input task for one navigation generation.
     #[must_use]
     pub const fn new(generation: NavigationGeneration, event: BrowserTaskEvent) -> Self {
-        Self { generation, event }
+        Self {
+            generation,
+            event,
+            dispatch_result_id: None,
+        }
+    }
+
+    /// Requests a worker result for this task's host event dispatch.
+    ///
+    /// The identifier is copied into the eventual result and should be unique among outstanding
+    /// requests in the navigation generation.
+    #[must_use]
+    pub const fn with_dispatch_result_id(mut self, id: u64) -> Self {
+        self.dispatch_result_id = Some(id);
+        self
+    }
+
+    /// Returns the optional identifier for a requested host dispatch result.
+    #[must_use]
+    pub const fn dispatch_result_id(self) -> Option<u64> {
+        self.dispatch_result_id
     }
 
     /// Returns the generation that owns this task.
@@ -189,7 +210,8 @@ impl BrowserTaskQueue {
         }
     }
 
-    /// Enqueues a task, coalescing only adjacent tail pointer moves or selection updates.
+    /// Enqueues a task, coalescing adjacent tail pointer moves or selection updates without
+    /// requested dispatch results.
     pub fn push(&mut self, task: BrowserTask) -> BrowserTaskPushOutcome {
         if self.retired || task.generation != self.generation {
             return BrowserTaskPushOutcome::StaleGeneration;
@@ -212,26 +234,28 @@ impl BrowserTaskQueue {
         if self.len > 0 {
             let tail = (self.head + self.len - 1) % BROWSER_TASK_QUEUE_CAPACITY;
             if let Some(previous) = self.entries[tail] {
-                match (previous.event, task.event) {
-                    (
-                        BrowserTaskEvent::PointerMove { .. },
-                        BrowserTaskEvent::PointerMove { .. },
-                    ) => {
-                        self.entries[tail] = Some(task);
-                        return BrowserTaskPushOutcome::CoalescedPointerMove;
+                if previous.dispatch_result_id().is_none() && task.dispatch_result_id().is_none() {
+                    match (previous.event, task.event) {
+                        (
+                            BrowserTaskEvent::PointerMove { .. },
+                            BrowserTaskEvent::PointerMove { .. },
+                        ) => {
+                            self.entries[tail] = Some(task);
+                            return BrowserTaskPushOutcome::CoalescedPointerMove;
+                        }
+                        (
+                            BrowserTaskEvent::SetTextInputSelection {
+                                target: previous_target,
+                                anchor: previous_anchor,
+                                ..
+                            },
+                            BrowserTaskEvent::SetTextInputSelection { target, anchor, .. },
+                        ) if previous_target == target && previous_anchor == anchor => {
+                            self.entries[tail] = Some(task);
+                            return BrowserTaskPushOutcome::CoalescedTextInputSelection;
+                        }
+                        _ => {}
                     }
-                    (
-                        BrowserTaskEvent::SetTextInputSelection {
-                            target: previous_target,
-                            anchor: previous_anchor,
-                            ..
-                        },
-                        BrowserTaskEvent::SetTextInputSelection { target, anchor, .. },
-                    ) if previous_target == target && previous_anchor == anchor => {
-                        self.entries[tail] = Some(task);
-                        return BrowserTaskPushOutcome::CoalescedTextInputSelection;
-                    }
-                    _ => {}
                 }
             }
         }
@@ -536,6 +560,58 @@ mod tests {
 
         assert_eq!(queue.push(task), BrowserTaskPushOutcome::Queued);
         assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(task));
+    }
+
+    #[test]
+    fn queue_preserves_dispatch_result_correlation_id() {
+        let generation = generation();
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: NodeId::from_index(3).expect("test node ID fits"),
+                key: BrowserKey::Enter,
+                shift: false,
+            },
+        )
+        .with_dispatch_result_id(42);
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        assert_eq!(task.dispatch_result_id(), Some(42));
+        assert_eq!(queue.push(task), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(task));
+    }
+
+    #[test]
+    fn dispatch_result_tasks_are_not_removed_by_input_coalescing() {
+        let generation = generation();
+        let first = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::PointerMove {
+                position: Point::new(1.0, 2.0),
+            },
+        )
+        .with_dispatch_result_id(10);
+        let middle = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::PointerMove {
+                position: Point::new(3.0, 4.0),
+            },
+        );
+        let last = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::PointerMove {
+                position: Point::new(5.0, 6.0),
+            },
+        )
+        .with_dispatch_result_id(11);
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        assert_eq!(queue.push(first), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.push(middle), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.push(last), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(first));
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(middle));
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(last));
     }
 
     #[test]

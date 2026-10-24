@@ -22,6 +22,18 @@ const _: [(); 2 * 1024 * 1024] = [(); PAGE_WORKER_STACK_SIZE_BYTES];
 
 /// Maximum number of input tasks retained while one page worker is busy.
 pub const PAGE_WORKER_QUEUE_CAPACITY: usize = BROWSER_TASK_QUEUE_CAPACITY;
+/// Maximum dispatch results retained until the worker owner consumes them.
+pub const PAGE_WORKER_DISPATCH_RESULT_CAPACITY: usize = BROWSER_TASK_QUEUE_CAPACITY;
+
+/// A requested host dispatch result returned by a page worker.
+#[must_use]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PageWorkerDispatchResult {
+    /// The dispatched task, including its caller-supplied result identifier.
+    pub task: BrowserTask,
+    /// Script event results, with listener errors kept separate from cancellation.
+    pub outcome: PageTaskDispatchOutcome,
+}
 
 struct PageWorkerIngress {
     state: Mutex<PageWorkerIngressState>,
@@ -168,6 +180,7 @@ pub struct PageWorker {
     ingress: Arc<PageWorkerIngress>,
     snapshots: LatestDocumentSnapshot,
     snapshot_notifications: Receiver<()>,
+    dispatch_results: Receiver<PageWorkerDispatchResult>,
     dispatch_diagnostics: PageDispatchDiagnosticsHandle,
     stop_requested: Arc<AtomicBool>,
     exit_state: Arc<Mutex<Option<PageWorkerExit>>>,
@@ -178,7 +191,18 @@ struct PageWorkerCallbacks<Dispatch, Wake> {
     dispatch: Dispatch,
     update_ready: Wake,
     notify_diagnostics: bool,
+    notify_dispatch_results: bool,
     notify_capacity: bool,
+}
+
+struct PageWorkerWakePolicy {
+    diagnostics: bool,
+    dispatch_results: bool,
+}
+
+struct PageWorkerChannels {
+    notifications: SyncSender<()>,
+    dispatch_results: SyncSender<PageWorkerDispatchResult>,
 }
 
 impl PageWorker {
@@ -209,16 +233,16 @@ impl PageWorker {
         )
     }
 
-    /// Creates a page runtime and calls `on_update_ready` when a changed snapshot or dispatch
-    /// diagnostic first occupies the bounded notification slot, or when capacity becomes
-    /// available for a task whose prior submission was rejected by queue pressure or lock
-    /// contention.
+    /// Creates a page runtime and calls `on_update_ready` when a changed snapshot, dispatch
+    /// diagnostic or requested dispatch result first occupies the bounded notification slot, or
+    /// when capacity becomes available for a task whose prior submission was rejected by queue
+    /// pressure or lock contention.
     ///
     /// The callback runs on the worker thread, must return promptly, and should only signal the
     /// worker-owning thread. Snapshot and diagnostic notifications coalesce in the one-slot
     /// mailbox. Capacity retry wakes coalesce separately until a consumer calls
-    /// [`Self::take_snapshot`]. Dispatch diagnostics remain available through
-    /// [`Self::dispatch_diagnostics`]. A
+    /// [`Self::take_snapshot`] or [`Self::take_dispatch_results`]. Dispatch diagnostics remain
+    /// available through [`Self::dispatch_diagnostics`]. A
     /// capacity-only wake has no snapshot and does not satisfy [`Self::wait_for_snapshot`]. A
     /// panic retires the worker like a panic in `dispatch`.
     pub fn spawn_with_update_wakeup<DispatchOutcome>(
@@ -238,7 +262,10 @@ impl PageWorker {
             script_limits,
             snapshot_limits,
             dispatch,
-            true,
+            PageWorkerWakePolicy {
+                diagnostics: true,
+                dispatch_results: true,
+            },
             on_update_ready,
         )
     }
@@ -249,7 +276,7 @@ impl PageWorker {
         script_limits: ScriptLimits,
         snapshot_limits: DocumentSnapshotLimits,
         dispatch: impl FnMut(BrowserTask, &mut ScriptRuntime) -> DispatchOutcome + Send + 'static,
-        notify_diagnostics: bool,
+        wake_policy: PageWorkerWakePolicy,
         on_update_ready: impl FnMut() + Send + 'static,
     ) -> Result<Self, PageWorkerSpawnError>
     where
@@ -257,6 +284,8 @@ impl PageWorker {
     {
         let (startup_sender, startup_receiver) = mpsc::sync_channel(1);
         let (notification_sender, snapshot_notifications) = mpsc::sync_channel(1);
+        let (dispatch_result_sender, dispatch_results) =
+            mpsc::sync_channel(PAGE_WORKER_DISPATCH_RESULT_CAPACITY);
         let ingress = Arc::new(PageWorkerIngress::new(generation));
         let worker_ingress = Arc::clone(&ingress);
         let snapshots = LatestDocumentSnapshot::with_initial_revision(
@@ -304,13 +333,17 @@ impl PageWorker {
                     generation,
                     worker_ingress,
                     worker_snapshots,
-                    notification_sender,
+                    PageWorkerChannels {
+                        notifications: notification_sender,
+                        dispatch_results: dispatch_result_sender,
+                    },
                     worker_stop_requested,
                     PageWorkerCallbacks {
                         dispatch,
                         update_ready: on_update_ready,
-                        notify_diagnostics,
-                        notify_capacity: notify_diagnostics,
+                        notify_diagnostics: wake_policy.diagnostics,
+                        notify_dispatch_results: wake_policy.dispatch_results,
+                        notify_capacity: wake_policy.diagnostics,
                     },
                 );
                 *worker_exit_state
@@ -326,6 +359,7 @@ impl PageWorker {
                 ingress,
                 snapshots,
                 snapshot_notifications,
+                dispatch_results,
                 dispatch_diagnostics,
                 stop_requested,
                 exit_state,
@@ -343,8 +377,8 @@ impl PageWorker {
     }
 
     /// Creates a page runtime and calls `on_snapshot_ready` only when a changed snapshot first
-    /// occupies the bounded notification slot. Dispatch diagnostics remain available through
-    /// [`Self::dispatch_diagnostics`] but do not invoke this callback.
+    /// occupies the bounded notification slot. Dispatch diagnostics and requested dispatch
+    /// results remain available through their take methods but do not invoke this callback.
     pub fn spawn_with_snapshot_wakeup<DispatchOutcome>(
         generation: NavigationGeneration,
         document: Document,
@@ -362,7 +396,10 @@ impl PageWorker {
             script_limits,
             snapshot_limits,
             dispatch,
-            false,
+            PageWorkerWakePolicy {
+                diagnostics: false,
+                dispatch_results: false,
+            },
             on_snapshot_ready,
         )
     }
@@ -441,6 +478,23 @@ impl PageWorker {
             .retry_notification_pending
             .store(false, Ordering::Release);
         self.snapshots.take(current_generation)
+    }
+
+    /// Delivers every currently queued task dispatch result to `on_result` without blocking.
+    ///
+    /// Call this from the owner thread after the update wake callback. Results use bounded
+    /// storage, and the worker applies backpressure if that storage fills. Draining results wakes
+    /// a worker waiting for capacity. The shared update notification is acknowledged before the
+    /// drain, so a result published concurrently either appears here or schedules another wake.
+    pub fn take_dispatch_results(&self, mut on_result: impl FnMut(PageWorkerDispatchResult)) {
+        let _ = self.snapshot_notifications.try_recv();
+        self.ingress
+            .retry_notification_pending
+            .store(false, Ordering::Release);
+        while let Ok(result) = self.dispatch_results.try_recv() {
+            self.ingress.wake_worker();
+            on_result(result);
+        }
     }
 
     /// Waits up to `timeout` for a snapshot and returns the latest pending revision.
@@ -553,7 +607,7 @@ fn run_worker<Dispatch, DispatchOutcome, Wake>(
     generation: NavigationGeneration,
     ingress: Arc<PageWorkerIngress>,
     snapshots: LatestDocumentSnapshot,
-    notifications: SyncSender<()>,
+    channels: PageWorkerChannels,
     stop_requested: Arc<AtomicBool>,
     mut callbacks: PageWorkerCallbacks<Dispatch, Wake>,
 ) -> PageWorkerExit
@@ -568,7 +622,7 @@ where
             generation,
             &ingress,
             snapshots,
-            &notifications,
+            &channels,
             &stop_requested,
             &mut callbacks,
         )
@@ -584,7 +638,7 @@ fn run_worker_loop<Dispatch, DispatchOutcome, Wake>(
     generation: NavigationGeneration,
     ingress: &PageWorkerIngress,
     snapshots: LatestDocumentSnapshot,
-    notifications: &SyncSender<()>,
+    channels: &PageWorkerChannels,
     stop_requested: &AtomicBool,
     callbacks: &mut PageWorkerCallbacks<Dispatch, Wake>,
 ) -> PageWorkerExit
@@ -644,6 +698,7 @@ where
         }
 
         let mut dispatch_task = true;
+        let mut dispatched_outcome = None;
         loop {
             if stop_requested.load(Ordering::Acquire) {
                 return PageWorkerExit::Shutdown {
@@ -655,7 +710,9 @@ where
             let outcome = if dispatch_task {
                 dispatch_task = false;
                 runner.run_next(generation, |task, runtime| {
-                    (callbacks.dispatch)(task, runtime)
+                    let outcome = (callbacks.dispatch)(task, runtime).into();
+                    dispatched_outcome = Some(outcome);
+                    outcome
                 })
             } else {
                 runner.run_next(generation, |_, _| -> DispatchOutcome {
@@ -668,7 +725,7 @@ where
             match outcome {
                 PageTaskRunOutcome::MicrotasksPending { .. } => {
                     notify_update(
-                        notifications,
+                        &channels.notifications,
                         &mut callbacks.update_ready,
                         diagnostics_changed,
                     );
@@ -676,6 +733,20 @@ where
                 }
                 PageTaskRunOutcome::CheckpointComplete { .. } => {
                     if stop_requested.load(Ordering::Acquire) {
+                        return PageWorkerExit::Shutdown {
+                            discarded_queued_tasks: 0,
+                            discarded_active_task: true,
+                        };
+                    }
+                    if !publish_dispatch_result(
+                        task,
+                        dispatched_outcome.unwrap_or_default(),
+                        &channels.dispatch_results,
+                        &channels.notifications,
+                        stop_requested,
+                        callbacks.notify_dispatch_results,
+                        &mut callbacks.update_ready,
+                    ) {
                         return PageWorkerExit::Shutdown {
                             discarded_queued_tasks: 0,
                             discarded_active_task: true,
@@ -690,7 +761,11 @@ where
                         }
                         DocumentSnapshotCaptureOutcome::Unchanged { .. } => {}
                         outcome => {
-                            notify_update(notifications, &mut callbacks.update_ready, update_ready);
+                            notify_update(
+                                &channels.notifications,
+                                &mut callbacks.update_ready,
+                                update_ready,
+                            );
                             return PageWorkerExit::SnapshotRejected {
                                 task,
                                 outcome,
@@ -698,7 +773,11 @@ where
                             };
                         }
                     }
-                    notify_update(notifications, &mut callbacks.update_ready, update_ready);
+                    notify_update(
+                        &channels.notifications,
+                        &mut callbacks.update_ready,
+                        update_ready,
+                    );
                     break;
                 }
                 PageTaskRunOutcome::RuntimeRetired {
@@ -708,6 +787,20 @@ where
                     discarded_tasks,
                     document_preserved,
                 } => {
+                    if !publish_dispatch_result(
+                        task,
+                        dispatched_outcome.unwrap_or_default(),
+                        &channels.dispatch_results,
+                        &channels.notifications,
+                        stop_requested,
+                        callbacks.notify_dispatch_results,
+                        &mut callbacks.update_ready,
+                    ) {
+                        return PageWorkerExit::Shutdown {
+                            discarded_queued_tasks: 0,
+                            discarded_active_task: true,
+                        };
+                    }
                     let mut update_ready = diagnostics_changed;
                     let snapshot_capture = runner.capture_document_snapshot(&snapshots);
                     if matches!(
@@ -717,7 +810,11 @@ where
                     ) {
                         update_ready = true;
                     }
-                    notify_update(notifications, &mut callbacks.update_ready, update_ready);
+                    notify_update(
+                        &channels.notifications,
+                        &mut callbacks.update_ready,
+                        update_ready,
+                    );
                     return PageWorkerExit::RuntimeRetired {
                         task,
                         reason,
@@ -731,7 +828,7 @@ where
                     discarded_tasks, ..
                 } => {
                     notify_update(
-                        notifications,
+                        &channels.notifications,
                         &mut callbacks.update_ready,
                         diagnostics_changed,
                     );
@@ -742,7 +839,7 @@ where
                 }
                 PageTaskRunOutcome::Idle | PageTaskRunOutcome::Retired => {
                     notify_update(
-                        notifications,
+                        &channels.notifications,
                         &mut callbacks.update_ready,
                         diagnostics_changed,
                     );
@@ -751,6 +848,37 @@ where
                         discarded_queued_tasks: 0,
                     };
                 }
+            }
+        }
+    }
+}
+
+fn publish_dispatch_result<Wake: FnMut()>(
+    task: BrowserTask,
+    outcome: PageTaskDispatchOutcome,
+    dispatch_results: &SyncSender<PageWorkerDispatchResult>,
+    notifications: &SyncSender<()>,
+    stop_requested: &AtomicBool,
+    notify_result: bool,
+    on_update_ready: &mut Wake,
+) -> bool {
+    if task.dispatch_result_id().is_none() {
+        return true;
+    }
+    let result = PageWorkerDispatchResult { task, outcome };
+    loop {
+        match dispatch_results.try_send(result) {
+            Ok(()) => {
+                if notify_result {
+                    notify_update(notifications, on_update_ready, true);
+                }
+                return true;
+            }
+            Err(mpsc::TrySendError::Full(_)) if !stop_requested.load(Ordering::Acquire) => {
+                thread::park();
+            }
+            Err(mpsc::TrySendError::Full(_) | mpsc::TrySendError::Disconnected(_)) => {
+                return false;
             }
         }
     }
@@ -838,8 +966,8 @@ mod tests {
     };
 
     use super::{
-        PAGE_WORKER_QUEUE_CAPACITY, PageWorker, PageWorkerExit, PageWorkerSnapshotWaitOutcome,
-        PageWorkerSubmitOutcome,
+        PAGE_WORKER_DISPATCH_RESULT_CAPACITY, PAGE_WORKER_QUEUE_CAPACITY, PageWorker,
+        PageWorkerExit, PageWorkerSnapshotWaitOutcome, PageWorkerSubmitOutcome,
     };
 
     fn generation() -> crate::NavigationGeneration {
@@ -1004,6 +1132,148 @@ mod tests {
                 discarded_queued_tasks: 0,
                 discarded_active_task: false,
             })
+        ));
+    }
+
+    #[test]
+    fn requested_keydown_result_wakes_owner_without_a_document_snapshot() {
+        let generation = generation();
+        let document = acro_html::parse(
+            "<!doctype html><html><body><a id='link' href='#next'>Next</a></body></html>",
+        )
+        .expect("trusted fixture parses");
+        let target = document
+            .node_ids()
+            .find(|node_id| {
+                matches!(document.node(*node_id).map(acro_dom::Node::kind),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "link"))
+            })
+            .expect("link has a stable node ID");
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let mut listener_registered = false;
+        let worker = PageWorker::spawn_with_update_wakeup(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |task, runtime| {
+                if !listener_registered {
+                    assert_eq!(
+                        runtime.evaluate(
+                            "document.getElementById('link').addEventListener('keydown', event => event.preventDefault())"
+                        ),
+                        Ok(ScriptValue::Undefined)
+                    );
+                    listener_registered = true;
+                }
+                let BrowserTaskEvent::KeyDown { target, key, shift } = task.event() else {
+                    panic!("worker receives the requested keydown event");
+                };
+                PageTaskDispatchOutcome::from(runtime.dispatch_key_down_with_outcome(
+                    target,
+                    key.script_key(),
+                    shift,
+                ))
+            },
+            move || {
+                let _ = wake_sender.try_send(());
+            },
+        )
+        .expect("worker runtime starts");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target,
+                key: BrowserKey::Enter,
+                shift: false,
+            },
+        )
+        .with_dispatch_result_id(42);
+
+        assert_eq!(
+            submit_after_transient_contention(&worker, task),
+            PageWorkerSubmitOutcome::Queued
+        );
+        wake_receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the dispatch result wakes the owner");
+        assert!(matches!(
+            worker.take_snapshot(generation),
+            crate::DocumentSnapshotTakeOutcome::Empty
+        ));
+
+        let mut received = None;
+        worker.take_dispatch_results(|result| received = Some(result));
+        let result = received.expect("the requested result is returned");
+        assert_eq!(result.task, task);
+        assert_eq!(result.task.dispatch_result_id(), Some(42));
+        assert_eq!(
+            result.outcome.keydown,
+            Some(acro_script::ScriptKeyDownDispatchOutcome {
+                listeners_invoked: true,
+                default_prevented: true,
+                listener_error: false,
+            })
+        );
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
+    }
+
+    #[test]
+    fn shutdown_releases_worker_parked_by_full_dispatch_result_queue() {
+        let generation = generation();
+        let document = Document::new();
+        let target = NodeId::from_index(0).expect("document root node ID fits");
+        let (dispatch_sender, dispatch_receiver) = mpsc::channel();
+        let worker = PageWorker::spawn(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |task, _| {
+                dispatch_sender
+                    .send(task.dispatch_result_id())
+                    .expect("test observes each dispatched task");
+                PageTaskDispatchOutcome::default()
+            },
+        )
+        .expect("worker runtime starts");
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        for id in 0..=PAGE_WORKER_DISPATCH_RESULT_CAPACITY as u64 {
+            let task = BrowserTask::new(generation, BrowserTaskEvent::Click { target })
+                .with_dispatch_result_id(id);
+            loop {
+                let outcome = worker.submit(task);
+                if outcome == PageWorkerSubmitOutcome::Queued {
+                    break;
+                }
+                assert!(
+                    matches!(
+                        outcome,
+                        PageWorkerSubmitOutcome::QueueFull | PageWorkerSubmitOutcome::Contended
+                    ) && std::time::Instant::now() < deadline,
+                    "bounded task admission eventually accepts the task, got {outcome:?}"
+                );
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+        for id in 0..=PAGE_WORKER_DISPATCH_RESULT_CAPACITY as u64 {
+            assert_eq!(
+                dispatch_receiver.recv_timeout(Duration::from_secs(5)),
+                Ok(Some(id)),
+                "the worker reaches the next result after the result queue fills"
+            );
+        }
+
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown { .. })
         ));
     }
 
@@ -1183,15 +1453,22 @@ mod tests {
         )
         .expect("worker runtime starts");
 
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::PointerMove {
+                position: Point::new(4.0, 8.0),
+            },
+        )
+        .with_dispatch_result_id(7);
         assert_eq!(
-            submit_click_after_transient_contention(&worker, generation),
+            submit_after_transient_contention(&worker, task),
             PageWorkerSubmitOutcome::Queued
         );
         dispatch_receiver
             .recv_timeout(std::time::Duration::from_secs(5))
             .expect("the worker starts the diagnostic-only dispatch");
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while worker.dispatch_diagnostics().click_dispatch_errors == 0 {
+        while worker.dispatch_diagnostics().other_dispatch_errors == 0 {
             assert!(
                 std::time::Instant::now() < deadline,
                 "the worker records the diagnostic before its terminal exit"
@@ -1201,11 +1478,25 @@ mod tests {
         assert_eq!(
             worker.dispatch_diagnostics(),
             PageDispatchDiagnostics {
-                click_dispatch_errors: 1,
+                other_dispatch_errors: 1,
                 interrupted_dispatches: 1,
                 ..PageDispatchDiagnostics::default()
             },
             "diagnostics remain observable without a snapshot wake"
+        );
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while worker.exit_reason().is_none() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the worker publishes the dispatch result before retiring"
+            );
+            std::thread::yield_now();
+        }
+        let mut result = None;
+        worker.take_dispatch_results(|value| result = Some(value));
+        assert_eq!(
+            result.map(|value| (value.task, value.outcome.script_error)),
+            Some((task, Some(ScriptError::Interrupted)))
         );
         assert!(matches!(
             worker.shutdown(),
