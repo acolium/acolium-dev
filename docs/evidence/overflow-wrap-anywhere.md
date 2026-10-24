@@ -20,9 +20,9 @@ The host was arm64 macOS 14.7.1 (Darwin 23.6.0), with Rust 1.87.0. The determini
 
 | Input | Mode | Output lines | Median µs/run | Retained bytes |
 | ---: | --- | ---: | ---: | ---: |
-| 4,096 bytes | `normal` | 1 | 53.832 | 98,352 |
-| 4,096 bytes | `anywhere` | 86 | 181.618 | 99,840 |
-| 65,536 bytes | `normal` | 1 | 908.958 | 1,572,912 |
-| 65,536 bytes | `anywhere` | 1,366 | 3,093.459 | 1,597,440 |
+| 4,096 bytes | `normal` | 1 | 62.141 | 98,352 |
+| 4,096 bytes | `anywhere` | 86 | 187.920 | 99,840 |
+| 65,536 bytes | `normal` | 1 | 854.395 | 1,572,912 |
+| 65,536 bytes | `anywhere` | 1,366 | 2,959.729 | 1,597,440 |
 
 The two modes produce different output counts: `normal` retains the overflowing token intact, while `anywhere` emits one line per fitting group of graphemes. The timing difference therefore measures the additional line planning and output work for this synthetic input; it does not establish general browser performance or cost under native shaping.
