@@ -2663,12 +2663,14 @@ fn build_flex_context(
                 free_space / (2.0 * item_count as f32)
             }
             JustifyContent::SpaceAround => 0.0,
+            JustifyContent::SpaceEvenly => free_space / (item_count as f32 + 1.0),
         }
     };
     let between_space = if free_space > 0.0 && items.len() > 1 {
         match style.justify_content {
             JustifyContent::SpaceBetween => free_space / (items.len() - 1) as f32,
             JustifyContent::SpaceAround => free_space / item_count as f32,
+            JustifyContent::SpaceEvenly => free_space / (item_count as f32 + 1.0),
             JustifyContent::FlexStart | JustifyContent::Center | JustifyContent::FlexEnd => 0.0,
         }
     } else {
@@ -5879,6 +5881,7 @@ mod tests {
             ("flex-end", [60.0, 80.0]),
             ("space-between", [0.0, 80.0]),
             ("space-around", [15.0, 65.0]),
+            ("space-evenly", [20.0, 60.0]),
         ] {
             let source = format!(
                 "<div style='display:flex;width:100px;height:30px;justify-content:{justify}'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div></div>"
@@ -5930,6 +5933,7 @@ mod tests {
             ("flex-end", [50.0, 80.0]),
             ("space-between", [0.0, 80.0]),
             ("space-around", [12.5, 67.5]),
+            ("space-evenly", [50.0 / 3.0, 190.0 / 3.0]),
         ] {
             let source = format!(
                 "<div style='display:flex;width:100px;height:30px;column-gap:10px;justify-content:{justify}'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div></div>"
@@ -5950,7 +5954,14 @@ mod tests {
                     .x
             };
 
-            assert_eq!([x("first"), x("second")], expected, "{justify}");
+            let actual = [x("first"), x("second")];
+            if justify == "space-evenly" {
+                for (actual, expected) in actual.into_iter().zip(expected) {
+                    assert!((actual - expected).abs() < 0.001, "{justify}: {actual}");
+                }
+            } else {
+                assert_eq!(actual, expected, "{justify}");
+            }
         }
     }
 
@@ -5974,6 +5985,36 @@ mod tests {
                 .x
         };
 
+        assert_eq!(x("single-item"), 40.0);
+        assert_eq!([x("first"), x("second")], [0.0, 20.0]);
+    }
+
+    #[test]
+    fn single_line_flex_space_evenly_centers_one_item_and_starts_overflow() {
+        let document = parse(
+            "<div id='empty' style='display:flex;width:100px;height:20px;justify-content:space-evenly'><div id='empty-item' style='display:none;width:20px;height:10px'></div></div><div id='single' style='display:flex;width:100px;height:20px;justify-content:space-evenly'><div id='single-item' style='width:20px;height:10px'></div></div><div id='overflow' style='display:flex;width:30px;height:20px;justify-content:space-evenly'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 80.0), &FixedMeasurer).unwrap();
+        let x = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+                .origin
+                .x
+        };
+
+        assert!(
+            !layout
+                .boxes
+                .iter()
+                .any(|fragment| fragment.node == node_with_id(&document, "empty-item"))
+        );
         assert_eq!(x("single-item"), 40.0);
         assert_eq!([x("first"), x("second")], [0.0, 20.0]);
     }

@@ -2908,6 +2908,7 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 "flex-end" | "end" => Some(Property::JustifyContent(JustifyContent::FlexEnd)),
                 "space-between" => Some(Property::JustifyContent(JustifyContent::SpaceBetween)),
                 "space-around" => Some(Property::JustifyContent(JustifyContent::SpaceAround)),
+                "space-evenly" => Some(Property::JustifyContent(JustifyContent::SpaceEvenly)),
                 _ => None,
             }
             .into_iter()
