@@ -7,6 +7,7 @@
 
 use acro_dom::{Attribute, Document, DocumentLimits, DomError, NodeKind};
 use acro_foundation::NodeId;
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 #[cfg(test)]
@@ -81,6 +82,27 @@ pub fn parse(source: &str) -> Result<Document, ParseError> {
 #[must_use = "parsing creates the document used by later rendering stages"]
 pub fn parse_with_limits(source: &str, limits: DocumentLimits) -> Result<Document, ParseError> {
     Parser::new(source, limits)?.parse()
+}
+
+fn normalize_literal_line_endings(input: &str) -> Cow<'_, str> {
+    let Some(first_carriage_return) = input.find('\r') else {
+        return Cow::Borrowed(input);
+    };
+
+    let mut normalized = String::with_capacity(input.len());
+    normalized.push_str(&input[..first_carriage_return]);
+    let mut characters = input[first_carriage_return..].chars().peekable();
+    while let Some(character) = characters.next() {
+        if character == '\r' {
+            if characters.peek() == Some(&'\n') {
+                characters.next();
+            }
+            normalized.push('\n');
+        } else {
+            normalized.push(character);
+        }
+    }
+    Cow::Owned(normalized)
 }
 
 struct Parser<'a> {
@@ -817,10 +839,10 @@ impl<'a> Parser<'a> {
         };
         let text_end = closing_start.unwrap_or(self.bytes.len());
         if text_start < text_end {
-            let source_text = &self.source[text_start..text_end];
+            let source_text = normalize_literal_line_endings(&self.source[text_start..text_end]);
             let text = match mode {
-                TextMode::RawText => Box::<str>::from(source_text),
-                TextMode::RcData { .. } => decode_entities(source_text, false),
+                TextMode::RawText => Box::<str>::from(source_text.as_ref()),
+                TextMode::RcData { .. } => decode_entities(source_text.as_ref(), false),
             };
             if !text.is_empty() {
                 let text = self
@@ -1145,7 +1167,8 @@ impl<'a> Parser<'a> {
         if self.position == start {
             return Ok(());
         }
-        let decoded = decode_entities(&self.source[start..self.position], false);
+        let source_text = normalize_literal_line_endings(&self.source[start..self.position]);
+        let decoded = decode_entities(source_text.as_ref(), false);
         if decoded.is_empty() {
             return Ok(());
         }
@@ -2151,6 +2174,24 @@ mod tests {
                 document.children(textarea).next().and_then(|id| document.node(id)),
                 Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == expected)
             ));
+        }
+    }
+
+    #[test]
+    fn normalizes_literal_line_endings_before_decoding_text_references() {
+        for (source, expected) in [
+            ("<div>a\r\nb\rc&#13;d</div>", "a\nb\nc\rd"),
+            ("<textarea>\r\nfirst\rsecond</textarea>", "first\nsecond"),
+            ("<script>raw\r\ntext\rsource</script>", "raw\ntext\nsource"),
+        ] {
+            let document = parse(source).unwrap();
+            assert!(
+                document.node_ids().any(|node_id| {
+                    matches!(document.node(node_id).map(|node| node.kind()),
+                    Some(NodeKind::Text(text)) if &**text == expected)
+                }),
+                "missing normalized text {expected:?} from {source:?}"
+            );
         }
     }
 
