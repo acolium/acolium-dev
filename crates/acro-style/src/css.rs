@@ -6,8 +6,8 @@ use acro_foundation::{Cursor, NodeId};
 
 use crate::{
     AlignItems, BorderStyle, BoxSizing, Color, Display, JustifyContent, LengthPercentage,
-    LineHeight, MediaViewport, Overflow, Position, TextAlign, VerticalAlign, Visibility,
-    WhiteSpace,
+    LineHeight, MediaViewport, Overflow, OverflowWrap, Position, TextAlign, VerticalAlign,
+    Visibility, WhiteSpace,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -35,6 +35,7 @@ pub(super) enum Property {
     BoxSizing(BoxSizing),
     TextAlign(TextAlign),
     WhiteSpace(WhiteSpace),
+    OverflowWrap(OverflowWrap),
     VerticalAlign(VerticalAlign),
     Position(Position),
     Left(Option<f32>),
@@ -2946,6 +2947,13 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
             }
             .into_iter()
             .collect(),
+            "overflow-wrap" => match value.to_ascii_lowercase().as_str() {
+                "normal" => Some(Property::OverflowWrap(OverflowWrap::Normal)),
+                "anywhere" => Some(Property::OverflowWrap(OverflowWrap::Anywhere)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
             "vertical-align" => match value.to_ascii_lowercase().as_str() {
                 "baseline" => Some(Property::VerticalAlign(VerticalAlign::Baseline)),
                 "top" => Some(Property::VerticalAlign(VerticalAlign::Top)),
@@ -3731,7 +3739,7 @@ mod tests {
     };
     use crate::{
         BorderStyle, BoxSizing, Color, Cursor, LengthPercentage, LineHeight, MediaViewport,
-        Overflow, Position, TextAlign, VerticalAlign, Visibility, WhiteSpace,
+        Overflow, OverflowWrap, Position, TextAlign, VerticalAlign, Visibility, WhiteSpace,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -4290,6 +4298,19 @@ mod tests {
                 Property::WhiteSpace(WhiteSpace::PreLine),
                 Property::WhiteSpace(WhiteSpace::NoWrap),
                 Property::WhiteSpace(WhiteSpace::Normal),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_bounded_overflow_wrap_values() {
+        assert_eq!(
+            parse_declarations(
+                "overflow-wrap: ANYWHERE; overflow-wrap: normal; overflow-wrap: break-word; word-wrap: anywhere;"
+            ),
+            [
+                Property::OverflowWrap(OverflowWrap::Anywhere),
+                Property::OverflowWrap(OverflowWrap::Normal),
             ]
         );
     }

@@ -4,6 +4,7 @@
 use core::num::NonZeroU32;
 use std::collections::HashSet;
 use std::sync::Arc;
+use unicode_segmentation::UnicodeSegmentation;
 
 /// A source string slot scoped to one immutable `TextResources` collection.
 /// Renderers that cache derived resources across scene replacements must also
@@ -45,6 +46,8 @@ pub enum TextWrapMode {
     #[default]
     Wrap,
     NoWrap,
+    /// Add grapheme-safe emergency breaks when no ordinary opportunity fits the line.
+    Anywhere,
 }
 
 /// A line-break opportunity at a UTF-8 byte boundary in the source string.
@@ -243,6 +246,8 @@ pub fn plan_text_lines_with_edge_widths<'a>(
 /// Plan line ranges with optional width constraints and soft wrapping control.
 ///
 /// `NoWrap` ignores allowed soft-wrap opportunities but still ends lines at mandatory breaks.
+/// `Anywhere` keeps ordinary opportunities preferred and adds grapheme-safe emergency breaks
+/// only when no ordinary opportunity fits the current line.
 #[allow(clippy::too_many_arguments)]
 pub fn plan_text_lines_with_edge_widths_and_wrap_mode<'a>(
     text: &str,
@@ -390,6 +395,61 @@ fn plan_text_lines_in_scratch(
             (width_through(end) - width_through(start), true)
         }
     };
+    let find_anywhere_break = |start: usize, before: usize, width_limit: f32| {
+        let mut first_content_boundary = None;
+        let mut last_fitting_boundary = None;
+        let mut has_collapsible_whitespace = false;
+        let mut prefix_index = prefix.partition_point(|(end, _)| *end <= start as u32);
+        let width_before_start = if prefix_index == 0 {
+            0.0
+        } else {
+            prefix[prefix_index - 1].1
+        };
+        let mut cluster_index =
+            ordered_clusters.partition_point(|cluster| cluster.range.start < start as u32);
+        for (relative_start, grapheme) in text[start..before].grapheme_indices(true) {
+            let candidate = start + relative_start + grapheme.len();
+            if candidate >= before {
+                continue;
+            }
+            has_collapsible_whitespace |= grapheme.chars().any(is_collapsible_line_edge_whitespace);
+            while prefix_index < prefix.len() && prefix[prefix_index].0 <= candidate as u32 {
+                prefix_index += 1;
+            }
+            while cluster_index < ordered_clusters.len()
+                && ordered_clusters[cluster_index].range.start < candidate as u32
+            {
+                cluster_index += 1;
+            }
+            if cluster_index != 0 && max_ends[cluster_index - 1] > candidate as u32 {
+                continue;
+            }
+            let (width, has_content) = if has_collapsible_whitespace {
+                line_fit_width(start, candidate)
+            } else {
+                let width_through_candidate = if prefix_index == 0 {
+                    0.0
+                } else {
+                    prefix[prefix_index - 1].1
+                };
+                (width_through_candidate - width_before_start, true)
+            };
+            if !has_content {
+                continue;
+            }
+            first_content_boundary.get_or_insert(candidate);
+            if width <= width_limit {
+                last_fitting_boundary = Some(candidate);
+            } else {
+                return Some(
+                    last_fitting_boundary.map_or((candidate, true), |boundary| (boundary, false)),
+                );
+            }
+        }
+        last_fitting_boundary
+            .map(|boundary| (boundary, false))
+            .or_else(|| first_content_boundary.map(|boundary| (boundary, true)))
+    };
     let terminal_start = if wrap_mode == TextWrapMode::NoWrap {
         None
     } else {
@@ -439,7 +499,32 @@ fn plan_text_lines_in_scratch(
                         break;
                     }
                 }
-                fitting_candidate.unwrap_or(latest_candidate)
+                if let Some(candidate) = fitting_candidate {
+                    candidate
+                } else if wrap_mode == TextWrapMode::Anywhere {
+                    let mut latest_anywhere_candidate = None;
+                    let mut fitting_anywhere_candidate = None;
+                    for (relative_start, _) in text[final_line_floor..].grapheme_indices(true) {
+                        let candidate = final_line_floor + relative_start;
+                        if candidate <= final_line_floor
+                            || candidate >= text.len()
+                            || !is_cluster_boundary(candidate)
+                        {
+                            continue;
+                        }
+                        latest_anywhere_candidate = Some(candidate);
+                        let (width, has_content) = line_fit_width(candidate, text.len());
+                        if !has_content || width <= last_width {
+                            fitting_anywhere_candidate = Some(candidate);
+                            break;
+                        }
+                    }
+                    fitting_anywhere_candidate
+                        .or(latest_anywhere_candidate)
+                        .unwrap_or(latest_candidate)
+                } else {
+                    latest_candidate
+                }
             }
         })
     };
@@ -464,7 +549,17 @@ fn plan_text_lines_in_scratch(
         while let Some(opportunity) = next_opportunity {
             let offset = opportunity.byte_offset;
             if offset > prefix_end {
-                chosen = last_fitting_allowed.or(Some((prefix_end, true)));
+                chosen = last_fitting_allowed.or_else(|| {
+                    if wrap_mode == TextWrapMode::Anywhere {
+                        find_anywhere_break(line_start, prefix_end, line_max_width)
+                    } else {
+                        None
+                    }
+                });
+                if chosen.is_none() {
+                    let (width, has_content) = line_fit_width(line_start, prefix_end);
+                    chosen = Some((prefix_end, has_content && width > line_max_width));
+                }
                 break;
             }
             if offset <= line_start || offset > text.len() || !text.is_char_boundary(offset) {
@@ -497,8 +592,17 @@ fn plan_text_lines_in_scratch(
                     if let Some(last_fitting_allowed) = last_fitting_allowed {
                         chosen = Some(last_fitting_allowed);
                     } else {
-                        chosen = Some((offset, true));
-                        next_opportunity = opportunities.next();
+                        let anywhere_break = if wrap_mode == TextWrapMode::Anywhere {
+                            find_anywhere_break(line_start, offset, line_max_width)
+                        } else {
+                            None
+                        };
+                        if let Some(anywhere_break) = anywhere_break {
+                            chosen = Some(anywhere_break);
+                        } else {
+                            chosen = Some((offset, true));
+                            next_opportunity = opportunities.next();
+                        }
                     }
                     break;
                 }
@@ -511,15 +615,31 @@ fn plan_text_lines_in_scratch(
                     if let Some(last_fitting_allowed) = last_fitting_allowed {
                         chosen = Some(last_fitting_allowed);
                     } else {
-                        chosen = Some((offset, true));
-                        next_opportunity = opportunities.next();
+                        let anywhere_break = if wrap_mode == TextWrapMode::Anywhere {
+                            find_anywhere_break(line_start, offset, line_max_width)
+                        } else {
+                            None
+                        };
+                        if let Some(anywhere_break) = anywhere_break {
+                            chosen = Some(anywhere_break);
+                        } else {
+                            chosen = Some((offset, true));
+                            next_opportunity = opportunities.next();
+                        }
                     }
                     break;
                 }
             }
         }
 
-        let (line_end, overflows) = chosen.unwrap_or((text.len(), true));
+        let (line_end, overflows) = chosen.unwrap_or_else(|| {
+            if prefix_end < text.len() {
+                let (width, has_content) = line_fit_width(line_start, prefix_end);
+                (prefix_end, has_content && width > line_max_width)
+            } else {
+                (text.len(), true)
+            }
+        });
         if line_end <= line_start {
             return Err(LineBreakPlanError::InvalidCluster);
         }
@@ -829,6 +949,7 @@ mod tests {
         plan_text_lines_with_edge_widths, plan_text_lines_with_edge_widths_and_wrap_mode,
         plan_text_lines_with_first_line_width, plan_text_lines_with_scratch,
     };
+    use unicode_segmentation::UnicodeSegmentation;
 
     fn one_cluster_per_character(text: &str) -> Vec<ShapedClusterMetric> {
         text.char_indices()
@@ -1139,6 +1260,165 @@ mod tests {
         );
         assert!(lines[0].overflows);
         assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn anywhere_wraps_an_unbreakable_token_without_changing_normal_opportunities() {
+        let text = "abcdefgh";
+        let clusters = one_cluster_per_character(text);
+        let mut scratch = TextLinePlanScratch::default();
+        let normal = plan_text_lines_with_edge_widths_and_wrap_mode(
+            text,
+            &clusters,
+            None,
+            None,
+            None,
+            3.0,
+            TextWrapMode::Wrap,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(normal.len(), 1);
+        assert!(normal[0].overflows);
+
+        let anywhere = plan_text_lines_with_edge_widths_and_wrap_mode(
+            text,
+            &clusters,
+            None,
+            None,
+            None,
+            3.0,
+            TextWrapMode::Anywhere,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            anywhere.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 3 },
+                TextRange { start: 3, len: 3 },
+                TextRange { start: 6, len: 2 },
+            ]
+        );
+        assert!(anywhere.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(text, anywhere);
+    }
+
+    #[test]
+    fn anywhere_wraps_only_at_grapheme_and_shaped_cluster_boundaries() {
+        let text = "Ae\u{301}👨\u{200d}👩\u{200d}👧\u{200d}👦Z";
+        let mut scratch = TextLinePlanScratch::default();
+        let lines = plan_text_lines_with_edge_widths_and_wrap_mode(
+            text,
+            &one_cluster_per_character(text),
+            None,
+            None,
+            None,
+            2.0,
+            TextWrapMode::Anywhere,
+            &mut scratch,
+        )
+        .unwrap();
+        let grapheme_boundaries = text
+            .grapheme_indices(true)
+            .map(|(start, _)| start)
+            .chain(std::iter::once(text.len()))
+            .collect::<Vec<_>>();
+        assert_lines_cover_source(text, lines);
+        assert!(lines.iter().all(|line| {
+            let start = line.range.start as usize;
+            let end = start + line.range.len as usize;
+            grapheme_boundaries.contains(&start) && grapheme_boundaries.contains(&end)
+        }));
+
+        let text = "abcdef";
+        let shaped_clusters = [
+            ShapedClusterMetric {
+                range: TextRange { start: 0, len: 2 },
+                advance: 2.0,
+            },
+            ShapedClusterMetric {
+                range: TextRange { start: 2, len: 1 },
+                advance: 1.0,
+            },
+            ShapedClusterMetric {
+                range: TextRange { start: 3, len: 3 },
+                advance: 3.0,
+            },
+        ];
+        let lines = plan_text_lines_with_edge_widths_and_wrap_mode(
+            text,
+            &shaped_clusters,
+            None,
+            None,
+            None,
+            2.0,
+            TextWrapMode::Anywhere,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 2 },
+                TextRange { start: 2, len: 1 },
+                TextRange { start: 3, len: 3 },
+            ]
+        );
+        assert!(lines[2].overflows);
+        assert_lines_cover_source(text, lines);
+    }
+
+    #[test]
+    fn anywhere_keeps_ordinary_and_mandatory_breaks() {
+        let mut scratch = TextLinePlanScratch::default();
+        let text = "aa abcdefgh";
+        let lines = plan_text_lines_with_edge_widths_and_wrap_mode(
+            text,
+            &one_cluster_per_character(text),
+            None,
+            None,
+            None,
+            4.0,
+            TextWrapMode::Anywhere,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 3 },
+                TextRange { start: 3, len: 4 },
+                TextRange { start: 7, len: 4 },
+            ]
+        );
+
+        let text = "abcdef\nx";
+        let lines = plan_text_lines_with_edge_widths_and_wrap_mode(
+            text,
+            &one_cluster_per_character(text),
+            None,
+            None,
+            None,
+            2.0,
+            TextWrapMode::Anywhere,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_lines_cover_source(text, lines);
+        assert!(lines.iter().any(|line| {
+            let start = line.range.start as usize;
+            let end = start + line.range.len as usize;
+            text[start..end].ends_with('\n')
+        }));
+        assert_eq!(
+            lines.last().map(|line| {
+                let start = line.range.start as usize;
+                &text[start..]
+            }),
+            Some("x")
+        );
+        assert!(lines.iter().all(|line| !line.overflows));
     }
 
     #[test]

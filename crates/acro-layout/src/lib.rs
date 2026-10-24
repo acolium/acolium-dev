@@ -9,8 +9,8 @@ use acro_geometry::{Point, Rect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignItems, Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display, JustifyContent,
-    LengthPercentage, LineHeight, Overflow, Position, StyleTree, TextAlign, VerticalAlign,
-    Visibility, WhiteSpace,
+    LengthPercentage, LineHeight, Overflow, OverflowWrap, Position, StyleTree, TextAlign,
+    VerticalAlign, Visibility, WhiteSpace,
 };
 use acro_text::{
     LineBreakPlanError, ShapedClusterMetric, ShapedText, ShapedTextId, TextDirection,
@@ -1452,6 +1452,7 @@ pub fn layout_document_with_images(
                             style.italic,
                             style.underline,
                             style.white_space,
+                            style.overflow_wrap,
                             link_target.as_ref(),
                             measurer,
                             &mut text_sources,
@@ -2853,6 +2854,7 @@ fn layout_text(
     italic: bool,
     underline: bool,
     white_space: WhiteSpace,
+    overflow_wrap: OverflowWrap,
     link_target: Option<&ActiveLink>,
     measurer: &dyn TextMeasurer,
     text_resources: &mut TextResourcesBuilder,
@@ -2909,9 +2911,13 @@ fn layout_text(
         .then(|| (available_width - closing_edge_width).max(0.0));
     let first_and_last_line_width = first_line_width
         .and_then(|width| last_line_width.map(|_| (width - closing_edge_width).max(0.0)));
-    let wrap_mode = match white_space {
-        WhiteSpace::NoWrap => TextWrapMode::NoWrap,
-        WhiteSpace::Normal | WhiteSpace::PreLine => TextWrapMode::Wrap,
+    let wrap_mode = if white_space == WhiteSpace::NoWrap {
+        TextWrapMode::NoWrap
+    } else {
+        match overflow_wrap {
+            OverflowWrap::Normal => TextWrapMode::Wrap,
+            OverflowWrap::Anywhere => TextWrapMode::Anywhere,
+        }
     };
     let mut planned_lines = plan_text_lines_with_edge_widths_and_wrap_mode(
         &scratch.planner_text,
@@ -4884,6 +4890,7 @@ mod tests {
         compute_styles_with_interaction_state,
     };
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
+    use unicode_segmentation::UnicodeSegmentation;
 
     use super::{
         InlineMetrics, LayoutError, TextMeasurer, constrain_replaced_intrinsic_size,
@@ -5518,6 +5525,93 @@ mod tests {
                 .map(|fragment| fragment.range)
                 .collect::<Vec<_>>(),
         );
+    }
+
+    #[test]
+    fn overflow_wrap_anywhere_breaks_long_tokens_but_respects_no_wrap() {
+        let document = parse(
+            "<div id='anywhere' style='width:24px;overflow-wrap:anywhere'>abcdefgh</div><div id='normal' style='width:24px;overflow-wrap:normal'>abcdefgh</div><div id='nowrap' style='width:24px;white-space:nowrap;overflow-wrap:anywhere'>abcdefgh</div><div id='inline' style='width:24px'><span id='inline-anywhere' style='overflow-wrap:anywhere'>abcdefgh</span></div><div id='decorated' style='width:48px'><span id='decorated-anywhere' style='overflow-wrap:anywhere;padding-right:32px'>abcdefgh</span></div><div id='unicode' style='width:24px;overflow-wrap:anywhere'>Aé👨‍👩‍👧‍👦Z</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 200.0), &FixedMeasurer).unwrap();
+        let text_node_for = |parent: NodeId| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == "abcdefgh")
+                    })
+                })
+                .expect("missing text input for overflow-wrap fixture")
+        };
+        let ranges_for = |parent: &str| {
+            let node = text_node_for(node_with_id(&document, parent));
+            layout
+                .text
+                .iter()
+                .filter(|fragment| fragment.node == node)
+                .map(|fragment| fragment.range)
+                .collect::<Vec<_>>()
+        };
+        let y_positions_for = |parent: &str| {
+            let node = text_node_for(node_with_id(&document, parent));
+            layout
+                .text
+                .iter()
+                .filter(|fragment| fragment.node == node)
+                .map(|fragment| fragment.rect.origin.y)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            ranges_for("anywhere"),
+            [
+                TextRange { start: 0, len: 3 },
+                TextRange { start: 3, len: 3 },
+                TextRange { start: 6, len: 2 },
+            ]
+        );
+        assert_eq!(ranges_for("normal").len(), 1);
+        assert_eq!(ranges_for("nowrap").len(), 1);
+        assert_eq!(ranges_for("inline-anywhere").len(), 3);
+        assert!(
+            y_positions_for("anywhere")
+                .windows(2)
+                .all(|pair| pair[0] < pair[1])
+        );
+        assert!(y_positions_for("decorated-anywhere").len() > 1);
+        assert_source_ranges_cover_non_whitespace("abcdefgh", &ranges_for("decorated-anywhere"));
+
+        let unicode_text = "Aé👨‍👩‍👧‍👦Z";
+        let unicode_node = document
+            .node_ids()
+            .find(|&node| {
+                document.node(node).is_some_and(|node| {
+                    node.parent() == Some(node_with_id(&document, "unicode"))
+                        && matches!(node.kind(), NodeKind::Text(text) if &**text == unicode_text)
+                })
+            })
+            .expect("missing multibyte overflow-wrap fixture text");
+        let unicode_ranges = layout
+            .text
+            .iter()
+            .filter(|fragment| fragment.node == unicode_node)
+            .map(|fragment| fragment.range)
+            .collect::<Vec<_>>();
+        let grapheme_boundaries = unicode_text
+            .grapheme_indices(true)
+            .map(|(start, _)| start)
+            .chain(std::iter::once(unicode_text.len()))
+            .collect::<Vec<_>>();
+        assert!(unicode_ranges.len() > 1);
+        assert!(unicode_ranges.iter().all(|range| {
+            let start = range.start as usize;
+            let end = start + range.len as usize;
+            grapheme_boundaries.contains(&start) && grapheme_boundaries.contains(&end)
+        }));
     }
 
     #[test]

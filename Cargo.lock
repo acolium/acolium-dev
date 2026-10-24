@@ -233,6 +233,7 @@ name = "acro-text"
 version = "0.0.1"
 dependencies = [
  "unicode-linebreak",
+ "unicode-segmentation",
 ]
 
 [[package]]

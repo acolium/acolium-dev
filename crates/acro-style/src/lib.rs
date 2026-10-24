@@ -238,6 +238,13 @@ pub enum WhiteSpace {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OverflowWrap {
+    #[default]
+    Normal,
+    Anywhere,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VerticalAlign {
     #[default]
     Baseline,
@@ -293,6 +300,7 @@ pub struct ComputedStyle {
     pub box_sizing: BoxSizing,
     pub text_align: TextAlign,
     pub white_space: WhiteSpace,
+    pub overflow_wrap: OverflowWrap,
     pub vertical_align: VerticalAlign,
     pub position: Position,
     pub relative_offset_x: f32,
@@ -337,6 +345,7 @@ impl Default for ComputedStyle {
             box_sizing: BoxSizing::ContentBox,
             text_align: TextAlign::Left,
             white_space: WhiteSpace::Normal,
+            overflow_wrap: OverflowWrap::Normal,
             vertical_align: VerticalAlign::Baseline,
             position: Position::Static,
             relative_offset_x: 0.0,
@@ -1079,6 +1088,7 @@ fn apply_property(
         Property::BoxSizing(value) => style.box_sizing = value,
         Property::TextAlign(value) => style.text_align = value,
         Property::WhiteSpace(value) => style.white_space = value,
+        Property::OverflowWrap(value) => style.overflow_wrap = value,
         Property::VerticalAlign(value) => style.vertical_align = value,
         Property::Position(value) => style.position = value,
         Property::Left(value) => position_offsets.left = value,
@@ -1148,6 +1158,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
         },
         text_align: inherited.text_align,
         white_space: inherited.white_space,
+        overflow_wrap: inherited.overflow_wrap,
         font_size: inherited.font_size,
         line_height: inherited.line_height,
         font_weight: inherited.font_weight,
@@ -1256,9 +1267,10 @@ mod tests {
         AlignItems, BorderStyle, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
         JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
         LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
-        MediaViewport, Overflow, Position, StyleInteractionState, TextAlign, VerticalAlign,
-        Visibility, WhiteSpace, author_styles, compute_styles, compute_styles_with_hover_target,
-        compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets,
+        MediaViewport, Overflow, OverflowWrap, Position, StyleInteractionState, TextAlign,
+        VerticalAlign, Visibility, WhiteSpace, author_styles, compute_styles,
+        compute_styles_with_hover_target, compute_styles_with_interaction_state,
+        compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
     use acro_foundation::{Cursor, NodeId};
@@ -2254,6 +2266,22 @@ mod tests {
         assert_eq!(style_for("pre-line"), WhiteSpace::PreLine);
         assert_eq!(style_for("pre-line-inherited"), WhiteSpace::PreLine);
         assert_eq!(style_for("initial"), WhiteSpace::Normal);
+    }
+
+    #[test]
+    fn overflow_wrap_inherits_and_supported_values_override_ancestors() {
+        let document = parse(
+            "<div id='outer' style='overflow-wrap:anywhere'><span id='inherited'>unbreakable</span><span id='reset' style='overflow-wrap:normal'><b id='deep'>unbreakable</b></span><span id='unsupported' style='overflow-wrap:break-word'>unbreakable</span></div><p id='initial'>unbreakable</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target)).overflow_wrap;
+
+        assert_eq!(style_for("outer"), OverflowWrap::Anywhere);
+        assert_eq!(style_for("inherited"), OverflowWrap::Anywhere);
+        assert_eq!(style_for("deep"), OverflowWrap::Normal);
+        assert_eq!(style_for("unsupported"), OverflowWrap::Anywhere);
+        assert_eq!(style_for("initial"), OverflowWrap::Normal);
     }
 
     #[test]

@@ -3,8 +3,9 @@ use std::mem::size_of;
 use std::time::Instant;
 
 use acro_text::{
-    PlannedTextLine, ShapedClusterMetric, TextLinePlanScratch, TextRange, line_break_opportunities,
-    plan_text_lines, plan_text_lines_with_scratch,
+    PlannedTextLine, ShapedClusterMetric, TextLinePlanScratch, TextRange, TextWrapMode,
+    line_break_opportunities, plan_text_lines, plan_text_lines_with_edge_widths_and_wrap_mode,
+    plan_text_lines_with_scratch,
 };
 
 const SOURCE_SIZES: [usize; 2] = [4 * 1024, 64 * 1024];
@@ -51,6 +52,7 @@ fn main() {
         ] {
             print_measurement(fixture);
         }
+        print_overflow_wrap_measurement(source_size);
     }
 }
 
@@ -188,6 +190,80 @@ fn print_measurement(fixture: Fixture) {
             scratch.retained_capacity_bytes(),
         ),
     );
+}
+
+fn print_overflow_wrap_measurement(target_bytes: usize) {
+    let fixture = scalar_fixture("unbreakable-latin", "x", target_bytes, |_| 1.0);
+    let opportunities = line_break_opportunities(&fixture.source).count();
+    let iterations = if target_bytes < 8 * 1024 { 24 } else { 2 };
+    let workspace_capacity_lower_bound_bytes = fixture.clusters.len()
+        * (size_of::<ShapedClusterMetric>() + size_of::<(u32, f32)>() + size_of::<u32>());
+
+    for (name, wrap_mode) in [
+        ("normal", TextWrapMode::Wrap),
+        ("anywhere", TextWrapMode::Anywhere),
+    ] {
+        let mut output_scratch = TextLinePlanScratch::default();
+        let line_count = plan_text_lines_with_edge_widths_and_wrap_mode(
+            &fixture.source,
+            &fixture.clusters,
+            None,
+            None,
+            None,
+            MAX_WIDTH,
+            wrap_mode,
+            &mut output_scratch,
+        )
+        .expect("synthetic clusters cover the source")
+        .len();
+        let mut scratch = TextLinePlanScratch::default();
+        plan_text_lines_with_edge_widths_and_wrap_mode(
+            &fixture.source,
+            &fixture.clusters,
+            None,
+            None,
+            None,
+            MAX_WIDTH,
+            wrap_mode,
+            &mut scratch,
+        )
+        .expect("synthetic clusters cover the source");
+
+        let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+        for _ in 0..SAMPLE_COUNT {
+            let started = Instant::now();
+            for _ in 0..iterations {
+                black_box(
+                    plan_text_lines_with_edge_widths_and_wrap_mode(
+                        black_box(&fixture.source),
+                        black_box(&fixture.clusters),
+                        None,
+                        None,
+                        None,
+                        black_box(MAX_WIDTH),
+                        wrap_mode,
+                        black_box(&mut scratch),
+                    )
+                    .expect("synthetic clusters cover the source"),
+                );
+            }
+            samples.push(started.elapsed().as_nanos() as f64 / iterations as f64);
+        }
+        samples.sort_by(f64::total_cmp);
+        let mode = format!("reused-scratch-{name}");
+        print_row(
+            &mode,
+            &fixture,
+            opportunities,
+            line_count,
+            iterations,
+            samples[SAMPLE_COUNT / 2] / 1_000.0,
+            (
+                workspace_capacity_lower_bound_bytes,
+                scratch.retained_capacity_bytes(),
+            ),
+        );
+    }
 }
 
 fn print_row(
