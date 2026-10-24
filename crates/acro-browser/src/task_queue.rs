@@ -53,6 +53,15 @@ impl BrowserKey {
     }
 }
 
+/// Keyboard keys whose trusted-fixture defaults can synthesize an activation click.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyboardActivationKey {
+    /// Activates the focused fixture control on key-down.
+    Enter,
+    /// Activates the focused fixture control on key-up.
+    Space,
+}
+
 /// Typed page input accepted by the bounded task queue.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum BrowserTaskEvent {
@@ -67,6 +76,11 @@ pub enum BrowserTaskEvent {
     ClickWithTextInputCaret {
         target: NodeId,
         offset: u32,
+    },
+    /// Dispatches a click produced by a trusted fixture's keyboard activation default.
+    KeyboardActivate {
+        target: NodeId,
+        key: KeyboardActivationKey,
     },
     KeyDown {
         target: NodeId,
@@ -298,7 +312,7 @@ mod tests {
 
     use super::{
         BROWSER_TASK_QUEUE_CAPACITY, BrowserKey, BrowserTask, BrowserTaskEvent,
-        BrowserTaskPopOutcome, BrowserTaskPushOutcome, BrowserTaskQueue,
+        BrowserTaskPopOutcome, BrowserTaskPushOutcome, BrowserTaskQueue, KeyboardActivationKey,
     };
 
     fn generation() -> NavigationGeneration {
@@ -534,6 +548,22 @@ mod tests {
                 target,
                 key: BrowserKey::Enter,
                 shift: true,
+            },
+        );
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        assert_eq!(queue.push(task), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(task));
+    }
+
+    #[test]
+    fn keyboard_activation_queue_record_preserves_target_and_activation_key() {
+        let generation = generation();
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyboardActivate {
+                target: NodeId::from_index(5).expect("small index fits"),
+                key: KeyboardActivationKey::Space,
             },
         );
         let mut queue = BrowserTaskQueue::new(generation);

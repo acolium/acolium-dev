@@ -11,7 +11,8 @@ use acro_script::{
 
 use crate::{
     BrowserKey, BrowserTask, BrowserTaskEvent, BrowserTaskPopOutcome, BrowserTaskPushOutcome,
-    BrowserTaskQueue, DocumentSnapshotCaptureOutcome, LatestDocumentSnapshot, NavigationGeneration,
+    BrowserTaskQueue, DocumentSnapshotCaptureOutcome, KeyboardActivationKey,
+    LatestDocumentSnapshot, NavigationGeneration,
 };
 
 /// Maximum microtasks allowed in one browser-task checkpoint.
@@ -80,6 +81,7 @@ impl PageDispatchDiagnosticsHandle {
             BrowserTaskEvent::Click { .. } | BrowserTaskEvent::ClickWithTextInputCaret { .. } => {
                 &mut counters.click_dispatch_errors
             }
+            BrowserTaskEvent::KeyboardActivate { .. } => &mut counters.click_dispatch_errors,
             BrowserTaskEvent::KeyDown { .. }
             | BrowserTaskEvent::KeyUp { .. }
             | BrowserTaskEvent::TextInput { .. } => &mut counters.keyboard_dispatch_errors,
@@ -367,6 +369,7 @@ pub struct PageTaskRunner {
     retired_document: Option<Document>,
     checkpoint: Option<TaskCheckpoint>,
     pending_text_input: PendingTextInputCommits,
+    prevented_keyboard_activation: Option<(NodeId, KeyboardActivationKey)>,
     dispatch_diagnostics: PageDispatchDiagnosticsHandle,
 }
 
@@ -402,6 +405,7 @@ impl PageTaskRunner {
             retired_document: None,
             checkpoint: None,
             pending_text_input: PendingTextInputCommits::default(),
+            prevented_keyboard_activation: None,
             dispatch_diagnostics,
         })
     }
@@ -426,8 +430,9 @@ impl PageTaskRunner {
 
     /// Advances one synchronous task or one bounded slice of its microtask checkpoint.
     ///
-    /// `dispatch` runs once for each dequeued task except clicks targeting disabled checkboxes and
-    /// text-input tasks that cannot change a supported input value. Complete text commits are
+    /// `dispatch` runs once for each dequeued task except clicks targeting disabled checkboxes,
+    /// prevented keyboard-activation clicks and text-input tasks that cannot change a supported
+    /// input value. Complete text commits are
     /// inserted at the caret before the callback, which dispatches one corresponding `input`
     /// event after all their ordered chunks arrive. While a checkpoint
     /// remains pending, later calls pump that checkpoint without dequeuing or dispatching another
@@ -444,6 +449,7 @@ impl PageTaskRunner {
         if current_generation != self.generation {
             let active_task = self.checkpoint.take().is_some();
             let discarded_tasks = self.queue.retire() + usize::from(active_task);
+            self.prevented_keyboard_activation = None;
             let document_preserved = self.retire_runtime();
             return PageTaskRunOutcome::StaleGeneration {
                 discarded_tasks,
@@ -467,12 +473,18 @@ impl PageTaskRunner {
                     };
                 }
             };
+            let suppress_keyboard_activation = self.prepare_keyboard_activation(task.event());
             if !matches!(task.event(), BrowserTaskEvent::TextInput { .. }) {
                 self.pending_text_input.clear();
             }
             let click_target = match task.event() {
                 BrowserTaskEvent::Click { target }
                 | BrowserTaskEvent::ClickWithTextInputCaret { target, .. } => Some(target),
+                BrowserTaskEvent::KeyboardActivate { target, .. }
+                    if !suppress_keyboard_activation =>
+                {
+                    Some(target)
+                }
                 _ => None,
             };
             let disabled_checkbox_click = click_target.is_some_and(|target| {
@@ -541,12 +553,14 @@ impl PageTaskRunner {
             } else {
                 task
             };
-            let dispatch_outcome =
-                if (is_text_input_task && !text_input_changed) || is_text_input_position_task {
-                    PageTaskDispatchOutcome::default()
-                } else {
-                    dispatch(dispatch_task, runtime).into()
-                };
+            let dispatch_outcome = if suppress_keyboard_activation
+                || (is_text_input_task && !text_input_changed)
+                || is_text_input_position_task
+            {
+                PageTaskDispatchOutcome::default()
+            } else {
+                dispatch(dispatch_task, runtime).into()
+            };
             let click_listener_error = dispatch_outcome
                 .click
                 .is_some_and(|click| click.listener_error);
@@ -596,6 +610,25 @@ impl PageTaskRunner {
             let keydown_default_allowed = !dispatch_outcome
                 .keydown
                 .is_some_and(|keydown| keydown.default_prevented);
+            self.prevented_keyboard_activation = match (task.event(), dispatch_outcome.keydown) {
+                (
+                    BrowserTaskEvent::KeyDown {
+                        target,
+                        key: BrowserKey::Enter,
+                        ..
+                    },
+                    Some(keydown),
+                ) if keydown.default_prevented => Some((target, KeyboardActivationKey::Enter)),
+                (
+                    BrowserTaskEvent::KeyDown {
+                        target,
+                        key: BrowserKey::Space,
+                        ..
+                    },
+                    Some(keydown),
+                ) if keydown.default_prevented => Some((target, KeyboardActivationKey::Space)),
+                _ => self.prevented_keyboard_activation,
+            };
             let text_input_caret_move = if keydown_default_allowed {
                 match task.event() {
                     BrowserTaskEvent::KeyDown { target, key, shift } => {
@@ -848,6 +881,7 @@ impl PageTaskRunner {
     }
 
     fn retire_runtime(&mut self) -> bool {
+        self.prevented_keyboard_activation = None;
         self.pending_text_input.clear();
         let Some(mut runtime) = self.runtime.take() else {
             return self.retired_document.is_some();
@@ -858,6 +892,29 @@ impl PageTaskRunner {
                 true
             }
             Err(_) => false,
+        }
+    }
+
+    fn prepare_keyboard_activation(&mut self, event: BrowserTaskEvent) -> bool {
+        match event {
+            BrowserTaskEvent::KeyboardActivate { target, key } => {
+                let prevented = self.prevented_keyboard_activation == Some((target, key));
+                self.prevented_keyboard_activation = None;
+                prevented
+            }
+            BrowserTaskEvent::KeyUp {
+                target,
+                key: BrowserKey::Space,
+                ..
+            } if self.prevented_keyboard_activation
+                == Some((target, KeyboardActivationKey::Space)) =>
+            {
+                false
+            }
+            _ => {
+                self.prevented_keyboard_activation = None;
+                false
+            }
         }
     }
 }
@@ -871,9 +928,10 @@ mod tests {
 
     use crate::{
         BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshotCaptureOutcome,
-        DocumentSnapshotLimits, DocumentSnapshotTakeOutcome, LatestDocumentSnapshot,
-        NavigationController, PageDispatchDiagnostics, PageTaskDispatchOutcome,
-        PageTaskEnqueueOutcome, PageTaskRunOutcome, PageTaskRunner, TaskRuntimeRetirementReason,
+        DocumentSnapshotLimits, DocumentSnapshotTakeOutcome, KeyboardActivationKey,
+        LatestDocumentSnapshot, NavigationController, PageDispatchDiagnostics,
+        PageTaskDispatchOutcome, PageTaskEnqueueOutcome, PageTaskRunOutcome, PageTaskRunner,
+        TaskRuntimeRetirementReason,
     };
 
     fn generation() -> crate::NavigationGeneration {
@@ -906,6 +964,60 @@ mod tests {
             .append_child(element, text_node)
             .expect("text is detached");
         (document, text_node)
+    }
+
+    fn document_with_keyboard_button() -> (Document, NodeId, NodeId) {
+        let mut document = Document::new();
+        let button = document
+            .create_element("button", vec![Attribute::new("id", "button")])
+            .expect("button fits default document limits");
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("status fits default document limits");
+        let status_text = document
+            .create_text("ready")
+            .expect("status text fits default document limits");
+        document.append_child(document.root(), button).unwrap();
+        document.append_child(document.root(), status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        (document, button, status_text)
+    }
+
+    fn keyboard_task_dispatcher<'a>(
+        control_id: &'static str,
+        prevent_keydown_key: Option<&'static str>,
+        listeners_registered: &'a mut bool,
+        click_dispatches: &'a mut usize,
+    ) -> impl FnMut(BrowserTask, &mut ScriptRuntime) -> PageTaskDispatchOutcome + 'a {
+        move |task, runtime| {
+            if !*listeners_registered {
+                let keydown_listener = prevent_keydown_key.map_or_else(
+                    || "control.addEventListener('keydown', () => {});".to_owned(),
+                    |key| {
+                        format!("control.addEventListener('keydown', event => {{ if (event.key === '{key}') event.preventDefault(); }});")
+                    },
+                );
+                let source = format!(
+                    "const control = document.getElementById('{control_id}'); const status = document.getElementById('status').firstChild; {keydown_listener} control.addEventListener('click', () => {{ status.data += 'c'; }});"
+                );
+                assert_eq!(runtime.evaluate(&source), Ok(ScriptValue::Undefined));
+                *listeners_registered = true;
+            }
+            match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, shift } => PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_down_with_outcome(target, key.script_key(), shift),
+                ),
+                BrowserTaskEvent::KeyUp { target, key, shift } => PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_up(target, key.script_key(), shift),
+                ),
+                BrowserTaskEvent::Click { target }
+                | BrowserTaskEvent::KeyboardActivate { target, .. } => {
+                    *click_dispatches += 1;
+                    PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(target))
+                }
+                _ => PageTaskDispatchOutcome::default(),
+            }
+        }
     }
 
     fn document_with_checkbox_and_status() -> (Document, NodeId, NodeId) {
@@ -1566,6 +1678,203 @@ mod tests {
                 ))
             );
         }
+    }
+
+    #[test]
+    fn prevented_enter_suppresses_only_its_keyboard_activation_click() {
+        let generation = generation();
+        let (document, button, status_text) = document_with_keyboard_button();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let keydown = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: button,
+                key: BrowserKey::Enter,
+                shift: false,
+            },
+        );
+        let activation = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyboardActivate {
+                target: button,
+                key: KeyboardActivationKey::Enter,
+            },
+        );
+        enqueue(&mut runner, keydown);
+        enqueue(&mut runner, activation);
+        let mut listeners_registered = false;
+        let mut click_dispatches = 0;
+        let mut dispatch = keyboard_task_dispatcher(
+            "button",
+            Some("Enter"),
+            &mut listeners_registered,
+            &mut click_dispatches,
+        );
+
+        assert!(matches!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete { task, .. } if task == keydown
+        ));
+        assert!(matches!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete { task, .. } if task == activation
+        ));
+        drop(dispatch);
+
+        assert_eq!(click_dispatches, 0);
+        assert_eq!(
+            runner.with_document(|document| document.node(status_text).map(|node| {
+                match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }
+            })),
+            Ok(Some("ready".to_owned()))
+        );
+    }
+
+    #[test]
+    fn prevented_space_survives_its_matching_keyup_before_activation() {
+        let generation = generation();
+        let (document, checkbox, status_text) = document_with_checkbox_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let keydown = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: checkbox,
+                key: BrowserKey::Space,
+                shift: false,
+            },
+        );
+        let keyup = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyUp {
+                target: checkbox,
+                key: BrowserKey::Space,
+                shift: false,
+            },
+        );
+        let activation = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyboardActivate {
+                target: checkbox,
+                key: KeyboardActivationKey::Space,
+            },
+        );
+        enqueue(&mut runner, keydown);
+        enqueue(&mut runner, keyup);
+        enqueue(&mut runner, activation);
+        let mut listeners_registered = false;
+        let mut click_dispatches = 0;
+        let mut dispatch = keyboard_task_dispatcher(
+            "checkbox",
+            Some(" "),
+            &mut listeners_registered,
+            &mut click_dispatches,
+        );
+
+        for expected in [keydown, keyup, activation] {
+            assert!(matches!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete { task, .. } if task == expected
+            ));
+        }
+        drop(dispatch);
+
+        assert_eq!(click_dispatches, 0);
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(checkbox),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((Some(false), Some("Ready".to_owned())))
+        );
+    }
+
+    #[test]
+    fn allowed_keyboard_activation_dispatches_click_and_pointer_click_clears_stale_prevention() {
+        let generation = generation();
+        let (document, button, status_text) = document_with_keyboard_button();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let allowed_keydown = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: button,
+                key: BrowserKey::Enter,
+                shift: false,
+            },
+        );
+        let allowed_activation = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyboardActivate {
+                target: button,
+                key: KeyboardActivationKey::Enter,
+            },
+        );
+        let prevented_keydown = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: button,
+                key: BrowserKey::Space,
+                shift: false,
+            },
+        );
+        let pointer_click = click(generation, button.index());
+        let later_activation = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyboardActivate {
+                target: button,
+                key: KeyboardActivationKey::Space,
+            },
+        );
+        for task in [
+            allowed_keydown,
+            allowed_activation,
+            prevented_keydown,
+            pointer_click,
+            later_activation,
+        ] {
+            enqueue(&mut runner, task);
+        }
+        let mut listeners_registered = false;
+        let mut click_dispatches = 0;
+        let mut dispatch = keyboard_task_dispatcher(
+            "button",
+            Some(" "),
+            &mut listeners_registered,
+            &mut click_dispatches,
+        );
+
+        for expected in [
+            allowed_keydown,
+            allowed_activation,
+            prevented_keydown,
+            pointer_click,
+            later_activation,
+        ] {
+            assert!(matches!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete { task, .. } if task == expected
+            ));
+        }
+        drop(dispatch);
+
+        assert_eq!(click_dispatches, 3);
+        assert_eq!(
+            runner.with_document(|document| document.node(status_text).map(|node| {
+                match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }
+            })),
+            Ok(Some("readyccc".to_owned()))
+        );
     }
 
     #[test]

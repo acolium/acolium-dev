@@ -1040,7 +1040,8 @@ mod tests {
                 }
                 match task.event() {
                     BrowserTaskEvent::Click { target }
-                    | BrowserTaskEvent::ClickWithTextInputCaret { target, .. } => {
+                    | BrowserTaskEvent::ClickWithTextInputCaret { target, .. }
+                    | BrowserTaskEvent::KeyboardActivate { target, .. } => {
                         PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(target))
                     }
                     BrowserTaskEvent::KeyDown { target, .. } => PageTaskDispatchOutcome::from(

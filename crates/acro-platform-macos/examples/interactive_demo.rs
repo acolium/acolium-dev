@@ -9,7 +9,7 @@ mod demo {
     use acro_browser::{
         BrowserKey, BrowserTask, BrowserTaskEvent, BrowserTaskPopOutcome, BrowserTaskPushOutcome,
         BrowserTaskQueue, DocumentSnapshot, DocumentSnapshotLimits, DocumentSnapshotTakeOutcome,
-        NavigationController, NavigationGeneration, PageDispatchDiagnostics,
+        KeyboardActivationKey, NavigationController, NavigationGeneration, PageDispatchDiagnostics,
         PageTaskDispatchOutcome, PageWorker, PageWorkerSubmitOutcome,
     };
     use acro_dom::{Document, ElementData, NodeKind};
@@ -918,7 +918,10 @@ mod demo {
                             effects.redraw = self.navigate_request(request, font)?;
                         } else if let Some(target) = self.keyboard.activate_enter(&self.scene) {
                             if Some(target) == self.fixture_keyboard_button() {
-                                effects.page_task = self.fixture_element_click_task(target);
+                                effects.page_task = self.fixture_keyboard_activation_task(
+                                    target,
+                                    KeyboardActivationKey::Enter,
+                                );
                             }
                         }
                     }
@@ -1013,7 +1016,10 @@ mod demo {
                             let active_before = self.active_style_target();
                             if let Some(target) = self.keyboard.space_key_up(&self.scene) {
                                 if self.fixture_keyboard_space_target(target) {
-                                    effects.page_task = self.fixture_element_click_task(target);
+                                    effects.page_task = self.fixture_keyboard_activation_task(
+                                        target,
+                                        KeyboardActivationKey::Space,
+                                    );
                                 }
                             }
                             if self.active_style_target() != active_before {
@@ -1504,6 +1510,25 @@ mod demo {
             let (_, document) = self.retained_document.as_ref()?;
             matches!(document.node(target)?.kind(), NodeKind::Element(_))
                 .then_some(BrowserTaskEvent::Click { target })
+        }
+
+        fn fixture_keyboard_activation_task(
+            &self,
+            target: acro_foundation::NodeId,
+            key: KeyboardActivationKey,
+        ) -> Option<BrowserTaskEvent> {
+            if self.navigation.location().page != FixturePage::Index
+                || self.rendered_page != Some(FixturePage::Index)
+                || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
+                || !(Some(target) == self.fixture_keyboard_button()
+                    || (key == KeyboardActivationKey::Space
+                        && Some(target) == self.fixture_keyboard_checkbox()))
+            {
+                return None;
+            }
+            let (_, document) = self.retained_document.as_ref()?;
+            matches!(document.node(target)?.kind(), NodeKind::Element(_))
+                .then_some(BrowserTaskEvent::KeyboardActivate { target, key })
         }
 
         fn fixture_keydown_task(
@@ -2265,7 +2290,8 @@ mod demo {
                 }
                 match task.event() {
                     BrowserTaskEvent::Click { target }
-                    | BrowserTaskEvent::ClickWithTextInputCaret { target, .. } => {
+                    | BrowserTaskEvent::ClickWithTextInputCaret { target, .. }
+                    | BrowserTaskEvent::KeyboardActivate { target, .. } => {
                         PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(target))
                     }
                     BrowserTaskEvent::KeyDown { target, key, shift } => {
@@ -2983,8 +3009,8 @@ mod demo {
     mod tests {
         use acro_browser::{
             BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
-            PageDispatchDiagnostics, PageTaskDispatchOutcome, PageWorker, PageWorkerExit,
-            PageWorkerSnapshotWaitOutcome, PageWorkerSubmitOutcome,
+            KeyboardActivationKey, PageDispatchDiagnostics, PageTaskDispatchOutcome, PageWorker,
+            PageWorkerExit, PageWorkerSnapshotWaitOutcome, PageWorkerSubmitOutcome,
         };
         use acro_engine::{
             render_document_with_linked_stylesheets_and_images, render_html_with_images,
@@ -4119,7 +4145,13 @@ mod demo {
                     shift: true,
                 })
             );
-            assert_eq!(keyup.page_task, Some(BrowserTaskEvent::Click { target }));
+            assert_eq!(
+                keyup.page_task,
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target,
+                    key: KeyboardActivationKey::Space,
+                })
+            );
         }
 
         #[test]
@@ -4184,7 +4216,13 @@ mod demo {
                     shift: false,
                 })
             );
-            assert_eq!(up.page_task, Some(BrowserTaskEvent::Click { target }));
+            assert_eq!(
+                up.page_task,
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target,
+                    key: KeyboardActivationKey::Space,
+                })
+            );
         }
 
         #[test]
@@ -4255,7 +4293,13 @@ mod demo {
                     shift: false,
                 })
             );
-            assert_eq!(effects.page_task, Some(BrowserTaskEvent::Click { target }));
+            assert_eq!(
+                effects.page_task,
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target,
+                    key: KeyboardActivationKey::Enter,
+                })
+            );
             application.submit_page_effects(
                 Some(generation),
                 effects.page_keydown_task,
@@ -4339,7 +4383,13 @@ mod demo {
                     shift: true,
                 })
             );
-            assert_eq!(up.page_task, Some(BrowserTaskEvent::Click { target }));
+            assert_eq!(
+                up.page_task,
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target,
+                    key: KeyboardActivationKey::Space,
+                })
+            );
             application.submit_page_effects(
                 Some(generation),
                 up.page_keydown_task,
@@ -5682,7 +5732,13 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            assert_eq!(enter.page_task, Some(BrowserTaskEvent::Click { target }));
+            assert_eq!(
+                enter.page_task,
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target,
+                    key: KeyboardActivationKey::Enter,
+                })
+            );
 
             let down = model
                 .event(
@@ -5714,7 +5770,13 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            assert_eq!(up.page_task, Some(BrowserTaskEvent::Click { target }));
+            assert_eq!(
+                up.page_task,
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target,
+                    key: KeyboardActivationKey::Space,
+                })
+            );
             assert!(up.redraw);
             assert_eq!(model.keyboard.space_pressed_target(), None);
             assert_eq!(model.rendered_active_target, None);
@@ -5957,7 +6019,10 @@ mod demo {
                     )
                     .unwrap()
                     .page_task,
-                Some(BrowserTaskEvent::Click { target })
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target,
+                    key: KeyboardActivationKey::Enter,
+                })
             );
         }
 
