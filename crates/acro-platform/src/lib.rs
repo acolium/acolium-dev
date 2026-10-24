@@ -135,6 +135,7 @@ pub enum PointerButton {
 pub enum KeyboardKey {
     Tab,
     Enter,
+    Backspace,
     Space,
     Escape,
     Copy,

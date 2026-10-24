@@ -113,6 +113,7 @@ pub enum ScriptValue {
 pub enum ScriptKey {
     Tab,
     Enter,
+    Backspace,
     Space,
     Escape,
     ArrowLeft,
@@ -131,6 +132,7 @@ impl ScriptKey {
         match self {
             Self::Tab => "Tab",
             Self::Enter => "Enter",
+            Self::Backspace => "Backspace",
             Self::Space => " ",
             Self::Escape => "Escape",
             Self::ArrowLeft => "ArrowLeft",

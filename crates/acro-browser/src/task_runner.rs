@@ -9,8 +9,8 @@ use acro_script::{
 };
 
 use crate::{
-    BrowserTask, BrowserTaskEvent, BrowserTaskPopOutcome, BrowserTaskPushOutcome, BrowserTaskQueue,
-    DocumentSnapshotCaptureOutcome, LatestDocumentSnapshot, NavigationGeneration,
+    BrowserKey, BrowserTask, BrowserTaskEvent, BrowserTaskPopOutcome, BrowserTaskPushOutcome,
+    BrowserTaskQueue, DocumentSnapshotCaptureOutcome, LatestDocumentSnapshot, NavigationGeneration,
 };
 
 /// Maximum microtasks allowed in one browser-task checkpoint.
@@ -389,6 +389,37 @@ impl PageTaskRunner {
                     0,
                     TaskRuntimeRetirementReason::Interrupted,
                 );
+            }
+            let backspace_target = match task.event() {
+                BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::Backspace,
+                    ..
+                } => Some(target),
+                _ => None,
+            };
+            if let Some(target) = backspace_target {
+                // Backspace is non-cancelable here; its default runs after keydown and before the checkpoint.
+                let text_input_changed = matches!(
+                    runtime.with_document_mut(|document| {
+                        document.delete_text_input_grapheme_backward(target)
+                    }),
+                    Ok(Ok(true))
+                );
+                if text_input_changed {
+                    if let Err(error) = runtime.dispatch_input(target) {
+                        let interrupted = error == ScriptError::Interrupted;
+                        self.dispatch_diagnostics
+                            .record_error(task.event(), interrupted);
+                        if interrupted {
+                            return self.retire_for_task_failure(
+                                task,
+                                0,
+                                TaskRuntimeRetirementReason::Interrupted,
+                            );
+                        }
+                    }
+                }
             }
             let click_canceled = dispatch_outcome
                 .click
@@ -883,6 +914,82 @@ mod tests {
                 document.memory_stats().string_payload_bytes,
             )),
             Ok((Some("x".to_owned()), initial_revision, 19))
+        );
+    }
+
+    #[test]
+    fn backspace_dispatches_keydown_before_grapheme_deletion_and_bubbling_input() {
+        let generation = generation();
+        let mut document = Document::new();
+        let parent = document
+            .create_element("div", vec![Attribute::new("id", "parent")])
+            .unwrap();
+        let value = "A👨‍👩‍👧‍👦e\u{301}";
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", value),
+                ],
+            )
+            .unwrap();
+        let status = document
+            .create_element("span", vec![Attribute::new("id", "status")])
+            .unwrap();
+        let status_text = document.create_text("Ready").unwrap();
+        document.append_child(document.root(), parent).unwrap();
+        document.append_child(parent, input).unwrap();
+        document.append_child(parent, status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: input,
+                key: BrowserKey::Backspace,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, task);
+
+        assert_eq!(
+            runner.run_next(generation, |dispatched_task, runtime| {
+                assert_eq!(dispatched_task, task);
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; const parent = document.getElementById('parent'); input.addEventListener('keydown', event => { status.data = 'keydown:' + event.key + ':' + input.value + ':' + event.bubbles; }); input.addEventListener('input', event => { status.data += '|input:' + input.value + ':' + event.bubbles + ':' + event.composed; }); parent.addEventListener('input', () => { status.data += '|parent'; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                PageTaskDispatchOutcome::from(runtime.dispatch_key_down(
+                    input,
+                    ScriptKey::Backspace,
+                    false,
+                ))
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => "not text".to_owned(),
+                }),
+            )),
+            Ok((
+                Some("A👨‍👩‍👧‍👦".to_owned()),
+                Some(format!(
+                    "keydown:Backspace:{value}:true|input:A👨‍👩‍👧‍👦:true:true|parent"
+                )),
+            ))
         );
     }
 

@@ -978,6 +978,7 @@ impl ApplicationHandler for RenderApplication {
                         ));
                     }
                 }
+                KeyboardKey::Backspace => {}
                 KeyboardKey::Back | KeyboardKey::Forward | KeyboardKey::Reload => {}
                 KeyboardKey::Other => {}
             },

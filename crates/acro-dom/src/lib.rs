@@ -2,6 +2,7 @@
 //! Compact, document-owned DOM storage.
 
 use acro_foundation::NodeId;
+use unicode_segmentation::UnicodeSegmentation;
 
 /// Maximum UTF-8 payload accepted by one text-node replacement.
 pub const MAX_TEXT_NODE_DATA_BYTES: usize = 1024 * 1024;
@@ -1053,6 +1054,63 @@ impl Document {
         self.text_input_value_buffer_capacity_bytes = next_value_buffer_capacity_bytes;
         self.mutation_revision = next_revision;
         Ok(true)
+    }
+
+    /// Removes the final Unicode grapheme cluster from a text-state input's live value.
+    ///
+    /// A dirty value is truncated in place and retains its existing bounded buffer capacity.
+    /// Returns `false` for unsupported nodes and values that are already empty.
+    pub fn delete_text_input_grapheme_backward(&mut self, id: NodeId) -> Result<bool, DomError> {
+        let supported = self.nodes.get(id.index()).is_some_and(
+            |node| matches!(&node.kind, NodeKind::Element(element) if is_text_input(element)),
+        );
+        if !supported {
+            return Ok(false);
+        }
+
+        if let Some(current_value) = self
+            .text_input_values
+            .get(id.index())
+            .and_then(Option::as_deref)
+        {
+            let Some((truncate_at, _)) = current_value.grapheme_indices(true).next_back() else {
+                return Ok(false);
+            };
+            let removed_bytes = current_value.len() - truncate_at;
+            let next_payload_bytes = self
+                .string_payload_bytes
+                .checked_sub(removed_bytes)
+                .ok_or(DomError::StringPayloadLimitExceeded)?;
+            let next_revision = self.next_mutation_revision()?;
+            self.text_input_values[id.index()]
+                .as_mut()
+                .expect("the dirty text input retains its value slot")
+                .truncate(truncate_at);
+            self.string_payload_bytes = next_payload_bytes;
+            self.mutation_revision = next_revision;
+            return Ok(true);
+        }
+
+        let default_value = self
+            .nodes
+            .get(id.index())
+            .and_then(|node| match &node.kind {
+                NodeKind::Element(element) => Some(
+                    element
+                        .attributes
+                        .iter()
+                        .find(|attribute| attribute.name.eq_ignore_ascii_case("value"))
+                        .map_or("", |attribute| attribute.value.as_ref()),
+                ),
+                NodeKind::Document | NodeKind::Text(_) => None,
+            })
+            .expect("the supported input node exists");
+        let mut value = sanitize_text_input_value(default_value);
+        let Some((truncate_at, _)) = value.grapheme_indices(true).next_back() else {
+            return Ok(false);
+        };
+        value.truncate(truncate_at);
+        self.set_text_input_value(id, &value)
     }
 
     /// Returns whether an existing checkbox input is disabled by itself or an ancestor fieldset.
@@ -2567,6 +2625,88 @@ mod tests {
     }
 
     #[test]
+    fn text_input_backspace_deletes_one_grapheme_and_keeps_dirty_capacity_bounded() {
+        let mut document = Document::new();
+        let value = "A👨‍👩‍👧‍👦e\u{301}";
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", value),
+                ],
+            )
+            .expect("input fits default document limits");
+        let div = document.create_element("div", vec![]).unwrap();
+        let before_revision = document.mutation_revision();
+
+        assert_eq!(
+            document.delete_text_input_grapheme_backward(input),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_value(input).as_deref(), Some("A👨‍👩‍👧‍👦"));
+        assert_eq!(document.mutation_revision(), before_revision + 1);
+        assert_eq!(
+            document.get_element_attribute_value(input, "value"),
+            Ok(Some(value.to_owned())),
+            "editing the live value does not change the default attribute"
+        );
+
+        let capacity = document
+            .memory_stats()
+            .text_input_value_buffer_capacity_bytes;
+        assert_eq!(
+            document.delete_text_input_grapheme_backward(input),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_value(input).as_deref(), Some("A"));
+        assert_eq!(
+            document
+                .memory_stats()
+                .text_input_value_buffer_capacity_bytes,
+            capacity,
+            "deleting from a dirty value truncates its existing buffer"
+        );
+        assert_eq!(
+            document.delete_text_input_grapheme_backward(input),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_value(input).as_deref(), Some(""));
+
+        let after_empty = document.mutation_revision();
+        assert_eq!(
+            document.delete_text_input_grapheme_backward(input),
+            Ok(false)
+        );
+        assert_eq!(document.delete_text_input_grapheme_backward(div), Ok(false));
+        assert_eq!(document.mutation_revision(), after_empty);
+    }
+
+    #[test]
+    fn text_input_backspace_sanitizes_clean_default_before_finding_grapheme() {
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "A\r\ne\u{301}"),
+                ],
+            )
+            .unwrap();
+
+        assert_eq!(
+            document.delete_text_input_grapheme_backward(input),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_value(input).as_deref(), Some("A"));
+        assert_eq!(
+            document.get_element_attribute_value(input, "value"),
+            Ok(Some("A\r\ne\u{301}".to_owned()))
+        );
+    }
+
+    #[test]
     fn committed_text_respects_aggregate_payload_limit_atomically() {
         let mut document = Document::with_limits(limits(2, 2, 22)).unwrap();
         let input = document
@@ -3057,6 +3197,16 @@ mod tests {
         let boolean_attribute = document
             .create_element("input", vec![Attribute::new("disabled", "false")])
             .unwrap();
+        let text_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "live"),
+                ],
+            )
+            .unwrap();
+        assert_eq!(document.set_text_input_value(text_input, "dirty"), Ok(true));
         let node_count = document.len();
         let memory_stats = document.memory_stats();
         document.mutation_revision = u64::MAX;
@@ -3089,6 +3239,10 @@ mod tests {
             document.toggle_element_attribute(boolean_attribute, "aria-hidden", Some(true)),
             Err(DomError::MutationRevisionExhausted)
         );
+        assert_eq!(
+            document.delete_text_input_grapheme_backward(text_input),
+            Err(DomError::MutationRevisionExhausted)
+        );
         assert_eq!(document.len(), node_count);
         assert_eq!(document.node(child).unwrap().parent(), None);
         assert_eq!(document.memory_stats(), memory_stats);
@@ -3099,6 +3253,10 @@ mod tests {
         ));
         assert!(
             matches!(document.node(text).unwrap().kind(), NodeKind::Text(value) if &**value == "kept")
+        );
+        assert_eq!(
+            document.text_input_value(text_input).as_deref(),
+            Some("dirty")
         );
     }
 

@@ -7,6 +7,7 @@ repository.workspace = true
 
 [dependencies]
 acro-foundation = { path = "../acro-foundation" }
+unicode-segmentation = "1.13.3"
 
 [lints]
 workspace = true

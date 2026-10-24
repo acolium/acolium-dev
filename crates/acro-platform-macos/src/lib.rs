@@ -95,12 +95,14 @@ mod macos {
     struct PressedModifiers {
         shift: bool,
         command_or_control: bool,
+        alt: bool,
     }
 
     impl PressedModifiers {
-        fn update(&mut self, shift: bool, command_or_control: bool) {
+        fn update(&mut self, shift: bool, command_or_control: bool, alt: bool) {
             self.shift = shift;
             self.command_or_control = command_or_control;
+            self.alt = alt;
         }
 
         fn focus_changed(&mut self, focused: bool) {
@@ -238,6 +240,7 @@ mod macos {
                     self.pressed_modifiers.update(
                         modifiers.state().shift_key(),
                         modifiers.state().super_key() || modifiers.state().control_key(),
+                        modifiers.state().alt_key(),
                     );
                 }
                 WindowEvent::CursorMoved { position, .. } => {
@@ -288,6 +291,7 @@ mod macos {
                     let key = map_key(
                         event.physical_key,
                         self.pressed_modifiers.command_or_control,
+                        self.pressed_modifiers.alt,
                     );
                     if let Some(key) = key.filter(|key| !event.repeat || repeats_when_held(*key)) {
                         self.handler.event(PlatformEvent::KeyDown {
@@ -303,6 +307,7 @@ mod macos {
                     if let Some(key) = map_key(
                         event.physical_key,
                         self.pressed_modifiers.command_or_control,
+                        self.pressed_modifiers.alt,
                     ) {
                         self.handler
                             .event(key_up_event(acro_window, key, self.pressed_modifiers));
@@ -445,10 +450,13 @@ mod macos {
         )
     }
 
-    fn map_key(key: PhysicalKey, command_or_control: bool) -> Option<KeyboardKey> {
+    fn map_key(key: PhysicalKey, command_or_control: bool, alt: bool) -> Option<KeyboardKey> {
         match key {
             PhysicalKey::Code(KeyCode::Tab) => Some(KeyboardKey::Tab),
             PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) => Some(KeyboardKey::Enter),
+            PhysicalKey::Code(KeyCode::Backspace) if !command_or_control && !alt => {
+                Some(KeyboardKey::Backspace)
+            }
             PhysicalKey::Code(KeyCode::Space) => Some(KeyboardKey::Space),
             PhysicalKey::Code(KeyCode::Escape) => Some(KeyboardKey::Escape),
             PhysicalKey::Code(KeyCode::KeyC) if command_or_control => Some(KeyboardKey::Copy),
@@ -492,6 +500,7 @@ mod macos {
                 | KeyboardKey::ArrowDown
                 | KeyboardKey::Home
                 | KeyboardKey::End
+                | KeyboardKey::Backspace
                 | KeyboardKey::PageUp
                 | KeyboardKey::PageDown
         )
@@ -691,12 +700,13 @@ mod macos {
         #[test]
         fn focus_loss_clears_modifier_state_before_the_next_key_event() {
             let mut modifiers = PressedModifiers::default();
-            modifiers.update(true, true);
+            modifiers.update(true, true, true);
             assert_eq!(
                 modifiers,
                 PressedModifiers {
                     shift: true,
                     command_or_control: true,
+                    alt: true,
                 }
             );
 
@@ -709,15 +719,17 @@ mod macos {
             assert_eq!(
                 map_key(
                     PhysicalKey::Code(KeyCode::KeyC),
-                    modifiers.command_or_control
+                    modifiers.command_or_control,
+                    modifiers.alt,
                 ),
                 None
             );
-            modifiers.update(false, true);
+            modifiers.update(false, true, false);
             assert_eq!(
                 map_key(
                     PhysicalKey::Code(KeyCode::KeyC),
-                    modifiers.command_or_control
+                    modifiers.command_or_control,
+                    modifiers.alt,
                 ),
                 Some(KeyboardKey::Copy)
             );
@@ -730,7 +742,7 @@ mod macos {
             let mut modifiers = PressedModifiers::default();
 
             for shift in [false, true] {
-                modifiers.update(shift, false);
+                modifiers.update(shift, false, false);
                 assert_eq!(
                     key_up_event(window, key, modifiers),
                     PlatformEvent::KeyUp { window, key, shift }
@@ -831,65 +843,83 @@ mod macos {
                 winit::window::CursorIcon::Text
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::Tab), false),
+                map_key(PhysicalKey::Code(KeyCode::Tab), false, false),
                 Some(KeyboardKey::Tab)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::NumpadEnter), false),
+                map_key(PhysicalKey::Code(KeyCode::NumpadEnter), false, false),
                 Some(KeyboardKey::Enter)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::Space), false),
+                map_key(PhysicalKey::Code(KeyCode::Space), false, false),
                 Some(KeyboardKey::Space)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::Escape), false),
+                map_key(PhysicalKey::Code(KeyCode::Escape), false, false),
                 Some(KeyboardKey::Escape)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::KeyC), true),
+                map_key(PhysicalKey::Code(KeyCode::Backspace), false, false),
+                Some(KeyboardKey::Backspace)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::Backspace), true, false),
+                None,
+                "Command/Control+Backspace has a different platform editing meaning"
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::Backspace), false, true),
+                None,
+                "Option/Alt+Backspace has a different platform editing meaning"
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::KeyC), true, false),
                 Some(KeyboardKey::Copy)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::KeyR), true),
+                map_key(PhysicalKey::Code(KeyCode::KeyR), true, false),
                 Some(KeyboardKey::Reload)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::ArrowLeft), false),
+                map_key(PhysicalKey::Code(KeyCode::ArrowLeft), false, false),
                 Some(KeyboardKey::ArrowLeft)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::BracketLeft), true),
+                map_key(PhysicalKey::Code(KeyCode::BracketLeft), true, false),
                 Some(KeyboardKey::Back)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::BracketRight), true),
+                map_key(PhysicalKey::Code(KeyCode::BracketRight), true, false),
                 Some(KeyboardKey::Forward)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::ArrowDown), false),
+                map_key(PhysicalKey::Code(KeyCode::ArrowDown), false, false),
                 Some(KeyboardKey::ArrowDown)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::Home), false),
+                map_key(PhysicalKey::Code(KeyCode::Home), false, false),
                 Some(KeyboardKey::Home)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::End), false),
+                map_key(PhysicalKey::Code(KeyCode::End), false, false),
                 Some(KeyboardKey::End)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::PageUp), false),
+                map_key(PhysicalKey::Code(KeyCode::PageUp), false, false),
                 Some(KeyboardKey::PageUp)
             );
             assert_eq!(
-                map_key(PhysicalKey::Code(KeyCode::PageDown), false),
+                map_key(PhysicalKey::Code(KeyCode::PageDown), false, false),
                 Some(KeyboardKey::PageDown)
             );
-            assert_eq!(map_key(PhysicalKey::Code(KeyCode::KeyC), false), None);
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::KeyC), false, false),
+                None
+            );
             assert!(repeats_when_held(KeyboardKey::ArrowRight));
             assert!(repeats_when_held(KeyboardKey::PageUp));
             assert!(repeats_when_held(KeyboardKey::PageDown));
+            assert!(repeats_when_held(KeyboardKey::Backspace));
             assert!(!repeats_when_held(KeyboardKey::Tab));
             assert!(!repeats_when_held(KeyboardKey::Enter));
             assert!(!repeats_when_held(KeyboardKey::Space));

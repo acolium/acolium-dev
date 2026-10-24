@@ -12,6 +12,7 @@ pub const BROWSER_TASK_QUEUE_CAPACITY: usize = 64;
 pub enum BrowserKey {
     Tab,
     Enter,
+    Backspace,
     Space,
     Escape,
     ArrowLeft,
@@ -32,6 +33,7 @@ impl BrowserKey {
         match self {
             Self::Tab => ScriptKey::Tab,
             Self::Enter => ScriptKey::Enter,
+            Self::Backspace => ScriptKey::Backspace,
             Self::Space => ScriptKey::Space,
             Self::Escape => ScriptKey::Escape,
             Self::ArrowLeft => ScriptKey::ArrowLeft,
@@ -247,6 +249,7 @@ mod tests {
     fn browser_keys_map_to_the_finite_script_key_set() {
         assert_eq!(BrowserKey::Tab.script_key(), ScriptKey::Tab);
         assert_eq!(BrowserKey::Enter.script_key(), ScriptKey::Enter);
+        assert_eq!(BrowserKey::Backspace.script_key(), ScriptKey::Backspace);
         assert_eq!(BrowserKey::Space.script_key(), ScriptKey::Space);
         assert_eq!(BrowserKey::Escape.script_key(), ScriptKey::Escape);
         assert_eq!(BrowserKey::ArrowLeft.script_key(), ScriptKey::ArrowLeft);

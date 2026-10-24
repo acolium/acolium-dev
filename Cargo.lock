@@ -35,6 +35,7 @@ name = "acro-dom"
 version = "0.0.1"
 dependencies = [
  "acro-foundation",
+ "unicode-segmentation",
 ]
 
 [[package]]

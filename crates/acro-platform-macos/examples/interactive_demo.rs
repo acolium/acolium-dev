@@ -807,6 +807,7 @@ mod demo {
                             }
                         }
                     }
+                    KeyboardKey::Backspace => {}
                     KeyboardKey::Back => effects.redraw = self.go_back(font)?,
                     KeyboardKey::Forward => effects.redraw = self.go_forward(font)?,
                     KeyboardKey::Reload => effects.redraw = self.reload(font)?,
@@ -2146,6 +2147,7 @@ mod demo {
         match key {
             KeyboardKey::Tab => Some(BrowserKey::Tab),
             KeyboardKey::Enter => Some(BrowserKey::Enter),
+            KeyboardKey::Backspace => Some(BrowserKey::Backspace),
             KeyboardKey::Space => Some(BrowserKey::Space),
             KeyboardKey::Escape => Some(BrowserKey::Escape),
             KeyboardKey::ArrowLeft => Some(BrowserKey::ArrowLeft),
@@ -2989,6 +2991,93 @@ mod demo {
         }
 
         #[test]
+        fn focused_backspace_updates_the_worker_snapshot_and_input_listener() {
+            let mut model = rendered_model(800.0);
+            let keydown = PlatformEvent::KeyDown {
+                window: WindowId::new(1),
+                key: KeyboardKey::Backspace,
+                shift: false,
+            };
+            assert_eq!(
+                model
+                    .event(keydown, &TestMeasurer)
+                    .unwrap()
+                    .page_keydown_task,
+                None,
+                "unfocused Backspace does not reach the page worker"
+            );
+            let target = focus_fixture_keyboard_text_input(&mut model);
+            let value = "A👨‍👩‍👧‍👦e\u{301}";
+            assert_eq!(
+                model
+                    .retained_document
+                    .as_mut()
+                    .unwrap()
+                    .1
+                    .set_text_input_value(target, value),
+                Ok(true)
+            );
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let mut application = InteractiveDemo {
+                model,
+                event_loop_waker: Some(Arc::new(move || {
+                    let _ = wake_sender.try_send(());
+                })),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+
+            let task = application
+                .model
+                .event(keydown, &TestMeasurer)
+                .unwrap()
+                .page_keydown_task
+                .expect("focused input creates a Backspace keydown task");
+            assert_eq!(
+                task,
+                BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::Backspace,
+                    shift: false,
+                }
+            );
+            application.submit_page_task(task);
+
+            wake_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("worker snapshot wakes the UI owner after editing");
+            let snapshot = application
+                .take_page_snapshot()
+                .expect("the owner takes the changed document snapshot");
+            application.apply_page_snapshot(snapshot, &TestMeasurer);
+
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(
+                document.text_input_value(target).as_deref(),
+                Some("A👨‍👩‍👧‍👦"),
+                "the worker snapshot contains the grapheme-safe edit"
+            );
+            let scene = &application.model.scene;
+            assert!(scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::DrawText { source, .. }
+                    if scene.text_source(*source) == Some("A👨‍👩‍👧‍👦")
+            )));
+            assert_eq!(
+                fixture_status_text(&application.model),
+                "Fixture text: A👨‍👩‍👧‍👦",
+                "the bubbling input listener sees the updated live value"
+            );
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
         fn retained_fixture_document_starts_a_worker_that_wakes_and_runs_delegated_action() {
             let mut application = InteractiveDemo {
                 model: rendered_model(800.0),
@@ -3367,6 +3456,10 @@ mod demo {
             ] {
                 assert_eq!(browser_key(key), None);
             }
+            assert_eq!(
+                browser_key(KeyboardKey::Backspace),
+                Some(BrowserKey::Backspace)
+            );
             assert_eq!(browser_key(KeyboardKey::Other), Some(BrowserKey::Other));
         }
 
