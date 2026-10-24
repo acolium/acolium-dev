@@ -1257,8 +1257,24 @@ impl Document {
     /// Removes the grapheme cluster immediately before a text-state input's insertion caret.
     ///
     /// A dirty value is truncated in place and retains its existing bounded buffer capacity.
-    /// Returns `false` for unsupported nodes and values that are already empty.
+    /// Returns `false` for unsupported nodes and when the caret is at the value start.
     pub fn delete_text_input_grapheme_backward(&mut self, id: NodeId) -> Result<bool, DomError> {
+        self.delete_text_input_grapheme_at_caret(id, false)
+    }
+
+    /// Removes the grapheme cluster immediately after a text-state input's insertion caret.
+    ///
+    /// A dirty value is updated in place and retains its existing bounded buffer capacity.
+    /// Returns `false` for unsupported nodes and when the caret is at the value end.
+    pub fn delete_text_input_grapheme_forward(&mut self, id: NodeId) -> Result<bool, DomError> {
+        self.delete_text_input_grapheme_at_caret(id, true)
+    }
+
+    fn delete_text_input_grapheme_at_caret(
+        &mut self,
+        id: NodeId,
+        forward: bool,
+    ) -> Result<bool, DomError> {
         let supported = self.nodes.get(id.index()).is_some_and(
             |node| matches!(&node.kind, NodeKind::Element(element) if is_text_input(element)),
         );
@@ -1296,13 +1312,21 @@ impl Document {
             .text_input_caret_offset(id)
             .expect("the supported input node has a caret")
             .min(current_value.len());
-        let Some((delete_from, _)) = current_value
-            .grapheme_indices(true)
-            .rfind(|(start, _)| *start < caret_offset)
-        else {
+        let delete_range = if forward {
+            current_value
+                .grapheme_indices(true)
+                .find(|(start, _)| *start == caret_offset)
+                .map(|(start, grapheme)| (start, start + grapheme.len()))
+        } else {
+            current_value
+                .grapheme_indices(true)
+                .rfind(|(start, _)| *start < caret_offset)
+                .map(|(start, _)| (start, caret_offset))
+        };
+        let Some((delete_from, delete_to)) = delete_range else {
             return Ok(false);
         };
-        let removed_bytes = caret_offset - delete_from;
+        let removed_bytes = delete_to - delete_from;
 
         if dirty_value.is_some() {
             let next_payload_bytes = self
@@ -1315,7 +1339,7 @@ impl Document {
                 .get_mut(id.index())
                 .and_then(Option::as_mut)
                 .expect("the input retains its dirty value slot");
-            current_value.replace_range(delete_from..caret_offset, "");
+            current_value.replace_range(delete_from..delete_to, "");
             if let Some(caret) = self.text_input_caret_offsets.get_mut(id.index()) {
                 *caret = Some(
                     u32::try_from(delete_from)
@@ -1330,7 +1354,7 @@ impl Document {
         let value = clean_value
             .as_mut()
             .expect("a clean input value was sanitized");
-        value.replace_range(delete_from..caret_offset, "");
+        value.replace_range(delete_from..delete_to, "");
         self.set_text_input_value(id, value)?;
         if let Some(caret) = self.text_input_caret_offsets.get_mut(id.index()) {
             *caret = Some(
@@ -2992,6 +3016,50 @@ mod tests {
             document.text_input_value(input).as_deref(),
             Some("A👨‍👩‍👧‍👦e\u{301}")
         );
+    }
+
+    #[test]
+    fn text_input_delete_forward_removes_the_next_grapheme_at_the_caret() {
+        let value = "A👨‍👩‍👧‍👦e\u{301}Z";
+        let after_first = "Ae\u{301}Z";
+        let after_second = "AZ";
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", value),
+                ],
+            )
+            .unwrap();
+        let caret = "A".len();
+
+        assert_eq!(document.set_text_input_caret_offset(input, caret), Ok(true));
+        assert_eq!(document.delete_text_input_grapheme_forward(input), Ok(true));
+        assert_eq!(
+            document.text_input_value(input).as_deref(),
+            Some(after_first)
+        );
+        assert_eq!(document.text_input_caret_offset(input), Some(caret));
+
+        assert_eq!(document.delete_text_input_grapheme_forward(input), Ok(true));
+        assert_eq!(
+            document.text_input_value(input).as_deref(),
+            Some(after_second)
+        );
+        assert_eq!(document.text_input_caret_offset(input), Some(caret));
+
+        assert_eq!(
+            document.move_text_input_caret(input, TextInputCaretMove::End),
+            Ok(true)
+        );
+        let revision = document.mutation_revision();
+        assert_eq!(
+            document.delete_text_input_grapheme_forward(input),
+            Ok(false)
+        );
+        assert_eq!(document.mutation_revision(), revision);
     }
 
     #[test]

@@ -565,19 +565,28 @@ impl PageTaskRunner {
                 let _ = runtime
                     .with_document_mut(|document| document.move_text_input_caret(target, movement));
             }
-            let backspace_target = match task.event() {
+            let text_input_deletion = match task.event() {
                 BrowserTaskEvent::KeyDown {
                     target,
                     key: BrowserKey::Backspace,
                     ..
-                } => Some(target),
+                } => Some((target, false)),
+                BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::Delete,
+                    ..
+                } => Some((target, true)),
                 _ => None,
             };
-            if let Some(target) = backspace_target {
-                // Backspace is non-cancelable here; its default runs after keydown and before the checkpoint.
+            if let Some((target, forward)) = text_input_deletion {
+                // Text deletion defaults run after keydown and before the checkpoint.
                 let text_input_changed = matches!(
                     runtime.with_document_mut(|document| {
-                        document.delete_text_input_grapheme_backward(target)
+                        if forward {
+                            document.delete_text_input_grapheme_forward(target)
+                        } else {
+                            document.delete_text_input_grapheme_backward(target)
+                        }
                     }),
                     Ok(Ok(true))
                 );
@@ -1376,6 +1385,36 @@ mod tests {
                 Some(format!(
                     "keydown:Backspace:{inserted}:true|input:{value}:true:true"
                 )),
+            ))
+        );
+
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: input,
+                key: BrowserKey::Delete,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, task);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some("A👨‍👩‍👧‍👦".to_owned()),
+                Some(format!("keydown:Delete:{value}:true|input:A👨‍👩‍👧‍👦:true:true")),
             ))
         );
     }

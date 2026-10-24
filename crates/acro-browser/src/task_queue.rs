@@ -15,6 +15,7 @@ pub enum BrowserKey {
     Tab,
     Enter,
     Backspace,
+    Delete,
     Space,
     Escape,
     ArrowLeft,
@@ -36,6 +37,7 @@ impl BrowserKey {
             Self::Tab => ScriptKey::Tab,
             Self::Enter => ScriptKey::Enter,
             Self::Backspace => ScriptKey::Backspace,
+            Self::Delete => ScriptKey::Delete,
             Self::Space => ScriptKey::Space,
             Self::Escape => ScriptKey::Escape,
             Self::ArrowLeft => ScriptKey::ArrowLeft,
@@ -276,6 +278,7 @@ mod tests {
         assert_eq!(BrowserKey::Tab.script_key(), ScriptKey::Tab);
         assert_eq!(BrowserKey::Enter.script_key(), ScriptKey::Enter);
         assert_eq!(BrowserKey::Backspace.script_key(), ScriptKey::Backspace);
+        assert_eq!(BrowserKey::Delete.script_key(), ScriptKey::Delete);
         assert_eq!(BrowserKey::Space.script_key(), ScriptKey::Space);
         assert_eq!(BrowserKey::Escape.script_key(), ScriptKey::Escape);
         assert_eq!(BrowserKey::ArrowLeft.script_key(), ScriptKey::ArrowLeft);

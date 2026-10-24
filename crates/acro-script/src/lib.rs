@@ -114,6 +114,7 @@ pub enum ScriptKey {
     Tab,
     Enter,
     Backspace,
+    Delete,
     Space,
     Escape,
     ArrowLeft,
@@ -133,6 +134,7 @@ impl ScriptKey {
             Self::Tab => "Tab",
             Self::Enter => "Enter",
             Self::Backspace => "Backspace",
+            Self::Delete => "Delete",
             Self::Space => " ",
             Self::Escape => "Escape",
             Self::ArrowLeft => "ArrowLeft",
@@ -2408,6 +2410,14 @@ mod tests {
                 "action:keydown:ArrowDown:true:true:true:true:true:true|middle:true:true:true|outer:true:true:true|true:ArrowDown"
                     .into()
             ))
+        );
+        assert_eq!(
+            runtime.dispatch_key_down(action, ScriptKey::Delete, false),
+            Ok(true)
+        );
+        assert_eq!(
+            runtime.evaluate("lastKeyEvent.key"),
+            Ok(ScriptValue::String("Delete".into()))
         );
     }
 

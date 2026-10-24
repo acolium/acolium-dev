@@ -134,6 +134,7 @@ pub enum KeyboardKey {
     Tab,
     Enter,
     Backspace,
+    Delete,
     Space,
     Escape,
     Copy,

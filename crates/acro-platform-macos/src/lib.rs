@@ -500,6 +500,9 @@ mod macos {
             PhysicalKey::Code(KeyCode::Backspace) if !command_or_control && !alt => {
                 Some(KeyboardKey::Backspace)
             }
+            PhysicalKey::Code(KeyCode::Delete) if !command_or_control && !alt => {
+                Some(KeyboardKey::Delete)
+            }
             PhysicalKey::Code(KeyCode::Space) => Some(KeyboardKey::Space),
             PhysicalKey::Code(KeyCode::Escape) => Some(KeyboardKey::Escape),
             PhysicalKey::Code(KeyCode::KeyC) if command_or_control => Some(KeyboardKey::Copy),
@@ -544,6 +547,7 @@ mod macos {
                 | KeyboardKey::Home
                 | KeyboardKey::End
                 | KeyboardKey::Backspace
+                | KeyboardKey::Delete
                 | KeyboardKey::PageUp
                 | KeyboardKey::PageDown
         )
@@ -937,6 +941,10 @@ mod macos {
                 Some(KeyboardKey::Backspace)
             );
             assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::Delete), false, false),
+                Some(KeyboardKey::Delete)
+            );
+            assert_eq!(
                 map_key(PhysicalKey::Code(KeyCode::Backspace), true, false),
                 None,
                 "Command/Control+Backspace has a different platform editing meaning"
@@ -994,6 +1002,7 @@ mod macos {
             assert!(repeats_when_held(KeyboardKey::PageUp));
             assert!(repeats_when_held(KeyboardKey::PageDown));
             assert!(repeats_when_held(KeyboardKey::Backspace));
+            assert!(repeats_when_held(KeyboardKey::Delete));
             assert!(!repeats_when_held(KeyboardKey::Tab));
             assert!(!repeats_when_held(KeyboardKey::Enter));
             assert!(!repeats_when_held(KeyboardKey::Space));
