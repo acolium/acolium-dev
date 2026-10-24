@@ -425,6 +425,13 @@ mod demo {
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct DeferredLabelActivation {
+        generation: NavigationGeneration,
+        label: acro_foundation::NodeId,
+        focused_before: Option<acro_foundation::NodeId>,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     struct CompletedLabelDefault {
         pending: PendingLabelDefault,
         event_matches: bool,
@@ -3314,6 +3321,7 @@ mod demo {
         pending_radio_defaults: VecDeque<PendingRadioDefault>,
         deferred_radio_events: VecDeque<PlatformEvent>,
         pending_label_defaults: VecDeque<PendingLabelDefault>,
+        deferred_label_activation: Option<DeferredLabelActivation>,
         deferred_label_events: VecDeque<PlatformEvent>,
     }
 
@@ -3368,7 +3376,7 @@ mod demo {
                 }
                 self.deferred_radio_events.clear();
             }
-            if !self.pending_label_defaults.is_empty() {
+            if !self.pending_label_defaults.is_empty() || self.deferred_label_activation.is_some() {
                 if self.deferred_label_events.len() < PENDING_LABEL_EVENT_CAPACITY {
                     self.deferred_label_events.push_back(event);
                 } else {
@@ -3574,6 +3582,7 @@ mod demo {
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
                 self.pending_label_defaults.clear();
+                self.deferred_label_activation = None;
                 self.deferred_label_events.clear();
                 self.next_dispatch_result_id = None;
                 self.page_worker.take();
@@ -3593,6 +3602,7 @@ mod demo {
                     self.pending_radio_defaults.clear();
                     self.deferred_radio_events.clear();
                     self.pending_label_defaults.clear();
+                    self.deferred_label_activation = None;
                     self.deferred_label_events.clear();
                 }
                 return Ok(());
@@ -3604,6 +3614,7 @@ mod demo {
             self.pending_radio_defaults.clear();
             self.deferred_radio_events.clear();
             self.pending_label_defaults.clear();
+            self.deferred_label_activation = None;
             self.deferred_label_events.clear();
             self.next_dispatch_result_id = None;
             self.page_worker.take();
@@ -3747,33 +3758,12 @@ mod demo {
                     else {
                         return;
                     };
-                    let can_track_default = self.pending_label_defaults.is_empty()
-                        && self.pending_link_defaults.len()
-                            + self.pending_tab_defaults.len()
-                            + self.pending_radio_defaults.len()
-                            + self.pending_label_defaults.len()
-                            < PENDING_DEFAULT_CAPACITY;
-                    let result_id = if can_track_default {
-                        self.reserve_dispatch_result_id()
-                    } else {
-                        None
+                    let deferred = DeferredLabelActivation {
+                        generation,
+                        label,
+                        focused_before: self.model.focus_target(),
                     };
-                    let task = result_id.map_or_else(
-                        || BrowserTask::new(generation, event),
-                        |id| BrowserTask::new(generation, event).with_dispatch_result_id(id),
-                    );
-                    if let Some(submission) = self.submit_browser_task(task) {
-                        if submission.accepted {
-                            if let Some(dispatch_result_id) = result_id {
-                                self.pending_label_defaults.push_back(PendingLabelDefault {
-                                    dispatch_result_id,
-                                    generation,
-                                    label,
-                                    focused_before: self.model.focus_target(),
-                                });
-                            }
-                        }
-                    }
+                    self.submit_label_activation(deferred);
                 } else {
                     self.submit_page_task(event);
                 }
@@ -3793,6 +3783,65 @@ mod demo {
             let dispatch_result_id = self.next_dispatch_result_id?;
             self.next_dispatch_result_id = dispatch_result_id.checked_add(1);
             Some(dispatch_result_id)
+        }
+
+        fn submit_label_activation(&mut self, activation: DeferredLabelActivation) {
+            if !self.pending_label_defaults.is_empty()
+                || self.pending_link_defaults.len()
+                    + self.pending_tab_defaults.len()
+                    + self.pending_radio_defaults.len()
+                    + self.pending_label_defaults.len()
+                    >= PENDING_DEFAULT_CAPACITY
+            {
+                self.deferred_label_activation = Some(activation);
+                return;
+            }
+            let Some(dispatch_result_id) = self.reserve_dispatch_result_id() else {
+                self.deferred_label_activation = Some(activation);
+                return;
+            };
+            let task = BrowserTask::new(
+                activation.generation,
+                BrowserTaskEvent::Click {
+                    target: activation.label,
+                },
+            )
+            .with_dispatch_result_id(dispatch_result_id);
+            let Some(submission) = self.submit_browser_task(task) else {
+                self.deferred_label_activation = Some(activation);
+                return;
+            };
+            if !submission.accepted {
+                self.deferred_label_activation = Some(activation);
+                return;
+            }
+            self.pending_label_defaults.push_back(PendingLabelDefault {
+                dispatch_result_id,
+                generation: activation.generation,
+                label: activation.label,
+                focused_before: activation.focused_before,
+            });
+            self.deferred_label_activation = None;
+        }
+
+        fn submit_deferred_label_activation_if_ready(&mut self) {
+            let Some(activation) = self.deferred_label_activation else {
+                return;
+            };
+            if self.model.document_generation() != Some(activation.generation) {
+                self.deferred_label_activation = None;
+                self.deferred_label_events.clear();
+                return;
+            }
+            if self.pending_label_defaults.is_empty()
+                && self.pending_link_defaults.len()
+                    + self.pending_tab_defaults.len()
+                    + self.pending_radio_defaults.len()
+                    + self.pending_label_defaults.len()
+                    < PENDING_DEFAULT_CAPACITY
+            {
+                self.submit_label_activation(activation);
+            }
         }
 
         fn submit_browser_task(&mut self, task: BrowserTask) -> Option<PageTaskSubmission> {
@@ -3943,6 +3992,7 @@ mod demo {
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
                 self.pending_label_defaults.clear();
+                self.deferred_label_activation = None;
                 self.deferred_label_events.clear();
                 return;
             };
@@ -3957,6 +4007,7 @@ mod demo {
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
                 self.pending_label_defaults.clear();
+                self.deferred_label_activation = None;
                 self.deferred_label_events.clear();
                 return;
             };
@@ -4008,6 +4059,7 @@ mod demo {
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
                 self.pending_label_defaults.clear();
+                self.deferred_label_activation = None;
                 self.deferred_label_events.clear();
                 ready_default = None;
                 completed_tab_default = None;
@@ -4159,6 +4211,7 @@ mod demo {
             if replay_radio_events {
                 self.replay_deferred_radio_events(font);
             }
+            self.submit_deferred_label_activation_if_ready();
             if replay_label_events {
                 self.replay_deferred_label_events(font);
             }
@@ -4262,7 +4315,8 @@ mod demo {
         }
 
         fn replay_deferred_label_events(&mut self, font: &dyn TextMeasurer) {
-            while self.pending_label_defaults.is_empty() {
+            while self.pending_label_defaults.is_empty() && self.deferred_label_activation.is_none()
+            {
                 let Some(event) = self.deferred_label_events.pop_front() else {
                     return;
                 };
@@ -4295,7 +4349,9 @@ mod demo {
                         renderer.request_redraw();
                     }
                 }
-                if !self.pending_label_defaults.is_empty() {
+                if !self.pending_label_defaults.is_empty()
+                    || self.deferred_label_activation.is_some()
+                {
                     return;
                 }
             }
@@ -5580,6 +5636,101 @@ mod demo {
             assert_eq!(document.input_checkedness(second), Some(true));
             assert!(application.pending_radio_defaults.is_empty());
             assert!(application.deferred_radio_events.is_empty());
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn label_activation_waits_for_default_result_capacity_before_dispatch() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            application.model.test_page_coordinates = false;
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            application.sync_page_worker().unwrap();
+
+            let (generation, label, checkbox, radio) = {
+                let (generation, document) = application.model.retained_document.as_ref().unwrap();
+                (
+                    *generation,
+                    element_with_id(document, "fixture-checkbox-label").unwrap(),
+                    element_with_id(document, "fixture-checkbox").unwrap(),
+                    element_with_id(document, "fixture-radio-one").unwrap(),
+                )
+            };
+            for dispatch_result_id in 0..super::PENDING_DEFAULT_CAPACITY {
+                application
+                    .pending_radio_defaults
+                    .push_back(PendingRadioDefault {
+                        dispatch_result_id: dispatch_result_id as u64,
+                        generation,
+                        target: radio,
+                        key: BrowserKey::ArrowRight,
+                        shift: false,
+                    });
+            }
+
+            application.submit_page_effects(
+                Some(generation),
+                None,
+                None,
+                Some(BrowserTaskEvent::Click { target: label }),
+                None,
+            );
+            assert!(application.pending_label_defaults.is_empty());
+            assert!(application.deferred_label_activation.is_some());
+            assert_eq!(application.next_dispatch_result_id, Some(0));
+
+            ApplicationHandler::event(
+                &mut application,
+                PlatformEvent::KeyDown {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Tab,
+                    shift: false,
+                },
+            );
+            assert_eq!(application.deferred_label_events.len(), 1);
+
+            application.pending_radio_defaults.clear();
+            application.submit_deferred_label_activation_if_ready();
+            let pending = application
+                .pending_label_defaults
+                .front()
+                .copied()
+                .expect("available result capacity submits the queued label click");
+            assert_eq!(pending.dispatch_result_id, 0);
+            assert_eq!(application.next_dispatch_result_id, Some(1));
+            assert!(application.deferred_label_activation.is_none());
+
+            let first_radio = application
+                .model
+                .fixture_keyboard_radio("fixture-radio-one")
+                .unwrap();
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while application.model.focus_target() != Some(first_radio) {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("the correlated label click and deferred Tab wake the owner");
+                application.consume_page_updates(Some(&TestMeasurer));
+                assert_eq!(application.error, None);
+            }
+
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(document.input_checkedness(checkbox), Some(true));
+            assert!(application.pending_label_defaults.is_empty());
+            assert!(application.deferred_label_activation.is_none());
+            assert!(application.deferred_label_events.is_empty());
+            assert!(application.pending_tab_defaults.is_empty());
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
                 Ok(PageWorkerExit::Shutdown {
