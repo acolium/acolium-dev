@@ -514,6 +514,24 @@ pub fn layout_document_with_images(
     measurer: &dyn TextMeasurer,
     images: &ImageResources,
 ) -> Result<LayoutOutput, LayoutError> {
+    layout_document_with_tab_refinement_limit(
+        document,
+        styles,
+        viewport,
+        measurer,
+        images,
+        MAX_TAB_PLAN_REFINEMENTS,
+    )
+}
+
+fn layout_document_with_tab_refinement_limit(
+    document: &Document,
+    styles: &StyleTree,
+    viewport: Size,
+    measurer: &dyn TextMeasurer,
+    images: &ImageResources,
+    tab_plan_refinement_limit: usize,
+) -> Result<LayoutOutput, LayoutError> {
     let mut output = LayoutOutput {
         canvas_background: styles.canvas_background(document),
         ..LayoutOutput::default()
@@ -1537,6 +1555,7 @@ pub fn layout_document_with_images(
                             &mut output.images,
                             &mut text_scratch,
                             closing_edge_width,
+                            tab_plan_refinement_limit,
                         )?;
                     }
                 }
@@ -3013,6 +3032,7 @@ fn layout_text(
     images: &mut [ImageFragment],
     scratch: &mut LayoutTextScratch,
     closing_edge_width: f32,
+    tab_plan_refinement_limit: usize,
 ) -> Result<(), LayoutError> {
     normalize_planner_whitespace(text, white_space, &mut scratch.planner_text);
     let preserves_whitespace = preserves_whitespace(white_space);
@@ -3186,9 +3206,10 @@ fn layout_text(
             &mut scratch.line_plan,
         )?;
     }
+    let mut allow_emitted_soft_wraps = wrap_mode != TextWrapMode::NoWrap;
     if tab_metrics.is_some() && wrap_mode != TextWrapMode::NoWrap {
         let mut tab_plan_converged = false;
-        for _ in 0..MAX_TAB_PLAN_REFINEMENTS {
+        for _ in 0..tab_plan_refinement_limit {
             let changed = refresh_planned_tab_advances(
                 &scratch.planner_text,
                 planned_lines,
@@ -3235,6 +3256,7 @@ fn layout_text(
             }
         }
         if !tab_plan_converged {
+            allow_emitted_soft_wraps = false;
             let tab_metrics = tab_metrics.ok_or(LayoutError::InvalidTextMetrics)?;
             planned_lines = plan_text_lines_without_soft_wrap(
                 &scratch.planner_text,
@@ -3314,6 +3336,7 @@ fn layout_text(
                 italic,
                 underline,
                 wrap_mode,
+                allow_emitted_soft_wraps,
                 !preserves_whitespace
                     || (white_space == WhiteSpace::PreWrap && original_space_before),
                 link_target,
@@ -4114,6 +4137,7 @@ fn emit_directional_word(
     italic: bool,
     underline: bool,
     wrap_mode: TextWrapMode,
+    allow_soft_wrap: bool,
     wrap_if_overflow: bool,
     link_target: Option<&ActiveLink>,
     measurer: &dyn TextMeasurer,
@@ -4200,8 +4224,8 @@ fn emit_directional_word(
     };
 
     if wrap_if_overflow
+        && allow_soft_wrap
         && !preserved_whitespace_word
-        && wrap_mode != TextWrapMode::NoWrap
         && flow.line_box.is_some()
         && flow.x + space_width + word_width > flow.width
     {
@@ -5619,9 +5643,9 @@ mod tests {
     use super::{
         InlineMetrics, LayoutError, TextMeasurer, collect_cluster_metrics,
         collect_logical_visual_runs, constrain_replaced_intrinsic_size, is_collapsible_whitespace,
-        layout_document, layout_document_with_images, line_box_metrics,
-        normalize_planner_whitespace, plan_layout_text_lines, plan_text_lines_without_soft_wrap,
-        refresh_planned_tab_advances,
+        layout_document, layout_document_with_images, layout_document_with_tab_refinement_limit,
+        line_box_metrics, normalize_planner_whitespace, plan_layout_text_lines,
+        plan_text_lines_without_soft_wrap, refresh_planned_tab_advances,
     };
     use acro_image::ImageResourcesBuilder;
 
@@ -6714,6 +6738,48 @@ mod tests {
         assert_eq!(tab.rect.origin.y, 16.0);
         assert_eq!(following_word.rect.origin.x, 32.0);
         assert_eq!(following_word.rect.origin.y, 16.0);
+    }
+
+    #[test]
+    fn tab_refinement_fallback_keeps_emission_on_forced_break_lines() {
+        let document =
+            parse("<div style='width:40px;white-space:pre-wrap;tab-size:4'>wwww bb\tz</div>")
+                .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_tab_refinement_limit(
+            &document,
+            &styles,
+            Size::new(80.0, 80.0),
+            &FixedMeasurer,
+            &acro_image::ImageResources::default(),
+            0,
+        )
+        .unwrap();
+        let text_for = |fragment: &super::TextFragment| {
+            let source = layout.text_sources.source(fragment.source).unwrap();
+            &source[fragment.range.start as usize
+                ..fragment.range.start as usize + fragment.range.len as usize]
+        };
+        let tab = layout
+            .text
+            .iter()
+            .find(|fragment| text_for(fragment) == "\t")
+            .unwrap();
+        let following_word = layout
+            .text
+            .iter()
+            .find(|fragment| text_for(fragment) == "z")
+            .unwrap();
+
+        assert_eq!(tab.rect.origin.x, 56.0);
+        assert_eq!(tab.rect.size.width, 8.0);
+        assert_eq!(following_word.rect.origin.x, 64.0);
+        assert!(
+            layout
+                .text
+                .iter()
+                .all(|fragment| fragment.rect.origin.y == tab.rect.origin.y)
+        );
     }
 
     #[test]
