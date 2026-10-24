@@ -113,6 +113,7 @@ pub enum DomError {
     InvalidAttributeName,
     MutationRevisionExhausted,
     TextInputValueCapacityLimitExceeded,
+    InvalidTextInputCaretOffset,
     AlreadyParented,
     InvalidParent,
     InvalidNode,
@@ -1006,6 +1007,38 @@ impl Document {
         }
         let revision = self.next_mutation_revision()?;
         self.store_text_input_caret_offset(id, next);
+        self.mutation_revision = revision;
+        Ok(true)
+    }
+
+    /// Places the insertion caret at a UTF-8 byte offset on an extended grapheme boundary.
+    ///
+    /// Returns `false` for nodes and input types outside the supported text-input subset and
+    /// when the caret is already at `offset`.
+    pub fn set_text_input_caret_offset(
+        &mut self,
+        id: NodeId,
+        offset: usize,
+    ) -> Result<bool, DomError> {
+        let Some(value) = self.text_input_value_cow(id) else {
+            return Ok(false);
+        };
+        let value = value.as_ref();
+        if offset > value.len()
+            || !value.is_char_boundary(offset)
+            || (offset != value.len()
+                && !value
+                    .grapheme_indices(true)
+                    .any(|(start, _)| start == offset))
+        {
+            return Err(DomError::InvalidTextInputCaretOffset);
+        }
+        if self.text_input_caret_offset(id) == Some(offset) {
+            return Ok(false);
+        }
+
+        let revision = self.next_mutation_revision()?;
+        self.store_text_input_caret_offset(id, offset);
         self.mutation_revision = revision;
         Ok(true)
     }
@@ -2959,6 +2992,66 @@ mod tests {
             document.text_input_value(input).as_deref(),
             Some("A👨‍👩‍👧‍👦e\u{301}")
         );
+    }
+
+    #[test]
+    fn text_input_caret_can_be_set_only_at_grapheme_boundaries() {
+        let value = "A👨‍👩‍👧‍👦e\u{301}Z";
+        let family_end = "A👨‍👩‍👧‍👦".len();
+        let combining_end = "A👨‍👩‍👧‍👦e\u{301}".len();
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", value),
+                ],
+            )
+            .unwrap();
+        let before = document.mutation_revision();
+
+        assert_eq!(
+            document.set_text_input_caret_offset(input, family_end),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_caret_offset(input), Some(family_end));
+        assert_eq!(document.mutation_revision(), before + 1);
+        assert_eq!(
+            document.set_text_input_caret_offset(input, family_end),
+            Ok(false)
+        );
+        assert_eq!(document.mutation_revision(), before + 1);
+        assert_eq!(
+            document.set_text_input_caret_offset(input, "A👨".len()),
+            Err(DomError::InvalidTextInputCaretOffset)
+        );
+        assert_eq!(
+            document.set_text_input_caret_offset(input, "A👨‍👩‍👧‍👦e".len()),
+            Err(DomError::InvalidTextInputCaretOffset)
+        );
+        assert_eq!(
+            document.set_text_input_caret_offset(input, value.len() + 1),
+            Err(DomError::InvalidTextInputCaretOffset)
+        );
+        assert_eq!(document.text_input_caret_offset(input), Some(family_end));
+        assert_eq!(document.mutation_revision(), before + 1);
+        assert_eq!(
+            document.set_text_input_caret_offset(input, combining_end),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_caret_offset(input), Some(combining_end));
+
+        let email = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "email"),
+                    Attribute::new("value", value),
+                ],
+            )
+            .unwrap();
+        assert_eq!(document.set_text_input_caret_offset(email, 0), Ok(false));
     }
 
     #[test]
