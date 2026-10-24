@@ -5364,7 +5364,7 @@ mod tests {
     #[test]
     fn nowrap_suppresses_soft_wraps_across_inline_descendants_and_keeps_br_breaks() {
         let document = parse(
-            "<div id='normal'>aa bb cc</div><div style='white-space:nowrap'>xx <span>yy zz</span><span style='white-space:normal'>aa bb cc</span><br>dd ee</div>",
+            "<div id='normal'>aa bb cc</div><div style='white-space:nowrap'>xx <span>yy zz</span><span id='reset' style='white-space:normal'>aa bb cc</span><br>dd ee</div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -5393,7 +5393,17 @@ mod tests {
 
         let before_break_y = y_positions(text_node("xx "))[0];
         let nested_y = y_positions(text_node("yy zz"))[0];
-        let overridden_positions = y_positions(text_node("aa bb cc"));
+        let reset = node_with_id(&document, "reset");
+        let overridden_text_node = document
+            .node_ids()
+            .find(|&node| {
+                document.node(node).is_some_and(|node| {
+                    node.parent() == Some(reset)
+                        && matches!(node.kind(), NodeKind::Text(text) if &**text == "aa bb cc")
+                })
+            })
+            .expect("missing reset span text");
+        let overridden_positions = y_positions(overridden_text_node);
         let after_break_y = y_positions(text_node("dd ee"))[0];
         assert_eq!(before_break_y, nested_y);
         assert!(
