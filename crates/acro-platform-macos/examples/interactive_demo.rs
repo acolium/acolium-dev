@@ -73,7 +73,8 @@ mod demo {
     const MAX_HREF_BYTES: usize = 512;
     const MAX_FRAGMENT_BYTES: usize = 128;
     const CHROME_HEIGHT: f32 = 48.0;
-    const PENDING_LINK_DEFAULT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
+    const PENDING_DEFAULT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
+    const PENDING_TAB_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
     enum ChromeControl {
@@ -380,6 +381,21 @@ mod demo {
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct PendingTabDefault {
+        dispatch_result_id: u64,
+        generation: NavigationGeneration,
+        target: acro_foundation::NodeId,
+        backwards: bool,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct CompletedTabDefault {
+        pending: PendingTabDefault,
+        event_matches: bool,
+        allowed: bool,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     struct PageTaskSubmission {
         outcome: PageWorkerSubmitOutcome,
         accepted: bool,
@@ -419,6 +435,39 @@ mod demo {
             return None;
         }
         Some(pending)
+    }
+
+    fn take_completed_tab_default(
+        pending_defaults: &mut VecDeque<PendingTabDefault>,
+        generation: NavigationGeneration,
+        result: PageWorkerDispatchResult,
+    ) -> Option<CompletedTabDefault> {
+        let dispatch_result_id = result.task.dispatch_result_id()?;
+        let index = pending_defaults
+            .iter()
+            .position(|pending| pending.dispatch_result_id == dispatch_result_id)?;
+        let pending = pending_defaults.remove(index)?;
+        let event_matches = pending.generation == generation
+            && result.task.generation() == pending.generation
+            && matches!(
+                result.task.event(),
+                BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::Tab,
+                    shift,
+                } if target == pending.target && shift == pending.backwards
+            );
+        let allowed = event_matches
+            && result.outcome.script_error.is_none()
+            && result
+                .outcome
+                .keydown
+                .is_some_and(|keydown| !keydown.default_prevented);
+        Some(CompletedTabDefault {
+            pending,
+            event_matches,
+            allowed,
+        })
     }
 
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -949,16 +998,18 @@ mod demo {
                 }
                 PlatformEvent::KeyDown { key, shift, .. } => match key {
                     KeyboardKey::Tab => {
-                        let focused_before = self.focus_target();
-                        let focus_changed = self.focus_next_keyboard_target(shift);
-                        if focus_changed {
-                            let style_changed = if self.focus_target() != focused_before {
-                                self.apply_pending_interaction_restyle(font)?
-                            } else {
-                                false
-                            };
-                            let overlay_changed = self.update_selection_overlay();
-                            effects.redraw = style_changed || overlay_changed || focus_changed;
+                        let page_default_pending = self.focus_target().is_some_and(|target| {
+                            matches!(
+                                effects.page_keydown_task,
+                                Some(BrowserTaskEvent::KeyDown {
+                                    target: event_target,
+                                    key: BrowserKey::Tab,
+                                    shift: event_shift,
+                                }) if event_target == target && event_shift == shift
+                            )
+                        });
+                        if !page_default_pending {
+                            effects.redraw = self.advance_tab_focus(shift, font)?;
                         }
                     }
                     KeyboardKey::Enter => {
@@ -1380,6 +1431,51 @@ mod demo {
             let chrome_changed = previous_chrome != self.chrome_focus;
             let feedback_changed = self.update_chrome_feedback();
             button_changed || link_changed || page_changed || chrome_changed || feedback_changed
+        }
+
+        fn advance_tab_focus(
+            &mut self,
+            backwards: bool,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            let focused_before = self.focus_target();
+            let focus_changed = self.focus_next_keyboard_target(backwards);
+            if !focus_changed {
+                return Ok(false);
+            }
+            let style_changed = if self.focus_target() != focused_before {
+                self.apply_pending_interaction_restyle(font)?
+            } else {
+                false
+            };
+            let overlay_changed = self.update_selection_overlay();
+            Ok(style_changed || overlay_changed || focus_changed)
+        }
+
+        fn tab_default_is_current(
+            &self,
+            generation: NavigationGeneration,
+            target: acro_foundation::NodeId,
+            backwards: bool,
+        ) -> bool {
+            self.document_generation() == Some(generation)
+                && self.focus_target() == Some(target)
+                && self
+                    .fixture_keydown_task(target, KeyboardKey::Tab, backwards)
+                    .is_some()
+        }
+
+        fn apply_tab_default(
+            &mut self,
+            generation: NavigationGeneration,
+            target: acro_foundation::NodeId,
+            backwards: bool,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            if !self.tab_default_is_current(generation, target, backwards) {
+                return Ok(false);
+            }
+            self.advance_tab_focus(backwards, font)
         }
 
         fn chrome_control_enabled(&self, control: ChromeControl) -> bool {
@@ -2643,10 +2739,32 @@ mod demo {
         pending_page_tasks: Option<BrowserTaskQueue>,
         next_dispatch_result_id: Option<u64>,
         pending_link_defaults: VecDeque<PendingLinkDefault>,
+        pending_tab_defaults: VecDeque<PendingTabDefault>,
+        deferred_tab_events: VecDeque<PlatformEvent>,
     }
 
     impl ApplicationHandler for InteractiveDemo {
         fn event(&mut self, event: PlatformEvent) {
+            if !self.pending_tab_defaults.is_empty() {
+                if matches!(
+                    event,
+                    PlatformEvent::KeyDown {
+                        key: KeyboardKey::Tab,
+                        ..
+                    } | PlatformEvent::KeyUp {
+                        key: KeyboardKey::Tab,
+                        ..
+                    }
+                ) {
+                    if self.deferred_tab_events.len() < PENDING_TAB_EVENT_CAPACITY {
+                        self.deferred_tab_events.push_back(event);
+                    } else {
+                        eprintln!("interactive demo: dropping excess pending Tab input");
+                    }
+                    return;
+                }
+                self.deferred_tab_events.clear();
+            }
             let Some(font) = self.font.as_ref() else {
                 return;
             };
@@ -2840,6 +2958,8 @@ mod demo {
             let Some(generation) = self.model.document_generation() else {
                 self.pending_page_tasks = None;
                 self.pending_link_defaults.clear();
+                self.pending_tab_defaults.clear();
+                self.deferred_tab_events.clear();
                 self.next_dispatch_result_id = None;
                 self.page_worker.take();
                 self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
@@ -2853,11 +2973,15 @@ mod demo {
                 if worker.worker.exit_reason().is_some() {
                     self.pending_page_tasks = None;
                     self.pending_link_defaults.clear();
+                    self.pending_tab_defaults.clear();
+                    self.deferred_tab_events.clear();
                 }
                 return Ok(());
             }
             self.pending_page_tasks = None;
             self.pending_link_defaults.clear();
+            self.pending_tab_defaults.clear();
+            self.deferred_tab_events.clear();
             self.next_dispatch_result_id = None;
             self.page_worker.take();
             self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
@@ -2899,8 +3023,20 @@ mod demo {
                         } if target == request.source_node
                     )
                 });
-                let result_id = if is_matching_enter
-                    && self.pending_link_defaults.len() < PENDING_LINK_DEFAULT_CAPACITY
+                let matching_tab = match event {
+                    BrowserTaskEvent::KeyDown {
+                        target,
+                        key: BrowserKey::Tab,
+                        shift,
+                    } => Some((target, shift)),
+                    _ => None,
+                };
+                let tracks_tab_default = matching_tab.is_some()
+                    && self.pending_tab_defaults.len() < PENDING_TAB_EVENT_CAPACITY;
+                let has_pending_capacity = self.pending_link_defaults.len()
+                    + self.pending_tab_defaults.len()
+                    < PENDING_DEFAULT_CAPACITY;
+                let result_id = if (is_matching_enter || tracks_tab_default) && has_pending_capacity
                 {
                     self.reserve_dispatch_result_id()
                 } else {
@@ -2920,6 +3056,16 @@ mod demo {
                                 dispatch_result_id,
                                 generation,
                                 request,
+                            });
+                        }
+                        if let (Some(dispatch_result_id), Some((target, backwards))) =
+                            (result_id.filter(|_| tracks_tab_default), matching_tab)
+                        {
+                            self.pending_tab_defaults.push_back(PendingTabDefault {
+                                dispatch_result_id,
+                                generation,
+                                target,
+                                backwards,
                             });
                         }
                     }
@@ -3091,6 +3237,8 @@ mod demo {
         fn consume_page_updates(&mut self, font: Option<&dyn TextMeasurer>) {
             let Some(generation) = self.model.document_generation() else {
                 self.pending_link_defaults.clear();
+                self.pending_tab_defaults.clear();
+                self.deferred_tab_events.clear();
                 return;
             };
             let Some(worker) = self
@@ -3099,25 +3247,39 @@ mod demo {
                 .filter(|worker| worker.generation == generation)
             else {
                 self.pending_link_defaults.clear();
+                self.pending_tab_defaults.clear();
+                self.deferred_tab_events.clear();
                 return;
             };
 
             let mut ready_default = None;
+            let mut completed_tab_default = None;
             let model = &self.model;
-            let pending_defaults = &mut self.pending_link_defaults;
+            let pending_link_defaults = &mut self.pending_link_defaults;
+            let pending_tab_defaults = &mut self.pending_tab_defaults;
             let update = worker.worker.take_updates(generation, |result| {
                 if let Some(pending) =
-                    take_ready_link_default(model, pending_defaults, generation, result)
+                    take_ready_link_default(model, pending_link_defaults, generation, result)
                 {
                     if ready_default.is_none() {
                         ready_default = Some(pending);
+                    }
+                }
+                if let Some(completed) =
+                    take_completed_tab_default(pending_tab_defaults, generation, result)
+                {
+                    if completed_tab_default.is_none() {
+                        completed_tab_default = Some(completed);
                     }
                 }
             });
             let worker_exited = worker.worker.exit_reason().is_some();
             if worker_exited {
                 self.pending_link_defaults.clear();
+                self.pending_tab_defaults.clear();
+                self.deferred_tab_events.clear();
                 ready_default = None;
+                completed_tab_default = None;
             }
 
             let snapshot = match update {
@@ -3127,7 +3289,8 @@ mod demo {
                 | DocumentSnapshotTakeOutcome::Retired => None,
             };
             let Some(font) = font else {
-                if snapshot.is_some() || ready_default.is_some() {
+                if snapshot.is_some() || ready_default.is_some() || completed_tab_default.is_some()
+                {
                     self.error = Some("page update arrived before the demo font was ready".into());
                 }
                 self.refresh_page_dispatch_diagnostics();
@@ -3136,6 +3299,40 @@ mod demo {
             let mut redraw = snapshot.is_some();
             if let Some(snapshot) = snapshot {
                 self.apply_page_snapshot(snapshot, font);
+            }
+            let mut replay_tab_events = false;
+            if let Some(completed) = completed_tab_default {
+                let current = self.model.tab_default_is_current(
+                    generation,
+                    completed.pending.target,
+                    completed.pending.backwards,
+                );
+                if completed.event_matches && current {
+                    if completed.allowed {
+                        match self.model.apply_tab_default(
+                            generation,
+                            completed.pending.target,
+                            completed.pending.backwards,
+                            font,
+                        ) {
+                            Ok(applied) => {
+                                replay_tab_events = applied;
+                                redraw |= applied;
+                                if !applied {
+                                    self.deferred_tab_events.clear();
+                                }
+                            }
+                            Err(error) => {
+                                self.error = Some(error.to_string());
+                                self.deferred_tab_events.clear();
+                            }
+                        }
+                    } else {
+                        replay_tab_events = true;
+                    }
+                } else {
+                    self.deferred_tab_events.clear();
+                }
             }
             if let Some(pending) = ready_default {
                 if let Some(request) = self
@@ -3156,11 +3353,64 @@ mod demo {
                     }
                 }
             }
+            if replay_tab_events {
+                self.replay_deferred_tab_events(font);
+            }
             self.refresh_page_dispatch_diagnostics();
             self.flush_pending_page_tasks();
             if redraw {
                 if let Some(renderer) = self.renderer.as_ref() {
                     renderer.request_redraw();
+                }
+            }
+        }
+
+        fn replay_deferred_tab_events(&mut self, font: &dyn TextMeasurer) {
+            while self.pending_tab_defaults.is_empty() {
+                let Some(event) = self.deferred_tab_events.pop_front() else {
+                    return;
+                };
+                let was_keyup = matches!(event, PlatformEvent::KeyUp { .. });
+                let focused_before = (self.model.chrome_focus, self.model.focus_target());
+                let input_generation = self.model.document_generation();
+                let effects = match self.model.event(event, font) {
+                    Ok(effects) => effects,
+                    Err(error) => {
+                        self.error = Some(error.to_string());
+                        self.deferred_tab_events.clear();
+                        return;
+                    }
+                };
+                if let Err(error) = self.sync_page_worker() {
+                    self.error = Some(error.to_string());
+                    self.deferred_tab_events.clear();
+                    return;
+                }
+                self.submit_page_effects(
+                    input_generation,
+                    effects.page_keydown_task,
+                    effects.page_keyup_task,
+                    effects.page_task,
+                    effects.pending_link_default,
+                );
+                if self.verify_interactions {
+                    self.verification_counters.observe(event);
+                }
+                if effects.redraw {
+                    if let Some(renderer) = self.renderer.as_ref() {
+                        renderer.request_redraw();
+                    }
+                }
+                if !self.pending_tab_defaults.is_empty() {
+                    return;
+                }
+                if was_keyup {
+                    continue;
+                }
+                let focused_after = (self.model.chrome_focus, self.model.focus_target());
+                if focused_after == focused_before {
+                    self.deferred_tab_events.clear();
+                    return;
                 }
             }
         }
@@ -3296,11 +3546,11 @@ mod demo {
         use super::{
             CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl, DemoInputOutcome, DemoModel, Document,
             FixtureLocation, FixtureNavigationError, FixtureNavigator, FixturePage, INDEX_HTML,
-            InteractiveDemo, LivePageWorker, PendingLinkDefault, SnapshotApplyOutcome,
-            VerificationCounters, browser_key, element_with_id, event_kind,
+            InteractiveDemo, LivePageWorker, PendingLinkDefault, PendingTabDefault,
+            SnapshotApplyOutcome, VerificationCounters, browser_key, element_with_id, event_kind,
             fixture_image_resources, hit_text_input_caret, interactive_demo_window_title,
-            resolve_fixture_href, take_ready_link_default, verification_pointer_details,
-            verification_targets_changed,
+            resolve_fixture_href, take_completed_tab_default, take_ready_link_default,
+            verification_pointer_details, verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -3394,21 +3644,11 @@ mod demo {
             let target = model
                 .fixture_keyboard_button()
                 .expect("the keyboard fixture button is visible");
-            let window = WindowId::new(1);
             for _ in 0..=model.scene.link_hit_regions().len() + CHROME_CONTROLS.len() {
                 if model.keyboard.focused_target() == Some(target) {
                     break;
                 }
-                model
-                    .event(
-                        PlatformEvent::KeyDown {
-                            window,
-                            key: KeyboardKey::Tab,
-                            shift: false,
-                        },
-                        &TestMeasurer,
-                    )
-                    .unwrap();
+                assert!(model.focus_next_keyboard_target(false));
             }
             assert_eq!(model.keyboard.focused_target(), Some(target));
             target
@@ -3418,21 +3658,11 @@ mod demo {
             let target = model
                 .fixture_keyboard_checkbox()
                 .expect("the checkbox fixture control is visible");
-            let window = WindowId::new(1);
             for _ in 0..=model.scene.link_hit_regions().len() + CHROME_CONTROLS.len() {
                 if model.keyboard.focused_target() == Some(target) {
                     break;
                 }
-                model
-                    .event(
-                        PlatformEvent::KeyDown {
-                            window,
-                            key: KeyboardKey::Tab,
-                            shift: false,
-                        },
-                        &TestMeasurer,
-                    )
-                    .unwrap();
+                assert!(model.focus_next_keyboard_target(false));
             }
             assert_eq!(model.keyboard.focused_target(), Some(target));
             target
@@ -3442,24 +3672,40 @@ mod demo {
             let target = model
                 .fixture_keyboard_text_input()
                 .expect("the text input fixture control is visible");
-            let window = WindowId::new(1);
             for _ in 0..=model.scene.link_hit_regions().len() + CHROME_CONTROLS.len() + 4 {
                 if model.keyboard.focused_target() == Some(target) {
                     break;
                 }
-                model
-                    .event(
-                        PlatformEvent::KeyDown {
-                            window,
-                            key: KeyboardKey::Tab,
-                            shift: false,
-                        },
-                        &TestMeasurer,
-                    )
-                    .unwrap();
+                assert!(model.focus_next_keyboard_target(false));
             }
             assert_eq!(model.keyboard.focused_target(), Some(target));
             target
+        }
+
+        fn press_tab(model: &mut DemoModel, backwards: bool) -> bool {
+            let generation = model.document_generation().unwrap();
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Tab,
+                        shift: backwards,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let mut redraw = effects.redraw;
+            if let Some(BrowserTaskEvent::KeyDown {
+                target,
+                key: BrowserKey::Tab,
+                shift,
+            }) = effects.page_keydown_task
+            {
+                redraw |= model
+                    .apply_tab_default(generation, target, shift, &TestMeasurer)
+                    .unwrap();
+            }
+            redraw
         }
 
         fn fixture_checkbox_rect(model: &DemoModel) -> Rect {
@@ -4301,7 +4547,7 @@ mod demo {
         }
 
         #[test]
-        fn focused_keydown_keeps_its_target_when_tab_moves_focus() {
+        fn focused_tab_keydown_keeps_its_target_until_default_is_allowed() {
             let mut model = rendered_model(800.0);
             let target = focus_fixture_keyboard_button(&mut model);
 
@@ -4324,7 +4570,7 @@ mod demo {
                     shift: true,
                 })
             );
-            assert_ne!(model.focus_target(), Some(target));
+            assert_eq!(model.focus_target(), Some(target));
         }
 
         #[test]
@@ -4928,6 +5174,156 @@ mod demo {
         }
 
         #[test]
+        fn allowed_tab_default_moves_focus_and_replays_queued_tab_input() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            application.sync_page_worker().unwrap();
+            let generation = application.model.document_generation().unwrap();
+            let button = focus_fixture_keyboard_button(&mut application.model);
+            let checkbox = application.model.fixture_keyboard_checkbox().unwrap();
+            let text_input = application.model.fixture_keyboard_text_input().unwrap();
+            let effects = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Tab,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(application.model.focus_target(), Some(button));
+            application.submit_page_effects(
+                Some(generation),
+                effects.page_keydown_task,
+                effects.page_keyup_task,
+                effects.page_task,
+                effects.pending_link_default,
+            );
+            assert_eq!(application.pending_tab_defaults.len(), 1);
+            application
+                .deferred_tab_events
+                .push_back(PlatformEvent::KeyUp {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Tab,
+                    shift: false,
+                });
+            application
+                .deferred_tab_events
+                .push_back(PlatformEvent::KeyDown {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Tab,
+                    shift: false,
+                });
+
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while !application.pending_tab_defaults.is_empty()
+                || !application.deferred_tab_events.is_empty()
+            {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("each allowed Tab default wakes the UI owner");
+                application.consume_page_updates(Some(&TestMeasurer));
+            }
+            assert_eq!(application.model.focus_target(), Some(text_input));
+            assert_ne!(application.model.focus_target(), Some(checkbox));
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn prevented_tab_keydown_keeps_the_focused_control() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            let generation = application.model.document_generation().unwrap();
+            let document = application.model.worker_document().unwrap();
+            let worker_waker = application.event_loop_waker.clone().unwrap();
+            let mut listener_registration_attempted = false;
+            let worker = PageWorker::spawn_with_update_wakeup(
+                generation,
+                document,
+                ScriptLimits::default(),
+                DocumentSnapshotLimits::default(),
+                move |task, runtime| {
+                    if !listener_registration_attempted {
+                        listener_registration_attempted = runtime
+                            .evaluate("document.getElementById('fixture-page').addEventListener('keydown', function(event) { if (event.key === 'Tab') event.preventDefault(); });")
+                            .is_ok();
+                    }
+                    match task.event() {
+                        BrowserTaskEvent::KeyDown { target, key, shift } => {
+                            PageTaskDispatchOutcome::from(runtime.dispatch_key_down_with_outcome(
+                                target,
+                                key.script_key(),
+                                shift,
+                            ))
+                        }
+                        _ => PageTaskDispatchOutcome::default(),
+                    }
+                },
+                move || worker_waker(),
+            )
+            .unwrap();
+            application.page_worker = Some(LivePageWorker { generation, worker });
+            application.next_dispatch_result_id = Some(0);
+
+            let button = focus_fixture_keyboard_button(&mut application.model);
+            let effects = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Tab,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(application.model.focus_target(), Some(button));
+            application.submit_page_effects(
+                Some(generation),
+                effects.page_keydown_task,
+                effects.page_keyup_task,
+                effects.page_task,
+                effects.pending_link_default,
+            );
+            assert_eq!(application.pending_tab_defaults.len(), 1);
+
+            wake_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("preventDefault publishes a correlated Tab keydown result");
+            application.consume_page_updates(Some(&TestMeasurer));
+            assert_eq!(application.model.focus_target(), Some(button));
+            assert!(application.pending_tab_defaults.is_empty());
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
         fn details_fixture_enter_navigates_after_an_uncancelled_keydown_result() {
             let mut application = InteractiveDemo {
                 model: rendered_model_at(
@@ -5245,6 +5641,97 @@ mod demo {
         }
 
         #[test]
+        fn tab_default_requires_a_matching_uncancelled_current_keydown_result() {
+            let mut model = rendered_model(800.0);
+            let target = focus_fixture_keyboard_button(&mut model);
+            let generation = model.document_generation().unwrap();
+            let pending = PendingTabDefault {
+                dispatch_result_id: 23,
+                generation,
+                target,
+                backwards: true,
+            };
+            let result = |outcome, shift| PageWorkerDispatchResult {
+                task: BrowserTask::new(
+                    generation,
+                    BrowserTaskEvent::KeyDown {
+                        target,
+                        key: BrowserKey::Tab,
+                        shift,
+                    },
+                )
+                .with_dispatch_result_id(pending.dispatch_result_id),
+                outcome,
+            };
+
+            let allowed = result(
+                PageTaskDispatchOutcome {
+                    keydown: Some(acro_script::ScriptKeyDownDispatchOutcome::default()),
+                    ..PageTaskDispatchOutcome::default()
+                },
+                true,
+            );
+            let mut pending_defaults = VecDeque::from([pending]);
+            let completed =
+                take_completed_tab_default(&mut pending_defaults, generation, allowed).unwrap();
+            assert!(completed.event_matches);
+            assert!(completed.allowed);
+            assert!(pending_defaults.is_empty());
+
+            let prevented = result(
+                PageTaskDispatchOutcome {
+                    keydown: Some(acro_script::ScriptKeyDownDispatchOutcome {
+                        default_prevented: true,
+                        ..acro_script::ScriptKeyDownDispatchOutcome::default()
+                    }),
+                    ..PageTaskDispatchOutcome::default()
+                },
+                true,
+            );
+            let mut pending_defaults = VecDeque::from([pending]);
+            let completed =
+                take_completed_tab_default(&mut pending_defaults, generation, prevented).unwrap();
+            assert!(completed.event_matches);
+            assert!(!completed.allowed);
+
+            let interrupted = result(
+                PageTaskDispatchOutcome {
+                    keydown: Some(acro_script::ScriptKeyDownDispatchOutcome::default()),
+                    script_error: Some(ScriptError::Interrupted),
+                    ..PageTaskDispatchOutcome::default()
+                },
+                true,
+            );
+            let mut pending_defaults = VecDeque::from([pending]);
+            let completed =
+                take_completed_tab_default(&mut pending_defaults, generation, interrupted).unwrap();
+            assert!(completed.event_matches);
+            assert!(!completed.allowed);
+
+            let wrong_direction = result(
+                PageTaskDispatchOutcome {
+                    keydown: Some(acro_script::ScriptKeyDownDispatchOutcome::default()),
+                    ..PageTaskDispatchOutcome::default()
+                },
+                false,
+            );
+            let mut pending_defaults = VecDeque::from([pending]);
+            let completed =
+                take_completed_tab_default(&mut pending_defaults, generation, wrong_direction)
+                    .unwrap();
+            assert!(!completed.event_matches);
+            assert!(!completed.allowed);
+
+            assert!(model.focus_next_keyboard_target(false));
+            assert!(!model.apply_tab_default(
+                generation,
+                pending.target,
+                pending.backwards,
+                &TestMeasurer,
+            ).unwrap());
+        }
+
+        #[test]
         fn tab_and_shift_tab_include_fixture_controls_in_document_order() {
             let mut model = rendered_model(800.0);
             let button = model.fixture_keyboard_button().unwrap();
@@ -5263,32 +5750,14 @@ mod demo {
             assert!(expected.contains(&text_input));
 
             for control in [ChromeControl::Reload] {
-                model
-                    .event(
-                        PlatformEvent::KeyDown {
-                            window: WindowId::new(1),
-                            key: KeyboardKey::Tab,
-                            shift: false,
-                        },
-                        &TestMeasurer,
-                    )
-                    .unwrap();
+                press_tab(&mut model, false);
                 assert_eq!(model.chrome_focus, Some(control));
                 assert_eq!(model.focus_target(), None);
                 assert_eq!(model.rendered_focus_target, None);
             }
 
             for target in expected.iter().copied() {
-                model
-                    .event(
-                        PlatformEvent::KeyDown {
-                            window: WindowId::new(1),
-                            key: KeyboardKey::Tab,
-                            shift: false,
-                        },
-                        &TestMeasurer,
-                    )
-                    .unwrap();
+                press_tab(&mut model, false);
                 assert_eq!(model.chrome_focus, None);
                 assert_eq!(model.focus_target(), Some(target));
                 assert_eq!(model.rendered_focus_target, Some(target));
@@ -5300,16 +5769,7 @@ mod demo {
                 (true, None, None),
                 (true, expected.last().copied(), None),
             ] {
-                model
-                    .event(
-                        PlatformEvent::KeyDown {
-                            window: WindowId::new(1),
-                            key: KeyboardKey::Tab,
-                            shift,
-                        },
-                        &TestMeasurer,
-                    )
-                    .unwrap();
+                press_tab(&mut model, shift);
                 assert_eq!(model.focus_target(), expected_focus);
                 assert_eq!(model.chrome_focus, expected_chrome_focus);
                 assert_eq!(model.rendered_focus_target, expected_focus);
@@ -5338,16 +5798,7 @@ mod demo {
 
             let first_link = model.scene.link_hit_regions()[0].target_node;
             for expected in [None, Some(first_link)] {
-                model
-                    .event(
-                        PlatformEvent::KeyDown {
-                            window: WindowId::new(1),
-                            key: KeyboardKey::Tab,
-                            shift: false,
-                        },
-                        &TestMeasurer,
-                    )
-                    .unwrap();
+                press_tab(&mut model, false);
                 assert_eq!(model.focus_target(), expected);
                 assert_ne!(model.focus_target(), Some(button));
                 assert_ne!(model.focus_target(), Some(checkbox));
@@ -5735,16 +6186,7 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            model
-                .event(
-                    PlatformEvent::KeyDown {
-                        window,
-                        key: KeyboardKey::Tab,
-                        shift: false,
-                    },
-                    &TestMeasurer,
-                )
-                .unwrap();
+            press_tab(&mut model, false);
             assert_ne!(model.focus_target(), Some(target));
             assert!(model.text_input_pointer_gesture.is_none());
 
@@ -5923,16 +6365,7 @@ mod demo {
             let mut model = rendered_model(800.0);
             let window = WindowId::new(1);
             for _ in 0..2 {
-                model
-                    .event(
-                        PlatformEvent::KeyDown {
-                            window,
-                            key: KeyboardKey::Tab,
-                            shift: false,
-                        },
-                        &TestMeasurer,
-                    )
-                    .unwrap();
+                press_tab(&mut model, false);
             }
             let previously_focused_link = model
                 .links
@@ -6338,16 +6771,7 @@ mod demo {
             assert!(!model.navigation.can_go_back());
             assert!(!model.navigation.can_go_forward());
 
-            model
-                .event(
-                    PlatformEvent::KeyDown {
-                        window,
-                        key: KeyboardKey::Tab,
-                        shift: false,
-                    },
-                    &TestMeasurer,
-                )
-                .unwrap();
+            press_tab(&mut model, false);
             assert_eq!(model.chrome_focus, Some(ChromeControl::Reload));
             let before_space = model.navigation.generation();
             model
@@ -6393,16 +6817,7 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            model
-                .event(
-                    PlatformEvent::KeyDown {
-                        window,
-                        key: KeyboardKey::Tab,
-                        shift: false,
-                    },
-                    &TestMeasurer,
-                )
-                .unwrap();
+            press_tab(&mut model, false);
             model
                 .event(
                     PlatformEvent::KeyDown {
@@ -6432,28 +6847,10 @@ mod demo {
                 ChromeControl::Forward,
                 ChromeControl::Reload,
             ] {
-                history_model
-                    .event(
-                        PlatformEvent::KeyDown {
-                            window,
-                            key: KeyboardKey::Tab,
-                            shift: false,
-                        },
-                        &TestMeasurer,
-                    )
-                    .unwrap();
+                press_tab(&mut history_model, false);
                 assert_eq!(history_model.chrome_focus, Some(control));
             }
-            history_model
-                .event(
-                    PlatformEvent::KeyDown {
-                        window,
-                        key: KeyboardKey::Tab,
-                        shift: false,
-                    },
-                    &TestMeasurer,
-                )
-                .unwrap();
+            press_tab(&mut history_model, false);
             assert_eq!(history_model.chrome_focus, None);
             assert!(history_model.focus_target().is_some());
             for control in [
@@ -6461,16 +6858,7 @@ mod demo {
                 ChromeControl::Forward,
                 ChromeControl::Back,
             ] {
-                history_model
-                    .event(
-                        PlatformEvent::KeyDown {
-                            window,
-                            key: KeyboardKey::Tab,
-                            shift: true,
-                        },
-                        &TestMeasurer,
-                    )
-                    .unwrap();
+                press_tab(&mut history_model, true);
                 assert_eq!(history_model.chrome_focus, Some(control));
             }
         }
@@ -6927,18 +7315,9 @@ mod demo {
             let window = WindowId::new(1);
             let mut focus_redraw_requested = false;
             for _ in 0..=model.scene.link_hit_regions().len() {
-                let focus = model
-                    .event(
-                        PlatformEvent::KeyDown {
-                            window,
-                            key: KeyboardKey::Tab,
-                            shift: false,
-                        },
-                        &TestMeasurer,
-                    )
-                    .unwrap();
+                let focus_redraw = press_tab(&mut model, false);
                 if model.keyboard.focused_target() == Some(target) {
-                    focus_redraw_requested = focus.redraw;
+                    focus_redraw_requested = focus_redraw;
                     break;
                 }
             }
@@ -8792,17 +9171,7 @@ mod demo {
                 (false, Some(second), None, Some(first)),
                 (true, Some(first), None, Some(second)),
             ] {
-                let outcome = model
-                    .event(
-                        PlatformEvent::KeyDown {
-                            window,
-                            key: KeyboardKey::Tab,
-                            shift,
-                        },
-                        &TestMeasurer,
-                    )
-                    .unwrap();
-                assert!(outcome.redraw);
+                assert!(press_tab(&mut model, shift));
                 assert_eq!(model.chrome_focus, expected_chrome_focus);
                 assert_eq!(model.links.focused_link(), expected_focus);
                 assert_eq!(model.rendered_focus_target, expected_focus);
@@ -8861,26 +9230,8 @@ mod demo {
         fn hover_style_rebuild_preserves_focused_link_outline() {
             let mut model = rendered_model(800.0);
             let window = WindowId::new(1);
-            model
-                .event(
-                    PlatformEvent::KeyDown {
-                        window,
-                        key: KeyboardKey::Tab,
-                        shift: false,
-                    },
-                    &TestMeasurer,
-                )
-                .unwrap();
-            model
-                .event(
-                    PlatformEvent::KeyDown {
-                        window,
-                        key: KeyboardKey::Tab,
-                        shift: false,
-                    },
-                    &TestMeasurer,
-                )
-                .unwrap();
+            press_tab(&mut model, false);
+            press_tab(&mut model, false);
             let focused = model.links.focused_link().expect("Tab focuses a link");
             assert!(!model.scene.selection_rects().is_empty());
 
@@ -9454,26 +9805,8 @@ mod demo {
         fn keyboard_focus_enter_and_back_use_the_same_fixture_navigation_boundary() {
             let mut model = rendered_model(260.0);
             let window = WindowId::new(1);
-            model
-                .event(
-                    PlatformEvent::KeyDown {
-                        window,
-                        key: KeyboardKey::Tab,
-                        shift: false,
-                    },
-                    &TestMeasurer,
-                )
-                .unwrap();
-            model
-                .event(
-                    PlatformEvent::KeyDown {
-                        window,
-                        key: KeyboardKey::Tab,
-                        shift: false,
-                    },
-                    &TestMeasurer,
-                )
-                .unwrap();
+            press_tab(&mut model, false);
+            press_tab(&mut model, false);
             assert!(model.links.focused_link_outline(&model.scene).is_some());
             assert_eq!(model.pipeline_rebuild_count, 2);
             let enter = model
