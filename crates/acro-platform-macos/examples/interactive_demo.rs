@@ -9113,6 +9113,9 @@ mod demo {
                         <input type="radio" name="choice">
                     </form>
                     <form><input type="radio" name="choice"></form>
+                    <form id="external-owner"></form>
+                    <input id="explicit-radio-one" type="radio" name="explicit" form="external-owner">
+                    <input id="explicit-radio-two" type="radio" name="explicit" form="external-owner">
                     <input type="text">
                     <button id="hidden-display" style="display:none">Hidden display</button>
                     <div style="display:none"><div><button id="hidden-ancestor">Hidden ancestor</button></div></div>
@@ -9142,6 +9145,8 @@ mod demo {
                     PageFocusKind::Radio,
                     PageFocusKind::Radio,
                     PageFocusKind::Radio,
+                    PageFocusKind::Radio,
+                    PageFocusKind::Radio,
                     PageFocusKind::TextInput,
                     PageFocusKind::Button,
                     PageFocusKind::Link,
@@ -9161,13 +9166,13 @@ mod demo {
                 .filter(|candidate| candidate.kind == PageFocusKind::Radio)
                 .copied()
                 .collect::<Vec<_>>();
-            assert_eq!(radios.len(), 4);
+            assert_eq!(radios.len(), 6);
             assert_eq!(
                 radios
                     .iter()
                     .map(|candidate| candidate.radio_tab_stop)
                     .collect::<Vec<_>>(),
-                [false, true, false, true]
+                [false, true, false, true, true, true]
             );
             let document = &model.retained_document.as_ref().unwrap().1;
             assert_eq!(document.input_checkedness(radios[1].target), Some(true));
@@ -9185,6 +9190,12 @@ mod demo {
                         .any(|candidate| candidate.target == target)
                 );
             }
+            let explicit_radio_one = element_with_id(document, "explicit-radio-one").unwrap();
+            assert_eq!(
+                model.radio_group_neighbor(explicit_radio_one, BrowserKey::ArrowRight),
+                None,
+                "explicit form ownership remains outside the supported focus radio grouping"
+            );
 
             let expected_tab_targets = model
                 .page_focus_candidates
