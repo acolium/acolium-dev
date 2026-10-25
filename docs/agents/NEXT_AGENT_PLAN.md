@@ -5,7 +5,8 @@ Date: 2026-10-25
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- HEAD: `7297f88ca03c1ce1777ecf432be06a9b3e4bc1a9` (`style: support required control selector`).
+- Last implementation commit at handover: `7297f88ca03c1ce1777ecf432be06a9b3e4bc1a9` (`style: support required control selector`).
+- This plan is committed on the current branch; identify its exact commit with `git log -1 -- docs/agents/NEXT_AGENT_PLAN.md`.
 - No PR is attached; do not push or create one without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
 
@@ -26,7 +27,8 @@ Implement CSS `:required` matching for the existing HTML control subset, includi
 - `e1cd7cd18cedd34f6cb02f47617438b1b2b777fd` — `docs: clarify automatic sizing constraints`.
 - `458031a2abef641dd5e8f2d5c9aff40310cbcc80` — `docs: specify automatic sizing cases`.
 - `7297f88ca03c1ce1777ecf432be06a9b3e4bc1a9` — `style: support required control selector`.
-- This handover refresh will be committed separately after its exact review.
+- `fc6ae53` — `docs: hand over required selector completion`; its exact review found stale commit-state wording, corrected in this plan revision.
+- This correction is committed with this plan revision; use the command above to identify its commit hash.
 
 ## Verification actually performed
 
@@ -36,6 +38,7 @@ Implement CSS `:required` matching for the existing HTML control subset, includi
 - `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/render-smoke.sh` matched its render trace fixture. `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
 - Three serial optimized `style_matching --required-only` runs measured median added synthetic style-pass time of 4.9%, 4.5%, 3.9% and 5.3% at 128, 512, 2,048 and 4,096 required inputs. The evidence records per-size timings and measurement limits; this is not a general page-performance claim.
 - A fresh GPT-6 Luna High reviewer examined exact commit `7297f88` against its parent and found no actionable findings. The reviewer confirmed type applicability, attribute matching, parser/negation/specificity, index/paint integration and benchmark sample counts; it did not run tests.
+- A fresh GPT-6 Luna High reviewer of handover commit `fc6ae53` found that its HEAD/pending-commit statements were stale; this revision identifies the last implementation commit and records the already-committed handover state without a self-referential HEAD hash.
 
 ## Verification not performed
 
