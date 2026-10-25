@@ -307,7 +307,7 @@ impl PageWorker {
             .stack_size(PAGE_WORKER_STACK_SIZE_BYTES)
             .spawn(move || {
                 worker_ingress.worker_thread.get_or_init(thread::current);
-                let runner = match PageTaskRunner::new_with_dispatch_diagnostics(
+                let mut runner = match PageTaskRunner::new_with_dispatch_diagnostics(
                     generation,
                     document,
                     script_limits,
@@ -322,6 +322,15 @@ impl PageWorker {
                         };
                     }
                 };
+                let select_event_ingress = Arc::clone(&worker_ingress);
+                runner.set_select_event_sink(move |task| {
+                    let mut state = select_event_ingress
+                        .state
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    !state.stopped
+                        && matches!(state.queue.push(task), BrowserTaskPushOutcome::Queued)
+                });
                 if startup_sender.send(Ok(())).is_err() {
                     return PageWorkerExit::Shutdown {
                         discarded_queued_tasks: 0,
@@ -721,7 +730,6 @@ where
             };
         }
 
-        let mut task = task;
         let mut dispatch_task = true;
         let mut dispatched_outcome = None;
         loop {
@@ -756,11 +764,7 @@ where
                     );
                     continue;
                 }
-                PageTaskRunOutcome::CheckpointComplete {
-                    task: completed_task,
-                    ..
-                } => {
-                    task = completed_task;
+                PageTaskRunOutcome::CheckpointComplete { .. } => {
                     if stop_requested.load(Ordering::Acquire) {
                         return PageWorkerExit::Shutdown {
                             discarded_queued_tasks: 0,
@@ -807,11 +811,6 @@ where
                         &mut callbacks.update_ready,
                         update_ready,
                     );
-                    if runner.has_pending_tasks() {
-                        dispatch_task = true;
-                        dispatched_outcome = None;
-                        continue;
-                    }
                     break;
                 }
                 PageTaskRunOutcome::RuntimeRetired {
@@ -1288,7 +1287,7 @@ mod tests {
     }
 
     #[test]
-    fn worker_drains_queued_select_before_dispatching_the_next_host_task() {
+    fn worker_preserves_host_task_order_before_queued_select() {
         let generation = generation();
         let document = acro_html::parse(
             "<!doctype html><html><body><input id='input' value='abcd'><button id='run'>Run</button><p id='status'>Ready</p></body></html>",
@@ -1302,7 +1301,10 @@ mod tests {
         };
         let input = find_by_id("input").expect("input has a stable node ID");
         let button = find_by_id("run").expect("button has a stable node ID");
-        let (selection_observed_sender, selection_observed_receiver) = mpsc::channel();
+        let (first_dispatch_started_sender, first_dispatch_started_receiver) = mpsc::channel();
+        let (resume_first_dispatch_sender, resume_first_dispatch_receiver) = mpsc::channel();
+        let (before_select_sender, before_select_receiver) = mpsc::channel();
+        let (after_select_sender, after_select_receiver) = mpsc::channel();
         let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
         let mut click_count = 0;
         let worker = PageWorker::spawn_with_update_wakeup(
@@ -1322,11 +1324,22 @@ mod tests {
                         ),
                         Ok(ScriptValue::Undefined)
                     );
+                    first_dispatch_started_sender
+                        .send(())
+                        .expect("test owner is waiting for the first dispatch");
+                    resume_first_dispatch_receiver
+                        .recv()
+                        .expect("test owner releases the first dispatch");
+                } else if click_count == 2 {
+                    let observed = runtime.evaluate(
+                        "document.getElementById('status').firstChild.data",
+                    );
+                    let _ = before_select_sender.send(observed);
                 } else {
                     let observed = runtime.evaluate(
                         "document.getElementById('status').firstChild.data",
                     );
-                    let _ = selection_observed_sender.send(observed);
+                    let _ = after_select_sender.send(observed);
                 }
                 PageTaskDispatchOutcome::from(runtime.dispatch_click(target))
             },
@@ -1336,8 +1349,17 @@ mod tests {
         )
         .expect("worker runtime starts");
 
+        assert_eq!(
+            submit_after_transient_contention(
+                &worker,
+                BrowserTask::new(generation, BrowserTaskEvent::Click { target: button })
+            ),
+            PageWorkerSubmitOutcome::Queued
+        );
+        first_dispatch_started_receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("first host task pauses before the selection task is submitted");
         for task in [
-            BrowserTask::new(generation, BrowserTaskEvent::Click { target: button }),
             BrowserTask::new(
                 generation,
                 BrowserTaskEvent::SetTextInputSelection {
@@ -1354,22 +1376,41 @@ mod tests {
                 PageWorkerSubmitOutcome::Queued
             );
         }
-
+        resume_first_dispatch_sender
+            .send(())
+            .expect("worker is waiting for the first host task to finish");
         assert_eq!(
-            selection_observed_receiver.recv_timeout(Duration::from_secs(5)),
+            before_select_receiver.recv_timeout(Duration::from_secs(5)),
+            Ok(Ok(ScriptValue::String("Ready".to_owned()))),
+            "a host task already in ingress stays ahead of the generated select task"
+        );
+        assert_eq!(
+            submit_after_transient_contention(
+                &worker,
+                BrowserTask::new(generation, BrowserTaskEvent::Click { target: button })
+                    .with_dispatch_result_id(56),
+            ),
+            PageWorkerSubmitOutcome::Queued
+        );
+        assert_eq!(
+            after_select_receiver.recv_timeout(Duration::from_secs(5)),
             Ok(Ok(ScriptValue::String("selected".to_owned()))),
-            "the queued select task runs before the following host click"
+            "the generated select task still runs before a later host task"
         );
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        let mut observed_final_result = false;
-        while !observed_final_result {
+        let mut observed_final_results = [false; 2];
+        while !observed_final_results.iter().all(|observed| *observed) {
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-            assert!(!remaining.is_zero(), "the final task completes");
+            assert!(!remaining.is_zero(), "the ordered host tasks complete");
             wake_receiver
                 .recv_timeout(remaining)
                 .expect("worker completion wakes the owner");
             let _ = worker.take_updates(generation, |result| {
-                observed_final_result |= result.task.dispatch_result_id() == Some(55);
+                match result.task.dispatch_result_id() {
+                    Some(55) => observed_final_results[0] = true,
+                    Some(56) => observed_final_results[1] = true,
+                    _ => {}
+                }
             });
         }
         assert!(matches!(

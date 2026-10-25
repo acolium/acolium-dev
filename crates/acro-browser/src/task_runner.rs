@@ -452,6 +452,7 @@ impl From<Result<bool, ScriptError>> for PageTaskDispatchOutcome {
 pub struct PageTaskRunner {
     generation: NavigationGeneration,
     queue: BrowserTaskQueue,
+    select_event_sink: Option<Box<dyn FnMut(BrowserTask) -> bool + Send>>,
     runtime: Option<ScriptRuntime>,
     retired_document: Option<Document>,
     checkpoint: Option<TaskCheckpoint>,
@@ -488,6 +489,7 @@ impl PageTaskRunner {
         Ok(Self {
             generation,
             queue: BrowserTaskQueue::new(generation),
+            select_event_sink: None,
             runtime: Some(runtime),
             retired_document: None,
             checkpoint: None,
@@ -513,6 +515,13 @@ impl PageTaskRunner {
             return PageTaskEnqueueOutcome::RuntimeRetired;
         }
         PageTaskEnqueueOutcome::Queued(self.queue.push(task))
+    }
+
+    pub(crate) fn set_select_event_sink(
+        &mut self,
+        sink: impl FnMut(BrowserTask) -> bool + Send + 'static,
+    ) {
+        self.select_event_sink = Some(Box::new(sink));
     }
 
     /// Advances one synchronous task or one bounded slice of its microtask checkpoint.
@@ -1120,12 +1129,6 @@ impl PageTaskRunner {
         self.runtime.is_some()
     }
 
-    /// Returns whether the task queue contains work that the owning worker must drain.
-    #[must_use]
-    pub const fn has_pending_tasks(&self) -> bool {
-        !self.queue.is_empty()
-    }
-
     fn pump_checkpoint_slice(&mut self) -> PageTaskRunOutcome {
         let checkpoint = self
             .checkpoint
@@ -1206,18 +1209,18 @@ impl PageTaskRunner {
     fn flush_pending_select_events(&mut self) {
         let generation = self.generation;
         let queue = &mut self.queue;
+        let sink = &mut self.select_event_sink;
         let queued_overflow_count = self
             .runtime
             .as_mut()
             .map(|runtime| {
                 runtime.drain_pending_select_events(|target| {
-                    matches!(
-                        queue.push(BrowserTask::new(
-                            generation,
-                            BrowserTaskEvent::Select { target },
-                        )),
-                        BrowserTaskPushOutcome::Queued
-                    )
+                    let task = BrowserTask::new(generation, BrowserTaskEvent::Select { target });
+                    if let Some(sink) = sink.as_mut() {
+                        sink(task)
+                    } else {
+                        matches!(queue.push(task), BrowserTaskPushOutcome::Queued)
+                    }
                 })
             })
             .unwrap_or(0);
