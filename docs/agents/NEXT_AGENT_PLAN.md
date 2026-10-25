@@ -5,82 +5,83 @@ Date: 2026-10-25
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Last implementation commit at handover: `7297f88ca03c1ce1777ecf432be06a9b3e4bc1a9` (`style: support required control selector`).
-- This plan is committed on the current branch; identify its exact commit with `git log -1 -- docs/agents/NEXT_AGENT_PLAN.md`.
-- No PR is attached; do not push or create one without explicit human instruction.
+- Last implementation commit: `fd52110` (`style: support optional control selector`).
+- This plan must be committed before stopping; identify its own commit with `git log -1 -- docs/agents/NEXT_AGENT_PLAN.md`.
+- No PR is attached. Do not push or create a PR without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
 
 ## Target pursued
 
-Implement CSS `:required` matching for the existing HTML control subset, including the HTML-defined input-type applicability rules. Keep constraint validation, submission, `:optional`, and a `required` JavaScript property out of scope.
+Implement and verify complementary CSS `:required` and `:optional` matching for the existing HTML control subset, including type-state applicability. Do not add constraint validation, form submission or required JavaScript properties.
 
 ## Completed
 
-- `acro-style` parses case-insensitive `:required`, applies pseudo-class specificity, supports the existing one-simple-selector `:not()` form, and checks live attributes without adding style-pass scratch or retained DOM state.
-- Inputs with absent or invalid `type` use the text state. Hidden, range, color, submit, image, reset and button input states do not match. Required `select` and `textarea` elements match based on boolean attribute presence.
-- Parser, applicability, type-change, selective-index and engine paint tests cover the slice. A narrow `style_matching --required-only` benchmark characterizes the additional predicate work on synthetic fixtures.
-- Architecture, testing, performance and evidence docs record the supported contract and limits.
+- `acro-style` parses both selectors case-insensitively, applies pseudo-class specificity, supports the existing one-simple-selector `:not()` form and checks current attributes without adding retained DOM state.
+- Missing and invalid input `type` values use text-state applicability. Hidden, range, color, submit, image, reset and button inputs match neither selector. `select` and `textarea` use boolean `required` attribute presence.
+- Parser, applicability, type-change, selective-index and engine paint tests cover both selectors. A `style_matching --required-only` and `--optional-only` benchmark characterizes predicate cost on synthetic inputs.
+- Architecture, testing, performance and selector evidence document the supported behavior and its limits.
 
 ## Commits created since the preceding handover
 
-- `4890a64319c688cf344c25a93bf7ffe3920a5114` — `docs: align block sizing evidence`.
-- `e1cd7cd18cedd34f6cb02f47617438b1b2b777fd` — `docs: clarify automatic sizing constraints`.
-- `458031a2abef641dd5e8f2d5c9aff40310cbcc80` — `docs: specify automatic sizing cases`.
-- `7297f88ca03c1ce1777ecf432be06a9b3e4bc1a9` — `style: support required control selector`.
-- `fc6ae53` — `docs: hand over required selector completion`; its exact review found stale commit-state wording, corrected in this plan revision.
-- This correction is committed with this plan revision; use the command above to identify its commit hash.
+- `fd52110` — `style: support optional control selector`.
+- The prior handover correction is `d954911` (`docs: correct handover commit state`); its fresh exact review found no actionable findings. The earlier stale-handover review finding on `fc6ae53` is resolved there.
 
 ## Verification actually performed
 
-- Focused `required_` tests passed: 2 `acro-style`, 1 `acro-engine`.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test --locked -p acro-style -p acro-engine` passed 176 style and 46 engine tests.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` passed workspace/example tests, strict Clippy and local policy checks; the interactive-demo example passed all 121 tests.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/render-smoke.sh` matched its render trace fixture. `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
-- Three serial optimized `style_matching --required-only` runs measured median added synthetic style-pass time of 4.9%, 4.5%, 3.9% and 5.3% at 128, 512, 2,048 and 4,096 required inputs. The evidence records per-size timings and measurement limits; this is not a general page-performance claim.
-- A fresh GPT-6 Luna High reviewer examined exact commit `7297f88` against its parent and found no actionable findings. The reviewer confirmed type applicability, attribute matching, parser/negation/specificity, index/paint integration and benchmark sample counts; it did not run tests.
-- A fresh GPT-6 Luna High reviewer of handover commit `fc6ae53` found that its HEAD/pending-commit statements were stale; this revision identifies the last implementation commit and records the already-committed handover state without a self-referential HEAD hash.
+- Focused optional-selector tests passed: 2 `acro-style`, 1 `acro-engine`.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test --locked -p acro-style -p acro-engine` passed 178 style and 47 engine tests.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` passed workspace/example tests, strict Clippy, formatting and local policy checks; the interactive demo passed 121 tests.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/render-smoke.sh` matched its fixture. `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- Three serial optimized `style_matching --optional-only` runs measured added synthetic style-pass medians of 2.9%, 1.4%, 3.3% and 2.8% at 128, 512, 2,048 and 4,096 inputs. The evidence records timings and limits; this is not a general page-performance claim.
+- Fresh GPT-6 Luna High review of exact commit `fd52110` found no actionable findings. The reviewer checked parser, matching, eligibility, negation, specificity, indexing, paint tests, benchmark shape and documentation; the author ran the checks above.
 
 ## Verification not performed
 
-- No native UI or physical control interaction was observed for `:required`.
-- No Windows/Linux run, allocator/RSS measurement, full CSS conformance test, or broad real-page performance measurement was performed.
+- This turn's CUA app binding timed out twice, so no new visible interaction state was observed. A prior packaged-preview record at source `7bef6d3` documents route, scroll, selection, checkbox/radio and button interactions; it predates the current selector commits. Synthetic text entry did not reach the native text-commit path in that run.
+- No physical-device input, Windows/Linux run, allocator/RSS measurement, full CSS or ECMAScript conformance run, or broad real-page performance measurement was performed.
 
 ## Before/after observations
 
-- Before: `:required` was rejected by the CSS parser. After: it matches eligible required controls and can affect computed style and rendered label text; ineligible input types remain unmatched even when the attribute is present.
-- The synthetic style-pass benchmark includes stylesheet extraction, selector parsing/indexing, matching and cascade, but excludes DOM parsing, layout/paint, allocator calls, RSS and real-page behavior.
+- Before `:optional`, the CSS parser rejected it. After `fd52110`, it styles eligible optional controls, preserves exclusion for input types where `required` does not apply, and affects computed style and rendered label text.
+- The synthetic benchmark includes stylesheet extraction, selector parsing/indexing, matching and cascade, but excludes DOM parsing, layout/paint, allocator calls, RSS and real-page behavior.
 
 ## Known limitations / risks
 
-- This remains a bounded CSS selector subset. `:optional`, constraint validation, form submission, form ownership, a general form model and a required JavaScript property are unsupported.
-- Native input delivery, Windows/Linux runtime behavior and broad CSS/ES2026 compatibility remain unverified. No full readiness claim follows from this slice.
+- CSS, JavaScript and browser interactivity remain bounded subsets; no broad CSS 3.0 or ES2026 conformance claim follows from these slices.
+- Native text-entry/IME delivery and physical input remain unverified. The trusted-fixture worker is not a general page event system or security boundary.
 
 ## Why this target stopped
 
-- The bounded `:required` implementation is locally green and received its required exact-commit review. Continue the active product-readiness goal with the complementary selector described below.
+- The optionality selector slice is locally green, benchmark-characterized and reviewed. Continue the active product-readiness goal with the control-mutability selectors below.
 
 ## Next bounded target
 
-Implement CSS `:optional` for the existing control subset. Per the [HTML Standard optional selector definition](https://html.spec.whatwg.org/multipage/semantics-other.html#selector-optional), match `input` elements only when `required` applies to their type and the attribute is absent; match `select` and `textarea` only when the attribute is absent. Inputs whose type excludes `required` must match neither `:required` nor `:optional`. Missing/invalid input type uses text-state applicability. Preserve ASCII-case-insensitive parsing, attribute-name handling, pseudo-class specificity, existing one-simple-selector `:not()`, rightmost rule indexing and direct matching with no retained state. Add eligible/excluded type, select/textarea, boolean attribute, type-change, index and paint coverage; characterize the hot-path cost with a narrow benchmark. Do not add validation or submission behavior.
+Implement CSS `:read-only` and `:read-write` for Acrolium's currently editable input-text state. A supported input is read-write only when its current type permits text editing, it has no `readonly` attribute, and it is not disabled directly or through a disabled `fieldset`; all other current HTML elements are read-only in this runtime subset. Preserve case-insensitive parsing, pseudo-class specificity, `:not()`, candidate indexing and dynamic attribute/type/ancestor changes. Add parser, matcher, disabled-ancestor, live-mutation, index and paint coverage, plus a narrow synthetic matcher benchmark. Record unsupported `textarea`, editing-host and additional input-type editability explicitly. Do not add constraint validation, form behavior, contenteditable editing or new control types.
+
+## Plan for the next commit sequence
+
+1. Commit this updated handover and obtain a fresh GPT-6 Luna High review of that exact commit.
+2. Implement the bounded mutability selectors with tests, evidence, architecture/testing/performance updates and benchmark in one coherent source commit; verify and review that exact commit before making another commit.
+3. Update this handover with the resulting commit, review and verification; review that documentation commit before proceeding to the next feature.
 
 ## Invariants to preserve
 
-- Keep control applicability derived from current attributes; do not add a DOM sidecar or style-pass allocation for these direct predicates.
-- Keep selector parsing/cascade behavior, existing specificity rules, selective indexing and one-simple-selector `:not()` semantics stable.
+- Derive control state from the current DOM attributes and existing disabled-state rules; add no persistent sidecar state.
+- Preserve style matching, specificity, selective candidate indexing and one-simple-selector `:not()` behavior.
 - Treat synthetic timing as characterization, not a speedup or general latency claim.
-- Preserve the repository's bounded worker/event ownership and keep external-page scripts disabled.
+- Preserve bounded worker/event ownership and keep external-page scripts disabled.
 
 ## Recommended first actions
 
-1. Re-read the HTML Standard optional selector definition and inspect the `:required` parser/matcher, tests and benchmark as the closest local contract.
-2. Add the smallest `:optional` predicate and tests, explicitly checking that ineligible input types match neither optionality state.
-3. Run the relevant tests, local gates and benchmark; inspect the complete diff, commit one concern and obtain a fresh exact-commit review before another commit.
+1. Inspect `:required`, `:optional`, and `:enabled` matching and their test/benchmark patterns in `crates/acro-style`.
+2. Check the mutability definitions in the [Selectors Level 4 specification](https://www.w3.org/TR/selectors/#the-mutability-pseudo-classes-read-only-and-read-write) and the [HTML Standard](https://html.spec.whatwg.org/multipage/semantics-other.html#selector-read-write) against the bounded input-text target.
+3. Implement only the stated subset, run focused and full local gates, inspect the complete diff, commit it atomically, and obtain its exact-commit review before the next commit.
 
 ## Do not assume
 
-- Do not infer native input acceptance from CPU tests, a built bundle or app inventory.
+- Do not infer current-source native input acceptance from prior captures or app inventory.
 - Do not infer full CSS 3.0 or ECMAScript 2026 conformance from selected features.
-- Do not treat checked-in older render captures as verification of this commit.
+- Do not treat older render captures as verification of this commit.
 
 ## PR / CI constraints
 
