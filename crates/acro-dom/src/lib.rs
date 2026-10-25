@@ -1137,6 +1137,9 @@ impl Document {
                 }
                 self.string_payload_bytes = next_string_payload_bytes;
                 self.mutation_revision = next_revision;
+                if name.eq_ignore_ascii_case("value") {
+                    self.reset_clean_text_input_caret(id);
+                }
                 if name.eq_ignore_ascii_case("id") {
                     self.handle_radio_owner_id_mutation(id, previous_id.as_deref());
                 }
@@ -1173,6 +1176,9 @@ impl Document {
             self.attribute_count = next_attribute_count;
             self.string_payload_bytes = next_string_payload_bytes;
             self.mutation_revision = next_revision;
+            if name.eq_ignore_ascii_case("value") {
+                self.reset_clean_text_input_caret(id);
+            }
         } else {
             let next_attribute_count = self
                 .attribute_count
@@ -1193,6 +1199,9 @@ impl Document {
             self.attribute_count = next_attribute_count;
             self.string_payload_bytes = next_string_payload_bytes;
             self.mutation_revision = next_revision;
+            if name.eq_ignore_ascii_case("value") {
+                self.reset_clean_text_input_caret(id);
+            }
         }
         if name.eq_ignore_ascii_case("checked") || name.eq_ignore_ascii_case("form") {
             if name.eq_ignore_ascii_case("form") {
@@ -5473,6 +5482,51 @@ mod tests {
             document.textarea_value_cow(textarea).as_deref(),
             Some("prefix\nshort")
         );
+    }
+
+    #[test]
+    fn text_input_caret_offsets_follow_boolean_value_mutations() {
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "abc"),
+                ],
+            )
+            .unwrap();
+
+        assert_eq!(document.set_text_input_caret_offset(input, 3), Ok(true));
+        document
+            .set_element_boolean_attribute(input, "value", true)
+            .unwrap();
+        assert_eq!(document.text_input_value(input).as_deref(), Some(""));
+        assert_eq!(document.text_input_caret_offset(input), Some(0));
+
+        document
+            .set_element_attribute(input, "value", "abc")
+            .unwrap();
+        assert_eq!(document.set_text_input_caret_offset(input, 3), Ok(true));
+        document
+            .set_element_boolean_attribute(input, "value", false)
+            .unwrap();
+        assert_eq!(document.text_input_value(input).as_deref(), Some(""));
+        assert_eq!(document.text_input_caret_offset(input), Some(0));
+
+        document
+            .set_element_attribute(input, "value", "abc")
+            .unwrap();
+        document.set_text_input_value(input, "livevalue").unwrap();
+        assert_eq!(document.set_text_input_caret_offset(input, 4), Ok(true));
+        document
+            .set_element_boolean_attribute(input, "value", true)
+            .unwrap();
+        assert_eq!(
+            document.text_input_value(input).as_deref(),
+            Some("livevalue")
+        );
+        assert_eq!(document.text_input_caret_offset(input), Some(4));
     }
 
     #[test]
