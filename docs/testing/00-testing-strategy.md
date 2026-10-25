@@ -2,6 +2,8 @@
 
 Every behavior should be reachable through deterministic tests below the platform layer whenever the contract permits it.
 
+- **Textarea large-value render bounds:** DOM tests cover bounded normalization of complex clean defaults, CRLF across text-node boundaries, grapheme-safe prefix ends and unchanged full `.value` reads. Layout tests cover a large normalized default whose retained text source stays within the 4,096-byte render cap.
+
 - **Flex-flow shorthand tests:** parser tests cover one or both supported components in either order, omitted-component resets, case-insensitive keywords, and atomic rejection of duplicate/unsupported/global values. Cascade tests cover longhand order, `!important`, invalid declarations and non-inheritance; a layout regression exercises `row-reverse wrap-reverse` through the shorthand.
 
 - **Cascade priority tests:** declaration parsing recognizes terminal `!important` annotations case-insensitively, with supported CSS whitespace around the annotation. Cascade tests cover important-over-normal priority, shorthand expansion, specificity and source/declaration order within one priority, stylesheet-important over normal inline style, inline-important over stylesheet-important, invalid declarations and indexed/scanning resolver agreement.

@@ -6,7 +6,8 @@ Date: 2026-10-26
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - `e71d734a844380ce559c4f7f92901442543852d4` (`docs: record textarea visual navigation handover`), parent `d79f331a2408cae41cf98db0dac64a8f76e4501c`, received an exact GPT-6 Luna High review. The reviewer found a P2 documentation mismatch: the handover marked visual-row navigation complete while architecture, testing and evidence files still called it unsupported. This docs correction updates those behavior statements, including the roadmap and performance summary; the reviewer verified exact HEAD/parent, `git diff-tree --check` and `./scripts/assert-no-ci.sh`, and ran no tests for the docs-only commit.
-- Latest production-code commit: `d79f331a2408cae41cf98db0dac64a8f76e4501c` (`input: navigate textarea visual rows`), parent `b911d77bc7ae1ce75e07592859d9e73a2e80526c`. Its exact GPT-6 Luna High review found no actionable findings. The source adds layout-aware Up/Down movement between textarea visual rows and retains the nearest caret stop's physical X across short rows and wraps.
+- Latest production-code commit: `137abb41650f78196fdc9f2af97a8b70cf2914f2` (`input: scroll textarea caret into view`), parent `e2104b02788c7bf66d6d65e073ca40204039a274`. It adds caret-following textarea scrolling and the bounded render-only normalization described below. No exact-commit review was performed in this side conversation; do not assume one from this record.
+- Previous production-code commit: `d79f331a2408cae41cf98db0dac64a8f76e4501c` (`input: navigate textarea visual rows`), parent `b911d77bc7ae1ce75e07592859d9e73a2e80526c`. Its exact GPT-6 Luna High review found no actionable findings. The source adds layout-aware Up/Down movement between textarea visual rows and retains the nearest caret stop's physical X across short rows and wraps.
 - `b911d77bc7ae1ce75e07592859d9e73a2e80526c` (`platform: redraw after interleaved resize flush`) was reviewed against `4c3f3d7c279e4e89df6018abaa0db154e9ee7a8c`; its exact GPT-6 Luna High review found no actionable findings. It corrects the medium finding on `c6d8f5b` described below.
 - `4c3f3d7c279e4e89df6018abaa0db154e9ee7a8c` (`docs: record resize redraw handover`) was reviewed against `c6d8f5bef801fedd52edab526d76a0ca36773857`; exact review found no actionable findings. A handover records its own resolved hash and review in its successor.
 - Exact review of `c6d8f5bef801fedd52edab526d76a0ca36773857` (`platform: defer resize redraw until event batch drains`) found a medium issue: a non-redraw window event could flush resize metrics before the idle boundary, then another resize could form a second layout/rebuild interval, and the early flush did not necessarily request a redraw. `b911d77` now flushes before that event and requests redraw, while preserving contiguous resize/redraw coalescing. Its added test pins the event ordering and subsequent resize flush.
@@ -25,6 +26,16 @@ Date: 2026-10-26
 - The bounded CSS Flexbox work includes `order`, `align-content`, percentage `flex-basis` and percentage row/column gaps for eligible horizontal rows. The focused input retains Unicode word selection. Native click delivery and system-configured double-click thresholds remain unverified.
 - No PR is attached. Do not push or create a PR without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
+
+## Completed bounded work — large textarea render normalization
+
+**Target and before/after:** large clean textarea defaults containing carriage returns were normalized into a complete temporary `String` before layout kept only its bounded render prefix. The layout now calls `Document::textarea_render_value_cow`: dirty values and simple clean defaults remain borrowed, while complex clean defaults normalize only the requested prefix. Truncation checks one overflow character so the copied prefix ends at a grapheme boundary. Full `.value` reads remain complete and unchanged.
+
+**Commit:** this source fix and its DOM/layout regressions landed in `137abb41650f78196fdc9f2af97a8b70cf2914f2` together with textarea caret-following scrolling. The bounded render change was not split into a separate commit. No exact GPT-6 Luna High review was performed in this side conversation; the reviewer was not available here.
+
+**Verification:** the DOM regression covers CRLF across text-node boundaries, bounded normalization and grapheme-safe truncation. The layout regression covers a large normalized default and bounds its retained source to 4,096 bytes. Both focused tests passed. `cargo +1.87.0 fmt --all -- --check` and `git diff --check` passed. One full `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` run passed, including workspace/examples, strict Clippy, formatting, the no-CI guard and 134 interactive-demo tests. Two other full runs failed intermittently in `page_worker::tests::queue_full_submission_wakes_the_owner_after_ingress_capacity_returns` (`Contended` versus `Queued`); the isolated test passed after each failure. Treat the full gate as scheduling-sensitive, not consistently green.
+
+**Limits:** this is a structural bound; no allocator/RSS, textarea latency or large-value benchmark was run. The existing 4,096-byte render cap still excludes later text from layout geometry.
 
 ## Completed bounded work — textarea keyboard editing
 
@@ -91,6 +102,7 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 
 ## Commits created since the preceding handover
 
+- `137abb41650f78196fdc9f2af97a8b70cf2914f2` — `input: scroll textarea caret into view`; includes the bounded render-only textarea normalization and its regressions. The full local gate passed after one transient browser-worker wake failure and an isolated passing rerun. No exact GPT-6 Luna High review was performed in this side conversation.
 - `c11f9b28a1acb6bbf5e30edaf1a5b29df78094ca` — `docs: record handover correction review`; exact GPT-6 Luna High review found no actionable findings and passed `git diff-tree --check`.
 - `04abb554344673c14ceb16e2ef611be576bdc64c` — `dom: render textarea live values`; exact review found the first version did not wrap long hard lines. `9de0fe6` fixed that gap before further textarea work.
 - `9de0fe665e3f2010a608fd6e329cf8ef1acf6930` — `layout: wrap textarea value lines`; exact review found no actionable findings and confirmed wrapping and bounded visible rows.
@@ -149,6 +161,7 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 
 ## Verification actually performed
 
+- For `137abb41650f78196fdc9f2af97a8b70cf2914f2`, focused DOM and layout tests for bounded textarea render normalization passed. One full local gate passed, but two other full runs failed intermittently in the unrelated browser-worker wake test (`Contended` versus `Queued`). The worker test passed in isolation after both failures. The successful full gate covered workspace/example tests, 134 interactive-demo tests, strict Clippy, formatting and the no-CI guard. No allocator/RSS or latency benchmark was run; no exact-commit review was available in this side conversation.
 - For `cc10deca`, the full `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` gate exited 0 against the implementation source, including all 132 interactive-demo tests. The focused 11-case DOM radio suite, explicit-owner style `:checked` regression and demo focus-order regression passed. The optimized radio benchmark recorded implicit two-radio selection at 0.170 µs for 65,536 nodes and dense selection at 0.175 µs for 32,768 nodes/32,767 radios; explicit selection measured 0.229 µs; referenced form-ID mutation measured 946.604 µs; and 1,024-radio subtree insertion measured 0.188/0.278 ms for same/unique groups. The benchmark preceded the final small attribute-setter de-duplication, and no matched baseline exists. Rust 1.87 formatting, `git diff --check` and the no-CI guard passed after the final documentation edits. The exact reviewer passed `git diff --check` and confirmed the commit and clean tree; it did not independently run tests or benchmarks.
 
 - For `2966c5c`, `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and the absent `.github/workflows/` check passed before commit. Its exact review independently passed `git diff-tree --check` and the no-CI guard, and identified only the self-record omission corrected here; no tests were needed for this documentation-only commit.
@@ -190,6 +203,7 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 
 ## Before/after observations
 
+- Before `137abb4`, layout called the complete clean textarea-value accessor, which could allocate a normalized copy proportional to the entire default even though render output was capped. Layout now uses the bounded render-only accessor for textarea values; DOM value reads keep full normalization semantics. Tests prove bounded row-source length and grapheme-safe fallback truncation, but do not measure allocator calls or process memory.
 - Before `cc10deca`, a connected explicit `form` attribute isolated a radio even when its ID resolved to a form elsewhere in the same tree. Radios now resolve one shared group key; wrong-kind first duplicates block later forms, empty/missing references have no owner, and detached radios use nearest-ancestor fallback. The key feeds live `:checked` and keyboard focus. Referenced-ID changes normalize groups through a rebuilt bounded index.
 - The explicit owner lookup table plus copied ID keys used 108 bytes of indexed table capacity plus five ID-key bytes in the fixture measurement. The synthetic maximum-size referenced-ID mutation measured 946.604 µs; this rate is a mutation-path cost observation, not a broad input-latency result. No matched before/after benchmark establishes a performance change.
 
@@ -213,38 +227,35 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 - Flexbox remains a bounded subset: columns, grid/multicol gap layout, content/intrinsic `flex-basis`, full intrinsic sizing and RTL/writing-mode mapping remain unsupported; min/max-height-constrained wrapping and wrapped flex growth/shrink keep their existing fallback behavior. Definite-height wrapping and `align-content` work only for the documented eligible cases.
 - External-page scripts remain disabled. The JavaScript DOM/WebIDL and interaction surface remains trusted-fixture-only and bounded; external scripts require process isolation, origin/resource policy and adversarial security validation.
 - `user-select` currently omits `contain`, `all`, pseudo-element behavior and editable-host exceptions. The latest native text-selection gesture was not exercised; benchmark data has no before/after baseline and does not measure RSS.
+- Textarea layout bounds rendering to a 4,096-byte grapheme-safe prefix. Clean defaults requiring normalization no longer allocate a full temporary render copy, but text after the prefix remains unavailable to geometry and no allocator/RSS or latency result establishes the runtime memory/CPU improvement. Clean single-line text-input attributes containing CR/LF still use full sanitization before their render prefix is applied; this is the next bounded candidate.
 - This work does not establish full CSS 3.0, ECMAScript 2026 or production-browser readiness. Native physical interaction and cross-platform acceptance remain open.
 - Connected referenced-ID mutation scans and rebuilds owner/group indexes; the 946.604 µs maximum-size synthetic measurement should be revisited if document-scale dynamic ID churn becomes a workload. The benchmark is not a representative-page result.
 
 ## Why this handover was prepared
 
-Visual-row textarea navigation passed the full local gate, render smoke and nine-frame native image smoke, and its exact GPT-6 Luna High source review found no actionable findings. Review of this handover commit found stale supporting-doc claims; this correction aligns architecture, testing, roadmap, performance and evidence records with the implemented behavior. The app process launched, but CUA attachment timed out, so no manual textarea input was observed. Each handover commit's exact hash and review will be recorded in its successor. The overall product-readiness goal remains active.
+`137abb4` added caret-following textarea scrolling and the bounded render-only normalization fix. The focused regressions passed. One full local gate passed, while two later/earlier full runs hit an intermittent browser-worker wake assertion that passed in isolation. Architecture, testing, performance, textarea evidence and this handover record the render bound and the absence of allocator/RSS or latency measurements. No exact review was performed in this side conversation. The overall product-readiness goal remains active.
 
 ## Next bounded target
 
-Keep the caret visible while a focused trusted-fixture `<textarea>` navigates through content that exceeds its clipped height. The current layout supports up to 256 visual rows and clips them to the control, but does not retain a textarea scroll offset. A caret can therefore move into a row outside the visible area. Add bounded vertical scrolling for the textarea content, driven by the current caret and compatible pointer/selection geometry; do not change document offsets or scroll the containing page to reveal the textarea caret.
+Bound render-time sanitization for clean single-line text-input attributes containing CR/LF. `layout_document` currently calls `text_input_value_cow`, which materializes the complete sanitized value before layout retains its 4,096-byte prefix. Add a render-only accessor that preserves full `.value` behavior, skips CR/LF while producing a grapheme-safe bounded prefix, and borrows already-clean or dirty values where possible.
 
-Before changing ownership, trace the layout's textarea content clip, visual-row hit fragments, caret painting, selection painting, and current page scroll path. Identify whether the offset belongs in DOM/control state or a retained UI control model, and account retained capacity if state is added. Scroll only enough to expose the active caret within the content viewport; clamp to the rendered content extent and keep paint, hit testing, pointer placement and keyboard candidates in the same scrolled coordinate space. Preserve the existing hard-line and visual-row movement when no scroll is needed. Do not retain a second text copy or build a temporary row collection per key.
-
-Cover content exceeding the visible height through soft wrapping and explicit LF breaks, trailing empty rows, keyboard movement both downward and upward, Shift+Up/Down selection visibility, and pointer hit/drag selection after the offset changes. Verify scrolling is clamped, a page scroll does not occur for textarea caret movement, focused overlay geometry remains within the clip, and stale queued candidates cannot alter the scroll or caret of another generation/revision. Keep readonly/disabled rules, cancellation ordering, generation checks and fixed queue bounds intact.
-
-Do not add horizontal scrolling, composition/IME, forms, arbitrary webpage execution or broad WebIDL behavior. Keep external-page scripts disabled and report native physical text-input acceptance separately from deterministic fixture evidence.
+Trace how single-line input measurement, selection/caret offsets and text-resource ranges depend on the sanitized value. Cover long CR/LF-heavy clean attributes, Unicode grapheme boundaries near the render cap, unchanged script `.value` reads, and short normal values. Keep the existing render cap, document payload budget, source ranges, caret behavior, and the 8 MiB document bound unchanged. Do not broaden into full input/textarea scrolling, DOM API semantics or external scripts.
 
 ## Plan for the next commit sequence
 
-1. Read the textarea layout, hit-test, caret/selection paint and page-scroll contracts in the relevant architecture/testing/performance docs. Trace how a control-local offset can be passed from the UI-owned keyboard default to the worker-owned document without stale generation or revision use.
-2. Add a failing test for a focused textarea whose caret moves below the visible clip. Choose the narrowest offset owner, clamp against the existing 256-row bound, and account retained bytes. Ensure normal layout and pointer hit-testing use the same effective scroll offset without per-key heap churn.
-3. Implement vertical caret-following and the minimum geometry plumbing. Add regressions for upward recovery, LF and soft-wrap rows, selection extension, pointer hit testing, page-scroll isolation, bounds, and generation/revision changes. Run focused layout/interaction/DOM/task-runner/demo tests, `./scripts/render-smoke.sh`, formatting, no-CI checks and `./scripts/check-local.sh`; compare the unchanged no-scroll rendering and inspect the complete diff before one source commit.
-4. After the exact GPT-6 Luna High review, update architecture, testing, performance, roadmap and focused evidence only where the implemented contract requires it. Commit that documentation separately and get its exact review before starting another source commit.
+1. Read the text-input layout and value-sanitization contracts in the DOM, architecture, testing and performance docs. Confirm current `text_input_value_cow` behavior and its layout call site.
+2. Add a deterministic test for a large clean value attribute containing CR/LF and verify the bounded render prefix while the public `.value` result remains fully sanitized.
+3. Implement the narrow render-only accessor, preserving grapheme-safe boundaries, source ranges and caret/selection behavior. Run focused DOM/layout tests, the full local gate, formatting, `git diff --check` and the no-CI guard; inspect the staged diff before committing.
+4. Update the architecture, testing, performance and text-input evidence records only where the behavior requires it. Do not claim measured latency or RSS changes without running those measurements.
 
 For every source or documentation commit, stage only the named concern, inspect the full staged diff, preserve the no-CI/no-PR/no-push boundaries, and wait for a fresh GPT-6 Luna High exact-commit review before creating the next commit. Do not claim broad CSS 3.0, ES2026 or production-browser readiness from this slice.
 
 ## Scope invariants for the next slice
 
-- Scroll state must be bounded and tagged/validated against the focused textarea in the active page generation; stale task results must not change a replacement document or viewport.
-- Keep control content, caret, selection, visual-row pointer hits and clipping in one coordinate system; keyboard caret movement in the textarea must not change the page scroll offset.
-- Keep the visible content and state unchanged when the caret already lies inside the clip. Preserve hard-line and visual-row movement, grapheme-safe edits, focus order, readonly/disabled behavior, event order and fixed queue limits.
-- Include all retained scroll-state capacity in the existing memory accounting, if state is retained; do not duplicate textarea text, allocate temporary per-key collections or perform a second shape/layout pass solely to reveal the caret.
+- Public `input.value` reads must keep the complete clean-value sanitization contract; only the layout-specific path may use a bounded prefix.
+- Rendered text ranges and caret/selection offsets remain UTF-8/grapheme-safe, and the retained renderer source stays within the existing 4,096-byte prefix cap.
+- Clean values without CR/LF and dirty values should remain borrowed; normalization of a complex clean default must stop after the render prefix without changing the DOM payload or revision.
+- Preserve the 8 MiB document payload bound, avoid a second full text copy, and do not add temporary retained buffers or per-frame work proportional to the whole clean input value.
 - Add no unsafe Rust, hosted CI, push, PR or external-page script execution.
 
 ## Invariants to preserve
