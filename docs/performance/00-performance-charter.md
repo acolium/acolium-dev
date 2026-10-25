@@ -12,6 +12,8 @@ The bounded `text-decoration` subset carries its origin color in computed style 
 
 The `text-decoration-color` longhand reuses the existing computed-style and text-fragment color fields. A winning value is carried in local per-element cascade scratch until the final text color is known, so `currentColor` is order-independent and no retained per-node field is added. The style record remains 284 bytes on the measured macOS arm64/Rust 1.95.0 target. Parser/cascade timing and allocator/RSS costs for this declaration were not measured.
 
+The supported line-only `text-decoration` shorthand contributes a line candidate and an omitted-color reset candidate to the existing cascade vectors. It adds no per-node computed-style field; the temporary declaration-vector cost was not measured.
+
 CSS color values retain the existing RGBA `Color` representation. Three/four/six/eight-digit hexadecimal decoding uses scalar lookups and adds no scratch buffer or retained data structure; no parser-throughput benchmark is claimed.
 
 The `:read-write` text-input predicate reuses the style pass's lazy disabled-control ancestry bitsets and explicit traversal stack; it adds no retained DOM state or selector-specific buffer. The logical scratch ceiling remains the existing three `u64` bitsets plus one `NodeId` stack entry per document node (24 KiB plus 256 KiB at the 65,536-node limit on the measured 32-bit-ID target). The mutability benchmark compares `input` and `input:read-write` on identical synthetic documents; its results characterize that style-pass path and do not establish real-page latency. See [mutability selector evidence](../evidence/style-selector-combinators.md#text-input-mutability).

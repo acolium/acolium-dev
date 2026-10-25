@@ -3235,14 +3235,11 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
-            "text-decoration" | "text-decoration-line" => match value.to_ascii_lowercase().as_str()
-            {
-                "none" => Some(Property::Underline(false)),
-                "underline" => Some(Property::Underline(true)),
-                _ => None,
-            }
-            .into_iter()
-            .collect(),
+            "text-decoration" => parse_text_decoration_shorthand(value),
+            "text-decoration-line" => parse_text_decoration_line(value)
+                .map(Property::Underline)
+                .into_iter()
+                .collect(),
             "text-decoration-color" => parse_color_or_current_color(value)
                 .map(Property::TextDecorationColor)
                 .into_iter()
@@ -3640,6 +3637,24 @@ fn parse_caret_color(source: &str) -> Option<CaretColor> {
     } else {
         parse_color(source).map(CaretColor::Specified)
     }
+}
+
+fn parse_text_decoration_line(source: &str) -> Option<bool> {
+    match source.to_ascii_lowercase().as_str() {
+        "none" => Some(false),
+        "underline" => Some(true),
+        _ => None,
+    }
+}
+
+fn parse_text_decoration_shorthand(source: &str) -> Vec<Property> {
+    let Some(underline) = parse_text_decoration_line(source) else {
+        return Vec::new();
+    };
+    vec![
+        Property::Underline(underline),
+        Property::TextDecorationColor(None),
+    ]
 }
 
 fn parse_border_colors(source: &str) -> Option<[Option<Color>; 4]> {
@@ -5509,7 +5524,11 @@ mod tests {
             parse_declarations(
                 "text-decoration: underline; text-decoration-line: NONE; text-decoration-line: overline; text-decoration: underline solid;"
             ),
-            [Property::Underline(true), Property::Underline(false)]
+            [
+                Property::Underline(true),
+                Property::TextDecorationColor(None),
+                Property::Underline(false),
+            ]
         );
     }
 

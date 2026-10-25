@@ -4,18 +4,18 @@
 
 Support `text-decoration` and `text-decoration-line` with the bounded `none|underline` value subset, and support the `text-decoration-color` longhand with the existing CSS color subset plus `currentColor`. Preserve the existing user-agent underline for anchors with `href`, allow author declarations to override it, propagate ancestor underlines through descendant text, and keep link hit regions independent of decoration.
 
-This is not full CSS Text Decoration Level 3 support. `overline`, `line-through`, multiple lines, decoration style, thickness, offset, skip-ink, animation and color/style components in the `text-decoration` shorthand are unsupported. Unsupported declaration values are omitted from the cascade.
+This is not full CSS Text Decoration Level 3 support. The `text-decoration` shorthand accepts only the single `none|underline` line keyword and resets omitted color to `currentColor`; color/style components are not accepted in the shorthand. `overline`, `line-through`, multiple lines, decoration style, thickness, offset, skip-ink and animation are unsupported. Unsupported declaration values are omitted from the cascade.
 
 ## Before and after
 
-Before, CSS could not change the built-in link underline and could not add an underline to a non-link element. After, author declarations can remove an href link's default underline or underline ordinary text, and can set the originating underline's color independently of text color. `currentColor` resolves against the final computed text color regardless of declaration order. An ancestor underline remains visible through descendants, even when a descendant specifies `none`, and its origin color stays with the decoration when descendants change text color. The bounded representation coalesces nested underline origins to one line per text fragment, preserving the outermost active origin; simultaneous differently colored lines are unsupported.
+Before, CSS could not change the built-in link underline and could not add an underline to a non-link element. After, author declarations can remove an href link's default underline or underline ordinary text, and can set the originating underline's color independently of text color. `currentColor` resolves against the final computed text color regardless of declaration order; the supported line-only shorthand resets an earlier explicit decoration color to `currentColor`. An ancestor underline remains visible through descendants, even when a descendant specifies `none`, and its origin color stays with the decoration when descendants change text color. The bounded representation coalesces nested underline origins to one line per text fragment, preserving the outermost active origin; simultaneous differently colored lines are unsupported.
 
 CSS Text Decoration Level 3 defines `text-decoration-line` and `text-decoration-color` as non-inherited; `text-decoration-color` has the initial value `currentcolor`. Decorations propagate through the box tree, and their originating color remains constant across descendant boxes. See [the W3C specification](https://www.w3.org/TR/css-text-decor-3/#text-decoration-color-property).
 
 ## Deterministic coverage
 
-- `acro-style` parser coverage accepts `none` and `underline` for the two line properties, and CSS-color/`currentColor` values for `text-decoration-color`; it ignores unsupported line and shorthand values.
-- `acro-style` cascade coverage checks the user-agent link default, author override, ordinary-element underline, descendant propagation and non-cancellation, `!important` priority, explicit decoration color, and `currentColor` resolution after text-color cascade.
+- `acro-style` parser coverage accepts `none` and `underline` for the two line properties, and CSS-color/`currentColor` values for `text-decoration-color`; the supported line-only shorthand also expands its color reset, while unsupported line and shorthand values are ignored.
+- `acro-style` cascade coverage checks the user-agent link default, author override, ordinary-element underline, descendant propagation and non-cancellation, `!important` priority, explicit decoration color, `currentColor` resolution after text-color cascade, and shorthand reset after an earlier color declaration.
 - `acro-paint` coverage checks that removing a link underline leaves its `/target` hit region available, default-color lines retain the origin color, and an explicit green color reaches the existing fill-rectangle paint command.
 
 ## Resource and performance observations

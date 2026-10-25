@@ -2325,7 +2325,7 @@ mod tests {
     #[test]
     fn text_decoration_cascades_and_propagates_without_clearing_ancestors() {
         let document = parse(
-            "<style>#link { text-decoration-line:none } #decorated { text-decoration:underline } #ancestor { text-decoration:underline } #important { text-decoration:underline !important } #cascade { text-decoration:underline; text-decoration-color:green !important } #cascade { text-decoration-color:blue }</style><a id='link' href='/target'><span id='link-child'>link</span></a><span id='decorated'><b id='decorated-child'>decorated</b></span><a id='ancestor' href='/ancestor'><span id='descendant-none' style='text-decoration:none'>inherited</span></a><span id='important' style='text-decoration:none'>important</span><span id='colored' style='text-decoration:underline;color:red;text-decoration-color:green'><span id='colored-child' style='color:blue'>colored</span></span><span id='current' style='text-decoration:underline;text-decoration-color:red;color:blue;text-decoration-color:currentColor'>current</span><span id='cascade' style='color:blue'>cascade</span>",
+            "<style>#link { text-decoration-line:none } #decorated { text-decoration:underline } #ancestor { text-decoration:underline } #important { text-decoration:underline !important } #cascade { text-decoration:underline; text-decoration-color:green !important } #cascade { text-decoration-color:blue }</style><a id='link' href='/target'><span id='link-child'>link</span></a><span id='decorated'><b id='decorated-child'>decorated</b></span><a id='ancestor' href='/ancestor'><span id='descendant-none' style='text-decoration:none'>inherited</span></a><span id='important' style='text-decoration:none'>important</span><span id='colored' style='text-decoration:underline;color:red;text-decoration-color:green'><span id='colored-child' style='color:blue'>colored</span></span><span id='current' style='text-decoration:underline;text-decoration-color:red;color:blue;text-decoration-color:currentColor'>current</span><span id='cascade' style='color:blue'>cascade</span><span id='reset-color' style='color:blue;text-decoration-color:red;text-decoration:underline'>reset color</span>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -2350,6 +2350,8 @@ mod tests {
         assert_eq!(current.underline_color, current.color);
         let cascade = styles.get(node_with_id(&document, "cascade"));
         assert_eq!(cascade.underline_color, super::Color::rgb(0, 128, 0));
+        let reset_color = styles.get(node_with_id(&document, "reset-color"));
+        assert_eq!(reset_color.underline_color, reset_color.color);
     }
 
     #[test]
