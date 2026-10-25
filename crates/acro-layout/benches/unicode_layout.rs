@@ -150,11 +150,13 @@ fn run_textarea_case(target_bytes: usize, focused: bool) {
     );
 }
 
-fn run_short_normalized_textarea_case() {
+fn run_normalized_textarea_case(target_bytes: usize) {
     let mut document = Document::new();
     let textarea = document.create_element("textarea", vec![]).unwrap();
     let first = document.create_text("short\r").unwrap();
-    let second = document.create_text("\nvalue").unwrap();
+    let second = document
+        .create_text(format!("\n{}", "x".repeat(target_bytes.saturating_sub(7))))
+        .unwrap();
     document.append_child(document.root(), textarea).unwrap();
     document.append_child(textarea, first).unwrap();
     document.append_child(textarea, second).unwrap();
@@ -188,7 +190,7 @@ fn run_short_normalized_textarea_case() {
         samples.push(started.elapsed() / iterations);
     }
     println!(
-        "textarea-normalized-short,12,{text_fragment_count},{box_count},0,{:.3},0",
+        "textarea-normalized-{target_bytes},{target_bytes},{text_fragment_count},{box_count},0,{:.3},0",
         median(samples).as_secs_f64() * 1_000_000.0,
     );
 }
@@ -334,7 +336,9 @@ fn main() {
         run_textarea_case(target_bytes, false);
         run_textarea_case(target_bytes, true);
     }
-    run_short_normalized_textarea_case();
+    for target_bytes in [12, 65_536] {
+        run_normalized_textarea_case(target_bytes);
+    }
     for alignment in ["left", "center", "right"] {
         for target_bytes in [4_096, 65_536] {
             run_alignment_case(alignment, target_bytes);

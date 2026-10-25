@@ -1428,17 +1428,11 @@ impl Document {
         }
 
         let maximum_bytes = maximum_bytes.min(DEFAULT_MAX_DOCUMENT_STRING_BYTES);
-        let initial_capacity = self
-            .nodes
-            .get(first_child.index())
-            .map_or(0, |node| match &node.kind {
-                NodeKind::Text(text) => text.len(),
-                NodeKind::Document | NodeKind::Element(_) => 0,
-            })
-            .min(maximum_bytes.saturating_add(4));
-        let mut value = String::with_capacity(initial_capacity);
+        let capacity_limit = maximum_bytes.saturating_add(4);
+        let mut value = String::new();
         let mut pending_carriage_return = false;
         let mut overflow_character = None;
+        let mut source_bytes = 0_usize;
         let mut current = Some(first_child);
         'subtree: while let Some(node_id) = current {
             if let Some(Node {
@@ -1446,6 +1440,15 @@ impl Document {
                 ..
             }) = self.nodes.get(node_id.index())
             {
+                source_bytes = source_bytes.saturating_add(text.len()).min(capacity_limit);
+                let capacity_hint = value
+                    .capacity()
+                    .saturating_mul(2)
+                    .max(source_bytes)
+                    .min(capacity_limit);
+                if capacity_hint > value.capacity() {
+                    value.reserve_exact(capacity_hint.saturating_sub(value.len()));
+                }
                 for character in text.chars() {
                     if pending_carriage_return {
                         if value.len() == maximum_bytes {
@@ -5494,6 +5497,23 @@ mod tests {
         assert!(
             rendered.capacity() < 4096,
             "short defaults must not reserve the full render prefix"
+        );
+
+        let large_textarea = document.create_element("textarea", vec![]).unwrap();
+        let large_first = document.create_text("short\r").unwrap();
+        let large_second = document
+            .create_text("\n".to_owned() + &"x".repeat(65_536))
+            .unwrap();
+        document.append_child(large_textarea, large_first).unwrap();
+        document.append_child(large_textarea, large_second).unwrap();
+        let Some(Cow::Owned(rendered)) = document.textarea_render_value_cow(large_textarea, 4096)
+        else {
+            panic!("a normalized clean default must be materialized for rendering");
+        };
+        assert_eq!(rendered.len(), 4096);
+        assert!(
+            rendered.capacity() <= 4100,
+            "multi-node defaults must stay within the prefix and overflow-byte capacity"
         );
     }
 
