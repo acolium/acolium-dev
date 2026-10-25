@@ -3831,6 +3831,124 @@ mod tests {
     }
 
     #[test]
+    fn capture_listeners_follow_tree_order_and_report_event_phases() {
+        let (document, action) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.trace = []; globalThis.action = document.getElementById('action'); const middle = document.getElementById('middle'); const outer = document.getElementById('outer'); globalThis.lastClickEvent = null; action.addEventListener('click', event => { lastClickEvent = event; trace.push('target-bubble:' + event.eventPhase); }); action.addEventListener('click', event => trace.push('target-capture:' + event.eventPhase), true); middle.addEventListener('click', event => trace.push('middle-bubble:' + event.eventPhase)); middle.addEventListener('click', event => trace.push('middle-capture:' + event.eventPhase), { capture: true }); outer.addEventListener('click', event => trace.push('outer-bubble:' + event.eventPhase)); outer.addEventListener('click', event => trace.push('outer-capture:' + event.eventPhase), true)"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("trace.join('|') + '|done:' + lastClickEvent.eventPhase + ':' + (lastClickEvent.currentTarget === null)"),
+            Ok(ScriptValue::String(
+                "outer-capture:1|middle-capture:1|target-capture:2|target-bubble:2|middle-bubble:3|outer-bubble:3|done:0:true".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn capture_listener_identity_and_removal_include_capture_flag() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.calls = []; const action = document.getElementById('action'); const listener = () => calls.push('listener'); action.addEventListener('click', listener); action.addEventListener('click', listener, true); action.addEventListener('click', listener, { capture: true }); true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("calls.join(',')"),
+            Ok(ScriptValue::String("listener,listener".into()))
+        );
+        assert_eq!(
+            runtime
+                .evaluate("action.removeEventListener('click', listener, { capture: true }); true"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("calls.join(',')"),
+            Ok(ScriptValue::String("listener,listener,listener".into()))
+        );
+        assert_eq!(
+            runtime.evaluate("action.removeEventListener('click', listener, false); true"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(runtime.dispatch_click(action), Ok(false));
+    }
+
+    #[test]
+    fn stop_propagation_during_capture_finishes_current_phase_then_stops() {
+        let (document, action) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.calls = []; const action = document.getElementById('action'); const middle = document.getElementById('middle'); const outer = document.getElementById('outer'); outer.addEventListener('click', event => { calls.push('outer-first'); event.stopPropagation(); }, true); outer.addEventListener('click', () => calls.push('outer-second'), true); middle.addEventListener('click', () => calls.push('middle-capture'), true); action.addEventListener('click', () => calls.push('target')); outer.addEventListener('click', () => calls.push('outer-bubble'))"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("calls.join(',')"),
+            Ok(ScriptValue::String("outer-first,outer-second".into()))
+        );
+    }
+
+    #[test]
+    fn stop_propagation_at_target_capture_skips_target_bubble_invocation() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.calls = []; const action = document.getElementById('action'); action.addEventListener('click', event => { calls.push('capture-first'); event.stopPropagation(); }, true); action.addEventListener('click', () => calls.push('capture-second'), true); action.addEventListener('click', () => calls.push('bubble'))"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("calls.join(',')"),
+            Ok(ScriptValue::String("capture-first,capture-second".into()))
+        );
+    }
+
+    #[test]
+    fn capture_phase_listener_mutations_wait_for_later_dispatch() {
+        let (document, action) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.calls = []; const action = document.getElementById('action'); const outer = document.getElementById('outer'); const removed = () => calls.push('removed'); const late = () => calls.push('late'); const mutate = () => { calls.push('outer-capture'); action.removeEventListener('click', removed, true); outer.removeEventListener('click', removed); action.addEventListener('click', late); }; action.addEventListener('click', removed, true); action.addEventListener('click', () => calls.push('target-bubble')); outer.addEventListener('click', mutate, true); outer.addEventListener('click', removed); true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("calls.join(',')"),
+            Ok(ScriptValue::String("outer-capture,target-bubble".into()))
+        );
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("calls.join(',')"),
+            Ok(ScriptValue::String(
+                "outer-capture,target-bubble,outer-capture,target-bubble,late".into()
+            ))
+        );
+    }
+
+    #[test]
     fn text_input_selection_changes_queue_bubbling_select_events() {
         let mut document = Document::new();
         let parent = document
@@ -4634,7 +4752,7 @@ mod tests {
         runtime.bind_document(document).expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.calls = []; const action = document.getElementById('action'); const listener = event => calls.push(event.type); for (const type of ['click', 'beforeinput', 'input', 'change', 'select', 'keydown', 'keyup', 'pointermove', 'pointerdown', 'pointerup']) action.addEventListener(type, listener, { once: true, passive: true }); true"
+                "globalThis.calls = []; const action = document.getElementById('action'); const listener = event => calls.push(event.type); for (const type of ['click', 'beforeinput', 'input', 'change', 'select', 'keydown', 'keyup', 'pointermove', 'pointerdown', 'pointerup']) action.addEventListener(type, listener, { capture: true, once: true, passive: true }); true"
             ),
             Ok(ScriptValue::Boolean(true))
         );
@@ -4728,7 +4846,7 @@ mod tests {
     }
 
     #[test]
-    fn event_listener_options_reject_unsupported_capture_and_signal() {
+    fn event_listener_options_support_capture_and_reject_signal() {
         let (document, _) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
@@ -4744,19 +4862,15 @@ mod tests {
             ))
         );
         assert_eq!(
-            runtime.evaluate("globalThis.optionReadOrder = []; const rejectingOptions = { get capture() { optionReadOrder.push('capture'); return true; }, get passive() { optionReadOrder.push('passive'); return false; }, get once() { optionReadOrder.push('once'); return false; }, get signal() { optionReadOrder.push('signal'); return null; } }; try { document.getElementById('action').addEventListener('click', () => {}, rejectingOptions); 'accepted'; } catch (error) { optionReadOrder.join(','); }"),
-            Ok(ScriptValue::String(
-                "capture,passive,once,signal".into()
-            ))
+            runtime.evaluate("globalThis.optionReadOrder = []; const captureOptions = { get capture() { optionReadOrder.push('capture'); return true; }, get passive() { optionReadOrder.push('passive'); return false; }, get once() { optionReadOrder.push('once'); return false; }, get signal() { optionReadOrder.push('signal'); return null; } }; document.getElementById('action').addEventListener('click', () => {}, captureOptions); optionReadOrder.join(',')"),
+            Ok(ScriptValue::String("capture,passive,once,signal".into()))
         );
-        for source in [
-            "document.getElementById('action').addEventListener('click', () => {}, true)",
-            "document.getElementById('action').addEventListener('click', () => {}, { capture: true })",
-            "document.getElementById('action').addEventListener('click', () => {}, { signal: {} })",
-            "document.getElementById('action').removeEventListener('click', () => {}, true)",
-        ] {
-            assert_eq!(runtime.evaluate(source), Err(ScriptError::EvaluationFailed));
-        }
+        assert_eq!(
+            runtime.evaluate(
+                "document.getElementById('action').addEventListener('click', () => {}, { signal: {} })"
+            ),
+            Err(ScriptError::EvaluationFailed)
+        );
     }
 
     #[test]

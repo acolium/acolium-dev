@@ -58,8 +58,9 @@ const DOM_BOOTSTRAP: &str = r#"
   const RangeErrorCtor = RangeError;
   const maxClassListArguments = 64;
   const maxClassListTokens = 4096;
-  const listenerOptionOnce = 1;
-  const listenerOptionPassive = 2;
+  const listenerOptionCapture = 1;
+  const listenerOptionOnce = 2;
+  const listenerOptionPassive = 4;
   const toDOMString = value => {
     if (typeof value === "symbol") throw new TypeErrorCtor("Cannot convert a Symbol value to a string");
     return stringify(value);
@@ -68,6 +69,7 @@ const DOM_BOOTSTRAP: &str = r#"
   const maxEventListeners = bridge.maxEventListeners;
   const eventTarget = bridge.eventTarget;
   const parentNodeId = bridge.parentNodeId;
+  const dispatchPath = [];
   let eventListenerCount = 0;
   let wrapperRuntime = null;
   let wrapperGeneration = null;
@@ -309,9 +311,10 @@ const DOM_BOOTSTRAP: &str = r#"
         signal = options.signal;
       }
     }
-    if (capture) throw new TypeErrorCtor("Capture-phase event listeners are unsupported");
     if (signal != null) throw new TypeErrorCtor("AbortSignal event listeners are unsupported");
-    return (once ? listenerOptionOnce : 0) | (passive ? listenerOptionPassive : 0);
+    return (capture ? listenerOptionCapture : 0)
+      | (once ? listenerOptionOnce : 0)
+      | (passive ? listenerOptionPassive : 0);
   };
   const invokeListener = (callback, currentTarget, event) => {
     if (typeof callback === "function") {
@@ -332,6 +335,7 @@ const DOM_BOOTSTRAP: &str = r#"
   const clearDocument = (resetListeners = true) => {
     if (activeDispatch !== null) activeDispatch.currentTarget = null;
     activeDispatch = null;
+    dispatchPath.length = 0;
     if (!resetListeners) return;
     apply(cacheClear, wrappers, []);
     apply(cacheClear, eventListeners, []);
@@ -351,6 +355,7 @@ const DOM_BOOTSTRAP: &str = r#"
     clearDocument(false);
     const runtime = stringify(runtimeId);
     const generation = stringify(generationId);
+    dispatchPath.length = 0;
     if (wrapperRuntime !== runtime || wrapperGeneration !== generation) {
       clearDocument();
       wrapperRuntime = runtime;
@@ -361,7 +366,9 @@ const DOM_BOOTSTRAP: &str = r#"
 
     let hasListeners = false;
     let cursor = node;
+    let pathLength = 0;
     while (cursor >= 0) {
+      dispatchPath[pathLength++] = cursor;
       const entry = apply(cacheGet, listeners, [cursor]);
       if (entry !== undefined && entry.callbacks.length > 0) {
         hasListeners = true;
@@ -371,12 +378,28 @@ const DOM_BOOTSTRAP: &str = r#"
       }
       cursor = parentNodeId(runtimeId, generationId, cursor);
     }
-    if (!hasListeners) return 0;
+    if (!hasListeners) {
+      dispatchPath.length = 0;
+      return 0;
+    }
 
     const target = wrap(eventTarget(runtimeId, generationId, node));
-    if (target === null) return 0;
+    if (target === null) {
+      for (let pathIndex = 0; pathIndex < pathLength; pathIndex++) {
+        const currentNode = dispatchPath[pathIndex];
+        const entry = apply(cacheGet, listeners, [currentNode]);
+        if (entry !== undefined) {
+          for (let index = 0; index < entry.callbacks.length; index++) {
+            entry.callbacks[index].dispatchEligible = false;
+          }
+        }
+      }
+      dispatchPath.length = 0;
+      return 0;
+    }
     const dispatchState = {
       currentTarget: target,
+      eventPhase: 0,
       defaultPrevented: false,
       inPassiveListener: false
     };
@@ -387,6 +410,7 @@ const DOM_BOOTSTRAP: &str = r#"
       type,
       target,
       get currentTarget() { return dispatchState.currentTarget; },
+      get eventPhase() { return dispatchState.eventPhase; },
       get defaultPrevented() { return dispatchState.defaultPrevented; },
       bubbles: true,
       cancelable: isClick || isKeyDown || isBeforeInput || isPointerMove || isPointerDown || isPointerUp,
@@ -432,60 +456,68 @@ const DOM_BOOTSTRAP: &str = r#"
     const event = apply(freeze, null, [eventInit]);
     let failed = false;
     let firstError;
-    cursor = node;
-    while (cursor >= 0) {
-      const entry = apply(cacheGet, listeners, [cursor]);
-      if (entry !== undefined) {
-        dispatchState.currentTarget = entry.target;
-        for (;;) {
-          let next = -1;
-          for (let index = 0; index < entry.callbacks.length; index++) {
-            if (entry.callbacks[index].dispatchEligible) {
-              next = index;
-              break;
-            }
+    const invokeListeners = (pathIndex, capture, eventPhase) => {
+      if (propagationStopped) return;
+      const currentNode = dispatchPath[pathIndex];
+      const entry = apply(cacheGet, listeners, [currentNode]);
+      if (entry === undefined) return;
+      dispatchState.currentTarget = entry.target;
+      dispatchState.eventPhase = eventPhase;
+      for (;;) {
+        let next = -1;
+        for (let index = 0; index < entry.callbacks.length; index++) {
+          const record = entry.callbacks[index];
+          if (record.dispatchEligible && record.capture === capture) {
+            next = index;
+            break;
           }
-          if (next === -1) break;
-          const record = entry.callbacks[next];
-          record.dispatchEligible = false;
-          if (record.once) {
-            removeListenerAt(listeners, entry, next, runtime, generation, type, cursor);
-          }
-          dispatchState.inPassiveListener = record.passive;
-          try {
-            invokeListener(record.callback, entry.target, event);
-          } catch (error) {
-            if (!failed) {
-              failed = true;
-              firstError = error;
-            }
-          } finally {
-            dispatchState.inPassiveListener = false;
-          }
-          if (immediatePropagationStopped) break;
         }
+        if (next === -1) break;
+        const record = entry.callbacks[next];
+        record.dispatchEligible = false;
+        if (record.once) {
+          removeListenerAt(listeners, entry, next, runtime, generation, type, currentNode);
+        }
+        dispatchState.inPassiveListener = record.passive;
+        try {
+          invokeListener(record.callback, entry.target, event);
+        } catch (error) {
+          if (!failed) {
+            failed = true;
+            firstError = error;
+          }
+        } finally {
+          dispatchState.inPassiveListener = false;
+        }
+        if (immediatePropagationStopped) break;
+      }
+    };
+    for (let pathIndex = pathLength - 1; pathIndex > 0; pathIndex--) {
+      invokeListeners(pathIndex, true, 1);
+      if (propagationStopped) break;
+    }
+    if (!propagationStopped) {
+      invokeListeners(0, true, 2);
+      invokeListeners(0, false, 2);
+    }
+    if (!propagationStopped) {
+      for (let pathIndex = 1; pathIndex < pathLength; pathIndex++) {
+        invokeListeners(pathIndex, false, 3);
+        if (propagationStopped) break;
+      }
+    }
+    for (let pathIndex = 0; pathIndex < pathLength; pathIndex++) {
+      const currentNode = dispatchPath[pathIndex];
+      const entry = apply(cacheGet, listeners, [currentNode]);
+      if (entry !== undefined) {
         for (let index = 0; index < entry.callbacks.length; index++) {
           entry.callbacks[index].dispatchEligible = false;
         }
       }
-
-      const parent = parentNodeId(runtimeId, generationId, cursor);
-      if (propagationStopped) {
-        cursor = parent;
-        while (cursor >= 0) {
-          const ancestor = apply(cacheGet, listeners, [cursor]);
-          if (ancestor !== undefined) {
-            for (let index = 0; index < ancestor.callbacks.length; index++) {
-              ancestor.callbacks[index].dispatchEligible = false;
-            }
-          }
-          cursor = parentNodeId(runtimeId, generationId, cursor);
-        }
-        break;
-      }
-      cursor = parent;
     }
+    dispatchPath.length = 0;
     dispatchState.currentTarget = null;
+    dispatchState.eventPhase = 0;
     activeDispatch = null;
     if (failed && !isClick && !isKeyDown && !isBeforeInput && !isPointerMove && !isPointerDown && !isPointerUp) throw firstError;
     if (isClick || isKeyDown || isBeforeInput || isPointerMove || isPointerDown || isPointerUp) {
@@ -561,7 +593,8 @@ const DOM_BOOTSTRAP: &str = r#"
         : apply(cacheGet, listeners, [handle.node]);
       if (entry !== undefined) {
         for (let index = 0; index < entry.callbacks.length; index++) {
-          if (entry.callbacks[index].callback === callback) return;
+          if (entry.callbacks[index].callback === callback
+            && entry.callbacks[index].capture === ((listenerOptions & listenerOptionCapture) !== 0)) return;
         }
       }
       if (eventListenerCount >= maxEventListeners) {
@@ -576,6 +609,7 @@ const DOM_BOOTSTRAP: &str = r#"
       }
       apply(arrayPush, entry.callbacks, [{
         callback,
+        capture: (listenerOptions & listenerOptionCapture) !== 0,
         once: (listenerOptions & listenerOptionOnce) !== 0,
         passive: (listenerOptions & listenerOptionPassive) !== 0,
         dispatchEligible: false
@@ -592,15 +626,16 @@ const DOM_BOOTSTRAP: &str = r#"
       }
       const handle = handleFor(this);
       if (bridge.nodeType(handle) !== 1) throw new TypeErrorCtor("Event listeners require an element");
-      listenerOptionsFor(options, false);
+      const listenerOptions = listenerOptionsFor(options, false);
       if (nullCallback) return;
 
       const listeners = listenersFor(handle.runtime, handle.generation, type, false);
       if (listeners === undefined) return;
       const entry = apply(cacheGet, listeners, [handle.node]);
       if (entry === undefined) return;
+      const capture = (listenerOptions & listenerOptionCapture) !== 0;
       for (let index = 0; index < entry.callbacks.length; index++) {
-        if (entry.callbacks[index].callback !== callback) continue;
+        if (entry.callbacks[index].callback !== callback || entry.callbacks[index].capture !== capture) continue;
         removeListenerAt(
           listeners,
           entry,
