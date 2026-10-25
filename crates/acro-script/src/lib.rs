@@ -13,7 +13,7 @@ use std::{cell::Cell, marker::PhantomData, rc::Rc};
 
 use acro_dom::Document;
 use acro_foundation::NodeId;
-use rquickjs::{Context, Runtime, Type, Value};
+use rquickjs::{Context, Object, Runtime, Type, Value};
 
 const MIN_MEMORY_LIMIT_BYTES: usize = 1024 * 1024;
 const MAX_MEMORY_LIMIT_BYTES: usize = 128 * 1024 * 1024;
@@ -24,6 +24,12 @@ const MAX_RESULT_BYTES: usize = 1024 * 1024;
 const MAX_INTERRUPT_CHECKS: usize = 1_000_000;
 /// Largest number of pending JavaScript jobs that one pump call can execute.
 pub const MAX_JOBS_PER_PUMP: usize = 256;
+/// Maximum UTF-8 bytes retained for a thrown error name.
+pub const MAX_EXCEPTION_NAME_BYTES: usize = 128;
+/// Maximum UTF-8 bytes retained for a thrown message or string value.
+pub const MAX_EXCEPTION_MESSAGE_BYTES: usize = 1024;
+/// Maximum UTF-8 bytes retained for a thrown error stack.
+pub const MAX_EXCEPTION_STACK_BYTES: usize = 4096;
 
 /// Engine and input limits for one trusted-fixture JavaScript runtime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,6 +193,74 @@ pub enum ScriptError {
     InvalidPointerCoordinates,
 }
 
+/// Broad type of a JavaScript value thrown by a failed evaluation or job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScriptThrownValueKind {
+    Error,
+    String,
+    Number,
+    Boolean,
+    Null,
+    Undefined,
+    Object,
+    Symbol,
+    BigInt,
+    Other,
+}
+
+/// Bounded details from the most recent thrown JavaScript value.
+///
+/// Text is copied out of QuickJS, truncated at UTF-8 boundaries, and never
+/// retains an engine handle. Details are cleared when the next evaluation or
+/// job-pump call starts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScriptExceptionDetails {
+    thrown_value_kind: ScriptThrownValueKind,
+    name: Option<String>,
+    message: Option<String>,
+    stack: Option<String>,
+    name_truncated: bool,
+    message_truncated: bool,
+    stack_truncated: bool,
+}
+
+impl ScriptExceptionDetails {
+    #[must_use]
+    pub const fn thrown_value_kind(&self) -> ScriptThrownValueKind {
+        self.thrown_value_kind
+    }
+
+    #[must_use]
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    #[must_use]
+    pub fn message(&self) -> Option<&str> {
+        self.message.as_deref()
+    }
+
+    #[must_use]
+    pub fn stack(&self) -> Option<&str> {
+        self.stack.as_deref()
+    }
+
+    #[must_use]
+    pub const fn name_truncated(&self) -> bool {
+        self.name_truncated
+    }
+
+    #[must_use]
+    pub const fn message_truncated(&self) -> bool {
+        self.message_truncated
+    }
+
+    #[must_use]
+    pub const fn stack_truncated(&self) -> bool {
+        self.stack_truncated
+    }
+}
+
 /// Result of dispatching one cancelable click through the trusted-fixture listeners.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ScriptClickDispatchOutcome {
@@ -240,7 +314,7 @@ pub enum JobPumpStopReason {
     QueueEmpty,
     /// The batch limit was reached and jobs remain queued.
     BatchLimit,
-    /// The attempted job threw; its value, message and stack are discarded.
+    /// The attempted job threw. Bounded details are available from the runtime.
     /// Any later jobs remain queued.
     JobException,
     /// The attempted job was interrupted; it was consumed and any later jobs remain queued.
@@ -280,6 +354,7 @@ pub struct ScriptRuntime {
     limits: ScriptLimits,
     interrupt_state: Rc<Cell<InterruptState>>,
     dom_binding: dom_binding::DomBinding,
+    last_exception_details: Option<ScriptExceptionDetails>,
     _thread_bound: PhantomData<Rc<()>>,
 }
 
@@ -329,6 +404,7 @@ impl ScriptRuntime {
             limits,
             interrupt_state,
             dom_binding,
+            last_exception_details: None,
             _thread_bound: PhantomData,
         })
     }
@@ -336,6 +412,15 @@ impl ScriptRuntime {
     #[must_use]
     pub const fn limits(&self) -> ScriptLimits {
         self.limits
+    }
+
+    /// Returns details for the most recent thrown JavaScript value.
+    ///
+    /// A new call to [`Self::evaluate`] or [`Self::pump_jobs`] clears the
+    /// previous details before it begins.
+    #[must_use]
+    pub fn last_exception_details(&self) -> Option<&ScriptExceptionDetails> {
+        self.last_exception_details.as_ref()
     }
 
     /// Replaces the active document and invalidates every previously returned node handle.
@@ -846,6 +931,7 @@ impl ScriptRuntime {
     /// This does not execute pending jobs. Pump them before starting another
     /// top-level task when microtask checkpoint ordering is required.
     pub fn evaluate(&mut self, source: &str) -> Result<ScriptValue, ScriptError> {
+        self.last_exception_details = None;
         if source.len() > self.limits.max_source_bytes {
             return Err(ScriptError::SourceTooLarge);
         }
@@ -856,26 +942,41 @@ impl ScriptRuntime {
         });
 
         let interrupt_state = Rc::clone(&self.interrupt_state);
-        self.context.with(|ctx| {
-            let value: Value = ctx.eval(source).map_err(|_| {
-                if interrupt_state.get().tripped {
-                    ScriptError::Interrupted
-                } else {
-                    ScriptError::EvaluationFailed
+        let mut exception_details = None;
+        let result = self.context.with(|ctx| {
+            let value: Value = match ctx.eval(source) {
+                Ok(value) => value,
+                Err(error) => {
+                    let interrupted = interrupt_state.get().tripped;
+                    if matches!(error, rquickjs::Error::Exception) {
+                        let thrown = ctx.catch();
+                        if !interrupted {
+                            exception_details =
+                                Some(capture_exception_details(&ctx, thrown, &interrupt_state));
+                        }
+                    }
+                    return Err(if interrupted {
+                        ScriptError::Interrupted
+                    } else {
+                        ScriptError::EvaluationFailed
+                    });
                 }
-            })?;
+            };
 
             copy_primitive(value, self.limits.max_result_bytes)
-        })
+        });
+        self.last_exception_details = exception_details;
+        result
     }
 
     /// Executes at most `max_jobs` pending QuickJS jobs and reports remaining work.
     ///
     /// A thrown or interrupted job counts as attempted, stops this batch and is
-    /// consumed. A thrown job reports only its failure category; its JavaScript
-    /// value, message and stack are discarded. Any later queued jobs remain
-    /// available to a subsequent call.
+    /// consumed. A thrown job's bounded details are available through
+    /// [`Self::last_exception_details`]. Any later queued jobs remain available
+    /// to a subsequent call.
     pub fn pump_jobs(&mut self, max_jobs: usize) -> Result<JobPumpResult, ScriptError> {
+        self.last_exception_details = None;
         if !(1..=MAX_JOBS_PER_PUMP).contains(&max_jobs) {
             return Err(ScriptError::InvalidJobBatch);
         }
@@ -908,7 +1009,13 @@ impl ScriptRuntime {
                 Err(job_exception) => {
                     jobs_attempted += 1;
                     let interrupted = self.interrupt_state.get().tripped;
-                    job_exception.0.with(|ctx| drop(ctx.catch()));
+                    if interrupted {
+                        job_exception.0.with(|ctx| drop(ctx.catch()));
+                    } else {
+                        self.last_exception_details = Some(job_exception.0.with(|ctx| {
+                            capture_exception_details(&ctx, ctx.catch(), &self.interrupt_state)
+                        }));
+                    }
                     return Ok(JobPumpResult {
                         jobs_attempted,
                         has_pending_jobs: self.runtime.is_job_pending(),
@@ -936,6 +1043,7 @@ impl ScriptRuntime {
 
     #[cfg(test)]
     fn evaluate_async_fixture(&mut self, source: &str) -> Result<ScriptValue, ScriptError> {
+        self.last_exception_details = None;
         if source.len() > self.limits.max_source_bytes {
             return Err(ScriptError::SourceTooLarge);
         }
@@ -986,13 +1094,142 @@ fn copy_primitive(value: Value<'_>, max_result_bytes: usize) -> Result<ScriptVal
     }
 }
 
+fn capture_exception_details(
+    ctx: &rquickjs::Ctx<'_>,
+    thrown: Value<'_>,
+    interrupt_state: &Cell<InterruptState>,
+) -> ScriptExceptionDetails {
+    let thrown_value_kind = if thrown.is_error() {
+        ScriptThrownValueKind::Error
+    } else {
+        match thrown.type_of() {
+            Type::String => ScriptThrownValueKind::String,
+            Type::Int | Type::Float => ScriptThrownValueKind::Number,
+            Type::Bool => ScriptThrownValueKind::Boolean,
+            Type::Null => ScriptThrownValueKind::Null,
+            Type::Undefined => ScriptThrownValueKind::Undefined,
+            Type::Symbol => ScriptThrownValueKind::Symbol,
+            Type::BigInt => ScriptThrownValueKind::BigInt,
+            Type::Array
+            | Type::Constructor
+            | Type::Function
+            | Type::Object
+            | Type::Promise
+            | Type::Proxy => ScriptThrownValueKind::Object,
+            Type::Exception => ScriptThrownValueKind::Error,
+            Type::Uninitialized | Type::Module | Type::Unknown => ScriptThrownValueKind::Other,
+        }
+    };
+
+    let mut details = ScriptExceptionDetails {
+        thrown_value_kind,
+        name: None,
+        message: None,
+        stack: None,
+        name_truncated: false,
+        message_truncated: false,
+        stack_truncated: false,
+    };
+
+    if thrown_value_kind == ScriptThrownValueKind::String {
+        if let Some((message, truncated)) =
+            bounded_js_string(ctx, thrown, MAX_EXCEPTION_MESSAGE_BYTES)
+        {
+            details.message = Some(message);
+            details.message_truncated = truncated;
+        }
+    } else if thrown_value_kind == ScriptThrownValueKind::Error && !interrupt_state.get().tripped {
+        if let Some(object) = thrown.as_object() {
+            if let Some((name, truncated)) = read_error_string_property(
+                ctx,
+                object,
+                "name",
+                MAX_EXCEPTION_NAME_BYTES,
+                interrupt_state,
+            ) {
+                details.name = Some(name);
+                details.name_truncated = truncated;
+            }
+            if let Some((message, truncated)) = read_error_string_property(
+                ctx,
+                object,
+                "message",
+                MAX_EXCEPTION_MESSAGE_BYTES,
+                interrupt_state,
+            ) {
+                details.message = Some(message);
+                details.message_truncated = truncated;
+            }
+            if let Some((stack, truncated)) = read_error_string_property(
+                ctx,
+                object,
+                "stack",
+                MAX_EXCEPTION_STACK_BYTES,
+                interrupt_state,
+            ) {
+                details.stack = Some(stack);
+                details.stack_truncated = truncated;
+            }
+        }
+    }
+
+    details
+}
+
+fn read_error_string_property(
+    ctx: &rquickjs::Ctx<'_>,
+    object: &Object<'_>,
+    key: &str,
+    max_bytes: usize,
+    interrupt_state: &Cell<InterruptState>,
+) -> Option<(String, bool)> {
+    if interrupt_state.get().tripped {
+        return None;
+    }
+
+    let value = match object.get::<_, Value>(key) {
+        Ok(value) => value,
+        Err(_) => {
+            drop(ctx.catch());
+            return None;
+        }
+    };
+    bounded_js_string(ctx, value, max_bytes)
+}
+
+fn bounded_js_string(
+    ctx: &rquickjs::Ctx<'_>,
+    value: Value<'_>,
+    max_bytes: usize,
+) -> Option<(String, bool)> {
+    if value.type_of() != Type::String {
+        return None;
+    }
+
+    let string = value.into_string()?;
+    let cstring = match string.to_cstring() {
+        Ok(cstring) => cstring,
+        Err(_) => {
+            drop(ctx.catch());
+            return None;
+        }
+    };
+    let text = cstring.as_str();
+    let mut end = text.len().min(max_bytes);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    Some((text[..end].to_owned(), end < text.len()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         JobPumpStopReason, MAX_CLICK_LISTENERS, MAX_EVENT_LISTENERS_PER_DOCUMENT,
-        MAX_JOBS_PER_PUMP, ScriptBeforeInputDispatchOutcome, ScriptClickDispatchOutcome,
-        ScriptError, ScriptInputType, ScriptKey, ScriptKeyDownDispatchOutcome, ScriptLimits,
-        ScriptRuntime, ScriptValue,
+        MAX_EXCEPTION_MESSAGE_BYTES, MAX_JOBS_PER_PUMP, ScriptBeforeInputDispatchOutcome,
+        ScriptClickDispatchOutcome, ScriptError, ScriptInputType, ScriptKey,
+        ScriptKeyDownDispatchOutcome, ScriptLimits, ScriptRuntime, ScriptThrownValueKind,
+        ScriptValue,
     };
     use acro_dom::{Attribute, Document, DocumentLimits};
     use acro_foundation::NodeId;
@@ -1155,6 +1392,120 @@ mod tests {
     }
 
     #[test]
+    fn captures_bounded_details_for_synchronous_exceptions() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+
+        assert_eq!(
+            runtime.evaluate("throw new TypeError('sync failed')"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        let details = runtime
+            .last_exception_details()
+            .expect("exception details are available");
+        assert_eq!(details.thrown_value_kind(), ScriptThrownValueKind::Error);
+        assert_eq!(details.name(), Some("TypeError"));
+        assert_eq!(details.message(), Some("sync failed"));
+        assert!(details.stack().is_some_and(|stack| !stack.is_empty()));
+        assert!(!details.name_truncated());
+        assert!(!details.message_truncated());
+        assert!(!details.stack_truncated());
+
+        assert_eq!(runtime.evaluate("42"), Ok(ScriptValue::Number(42.0)));
+        assert!(runtime.last_exception_details().is_none());
+    }
+
+    #[test]
+    fn bounds_thrown_string_diagnostics_at_utf8_boundaries() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        let source = format!(
+            "throw 'a'.repeat({}) + '🦊'",
+            MAX_EXCEPTION_MESSAGE_BYTES - 1
+        );
+
+        assert_eq!(
+            runtime.evaluate(&source),
+            Err(ScriptError::EvaluationFailed)
+        );
+        let details = runtime
+            .last_exception_details()
+            .expect("exception details are available");
+        assert_eq!(details.thrown_value_kind(), ScriptThrownValueKind::String);
+        assert_eq!(
+            details.message().map(str::len),
+            Some(MAX_EXCEPTION_MESSAGE_BYTES - 1)
+        );
+        assert!(details.message_truncated());
+        assert_eq!(details.name(), None);
+        assert_eq!(details.stack(), None);
+    }
+
+    #[test]
+    fn caps_error_name_message_and_stack_independently() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+
+        assert_eq!(
+            runtime.evaluate(
+                "const e = new Error('x'); e.name = 'n'.repeat(129); e.message = 'm'.repeat(1025); e.stack = 's'.repeat(4097); throw e"
+            ),
+            Err(ScriptError::EvaluationFailed)
+        );
+        let details = runtime
+            .last_exception_details()
+            .expect("exception details are available");
+        assert_eq!(details.name().map(str::len), Some(128));
+        assert_eq!(details.message().map(str::len), Some(1024));
+        assert_eq!(details.stack().map(str::len), Some(4096));
+        assert!(details.name_truncated());
+        assert!(details.message_truncated());
+        assert!(details.stack_truncated());
+    }
+
+    #[test]
+    fn thrown_object_diagnostics_do_not_coerce_the_value() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.exceptionStringified = false; throw { toString() { globalThis.exceptionStringified = true; return 'x'; } }"
+            ),
+            Err(ScriptError::EvaluationFailed)
+        );
+        let details = runtime
+            .last_exception_details()
+            .expect("exception details are available");
+        assert_eq!(details.thrown_value_kind(), ScriptThrownValueKind::Object);
+        assert_eq!(details.message(), None);
+
+        assert_eq!(
+            runtime.evaluate("exceptionStringified"),
+            Ok(ScriptValue::Boolean(false))
+        );
+        assert!(runtime.last_exception_details().is_none());
+    }
+
+    #[test]
+    fn bounds_error_property_execution_and_keeps_runtime_reusable() {
+        let mut runtime = ScriptRuntime::new(limits(8 * 1024 * 1024, 64 * 1024, 4096, 1024, 64))
+            .expect("runtime starts");
+
+        assert_eq!(
+            runtime.evaluate(
+                "throw Object.defineProperty(new Error('hidden'), 'message', { get() { while (true) {} } })"
+            ),
+            Err(ScriptError::EvaluationFailed)
+        );
+        let details = runtime
+            .last_exception_details()
+            .expect("exception details are available");
+        assert_eq!(details.thrown_value_kind(), ScriptThrownValueKind::Error);
+        assert_eq!(details.name(), Some("Error"));
+        assert_eq!(details.message(), None);
+        assert_eq!(details.stack(), None);
+
+        assert_eq!(runtime.evaluate("6 * 7"), Ok(ScriptValue::Number(42.0)));
+    }
+
+    #[test]
     fn rejects_sources_and_results_over_their_byte_caps() {
         let mut runtime = ScriptRuntime::new(limits(4 * 1024 * 1024, 64 * 1024, 16, 4, 8))
             .expect("runtime starts");
@@ -1202,6 +1553,7 @@ mod tests {
             runtime.evaluate("while (true) {}"),
             Err(ScriptError::Interrupted)
         );
+        assert!(runtime.last_exception_details().is_none());
         assert_eq!(runtime.evaluate("6 * 7"), Ok(ScriptValue::Number(42.0)));
     }
 
@@ -1293,6 +1645,13 @@ mod tests {
                 stop_reason: JobPumpStopReason::JobException,
             })
         );
+        let details = runtime
+            .last_exception_details()
+            .expect("job exception details are available");
+        assert_eq!(details.thrown_value_kind(), ScriptThrownValueKind::Error);
+        assert_eq!(details.name(), Some("Error"));
+        assert_eq!(details.message(), Some("job failed"));
+        assert!(details.stack().is_some());
         assert_eq!(
             runtime.pump_jobs(1),
             Ok(super::JobPumpResult {
@@ -1301,6 +1660,7 @@ mod tests {
                 stop_reason: JobPumpStopReason::QueueEmpty,
             })
         );
+        assert!(runtime.last_exception_details().is_none());
         assert_eq!(
             runtime.evaluate("afterJobError"),
             Ok(ScriptValue::Boolean(true))
@@ -1320,6 +1680,7 @@ mod tests {
                 stop_reason: JobPumpStopReason::Interrupted,
             })
         );
+        assert!(runtime.last_exception_details().is_none());
         assert_eq!(runtime.evaluate("6 * 7"), Ok(ScriptValue::Number(42.0)));
     }
 
