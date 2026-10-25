@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, mpsc};
 use std::time::Instant;
 
-use ab_glyph::{Font, GlyphId, PxScale, ScaleFont};
+use ab_glyph::GlyphId;
 use acro_geometry::{Point, Rect, RoundedRect, Size};
 use acro_gpu::{
     CaptureError, FrameCapture, FrameDescriptor, FrameStats, GpuRenderer, PixelFormat, ScissorRect,
@@ -1652,47 +1652,40 @@ impl WgpuRenderer {
             .round()
             .clamp(1.0, f32::from(u16::MAX)) as u16;
         let linear_color = color_to_linear_array(color);
-        let font = self.font.font_for(font_weight, italic);
-        let logical_scale = font.raster.as_scaled(PxScale::from(font_size));
-        let mut cursor_x = origin.x;
-        let mut previous = None;
-
-        for character in text.chars() {
-            if character == '\t' {
-                previous = None;
-                continue;
-            }
-            let id = font.raster.glyph_id(character);
-            if let Some(previous) = previous {
-                cursor_x += logical_scale.kern(previous, id);
-            }
-            if let Some(glyph) = self.atlas.glyph(&font.raster, id, pixel_size, font.id)? {
-                let rect = Rect::new(
-                    cursor_x + glyph.bearing_x / scale_factor,
-                    baseline_y + glyph.bearing_y / scale_factor,
-                    glyph.width as f32 / scale_factor,
-                    glyph.height as f32 / scale_factor,
-                );
-                let uv = [
-                    glyph.x as f32 / ATLAS_SIZE as f32,
-                    glyph.y as f32 / ATLAS_SIZE as f32,
-                    (glyph.x + glyph.width) as f32 / ATLAS_SIZE as f32,
-                    (glyph.y + glyph.height) as f32 / ATLAS_SIZE as f32,
-                ];
-                if !append_quad_with_linear_color(
-                    &mut self.vertices,
-                    rect,
-                    uv,
-                    linear_color,
-                    1.0,
-                    viewport,
-                ) {
-                    return Err(WgpuRendererError::SceneTooLarge);
+        self.font.visit_unshaped_glyphs(
+            text,
+            font_size,
+            font_weight,
+            italic,
+            |font, id, advance| {
+                let cursor_x = origin.x + advance;
+                if let Some(glyph) = self.atlas.glyph(&font.raster, id, pixel_size, font.id)? {
+                    let rect = Rect::new(
+                        cursor_x + glyph.bearing_x / scale_factor,
+                        baseline_y + glyph.bearing_y / scale_factor,
+                        glyph.width as f32 / scale_factor,
+                        glyph.height as f32 / scale_factor,
+                    );
+                    let uv = [
+                        glyph.x as f32 / ATLAS_SIZE as f32,
+                        glyph.y as f32 / ATLAS_SIZE as f32,
+                        (glyph.x + glyph.width) as f32 / ATLAS_SIZE as f32,
+                        (glyph.y + glyph.height) as f32 / ATLAS_SIZE as f32,
+                    ];
+                    if !append_quad_with_linear_color(
+                        &mut self.vertices,
+                        rect,
+                        uv,
+                        linear_color,
+                        1.0,
+                        viewport,
+                    ) {
+                        return Err(WgpuRendererError::SceneTooLarge);
+                    }
                 }
-            }
-            cursor_x += logical_scale.h_advance(id);
-            previous = Some(id);
-        }
+                Ok(())
+            },
+        )?;
         Ok(())
     }
 

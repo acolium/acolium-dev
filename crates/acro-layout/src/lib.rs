@@ -40,6 +40,18 @@ pub trait TextMeasurer {
     fn measure_styled(&self, text: &str, font_size: f32, _font_weight: u16, _italic: bool) -> Size {
         self.measure(text, font_size)
     }
+
+    /// Measure text when its display path emits glyphs one scalar at a time.
+    /// Implementations with a distinct unshaped renderer should override this method.
+    fn measure_unshaped_styled(
+        &self,
+        text: &str,
+        font_size: f32,
+        font_weight: u16,
+        italic: bool,
+    ) -> Size {
+        self.measure_styled(text, font_size, font_weight, italic)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

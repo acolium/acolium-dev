@@ -551,7 +551,7 @@ mod demo {
 
     fn address_text_advance(font: &dyn TextMeasurer, text: &str) -> f32 {
         let advance = font
-            .measure_styled(text, ADDRESS_TEXT_FONT_SIZE, 400, false)
+            .measure_unshaped_styled(text, ADDRESS_TEXT_FONT_SIZE, 400, false)
             .width;
         if advance.is_finite() {
             advance.max(0.0)
@@ -5016,6 +5016,16 @@ mod demo {
             fn measure(&self, text: &str, font_size: f32) -> Size {
                 Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
             }
+
+            fn measure_unshaped_styled(
+                &self,
+                text: &str,
+                font_size: f32,
+                _font_weight: u16,
+                _italic: bool,
+            ) -> Size {
+                Size::new(text.chars().count() as f32 * 8.0, font_size)
+            }
         }
 
         fn metrics(height: f32) -> SurfaceMetrics {
@@ -9276,6 +9286,7 @@ mod demo {
                 });
             let (origin, clip) = address_text.expect("address text has a clipping rectangle");
             assert_eq!(clip, Rect::new(204.0, 8.0, 100.0, 32.0));
+            assert_eq!(model.address.focus_advance, 480.0);
             assert!(origin.x < clip.origin.x);
             let caret = caret_rect(&model);
             assert!(caret.origin.x >= clip.origin.x);

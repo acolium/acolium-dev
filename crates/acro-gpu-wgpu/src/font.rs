@@ -3,7 +3,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
-use ab_glyph::{Font, FontArc, FontVec, PxScale, ScaleFont};
+use ab_glyph::{Font, FontArc, FontVec, GlyphId, PxScale, ScaleFont};
 use acro_geometry::Size;
 use acro_layout::TextMeasurer;
 use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
@@ -237,6 +237,37 @@ impl SystemFont {
             (false, true) => &self.italic,
             (true, true) => &self.bold_italic,
         }
+    }
+
+    pub(super) fn visit_unshaped_glyphs<E>(
+        &self,
+        text: &str,
+        font_size: f32,
+        font_weight: u16,
+        italic: bool,
+        mut visit: impl FnMut(&FontFace, GlyphId, f32) -> Result<(), E>,
+    ) -> Result<f32, E> {
+        if !font_size.is_finite() || font_size <= 0.0 {
+            return Ok(0.0);
+        }
+        let font = self.font_for(font_weight, italic);
+        let scale = font.raster.as_scaled(PxScale::from(font_size));
+        let mut advance = 0.0;
+        let mut previous = None;
+        for character in text.chars() {
+            if character == '\t' {
+                previous = None;
+                continue;
+            }
+            let glyph = font.raster.glyph_id(character);
+            if let Some(previous) = previous {
+                advance += scale.kern(previous, glyph);
+            }
+            visit(font, glyph, advance)?;
+            advance += scale.h_advance(glyph);
+            previous = Some(glyph);
+        }
+        Ok(advance)
     }
 
     pub(super) fn font_by_id(&self, id: FontFaceId) -> Option<Arc<FontFace>> {
@@ -740,6 +771,29 @@ impl TextMeasurer for SystemFont {
             (scaled.ascent() - scaled.descent() + scaled.line_gap()).max(size),
         )
     }
+
+    fn measure_unshaped_styled(
+        &self,
+        text: &str,
+        font_size: f32,
+        font_weight: u16,
+        italic: bool,
+    ) -> Size {
+        if !font_size.is_finite() || font_size <= 0.0 {
+            return Size::new(0.0, 0.0);
+        }
+        let face = self.font_for(font_weight, italic);
+        let scale = face.raster.as_scaled(PxScale::from(font_size));
+        let advance = self
+            .visit_unshaped_glyphs(text, font_size, font_weight, italic, |_, _, _| {
+                Ok::<(), std::convert::Infallible>(())
+            })
+            .unwrap_or_else(|never| match never {});
+        Size::new(
+            advance.max(0.0),
+            (scale.ascent() - scale.descent() + scale.line_gap()).max(font_size),
+        )
+    }
 }
 
 #[cfg(test)]
@@ -856,6 +910,23 @@ mod tests {
                     .iter()
                     .all(|glyph| glyph.cluster.start + glyph.cluster.len <= "👩‍💻".len() as u32)
         }));
+    }
+
+    #[test]
+    fn unshaped_measurement_uses_the_renderer_glyph_positions() {
+        let font = SystemFont::load_default().expect("system sans-serif font");
+        let text = "To\tfi";
+        let mut positions = Vec::new();
+        let renderer_advance = font
+            .visit_unshaped_glyphs(text, 16.0, 400, false, |_, _, advance| {
+                positions.push(advance);
+                Ok::<(), std::convert::Infallible>(())
+            })
+            .unwrap();
+        let measured_advance = font.measure_unshaped_styled(text, 16.0, 400, false).width;
+
+        assert_eq!(positions.len(), 4);
+        assert_eq!(measured_advance, renderer_advance);
     }
 
     #[test]

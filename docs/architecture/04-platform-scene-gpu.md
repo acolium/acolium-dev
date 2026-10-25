@@ -41,7 +41,7 @@ Embedded CSS supports type/class/id compounds joined by descendant and child com
 
 Text selection, image selection and page focus/link outlines carry the same rounded clip-context ID as their hit target. WGPU draws contiguous overlay rectangles in clip-context batches, so the fragment shader applies nested rounded ancestor clips without reordering translucent highlights. Viewport-feedback rectangles remain unclipped because they represent browser chrome in viewport coordinates, outside the page clip tree.
 
-Viewport-overlay text commands may carry a rectangular clip in viewport coordinates. WGPU intersects that clip with the viewport scissor; the fixture address field uses it to contain glyphs while measured caret movement scrolls the text horizontally.
+Viewport-overlay text commands may carry a rectangular clip in viewport coordinates. WGPU intersects that clip with the viewport scissor; the fixture address field uses it to contain glyphs while measured caret movement scrolls the text horizontally. Address caret metrics and viewport text rendering share the same per-scalar glyph advances, kerning and tab handling.
 
 ## Verification boundary
 
