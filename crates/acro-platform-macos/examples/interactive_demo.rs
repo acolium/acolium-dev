@@ -279,9 +279,9 @@ mod demo {
             focused: bool,
         ) {
             let (start, end) = self.selection_range();
-            self.selection_start_advance = address_text_advance(font, &self.value[..start]);
-            self.selection_end_advance = address_text_advance(font, &self.value[..end]);
-            self.focus_advance = address_text_advance(font, &self.value[..self.focus]);
+            self.selection_start_advance = address_text_caret_advance(font, &self.value, start);
+            self.selection_end_advance = address_text_caret_advance(font, &self.value, end);
+            self.focus_advance = address_text_caret_advance(font, &self.value, self.focus);
             if !focused {
                 self.text_scroll_x = 0.0;
                 return;
@@ -553,6 +553,21 @@ mod demo {
         let advance = font
             .measure_unshaped_styled(text, ADDRESS_TEXT_FONT_SIZE, 400, false)
             .width;
+        if advance.is_finite() {
+            advance.max(0.0)
+        } else {
+            0.0
+        }
+    }
+
+    fn address_text_caret_advance(font: &dyn TextMeasurer, text: &str, byte_offset: usize) -> f32 {
+        let advance = font.measure_unshaped_caret_advance(
+            text,
+            byte_offset,
+            ADDRESS_TEXT_FONT_SIZE,
+            400,
+            false,
+        );
         if advance.is_finite() {
             advance.max(0.0)
         } else {
@@ -5026,6 +5041,25 @@ mod demo {
             ) -> Size {
                 Size::new(text.chars().count() as f32 * 8.0, font_size)
             }
+
+            fn measure_unshaped_caret_advance(
+                &self,
+                text: &str,
+                byte_offset: usize,
+                _font_size: f32,
+                _font_weight: u16,
+                _italic: bool,
+            ) -> f32 {
+                let Some(prefix) = text.get(..byte_offset) else {
+                    return 0.0;
+                };
+                let advance = prefix.chars().count() as f32 * 8.0;
+                if prefix.ends_with('T') && text[byte_offset..].starts_with('o') {
+                    advance - 2.0
+                } else {
+                    advance
+                }
+            }
         }
 
         fn metrics(height: f32) -> SurfaceMetrics {
@@ -9215,6 +9249,24 @@ mod demo {
                 model.address.value.as_ref(),
                 "fixture://local/details.html#destination"
             );
+        }
+
+        #[test]
+        fn address_caret_uses_contextual_kerning_at_interior_boundaries() {
+            let mut address = FixtureAddressEditor {
+                value: Arc::from("To"),
+                anchor: 1,
+                focus: 1,
+                text_scroll_x: 0.0,
+                selection_start_advance: 0.0,
+                selection_end_advance: 0.0,
+                focus_advance: 0.0,
+                error: None,
+            };
+
+            address.update_text_metrics(&TestMeasurer, 100.0, false);
+
+            assert_eq!(address.focus_advance, 6.0);
         }
 
         #[test]

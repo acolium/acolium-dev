@@ -245,7 +245,7 @@ impl SystemFont {
         font_size: f32,
         font_weight: u16,
         italic: bool,
-        mut visit: impl FnMut(&FontFace, GlyphId, f32) -> Result<(), E>,
+        mut visit: impl FnMut(usize, &FontFace, Option<GlyphId>, f32) -> Result<(), E>,
     ) -> Result<f32, E> {
         if !font_size.is_finite() || font_size <= 0.0 {
             return Ok(0.0);
@@ -254,16 +254,17 @@ impl SystemFont {
         let scale = font.raster.as_scaled(PxScale::from(font_size));
         let mut advance = 0.0;
         let mut previous = None;
-        for character in text.chars() {
+        for (byte_offset, character) in text.char_indices() {
             if character == '\t' {
                 previous = None;
+                visit(byte_offset, font, None, advance)?;
                 continue;
             }
             let glyph = font.raster.glyph_id(character);
             if let Some(previous) = previous {
                 advance += scale.kern(previous, glyph);
             }
-            visit(font, glyph, advance)?;
+            visit(byte_offset, font, Some(glyph), advance)?;
             advance += scale.h_advance(glyph);
             previous = Some(glyph);
         }
@@ -785,7 +786,7 @@ impl TextMeasurer for SystemFont {
         let face = self.font_for(font_weight, italic);
         let scale = face.raster.as_scaled(PxScale::from(font_size));
         let advance = self
-            .visit_unshaped_glyphs(text, font_size, font_weight, italic, |_, _, _| {
+            .visit_unshaped_glyphs(text, font_size, font_weight, italic, |_, _, _, _| {
                 Ok::<(), std::convert::Infallible>(())
             })
             .unwrap_or_else(|never| match never {});
@@ -793,6 +794,40 @@ impl TextMeasurer for SystemFont {
             advance.max(0.0),
             (scale.ascent() - scale.descent() + scale.line_gap()).max(font_size),
         )
+    }
+
+    fn measure_unshaped_caret_advance(
+        &self,
+        text: &str,
+        byte_offset: usize,
+        font_size: f32,
+        font_weight: u16,
+        italic: bool,
+    ) -> f32 {
+        if !text.is_char_boundary(byte_offset) {
+            return 0.0;
+        }
+        if byte_offset == text.len() {
+            return self
+                .measure_unshaped_styled(text, font_size, font_weight, italic)
+                .width;
+        }
+
+        let mut caret_advance = None;
+        let result = self.visit_unshaped_glyphs(
+            text,
+            font_size,
+            font_weight,
+            italic,
+            |source_offset, _, _, advance| {
+                if source_offset == byte_offset {
+                    caret_advance = Some(advance);
+                }
+                Ok::<(), std::convert::Infallible>(())
+            },
+        );
+        result.unwrap_or_else(|never| match never {});
+        caret_advance.unwrap_or(0.0)
     }
 }
 
@@ -918,15 +953,41 @@ mod tests {
         let text = "To\tfi";
         let mut positions = Vec::new();
         let renderer_advance = font
-            .visit_unshaped_glyphs(text, 16.0, 400, false, |_, _, advance| {
-                positions.push(advance);
+            .visit_unshaped_glyphs(text, 16.0, 400, false, |offset, _, glyph, advance| {
+                positions.push((offset, glyph, advance));
                 Ok::<(), std::convert::Infallible>(())
             })
             .unwrap();
         let measured_advance = font.measure_unshaped_styled(text, 16.0, 400, false).width;
 
-        assert_eq!(positions.len(), 4);
+        assert_eq!(positions.len(), 5);
         assert_eq!(measured_advance, renderer_advance);
+        let o_position = positions
+            .iter()
+            .find(|(offset, glyph, _)| *offset == 1 && glyph.is_some())
+            .expect("the second glyph has a cursor position")
+            .2;
+        let tab_position = positions
+            .iter()
+            .find(|(offset, glyph, _)| *offset == 2 && glyph.is_none())
+            .expect("the tab boundary has a cursor position")
+            .2;
+        assert_eq!(
+            font.measure_unshaped_caret_advance(text, 1, 16.0, 400, false),
+            o_position
+        );
+        assert_eq!(
+            font.measure_unshaped_caret_advance(text, 2, 16.0, 400, false),
+            tab_position
+        );
+        assert_eq!(
+            font.measure_unshaped_caret_advance(text, text.len(), 16.0, 400, false),
+            renderer_advance
+        );
+        assert_eq!(
+            font.measure_unshaped_caret_advance("Té", 2, 16.0, 400, false),
+            0.0
+        );
     }
 
     #[test]

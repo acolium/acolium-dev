@@ -52,6 +52,24 @@ pub trait TextMeasurer {
     ) -> Size {
         self.measure_styled(text, font_size, font_weight, italic)
     }
+
+    /// Return the cursor advance at a UTF-8 boundary in a complete unshaped run.
+    /// Renderers with contextual glyph placement should override the prefix-based default.
+    fn measure_unshaped_caret_advance(
+        &self,
+        text: &str,
+        byte_offset: usize,
+        font_size: f32,
+        font_weight: u16,
+        italic: bool,
+    ) -> f32 {
+        text.get(..byte_offset)
+            .map(|prefix| {
+                self.measure_unshaped_styled(prefix, font_size, font_weight, italic)
+                    .width
+            })
+            .unwrap_or(0.0)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

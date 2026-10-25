@@ -1657,7 +1657,10 @@ impl WgpuRenderer {
             font_size,
             font_weight,
             italic,
-            |font, id, advance| {
+            |_source_offset, font, maybe_id, advance| {
+                let Some(id) = maybe_id else {
+                    return Ok(());
+                };
                 let cursor_x = origin.x + advance;
                 if let Some(glyph) = self.atlas.glyph(&font.raster, id, pixel_size, font.id)? {
                     let rect = Rect::new(
