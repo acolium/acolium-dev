@@ -1,7 +1,7 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
-use acro_dom::NodeKind;
+use acro_dom::{Document, NodeKind};
 use acro_geometry::Size;
 use acro_html::parse;
 use acro_layout::{TextMeasurer, layout_document};
@@ -150,6 +150,49 @@ fn run_textarea_case(target_bytes: usize, focused: bool) {
     );
 }
 
+fn run_short_normalized_textarea_case() {
+    let mut document = Document::new();
+    let textarea = document.create_element("textarea", vec![]).unwrap();
+    let first = document.create_text("short\r").unwrap();
+    let second = document.create_text("\nvalue").unwrap();
+    document.append_child(document.root(), textarea).unwrap();
+    document.append_child(textarea, first).unwrap();
+    document.append_child(textarea, second).unwrap();
+    let styles = compute_styles(&document);
+    let measurer = FixedMeasurer;
+    let iterations = 24;
+
+    for _ in 0..2 {
+        black_box(layout_document(&document, &styles, Size::new(320.0, 120.0), &measurer).unwrap());
+    }
+
+    let mut samples = Vec::with_capacity(7);
+    let mut text_fragment_count = 0;
+    let mut box_count = 0;
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            let layout =
+                layout_document(&document, &styles, Size::new(320.0, 120.0), &measurer).unwrap();
+            text_fragment_count = layout.text.len();
+            box_count = layout.boxes.len();
+            let source_bytes = layout
+                .text
+                .iter()
+                .filter(|fragment| fragment.node == textarea)
+                .filter_map(|fragment| layout.text_sources.source(fragment.source))
+                .map(str::len)
+                .sum::<usize>();
+            black_box((layout.content_size, source_bytes));
+        }
+        samples.push(started.elapsed() / iterations);
+    }
+    println!(
+        "textarea-normalized-short,12,{text_fragment_count},{box_count},0,{:.3},0",
+        median(samples).as_secs_f64() * 1_000_000.0,
+    );
+}
+
 fn run_alignment_case(alignment: &str, target_bytes: usize) {
     let text = source_bytes(
         "A line-alignment benchmark measures existing words across each available line. ",
@@ -291,6 +334,7 @@ fn main() {
         run_textarea_case(target_bytes, false);
         run_textarea_case(target_bytes, true);
     }
+    run_short_normalized_textarea_case();
     for alignment in ["left", "center", "right"] {
         for target_bytes in [4_096, 65_536] {
             run_alignment_case(alignment, target_bytes);

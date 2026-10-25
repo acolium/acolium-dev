@@ -1428,7 +1428,15 @@ impl Document {
         }
 
         let maximum_bytes = maximum_bytes.min(DEFAULT_MAX_DOCUMENT_STRING_BYTES);
-        let mut value = String::with_capacity(maximum_bytes.saturating_add(4));
+        let initial_capacity = self
+            .nodes
+            .get(first_child.index())
+            .map_or(0, |node| match &node.kind {
+                NodeKind::Text(text) => text.len(),
+                NodeKind::Document | NodeKind::Element(_) => 0,
+            })
+            .min(maximum_bytes.saturating_add(4));
+        let mut value = String::with_capacity(initial_capacity);
         let mut pending_carriage_return = false;
         let mut overflow_character = None;
         let mut current = Some(first_child);
@@ -5471,6 +5479,21 @@ mod tests {
                 .as_deref(),
             Some("\n"),
             "a bounded render prefix must not end inside a grapheme"
+        );
+
+        let short_textarea = document.create_element("textarea", vec![]).unwrap();
+        let short_first = document.create_text("short\r").unwrap();
+        let short_second = document.create_text("\nvalue").unwrap();
+        document.append_child(short_textarea, short_first).unwrap();
+        document.append_child(short_textarea, short_second).unwrap();
+        let Some(Cow::Owned(rendered)) = document.textarea_render_value_cow(short_textarea, 4096)
+        else {
+            panic!("a normalized clean default must be materialized for rendering");
+        };
+        assert_eq!(rendered, "short\nvalue");
+        assert!(
+            rendered.capacity() < 4096,
+            "short defaults must not reserve the full render prefix"
         );
     }
 
