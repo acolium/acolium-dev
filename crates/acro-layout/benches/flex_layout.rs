@@ -20,31 +20,49 @@ fn median(mut samples: Vec<Duration>) -> Duration {
     samples[samples.len() / 2]
 }
 
-fn run_case(
-    case: &str,
-    display: &str,
+#[derive(Clone, Copy)]
+struct CaseOptions {
+    display: &'static str,
     definite_height: bool,
     gap: bool,
     grow: bool,
+    shrink: bool,
+    overflow: bool,
     wrapped: bool,
-    item_count: usize,
-) {
-    let height = if definite_height { "height:40px;" } else { "" };
-    let gap = if gap { "gap:8px;" } else { "" };
-    let width = if wrapped {
+}
+
+fn run_case(case: &str, item_count: usize, options: CaseOptions) {
+    let height = if options.definite_height {
+        "height:40px;"
+    } else {
+        ""
+    };
+    let gap = if options.gap { "gap:8px;" } else { "" };
+    let width = if options.wrapped {
         120
-    } else if grow {
+    } else if options.grow {
         item_count * 16 + 200
+    } else if options.shrink || options.overflow {
+        item_count * 12 - 20
     } else {
         400
     };
-    let wrap = if wrapped { "flex-wrap:wrap;" } else { "" };
+    let wrap = if options.wrapped {
+        "flex-wrap:wrap;"
+    } else {
+        ""
+    };
     let mut source = format!(
-        "<div style='display:{display};width:{width}px;{height}{wrap}{gap}justify-content:space-between'>"
+        "<div style='display:{};width:{width}px;{height}{wrap}{gap}justify-content:space-between'>",
+        options.display
     );
     for _ in 0..item_count {
-        source.push_str(if grow {
-            "<div style='width:12px;height:8px;flex-grow:1'></div>"
+        source.push_str(if options.grow {
+            "<div style='width:12px;height:8px;flex-grow:1;flex-shrink:0'></div>"
+        } else if options.shrink {
+            "<div style='width:12px;height:8px;flex-shrink:1'></div>"
+        } else if options.display == "flex" {
+            "<div style='width:12px;height:8px;flex-shrink:0'></div>"
         } else {
             "<div style='width:12px;height:8px'></div>"
         });
@@ -100,29 +118,119 @@ fn main() {
     println!(
         "case,item_count,source_bytes,box_count,flex_item_capacity_bytes,median_microseconds_per_layout"
     );
-    for item_count in [8, 32, 128] {
-        run_case("block", "block", true, false, false, false, item_count);
-        run_case(
+    let cases = [
+        (
+            "block",
+            CaseOptions {
+                display: "block",
+                definite_height: true,
+                gap: false,
+                grow: false,
+                shrink: false,
+                overflow: false,
+                wrapped: false,
+            },
+        ),
+        (
             "flex-definite",
-            "flex",
-            true,
-            false,
-            false,
-            false,
-            item_count,
-        );
-        run_case("flex-auto", "flex", false, false, false, false, item_count);
-        run_case("flex-gap", "flex", true, true, false, false, item_count);
-        run_case("flex-wrap", "flex", false, false, false, true, item_count);
-        run_case(
+            CaseOptions {
+                display: "flex",
+                definite_height: true,
+                gap: false,
+                grow: false,
+                shrink: false,
+                overflow: false,
+                wrapped: false,
+            },
+        ),
+        (
+            "flex-auto",
+            CaseOptions {
+                display: "flex",
+                definite_height: false,
+                gap: false,
+                grow: false,
+                shrink: false,
+                overflow: false,
+                wrapped: false,
+            },
+        ),
+        (
+            "flex-gap",
+            CaseOptions {
+                display: "flex",
+                definite_height: true,
+                gap: true,
+                grow: false,
+                shrink: false,
+                overflow: false,
+                wrapped: false,
+            },
+        ),
+        (
+            "flex-wrap",
+            CaseOptions {
+                display: "flex",
+                definite_height: false,
+                gap: false,
+                grow: false,
+                shrink: false,
+                overflow: false,
+                wrapped: true,
+            },
+        ),
+        (
             "flex-wrap-gap",
-            "flex",
-            false,
-            true,
-            false,
-            true,
-            item_count,
-        );
-        run_case("flex-grow", "flex", true, false, true, false, item_count);
+            CaseOptions {
+                display: "flex",
+                definite_height: false,
+                gap: true,
+                grow: false,
+                shrink: false,
+                overflow: false,
+                wrapped: true,
+            },
+        ),
+        (
+            "flex-grow",
+            CaseOptions {
+                display: "flex",
+                definite_height: true,
+                gap: false,
+                grow: true,
+                shrink: false,
+                overflow: false,
+                wrapped: false,
+            },
+        ),
+        (
+            "flex-overflow",
+            CaseOptions {
+                display: "flex",
+                definite_height: true,
+                gap: false,
+                grow: false,
+                shrink: false,
+                overflow: true,
+                wrapped: false,
+            },
+        ),
+        (
+            "flex-shrink",
+            CaseOptions {
+                display: "flex",
+                definite_height: true,
+                gap: false,
+                grow: false,
+                shrink: true,
+                overflow: false,
+                wrapped: false,
+            },
+        ),
+    ];
+    for item_count in [8, 32, 128] {
+        for (case, options) in cases {
+            run_case(case, item_count, options);
+        }
     }
 }

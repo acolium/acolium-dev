@@ -44,6 +44,7 @@ pub(super) enum Property {
     Display(Display),
     FlexWrap(FlexWrap),
     FlexGrow(f32),
+    FlexShrink(f32),
     Visibility(Visibility),
     Overflow(Overflow),
     JustifyContent(JustifyContent),
@@ -3001,6 +3002,13 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(|factor| Property::FlexGrow(factor as f32))
                 .into_iter()
                 .collect(),
+            "flex-shrink" => parse_css_number(trim_css_whitespace(value))
+                .filter(|factor| {
+                    factor.is_finite() && *factor >= 0.0 && *factor <= f64::from(f32::MAX)
+                })
+                .map(|factor| Property::FlexShrink(factor as f32))
+                .into_iter()
+                .collect(),
             "visibility" => match value.to_ascii_lowercase().as_str() {
                 "visible" => Some(Property::Visibility(Visibility::Visible)),
                 "hidden" => Some(Property::Visibility(Visibility::Hidden)),
@@ -4917,6 +4925,21 @@ mod tests {
                 Property::FlexGrow(0.5),
                 Property::FlexGrow(20.0),
                 Property::FlexGrow(0.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_non_negative_flex_shrink_numbers_and_ignores_invalid_values() {
+        assert_eq!(
+            parse_declarations(
+                "flex-shrink: 1; flex-shrink: .5; flex-shrink: 2e1; flex-shrink: 0; flex-shrink: -1; flex-shrink: 1px; flex-shrink: NaN; flex-shrink: 1e999;"
+            ),
+            [
+                Property::FlexShrink(1.0),
+                Property::FlexShrink(0.5),
+                Property::FlexShrink(20.0),
+                Property::FlexShrink(0.0),
             ]
         );
     }

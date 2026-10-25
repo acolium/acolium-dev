@@ -1120,7 +1120,7 @@ fn layout_document_with_tab_refinement_limit(
                             image_size(element, style, image_info, containing_block_width(&flow));
                         let base_outer_width = image_width + horizontal_edges;
                         let width = flex_item
-                            .filter(|item| item.width > base_outer_width)
+                            .filter(|item| item.width != base_outer_width)
                             .map_or(image_width, |item| (item.width - horizontal_edges).max(0.0));
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
@@ -1370,7 +1370,7 @@ fn layout_document_with_tab_refinement_limit(
                             constrain_dimension(tentative_width, min_width, max_width);
                         let base_box_width = base_content_width + horizontal_edges;
                         let content_width = flex_item
-                            .filter(|item| item.width > base_box_width)
+                            .filter(|item| item.width != base_box_width)
                             .map_or(base_content_width, |item| {
                                 (item.width - horizontal_edges).max(0.0)
                             });
@@ -2587,6 +2587,8 @@ fn build_flex_context(
     let mut items = Vec::new();
     let mut total_width = 0.0_f32;
     let mut total_grow = 0.0_f64;
+    let mut total_shrink = 0.0_f64;
+    let mut shrink_unsupported = false;
     let mut tallest_item_height = 0.0_f32;
     let mut child = document.node(node_id)?.first_child();
     while let Some(child_id) = child {
@@ -2656,6 +2658,27 @@ fn build_flex_context(
                     || child_style.max_height.is_some()
                 {
                     return None;
+                }
+            }
+        }
+        if child_style.flex_shrink > 0.0 {
+            if child_style.min_width != LengthPercentage::Length(0.0)
+                || child_style.max_width.is_some()
+            {
+                shrink_unsupported = true;
+            }
+            if is_image {
+                let has_fixed_width = !child_style.width_auto
+                    && (child_style.width.is_some() || image_dimension(element, "width").is_some());
+                let has_fixed_height = !child_style.height_auto
+                    && (child_style.height.is_some()
+                        || image_dimension(element, "height").is_some());
+                if !has_fixed_width
+                    || !has_fixed_height
+                    || child_style.min_height != 0.0
+                    || child_style.max_height.is_some()
+                {
+                    shrink_unsupported = true;
                 }
             }
         }
@@ -2780,7 +2803,8 @@ fn build_flex_context(
             stretch_height,
         });
         total_grow += f64::from(child_style.flex_grow);
-        if !total_grow.is_finite() {
+        total_shrink += f64::from(child_style.flex_shrink);
+        if !total_grow.is_finite() || !total_shrink.is_finite() {
             return None;
         }
     }
@@ -2826,6 +2850,69 @@ fn build_flex_context(
                 return None;
             }
             item.width = width as f32;
+        }
+        let total_width = items.iter().map(|item| item.width).sum::<f32>();
+        if !total_width.is_finite() {
+            return None;
+        }
+        (content_width - total_width - fixed_gap_space).max(0.0)
+    } else if initial_free_space < 0.0 && total_shrink > 0.0 {
+        if shrink_unsupported {
+            return None;
+        }
+        let mut total_scaled_shrink = 0.0_f64;
+        for item in &items {
+            let factor = f64::from(styles.get(item.node).flex_shrink);
+            if factor == 0.0 {
+                continue;
+            }
+            let child_style = styles.get(item.node);
+            let border_widths = child_style.border.used_widths();
+            let horizontal_edges = child_style.padding_left
+                + child_style.padding_right
+                + border_widths[1]
+                + border_widths[3];
+            let inner_base_size = item.width - horizontal_edges;
+            if !horizontal_edges.is_finite()
+                || !inner_base_size.is_finite()
+                || inner_base_size < 0.0
+            {
+                return None;
+            }
+            total_scaled_shrink += factor * f64::from(inner_base_size);
+        }
+        if !total_scaled_shrink.is_finite() {
+            return None;
+        }
+        if total_scaled_shrink > 0.0 {
+            let requested_shrink = f64::from(-initial_free_space) * total_shrink.min(1.0);
+            for item in &mut items {
+                let factor = f64::from(styles.get(item.node).flex_shrink);
+                if factor == 0.0 {
+                    continue;
+                }
+                let child_style = styles.get(item.node);
+                let border_widths = child_style.border.used_widths();
+                let horizontal_edges = child_style.padding_left
+                    + child_style.padding_right
+                    + border_widths[1]
+                    + border_widths[3];
+                let inner_base_size = f64::from(item.width - horizontal_edges);
+                let scaled_factor = factor * inner_base_size;
+                let shrink = requested_shrink * scaled_factor / total_scaled_shrink;
+                let target_content_width = inner_base_size - shrink;
+                if !target_content_width.is_finite()
+                    || target_content_width < 0.0
+                    || target_content_width > f64::from(f32::MAX)
+                {
+                    return None;
+                }
+                let target_width = target_content_width as f32 + horizontal_edges;
+                if !target_width.is_finite() {
+                    return None;
+                }
+                item.width = target_width;
+            }
         }
         let total_width = items.iter().map(|item| item.width).sum::<f32>();
         if !total_width.is_finite() {
@@ -6442,7 +6529,7 @@ mod tests {
         }
 
         let document = parse(
-            "<div style='display:flex;width:30px;height:20px;justify-content:center'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div></div>",
+            "<div style='display:flex;width:30px;height:20px;justify-content:center'><div id='first' style='width:20px;height:10px;flex-shrink:0'></div><div id='second' style='width:20px;height:10px;flex-shrink:0'></div></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -6536,9 +6623,9 @@ mod tests {
     }
 
     #[test]
-    fn flex_grow_does_not_shrink_items_when_main_axis_space_is_negative() {
+    fn flex_grow_with_zero_shrink_preserves_overflow_when_space_is_negative() {
         let document = parse(
-            "<div style='display:flex;width:30px;height:20px;justify-content:center'><div id='first' style='width:20px;height:10px;flex-grow:1'></div><div id='second' style='width:20px;height:10px;flex-grow:1'></div></div>",
+            "<div style='display:flex;width:30px;height:20px;justify-content:center'><div id='first' style='width:20px;height:10px;flex-grow:1;flex-shrink:0'></div><div id='second' style='width:20px;height:10px;flex-grow:1;flex-shrink:0'></div></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -6555,6 +6642,189 @@ mod tests {
 
         assert_eq!(rect("first"), Rect::new(0.0, 0.0, 20.0, 10.0));
         assert_eq!(rect("second"), Rect::new(20.0, 0.0, 20.0, 10.0));
+    }
+
+    #[test]
+    fn flex_shrink_uses_scaled_inner_bases_and_reflows_item_contents() {
+        let document = parse(
+            "<div style='display:flex;width:100px;height:30px'><div id='first' style='width:40px;height:20px;padding:4px;border:1px solid'><div id='inner' style='width:100%;height:5px'></div></div><div id='second' style='width:80px;height:20px;flex-grow:1'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 60.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("first"), Rect::new(0.0, 0.0, 40.0, 30.0));
+        assert_eq!(rect("inner").size.width, 30.0);
+        assert_eq!(rect("second"), Rect::new(40.0, 0.0, 60.0, 20.0));
+    }
+
+    #[test]
+    fn flex_shrink_accounts_for_fixed_gaps() {
+        let document = parse(
+            "<div style='display:flex;width:90px;height:20px;column-gap:10px'><div id='first' style='width:60px;height:10px'></div><div id='second' style='width:60px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(110.0, 40.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("first"), Rect::new(0.0, 0.0, 40.0, 10.0));
+        assert_eq!(rect("second"), Rect::new(50.0, 0.0, 40.0, 10.0));
+    }
+
+    #[test]
+    fn flex_shrink_factor_sum_below_one_leaves_residual_overflow() {
+        let document = parse(
+            "<div style='display:flex;width:60px;height:20px'><div id='first' style='width:40px;height:10px;flex-shrink:.25'></div><div id='second' style='width:40px;height:10px;flex-shrink:.25'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(80.0, 40.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("first"), Rect::new(0.0, 0.0, 35.0, 10.0));
+        assert_eq!(rect("second"), Rect::new(35.0, 0.0, 35.0, 10.0));
+    }
+
+    #[test]
+    fn flex_shrink_zero_preserves_overflow_and_leaves_sibling_shrinkable() {
+        let overflow_document = parse(
+            "<div style='display:flex;width:30px;height:20px'><div id='first' style='width:20px;height:10px;flex-shrink:0'></div><div id='second' style='width:20px;height:10px;flex-shrink:0'></div></div>",
+        )
+        .unwrap();
+        let overflow_styles = compute_styles(&overflow_document);
+        let overflow_layout = layout_document(
+            &overflow_document,
+            &overflow_styles,
+            Size::new(50.0, 40.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let overflow_rect = |id| {
+            overflow_layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&overflow_document, id))
+                .unwrap()
+                .rect
+        };
+        assert_eq!(overflow_rect("first"), Rect::new(0.0, 0.0, 20.0, 10.0));
+        assert_eq!(overflow_rect("second"), Rect::new(20.0, 0.0, 20.0, 10.0));
+
+        let mixed_document = parse(
+            "<div style='display:flex;width:60px;height:20px'><div id='fixed' style='width:50px;height:10px;flex-shrink:0'></div><div id='flexible' style='width:50px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let mixed_styles = compute_styles(&mixed_document);
+        let mixed_layout = layout_document(
+            &mixed_document,
+            &mixed_styles,
+            Size::new(80.0, 40.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let mixed_rect = |id| {
+            mixed_layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&mixed_document, id))
+                .unwrap()
+                .rect
+        };
+        assert_eq!(mixed_rect("fixed").size.width, 50.0);
+        assert_eq!(mixed_rect("flexible"), Rect::new(50.0, 0.0, 10.0, 10.0));
+    }
+
+    #[test]
+    fn flex_shrink_preserves_explicit_image_height() {
+        let document = parse(
+            "<div style='display:flex;width:60px;height:20px'><img id='image' width='40' height='12' alt=''><div id='block' style='width:40px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(80.0, 40.0), &FixedMeasurer).unwrap();
+        let image_box = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document, "image"))
+            .unwrap()
+            .rect;
+        let image = layout
+            .images
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document, "image"))
+            .unwrap()
+            .rect;
+        let block = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document, "block"))
+            .unwrap()
+            .rect;
+
+        assert_eq!(image_box, Rect::new(0.0, 0.0, 30.0, 12.0));
+        assert_eq!(image, Rect::new(0.0, 0.0, 30.0, 12.0));
+        assert_eq!(block, Rect::new(30.0, 0.0, 30.0, 10.0));
+    }
+
+    #[test]
+    fn flex_shrink_falls_back_for_constraints_implicit_images_and_negative_content_size() {
+        let document = parse(
+            "<div style='display:flex;width:30px;height:30px'><div id='limited' style='width:20px;height:10px;max-width:30px'></div><div id='limited-next' style='width:20px;height:10px'></div></div><div style='display:flex;width:100px;height:30px'><img id='intrinsic' style='display:block' src='missing.jpg' alt='intrinsic'><div id='intrinsic-next' style='width:20px;height:10px'></div></div><div style='display:flex;width:10px;height:30px'><div id='floor-first' style='width:5px;height:10px;padding:5px'></div><div id='floor-second' style='width:5px;height:10px;padding:5px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 120.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(
+            rect("limited-next").origin.y,
+            rect("limited").origin.y + 10.0
+        );
+        assert_eq!(
+            rect("intrinsic-next").origin.y,
+            rect("intrinsic").origin.y + 150.0
+        );
+        assert_eq!(rect("floor-first").size.width, 15.0);
+        assert_eq!(rect("floor-second").origin.x, 0.0);
+        assert_eq!(
+            rect("floor-second").origin.y,
+            rect("floor-first").origin.y + 20.0
+        );
     }
 
     #[test]
@@ -6660,7 +6930,7 @@ mod tests {
     #[test]
     fn single_line_flex_space_around_centers_one_item_and_starts_overflow() {
         let document = parse(
-            "<div id='single' style='display:flex;width:100px;height:20px;justify-content:space-around'><div id='single-item' style='width:20px;height:10px'></div></div><div id='overflow' style='display:flex;width:30px;height:20px;justify-content:space-around'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div></div>",
+            "<div id='single' style='display:flex;width:100px;height:20px;justify-content:space-around'><div id='single-item' style='width:20px;height:10px'></div></div><div id='overflow' style='display:flex;width:30px;height:20px;justify-content:space-around'><div id='first' style='width:20px;height:10px;flex-shrink:0'></div><div id='second' style='width:20px;height:10px;flex-shrink:0'></div></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -6684,7 +6954,7 @@ mod tests {
     #[test]
     fn single_line_flex_space_evenly_centers_one_item_and_starts_overflow() {
         let document = parse(
-            "<div id='empty' style='display:flex;width:100px;height:20px;justify-content:space-evenly'><div id='empty-item' style='display:none;width:20px;height:10px'></div></div><div id='single' style='display:flex;width:100px;height:20px;justify-content:space-evenly'><div id='single-item' style='width:20px;height:10px'></div></div><div id='overflow' style='display:flex;width:30px;height:20px;justify-content:space-evenly'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div></div>",
+            "<div id='empty' style='display:flex;width:100px;height:20px;justify-content:space-evenly'><div id='empty-item' style='display:none;width:20px;height:10px'></div></div><div id='single' style='display:flex;width:100px;height:20px;justify-content:space-evenly'><div id='single-item' style='width:20px;height:10px'></div></div><div id='overflow' style='display:flex;width:30px;height:20px;justify-content:space-evenly'><div id='first' style='width:20px;height:10px;flex-shrink:0'></div><div id='second' style='width:20px;height:10px;flex-shrink:0'></div></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -6714,7 +6984,7 @@ mod tests {
     #[test]
     fn flex_gap_only_separates_adjacent_items_and_keeps_negative_space_at_start() {
         let document = parse(
-            "<div id='single-row' style='display:flex;width:100px;height:20px;justify-content:center;column-gap:12px'><div id='single' style='width:10px;height:10px'></div></div><div id='overflow-row' style='display:flex;width:30px;gap:8px 12px'><div id='first' style='width:20px;height:10px'></div><div id='hidden' style='display:none;width:20px;height:20px'></div><div id='second' style='width:20px;height:20px'></div></div><div id='after' style='height:5px'></div>",
+            "<div id='single-row' style='display:flex;width:100px;height:20px;justify-content:center;column-gap:12px'><div id='single' style='width:10px;height:10px'></div></div><div id='overflow-row' style='display:flex;width:30px;gap:8px 12px'><div id='first' style='width:20px;height:10px;flex-shrink:0'></div><div id='hidden' style='display:none;width:20px;height:20px'></div><div id='second' style='width:20px;height:20px;flex-shrink:0'></div></div><div id='after' style='height:5px'></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -10687,7 +10957,7 @@ mod tests {
     #[test]
     fn overflow_hidden_clips_single_line_flex_contents() {
         let document = parse(
-            "<div id='clip' style='display:flex;width:20px;height:16px;overflow:hidden'><div id='child' style='width:100px;height:60px'></div></div>",
+            "<div id='clip' style='display:flex;width:20px;height:16px;overflow:hidden'><div id='child' style='width:100px;height:60px;flex-shrink:0'></div></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
