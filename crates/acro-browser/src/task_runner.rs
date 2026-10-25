@@ -2035,6 +2035,12 @@ mod tests {
                 jobs_attempted: 0,
             }
         );
+        assert_eq!(
+            runner.with_document_mut(|document| {
+                document.move_text_input_caret(input, TextInputCaretMove::End)
+            }),
+            Ok(Ok(true))
+        );
 
         let task = BrowserTask::new(
             generation,
@@ -2117,7 +2123,7 @@ mod tests {
             runner.with_document_mut(|document| {
                 document.move_text_input_caret(input, TextInputCaretMove::Home)
             }),
-            Ok(Ok(true))
+            Ok(Ok(false))
         );
         let revision = runner
             .with_document(|document| document.mutation_revision())
@@ -2202,6 +2208,12 @@ mod tests {
                 },
             )
         };
+        assert_eq!(
+            runner.with_document_mut(|document| {
+                document.move_text_input_caret(input, TextInputCaretMove::End)
+            }),
+            Ok(Ok(true))
+        );
         let mut dispatches = 0;
 
         for commit_id in 1..=MAX_PENDING_TEXT_INPUT_COMMITS as u64 + 1 {
@@ -2267,6 +2279,12 @@ mod tests {
         document.append_child(status, status_text).unwrap();
         let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
             .expect("page task runner starts");
+        assert_eq!(
+            runner.with_document_mut(|document| {
+                document.move_text_input_caret(input, TextInputCaretMove::End)
+            }),
+            Ok(Ok(true))
+        );
         let mut listeners_registered = false;
         let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
             if !listeners_registered {
@@ -2879,6 +2897,12 @@ mod tests {
         document.append_child(status, status_text).unwrap();
         let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
             .expect("page task runner starts");
+        assert_eq!(
+            runner.with_document_mut(|document| {
+                document.move_text_input_caret(input, TextInputCaretMove::End)
+            }),
+            Ok(Ok(true))
+        );
         let mut listeners_registered = false;
         let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
             if !listeners_registered {
@@ -3540,6 +3564,12 @@ mod tests {
         document.append_child(status, status_text).unwrap();
         let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
             .expect("page task runner starts");
+        assert_eq!(
+            runner.with_document_mut(|document| {
+                document.move_text_input_caret(input, TextInputCaretMove::End)
+            }),
+            Ok(Ok(true))
+        );
         let task = BrowserTask::new(
             generation,
             BrowserTaskEvent::KeyDown {

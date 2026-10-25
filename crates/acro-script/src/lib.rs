@@ -2926,13 +2926,12 @@ mod tests {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
         assert_eq!(
-            runtime.evaluate(&format!(
+            runtime.evaluate(
                 "globalThis.input = document.getElementById('text-input'); \
-                 input.selectionStart === {value_utf16} && \
-                 input.selectionEnd === {value_utf16}"
-            )),
+                 input.selectionStart === 0 && input.selectionEnd === 0",
+            ),
             Ok(ScriptValue::Boolean(true)),
-            "the unset caret follows the sanitized live value and uses UTF-16 code units"
+            "an untouched input starts at the value beginning"
         );
         assert_eq!(
             runtime.with_document_mut(|document| {

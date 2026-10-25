@@ -1310,7 +1310,7 @@ mod tests {
             .node_ids()
             .find(|&node| document.text_input_caret_offset(node).is_some())
             .unwrap();
-        assert_eq!(document.set_text_input_caret_offset(input, 0), Ok(true));
+        assert_eq!(document.text_input_caret_offset(input), Some(0));
         assert_eq!(
             document.move_text_input_caret_with_selection(input, TextInputCaretMove::Right, true,),
             Ok(true)

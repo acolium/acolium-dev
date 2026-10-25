@@ -1117,7 +1117,7 @@ impl Document {
 
     /// Returns the insertion caret's UTF-8 byte offset in a supported text-state input.
     ///
-    /// An input without an explicitly moved caret reports its value end. The offset is always a
+    /// An input without an explicitly moved caret reports its value start. The offset is always a
     /// grapheme boundary in the sanitized live value.
     #[must_use]
     pub fn text_input_caret_offset(&self, id: NodeId) -> Option<usize> {
@@ -1148,7 +1148,7 @@ impl Document {
             self.text_input_caret_states
                 .get(id.index())
                 .and_then(|state| state.offset)
-                .map_or(value_len, |offset| (offset as usize).min(value_len)),
+                .map_or(0, |offset| (offset as usize).min(value_len)),
         )
     }
 
@@ -1433,12 +1433,7 @@ impl Document {
         } else {
             *slot = replacement_value;
         }
-        if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
-            state.offset = Some(
-                u32::try_from(next_value_bytes)
-                    .expect("text input values are bounded below the u32 byte limit"),
-            );
-        }
+        self.store_text_input_caret_offset(id, next_value_bytes);
         self.store_text_input_selection_anchor_offset(id, None);
         self.string_payload_bytes = next_string_payload_bytes;
         self.text_input_value_buffer_capacity_bytes = next_value_buffer_capacity_bytes;
@@ -1593,16 +1588,14 @@ impl Document {
         } else {
             *slot = replacement_value;
         }
-        if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
-            let inserted_caret = insertion_offset + appended_value_bytes;
+        let inserted_offset = insertion_offset + appended_value_bytes;
+        let caret_offset = {
             let current_value = self.text_input_values[id.index()]
                 .as_deref()
                 .expect("committed text leaves the input value dirty");
-            state.offset = Some(
-                u32::try_from(grapheme_boundary_at_or_after(current_value, inserted_caret))
-                    .expect("text input values are bounded below the u32 byte limit"),
-            );
-        }
+            grapheme_boundary_at_or_after(current_value, inserted_offset)
+        };
+        self.store_text_input_caret_offset(id, caret_offset);
         self.store_text_input_selection_anchor_offset(id, None);
         self.string_payload_bytes = next_string_payload_bytes;
         self.text_input_value_buffer_capacity_bytes = next_value_buffer_capacity_bytes;
@@ -1698,12 +1691,7 @@ impl Document {
                 .and_then(Option::as_mut)
                 .expect("the input retains its dirty value slot");
             current_value.replace_range(delete_from..delete_to, "");
-            if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
-                state.offset = Some(
-                    u32::try_from(delete_from)
-                        .expect("text input values are bounded below the u32 byte limit"),
-                );
-            }
+            self.store_text_input_caret_offset(id, delete_from);
             self.store_text_input_selection_anchor_offset(id, None);
             self.string_payload_bytes = next_payload_bytes;
             self.mutation_revision = next_revision;
@@ -1715,12 +1703,7 @@ impl Document {
             .expect("a clean input value was sanitized");
         value.replace_range(delete_from..delete_to, "");
         self.set_text_input_value(id, value)?;
-        if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
-            state.offset = Some(
-                u32::try_from(delete_from)
-                    .expect("text input values are bounded below the u32 byte limit"),
-            );
-        }
+        self.store_text_input_caret_offset(id, delete_from);
         self.store_text_input_selection_anchor_offset(id, None);
         Ok(true)
     }
@@ -3921,7 +3904,11 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(document.text_input_caret_offset(input), Some(value.len()));
+        assert_eq!(document.text_input_caret_offset(input), Some(0));
+        assert_eq!(
+            document.set_text_input_caret_offset(input, value.len()),
+            Ok(true)
+        );
         let before_move = document.mutation_revision();
         assert_eq!(
             document.move_text_input_caret(input, TextInputCaretMove::Left),
@@ -3999,6 +3986,62 @@ mod tests {
             document.text_input_value(input).as_deref(),
             Some("A👨‍👩‍👧‍👦e\u{301}")
         );
+    }
+
+    #[test]
+    fn text_input_unmoved_caret_starts_at_value_start_and_edits_keep_position() {
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "A\r\nB"),
+                ],
+            )
+            .unwrap();
+        let empty = document
+            .create_element("input", vec![Attribute::new("type", "text")])
+            .unwrap();
+
+        assert_eq!(document.text_input_caret_offset(input), Some(0));
+        assert_eq!(document.text_input_caret_offset(empty), Some(0));
+        assert_eq!(
+            document.insert_text_input_value_at_caret(input, "x"),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_value(input).as_deref(), Some("xAB"));
+        assert_eq!(document.text_input_caret_offset(input), Some(1));
+
+        let mut assigned = Document::new();
+        let assigned_input = assigned.create_element("input", vec![]).unwrap();
+        assert_eq!(
+            assigned.set_text_input_value(assigned_input, "updated"),
+            Ok(true)
+        );
+        assert_eq!(
+            assigned.text_input_caret_offset(assigned_input),
+            Some("updated".len())
+        );
+        assert!(assigned.memory_stats().text_input_caret_state_bytes > 0);
+
+        let mut deleted = Document::new();
+        let delete_input = deleted
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "AB"),
+                ],
+            )
+            .unwrap();
+        assert_eq!(deleted.text_input_caret_offset(delete_input), Some(0));
+        assert_eq!(
+            deleted.delete_text_input_grapheme_forward(delete_input),
+            Ok(true)
+        );
+        assert_eq!(deleted.text_input_value(delete_input).as_deref(), Some("B"));
+        assert_eq!(deleted.text_input_caret_offset(delete_input), Some(0));
     }
 
     #[test]
@@ -4276,10 +4319,7 @@ mod tests {
                 vec![Attribute::new("type", "text"), Attribute::new("value", "🇧")],
             )
             .unwrap();
-        assert_eq!(
-            document.move_text_input_caret(input, TextInputCaretMove::Home),
-            Ok(true)
-        );
+        assert_eq!(document.text_input_caret_offset(input), Some(0));
 
         assert_eq!(
             document.insert_text_input_value_at_caret(input, "🇦"),
@@ -4307,7 +4347,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            document.move_text_input_caret(input, TextInputCaretMove::Home),
+            document.move_text_input_caret(input, TextInputCaretMove::End),
             Ok(true)
         );
         let stats = document.memory_stats();
@@ -4353,10 +4393,7 @@ mod tests {
         document
             .set_element_attribute(input, "value", "new default")
             .unwrap();
-        assert_eq!(
-            document.text_input_caret_offset(input),
-            Some("new default".len())
-        );
+        assert_eq!(document.text_input_caret_offset(input), Some(0));
         assert_eq!(
             document.set_text_input_value(input, "replacement"),
             Ok(true)
@@ -4402,8 +4439,12 @@ mod tests {
             )
             .expect("input fits default document limits");
         let div = document.create_element("div", vec![]).unwrap();
-        let before_revision = document.mutation_revision();
 
+        assert_eq!(
+            document.move_text_input_caret(input, TextInputCaretMove::End),
+            Ok(true)
+        );
+        let before_revision = document.mutation_revision();
         assert_eq!(
             document.delete_text_input_grapheme_backward(input),
             Ok(true)
@@ -4459,6 +4500,10 @@ mod tests {
             )
             .unwrap();
 
+        assert_eq!(
+            document.move_text_input_caret(input, TextInputCaretMove::End),
+            Ok(true)
+        );
         assert_eq!(
             document.delete_text_input_grapheme_backward(input),
             Ok(true)

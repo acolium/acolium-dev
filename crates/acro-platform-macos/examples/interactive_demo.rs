@@ -5679,6 +5679,21 @@ mod demo {
         fn focused_caret_insertion_updates_the_worker_snapshot_and_input_listener() {
             let mut model = rendered_model(800.0);
             let target = focus_fixture_keyboard_text_input(&mut model);
+            let value_length = model
+                .retained_document
+                .as_ref()
+                .unwrap()
+                .1
+                .text_input_value(target)
+                .unwrap()
+                .len();
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_text_input_caret_offset(target, value_length)
+                .unwrap();
             let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
             let mut application = InteractiveDemo {
                 model,
@@ -6664,11 +6679,11 @@ mod demo {
             let document = &application.model.retained_document.as_ref().unwrap().1;
             assert_eq!(
                 document.text_input_value(input).as_deref(),
-                Some("Acrolium input東京")
+                Some("東京Acrolium input")
             );
             assert_eq!(
                 fixture_status_text(&application.model),
-                "Fixture text: Acrolium input東京",
+                "Fixture text: 東京Acrolium input",
                 "the input listener observes the label-focused text commit"
             );
             assert!(matches!(
@@ -8555,8 +8570,23 @@ mod demo {
 
         #[test]
         fn text_input_selection_snapshot_keeps_pointer_drag_active() {
-            let model = rendered_model(800.0);
+            let mut model = rendered_model(800.0);
             let target = model.fixture_keyboard_text_input().unwrap();
+            let value_length = model
+                .retained_document
+                .as_ref()
+                .unwrap()
+                .1
+                .text_input_value(target)
+                .unwrap()
+                .len();
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_text_input_caret_offset(target, value_length)
+                .unwrap();
             let rect = fixture_text_input_rect(&model);
             let down_position =
                 Point::new(rect.origin.x + 2.0, rect.origin.y + rect.size.height * 0.5);

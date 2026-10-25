@@ -10046,7 +10046,9 @@ mod tests {
                 .iter()
                 .all(|(shaped, _)| shaped.len() <= 4096)
         );
-        assert!(layout.text_input_caret.is_none());
+        let caret = layout.text_input_caret.unwrap();
+        assert_eq!(caret.node, input);
+        assert_eq!(caret.rect.origin.x, layout.text[0].rect.origin.x);
         let hit = layout.text_input_hit_fragment.unwrap();
         assert_eq!(hit.node, input);
         assert_eq!(hit.source, Some(fragment.source));
@@ -10057,6 +10059,11 @@ mod tests {
     fn focused_text_input_caret_tracks_shaped_grapheme_and_content_clip() {
         let mut document = parse("<input id='field' value='e\u{301}x'>").unwrap();
         let input = node_with_id(&document, "field");
+        assert!(
+            document
+                .move_text_input_caret(input, TextInputCaretMove::End)
+                .unwrap()
+        );
         assert!(
             document
                 .move_text_input_caret(input, TextInputCaretMove::Left)
@@ -10153,7 +10160,7 @@ mod tests {
     fn focused_text_input_selection_uses_grapheme_offsets_and_paints_before_text() {
         let mut document = parse("<input id='field' value='e\u{301}x'>").unwrap();
         let input = node_with_id(&document, "field");
-        assert_eq!(document.set_text_input_caret_offset(input, 0), Ok(true));
+        assert_eq!(document.text_input_caret_offset(input), Some(0));
         assert_eq!(
             document.move_text_input_caret_with_selection(input, TextInputCaretMove::Right, true,),
             Ok(true)
@@ -10205,6 +10212,11 @@ mod tests {
         let input = node_with_id(&document, "field");
         assert!(
             document
+                .move_text_input_caret(input, TextInputCaretMove::End)
+                .unwrap()
+        );
+        assert!(
+            document
                 .move_text_input_caret(input, TextInputCaretMove::Left)
                 .unwrap()
         );
@@ -10236,6 +10248,11 @@ mod tests {
     fn focused_text_input_caret_stays_before_text_after_a_shaped_cluster() {
         let mut document = parse("<input id='field' value='fix'>").unwrap();
         let input = node_with_id(&document, "field");
+        assert!(
+            document
+                .move_text_input_caret(input, TextInputCaretMove::End)
+                .unwrap()
+        );
         for _ in 0..2 {
             assert!(
                 document
