@@ -2958,17 +2958,15 @@ mod demo {
         }
 
         fn label_at_page_position(&self, page_position: Point) -> Option<acro_foundation::NodeId> {
-            let document_position = Point::new(
-                page_position.x + self.scroll_offset.x,
-                page_position.y + self.scroll_offset.y,
-            );
             let (_, document) = self.retained_document.as_ref()?;
-            self.scene
-                .text_hit_regions()
-                .iter()
-                .rev()
-                .filter(|region| region.rect.contains(document_position))
-                .find_map(|region| self.label_ancestor_from_document(document, region.node))
+            let hit = self
+                .scene
+                .hit_test_topmost(page_position, self.scroll_offset)?;
+            let node = match hit {
+                SceneHit::Box(node) | SceneHit::Text(node) | SceneHit::Image(node) => node,
+            };
+            let element = self.element_ancestor_from_document(document, node)?;
+            self.fixture_label_element(element).then_some(element)
         }
 
         fn fixture_form_control_is_disabled(&self, target: acro_foundation::NodeId) -> bool {
@@ -2997,24 +2995,6 @@ mod demo {
             loop {
                 let node = document.node(node_id)?;
                 if matches!(node.kind(), NodeKind::Element(_)) {
-                    return Some(node_id);
-                }
-                node_id = node.parent()?;
-            }
-        }
-
-        fn label_ancestor_from_document(
-            &self,
-            document: &Document,
-            mut node_id: acro_foundation::NodeId,
-        ) -> Option<acro_foundation::NodeId> {
-            loop {
-                let node = document.node(node_id)?;
-                if matches!(
-                    node.kind(),
-                    NodeKind::Element(element)
-                        if element.tag_name.eq_ignore_ascii_case("label")
-                ) {
                     return Some(node_id);
                 }
                 node_id = node.parent()?;
@@ -11033,6 +11013,49 @@ mod demo {
         }
 
         #[test]
+        fn pointer_events_none_label_falls_through_and_auto_child_keeps_its_target() {
+            let model = rendered_model_with_html(
+                "<!doctype html><html><body><a id='under' href='/under' style='display:block;width:120px;height:48px'>under link</a><label id='cover' for='field' style='position:relative;top:-48px;display:block;width:120px;height:48px;pointer-events:none;cursor:wait'>cover label<button id='child' type='button' style='display:block;width:24px;height:16px;pointer-events:auto;cursor:crosshair'>auto child</button></label><input id='field' value='field'></body></html>",
+                240.0,
+            );
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let under = element_with_id(document, "under").unwrap();
+            let child = element_with_id(document, "child").unwrap();
+            let overlay_text = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| model.scene.text_source(region.source) == Some("cover label"))
+                .unwrap();
+            let overlay_position = Point::new(
+                overlay_text.rect.origin.x + 4.0,
+                overlay_text.rect.origin.y + overlay_text.rect.size.height * 0.5 + CHROME_HEIGHT,
+            );
+            let child_rect = model
+                .scene
+                .hit_test_items()
+                .iter()
+                .find_map(|item| match item {
+                    HitTestItem::Box { node, rect, .. } if *node == child => Some(*rect),
+                    _ => None,
+                })
+                .unwrap();
+            let child_position = Point::new(
+                child_rect.origin.x + child_rect.size.width * 0.5,
+                child_rect.origin.y + child_rect.size.height * 0.5 + CHROME_HEIGHT,
+            );
+
+            assert!(matches!(
+                model.fixture_pointer_task(overlay_position, true),
+                Some(BrowserTaskEvent::PointerDown { target, .. }) if target == under
+            ));
+            assert!(matches!(
+                model.fixture_pointer_task(child_position, true),
+                Some(BrowserTaskEvent::PointerDown { target, .. }) if target == child
+            ));
+        }
+
+        #[test]
         fn fixture_pointer_events_are_not_forwarded_for_other_pages() {
             let mut model = rendered_model_at(
                 FixtureLocation {
@@ -11522,6 +11545,7 @@ mod demo {
                         border_radii: [acro_geometry::CornerRadius::default(); 4],
                         border_radius_corners: CornerMask::ALL,
                         cursor: acro_foundation::Cursor::Auto,
+                        pointer_enabled: true,
                     },
                     HitTestItem::Box {
                         node: front,
@@ -11531,6 +11555,7 @@ mod demo {
                         border_radii: [acro_geometry::CornerRadius::default(); 4],
                         border_radius_corners: CornerMask::ALL,
                         cursor: acro_foundation::Cursor::Auto,
+                        pointer_enabled: true,
                     },
                 ],
                 ..acro_paint::DisplayList::default()

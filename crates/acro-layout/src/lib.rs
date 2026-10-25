@@ -10,8 +10,8 @@ use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignContent, AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle,
     Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
-    Outline, Overflow, OverflowWrap, Position, StyleTree, TabSize, TextAlign, TextDecorationLine,
-    TextDecorationStyle, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    Outline, Overflow, OverflowWrap, PointerEvents, Position, StyleTree, TabSize, TextAlign,
+    TextDecorationLine, TextDecorationStyle, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 use acro_text::{
     LineBreakPlanError, PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId,
@@ -83,6 +83,7 @@ pub struct BoxFragment {
     pub border_radii: [CornerRadius; 4],
     pub border_radius_corners: CornerMask,
     pub cursor: Cursor,
+    pub pointer_events: PointerEvents,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -100,6 +101,7 @@ pub struct TextFragment {
     pub selectable: bool,
     pub color: Color,
     pub cursor: Cursor,
+    pub pointer_events: PointerEvents,
     pub font_size: f32,
     pub font_weight: u16,
     pub italic: bool,
@@ -117,6 +119,7 @@ pub struct ImageFragment {
     pub alt_text: Option<TextResourceId>,
     pub rect: Rect,
     pub cursor: Cursor,
+    pub pointer_events: PointerEvents,
     pub link_target: Option<Arc<str>>,
     pub link_node: Option<NodeId>,
 }
@@ -923,6 +926,7 @@ fn layout_document_with_tab_refinement_limit(
                             } else {
                                 style.cursor
                             },
+                            pointer_events: style.pointer_events,
                         });
                         if let Some(caret_advance) = caret_advance {
                             text_input_caret_seed = Some(TextInputCaretSeed {
@@ -1072,6 +1076,7 @@ fn layout_document_with_tab_refinement_limit(
                             border_radii: used_border_radii(style, rect),
                             border_radius_corners: CornerMask::ALL,
                             cursor: style.cursor,
+                            pointer_events: style.pointer_events,
                         });
                         let content_start_y = row_y + border_widths[0] + style.padding_top;
                         flow.blocks.push(BlockContext {
@@ -1210,6 +1215,7 @@ fn layout_document_with_tab_refinement_limit(
                             border_radii: [CornerRadius::default(); 4],
                             border_radius_corners: CornerMask::NONE,
                             cursor: style.cursor,
+                            pointer_events: style.pointer_events,
                         });
                         let mut rect = normal_rect;
                         offset_rect(&mut rect, flow.output_offset_x, flow.output_offset_y);
@@ -1219,6 +1225,7 @@ fn layout_document_with_tab_refinement_limit(
                             alt_text,
                             rect,
                             cursor: style.cursor,
+                            pointer_events: style.pointer_events,
                             link_target: link_target.as_ref().map(|link| Arc::clone(&link.target)),
                             link_node: link_target.as_ref().map(|link| link.node),
                         });
@@ -1309,6 +1316,7 @@ fn layout_document_with_tab_refinement_limit(
                             alt_text,
                             rect,
                             cursor: style.cursor,
+                            pointer_events: style.pointer_events,
                             link_target: link_target.as_ref().map(|link| Arc::clone(&link.target)),
                             link_node: link_target.as_ref().map(|link| link.node),
                         });
@@ -1435,6 +1443,7 @@ fn layout_document_with_tab_refinement_limit(
                             border_radii: used_border_radii(style, box_rect),
                             border_radius_corners: CornerMask::ALL,
                             cursor: style.cursor,
+                            pointer_events: style.pointer_events,
                         });
                         let content_start_y = flow.y + border_widths[0] + style.padding_top;
                         flow.blocks.push(BlockContext {
@@ -1598,6 +1607,7 @@ fn layout_document_with_tab_refinement_limit(
                                         text_decoration_style: style.text_decoration_style,
                                         text_decoration_color: style.text_decoration_color,
                                         cursor: style.cursor,
+                                        pointer_events: style.pointer_events,
                                         font_size: style.font_size,
                                         font_weight: style.font_weight,
                                         italic: style.italic,
@@ -1679,6 +1689,7 @@ fn layout_document_with_tab_refinement_limit(
                             style.text_decoration_style,
                             style.text_decoration_color,
                             style.cursor,
+                            style.pointer_events,
                             style.font_weight,
                             style.italic,
                             style.white_space,
@@ -2671,6 +2682,7 @@ fn append_text_input_fragment(
         text_decoration_style: style.text_decoration_style,
         text_decoration_color: style.text_decoration_color,
         cursor: style.cursor,
+        pointer_events: style.pointer_events,
         font_size: style.font_size,
         font_weight: style.font_weight,
         italic: style.italic,
@@ -3716,6 +3728,7 @@ fn append_image_alt_text(
         text_decoration_style: style.text_decoration_style,
         text_decoration_color: style.text_decoration_color,
         cursor: style.cursor,
+        pointer_events: style.pointer_events,
         font_size: style.font_size,
         font_weight: style.font_weight,
         italic: style.italic,
@@ -3796,6 +3809,7 @@ fn place_inline_image(
             border_radii: [CornerRadius::default(); 4],
             border_radius_corners: CornerMask::NONE,
             cursor: style.cursor,
+            pointer_events: style.pointer_events,
         });
         Some(box_index)
     } else {
@@ -3929,6 +3943,7 @@ fn layout_text(
     text_decoration_style: TextDecorationStyle,
     text_decoration_color: Color,
     cursor: Cursor,
+    pointer_events: PointerEvents,
     font_weight: u16,
     italic: bool,
     white_space: WhiteSpace,
@@ -4245,6 +4260,7 @@ fn layout_text(
                 color,
                 text_decoration_color,
                 cursor,
+                pointer_events,
                 font_weight,
                 italic,
                 text_decoration_line,
@@ -5048,6 +5064,7 @@ fn emit_directional_word(
     color: Color,
     text_decoration_color: Color,
     cursor: Cursor,
+    pointer_events: PointerEvents,
     font_weight: u16,
     italic: bool,
     text_decoration_line: TextDecorationLine,
@@ -5187,6 +5204,7 @@ fn emit_directional_word(
             color,
             text_decoration_color,
             cursor,
+            pointer_events,
             font_size,
             font_weight,
             italic,
@@ -5373,6 +5391,7 @@ struct InlineBoxContext {
     border: Border,
     outline: Outline,
     cursor: Cursor,
+    pointer_events: PointerEvents,
     padding_top: f32,
     padding_right: f32,
     padding_bottom: f32,
@@ -6201,6 +6220,7 @@ impl Flow {
             border: style.border,
             outline: style.outline,
             cursor: style.cursor,
+            pointer_events: style.pointer_events,
             padding_top: style.padding_top,
             padding_right: style.padding_right,
             padding_bottom: style.padding_bottom,
@@ -6275,6 +6295,7 @@ impl Flow {
             border_radii: [CornerRadius::default(); 4],
             border_radius_corners: inline_fragment_corner_mask(context.first_fragment, false),
             cursor: context.cursor,
+            pointer_events: context.pointer_events,
         });
         Some(box_index)
     }

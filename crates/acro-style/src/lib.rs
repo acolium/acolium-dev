@@ -393,6 +393,14 @@ pub enum Visibility {
     Hidden,
 }
 
+/// Bounded HTML pointer-target policy from CSS Basic UI Level 4.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PointerEvents {
+    #[default]
+    Auto,
+    None,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Overflow {
     #[default]
@@ -637,6 +645,7 @@ pub struct ComputedStyle {
     pub flex_grow: f32,
     pub flex_shrink: f32,
     pub visibility: Visibility,
+    pub pointer_events: PointerEvents,
     pub overflow: Overflow,
     pub justify_content: JustifyContent,
     pub align_content: AlignContent,
@@ -697,6 +706,7 @@ impl Default for ComputedStyle {
             flex_grow: 0.0,
             flex_shrink: 1.0,
             visibility: Visibility::Visible,
+            pointer_events: PointerEvents::Auto,
             overflow: Overflow::Visible,
             justify_content: JustifyContent::FlexStart,
             align_content: AlignContent::Stretch,
@@ -1482,6 +1492,7 @@ fn apply_property(
         Property::FlexGrow(value) => style.flex_grow = value,
         Property::FlexShrink(value) => style.flex_shrink = value,
         Property::Visibility(value) => style.visibility = value,
+        Property::PointerEvents(value) => style.pointer_events = value,
         Property::Overflow(value) => style.overflow = value,
         Property::JustifyContent(value) => style.justify_content = value,
         Property::AlignContent(value) => style.align_content = value,
@@ -1559,6 +1570,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
         color: inherited.color,
         caret_color: inherited.caret_color,
         visibility: inherited.visibility,
+        pointer_events: inherited.pointer_events,
         cursor: if has_href {
             Cursor::Pointer
         } else {
@@ -1683,10 +1695,11 @@ mod tests {
         Color, ComputedStyle, Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent,
         LengthPercentage, LineHeight, LinkedStylesheetError, LinkedStylesheetSource,
         MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES, MediaViewport,
-        OutlineStyle, Overflow, OverflowWrap, Position, RadiusPair, StyleInteractionState, TabSize,
-        TextAlign, TextDecorationLine, TextDecorationStyle, VerticalAlign, Visibility, WhiteSpace,
-        WordBreak, author_styles, compute_styles, compute_styles_with_hover_target,
-        compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets,
+        OutlineStyle, Overflow, OverflowWrap, PointerEvents, Position, RadiusPair,
+        StyleInteractionState, TabSize, TextAlign, TextDecorationLine, TextDecorationStyle,
+        VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
+        compute_styles_with_hover_target, compute_styles_with_interaction_state,
+        compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
     use acro_foundation::{Cursor, NodeId};
@@ -2836,6 +2849,24 @@ mod tests {
             styles.get(node_with_id(&document, "zoom")).cursor,
             Cursor::ZoomIn
         );
+    }
+
+    #[test]
+    fn pointer_events_inherits_and_author_declarations_override_with_cascade_order() {
+        let document = parse(
+            "<style>#important { pointer-events:none !important } #important { pointer-events:auto }</style><div id='origin' style='pointer-events:none'><span id='inherited'>inherited</span><b id='override' style='pointer-events:auto'>override</b><i id='invalid' style='pointer-events:bounding-box'>invalid</i></div><div id='important' style='pointer-events:auto'>important</div><p id='default'>default</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        assert_eq!(style_for("origin").pointer_events, PointerEvents::None);
+        assert_eq!(style_for("inherited").pointer_events, PointerEvents::None);
+        assert_eq!(style_for("override").pointer_events, PointerEvents::Auto);
+        assert_eq!(style_for("invalid").pointer_events, PointerEvents::None);
+        assert_eq!(style_for("important").pointer_events, PointerEvents::None);
+        assert_eq!(style_for("default").pointer_events, PointerEvents::Auto);
+        assert_eq!(ComputedStyle::default().pointer_events, PointerEvents::Auto);
     }
 
     #[test]

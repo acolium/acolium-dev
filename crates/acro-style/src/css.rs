@@ -8,7 +8,7 @@ use crate::{
     AlignContent, AlignItems, AlignSelf, BorderStyle, BoxSizing, CaretColor, Color, Display,
     FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
     MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MediaViewport, OutlineStyle, Overflow,
-    OverflowWrap, Position, RadiusPair, TabSize, TextAlign, TextDecorationLine,
+    OverflowWrap, PointerEvents, Position, RadiusPair, TabSize, TextAlign, TextDecorationLine,
     TextDecorationStyle, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 
@@ -68,6 +68,7 @@ pub(super) enum Property {
     FlexGrow(f32),
     FlexShrink(f32),
     Visibility(Visibility),
+    PointerEvents(PointerEvents),
     Overflow(Overflow),
     JustifyContent(JustifyContent),
     AlignContent(AlignContent),
@@ -3181,6 +3182,13 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
+            "pointer-events" => match value.to_ascii_lowercase().as_str() {
+                "auto" => Some(Property::PointerEvents(PointerEvents::Auto)),
+                "none" => Some(Property::PointerEvents(PointerEvents::None)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
             "overflow" => match value.to_ascii_lowercase().as_str() {
                 "visible" => Some(Property::Overflow(Overflow::Visible)),
                 "hidden" => Some(Property::Overflow(Overflow::Hidden)),
@@ -4678,8 +4686,8 @@ mod tests {
     use crate::{
         BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis, FlexDirection, FlexWrap,
         LengthPercentage, LineHeight, MediaViewport, OutlineStyle, Overflow, OverflowWrap,
-        Position, RadiusPair, TabSize, TextAlign, TextDecorationLine, TextDecorationStyle,
-        VerticalAlign, Visibility, WhiteSpace, WordBreak,
+        PointerEvents, Position, RadiusPair, TabSize, TextAlign, TextDecorationLine,
+        TextDecorationStyle, VerticalAlign, Visibility, WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -5459,6 +5467,19 @@ mod tests {
             [
                 Property::Visibility(Visibility::Hidden),
                 Property::Visibility(Visibility::Visible),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_pointer_events_auto_and_none_and_ignores_unsupported_values() {
+        assert_eq!(
+            parse_declarations(
+                "pointer-events: NONE; pointer-events: auto; pointer-events: bounding-box; pointer-events:visiblePainted;"
+            ),
+            [
+                Property::PointerEvents(PointerEvents::None),
+                Property::PointerEvents(PointerEvents::Auto),
             ]
         );
     }

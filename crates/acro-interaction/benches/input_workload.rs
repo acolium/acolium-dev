@@ -1,4 +1,5 @@
 use std::hint::black_box;
+use std::mem::size_of;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -76,6 +77,7 @@ fn build_scene(fragments: usize, overlap_links: bool) -> Scene {
             region_index: text_index,
             link_region_index: Some(link_index),
             clip_context_id: NO_CLIP_CONTEXT_ID,
+            pointer_enabled: true,
         });
     }
 
@@ -180,6 +182,7 @@ fn build_mixed_bidi_shaped_line(graphemes: usize) -> Scene {
             region_index: 0,
             link_region_index: None,
             clip_context_id: NO_CLIP_CONTEXT_ID,
+            pointer_enabled: true,
         }],
         ..DisplayList::default()
     });
@@ -481,6 +484,7 @@ fn run_mixed_bidi_shaped_line_case() {
 }
 
 fn main() {
+    println!("# hit_test_item_bytes={}", size_of::<HitTestItem>());
     print!("fragments");
     for metric in [
         "pointer_miss",

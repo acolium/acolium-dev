@@ -1801,7 +1801,7 @@ fn hit_image_region(
 ) -> Option<ImageHitRegion> {
     let point = viewport.page_position(window_position)?;
     scene
-        .hit_test_image_region(point, Point::default())
+        .hit_test_pointer_image_region(point, Point::default())
         .copied()
 }
 
@@ -1902,7 +1902,7 @@ fn hit_text_caret(
     window_position: Point,
 ) -> Option<(TextPosition, f32)> {
     let point = viewport.page_position(window_position)?;
-    let region = scene.hit_test_text_region(point, Point::default())?;
+    let region = scene.hit_test_pointer_text_region(point, Point::default())?;
     let source = scene.text_source(region.source)?;
     let start = region.range.start as usize;
     let end = start.checked_add(region.range.len as usize)?;
@@ -2914,6 +2914,7 @@ mod tests {
                 rect,
                 clip_rect: None,
                 clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                pointer_enabled: true,
                 border_radii: [acro_geometry::CornerRadius::default(); 4],
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Auto,
@@ -3094,6 +3095,7 @@ mod tests {
                 rect,
                 clip_rect: Some(clip),
                 clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                pointer_enabled: true,
                 border_radii: [acro_geometry::CornerRadius::default(); 4],
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Default,
@@ -3273,6 +3275,7 @@ mod tests {
                 region_index,
                 link_region_index: None,
                 clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                pointer_enabled: true,
             })
             .collect();
         let mut scene = Scene::default();
@@ -3337,11 +3340,13 @@ mod tests {
                     region_index: 0,
                     link_region_index: Some(0),
                     clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                    pointer_enabled: true,
                 },
                 HitTestItem::Image {
                     region_index: 0,
                     link_region_index: Some(1),
                     clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                    pointer_enabled: true,
                 },
             ],
             copy_text_nodes: vec![CopyTextNode {
@@ -4123,6 +4128,49 @@ mod tests {
     }
 
     #[test]
+    fn pointer_text_selection_falls_through_pointer_disabled_text() {
+        let rect = Rect::new(0.0, 0.0, 40.0, 10.0);
+        let mut display = text_display_list(&[(1, "under", rect, 0), (2, "overlay", rect, 0)]);
+        display.hit_test_items = vec![
+            HitTestItem::Text {
+                region_index: 0,
+                link_region_index: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                pointer_enabled: true,
+            },
+            HitTestItem::Text {
+                region_index: 1,
+                link_region_index: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                pointer_enabled: false,
+            },
+        ];
+        let mut scene = Scene::default();
+        scene.replace(&display);
+        let point = Point::new(8.0, 5.0);
+        assert_eq!(
+            scene
+                .hit_test_text_region(point, Point::default())
+                .map(|region| region.node),
+            Some(NodeId::from_index(2).unwrap()),
+            "the geometric query still exposes the overlay text"
+        );
+        assert_eq!(
+            scene
+                .hit_test_pointer_text_region(point, Point::default())
+                .map(|region| region.node),
+            Some(NodeId::from_index(1).unwrap())
+        );
+
+        let mut selection = TextSelectionController::default();
+        selection.pointer_down(&scene, viewport(), PointerButton::Primary, point, false);
+        selection.pointer_up(&scene, viewport(), PointerButton::Primary, point, false);
+        let selection = selection.selection().unwrap();
+        assert_eq!(selection.anchor.node, NodeId::from_index(1).unwrap());
+        assert_eq!(selection.focus.node, NodeId::from_index(1).unwrap());
+    }
+
+    #[test]
     fn drag_selection_copies_dom_order_text_and_marks_hard_line_breaks() {
         let scene = scene_with_text(&[
             (0, "first", Rect::new(0.0, 0.0, 50.0, 10.0), 0),
@@ -4338,6 +4386,47 @@ mod tests {
     }
 
     #[test]
+    fn pointer_image_selection_ignores_pointer_disabled_image() {
+        let image_node = NodeId::from_index(2).unwrap();
+        let rect = Rect::new(10.0, 10.0, 24.0, 16.0);
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            image_hit_regions: vec![ImageHitRegion {
+                node: image_node,
+                resource: None,
+                alt_text: None,
+                rect,
+                clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                cursor: Cursor::Auto,
+            }],
+            hit_test_items: vec![HitTestItem::Image {
+                region_index: 0,
+                link_region_index: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                pointer_enabled: false,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+        let point = Point::new(20.0, 16.0);
+        assert_eq!(
+            scene
+                .hit_test_image_region(point, Point::default())
+                .map(|region| region.node),
+            Some(image_node),
+            "the geometric query remains independent of pointer targeting"
+        );
+
+        let mut selection = ImageSelectionController::default();
+        assert!(
+            !selection
+                .pointer_down(&scene, viewport(), PointerButton::Primary, point)
+                .targeted_image
+        );
+        assert_eq!(selection.selection(), None);
+    }
+
+    #[test]
     fn image_selection_respects_scroll_and_does_not_claim_a_bitmap_copy() {
         let scene = scene_with_images(&[(2, Rect::new(20.0, 30.0, 24.0, 16.0), None)], &[]);
         let mut images = ImageSelectionController::default();
@@ -4393,6 +4482,7 @@ mod tests {
                 region_index: 0,
                 link_region_index: None,
                 clip_context_id: 0,
+                pointer_enabled: true,
             }],
             ..acro_paint::DisplayList::default()
         });

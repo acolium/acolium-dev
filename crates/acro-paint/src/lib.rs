@@ -179,16 +179,22 @@ pub enum HitTestItem {
         border_radii: [CornerRadius; 4],
         border_radius_corners: CornerMask,
         cursor: Cursor,
+        /// False omits this item from pointer-target and cursor/link hit scans.
+        pointer_enabled: bool,
     },
     Text {
         region_index: usize,
         link_region_index: Option<usize>,
         clip_context_id: u32,
+        /// False omits this item from pointer-target and cursor/link hit scans.
+        pointer_enabled: bool,
     },
     Image {
         region_index: usize,
         link_region_index: Option<usize>,
         clip_context_id: u32,
+        /// False omits this item from pointer-target and cursor/link hit scans.
+        pointer_enabled: bool,
     },
 }
 
@@ -457,6 +463,7 @@ pub fn build_display_list_with_images(
                         border_radii: fragment.border_radii,
                         border_radius_corners: fragment.border_radius_corners,
                         cursor: fragment.cursor,
+                        pointer_enabled: fragment.pointer_events == acro_style::PointerEvents::Auto,
                     });
                 }
                 below_text_decoration_commands = [None; 4];
@@ -508,6 +515,7 @@ pub fn build_display_list_with_images(
                         region_index,
                         link_region_index,
                         clip_context_id: encoded_clip_context_id(clip_state.context_id),
+                        pointer_enabled: fragment.pointer_events == acro_style::PointerEvents::Auto,
                     });
                 }
                 if let Some(resource) = fragment
@@ -631,6 +639,7 @@ pub fn build_display_list_with_images(
                         region_index,
                         link_region_index,
                         clip_context_id: encoded_clip_context_id(clip_state.context_id),
+                        pointer_enabled: fragment.pointer_events == acro_style::PointerEvents::Auto,
                     });
                 }
                 let (underline_lower, overline_upper) = if is_hittable_rect(fragment.rect) {

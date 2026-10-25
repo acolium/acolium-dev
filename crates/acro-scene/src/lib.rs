@@ -239,6 +239,7 @@ impl Scene {
                 region_index,
                 link_region_index,
                 clip_context_id,
+                ..
             } => {
                 let text_node = self
                     .text_hit_regions
@@ -253,6 +254,7 @@ impl Scene {
                 region_index,
                 link_region_index,
                 clip_context_id,
+                ..
             } => {
                 let image_node = self
                     .image_hit_regions
@@ -267,12 +269,12 @@ impl Scene {
         })
     }
 
-    /// Returns the topmost ordered target at a viewport point, accounting for scroll.
+    /// Returns the topmost pointer-enabled target at a viewport point, accounting for scroll.
     /// Linked text includes its merged link bounds, including inline whitespace gaps.
     #[must_use]
     pub fn hit_test_topmost(&self, point: Point, scroll_offset: Point) -> Option<SceneHit> {
         let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
-        match self.topmost_hit_test_item(document_point, true)? {
+        match self.topmost_hit_test_item(document_point, true, true)? {
             HitTestItem::Box { node, .. } => Some(SceneHit::Box(node)),
             HitTestItem::Text { region_index, .. } => self
                 .text_hit_regions
@@ -443,6 +445,7 @@ impl Scene {
                     border_radii,
                     border_radius_corners,
                     cursor: item_cursor,
+                    pointer_enabled: true,
                 } if contains_box(
                     rect,
                     border_radii,
@@ -464,6 +467,7 @@ impl Scene {
                     region_index,
                     link_region_index,
                     clip_context_id,
+                    pointer_enabled: true,
                 } => {
                     if !contains_clip_context(clip_context_id, document_point, &self.clip_contexts)
                     {
@@ -483,10 +487,12 @@ impl Scene {
                         return (link_region, resolve_cursor(text_region.cursor, true));
                     }
                 }
+                HitTestItem::Text { .. } => {}
                 HitTestItem::Image {
                     region_index,
                     link_region_index,
                     clip_context_id,
+                    pointer_enabled: true,
                 } => {
                     if !contains_clip_context(clip_context_id, document_point, &self.clip_contexts)
                     {
@@ -500,6 +506,7 @@ impl Scene {
                         }
                     }
                 }
+                HitTestItem::Image { .. } => {}
             }
         }
         (None, Cursor::Default)
@@ -519,7 +526,25 @@ impl Scene {
                 .rev()
                 .find(|region| contains_with_clip(region.rect, region.clip_rect, document_point));
         }
-        match self.topmost_hit_test_item(document_point, false)? {
+        match self.topmost_hit_test_item(document_point, false, false)? {
+            HitTestItem::Text { region_index, .. } => self.text_hit_regions.get(region_index),
+            HitTestItem::Box { .. } | HitTestItem::Image { .. } => None,
+        }
+    }
+
+    /// Returns text geometry only when it belongs to the topmost pointer-enabled hit record.
+    /// Scenes without explicit hit records retain the geometry-only compatibility path.
+    #[must_use]
+    pub fn hit_test_pointer_text_region(
+        &self,
+        point: Point,
+        scroll_offset: Point,
+    ) -> Option<&TextHitRegion> {
+        if self.hit_test_items.is_empty() {
+            return self.hit_test_text_region(point, scroll_offset);
+        }
+        let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
+        match self.topmost_hit_test_item(document_point, false, true)? {
             HitTestItem::Text { region_index, .. } => self.text_hit_regions.get(region_index),
             HitTestItem::Box { .. } | HitTestItem::Image { .. } => None,
         }
@@ -539,13 +564,32 @@ impl Scene {
                 .rev()
                 .find(|region| contains_with_clip(region.rect, region.clip_rect, document_point));
         }
-        match self.topmost_hit_test_item(document_point, false)? {
+        match self.topmost_hit_test_item(document_point, false, false)? {
             HitTestItem::Image { region_index, .. } => self.image_hit_regions.get(region_index),
             HitTestItem::Box { .. } | HitTestItem::Text { .. } => None,
         }
     }
 
-    /// Returns focused text-input metadata only when its box is the topmost visible hit target.
+    /// Returns image geometry only when it belongs to the topmost pointer-enabled hit record.
+    /// Scenes without explicit hit records retain the geometry-only compatibility path.
+    #[must_use]
+    pub fn hit_test_pointer_image_region(
+        &self,
+        point: Point,
+        scroll_offset: Point,
+    ) -> Option<&ImageHitRegion> {
+        if self.hit_test_items.is_empty() {
+            return self.hit_test_image_region(point, scroll_offset);
+        }
+        let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
+        match self.topmost_hit_test_item(document_point, false, true)? {
+            HitTestItem::Image { region_index, .. } => self.image_hit_regions.get(region_index),
+            HitTestItem::Box { .. } | HitTestItem::Text { .. } => None,
+        }
+    }
+
+    /// Returns focused text-input metadata when its box is the topmost geometric hit.
+    /// This caret query remains independent of the CSS pointer-target policy.
     #[must_use]
     pub fn hit_test_text_input_region(
         &self,
@@ -557,7 +601,7 @@ impl Scene {
         if !region.rect.contains(document_point) {
             return None;
         }
-        match self.topmost_hit_test_item(document_point, false)? {
+        match self.topmost_hit_test_item(document_point, false, false)? {
             HitTestItem::Box { node, .. } if node == region.node => Some(region),
             HitTestItem::Box { .. } | HitTestItem::Text { .. } | HitTestItem::Image { .. } => None,
         }
@@ -567,6 +611,7 @@ impl Scene {
         &self,
         document_point: Point,
         include_linked_text_gaps: bool,
+        pointer_target_only: bool,
     ) -> Option<HitTestItem> {
         self.hit_test_items
             .iter()
@@ -579,25 +624,35 @@ impl Scene {
                     clip_context_id,
                     border_radii,
                     border_radius_corners,
+                    pointer_enabled,
                     ..
-                } => contains_box(
-                    *rect,
-                    *border_radii,
-                    *border_radius_corners,
-                    *clip_rect,
-                    *clip_context_id,
-                    document_point,
-                    &self.clip_contexts,
-                ),
+                } => {
+                    (!pointer_target_only || *pointer_enabled)
+                        && contains_box(
+                            *rect,
+                            *border_radii,
+                            *border_radius_corners,
+                            *clip_rect,
+                            *clip_context_id,
+                            document_point,
+                            &self.clip_contexts,
+                        )
+                }
                 HitTestItem::Text {
                     region_index,
                     link_region_index,
                     clip_context_id,
+                    pointer_enabled,
                 } => self
                     .text_hit_regions
                     .get(*region_index)
                     .is_some_and(|region| {
-                        contains_clip_context(*clip_context_id, document_point, &self.clip_contexts)
+                        (!pointer_target_only || *pointer_enabled)
+                            && contains_clip_context(
+                                *clip_context_id,
+                                document_point,
+                                &self.clip_contexts,
+                            )
                             && (contains_with_clip(region.rect, region.clip_rect, document_point)
                                 || (include_linked_text_gaps
                                     && link_region_index
@@ -613,12 +668,18 @@ impl Scene {
                 HitTestItem::Image {
                     region_index,
                     clip_context_id,
+                    pointer_enabled,
                     ..
                 } => self
                     .image_hit_regions
                     .get(*region_index)
                     .is_some_and(|region| {
-                        contains_clip_context(*clip_context_id, document_point, &self.clip_contexts)
+                        (!pointer_target_only || *pointer_enabled)
+                            && contains_clip_context(
+                                *clip_context_id,
+                                document_point,
+                                &self.clip_contexts,
+                            )
                             && contains_with_clip(region.rect, region.clip_rect, document_point)
                     }),
             })
@@ -930,7 +991,10 @@ mod tests {
 
     #[test]
     fn focused_input_hit_region_obeys_topmost_box_and_clip_order() {
-        let document = parse("<div id='cover'></div><input id='field' value='ab'>").unwrap();
+        let document = parse(
+            "<div id='cover'></div><input id='field' value='ab' style='pointer-events:none'>",
+        )
+        .unwrap();
         let input = document
             .node_ids()
             .find(|&node| document.text_input_caret_offset(node).is_some())
@@ -970,6 +1034,10 @@ mod tests {
                 .map(|hit| hit.node),
             Some(input)
         );
+        assert_ne!(
+            scene.hit_test_topmost(point, Point::default()),
+            Some(SceneHit::Box(input))
+        );
         assert!(
             scene
                 .hit_test_text_region(point, Point::default())
@@ -990,6 +1058,7 @@ mod tests {
             border_radii: [CornerRadius::default(); 4],
             border_radius_corners: CornerMask::ALL,
             cursor: Cursor::Default,
+            pointer_enabled: true,
         });
         scene.replace(&display_list);
         assert!(
@@ -1037,6 +1106,136 @@ mod tests {
     }
 
     #[test]
+    fn pointer_events_none_falls_through_and_keeps_selection_and_auto_descendants() {
+        let document = parse(
+            "<a id='under' href='/under' style='display:block;width:80px;height:50px'>under link</a><div id='cover' style='position:relative;top:-50px;width:80px;height:50px;pointer-events:none;cursor:wait'>overlay text<span id='child' style='display:block;width:20px;height:16px;pointer-events:auto;cursor:crosshair'></span></div>",
+        )
+        .unwrap();
+        let node_with_id = |target: &str| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    document
+                        .get_element_attribute_value(node, "id")
+                        .ok()
+                        .flatten()
+                        .as_deref()
+                        == Some(target)
+                })
+                .unwrap()
+        };
+        let cover = node_with_id("cover");
+        let child = node_with_id("child");
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let child_rect = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == child)
+            .unwrap()
+            .rect;
+        let mut scene = Scene::default();
+        scene.replace(&build_display_list(&layout));
+        let overlay_text = scene
+            .text_hit_regions()
+            .iter()
+            .find(|region| scene.text_source(region.source) == Some("overlay text"))
+            .unwrap();
+        let under_text = scene
+            .text_hit_regions()
+            .iter()
+            .find(|region| scene.text_source(region.source) == Some("under link"))
+            .unwrap();
+        let text_point = Point::new(
+            overlay_text.rect.origin.x + 4.0,
+            overlay_text.rect.origin.y + overlay_text.rect.size.height * 0.5,
+        );
+
+        assert_eq!(
+            styles.get(cover).pointer_events,
+            acro_style::PointerEvents::None
+        );
+        assert_eq!(
+            styles.get(child).pointer_events,
+            acro_style::PointerEvents::Auto
+        );
+        assert_eq!(
+            scene.hit_test_link(text_point, Point::default()),
+            Some("/under")
+        );
+        assert_eq!(
+            scene.hit_test_cursor(text_point, Point::default()),
+            Cursor::Pointer
+        );
+        assert_eq!(
+            scene.hit_test_topmost(text_point, Point::default()),
+            Some(SceneHit::Text(under_text.node))
+        );
+        assert_eq!(
+            scene
+                .hit_test_text_region(text_point, Point::default())
+                .map(|region| region.node),
+            Some(overlay_text.node)
+        );
+        assert_eq!(
+            scene
+                .hit_test_pointer_text_region(text_point, Point::default())
+                .map(|region| region.node),
+            Some(under_text.node)
+        );
+
+        let child_point = Point::new(
+            child_rect.origin.x + child_rect.size.width * 0.5,
+            child_rect.origin.y + child_rect.size.height * 0.5,
+        );
+        assert_eq!(
+            scene.hit_test_topmost(child_point, Point::default()),
+            Some(SceneHit::Box(child))
+        );
+        assert_eq!(
+            scene.hit_test_cursor(child_point, Point::default()),
+            Cursor::Crosshair
+        );
+
+        let image_node = NodeId::from_index(99).unwrap();
+        let image_rect = Rect::new(200.0, 200.0, 12.0, 10.0);
+        let image = ImageHitRegion {
+            node: image_node,
+            resource: None,
+            alt_text: None,
+            rect: image_rect,
+            clip_rect: None,
+            clip_context_id: NO_CLIP_CONTEXT_ID,
+            cursor: Cursor::Auto,
+        };
+        let mut image_scene = Scene::default();
+        image_scene.replace(&DisplayList {
+            image_hit_regions: vec![image],
+            hit_test_items: vec![HitTestItem::Image {
+                region_index: 0,
+                link_region_index: None,
+                clip_context_id: NO_CLIP_CONTEXT_ID,
+                pointer_enabled: false,
+            }],
+            ..DisplayList::default()
+        });
+        let image_point = Point::new(205.0, 205.0);
+        assert_eq!(
+            image_scene
+                .hit_test_image_region(image_point, Point::default())
+                .map(|region| region.node),
+            Some(image_node)
+        );
+        assert_eq!(
+            image_scene
+                .hit_test_pointer_image_region(image_point, Point::default())
+                .map(|region| region.node),
+            None
+        );
+    }
+
+    #[test]
     fn repeated_equal_scene_replacements_keep_retained_capacities_stable() {
         let display_list = DisplayList {
             commands: vec![
@@ -1062,6 +1261,7 @@ mod tests {
                 border_radii: [CornerRadius::default(); 4],
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Auto,
+                pointer_enabled: true,
             }],
             ..DisplayList::default()
         };
@@ -1127,6 +1327,7 @@ mod tests {
                 border_radii: [CornerRadius::default(); 4],
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Pointer,
+                pointer_enabled: true,
             }],
             ..DisplayList::default()
         });
@@ -1155,6 +1356,7 @@ mod tests {
                 border_radii: [CornerRadius::new(10.0, 10.0); 4],
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Pointer,
+                pointer_enabled: true,
             }],
             ..DisplayList::default()
         });
@@ -1191,6 +1393,7 @@ mod tests {
                 ],
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Pointer,
+                pointer_enabled: true,
             }],
             ..DisplayList::default()
         });
@@ -1248,6 +1451,7 @@ mod tests {
                 border_radii: [CornerRadius::default(); 4],
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Pointer,
+                pointer_enabled: true,
             }],
             ..DisplayList::default()
         };
@@ -1289,6 +1493,7 @@ mod tests {
             region_index: 0,
             link_region_index: Some(0),
             clip_context_id: 1,
+            pointer_enabled: true,
         }];
         scene.replace(&text_display_list);
         assert_eq!(
@@ -1322,6 +1527,7 @@ mod tests {
             region_index: 0,
             link_region_index: None,
             clip_context_id: 1,
+            pointer_enabled: true,
         }];
         scene.replace(&image_display_list);
         assert_eq!(
@@ -1351,6 +1557,7 @@ mod tests {
                 border_radii: [CornerRadius::new(10.0, 10.0); 4],
                 border_radius_corners: CornerMask::new(true, false, false, true),
                 cursor: Cursor::Pointer,
+                pointer_enabled: true,
             }],
             ..DisplayList::default()
         });
@@ -1384,6 +1591,7 @@ mod tests {
                 ],
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Pointer,
+                pointer_enabled: true,
             }],
             ..DisplayList::default()
         });
@@ -1427,6 +1635,7 @@ mod tests {
                 region_index: 0,
                 link_region_index: Some(0),
                 clip_context_id: NO_CLIP_CONTEXT_ID,
+                pointer_enabled: true,
             }],
             ..DisplayList::default()
         });
@@ -1473,6 +1682,7 @@ mod tests {
                 region_index: 0,
                 link_region_index: Some(0),
                 clip_context_id: NO_CLIP_CONTEXT_ID,
+                pointer_enabled: true,
             }],
             ..DisplayList::default()
         });
@@ -1589,6 +1799,7 @@ mod tests {
                 region_index: 0,
                 link_region_index: Some(0),
                 clip_context_id: 2,
+                pointer_enabled: true,
             }],
             ..DisplayList::default()
         });
@@ -1811,16 +2022,19 @@ mod tests {
                     region_index: 0,
                     link_region_index: None,
                     clip_context_id: NO_CLIP_CONTEXT_ID,
+                    pointer_enabled: true,
                 },
                 HitTestItem::Image {
                     region_index: 0,
                     link_region_index: None,
                     clip_context_id: NO_CLIP_CONTEXT_ID,
+                    pointer_enabled: true,
                 },
                 HitTestItem::Image {
                     region_index: 1,
                     link_region_index: None,
                     clip_context_id: NO_CLIP_CONTEXT_ID,
+                    pointer_enabled: true,
                 },
                 HitTestItem::Box {
                     node: NodeId::from_index(3).unwrap(),
@@ -1830,6 +2044,7 @@ mod tests {
                     border_radii: [CornerRadius::default(); 4],
                     border_radius_corners: CornerMask::ALL,
                     cursor: Cursor::Default,
+                    pointer_enabled: true,
                 },
             ],
             ..DisplayList::default()
@@ -2380,6 +2595,7 @@ mod tests {
                     region_index: 0,
                     link_region_index: Some(0),
                     clip_context_id: NO_CLIP_CONTEXT_ID,
+                    pointer_enabled: true,
                 },
                 HitTestItem::Box {
                     node: NodeId::from_index(2).unwrap(),
@@ -2389,6 +2605,7 @@ mod tests {
                     border_radii: [CornerRadius::default(); 4],
                     border_radius_corners: CornerMask::ALL,
                     cursor: Cursor::Default,
+                    pointer_enabled: true,
                 },
             ],
             ..DisplayList::default()
