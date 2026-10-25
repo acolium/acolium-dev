@@ -22,7 +22,11 @@ pub(super) enum Property {
     Color(Color),
     BackgroundColor(Color),
     BorderColor(Option<Color>),
-    BorderStyle(BorderStyle),
+    BorderStyles([BorderStyle; 4]),
+    BorderTopStyle(BorderStyle),
+    BorderRightStyle(BorderStyle),
+    BorderBottomStyle(BorderStyle),
+    BorderLeftStyle(BorderStyle),
     BorderWidths([f32; 4]),
     BorderTopWidth(f32),
     BorderRightWidth(f32),
@@ -2878,14 +2882,26 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderColor)
                 .into_iter()
                 .collect(),
-            "border-style" => match value.to_ascii_lowercase().as_str() {
-                "none" => Some(Property::BorderStyle(BorderStyle::None)),
-                "hidden" => Some(Property::BorderStyle(BorderStyle::Hidden)),
-                "solid" => Some(Property::BorderStyle(BorderStyle::Solid)),
-                _ => None,
-            }
-            .into_iter()
-            .collect(),
+            "border-style" => parse_border_styles(value)
+                .map(Property::BorderStyles)
+                .into_iter()
+                .collect(),
+            "border-top-style" => parse_border_style_value(value)
+                .map(Property::BorderTopStyle)
+                .into_iter()
+                .collect(),
+            "border-right-style" => parse_border_style_value(value)
+                .map(Property::BorderRightStyle)
+                .into_iter()
+                .collect(),
+            "border-bottom-style" => parse_border_style_value(value)
+                .map(Property::BorderBottomStyle)
+                .into_iter()
+                .collect(),
+            "border-left-style" => parse_border_style_value(value)
+                .map(Property::BorderLeftStyle)
+                .into_iter()
+                .collect(),
             "border-width" => parse_border_widths(value)
                 .map(Property::BorderWidths)
                 .into_iter()
@@ -3338,6 +3354,34 @@ fn parse_border_color(source: &str) -> Option<Option<Color>> {
     }
 }
 
+fn parse_border_style_value(source: &str) -> Option<BorderStyle> {
+    if source.eq_ignore_ascii_case("none") {
+        Some(BorderStyle::None)
+    } else if source.eq_ignore_ascii_case("hidden") {
+        Some(BorderStyle::Hidden)
+    } else if source.eq_ignore_ascii_case("solid") {
+        Some(BorderStyle::Solid)
+    } else {
+        None
+    }
+}
+
+fn parse_border_styles(source: &str) -> Option<[BorderStyle; 4]> {
+    let mut values = [BorderStyle::None; 4];
+    let mut count = 0;
+    for value in source.split_ascii_whitespace() {
+        *values.get_mut(count)? = parse_border_style_value(value)?;
+        count += 1;
+    }
+    match count {
+        1 => Some([values[0]; 4]),
+        2 => Some([values[0], values[1], values[0], values[1]]),
+        3 => Some([values[0], values[1], values[2], values[1]]),
+        4 => Some(values),
+        _ => None,
+    }
+}
+
 fn parse_border_width_value(source: &str) -> Option<f32> {
     let source = trim_css_whitespace(source);
     if source.eq_ignore_ascii_case("thin") {
@@ -3432,7 +3476,7 @@ fn parse_border_shorthand(source: &str) -> Option<[Property; 3]> {
 
     Some([
         Property::BorderWidths(widths),
-        Property::BorderStyle(style),
+        Property::BorderStyles([style; 4]),
         Property::BorderColor(color.unwrap_or(None)),
     ])
 }
@@ -4426,7 +4470,7 @@ mod tests {
             ),
             [
                 Property::BorderWidths([1.0, 2.0, 3.0, 4.0]),
-                Property::BorderStyle(BorderStyle::Solid),
+                Property::BorderStyles([BorderStyle::Solid; 4]),
                 Property::BorderColor(None),
             ]
         );
@@ -4439,14 +4483,54 @@ mod tests {
                 "border-style: HIDDEN; border: hidden; border: 2px HiDdEn blue; border: hidden solid; border: solid hidden;"
             ),
             [
-                Property::BorderStyle(BorderStyle::Hidden),
+                Property::BorderStyles([BorderStyle::Hidden; 4]),
                 Property::BorderWidths([3.0; 4]),
-                Property::BorderStyle(BorderStyle::Hidden),
+                Property::BorderStyles([BorderStyle::Hidden; 4]),
                 Property::BorderColor(None),
                 Property::BorderWidths([2.0; 4]),
-                Property::BorderStyle(BorderStyle::Hidden),
+                Property::BorderStyles([BorderStyle::Hidden; 4]),
                 Property::BorderColor(Some(Color::rgb(0, 0, 255))),
             ]
+        );
+    }
+
+    #[test]
+    fn expands_border_style_values_and_parses_each_side_longhand() {
+        assert_eq!(
+            parse_declarations(
+                "border-style: none; border-style: hidden solid; border-style: solid hidden none; border-style: none hidden solid hidden; border-top-style: SOLID; border-right-style: HiDdEn; border-bottom-style: none; border-left-style: sOlId; border-style: solid hidden none solid hidden;"
+            ),
+            [
+                Property::BorderStyles([BorderStyle::None; 4]),
+                Property::BorderStyles([
+                    BorderStyle::Hidden,
+                    BorderStyle::Solid,
+                    BorderStyle::Hidden,
+                    BorderStyle::Solid,
+                ]),
+                Property::BorderStyles([
+                    BorderStyle::Solid,
+                    BorderStyle::Hidden,
+                    BorderStyle::None,
+                    BorderStyle::Hidden,
+                ]),
+                Property::BorderStyles([
+                    BorderStyle::None,
+                    BorderStyle::Hidden,
+                    BorderStyle::Solid,
+                    BorderStyle::Hidden,
+                ]),
+                Property::BorderTopStyle(BorderStyle::Solid),
+                Property::BorderRightStyle(BorderStyle::Hidden),
+                Property::BorderBottomStyle(BorderStyle::None),
+                Property::BorderLeftStyle(BorderStyle::Solid),
+            ]
+        );
+        assert_eq!(
+            parse_declarations(
+                "border-style:; border-style: dashed; border-style: none solid hidden none solid; border-left-style: dashed;"
+            ),
+            []
         );
     }
 
@@ -4487,25 +4571,25 @@ mod tests {
             ),
             [
                 Property::BorderWidths([2.0; 4]),
-                Property::BorderStyle(BorderStyle::Solid),
+                Property::BorderStyles([BorderStyle::Solid; 4]),
                 Property::BorderColor(Some(Color::rgb(1, 2, 3))),
                 Property::BorderWidths([0.0; 4]),
-                Property::BorderStyle(BorderStyle::None),
+                Property::BorderStyles([BorderStyle::None; 4]),
                 Property::BorderColor(None),
                 Property::BorderWidths([3.0; 4]),
-                Property::BorderStyle(BorderStyle::Solid),
+                Property::BorderStyles([BorderStyle::Solid; 4]),
                 Property::BorderColor(None),
                 Property::BorderWidths([3.0; 4]),
-                Property::BorderStyle(BorderStyle::None),
+                Property::BorderStyles([BorderStyle::None; 4]),
                 Property::BorderColor(Some(Color::rgb(255, 0, 0))),
                 Property::BorderWidths([1.0; 4]),
-                Property::BorderStyle(BorderStyle::Solid),
+                Property::BorderStyles([BorderStyle::Solid; 4]),
                 Property::BorderColor(Some(Color::rgb(255, 0, 0))),
                 Property::BorderWidths([3.0; 4]),
-                Property::BorderStyle(BorderStyle::Solid),
+                Property::BorderStyles([BorderStyle::Solid; 4]),
                 Property::BorderColor(Some(Color::rgb(0, 0, 255))),
                 Property::BorderWidths([5.0; 4]),
-                Property::BorderStyle(BorderStyle::Solid),
+                Property::BorderStyles([BorderStyle::Solid; 4]),
                 Property::BorderColor(None),
             ]
         );

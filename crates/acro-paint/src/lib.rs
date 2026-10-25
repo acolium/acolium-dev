@@ -37,6 +37,7 @@ pub enum DisplayCommand {
     FillRoundedBorder {
         outer: RoundedRect,
         inner: RoundedRect,
+        solid_sides: [bool; 4],
         color: Color,
     },
     DrawImage {
@@ -679,6 +680,7 @@ fn push_box_commands(
             commands.push(DisplayCommand::FillRoundedBorder {
                 outer,
                 inner: outer.inset([top, right, bottom, left]),
+                solid_sides: fragment.border.solid_sides(),
                 color: fragment.border.color,
             });
         }
@@ -1417,7 +1419,7 @@ mod tests {
             layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
         assert!(layout.boxes.iter().any(|fragment| {
             fragment.border.color == Color::rgb(18, 52, 86)
-                && fragment.border.style == acro_style::BorderStyle::Solid
+                && fragment.border.styles == [acro_style::BorderStyle::Solid; 4]
                 && fragment.border.used_widths() == [2.0; 4]
         }));
 
@@ -1447,7 +1449,7 @@ mod tests {
             .iter()
             .find(|fragment| fragment.border.color == Color::rgb(18, 52, 86))
             .unwrap();
-        assert_eq!(fragment.border.style, acro_style::BorderStyle::Hidden);
+        assert_eq!(fragment.border.styles, [acro_style::BorderStyle::Hidden; 4]);
         assert_eq!(fragment.border.widths, [5.0; 4]);
         assert_eq!(fragment.border.used_widths(), [0.0; 4]);
 
@@ -1478,7 +1480,7 @@ mod tests {
             .iter()
             .find(|fragment| {
                 fragment.border.color == Color::rgb(18, 52, 86)
-                    && fragment.border.style == acro_style::BorderStyle::Solid
+                    && fragment.border.styles == [acro_style::BorderStyle::Solid; 4]
                     && fragment.border.used_widths() == [1.0, 3.0, 5.0, 4.0]
             })
             .unwrap();
@@ -1535,6 +1537,88 @@ mod tests {
     }
 
     #[test]
+    fn per_side_border_styles_reach_rectangular_and_rounded_paint() {
+        let color = Color::rgb(18, 52, 86);
+        let document = parse(
+            "<div style='width:40px;height:20px;border:4px solid #123456;border-style:solid hidden none solid'></div><div style='width:40px;height:20px;border:4px solid #123456;border-style:solid hidden none solid;border-radius:8px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let rectangular = layout
+            .boxes
+            .iter()
+            .find(|fragment| {
+                fragment.border.color == color
+                    && fragment
+                        .border_radii
+                        .iter()
+                        .all(|radius| radius.x == 0.0 && radius.y == 0.0)
+            })
+            .unwrap();
+        let rounded = layout
+            .boxes
+            .iter()
+            .find(|fragment| {
+                fragment.border.color == color
+                    && fragment
+                        .border_radii
+                        .iter()
+                        .any(|radius| radius.x > 0.0 || radius.y > 0.0)
+            })
+            .unwrap();
+        let expected_sides = [true, false, false, true];
+        assert_eq!(rectangular.border.used_widths(), [4.0, 0.0, 0.0, 4.0]);
+        assert_eq!(rounded.border.used_widths(), [4.0, 0.0, 0.0, 4.0]);
+
+        let display = build_display_list(&layout);
+        let rectangular_borders = display
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::FillRect {
+                    rect,
+                    color: command_color,
+                } if *command_color == color => Some(*rect),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(rectangular_borders.len(), 2);
+        assert_eq!(
+            rectangular_borders[0],
+            acro_geometry::Rect::new(
+                rectangular.rect.origin.x,
+                rectangular.rect.origin.y,
+                rectangular.rect.size.width,
+                4.0,
+            )
+        );
+        assert_eq!(
+            rectangular_borders[1],
+            acro_geometry::Rect::new(
+                rectangular.rect.origin.x,
+                rectangular.rect.origin.y + 4.0,
+                4.0,
+                rectangular.rect.size.height - 4.0,
+            )
+        );
+
+        let rounded_rect = acro_geometry::RoundedRect::masked(
+            rounded.rect,
+            rounded.border_radii,
+            rounded.border_radius_corners,
+        );
+        let expected_inner = rounded_rect.inset([4.0, 0.0, 0.0, 4.0]);
+        assert!(display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::FillRoundedBorder { outer, inner, solid_sides, color: command_color }
+                if *outer == rounded_rect
+                    && *inner == expected_inner
+                    && *solid_sides == expected_sides
+                    && *command_color == color)));
+    }
+
+    #[test]
     fn visible_rounded_boxes_share_normalized_paint_and_hit_geometry() {
         let background = Color::rgb(12, 34, 56);
         let border = Color::rgb(78, 90, 123);
@@ -1565,8 +1649,8 @@ mod tests {
             DisplayCommand::FillRoundedRect { rounded_rect, color }
                 if *rounded_rect == rounded && *color == background)));
         assert!(display.commands.iter().any(|command| matches!(command,
-            DisplayCommand::FillRoundedBorder { outer, inner, color }
-                if *outer == rounded && *inner == expected_inner && *color == border)));
+            DisplayCommand::FillRoundedBorder { outer, inner, solid_sides, color }
+                if *outer == rounded && *inner == expected_inner && *solid_sides == [true; 4] && *color == border)));
         assert!(display.hit_test_items.iter().any(|item| matches!(item,
             HitTestItem::Box { node, border_radii, .. }
                 if *node == fragment.node

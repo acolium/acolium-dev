@@ -9879,6 +9879,34 @@ mod tests {
     }
 
     #[test]
+    fn per_side_border_styles_only_add_solid_sides_to_box_geometry() {
+        let document = parse(
+            "<div style='width:60px;height:40px;margin:4px 5px 6px 7px;padding:6px 8px;border-style:solid hidden none solid;border-width:1px 2px 3px 4px'>content</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let div_node = document
+            .node_ids()
+            .find(|id| matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Element(element)) if &*element.tag_name == "div"))
+            .unwrap();
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 150.0), &FixedMeasurer).unwrap();
+        let block = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == div_node)
+            .unwrap();
+
+        assert_eq!(block.rect.origin, acro_geometry::Point::new(7.0, 4.0));
+        assert_eq!(block.rect.size, Size::new(80.0, 53.0));
+        assert_eq!(block.border.used_widths(), [1.0, 0.0, 0.0, 4.0]);
+        assert_eq!(
+            layout.text[0].rect.origin,
+            acro_geometry::Point::new(19.0, 11.0)
+        );
+    }
+
+    #[test]
     fn inline_boxes_fragment_across_lines_with_start_and_end_edges() {
         let document = parse(
             "<span id='decorated' style='margin-left:3px;padding:2px 4px;border-style:solid;border-width:1px 2px 1px 1px;background-color:#fedcba'>ab cd</span>",

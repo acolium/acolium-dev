@@ -118,7 +118,8 @@ pub struct Border {
     pub widths: [f32; 4],
     /// The same computed color is used on all four sides.
     pub color: Color,
-    pub style: BorderStyle,
+    /// Top, right, bottom, and left line styles.
+    pub styles: [BorderStyle; 4],
     color_is_current: bool,
 }
 
@@ -128,7 +129,7 @@ impl fmt::Debug for Border {
             .debug_struct("Border")
             .field("widths", &self.widths)
             .field("color", &self.color)
-            .field("style", &self.style)
+            .field("styles", &self.styles)
             .finish()
     }
 }
@@ -138,7 +139,7 @@ impl Default for Border {
         Self {
             widths: [3.0; 4],
             color: Color::BLACK,
-            style: BorderStyle::None,
+            styles: [BorderStyle::None; 4],
             color_is_current: true,
         }
     }
@@ -147,11 +148,38 @@ impl Default for Border {
 impl Border {
     #[must_use]
     pub const fn used_widths(self) -> [f32; 4] {
-        if matches!(self.style, BorderStyle::Solid) {
-            self.widths
-        } else {
-            [0.0; 4]
-        }
+        [
+            if matches!(self.styles[0], BorderStyle::Solid) {
+                self.widths[0]
+            } else {
+                0.0
+            },
+            if matches!(self.styles[1], BorderStyle::Solid) {
+                self.widths[1]
+            } else {
+                0.0
+            },
+            if matches!(self.styles[2], BorderStyle::Solid) {
+                self.widths[2]
+            } else {
+                0.0
+            },
+            if matches!(self.styles[3], BorderStyle::Solid) {
+                self.widths[3]
+            } else {
+                0.0
+            },
+        ]
+    }
+
+    #[must_use]
+    pub const fn solid_sides(self) -> [bool; 4] {
+        [
+            matches!(self.styles[0], BorderStyle::Solid),
+            matches!(self.styles[1], BorderStyle::Solid),
+            matches!(self.styles[2], BorderStyle::Solid),
+            matches!(self.styles[3], BorderStyle::Solid),
+        ]
     }
 
     fn set_color(&mut self, color: Option<Color>) {
@@ -1175,7 +1203,11 @@ fn apply_property(
         Property::Color(value) => style.color = value,
         Property::BackgroundColor(value) => style.background = value,
         Property::BorderColor(value) => style.border.set_color(value),
-        Property::BorderStyle(value) => style.border.style = value,
+        Property::BorderStyles(value) => style.border.styles = value,
+        Property::BorderTopStyle(value) => style.border.styles[0] = value,
+        Property::BorderRightStyle(value) => style.border.styles[1] = value,
+        Property::BorderBottomStyle(value) => style.border.styles[2] = value,
+        Property::BorderLeftStyle(value) => style.border.styles[3] = value,
         Property::BorderWidths(value) => style.border.widths = value,
         Property::BorderTopWidth(value) => style.border.widths[0] = value,
         Property::BorderRightWidth(value) => style.border.widths[1] = value,
@@ -1364,7 +1396,7 @@ fn is_text_input_element(element: &acro_dom::ElementData) -> bool {
 fn apply_text_input_user_agent_style(style: &mut ComputedStyle) {
     style.background = Color::rgb(255, 255, 255);
     style.border.widths = [1.0; 4];
-    style.border.style = BorderStyle::Solid;
+    style.border.styles = [BorderStyle::Solid; 4];
     style.border.set_color(Some(Color::rgb(118, 118, 118)));
     style.padding_top = 2.0;
     style.padding_right = 2.0;
@@ -2103,19 +2135,19 @@ mod tests {
         for id in ["default", "invalid"] {
             let style = style_for(id);
             assert_eq!(style.background, Color::rgb(255, 255, 255));
-            assert_eq!(style.border.style, BorderStyle::Solid);
+            assert_eq!(style.border.styles, [BorderStyle::Solid; 4]);
             assert_eq!(style.border.used_widths(), [1.0; 4]);
             assert_eq!(style.padding_left, 2.0);
             assert_eq!(style.cursor, Cursor::Text);
         }
         let search = style_for("search");
         assert_eq!(search.background, Color::TRANSPARENT);
-        assert_eq!(search.border.style, BorderStyle::None);
+        assert_eq!(search.border.styles, [BorderStyle::None; 4]);
         assert_eq!(search.padding_left, 0.0);
 
         let styled = style_for("styled");
         assert_eq!(styled.background, Color::TRANSPARENT);
-        assert_eq!(styled.border.style, BorderStyle::None);
+        assert_eq!(styled.border.styles, [BorderStyle::None; 4]);
         assert_eq!(styled.padding_left, 0.0);
         assert_eq!(styled.cursor, Cursor::Default);
     }
@@ -2261,7 +2293,7 @@ mod tests {
         assert_eq!(style.color, Color::rgba(255, 0, 0, 136));
         assert_eq!(style.background, Color::rgba(0x12, 0x34, 0x56, 0x80));
         assert_eq!(style.border.color, Color::rgba(0xaa, 0xbb, 0xcc, 0xdd));
-        assert_eq!(style.border.style, BorderStyle::Solid);
+        assert_eq!(style.border.styles, [BorderStyle::Solid; 4]);
     }
 
     #[test]
@@ -2283,12 +2315,12 @@ mod tests {
         };
 
         let current = style_for("current");
-        assert_eq!(current.border.style, BorderStyle::Solid);
+        assert_eq!(current.border.styles, [BorderStyle::Solid; 4]);
         assert_eq!(current.border.widths, [1.0, 2.0, 3.0, 4.0]);
         assert_eq!(current.border.color, Color::rgb(18, 52, 86));
 
         let child = style_for("child");
-        assert_eq!(child.border.style, BorderStyle::None);
+        assert_eq!(child.border.styles, [BorderStyle::None; 4]);
         assert_eq!(child.border.used_widths(), [0.0; 4]);
 
         let explicit = style_for("explicit");
@@ -2316,23 +2348,67 @@ mod tests {
 
         let longhand = style_for("longhand");
         assert_eq!(longhand.widths, [5.0; 4]);
-        assert_eq!(longhand.style, BorderStyle::Hidden);
+        assert_eq!(longhand.styles, [BorderStyle::Hidden; 4]);
         assert_eq!(longhand.used_widths(), [0.0; 4]);
 
         let shorthand = style_for("shorthand");
         assert_eq!(shorthand.widths, [1.0; 4]);
-        assert_eq!(shorthand.style, BorderStyle::Hidden);
+        assert_eq!(shorthand.styles, [BorderStyle::Hidden; 4]);
         assert_eq!(shorthand.color, Color::rgb(0, 0, 255));
         assert_eq!(shorthand.used_widths(), [0.0; 4]);
 
         let important = style_for("important");
         assert_eq!(important.widths, [5.0; 4]);
-        assert_eq!(important.style, BorderStyle::Hidden);
+        assert_eq!(important.styles, [BorderStyle::Hidden; 4]);
         assert_eq!(important.used_widths(), [0.0; 4]);
 
         let later = style_for("later");
-        assert_eq!(later.style, BorderStyle::Solid);
+        assert_eq!(later.styles, [BorderStyle::Solid; 4]);
         assert_eq!(later.used_widths(), [3.0; 4]);
+    }
+
+    #[test]
+    fn per_side_border_styles_cascade_with_shorthands_and_importance() {
+        let document = parse(
+            "<style>#sides { border-style:none; border:2px solid red; border-style:hidden solid none; border-right-style:hidden; border-left-style:solid !important; } #shorthand-later { border-top-style:hidden; border:hidden; } #important-side { border-left-style:hidden !important; border:solid; } #used-widths { border-width:2px 3px 4px 5px; border-style:hidden solid none solid; }</style><div id='sides'></div><div id='shorthand-later'></div><div id='important-side'></div><div id='used-widths'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node).border
+        };
+
+        assert_eq!(
+            style_for("sides").styles,
+            [
+                BorderStyle::Hidden,
+                BorderStyle::Hidden,
+                BorderStyle::None,
+                BorderStyle::Solid,
+            ]
+        );
+        assert_eq!(
+            style_for("shorthand-later").styles,
+            [BorderStyle::Hidden; 4]
+        );
+        assert_eq!(
+            style_for("important-side").styles,
+            [
+                BorderStyle::Solid,
+                BorderStyle::Solid,
+                BorderStyle::Solid,
+                BorderStyle::Hidden,
+            ]
+        );
+        let used_widths = style_for("used-widths").used_widths();
+        assert_eq!(used_widths, [0.0, 3.0, 0.0, 5.0]);
     }
 
     #[test]
@@ -2355,27 +2431,27 @@ mod tests {
 
         let longhand_wins = style_for("longhand-wins").border;
         assert_eq!(longhand_wins.widths, [2.0; 4]);
-        assert_eq!(longhand_wins.style, BorderStyle::None);
+        assert_eq!(longhand_wins.styles, [BorderStyle::None; 4]);
         assert_eq!(longhand_wins.color, Color::rgb(0, 0, 255));
 
         let shorthand_wins = style_for("shorthand-wins").border;
         assert_eq!(shorthand_wins.widths, [4.0; 4]);
-        assert_eq!(shorthand_wins.style, BorderStyle::Solid);
+        assert_eq!(shorthand_wins.styles, [BorderStyle::Solid; 4]);
         assert_eq!(shorthand_wins.color, Color::rgb(0, 128, 0));
 
         let important_shorthand = style_for("important-shorthand").border;
         assert_eq!(important_shorthand.widths, [5.0; 4]);
-        assert_eq!(important_shorthand.style, BorderStyle::Solid);
+        assert_eq!(important_shorthand.styles, [BorderStyle::Solid; 4]);
         assert_eq!(important_shorthand.color, Color::rgb(255, 0, 0));
 
         let important_longhand = style_for("important-longhand").border;
         assert_eq!(important_longhand.widths, [2.0; 4]);
-        assert_eq!(important_longhand.style, BorderStyle::Solid);
+        assert_eq!(important_longhand.styles, [BorderStyle::Solid; 4]);
         assert_eq!(important_longhand.color, Color::rgb(255, 0, 0));
 
         let current = style_for("current");
         assert_eq!(current.border.widths, [3.0; 4]);
-        assert_eq!(current.border.style, BorderStyle::Solid);
+        assert_eq!(current.border.styles, [BorderStyle::Solid; 4]);
         assert_eq!(current.border.color, Color::rgb(18, 52, 86));
     }
 
@@ -2399,7 +2475,7 @@ mod tests {
 
         let sides = style_for("sides").border;
         assert_eq!(sides.widths, [1.0, 2.0, 0.0, 3.0]);
-        assert_eq!(sides.style, BorderStyle::Solid);
+        assert_eq!(sides.styles, [BorderStyle::Solid; 4]);
         assert_eq!(sides.color, Color::rgb(255, 0, 0));
 
         assert_eq!(style_for("shorthand-later").border.widths, [4.0; 4]);
@@ -3098,7 +3174,10 @@ mod tests {
         assert_eq!(styles.get(second).color, super::Color::rgb(255, 0, 0));
         assert!(styles.get(first).italic);
         assert!(!styles.get(second).italic);
-        assert_eq!(styles.get(second).border.style, super::BorderStyle::Solid);
+        assert_eq!(
+            styles.get(second).border.styles,
+            [super::BorderStyle::Solid; 4]
+        );
         assert_eq!(styles.get(only).background, super::Color::rgb(0, 128, 0));
     }
 

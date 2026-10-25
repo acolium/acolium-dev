@@ -1392,12 +1392,14 @@ impl WgpuRenderer {
                 DisplayCommand::FillRoundedBorder {
                     outer,
                     inner,
+                    solid_sides,
                     color,
                 } => {
                     if !append_rounded_border(
                         &mut self.vertices,
                         *outer,
                         *inner,
+                        *solid_sides,
                         *color,
                         scale_factor,
                         viewport,
@@ -2698,6 +2700,7 @@ fn append_rounded_border(
     vertices: &mut Vec<Vertex>,
     outer: RoundedRect,
     inner: RoundedRect,
+    solid_sides: [bool; 4],
     color: Color,
     scale_factor: f32,
     viewport: Size,
@@ -2736,7 +2739,10 @@ fn append_rounded_border(
     if outer_count != inner_count {
         return true;
     }
-    let Some(required_vertices) = outer_count.checked_mul(6) else {
+    let solid_segment_count = (0..outer_count)
+        .filter(|&index| solid_sides[rounded_border_side(index, segments)])
+        .count();
+    let Some(required_vertices) = solid_segment_count.checked_mul(6) else {
         return false;
     };
     if vertices.len().saturating_add(required_vertices) > MAX_RENDER_VERTICES {
@@ -2745,6 +2751,9 @@ fn append_rounded_border(
 
     let linear_color = color_to_linear_array(color);
     for index in 0..outer_count {
+        if !solid_sides[rounded_border_side(index, segments)] {
+            continue;
+        }
         let next = (index + 1) % outer_count;
         append_rounded_triangle(
             vertices,
@@ -2840,6 +2849,35 @@ fn rounded_outline(
         }
     }
     count
+}
+
+fn rounded_border_side(segment: usize, segments: usize) -> usize {
+    let first_half = |position: usize| position * 2 < segments;
+    if segment == 0 {
+        0
+    } else if segment <= segments {
+        if first_half(segment - 1) { 0 } else { 1 }
+    } else if segment == segments + 1 {
+        1
+    } else if segment <= 2 * segments + 1 {
+        if first_half(segment - segments - 2) {
+            1
+        } else {
+            2
+        }
+    } else if segment == 2 * segments + 2 {
+        2
+    } else if segment <= 3 * segments + 2 {
+        if first_half(segment - 2 * segments - 3) {
+            2
+        } else {
+            3
+        }
+    } else if segment == 3 * segments + 3 || first_half(segment - 3 * segments - 4) {
+        3
+    } else {
+        0
+    }
 }
 
 fn renderable_rounded_rect(rounded_rect: RoundedRect, scale_factor: f32, viewport: Size) -> bool {
@@ -3139,10 +3177,10 @@ mod tests {
     use super::{
         BatchTexture, GPU_CLIP_CONTEXT_BYTES, GpuRoundedClip, MAX_CLIP_CONTEXT_BUFFER_BYTES,
         MAX_RENDER_VERTEX_BYTES, MAX_RENDER_VERTICES, MAX_ROUNDED_OUTLINE_POINTS,
-        append_rounded_fill, append_rounded_fill_with_limit, clip_scissor, color_to_linear_array,
-        color_to_wgpu, image_texture_plan, next_vertex_buffer_capacity, push_selection_draw_batch,
-        rounded_outline, rounded_segments, scene_transform, selection_clip_instance,
-        viewport_clip_scissor,
+        append_rounded_border, append_rounded_fill, append_rounded_fill_with_limit, clip_scissor,
+        color_to_linear_array, color_to_wgpu, image_texture_plan, next_vertex_buffer_capacity,
+        push_selection_draw_batch, rounded_border_side, rounded_outline, rounded_segments,
+        scene_transform, selection_clip_instance, viewport_clip_scissor,
     };
 
     fn image_display_list(resource: ImageResourceId, images: ImageResources) -> DisplayList {
@@ -3226,6 +3264,73 @@ mod tests {
         ));
         assert_eq!(vertices.len(), point_count * 3);
         assert!(vertices.len() <= MAX_RENDER_VERTICES);
+    }
+
+    #[test]
+    fn rounded_border_emits_only_selected_side_segments() {
+        let outer = RoundedRect::uniform(Rect::new(8.0, 10.0, 80.0, 50.0), 14.0);
+        let inner = outer.inset([2.0, 3.0, 4.0, 5.0]);
+        let segments = rounded_segments(outer, 2.0);
+        let outline_count = 4 * segments + 4;
+        let count_for = |solid_sides: [bool; 4]| {
+            (0..outline_count)
+                .filter(|&index| solid_sides[rounded_border_side(index, segments)])
+                .count()
+        };
+
+        for side in 0..4 {
+            let solid_sides = std::array::from_fn(|index| index == side);
+            let required_vertices = count_for(solid_sides) * 6;
+            let mut vertices = Vec::with_capacity(required_vertices);
+            let capacity = vertices.capacity();
+
+            assert!(append_rounded_border(
+                &mut vertices,
+                outer,
+                inner,
+                solid_sides,
+                Color::rgb(12, 34, 56),
+                2.0,
+                Size::new(100.0, 80.0),
+            ));
+            assert_eq!(vertices.len(), required_vertices);
+            assert_eq!(vertices.capacity(), capacity);
+        }
+
+        let mixed_sides = [true, true, false, false];
+        let mut vertices = Vec::with_capacity(count_for(mixed_sides) * 6);
+        let capacity = vertices.capacity();
+        assert!(append_rounded_border(
+            &mut vertices,
+            outer,
+            inner,
+            mixed_sides,
+            Color::rgb(12, 34, 56),
+            2.0,
+            Size::new(100.0, 80.0),
+        ));
+        assert_eq!(vertices.len(), count_for(mixed_sides) * 6);
+        assert_eq!(vertices.capacity(), capacity);
+
+        let mut hidden_vertices = Vec::new();
+        assert!(append_rounded_border(
+            &mut hidden_vertices,
+            outer,
+            inner,
+            [false; 4],
+            Color::rgb(12, 34, 56),
+            2.0,
+            Size::new(100.0, 80.0),
+        ));
+        assert!(hidden_vertices.is_empty());
+    }
+
+    #[test]
+    fn rounded_border_corner_segments_split_at_each_angular_bisector() {
+        let sides = (0..12)
+            .map(|segment| rounded_border_side(segment, 2))
+            .collect::<Vec<_>>();
+        assert_eq!(sides, [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 0]);
     }
 
     #[test]
