@@ -1,0 +1,29 @@
+# Acrolium Preview native interaction record
+
+Date: 2026-10-25
+
+## Run
+
+- Source head: `7bef6d3` on `codex/product-readiness-css-js-2026-10-23`.
+- Built with `./scripts/package-preview-macos.sh`; launched the packaged `AcroliumPreview.app` binary with `--verify-interactions` and raised its window before input.
+- Host: macOS 14.7.1, `MacBookPro18,3`, Apple M1 Pro.
+- Window: 800×600 logical points, scale factor 2.0. Interaction trace reported corresponding physical and logical pointer coordinates.
+
+## Observed actions
+
+| Action | Visible result and trace state |
+| --- | --- |
+| Click the Index link to `details.html`, then click toolbar Back | Route changed to `details.html`, then returned to `index.html`; the link trace reported activation. |
+| Scroll down | Document moved to `scroll_y=93.576965`. A scroll-only trace retained scene generation 26 and rebuild count 26. |
+| Drag across page text | Selection highlight appeared; the interaction trace reported a text selection change and changed offsets. |
+| Click the local fixture image | The trace reported an image hit and selection change; the image selection outline appeared and overlay revision advanced. |
+| Click the trusted JavaScript fixture | Page text reported one execution. The fixture is local and does not load network resources. |
+| Click the checkbox and press Space | The checkbox appeared checked after both actions. |
+| Click the second radio caption | The second option appeared selected and the first unselected. |
+| Click the text-input label | The input received visible focus. |
+
+CUA `typeText`, `pressKey("x")` and paste left the focused input unchanged; the verification counter remained `text:0`. No platform text-commit event reached the app through those CUA actions, so this run does not establish native text-entry or IME behavior. The full streaming console output and screenshots were not retained; this is a condensed record of directly observed actions, not a raw trace artifact or a physical-hardware test. The verification terminal session was interrupted after observation, while CUA still showed an Acrolium window; this record makes no app-termination claim.
+
+## Replay limits
+
+Repeat on the packaged preview with `--verify-interactions`, raise the native window, and perform the action sequence above. Compare the visible route/control/selection state and the verification trace's route, scroll, scene generation, text/image selection and overlay fields. Do not treat synthetic CUA input as proof of physical touchpad, IME, system clipboard, blur/refocus or display-scale behavior.
