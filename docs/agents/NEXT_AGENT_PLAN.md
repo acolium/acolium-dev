@@ -5,8 +5,8 @@ Date: 2026-10-25
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Current HEAD before this handover: `4f6f08fcf41140eb5d02e49dacb1b4a5bf57e353` (`style: tokenize flex-flow with CSS whitespace`), reviewed at its exact commit by GPT-6 Luna High with no actionable findings.
-- This session completed `row-reverse`, `flex-flow`, and the CSS-whitespace correction. The handover/correction commits and review outcomes are listed below; this handover's own hash and review must be recorded by the next handover.
+- Current implementation HEAD before this handover: `4f6f08fcf41140eb5d02e49dacb1b4a5bf57e353` (`style: tokenize flex-flow with CSS whitespace`), reviewed at its exact commit by GPT-6 Luna High with no actionable findings.
+- This session completed `row-reverse`, `flex-flow`, and the CSS-whitespace correction. The handover commit `2741237f1a0adea3b896c40da6a8b64f2ecadcbe` and its review correction are listed below; this handover's own hash and review must be recorded by the next handover.
 - No PR is attached. Do not push or create a PR without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
 
@@ -30,6 +30,7 @@ Date: 2026-10-25
 - `67f3ad5c77bb295f1c437138636e663b3513a2d3` — `docs: record handover review identity`, correcting the preceding omission. Its exact review found no actionable findings.
 - `2c842f707b518d29133c020ceee58c85eb2c50e5` — `style: support flex-flow shorthand`; its exact review found the CSS vertical-tab whitespace bug described above.
 - `4f6f08fcf41140eb5d02e49dacb1b4a5bf57e353` — `style: tokenize flex-flow with CSS whitespace`; its exact review found no actionable findings.
+- `2741237f1a0adea3b896c40da6a8b64f2ecadcbe` — `docs: plan flex item ordering work`; its exact review found that “shorthand/longhand precedence” was irrelevant to `order`. This correction records the finding and changes the plan to declaration source-order and `!important` precedence.
 
 ## Verification actually performed
 
@@ -37,6 +38,7 @@ Date: 2026-10-25
 - For `2c842f7`, focused style/layout tests passed 196/164; the full local gate, render smoke, native render smoke (all nine baselines), formatting, diff hygiene and no-CI guard passed. Its exact GPT-6 Luna High review found the P3 vertical-tab issue and no other actionable findings.
 - For `4f6f08f`, focused shorthand tests passed (3 style, 1 layout); the full local gate, formatting, diff hygiene and no-CI guard passed. No render/native smoke was rerun because this parser-only correction does not change layout or raster output. Its exact GPT-6 Luna High review found no actionable findings and independently passed the three style shorthand tests plus `git diff --check`.
 - Review of `d568f399b66b4ddf75095584818f1a32035855a` found the omitted self-hash and independently reran focused style/layout/scene tests (193/164/27), render smoke, diff check and the no-CI guard; all passed. `67f3ad5c77bb295f1c437138636e663b3513a2d3` corrected the record and its exact review found no actionable findings. That reviewer noted its raw predecessor report was unavailable and used the recorded finding/rerun evidence.
+- Exact review of `2741237f1a0adea3b896c40da6a8b64f2ecadcbe` found the P3 wording issue above. The reviewer passed the exact-diff check and `./scripts/assert-no-ci.sh`; no code tests were needed. This handover correction removes the irrelevant shorthand reference.
 - The shorthand follows CSS Flexible Box Layout Level 1 section 5.3 grammar (`<'flex-direction'> || <'flex-wrap'>`); the handover evidence links the direct section. No hosted CI was run or added.
 
 ## Verification not performed
@@ -57,7 +59,7 @@ Date: 2026-10-25
 
 ## Why this handover was prepared
 
-The reverse-row and shorthand slices are locally green, the CSS whitespace review finding is fixed, and every implementation commit has received exact-hash review before the next commit. Continue the broader product-readiness goal; this handover is a required checkpoint, not completion.
+The reverse-row and shorthand slices are locally green, the CSS whitespace review finding is fixed, and exact-hash reviews caught and are correcting the handover wording issue above. Continue the broader product-readiness goal; this handover is a required checkpoint, not completion.
 
 ## Next bounded target
 
@@ -66,7 +68,7 @@ Support the CSS Flexbox `order` property for direct items of the already-impleme
 ## Plan for the next commit sequence
 
 1. Read the Flexbox algorithm and supported-layout contracts in `docs/evidence/flex-layout.md`, `docs/testing/00-testing-strategy.md`, `docs/performance/00-performance-charter.md`, `docs/architecture/03-render-pipeline.md` and relevant paint/scene code. Confirm where flex items are collected, wrapped, emitted, painted, hit-tested and keyboard-focused.
-2. Add non-inherited `order` style parsing/cascade with initial zero, signed integer range and invalid-value omission. Cover shorthand/longhand precedence and equal-value ties.
+2. Add non-inherited `order` style parsing/cascade with initial zero, signed integer range and invalid-value omission. Cover declaration source order, `!important` precedence and equal-value ties.
 3. Sort only actual eligible row/row-reverse flex items before line formation. Preserve stable source order for ties and bound/account for any sort scratch; avoid changing unsupported flex fallback behavior.
 4. Carry order-modified item-subtree paint order through scene hit precedence, including overlap coverage. Prove keyboard traversal and event ancestry remain source ordered. Cover row and row-reverse, wrapping, negative/positive values, ties, invalid values, `!important`, overlapping paint/hit behavior and focus traversal.
 5. Update architecture, roadmap, testing and Flexbox evidence. Run focused tests, full local checks, formatting, diff hygiene, the no-hosted-CI guard and relevant trace/native render smokes; benchmark the smallest affected flex path and report no performance claim without comparative evidence.
