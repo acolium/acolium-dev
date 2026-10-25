@@ -1337,6 +1337,12 @@ mod tests {
             runtime.evaluate("JSON.stringify({ value: JSON.rawJSON('1.20') })"),
             Ok(ScriptValue::String("{\"value\":1.20}".into()))
         );
+        assert_eq!(
+            runtime.evaluate(
+                "JSON.isRawJSON(JSON.rawJSON('1.20')) + '|' + JSON.isRawJSON({ value: 1 })"
+            ),
+            Ok(ScriptValue::String("true|false".into()))
+        );
     }
 
     #[test]
