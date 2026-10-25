@@ -3082,6 +3082,112 @@ mod tests {
     }
 
     #[test]
+    fn textarea_selection_properties_use_grapheme_safe_utf16_offsets() {
+        let mut document = Document::new();
+        let value = "A🙂e\u{301}";
+        let textarea = document
+            .create_element(
+                "textarea",
+                vec![
+                    Attribute::new("id", "message"),
+                    Attribute::new("readonly", ""),
+                ],
+            )
+            .expect("textarea fits default document limits");
+        let child = document
+            .create_text(value)
+            .expect("textarea value fits default document limits");
+        document
+            .append_child(document.root(), textarea)
+            .expect("textarea is detached");
+        document
+            .append_child(textarea, child)
+            .expect("textarea text is detached");
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.message = document.getElementById('message'); \
+                 message.value === 'A🙂é' && message.readOnly && \
+                 message.selectionStart === 0 && message.selectionEnd === 0 && \
+                 message.selectionDirection === 'none'"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "textarea exposes value, readonly state and collapsed selection endpoints"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "message.setSelectionRange(2, 3, 'backward'); \
+                 message.selectionStart === 1 && message.selectionEnd === 3 && \
+                 message.selectionDirection === 'backward'"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "offsets inside an emoji snap to the preceding grapheme boundary"
+        );
+        assert_eq!(
+            runtime.with_document(|document| {
+                (
+                    document.text_input_selection_range(textarea),
+                    document.text_input_selection_is_backward(textarea),
+                )
+            }),
+            Ok((Some((1, 5)), Some(true)))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "message.selectionStart = 0; \
+                 message.selectionStart === 0 && message.selectionEnd === 3 && \
+                 message.selectionDirection === 'backward'"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "endpoint setters preserve the existing backward orientation"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "message.select(); \
+                 message.selectionStart === 0 && message.selectionEnd === 5 && \
+                 message.selectionDirection === 'none'"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "select() selects the full value even when readonly"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.text_input_selection_range(textarea)),
+            Ok(Some((0, value.len())))
+        );
+        let mut select_targets = Vec::new();
+        assert_eq!(
+            runtime.drain_pending_select_events(|target| {
+                select_targets.push(target);
+                true
+            }),
+            0
+        );
+        assert_eq!(select_targets, vec![textarea; 3]);
+
+        assert_eq!(
+            runtime.evaluate(
+                "message.readOnly = false; !message.readOnly && \
+                 message.readOnly === false"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.has_element_attribute(textarea, "readonly")),
+            Ok(Ok(false))
+        );
+        assert_eq!(
+            runtime.evaluate("message.readOnly = true; message.readOnly"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.has_element_attribute(textarea, "readonly")),
+            Ok(Ok(true))
+        );
+    }
+
+    #[test]
     fn disabled_property_reflects_boolean_attribute_on_supported_controls() {
         let (document, checkbox, radio) = document_with_checkbox();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");

@@ -1877,7 +1877,7 @@ fn select_text_input_value(
     let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
         return Err(DocumentBindingError::WrongNodeKind);
     };
-    if !element.tag_name.eq_ignore_ascii_case("input") {
+    if !is_text_control_element(element) {
         return Err(DocumentBindingError::WrongNodeKind);
     }
     let changed = document
@@ -1899,7 +1899,7 @@ fn read_text_input_selection_offset(
     let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
         return Err(DocumentBindingError::WrongNodeKind);
     };
-    if !element.tag_name.eq_ignore_ascii_case("input") {
+    if !is_text_control_element(element) {
         return Err(DocumentBindingError::WrongNodeKind);
     }
     let Some((start, end)) = document.text_input_selection_offsets_utf16(handle.node_id) else {
@@ -1917,7 +1917,7 @@ fn read_text_input_selection_direction(
     let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
         return Err(DocumentBindingError::WrongNodeKind);
     };
-    if !element.tag_name.eq_ignore_ascii_case("input") {
+    if !is_text_control_element(element) {
         return Err(DocumentBindingError::WrongNodeKind);
     }
     Ok(document
@@ -2067,7 +2067,7 @@ fn read_readonly_attribute(
     let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
         return Err(DocumentBindingError::WrongNodeKind);
     };
-    if !element.tag_name.eq_ignore_ascii_case("input") {
+    if !is_text_control_element(element) {
         return Err(DocumentBindingError::WrongNodeKind);
     }
     Ok(element
@@ -2086,7 +2086,7 @@ fn set_readonly_attribute(
     let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
         return Err(DocumentBindingError::WrongNodeKind);
     };
-    if !element.tag_name.eq_ignore_ascii_case("input") {
+    if !is_text_control_element(element) {
         return Err(DocumentBindingError::WrongNodeKind);
     }
     document
@@ -2100,6 +2100,11 @@ fn is_disableable_element(element: &ElementData) -> bool {
     ]
     .iter()
     .any(|tag_name| element.tag_name.eq_ignore_ascii_case(tag_name))
+}
+
+fn is_text_control_element(element: &ElementData) -> bool {
+    element.tag_name.eq_ignore_ascii_case("input")
+        || element.tag_name.eq_ignore_ascii_case("textarea")
 }
 
 fn is_checkbox_input(element: &ElementData) -> bool {
