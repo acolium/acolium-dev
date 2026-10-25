@@ -42,6 +42,12 @@ Anchor `href` values remain decoded DOM attributes. The current style/layout/sce
 
 The connected explicit-radio owner sidecar retains one `NodeId` membership entry per radio with a `form` attribute; its table capacity is included in `DomMemoryStats` with the unique-reference owner table and copied ID bytes.
 
+## Text-control render sources
+
+Text-state `<input>` layout uses a render-only value accessor and retains only its visible grapheme-safe source prefix, capped at 4,096 UTF-8 bytes. Dirty values and clean defaults without CR/LF in that prefix are borrowed; when a clean default requires CR/LF removal, the accessor materializes only the bounded prefix plus one UTF-8 scalar for grapheme-boundary checking. Public `.value` reads remain complete. Textarea layout follows the corresponding bounded normalization contract described above. Ordinary DOM text nodes and broken-image alternative text remain complete scrollable sources and are not subject to this control-specific cap.
+
+`Document::textarea_value_revision` provides a cache-invalidation token for a textarea's live value. Descendant text changes, child insertions and effective live-value writes advance it; caret movement, unrelated document changes and no-op writes do not. The sparse revision map is allocated on demand, bounded by the node limit, and included in DOM memory accounting.
+
 ## Planned standards growth
 
 1. Continue replacing tokenizer shortcuts with explicit WHATWG states and exact character transitions, including tag-name, processing-instruction, declaration, and broader bogus-comment behavior, while retaining regression coverage for the implemented tag-open/end-tag-open transitions.
