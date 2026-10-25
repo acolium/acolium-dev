@@ -295,17 +295,21 @@ const DOM_BOOTSTRAP: &str = r#"
   const listenerOptionsFor = (options, includeAddOptions) => {
     let capture = false;
     let once = false;
+    let passive = false;
+    let signal = null;
     if (typeof options === "boolean") {
       capture = options;
     } else if (options !== undefined && options !== null) {
       capture = !!options.capture;
       if (includeAddOptions) {
+        passive = !!options.passive;
         once = !!options.once;
-        if (options.passive) throw new TypeErrorCtor("Passive event listeners are unsupported");
-        if (options.signal != null) throw new TypeErrorCtor("AbortSignal event listeners are unsupported");
+        signal = options.signal;
       }
     }
     if (capture) throw new TypeErrorCtor("Capture-phase event listeners are unsupported");
+    if (passive) throw new TypeErrorCtor("Passive event listeners are unsupported");
+    if (signal != null) throw new TypeErrorCtor("AbortSignal event listeners are unsupported");
     return once;
   };
   const removeListenerAt = (listeners, entry, index, runtime, generation, type, node) => {

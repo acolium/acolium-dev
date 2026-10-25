@@ -4708,6 +4708,12 @@ mod tests {
             runtime.evaluate("const action = document.getElementById('action'); const callback = () => {}; action.addEventListener('click', callback, { capture: false, once: false, passive: false, signal: null }); action.removeEventListener('click', callback, false); true"),
             Ok(ScriptValue::Boolean(true))
         );
+        assert_eq!(
+            runtime.evaluate("globalThis.optionReadOrder = []; const options = { get capture() { optionReadOrder.push('capture'); return false; }, get passive() { optionReadOrder.push('passive'); return false; }, get once() { optionReadOrder.push('once'); return false; }, get signal() { optionReadOrder.push('signal'); return null; } }; document.getElementById('action').addEventListener('click', () => {}, options); optionReadOrder.join(',')"),
+            Ok(ScriptValue::String(
+                "capture,passive,once,signal".into()
+            ))
+        );
         for source in [
             "document.getElementById('action').addEventListener('click', () => {}, true)",
             "document.getElementById('action').addEventListener('click', () => {}, { capture: true })",
