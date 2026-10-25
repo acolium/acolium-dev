@@ -5,6 +5,7 @@ Date: 2026-10-26
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
+- `e71d734a844380ce559c4f7f92901442543852d4` (`docs: record textarea visual navigation handover`), parent `d79f331a2408cae41cf98db0dac64a8f76e4501c`, received an exact GPT-6 Luna High review. The reviewer found a P2 documentation mismatch: the handover marked visual-row navigation complete while architecture, testing and evidence files still called it unsupported. This docs correction updates those behavior statements, including the roadmap and performance summary; the reviewer verified exact HEAD/parent, `git diff-tree --check` and `./scripts/assert-no-ci.sh`, and ran no tests for the docs-only commit.
 - Latest production-code commit: `d79f331a2408cae41cf98db0dac64a8f76e4501c` (`input: navigate textarea visual rows`), parent `b911d77bc7ae1ce75e07592859d9e73a2e80526c`. Its exact GPT-6 Luna High review found no actionable findings. The source adds layout-aware Up/Down movement between textarea visual rows and retains the nearest caret stop's physical X across short rows and wraps.
 - `b911d77bc7ae1ce75e07592859d9e73a2e80526c` (`platform: redraw after interleaved resize flush`) was reviewed against `4c3f3d7c279e4e89df6018abaa0db154e9ee7a8c`; its exact GPT-6 Luna High review found no actionable findings. It corrects the medium finding on `c6d8f5b` described below.
 - `4c3f3d7c279e4e89df6018abaa0db154e9ee7a8c` (`docs: record resize redraw handover`) was reviewed against `c6d8f5bef801fedd52edab526d76a0ca36773857`; exact review found no actionable findings. A handover records its own resolved hash and review in its successor.
@@ -217,7 +218,7 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 
 ## Why this handover was prepared
 
-Visual-row textarea navigation passed the full local gate, render smoke and nine-frame native image smoke, and its exact GPT-6 Luna High review found no actionable findings. This handover updates the stale resize status and records the correction to the interleaved-resize review finding. The app process launched, but CUA attachment timed out, so no manual textarea input was observed. Each handover commit's exact hash and review will be recorded in its successor. The overall product-readiness goal remains active.
+Visual-row textarea navigation passed the full local gate, render smoke and nine-frame native image smoke, and its exact GPT-6 Luna High source review found no actionable findings. Review of this handover commit found stale supporting-doc claims; this correction aligns architecture, testing, roadmap, performance and evidence records with the implemented behavior. The app process launched, but CUA attachment timed out, so no manual textarea input was observed. Each handover commit's exact hash and review will be recorded in its successor. The overall product-readiness goal remains active.
 
 ## Next bounded target
 
