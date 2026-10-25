@@ -35,7 +35,7 @@ Implement CSS `:read-only` and `:read-write` for Acrolium's supported text-input
 - `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` passed workspace/example tests, strict Clippy, formatting and local policy checks; the interactive demo passed 121 tests.
 - `./scripts/render-smoke.sh` matched its fixture. `cargo fmt --all --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
 - Three serial optimized `style_matching --mutability-only` runs measured added synthetic full style-pass medians of 15.4%, 12.1%, 12.4% and 12.5% at 128, 512, 2,048 and 4,096 inputs. The benchmark is synthetic; these measurements are characterization, not a general page-performance claim.
-- The logical scratch estimate is 24 KiB at 4,096 nodes and 256 KiB at the 65,536-node limit on the 32-bit `NodeId` target. This does not measure allocator overhead or process RSS.
+- The three logical bitsets total at most 24 KiB at the 65,536-node limit; the explicit traversal stack is at most 256 KiB on the measured target. Both are pass-local. These figures exclude allocator overhead and process RSS.
 
 ## Verification not performed
 
