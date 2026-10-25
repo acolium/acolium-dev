@@ -2880,6 +2880,7 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .collect(),
             "border-style" => match value.to_ascii_lowercase().as_str() {
                 "none" => Some(Property::BorderStyle(BorderStyle::None)),
+                "hidden" => Some(Property::BorderStyle(BorderStyle::Hidden)),
                 "solid" => Some(Property::BorderStyle(BorderStyle::Solid)),
                 _ => None,
             }
@@ -3403,13 +3404,17 @@ fn parse_border_shorthand(source: &str) -> Option<[Property; 3]> {
             }
             widths = [width; 4];
             saw_width = true;
-        } else if component.eq_ignore_ascii_case("none") || component.eq_ignore_ascii_case("solid")
+        } else if component.eq_ignore_ascii_case("none")
+            || component.eq_ignore_ascii_case("hidden")
+            || component.eq_ignore_ascii_case("solid")
         {
             if saw_style {
                 return None;
             }
             style = if component.eq_ignore_ascii_case("none") {
                 BorderStyle::None
+            } else if component.eq_ignore_ascii_case("hidden") {
+                BorderStyle::Hidden
             } else {
                 BorderStyle::Solid
             };
@@ -4423,6 +4428,24 @@ mod tests {
                 Property::BorderWidths([1.0, 2.0, 3.0, 4.0]),
                 Property::BorderStyle(BorderStyle::Solid),
                 Property::BorderColor(None),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_hidden_border_style_and_rejects_duplicate_shorthand_styles() {
+        assert_eq!(
+            parse_declarations(
+                "border-style: HIDDEN; border: hidden; border: 2px HiDdEn blue; border: hidden solid; border: solid hidden;"
+            ),
+            [
+                Property::BorderStyle(BorderStyle::Hidden),
+                Property::BorderWidths([3.0; 4]),
+                Property::BorderStyle(BorderStyle::Hidden),
+                Property::BorderColor(None),
+                Property::BorderWidths([2.0; 4]),
+                Property::BorderStyle(BorderStyle::Hidden),
+                Property::BorderColor(Some(Color::rgb(0, 0, 255))),
             ]
         );
     }

@@ -108,6 +108,7 @@ impl Color {
 pub enum BorderStyle {
     #[default]
     None,
+    Hidden,
     Solid,
 }
 
@@ -2293,6 +2294,45 @@ mod tests {
         let explicit = style_for("explicit");
         assert_eq!(explicit.color, Color::rgb(255, 0, 0));
         assert_eq!(explicit.border.color, Color::rgb(0, 0, 255));
+    }
+
+    #[test]
+    fn hidden_border_style_uses_zero_width_and_respects_cascade() {
+        let document = parse(
+            "<style>#longhand { border: thick solid red; border-style: HIDDEN; } #shorthand { border-style:hidden; border:thin hidden blue; } #important { border-style:hidden !important; border:thick solid green; } #later { border-style:hidden; border-style:solid; }</style><div id='longhand'></div><div id='shorthand'></div><div id='important'></div><div id='later'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node).border
+        };
+
+        let longhand = style_for("longhand");
+        assert_eq!(longhand.widths, [5.0; 4]);
+        assert_eq!(longhand.style, BorderStyle::Hidden);
+        assert_eq!(longhand.used_widths(), [0.0; 4]);
+
+        let shorthand = style_for("shorthand");
+        assert_eq!(shorthand.widths, [1.0; 4]);
+        assert_eq!(shorthand.style, BorderStyle::Hidden);
+        assert_eq!(shorthand.color, Color::rgb(0, 0, 255));
+        assert_eq!(shorthand.used_widths(), [0.0; 4]);
+
+        let important = style_for("important");
+        assert_eq!(important.widths, [5.0; 4]);
+        assert_eq!(important.style, BorderStyle::Hidden);
+        assert_eq!(important.used_widths(), [0.0; 4]);
+
+        let later = style_for("later");
+        assert_eq!(later.style, BorderStyle::Solid);
+        assert_eq!(later.used_widths(), [3.0; 4]);
     }
 
     #[test]

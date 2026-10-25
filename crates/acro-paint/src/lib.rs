@@ -1434,6 +1434,36 @@ mod tests {
     }
 
     #[test]
+    fn hidden_border_has_zero_used_width_and_emits_no_paint() {
+        let document =
+            parse("<div style='width:40px;height:20px;border:thick hidden #123456'></div>")
+                .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+
+        let fragment = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.border.color == Color::rgb(18, 52, 86))
+            .unwrap();
+        assert_eq!(fragment.border.style, acro_style::BorderStyle::Hidden);
+        assert_eq!(fragment.border.widths, [5.0; 4]);
+        assert_eq!(fragment.border.used_widths(), [0.0; 4]);
+
+        let display = build_display_list(&layout);
+        assert_eq!(
+            display
+                .commands
+                .iter()
+                .filter(|command| matches!(command,
+                    DisplayCommand::FillRect { color, .. } if *color == Color::rgb(18, 52, 86)))
+                .count(),
+            0
+        );
+    }
+
+    #[test]
     fn per_side_border_width_longhands_reach_asymmetric_painted_rectangles() {
         let document = parse(
             "<div style='width:40px;height:20px;border:4px solid #123456;border-top-width:thin;border-right-width:medium;border-bottom-width:thick;border-left-width:4px'></div>",
