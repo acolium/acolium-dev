@@ -184,6 +184,7 @@ dependencies = [
  "acro-scene",
  "acro-script",
  "acro-style",
+ "unicode-segmentation",
  "winit",
 ]
 

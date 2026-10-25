@@ -33,11 +33,14 @@ const MAX_CLIP_CONTEXT_BUFFER_BYTES: u64 = 8 * 1024 * 1024;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WgpuFrameMetrics {
     pub scene_rebuilt: bool,
+    pub viewport_overlay_rebuilt: bool,
     pub selection_overlay_rebuilt: bool,
     pub viewport_feedback_rebuilt: bool,
     pub scene_rebuild_cpu_ns: u64,
     pub text_processing_ns: u64,
     pub text_commands_processed: usize,
+    pub viewport_overlay_text_processing_ns: u64,
+    pub viewport_overlay_text_commands_processed: usize,
     pub shaping_cache_hit_count: usize,
     pub shaping_cache_miss_count: usize,
     pub shaping_cache_run_count: usize,
@@ -67,6 +70,9 @@ pub struct WgpuFrameMetrics {
     pub vertex_buffer_used_bytes: u64,
     pub vertex_buffer_capacity_bytes: u64,
     pub vertex_scratch_capacity_bytes: u64,
+    pub viewport_overlay_vertex_buffer_used_bytes: u64,
+    pub viewport_overlay_vertex_buffer_capacity_bytes: u64,
+    pub viewport_overlay_vertex_scratch_capacity_bytes: u64,
     pub selection_vertex_scratch_capacity_bytes: u64,
     pub selection_vertex_buffer_capacity_bytes: u64,
     pub viewport_feedback_rect_count: usize,
@@ -275,6 +281,13 @@ pub struct WgpuRenderer {
     blit_buffer: wgpu::Buffer,
     vertices: Vec<Vertex>,
     draw_batches: Vec<DrawBatch>,
+    viewport_overlay_vertices: Vec<Vertex>,
+    viewport_overlay_draw_batches: Vec<DrawBatch>,
+    viewport_overlay_vertex_buffer: Option<wgpu::Buffer>,
+    viewport_overlay_vertex_count: u32,
+    cached_viewport_overlay_revision: Option<u64>,
+    cached_viewport_overlay_viewport: Option<Size>,
+    cached_viewport_overlay_scale_factor: f32,
     image_textures: HashMap<ImageResourceId, ImageTexture>,
     image_texture_bytes: u64,
     vertex_buffer: Option<wgpu::Buffer>,
@@ -546,6 +559,13 @@ impl WgpuRenderer {
             blit_buffer,
             vertices: Vec::new(),
             draw_batches: Vec::new(),
+            viewport_overlay_vertices: Vec::new(),
+            viewport_overlay_draw_batches: Vec::new(),
+            viewport_overlay_vertex_buffer: None,
+            viewport_overlay_vertex_count: 0,
+            cached_viewport_overlay_revision: None,
+            cached_viewport_overlay_viewport: None,
+            cached_viewport_overlay_scale_factor: 0.0,
             image_textures: HashMap::new(),
             image_texture_bytes: 0,
             vertex_buffer: None,
@@ -632,6 +652,14 @@ impl WgpuRenderer {
         self.last_frame_metrics.vertex_buffer_capacity_bytes =
             self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size);
         self.last_frame_metrics
+            .viewport_overlay_vertex_buffer_used_bytes =
+            u64::from(self.viewport_overlay_vertex_count) * std::mem::size_of::<Vertex>() as u64;
+        self.last_frame_metrics
+            .viewport_overlay_vertex_buffer_capacity_bytes = self
+            .viewport_overlay_vertex_buffer
+            .as_ref()
+            .map_or(0, wgpu::Buffer::size);
+        self.last_frame_metrics
             .selection_vertex_buffer_capacity_bytes = self
             .selection_vertex_buffer
             .as_ref()
@@ -643,6 +671,13 @@ impl WgpuRenderer {
             .map_or(0, wgpu::Buffer::size);
         self.last_frame_metrics.vertex_scratch_capacity_bytes = u64::try_from(
             self.vertices
+                .capacity()
+                .saturating_mul(std::mem::size_of::<Vertex>()),
+        )
+        .unwrap_or(u64::MAX);
+        self.last_frame_metrics
+            .viewport_overlay_vertex_scratch_capacity_bytes = u64::try_from(
+            self.viewport_overlay_vertices
                 .capacity()
                 .saturating_mul(std::mem::size_of::<Vertex>()),
         )
@@ -681,6 +716,10 @@ impl WgpuRenderer {
             + self.blit_buffer.size()
             + self.image_texture_bytes
             + self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size)
+            + self
+                .viewport_overlay_vertex_buffer
+                .as_ref()
+                .map_or(0, wgpu::Buffer::size)
             + self
                 .selection_vertex_buffer
                 .as_ref()
@@ -782,6 +821,34 @@ impl WgpuRenderer {
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         }));
+        self.update_gpu_capacity_bytes();
+        Ok(())
+    }
+
+    fn ensure_viewport_overlay_vertex_buffer_capacity(
+        &mut self,
+        used_bytes: u64,
+    ) -> Result<(), WgpuRendererError> {
+        let minimum_bytes = std::mem::size_of::<Vertex>() as u64;
+        let required_bytes = used_bytes.max(minimum_bytes);
+        if required_bytes > MAX_RENDER_VERTEX_BYTES {
+            return Err(WgpuRendererError::SceneTooLarge);
+        }
+        let current_bytes = self
+            .viewport_overlay_vertex_buffer
+            .as_ref()
+            .map_or(0, wgpu::Buffer::size);
+        if current_bytes >= required_bytes {
+            return Ok(());
+        }
+        let capacity_bytes = next_vertex_buffer_capacity(current_bytes, required_bytes);
+        self.viewport_overlay_vertex_buffer =
+            Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Acrolium reusable viewport overlay vertices"),
+                size: capacity_bytes,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
         self.update_gpu_capacity_bytes();
         Ok(())
     }
@@ -929,8 +996,10 @@ impl WgpuRenderer {
         for attempt in 0..2 {
             self.vertices.clear();
             self.draw_batches.clear();
+            self.viewport_overlay_vertices.clear();
+            self.viewport_overlay_draw_batches.clear();
             self.atlas.begin_rebuild();
-            let text_metrics =
+            let page_text_metrics =
                 match self.build_scene_vertices(scene, frame, &mut pending_image_textures) {
                     Ok(metrics) => metrics,
                     Err(WgpuRendererError::AtlasFull) if attempt == 0 => {
@@ -940,42 +1009,35 @@ impl WgpuRenderer {
                     Err(error) => return Err(error),
                 };
             self.selection_draw_batch_start = self.draw_batches.len();
-
-            let atlas_upload_region_count = self.atlas.dirty_upload_regions().len();
-            let atlas_upload_bytes = self
-                .atlas
-                .dirty_upload_regions()
-                .iter()
-                .map(|region| region.width as usize * region.height as usize)
-                .sum::<usize>();
-            if atlas_upload_bytes > 0 {
-                let atlas_pixels = self.atlas.pixels();
-                for region in self.atlas.dirty_upload_regions() {
-                    self.queue.write_texture(
-                        wgpu::TexelCopyTextureInfo {
-                            texture: &self.atlas_texture,
-                            mip_level: 0,
-                            origin: wgpu::Origin3d {
-                                x: region.x,
-                                y: region.y,
-                                z: 0,
-                            },
-                            aspect: wgpu::TextureAspect::All,
-                        },
-                        &atlas_pixels[(region.y * ATLAS_SIZE + region.x) as usize..],
-                        wgpu::TexelCopyBufferLayout {
-                            offset: 0,
-                            bytes_per_row: Some(ATLAS_SIZE),
-                            rows_per_image: Some(region.height),
-                        },
-                        wgpu::Extent3d {
-                            width: region.width,
-                            height: region.height,
-                            depth_or_array_layers: 1,
-                        },
-                    );
+            std::mem::swap(&mut self.vertices, &mut self.viewport_overlay_vertices);
+            std::mem::swap(
+                &mut self.draw_batches,
+                &mut self.viewport_overlay_draw_batches,
+            );
+            let overlay_result = self.build_viewport_overlay_vertices(scene, frame);
+            std::mem::swap(&mut self.vertices, &mut self.viewport_overlay_vertices);
+            std::mem::swap(
+                &mut self.draw_batches,
+                &mut self.viewport_overlay_draw_batches,
+            );
+            let overlay_text_metrics = match overlay_result {
+                Ok(metrics) => metrics,
+                Err(WgpuRendererError::AtlasFull) if attempt == 0 => {
+                    self.atlas.clear();
+                    continue;
                 }
-            }
+                Err(error) => return Err(error),
+            };
+            let text_metrics = TextProcessingMetrics {
+                duration_ns: page_text_metrics
+                    .duration_ns
+                    .saturating_add(overlay_text_metrics.duration_ns),
+                command_count: page_text_metrics
+                    .command_count
+                    .saturating_add(overlay_text_metrics.command_count),
+            };
+
+            let (atlas_upload_region_count, atlas_upload_bytes) = self.upload_dirty_glyph_atlas();
 
             self.vertex_count =
                 u32::try_from(self.vertices.len()).map_err(|_| WgpuRendererError::SceneTooLarge)?;
@@ -991,17 +1053,134 @@ impl WgpuRenderer {
                     bytemuck::cast_slice(self.vertices.as_slice()),
                 );
             }
+            self.viewport_overlay_vertex_count =
+                u32::try_from(self.viewport_overlay_vertices.len())
+                    .map_err(|_| WgpuRendererError::SceneTooLarge)?;
+            let viewport_overlay_upload_bytes = u64::from(self.viewport_overlay_vertex_count)
+                * std::mem::size_of::<Vertex>() as u64;
+            self.ensure_viewport_overlay_vertex_buffer_capacity(viewport_overlay_upload_bytes)?;
+            if viewport_overlay_upload_bytes > 0 {
+                self.queue.write_buffer(
+                    self.viewport_overlay_vertex_buffer
+                        .as_ref()
+                        .expect("capacity allocation creates the viewport overlay buffer"),
+                    0,
+                    bytemuck::cast_slice(self.viewport_overlay_vertices.as_slice()),
+                );
+            }
             self.last_frame_metrics.glyph_atlas_upload_bytes = atlas_upload_bytes as u64;
             self.last_frame_metrics.glyph_atlas_upload_region_count = atlas_upload_region_count;
             self.update_gpu_capacity_bytes();
-            self.last_upload_bytes += atlas_upload_bytes as u64 + vertex_upload_bytes;
+            self.last_upload_bytes +=
+                atlas_upload_bytes as u64 + vertex_upload_bytes + viewport_overlay_upload_bytes;
             self.cached_scene_generation = Some(frame.scene_generation);
             self.cached_viewport = Some(frame.logical_viewport);
             self.cached_scale_factor = frame.scale_factor;
+            self.cached_viewport_overlay_revision = Some(scene.viewport_overlay_revision());
+            self.cached_viewport_overlay_viewport = Some(frame.logical_viewport);
+            self.cached_viewport_overlay_scale_factor = frame.scale_factor;
+            self.last_frame_metrics.viewport_overlay_rebuilt = true;
+            self.last_frame_metrics.viewport_overlay_text_processing_ns =
+                overlay_text_metrics.duration_ns;
+            self.last_frame_metrics
+                .viewport_overlay_text_commands_processed = overlay_text_metrics.command_count;
             return Ok(text_metrics);
         }
 
         Err(WgpuRendererError::AtlasFull)
+    }
+
+    fn rebuild_viewport_overlay(
+        &mut self,
+        scene: &Scene,
+        frame: FrameDescriptor,
+    ) -> Result<TextProcessingMetrics, WgpuRendererError> {
+        std::mem::swap(&mut self.vertices, &mut self.viewport_overlay_vertices);
+        std::mem::swap(
+            &mut self.draw_batches,
+            &mut self.viewport_overlay_draw_batches,
+        );
+        self.vertices.clear();
+        self.draw_batches.clear();
+        let started = Instant::now();
+        let result = self.build_viewport_overlay_vertices(scene, frame);
+        let build_duration_ns = elapsed_ns(started);
+        std::mem::swap(&mut self.vertices, &mut self.viewport_overlay_vertices);
+        std::mem::swap(
+            &mut self.draw_batches,
+            &mut self.viewport_overlay_draw_batches,
+        );
+        let mut text_metrics = result?;
+        text_metrics.duration_ns = build_duration_ns;
+
+        self.viewport_overlay_vertex_count = u32::try_from(self.viewport_overlay_vertices.len())
+            .map_err(|_| WgpuRendererError::SceneTooLarge)?;
+        let overlay_upload_bytes =
+            u64::from(self.viewport_overlay_vertex_count) * std::mem::size_of::<Vertex>() as u64;
+        self.ensure_viewport_overlay_vertex_buffer_capacity(overlay_upload_bytes)?;
+        if overlay_upload_bytes > 0 {
+            self.queue.write_buffer(
+                self.viewport_overlay_vertex_buffer
+                    .as_ref()
+                    .expect("capacity allocation creates the viewport overlay buffer"),
+                0,
+                bytemuck::cast_slice(self.viewport_overlay_vertices.as_slice()),
+            );
+        }
+        let (atlas_upload_region_count, atlas_upload_bytes) = self.upload_dirty_glyph_atlas();
+        self.last_frame_metrics.glyph_atlas_upload_bytes = atlas_upload_bytes as u64;
+        self.last_frame_metrics.glyph_atlas_upload_region_count = atlas_upload_region_count;
+        self.last_upload_bytes = self
+            .last_upload_bytes
+            .saturating_add(overlay_upload_bytes)
+            .saturating_add(atlas_upload_bytes as u64);
+        self.cached_viewport_overlay_revision = Some(scene.viewport_overlay_revision());
+        self.cached_viewport_overlay_viewport = Some(frame.logical_viewport);
+        self.cached_viewport_overlay_scale_factor = frame.scale_factor;
+        self.last_frame_metrics.viewport_overlay_rebuilt = true;
+        self.last_frame_metrics.viewport_overlay_text_processing_ns = text_metrics.duration_ns;
+        self.last_frame_metrics
+            .viewport_overlay_text_commands_processed = text_metrics.command_count;
+        self.update_gpu_capacity_bytes();
+        Ok(text_metrics)
+    }
+
+    fn upload_dirty_glyph_atlas(&mut self) -> (usize, usize) {
+        let regions = self.atlas.dirty_upload_regions();
+        let region_count = regions.len();
+        let upload_bytes = regions
+            .iter()
+            .map(|region| region.width as usize * region.height as usize)
+            .sum::<usize>();
+        if upload_bytes > 0 {
+            let atlas_pixels = self.atlas.pixels();
+            for region in regions {
+                self.queue.write_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &self.atlas_texture,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d {
+                            x: region.x,
+                            y: region.y,
+                            z: 0,
+                        },
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    &atlas_pixels[(region.y * ATLAS_SIZE + region.x) as usize..],
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(ATLAS_SIZE),
+                        rows_per_image: Some(region.height),
+                    },
+                    wgpu::Extent3d {
+                        width: region.width,
+                        height: region.height,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+        }
+        (region_count, upload_bytes)
     }
 
     fn prepare_clip_contexts(
@@ -1169,6 +1348,9 @@ impl WgpuRenderer {
                 clip_instance = 0;
                 continue;
             }
+            if viewport_overlay {
+                continue;
+            }
             let vertex_start = self.vertices.len();
             let texture = match command {
                 DisplayCommand::DrawImage { resource, .. } => BatchTexture::Image(*resource),
@@ -1325,6 +1507,68 @@ impl WgpuRenderer {
                 clip_instance,
                 viewport_overlay,
             )?;
+        }
+        Ok(text_metrics)
+    }
+
+    fn build_viewport_overlay_vertices(
+        &mut self,
+        scene: &Scene,
+        frame: FrameDescriptor,
+    ) -> Result<TextProcessingMetrics, WgpuRendererError> {
+        let Some(overlay_start) = viewport_overlay_start(scene.commands())
+            .map_err(WgpuRendererError::InvalidViewportOverlay)?
+        else {
+            return Ok(TextProcessingMetrics::default());
+        };
+        let mut text_metrics = TextProcessingMetrics::default();
+        for command in &scene.commands()[overlay_start + 1..] {
+            let vertex_start = self.vertices.len();
+            match command {
+                DisplayCommand::FillRect { rect, color } => {
+                    if !append_quad(
+                        &mut self.vertices,
+                        *rect,
+                        [0.0; 4],
+                        *color,
+                        0.0,
+                        frame.logical_viewport,
+                    ) {
+                        return Err(WgpuRendererError::SceneTooLarge);
+                    }
+                }
+                DisplayCommand::DrawViewportText {
+                    text,
+                    origin,
+                    baseline_y,
+                    color,
+                    font_size,
+                    font_weight,
+                    italic,
+                } => {
+                    let started = Instant::now();
+                    text_metrics.command_count = text_metrics.command_count.saturating_add(1);
+                    self.append_text(
+                        text,
+                        *origin,
+                        *baseline_y,
+                        *color,
+                        *font_size,
+                        *font_weight,
+                        *italic,
+                        frame.scale_factor,
+                        frame.logical_viewport,
+                    )?;
+                    text_metrics.duration_ns =
+                        text_metrics.duration_ns.saturating_add(elapsed_ns(started));
+                }
+                _ => {
+                    return Err(WgpuRendererError::InvalidViewportOverlay(
+                        acro_paint::ViewportOverlayError::UnsupportedCommand,
+                    ));
+                }
+            }
+            self.append_draw_batch(BatchTexture::GlyphAtlas, vertex_start, None, 0, true)?;
         }
         Ok(text_metrics)
     }
@@ -1719,6 +1963,35 @@ impl GpuRenderer for WgpuRenderer {
             self.last_frame_metrics.text_commands_processed = text_metrics.command_count;
             self.last_frame_metrics.glyph_rasterization_count = self.atlas.rasterization_count();
             self.last_frame_metrics.glyph_atlas_dirty_bytes = self.atlas.dirty_texel_bytes();
+        } else if self.cached_viewport_overlay_revision != Some(scene.viewport_overlay_revision())
+            || self.cached_viewport_overlay_viewport != Some(frame.logical_viewport)
+            || self.cached_viewport_overlay_scale_factor != frame.scale_factor
+        {
+            self.atlas.begin_rebuild();
+            match self.rebuild_viewport_overlay(scene, frame) {
+                Ok(text_metrics) => {
+                    self.last_frame_metrics.text_processing_ns = text_metrics.duration_ns;
+                    self.last_frame_metrics.text_commands_processed = text_metrics.command_count;
+                    self.last_frame_metrics.glyph_rasterization_count =
+                        self.atlas.rasterization_count();
+                    self.last_frame_metrics.glyph_atlas_dirty_bytes =
+                        self.atlas.dirty_texel_bytes();
+                }
+                Err(WgpuRendererError::AtlasFull) => {
+                    self.atlas.clear();
+                    let started = Instant::now();
+                    let text_metrics = self.rebuild_scene(scene, frame)?;
+                    self.last_frame_metrics.scene_rebuilt = true;
+                    self.last_frame_metrics.scene_rebuild_cpu_ns = elapsed_ns(started);
+                    self.last_frame_metrics.text_processing_ns = text_metrics.duration_ns;
+                    self.last_frame_metrics.text_commands_processed = text_metrics.command_count;
+                    self.last_frame_metrics.glyph_rasterization_count =
+                        self.atlas.rasterization_count();
+                    self.last_frame_metrics.glyph_atlas_dirty_bytes =
+                        self.atlas.dirty_texel_bytes();
+                }
+                Err(error) => return Err(error),
+            }
         }
         if self.cached_selection_overlay_revision != Some(scene.selection_overlay_revision())
             || self.cached_selection_viewport != Some(frame.logical_viewport)
@@ -1804,6 +2077,8 @@ impl GpuRenderer for WgpuRenderer {
             ..frame.scissor
         };
         let scene_drawn = width > 0 && height > 0 && self.vertex_count > 0;
+        let viewport_overlay_drawn =
+            width > 0 && height > 0 && self.viewport_overlay_vertex_count > 0;
         let selection_drawn = width > 0 && height > 0 && self.selection_vertex_count > 0;
         let viewport_feedback_drawn =
             width > 0 && height > 0 && self.viewport_feedback_vertex_count > 0;
@@ -1892,22 +2167,22 @@ impl GpuRenderer for WgpuRenderer {
                     );
                 }
             }
-            if scene_drawn {
-                if selection_drawn {
-                    pass.set_vertex_buffer(0, vertex_buffer.slice(..));
-                }
+            if viewport_overlay_drawn {
                 pass.set_bind_group(1, &self.viewport_transform_bind_group, &[]);
+                pass.set_vertex_buffer(
+                    0,
+                    self.viewport_overlay_vertex_buffer
+                        .as_ref()
+                        .expect("non-empty viewport overlay allocates a vertex buffer")
+                        .slice(..),
+                );
                 pass.set_scissor_rect(
                     viewport_scissor.x,
                     viewport_scissor.y,
                     viewport_scissor.width,
                     viewport_scissor.height,
                 );
-                for batch in self
-                    .draw_batches
-                    .iter()
-                    .filter(|batch| batch.viewport_overlay)
-                {
+                for batch in &self.viewport_overlay_draw_batches {
                     let bind_group = match batch.texture {
                         BatchTexture::GlyphAtlas => &self.atlas_bind_group,
                         BatchTexture::Image(resource) => {
@@ -1978,7 +2253,7 @@ impl GpuRenderer for WgpuRenderer {
             u32::try_from(
                 self.draw_batches
                     .iter()
-                    .filter(|batch| !batch.selection_overlay)
+                    .filter(|batch| !batch.selection_overlay && !batch.viewport_overlay)
                     .count(),
             )
             .unwrap_or(u32::MAX)
@@ -2007,20 +2282,15 @@ impl GpuRenderer for WgpuRenderer {
         } else {
             0
         };
-        self.last_frame_metrics.viewport_overlay_draw_call_count = if scene_drawn {
-            u32::try_from(
-                self.draw_batches
-                    .iter()
-                    .filter(|batch| batch.viewport_overlay)
-                    .count(),
-            )
-            .unwrap_or(u32::MAX)
+        self.last_frame_metrics.viewport_overlay_draw_call_count = if viewport_overlay_drawn {
+            u32::try_from(self.viewport_overlay_draw_batches.len()).unwrap_or(u32::MAX)
         } else {
             0
         };
         self.last_frame_metrics.viewport_feedback_draw_call_count =
             u32::from(viewport_feedback_drawn);
         self.last_frame_metrics.draw_call_count = scene_draw_call_count
+            .saturating_add(self.last_frame_metrics.viewport_overlay_draw_call_count)
             .saturating_add(u32::from(selection_drawn))
             .saturating_add(u32::from(viewport_feedback_drawn))
             .saturating_add(u32::from(capture_frame));
@@ -2063,7 +2333,9 @@ impl GpuRenderer for WgpuRenderer {
         self.vertices = Vec::new();
         self.selection_vertices = Vec::new();
         self.viewport_feedback_vertices = Vec::new();
+        self.viewport_overlay_vertices = Vec::new();
         self.draw_batches = Vec::new();
+        self.viewport_overlay_draw_batches = Vec::new();
         self.selection_draw_batch_start = 0;
         self.image_textures.clear();
         self.image_texture_bytes = 0;
@@ -2072,9 +2344,14 @@ impl GpuRenderer for WgpuRenderer {
         self.vertex_buffer = None;
         self.selection_vertex_buffer = None;
         self.viewport_feedback_vertex_buffer = None;
+        self.viewport_overlay_vertex_buffer = None;
+        self.viewport_overlay_vertex_count = 0;
         self.frame_target = None;
         self.frame_target_bytes = 0;
         self.cached_scene_generation = None;
+        self.cached_viewport_overlay_revision = None;
+        self.cached_viewport_overlay_viewport = None;
+        self.cached_viewport_overlay_scale_factor = 0.0;
         self.cached_selection_overlay_revision = None;
         self.cached_selection_viewport = None;
         self.viewport_feedback_vertex_count = 0;

@@ -7,7 +7,7 @@ use acro_image::{DecodedImage, ImageResourceId, ImageResourceStats, ImageResourc
 use acro_layout::{ClipContext, CopyTextNode, MAX_CLIP_CONTEXT_DEPTH, TextInputHitFragment};
 use acro_paint::{
     DisplayCommand, DisplayList, HitTestItem, ImageHitRegion, LinkHitRegion, NO_CLIP_CONTEXT_ID,
-    TextHitRegion,
+    TextHitRegion, ViewportOverlayError, viewport_overlay_start,
 };
 use acro_style::Color;
 use acro_text::{ShapedText, ShapedTextId, TextResourceId, TextResources};
@@ -90,6 +90,7 @@ pub struct Scene {
     selection_rects: Vec<acro_geometry::Rect>,
     selection_clip_context_ids: Vec<u32>,
     selection_overlay_revision: u64,
+    viewport_overlay_revision: u64,
     viewport_feedback_rects: Vec<(Rect, Color)>,
     viewport_feedback_revision: u64,
 }
@@ -105,6 +106,58 @@ impl Scene {
     #[must_use]
     pub fn commands(&self) -> &[DisplayCommand] {
         &self.commands
+    }
+
+    #[must_use]
+    pub const fn viewport_overlay_revision(&self) -> u64 {
+        self.viewport_overlay_revision
+    }
+
+    /// Updates one viewport-text command without replacing page content or its scene generation.
+    /// The index counts commands after `BeginViewportOverlay`.
+    pub fn update_viewport_overlay_text(
+        &mut self,
+        overlay_index: usize,
+        text: std::sync::Arc<str>,
+    ) -> Result<bool, ViewportOverlayError> {
+        let Some(overlay_start) = viewport_overlay_start(&self.commands)? else {
+            return Err(ViewportOverlayError::TextOutsideSection);
+        };
+        let command_index = overlay_start
+            .checked_add(1)
+            .and_then(|index| index.checked_add(overlay_index))
+            .ok_or(ViewportOverlayError::UnsupportedCommand)?;
+        let Some(DisplayCommand::DrawViewportText {
+            text: current_text, ..
+        }) = self.commands.get(command_index)
+        else {
+            return Err(ViewportOverlayError::UnsupportedCommand);
+        };
+        let current_len = current_text.len();
+        if current_text == &text {
+            return Ok(false);
+        }
+        let text_bytes = self.commands[overlay_start + 1..]
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::DrawViewportText { text, .. } => Some(text.len()),
+                _ => None,
+            })
+            .fold(0usize, usize::saturating_add)
+            .saturating_sub(current_len)
+            .saturating_add(text.len());
+        if text_bytes > acro_paint::MAX_VIEWPORT_OVERLAY_TEXT_BYTES {
+            return Err(ViewportOverlayError::TextTooLong);
+        }
+        let Some(DisplayCommand::DrawViewportText {
+            text: current_text, ..
+        }) = self.commands.get_mut(command_index)
+        else {
+            return Err(ViewportOverlayError::UnsupportedCommand);
+        };
+        *current_text = text;
+        self.viewport_overlay_revision = self.viewport_overlay_revision.wrapping_add(1);
+        Ok(true)
     }
 
     #[must_use]
@@ -723,6 +776,7 @@ impl Scene {
             self.viewport_feedback_revision = self.viewport_feedback_revision.wrapping_add(1);
         }
         self.generation.0 = self.generation.0.wrapping_add(1);
+        self.viewport_overlay_revision = self.viewport_overlay_revision.wrapping_add(1);
         self.generation
     }
 
@@ -844,7 +898,7 @@ mod tests {
     use acro_layout::{ClipContext, TextMeasurer, layout_document};
     use acro_paint::{
         DisplayCommand, DisplayList, HitTestItem, ImageHitRegion, LinkHitRegion,
-        NO_CLIP_CONTEXT_ID, TextHitRegion, build_display_list,
+        NO_CLIP_CONTEXT_ID, TextHitRegion, ViewportOverlayError, build_display_list,
     };
     use acro_style::{
         Color, StyleInteractionState, compute_styles, compute_styles_with_interaction_state,
@@ -1573,6 +1627,75 @@ mod tests {
         scene.replace(&DisplayList::default());
         assert!(scene.viewport_feedback_rects().is_empty());
         assert_eq!(scene.viewport_feedback_revision(), revision + 3);
+    }
+
+    #[test]
+    fn viewport_overlay_text_updates_without_replacing_page_content() {
+        let page_command = DisplayCommand::ClearCanvas {
+            color: Color::rgb(12, 16, 20),
+        };
+        let initial = [
+            DisplayCommand::FillRect {
+                rect: Rect::new(0.0, 0.0, 100.0, 48.0),
+                color: Color::rgb(32, 36, 44),
+            },
+            DisplayCommand::DrawViewportText {
+                text: Arc::from("fixture://local/index.html"),
+                origin: Point::new(204.0, 0.0),
+                baseline_y: 28.0,
+                color: Color::WHITE,
+                font_size: 13.0,
+                font_weight: 400,
+                italic: false,
+            },
+            DisplayCommand::DrawViewportText {
+                text: Arc::from(""),
+                origin: Point::new(204.0, 0.0),
+                baseline_y: 45.0,
+                color: Color::rgb(255, 132, 132),
+                font_size: 8.0,
+                font_weight: 400,
+                italic: false,
+            },
+        ];
+        let mut display = DisplayList {
+            commands: vec![page_command.clone()],
+            ..DisplayList::default()
+        };
+        display.append_viewport_overlay(&initial).unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&display);
+        let generation = scene.generation();
+        let overlay_revision = scene.viewport_overlay_revision();
+        assert_eq!(scene.commands()[0], page_command);
+        assert!(
+            scene
+                .update_viewport_overlay_text(1, Arc::from("fixture://local/details.html"))
+                .unwrap()
+        );
+        assert_eq!(scene.generation(), generation);
+        assert_eq!(scene.viewport_overlay_revision(), overlay_revision + 1);
+        assert_eq!(scene.commands()[0], page_command);
+        assert!(matches!(
+            &scene.commands()[3],
+            DisplayCommand::DrawViewportText { text, .. }
+                if text.as_ref() == "fixture://local/details.html"
+        ));
+        assert!(
+            !scene
+                .update_viewport_overlay_text(1, Arc::from("fixture://local/details.html"))
+                .unwrap()
+        );
+        assert_eq!(scene.viewport_overlay_revision(), overlay_revision + 1);
+
+        let too_long =
+            Arc::<str>::from("x".repeat(acro_paint::MAX_VIEWPORT_OVERLAY_TEXT_BYTES + 1));
+        assert_eq!(
+            scene.update_viewport_overlay_text(2, too_long),
+            Err(ViewportOverlayError::TextTooLong)
+        );
+        assert_eq!(scene.commands()[0], page_command);
+        assert_eq!(scene.generation(), generation);
     }
 
     #[test]
