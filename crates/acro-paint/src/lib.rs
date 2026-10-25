@@ -152,6 +152,7 @@ pub struct TextHitRegion {
     pub shaped_text: Option<ShapedTextId>,
     pub rect: Rect,
     pub clip_rect: Option<Rect>,
+    pub clip_context_id: u32,
     pub cursor: Cursor,
 }
 
@@ -162,6 +163,7 @@ pub struct ImageHitRegion {
     pub alt_text: Option<TextResourceId>,
     pub rect: Rect,
     pub clip_rect: Option<Rect>,
+    pub clip_context_id: u32,
     pub cursor: Cursor,
 }
 
@@ -405,6 +407,7 @@ pub fn build_display_list_with_images(
                         alt_text: fragment.alt_text,
                         rect: fragment.rect,
                         clip_rect,
+                        clip_context_id: encoded_clip_context_id(clip_state.context_id),
                         cursor: fragment.cursor,
                     });
                     Some(image_hit_regions.len() - 1)
@@ -475,6 +478,7 @@ pub fn build_display_list_with_images(
                         shaped_text: fragment.shaped_text,
                         rect: fragment.rect,
                         clip_rect,
+                        clip_context_id: encoded_clip_context_id(clip_state.context_id),
                         cursor: fragment.cursor,
                     });
                     Some(text_hit_regions.len() - 1)

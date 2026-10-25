@@ -9,7 +9,7 @@ use acro_geometry::{Point, Rect};
 use acro_image::ImageResourceId;
 use acro_paint::{HitTestItem, ImageHitRegion, TextHitRegion};
 use acro_platform::{CursorStyle, PointerButton};
-use acro_scene::{Scene, SceneGeneration};
+use acro_scene::{OverlayRect, Scene, SceneGeneration};
 use acro_text::{ShapedText, TextDirection, TextRange, TextResourceId};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -738,6 +738,7 @@ pub struct TextSelectionController {
     pressed: Option<TextPress>,
     active: bool,
     selection_rects: Vec<Rect>,
+    selection_clip_context_ids: Vec<u32>,
     caret_region_order: Vec<usize>,
     caret_index_generation: Option<SceneGeneration>,
 }
@@ -752,6 +753,7 @@ impl Default for TextSelectionController {
             pressed: None,
             active: true,
             selection_rects: Vec::new(),
+            selection_clip_context_ids: Vec::new(),
             caret_region_order: Vec::new(),
             caret_index_generation: None,
         }
@@ -805,12 +807,20 @@ impl TextSelectionController {
             .and_then(|position| retag_text_position(scene, position));
         if self.selection.is_none() && self.caret_position.is_none() {
             self.selection_rects.clear();
+            self.selection_clip_context_ids.clear();
             return;
         }
 
         self.selection_rects.clear();
+        self.selection_clip_context_ids.clear();
         if let Some(selection) = self.selection {
-            build_selection_rects(scene, selection, None, &mut self.selection_rects);
+            build_selection_rects(
+                scene,
+                selection,
+                None,
+                &mut self.selection_rects,
+                &mut self.selection_clip_context_ids,
+            );
         }
     }
 
@@ -835,10 +845,31 @@ impl TextSelectionController {
     }
 
     #[must_use]
+    pub fn selection_clip_context_ids(&self) -> &[u32] {
+        &self.selection_clip_context_ids
+    }
+
+    pub fn selection_overlays(&self) -> impl Iterator<Item = OverlayRect> + Clone + '_ {
+        self.selection_rects
+            .iter()
+            .copied()
+            .zip(self.selection_clip_context_ids.iter().copied())
+            .map(|(rect, clip_context_id)| OverlayRect {
+                rect,
+                clip_context_id,
+            })
+    }
+
+    #[must_use]
     pub fn retained_capacity_bytes(&self) -> usize {
         self.selection_rects
             .capacity()
             .saturating_mul(std::mem::size_of::<Rect>())
+            .saturating_add(
+                self.selection_clip_context_ids
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<u32>()),
+            )
     }
 
     #[must_use]
@@ -856,6 +887,7 @@ impl TextSelectionController {
             self.caret_line_y = None;
             self.pressed = None;
             self.selection_rects.clear();
+            self.selection_clip_context_ids.clear();
         }
     }
 
@@ -995,6 +1027,7 @@ impl TextSelectionController {
         self.caret_position = None;
         self.caret_line_y = None;
         self.selection_rects.clear();
+        self.selection_clip_context_ids.clear();
         changed
     }
 
@@ -1039,6 +1072,7 @@ impl TextSelectionController {
         if changed {
             self.selection = selection;
             self.selection_rects.clear();
+            self.selection_clip_context_ids.clear();
             if let Some(selection) = selection {
                 if selection.is_collapsed() {
                     let stop = caret_stop
@@ -1066,6 +1100,7 @@ impl TextSelectionController {
                             .map_or(Some(caret_rect), |clip| caret_rect.intersection(clip))
                         {
                             self.selection_rects.push(caret_rect);
+                            self.selection_clip_context_ids.push(stop.clip_context_id);
                         }
                     }
                 } else {
@@ -1074,6 +1109,7 @@ impl TextSelectionController {
                         selection,
                         self.caret_line_y,
                         &mut self.selection_rects,
+                        &mut self.selection_clip_context_ids,
                     );
                 }
             }
@@ -1092,6 +1128,7 @@ impl TextSelectionController {
             self.caret_line_y = None;
             self.pressed = None;
             self.selection_rects.clear();
+            self.selection_clip_context_ids.clear();
             self.caret_region_order.clear();
             self.caret_region_order
                 .shrink_to(scene.text_hit_regions().len());
@@ -1202,6 +1239,7 @@ pub struct ImageSelection {
     pub alt_text: Option<TextResourceId>,
     pub rect: Rect,
     pub clip_rect: Option<Rect>,
+    pub clip_context_id: u32,
     pub scene_generation: SceneGeneration,
 }
 
@@ -1307,6 +1345,7 @@ impl ImageSelectionController {
                     alt_text: region.alt_text,
                     rect: region.rect,
                     clip_rect: region.clip_rect,
+                    clip_context_id: region.clip_context_id,
                     scene_generation: scene.generation(),
                 };
                 Some(press)
@@ -1328,6 +1367,7 @@ impl ImageSelectionController {
                 alt_text: region.alt_text,
                 rect: region.rect,
                 clip_rect: region.clip_rect,
+                clip_context_id: region.clip_context_id,
                 scene_generation: scene.generation(),
             });
         self.selection_rects.clear();
@@ -1376,6 +1416,7 @@ impl ImageSelectionController {
                 alt_text: region.alt_text,
                 rect: region.rect,
                 clip_rect: region.clip_rect,
+                clip_context_id: region.clip_context_id,
                 scene_generation: scene.generation(),
             },
             dragged: false,
@@ -1838,6 +1879,7 @@ struct CaretStop {
     line_y: f32,
     line_height: f32,
     clip_rect: Option<Rect>,
+    clip_context_id: u32,
 }
 
 fn find_caret_stop(
@@ -1971,6 +2013,7 @@ fn visit_caret_stops_in_region(
                             line_y: region.rect.origin.y,
                             line_height: region.rect.size.height,
                             clip_rect: region.clip_rect,
+                            clip_context_id: region.clip_context_id,
                         })
                     {
                         return true;
@@ -2003,6 +2046,7 @@ fn visit_caret_stops_in_region(
                     line_y: region.rect.origin.y,
                     line_height: region.rect.size.height,
                     clip_rect: region.clip_rect,
+                    clip_context_id: region.clip_context_id,
                 })
             {
                 return true;
@@ -2022,6 +2066,7 @@ fn visit_caret_stops_in_region(
                 line_y: region.rect.origin.y,
                 line_height: region.rect.size.height,
                 clip_rect: region.clip_rect,
+                clip_context_id: region.clip_context_id,
             });
         }
     }
@@ -2421,10 +2466,12 @@ fn build_selection_rects(
     selection: TextSelection,
     preferred_line_y: Option<f32>,
     rects: &mut Vec<Rect>,
+    clip_context_ids: &mut Vec<u32>,
 ) {
     if selection.is_collapsed() {
         if let Some(stop) = find_caret_stop(scene, selection.focus, preferred_line_y) {
             rects.push(Rect::new(stop.x, stop.line_y, 1.0, stop.line_height));
+            clip_context_ids.push(stop.clip_context_id);
         }
         return;
     }
@@ -2489,7 +2536,7 @@ fn build_selection_rects(
             previous_clip = None;
             continue;
         };
-        let clip_key = Some(region.clip_rect);
+        let clip_key = Some((region.clip_rect, region.clip_context_id));
         if previous_clip == clip_key {
             if let Some(previous) = rects.last_mut() {
                 if previous.origin.y == rect.origin.y
@@ -2505,6 +2552,7 @@ fn build_selection_rects(
             }
         }
         rects.push(rect);
+        clip_context_ids.push(region.clip_context_id);
         previous_clip = clip_key;
     }
 }
@@ -2649,7 +2697,7 @@ mod tests {
     use acro_layout::{CopyTextNode, TextInputHitFragment};
     use acro_paint::{HitTestItem, ImageHitRegion, LinkHitRegion, TextHitRegion};
     use acro_platform::{CursorStyle, PointerButton};
-    use acro_scene::Scene;
+    use acro_scene::{OverlayRect, Scene};
     use acro_text::{
         FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange,
         TextResourcesBuilder,
@@ -2702,6 +2750,7 @@ mod tests {
                     shaped_text: None,
                     rect: *rect,
                     clip_rect: None,
+                    clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                     cursor: Cursor::Auto,
                 });
             }
@@ -2736,6 +2785,7 @@ mod tests {
                 shaped_text: None,
                 rect: *rect,
                 clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
             })
             .collect();
@@ -2802,6 +2852,7 @@ mod tests {
                 alt_text: alt.map(|alt| text_sources.push(alt).unwrap()),
                 rect: *rect,
                 clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
             })
             .collect();
@@ -3115,6 +3166,7 @@ mod tests {
                 shaped_text: None,
                 rect: text_rect,
                 clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
             }],
             image_hit_regions: vec![ImageHitRegion {
@@ -3123,6 +3175,7 @@ mod tests {
                 alt_text: Some(image_alt),
                 rect: image_rect,
                 clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
             }],
             hit_test_items: vec![
@@ -3225,6 +3278,7 @@ mod tests {
         let mut display = text_display_list(&[(0, "abcdefgh", Rect::new(0.0, 0.0, 80.0, 10.0), 0)]);
         let visible_clip = Rect::new(20.0, 0.0, 30.0, 10.0);
         display.text_hit_regions[0].clip_rect = Some(visible_clip);
+        display.text_hit_regions[0].clip_context_id = 7;
         let mut scene = Scene::default();
         scene.replace(&display);
         let text_node = scene.copy_text_nodes()[0];
@@ -3243,17 +3297,37 @@ mod tests {
             },
         };
         let mut rects = Vec::new();
-        build_selection_rects(&scene, range, None, &mut rects);
+        let mut clip_context_ids = Vec::new();
+        build_selection_rects(&scene, range, None, &mut rects, &mut clip_context_ids);
 
         assert_eq!(rects, [visible_clip]);
+        assert_eq!(clip_context_ids, [7]);
+
+        let mut controller = TextSelectionController::default();
+        controller.replace_selection(&scene, Some(range));
+        assert_eq!(
+            controller.selection_overlays().collect::<Vec<_>>(),
+            [OverlayRect {
+                rect: visible_clip,
+                clip_context_id: 7,
+            }]
+        );
 
         let hidden_caret = TextSelection {
             anchor: range.anchor,
             focus: range.anchor,
         };
         rects.clear();
-        build_selection_rects(&scene, hidden_caret, None, &mut rects);
+        clip_context_ids.clear();
+        build_selection_rects(
+            &scene,
+            hidden_caret,
+            None,
+            &mut rects,
+            &mut clip_context_ids,
+        );
         assert!(rects.is_empty());
+        assert!(clip_context_ids.is_empty());
     }
 
     #[test]
@@ -3661,6 +3735,7 @@ mod tests {
                 shaped_text: Some(shaped),
                 rect: Rect::new(0.0, 0.0, 20.0, 10.0),
                 clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
             }],
             copy_text_nodes: vec![CopyTextNode {
@@ -3767,6 +3842,7 @@ mod tests {
                     shaped_text: Some(ltr_shaped),
                     rect: Rect::new(0.0, 0.0, 20.0, 10.0),
                     clip_rect: None,
+                    clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                     cursor: Cursor::Auto,
                 },
                 TextHitRegion {
@@ -3776,6 +3852,7 @@ mod tests {
                     shaped_text: Some(rtl_shaped),
                     rect: Rect::new(20.0, 0.0, 40.0, 10.0),
                     clip_rect: None,
+                    clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                     cursor: Cursor::Auto,
                 },
             ],
@@ -3850,6 +3927,7 @@ mod tests {
                 shaped_text: Some(shaped),
                 rect: Rect::new(0.0, 0.0, 20.0, 10.0),
                 clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
             }],
             copy_text_nodes: vec![CopyTextNode {
@@ -4059,18 +4137,26 @@ mod tests {
         let clip_rect = Rect::new(10.0, 10.0, 20.0, 20.0);
         let mut scene = Scene::default();
         scene.replace(&acro_paint::DisplayList {
+            clip_contexts: vec![acro_layout::ClipContext {
+                start_order: 0,
+                end_order: 1,
+                shape: acro_geometry::RoundedRect::uniform(clip_rect, 5.0),
+                parent_clip: None,
+                depth: 1,
+            }],
             image_hit_regions: vec![ImageHitRegion {
                 node: NodeId::from_index(1).unwrap(),
                 resource: None,
                 alt_text: None,
                 rect: image_rect,
                 clip_rect: Some(clip_rect),
+                clip_context_id: 0,
                 cursor: Cursor::Auto,
             }],
             hit_test_items: vec![HitTestItem::Image {
                 region_index: 0,
                 link_region_index: None,
-                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                clip_context_id: 0,
             }],
             ..acro_paint::DisplayList::default()
         });
@@ -4078,6 +4164,7 @@ mod tests {
         let position = Point::new(20.0, 15.0);
         selection.pointer_down(&scene, viewport(), PointerButton::Primary, position);
         selection.pointer_up(&scene, viewport(), PointerButton::Primary, position, false);
+        assert_eq!(selection.selection().unwrap().clip_context_id, 0);
 
         assert_eq!(
             selection.selection_rects(),
@@ -4104,6 +4191,7 @@ mod tests {
                 alt_text: Some(alt_text),
                 rect: Rect::new(10.0, 10.0, 40.0, 24.0),
                 clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
             }],
             ..acro_paint::DisplayList::default()
@@ -4131,6 +4219,7 @@ mod tests {
                 shaped_text: None,
                 rect: Rect::new(0.0, 0.0, 20.0, 10.0),
                 clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
             }],
             image_hit_regions: vec![ImageHitRegion {
@@ -4139,6 +4228,7 @@ mod tests {
                 alt_text: None,
                 rect: Rect::new(30.0, 0.0, 20.0, 10.0),
                 clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
             }],
             ..acro_paint::DisplayList::default()

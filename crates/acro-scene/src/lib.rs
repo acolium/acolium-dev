@@ -29,6 +29,22 @@ pub enum SceneHit {
     Image(NodeId),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OverlayRect {
+    pub rect: Rect,
+    pub clip_context_id: u32,
+}
+
+impl OverlayRect {
+    #[must_use]
+    pub const fn unclipped(rect: Rect) -> Self {
+        Self {
+            rect,
+            clip_context_id: NO_CLIP_CONTEXT_ID,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SceneResourceStats {
     pub command_count: usize,
@@ -72,6 +88,7 @@ pub struct Scene {
     hit_test_items: Vec<HitTestItem>,
     copy_text_nodes: Vec<CopyTextNode>,
     selection_rects: Vec<acro_geometry::Rect>,
+    selection_clip_context_ids: Vec<u32>,
     selection_overlay_revision: u64,
     viewport_feedback_rects: Vec<(Rect, Color)>,
     viewport_feedback_revision: u64,
@@ -140,6 +157,57 @@ impl Scene {
         &self.selection_rects
     }
 
+    pub fn selection_overlays(&self) -> impl Iterator<Item = OverlayRect> + Clone + '_ {
+        self.selection_rects
+            .iter()
+            .copied()
+            .zip(self.selection_clip_context_ids.iter().copied())
+            .map(|(rect, clip_context_id)| OverlayRect {
+                rect,
+                clip_context_id,
+            })
+    }
+
+    #[must_use]
+    pub fn clip_context_id_for_node(&self, target: NodeId) -> Option<u32> {
+        self.hit_test_items.iter().find_map(|item| match *item {
+            HitTestItem::Box {
+                node,
+                clip_context_id,
+                ..
+            } if node == target => Some(clip_context_id),
+            HitTestItem::Text {
+                region_index,
+                link_region_index,
+                clip_context_id,
+            } => {
+                let text_node = self
+                    .text_hit_regions
+                    .get(region_index)
+                    .is_some_and(|region| region.node == target);
+                let link_node = link_region_index
+                    .and_then(|index| self.link_hit_regions.get(index))
+                    .is_some_and(|region| region.target_node == target);
+                (text_node || link_node).then_some(clip_context_id)
+            }
+            HitTestItem::Image {
+                region_index,
+                link_region_index,
+                clip_context_id,
+            } => {
+                let image_node = self
+                    .image_hit_regions
+                    .get(region_index)
+                    .is_some_and(|region| region.node == target);
+                let link_node = link_region_index
+                    .and_then(|index| self.link_hit_regions.get(index))
+                    .is_some_and(|region| region.target_node == target);
+                (image_node || link_node).then_some(clip_context_id)
+            }
+            HitTestItem::Box { .. } => None,
+        })
+    }
+
     /// Returns the topmost ordered target at a viewport point, accounting for scroll.
     /// Linked text includes its merged link bounds, including inline whitespace gaps.
     #[must_use]
@@ -173,7 +241,7 @@ impl Scene {
         &self.viewport_feedback_rects
     }
 
-    /// Replaces bounded viewport-space control feedback without rebuilding page content.
+    /// Replaces bounded viewport-space browser-chrome feedback without page clipping.
     pub fn set_viewport_feedback_rects(&mut self, rects: &[(Rect, Color)]) -> bool {
         let is_drawable = |(rect, _): &&(Rect, Color)| {
             rect.origin.x.is_finite()
@@ -221,7 +289,21 @@ impl Scene {
         rects: &[acro_geometry::Rect],
         additional_rects: &[acro_geometry::Rect],
     ) -> bool {
-        let is_drawable = |rect: &&acro_geometry::Rect| {
+        self.set_selection_overlays(
+            rects
+                .iter()
+                .chain(additional_rects)
+                .copied()
+                .map(OverlayRect::unclipped),
+        )
+    }
+
+    /// Replaces page selection and focus overlays with their rounded clip contexts.
+    pub fn set_selection_overlays<I>(&mut self, overlays: I) -> bool
+    where
+        I: Clone + Iterator<Item = OverlayRect>,
+    {
+        let is_drawable = |rect: acro_geometry::Rect| {
             rect.origin.x.is_finite()
                 && rect.origin.y.is_finite()
                 && rect.size.width.is_finite()
@@ -229,11 +311,15 @@ impl Scene {
                 && rect.size.width > 0.0
                 && rect.size.height > 0.0
         };
-        let mut current = self.selection_rects.iter();
-        let mut next = rects.iter().chain(additional_rects).filter(is_drawable);
+        let mut current = self
+            .selection_rects
+            .iter()
+            .copied()
+            .zip(self.selection_clip_context_ids.iter().copied());
+        let mut next = overlays.clone().filter(|overlay| is_drawable(overlay.rect));
         let same = loop {
             match (current.next(), next.next()) {
-                (Some(current), Some(next)) if current == next => {}
+                (Some(current), Some(next)) if current == (next.rect, next.clip_context_id) => {}
                 (None, None) => break true,
                 _ => break false,
             }
@@ -242,13 +328,12 @@ impl Scene {
             return false;
         }
         self.selection_rects.clear();
-        self.selection_rects.extend(
-            rects
-                .iter()
-                .chain(additional_rects)
-                .filter(is_drawable)
-                .copied(),
-        );
+        self.selection_clip_context_ids.clear();
+        for overlay in overlays.filter(|overlay| is_drawable(overlay.rect)) {
+            self.selection_rects.push(overlay.rect);
+            self.selection_clip_context_ids
+                .push(overlay.clip_context_id);
+        }
         self.selection_overlay_revision = self.selection_overlay_revision.wrapping_add(1);
         true
     }
@@ -579,6 +664,10 @@ impl Scene {
                 .selection_rects
                 .capacity()
                 .saturating_mul(std::mem::size_of::<acro_geometry::Rect>()),
+            selection_clip_context_capacity_bytes: self
+                .selection_clip_context_ids
+                .capacity()
+                .saturating_mul(std::mem::size_of::<u32>()),
             viewport_feedback_capacity_bytes: self
                 .viewport_feedback_rects
                 .capacity()
@@ -626,6 +715,7 @@ impl Scene {
             .extend_from_slice(&display_list.copy_text_nodes);
         if !self.selection_rects.is_empty() {
             self.selection_rects.clear();
+            self.selection_clip_context_ids.clear();
             self.selection_overlay_revision = self.selection_overlay_revision.wrapping_add(1);
         }
         if !self.viewport_feedback_rects.is_empty() {
@@ -646,6 +736,7 @@ impl Scene {
         self.clip_contexts.shrink_to_fit();
         self.copy_text_nodes.shrink_to_fit();
         self.selection_rects.shrink_to_fit();
+        self.selection_clip_context_ids.shrink_to_fit();
         self.viewport_feedback_rects.shrink_to_fit();
     }
 }
@@ -660,6 +751,7 @@ pub struct SceneMemoryStats {
     pub clip_context_capacity_bytes: usize,
     pub copy_text_node_capacity_bytes: usize,
     pub selection_rect_capacity_bytes: usize,
+    pub selection_clip_context_capacity_bytes: usize,
     pub viewport_feedback_capacity_bytes: usize,
 }
 
@@ -674,6 +766,7 @@ impl SceneMemoryStats {
             .saturating_add(self.clip_context_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
             .saturating_add(self.selection_rect_capacity_bytes)
+            .saturating_add(self.selection_clip_context_capacity_bytes)
             .saturating_add(self.viewport_feedback_capacity_bytes)
     }
 }
@@ -755,7 +848,7 @@ mod tests {
         Color, StyleInteractionState, compute_styles, compute_styles_with_interaction_state,
     };
 
-    use super::{MAX_VIEWPORT_FEEDBACK_RECTS, Scene, SceneHit};
+    use super::{MAX_VIEWPORT_FEEDBACK_RECTS, OverlayRect, Scene, SceneHit};
 
     struct FixedMeasurer;
 
@@ -1075,6 +1168,7 @@ mod tests {
             shaped_text: None,
             rect,
             clip_rect: None,
+            clip_context_id: NO_CLIP_CONTEXT_ID,
             cursor: Cursor::Pointer,
         }];
         text_display_list.link_hit_regions = vec![LinkHitRegion {
@@ -1113,6 +1207,7 @@ mod tests {
             alt_text: None,
             rect,
             clip_rect: None,
+            clip_context_id: NO_CLIP_CONTEXT_ID,
             cursor: Cursor::Pointer,
         }];
         image_display_list.hit_test_items = vec![HitTestItem::Image {
@@ -1178,6 +1273,7 @@ mod tests {
                 shaped_text: None,
                 rect: acro_geometry::Rect::new(10.0, 20.0, 60.0, 16.0),
                 clip_rect: Some(visible_clip),
+                clip_context_id: NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Pointer,
             }],
             link_hit_regions: vec![LinkHitRegion {
@@ -1223,6 +1319,7 @@ mod tests {
                 shaped_text: None,
                 rect: Rect::new(10.0, 20.0, 24.0, 16.0),
                 clip_rect: None,
+                clip_context_id: NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Pointer,
             }],
             link_hit_regions: vec![LinkHitRegion {
@@ -1298,6 +1395,75 @@ mod tests {
     }
 
     #[test]
+    fn selection_overlay_preserves_clip_context_ids() {
+        let mut scene = Scene::default();
+        let rect = Rect::new(4.0, 6.0, 8.0, 10.0);
+        let overlay = OverlayRect {
+            rect,
+            clip_context_id: 3,
+        };
+
+        assert!(scene.set_selection_overlays(std::iter::once(overlay)));
+        assert_eq!(scene.selection_rects(), [rect]);
+        assert_eq!(scene.selection_overlays().collect::<Vec<_>>(), [overlay]);
+        assert!(!scene.set_selection_overlays(std::iter::once(overlay)));
+
+        let changed_clip = OverlayRect {
+            clip_context_id: 4,
+            ..overlay
+        };
+        assert!(scene.set_selection_overlays(std::iter::once(changed_clip)));
+        assert_eq!(
+            scene.selection_overlays().collect::<Vec<_>>(),
+            [changed_clip]
+        );
+    }
+
+    #[test]
+    fn node_clip_context_resolves_text_and_link_overlay_targets() {
+        let target_node = NodeId::from_index(4).unwrap();
+        let mut text_sources = acro_text::TextResourcesBuilder::default();
+        let source = text_sources.push("linked").unwrap();
+        let rect = Rect::new(2.0, 4.0, 40.0, 12.0);
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            text_sources: text_sources.finish(),
+            text_hit_regions: vec![TextHitRegion {
+                node: NodeId::from_index(5).unwrap(),
+                source,
+                range: acro_layout::TextRange { start: 0, len: 6 },
+                shaped_text: None,
+                rect,
+                clip_rect: None,
+                clip_context_id: 2,
+                cursor: Cursor::Pointer,
+            }],
+            link_hit_regions: vec![LinkHitRegion {
+                target_node,
+                rect,
+                clip_rect: None,
+                target: Arc::from("/target"),
+            }],
+            hit_test_items: vec![HitTestItem::Text {
+                region_index: 0,
+                link_region_index: Some(0),
+                clip_context_id: 2,
+            }],
+            ..DisplayList::default()
+        });
+
+        assert_eq!(
+            scene.clip_context_id_for_node(NodeId::from_index(5).unwrap()),
+            Some(2)
+        );
+        assert_eq!(scene.clip_context_id_for_node(target_node), Some(2));
+        assert_eq!(
+            scene.clip_context_id_for_node(NodeId::from_index(6).unwrap()),
+            None
+        );
+    }
+
+    #[test]
     fn viewport_feedback_is_bounded_and_does_not_rebuild_page_content() {
         let mut scene = Scene::default();
         scene.replace(&DisplayList::default());
@@ -1341,6 +1507,7 @@ mod tests {
                     alt_text: None,
                     rect: Rect::new(10.0, 20.0, 40.0, 30.0),
                     clip_rect: None,
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
                     cursor: Cursor::Auto,
                 },
                 ImageHitRegion {
@@ -1349,6 +1516,7 @@ mod tests {
                     alt_text: None,
                     rect: Rect::new(20.0, 25.0, 40.0, 30.0),
                     clip_rect: None,
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
                     cursor: Cursor::Auto,
                 },
             ],
@@ -1383,6 +1551,7 @@ mod tests {
                 shaped_text: None,
                 rect: text_rect,
                 clip_rect: None,
+                clip_context_id: NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
             }],
             image_hit_regions: vec![
@@ -1392,6 +1561,7 @@ mod tests {
                     alt_text: None,
                     rect: auto_image_rect,
                     clip_rect: None,
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
                     cursor: Cursor::Auto,
                 },
                 ImageHitRegion {
@@ -1400,6 +1570,7 @@ mod tests {
                     alt_text: None,
                     rect: pointer_image_rect,
                     clip_rect: None,
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
                     cursor: Cursor::Pointer,
                 },
             ],
@@ -1633,6 +1804,7 @@ mod tests {
                 alt_text: None,
                 rect,
                 clip_rect: None,
+                clip_context_id: NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
             }],
             hit_test_items: vec![

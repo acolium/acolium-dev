@@ -34,7 +34,7 @@ mod demo {
         ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics,
     };
     use acro_platform_macos::{MacApplication, MacPointerSample, MacWindow, MacWindowHandler};
-    use acro_scene::{Scene, SceneHit};
+    use acro_scene::{OverlayRect, Scene, SceneHit};
     use acro_script::{ScriptLimits, ScriptRuntime, ScriptValue};
     use acro_style::Color;
 
@@ -2783,20 +2783,65 @@ mod demo {
             };
             let selection_active = image_selection_active || !selection_rects.is_empty();
             let focus_outline = self.focused_control_outline();
-            if let Some(outline) = focus_outline {
+            if selection_active || focus_outline.is_some() {
+                let focus_target = self
+                    .keyboard
+                    .focused_target()
+                    .and_then(|target| self.scene.clip_context_id_for_node(target))
+                    .unwrap_or(acro_paint::NO_CLIP_CONTEXT_ID);
+                let focus_overlays =
+                    focus_outline
+                        .into_iter()
+                        .flatten()
+                        .map(move |rect| OverlayRect {
+                            rect,
+                            clip_context_id: focus_target,
+                        });
+                if image_selection_active {
+                    let image_clip = self
+                        .images
+                        .selected_image(&self.scene)
+                        .map_or(acro_paint::NO_CLIP_CONTEXT_ID, |selection| {
+                            selection.clip_context_id
+                        });
+                    return self.scene.set_selection_overlays(
+                        self.images
+                            .selection_rects()
+                            .iter()
+                            .copied()
+                            .map(move |rect| OverlayRect {
+                                rect,
+                                clip_context_id: image_clip,
+                            })
+                            .chain(focus_overlays),
+                    );
+                }
                 return self
                     .scene
-                    .set_selection_rects_with_additional(selection_rects, &outline);
+                    .set_selection_overlays(self.text.selection_overlays().chain(focus_overlays));
             }
-            if selection_active {
-                return self.scene.set_selection_rects(selection_rects);
-            }
-            let outline = self
+            let link_outline = self
                 .links
                 .focused_link_outline(&self.scene)
-                .or_else(|| self.links.hovered_link_outline(&self.scene));
-            self.scene
-                .set_selection_rects(outline.as_ref().map_or(&[], |rects| rects.as_slice()))
+                .map(|outline| (self.links.focused_link(), outline))
+                .or_else(|| {
+                    self.links
+                        .hovered_link_outline(&self.scene)
+                        .map(|outline| (self.links.hovered_link(), outline))
+                });
+            let clip_context_id = link_outline
+                .and_then(|(target, _)| target)
+                .and_then(|target| self.scene.clip_context_id_for_node(target))
+                .unwrap_or(acro_paint::NO_CLIP_CONTEXT_ID);
+            self.scene.set_selection_overlays(
+                link_outline
+                    .into_iter()
+                    .flat_map(|(_, outline)| outline)
+                    .map(move |rect| OverlayRect {
+                        rect,
+                        clip_context_id,
+                    }),
+            )
         }
 
         fn focused_control_outline(&self) -> Option<[Rect; 4]> {

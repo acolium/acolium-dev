@@ -64,6 +64,7 @@ fn build_scene(fragments: usize, overlap_links: bool) -> Scene {
             shaped_text: None,
             rect,
             clip_rect: None,
+            clip_context_id: NO_CLIP_CONTEXT_ID,
             cursor: Cursor::Auto,
         });
         copy_nodes.push(CopyTextNode {
@@ -167,6 +168,7 @@ fn build_mixed_bidi_shaped_line(graphemes: usize) -> Scene {
             shaped_text: Some(shaped_id),
             rect: Rect::new(0.0, 0.0, graphemes as f32, SCROLL_LINE_HEIGHT),
             clip_rect: None,
+            clip_context_id: NO_CLIP_CONTEXT_ID,
             cursor: Cursor::Auto,
         }],
         copy_text_nodes: vec![CopyTextNode {

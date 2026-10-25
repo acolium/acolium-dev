@@ -113,6 +113,7 @@ struct DrawBatch {
     clip_rect: Option<Rect>,
     clip_instance: u32,
     viewport_overlay: bool,
+    selection_overlay: bool,
 }
 
 struct ImageTexture {
@@ -281,6 +282,7 @@ pub struct WgpuRenderer {
     selection_vertices: Vec<Vertex>,
     selection_vertex_buffer: Option<wgpu::Buffer>,
     selection_vertex_count: u32,
+    selection_draw_batch_start: usize,
     cached_selection_overlay_revision: Option<u64>,
     cached_selection_viewport: Option<Size>,
     viewport_feedback_vertices: Vec<Vertex>,
@@ -551,6 +553,7 @@ impl WgpuRenderer {
             selection_vertices: Vec::new(),
             selection_vertex_buffer: None,
             selection_vertex_count: 0,
+            selection_draw_batch_start: 0,
             cached_selection_overlay_revision: None,
             cached_selection_viewport: None,
             viewport_feedback_vertices: Vec::new(),
@@ -789,10 +792,15 @@ impl WgpuRenderer {
         frame: FrameDescriptor,
     ) -> Result<(), WgpuRendererError> {
         self.selection_vertices.clear();
-        for rect in scene.selection_rects() {
+        self.draw_batches.truncate(self.selection_draw_batch_start);
+        for overlay in scene.selection_overlays() {
+            let clip_instance =
+                selection_clip_instance(overlay.clip_context_id, scene.clip_contexts().len())
+                    .ok_or(WgpuRendererError::InvalidClipContext)?;
+            let vertex_start = self.selection_vertices.len();
             if !append_quad(
                 &mut self.selection_vertices,
-                *rect,
+                overlay.rect,
                 [0.0; 4],
                 Color::rgba(48, 120, 255, 88),
                 0.0,
@@ -800,6 +808,7 @@ impl WgpuRenderer {
             ) {
                 return Err(WgpuRendererError::SceneTooLarge);
             }
+            self.append_selection_draw_batch(vertex_start, clip_instance)?;
         }
         self.selection_vertex_count = u32::try_from(self.selection_vertices.len())
             .map_err(|_| WgpuRendererError::SceneTooLarge)?;
@@ -833,6 +842,29 @@ impl WgpuRenderer {
         self.cached_selection_overlay_revision = Some(scene.selection_overlay_revision());
         self.cached_selection_viewport = Some(frame.logical_viewport);
         Ok(())
+    }
+
+    fn append_selection_draw_batch(
+        &mut self,
+        start_vertex: usize,
+        clip_instance: u32,
+    ) -> Result<(), WgpuRendererError> {
+        let Some(vertex_count) = self.selection_vertices.len().checked_sub(start_vertex) else {
+            return Err(WgpuRendererError::SceneTooLarge);
+        };
+        if vertex_count == 0 {
+            return Ok(());
+        }
+        let start_vertex =
+            u32::try_from(start_vertex).map_err(|_| WgpuRendererError::SceneTooLarge)?;
+        let vertex_count =
+            u32::try_from(vertex_count).map_err(|_| WgpuRendererError::SceneTooLarge)?;
+        push_selection_draw_batch(
+            &mut self.draw_batches,
+            start_vertex,
+            vertex_count,
+            clip_instance,
+        )
     }
 
     fn rebuild_viewport_feedback(
@@ -907,6 +939,7 @@ impl WgpuRenderer {
                     }
                     Err(error) => return Err(error),
                 };
+            self.selection_draw_batch_start = self.draw_batches.len();
 
             let atlas_upload_region_count = self.atlas.dirty_upload_regions().len();
             let atlas_upload_bytes = self
@@ -1335,6 +1368,7 @@ impl WgpuRenderer {
             clip_rect,
             clip_instance,
             viewport_overlay,
+            selection_overlay: false,
         });
         Ok(())
     }
@@ -1806,7 +1840,7 @@ impl GpuRenderer for WgpuRenderer {
                 for batch in self
                     .draw_batches
                     .iter()
-                    .take_while(|batch| !batch.viewport_overlay)
+                    .take_while(|batch| !batch.viewport_overlay && !batch.selection_overlay)
                 {
                     let scissor = match batch.clip_rect {
                         Some(clip) => clip_scissor(frame, viewport_scissor, clip),
@@ -1847,7 +1881,16 @@ impl GpuRenderer for WgpuRenderer {
                         .slice(..),
                 );
                 pass.set_scissor_rect(frame.scissor.x, frame.scissor.y, width, height);
-                pass.draw(0..self.selection_vertex_count, 0..1);
+                for batch in self
+                    .draw_batches
+                    .iter()
+                    .filter(|batch| batch.selection_overlay)
+                {
+                    pass.draw(
+                        batch.start_vertex..batch.start_vertex + batch.vertex_count,
+                        batch.clip_instance..batch.clip_instance + 1,
+                    );
+                }
             }
             if scene_drawn {
                 if selection_drawn {
@@ -1932,7 +1975,13 @@ impl GpuRenderer for WgpuRenderer {
         let _submission = self.queue.submit(Some(encoder.finish()));
         surface_texture.present();
         let scene_draw_call_count = if scene_drawn {
-            u32::try_from(self.draw_batches.len()).unwrap_or(u32::MAX)
+            u32::try_from(
+                self.draw_batches
+                    .iter()
+                    .filter(|batch| !batch.selection_overlay)
+                    .count(),
+            )
+            .unwrap_or(u32::MAX)
         } else {
             0
         };
@@ -1947,7 +1996,17 @@ impl GpuRenderer for WgpuRenderer {
         } else {
             0
         };
-        self.last_frame_metrics.selection_draw_call_count = u32::from(selection_drawn);
+        self.last_frame_metrics.selection_draw_call_count = if selection_drawn {
+            u32::try_from(
+                self.draw_batches
+                    .iter()
+                    .filter(|batch| batch.selection_overlay)
+                    .count(),
+            )
+            .unwrap_or(u32::MAX)
+        } else {
+            0
+        };
         self.last_frame_metrics.viewport_overlay_draw_call_count = if scene_drawn {
             u32::try_from(
                 self.draw_batches
@@ -2005,6 +2064,7 @@ impl GpuRenderer for WgpuRenderer {
         self.selection_vertices = Vec::new();
         self.viewport_feedback_vertices = Vec::new();
         self.draw_batches = Vec::new();
+        self.selection_draw_batch_start = 0;
         self.image_textures.clear();
         self.image_texture_bytes = 0;
         self.vertex_count = 0;
@@ -2034,6 +2094,48 @@ impl GpuRenderer for WgpuRenderer {
 
 fn elapsed_ns(started: Instant) -> u64 {
     u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX)
+}
+
+fn selection_clip_instance(clip_context_id: u32, context_count: usize) -> Option<u32> {
+    if clip_context_id == acro_paint::NO_CLIP_CONTEXT_ID {
+        return Some(0);
+    }
+    clip_context_id
+        .checked_add(1)
+        .filter(|instance| (*instance as usize) <= context_count)
+}
+
+fn push_selection_draw_batch(
+    batches: &mut Vec<DrawBatch>,
+    start_vertex: u32,
+    vertex_count: u32,
+    clip_instance: u32,
+) -> Result<(), WgpuRendererError> {
+    if vertex_count == 0 {
+        return Ok(());
+    }
+    if let Some(previous) = batches.last_mut() {
+        if previous.selection_overlay
+            && previous.clip_instance == clip_instance
+            && previous.start_vertex.checked_add(previous.vertex_count) == Some(start_vertex)
+        {
+            previous.vertex_count = previous
+                .vertex_count
+                .checked_add(vertex_count)
+                .ok_or(WgpuRendererError::SceneTooLarge)?;
+            return Ok(());
+        }
+    }
+    batches.push(DrawBatch {
+        texture: BatchTexture::GlyphAtlas,
+        start_vertex,
+        vertex_count,
+        clip_rect: None,
+        clip_instance,
+        viewport_overlay: false,
+        selection_overlay: true,
+    });
+    Ok(())
 }
 
 fn texture_bind_group(
@@ -2672,11 +2774,11 @@ mod tests {
     use acro_style::Color;
 
     use super::{
-        GPU_CLIP_CONTEXT_BYTES, GpuRoundedClip, MAX_CLIP_CONTEXT_BUFFER_BYTES,
+        BatchTexture, GPU_CLIP_CONTEXT_BYTES, GpuRoundedClip, MAX_CLIP_CONTEXT_BUFFER_BYTES,
         MAX_RENDER_VERTEX_BYTES, MAX_RENDER_VERTICES, MAX_ROUNDED_OUTLINE_POINTS,
         append_rounded_fill, append_rounded_fill_with_limit, clip_scissor, color_to_linear_array,
-        color_to_wgpu, image_texture_plan, next_vertex_buffer_capacity, rounded_outline,
-        rounded_segments, scene_transform,
+        color_to_wgpu, image_texture_plan, next_vertex_buffer_capacity, push_selection_draw_batch,
+        rounded_outline, rounded_segments, scene_transform, selection_clip_instance,
     };
 
     fn image_display_list(resource: ImageResourceId, images: ImageResources) -> DisplayList {
@@ -2708,6 +2810,33 @@ mod tests {
             GPU_CLIP_CONTEXT_BYTES
         );
         assert_eq!(MAX_CLIP_CONTEXT_BUFFER_BYTES, 8 * 1024 * 1024);
+    }
+
+    #[test]
+    fn selection_batches_coalesce_only_adjacent_matching_clip_contexts() {
+        let mut batches = Vec::new();
+        push_selection_draw_batch(&mut batches, 0, 6, 2).unwrap();
+        push_selection_draw_batch(&mut batches, 6, 6, 2).unwrap();
+        push_selection_draw_batch(&mut batches, 12, 6, 3).unwrap();
+        push_selection_draw_batch(&mut batches, 18, 6, 2).unwrap();
+
+        assert_eq!(batches.len(), 3);
+        assert_eq!((batches[0].start_vertex, batches[0].vertex_count), (0, 12));
+        assert_eq!(batches[0].clip_instance, 2);
+        assert_eq!((batches[1].start_vertex, batches[1].vertex_count), (12, 6));
+        assert_eq!(batches[1].clip_instance, 3);
+        assert_eq!((batches[2].start_vertex, batches[2].vertex_count), (18, 6));
+        assert!(batches.iter().all(|batch| {
+            batch.selection_overlay
+                && !batch.viewport_overlay
+                && batch.texture == BatchTexture::GlyphAtlas
+        }));
+        assert_eq!(
+            selection_clip_instance(acro_paint::NO_CLIP_CONTEXT_ID, 0),
+            Some(0)
+        );
+        assert_eq!(selection_clip_instance(0, 1), Some(1));
+        assert_eq!(selection_clip_instance(1, 1), None);
     }
 
     #[test]
