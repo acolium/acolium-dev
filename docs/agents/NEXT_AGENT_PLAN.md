@@ -5,11 +5,23 @@ Date: 2026-10-26
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Latest code commit: `60483c719c6d6cbb63b8fa8389edab96f081e592` (`style: support text user-select`), after `55b5141` added CSS UI 3 `cursor:none`. The new CSS UI 4 `user-select:auto|text|none` subset keeps selection eligibility separate from pointer targeting; its fresh GPT-6 Luna High exact-commit review found no actionable findings and passed locked style/layout/paint/interaction/scene suites.
+- Latest code commit: `3067390c86795069b136b9bc646b938d50c003ec` (`docs: bound explicit radio focus ownership`), after `999763c1e626a9aab3be4044d6d016b9dc3eb050` (`input: derive focus traversal from DOM`). The focus-traversal commit replaced fixture-ID candidate lookup with DOM-derived semantic candidates; its exact GPT-6 Luna High review found that explicitly associated radios were not grouped. The correction pins that unsupported boundary in a regression and matching docs, and received a fresh no-findings exact-commit review.
 - `f21f0df` makes the worker diagnostic test tolerate early capacity wakes. Its fresh review found that its helper could skip wake/snapshot assertions if diagnostics were already visible; `ae5b3c9` moved those checks before the state comparison and received a fresh no-findings review. The focused test and full local gate passed with the corrected helper.
 - The bounded CSS Flexbox work includes `order`, `align-content`, percentage `flex-basis` and percentage row/column gaps for eligible horizontal rows. The focused input retains Unicode word selection. Native click delivery and system-configured double-click thresholds remain unverified.
 - No PR is attached. Do not push or create a PR without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
+
+## Current handover — DOM-derived focus traversal
+
+**Before/after:** before `999763c1e626a9aab3be4044d6d016b9dc3eb050`, page Tab traversal and supported activation routes depended on fixture element IDs. Focus candidates now follow active DOM preorder for rendered links, buttons, checkboxes, radios and supported text inputs. Hidden and disabled controls are skipped; same-name radios with an implicit ancestor form owner share one Tab stop and wrapped arrow group. Explicit `form` ownership remains unsupported and the correction commit pins its independent-stop behavior.
+
+**Commits and review:** `999763c1e626a9aab3be4044d6d016b9dc3eb050` (`input: derive focus traversal from DOM`) received an exact GPT-6 Luna High review. It found one P2 gap: explicit `form` attributes did not resolve a radio group owner. The review independently reran the full interactive-demo example suite: 132 passed. `3067390c86795069b136b9bc646b938d50c003ec` (`docs: bound explicit radio focus ownership`) added the explicit-form regression and documented the current limit in architecture, roadmap, testing and evidence. Its fresh exact-commit review found no actionable findings.
+
+**Verification:** before the source commit, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 check --locked -p acro-platform-macos --example interactive_demo` passed and the interactive-demo example passed all 132 tests. For the correction, the focused candidate test passed; `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0; `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. No hosted CI configuration or workflow is present. The exact review confirmed the committed tree was clean.
+
+**Not run and risks:** render smoke was not run because rendered output did not change. Native preview packaging and plist validation passed, but LaunchServices returned `-10822`, direct executable launch exited 137 even outside the sandbox, and CUA could not attach; no native keyboard or pointer input was observed. No performance benchmark was run. Positive or negative `tabindex`, explicit form-owner resolution, `select`/`textarea`, unsupported controls, shadow DOM, ARIA/custom roles and general focus APIs remain unsupported. The logical focus scratch payload is bounded at 1.25 MiB at the 65,536-node limit, excluding vector headers, capacity slack and allocator overhead.
+
+**Bounded-slice stop reason:** DOM-derived sequential focus and semantic event routing are implemented, locally green and reviewed after correcting the explicit-form radio claim. The overall product-readiness goal remains active.
 
 ## Earlier CSS targets
 
@@ -36,6 +48,8 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 - `f21f0df` and `ae5b3c9` correct the worker diagnostic test's handling of capacity-only and diagnostic wakes. The final helper consumes a wake and checks for an empty snapshot before accepting each expected diagnostics state.
 - `55b51410df78f858e7317578249884643779e8e8` added CSS UI 3 `cursor:none` through parsing, inherited style, canvas fallback, scene/interaction resolution and native macOS cursor visibility. Root `display:none` falls back to the platform cursor; `visibility:hidden` still keeps the root cursor. Focus return recomputes the last page cursor without changing activation or selection.
 - `60483c719c6d6cbb63b8fa8389edab96f081e592` added a bounded CSS UI 4 `user-select:auto|text|none` subset across parsing, cascade, layout, paint hit regions, selection overlays, copy extraction and Select All. `auto` follows a parent's used `none`; explicit `text` restores selection. None ranges block selection starts without redirecting pointer targets and are omitted from selected text/copy. The exact GPT-6 Luna High review found no actionable findings.
+- `999763c1e626a9aab3be4044d6d016b9dc3eb050` replaced fixture-ID-specific sequential focus candidates with active-DOM preorder candidates for supported rendered links and controls. It routes activation and input events by semantic control kind and adds filtering, radio, pointer-focus, text-input and scratch-bound regressions. Its exact review found that explicit `form` radio owners were unsupported; all 132 example tests passed in the reviewer rerun.
+- `3067390c86795069b136b9bc646b938d50c003ec` records that explicit-form radio boundary, extends focus regression coverage to two such controls, and aligns architecture, evidence, roadmap and testing docs. A fresh exact-commit review found no actionable findings and confirmed the tree was clean.
 
 ## Commits created since the preceding handover
 
@@ -141,20 +155,28 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 
 ## Why this handover was prepared
 
-The `user-select` slice is locally green and received a fresh exact-commit review with no actionable findings. The full local gate passed. Continue the product-readiness goal; native text-selection behavior, complete CSS/ECMAScript conformance and external-page execution remain unverified.
+The DOM-derived focus slice and explicit-form boundary correction are locally green and received exact GPT-6 Luna High reviews; the only source finding is recorded above and the unsupported scope is pinned. Continue with the explicit radio form-owner gap. Native input acceptance, full CSS/ECMAScript conformance and external-page execution remain unverified.
 
 ## Next bounded target
 
-Replace fixture-ID-specific sequential keyboard focus enumeration with DOM-derived focus candidates for the active trusted fixture. Include rendered, enabled anchors with `href`, buttons, and currently supported checkbox, radio and text inputs in source DOM order. Keep each eligible same-form radio group to one Tab stop, choosing its checked enabled member or the first enabled member. Route existing Enter/Space and correlated keydown behavior by supported control kind instead of fixture identity where needed. Exclude `tabindex`, positive tab order, `select`/`textarea`, unsupported controls, shadow DOM, ARIA/custom roles and general focus APIs. The slice must preserve hidden/disabled filtering, radio arrow navigation, worker cancellation and generation checks, pointer focus, clipped focus outlines and the fact that CSS `order` does not change sequential focus order. The standards-aware focusability algorithm remains intentionally scoped to rendered, enabled controls already supported by the fixture; this is not generalized HTML focusability or accessibility conformance.
+Implement explicit form-owner resolution for supported radio inputs and use one group identity across DOM checkedness, pre-activation/cancellation, `:checked` snapshots, Tab candidate grouping and arrow-key navigation. An absent `form` attribute continues to use the nearest ancestor form. A present attribute resolves only to the matching form element in the same document tree; an empty, unresolved or non-form reference has no owner and does not fall back to an ancestor. Keep unnamed radios independent. This closes a concrete behavior gap discovered by the exact review of the focus-traversal commit and advances interactive forms without implementing form submission/reset.
 
 ## Plan for the next commit sequence
 
-1. Read the current focus traversal, native control-state, style visibility, scene hit and worker cancellation contracts plus the architecture/testing/roadmap claims. Trace the supported DOM node from source order through rendered visibility, disabled state, Tab candidate, focus outline, activation task and snapshot result.
-2. Replace fixture-ID lookups used for Tab order and radio membership with bounded DOM-derived candidates for the supported semantic kinds. Preserve the existing ID-based fixture controls as test fixtures only; candidate membership and kind must come from validated node attributes/state.
-3. Keep source DOM order independent from flex `order` and paint order. Exclude hidden or disabled targets; keep a same-form radio group as one stop and select its checked enabled member, falling back to the first enabled member. Preserve first-legend disabled-fieldset rules already supported by the DOM state.
-4. Route existing focus activation/default behavior by validated control kind and current generation. Keep Tab keydown cancellation, queued replay, Enter/Space timing, pointer focus transfer, radio arrow movement, and focus-outline composition unchanged.
-5. Add deterministic tests with multiple same-kind controls that do not rely on fixture IDs, forward/reverse order, hidden/disabled filtering, radio grouping/arrow navigation, pointer focus, Enter/Space defaults and prevented keydowns. Update architecture, roadmap, testing strategy and bounded interaction evidence; do not claim general focusability or accessibility-tree behavior.
-6. Run focused demo/DOM/browser tests, the full local gate, formatting, diff and no-CI checks. Inspect the full diff and commit this one interaction concern. Wait for a fresh GPT-6 Luna High exact-commit review before any subsequent commit.
+1. Read the radio-control interaction evidence and the DOM checkedness, attribute mutation, connected-subtree, radio-index, snapshot and activation rollback contracts. Trace owner resolution through mutations of `form`, `id`, `name`, `type` and tree connection/order.
+2. Add a bounded DOM form-owner query for radios. Resolve same-tree IDs deterministically in document order, keep explicit invalid references ownerless, and preserve nearest-ancestor ownership when `form` is absent.
+3. Make radio group identity and checked-member indexing use the resolved owner. Normalize checkedness atomically when a radio’s owner changes or when form IDs and tree order change; preserve mutation revisions, document budgets and cancellation rollback. Avoid invalidating unrelated groups or retaining unbounded caches.
+4. Reuse the DOM group contract in fixture focus candidates so explicit and implicit associations produce one checked-or-first eligible Tab stop and arrow keys traverse the same group in DOM order. Keep disabled members skipped and separate navigation generations intact.
+5. Add DOM and runner regressions for external and ancestor form ownership, empty/missing/wrong-kind IDs, duplicate IDs, reassociation through attribute mutation, form-ID mutation, connected insertion/reordering, exclusivity, canceled activation, snapshots, Tab entry and arrow traversal. Benchmark radio-group mutation/selection paths if the existing harness supports a matched baseline.
+6. Update radio, interaction, architecture, testing, performance and roadmap evidence. Run focused DOM/script/browser/demo tests, the full local gate, formatting, no-CI and diff checks; inspect the full diff and commit only this concern. Wait for a fresh GPT-6 Luna High exact-commit review before any subsequent commit.
+
+## Scope invariants for the next slice
+
+- Keep radio groups within one document tree, with exact nonempty name matching and one resolved form owner. A present but invalid `form` attribute never falls back to an ancestor form.
+- Preserve unnamed-radio independence, current implicit ancestor form behavior, dirty checkedness semantics, checked-attribute independence, mutation-revision accounting, snapshot copies and canceled-click rollback.
+- Keep lookup and checked-group storage bounded by the existing document node/string limits; inspect memory accounting and avoid repeated whole-document work in hot activation paths.
+- Ensure disabled radios are excluded from keyboard grouping while DOM checkedness remains consistent with form ownership. Preserve DOM-order traversal independent of CSS `order`.
+- Do not add form submission/reset, external-page script execution, shadow DOM, unsafe Rust, hosted CI, PR creation or push authorization.
 
 ## Invariants to preserve
 
