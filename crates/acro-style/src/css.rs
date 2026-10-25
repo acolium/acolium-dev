@@ -3156,17 +3156,10 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .collect(),
             "flex-flow" => parse_flex_flow_shorthand(value).into_iter().collect(),
             "flex" => parse_flex_shorthand(value).into_iter().collect(),
-            "flex-basis" => {
-                if trim_css_whitespace(value).eq_ignore_ascii_case("auto") {
-                    Some(Property::FlexBasis(FlexBasis::Auto))
-                } else {
-                    parse_length(value, false)
-                        .map(FlexBasis::Length)
-                        .map(Property::FlexBasis)
-                }
-            }
-            .into_iter()
-            .collect(),
+            "flex-basis" => parse_flex_basis(value)
+                .map(Property::FlexBasis)
+                .into_iter()
+                .collect(),
             "flex-grow" => parse_css_number(trim_css_whitespace(value))
                 .filter(|factor| {
                     factor.is_finite() && *factor >= 0.0 && *factor <= f64::from(f32::MAX)
@@ -3486,7 +3479,10 @@ fn parse_flex_shorthand(source: &str) -> Option<Property> {
         });
     }
 
-    let values = source.split_ascii_whitespace().collect::<Vec<_>>();
+    let values = source
+        .split(is_css_whitespace)
+        .filter(|value| !value.is_empty())
+        .collect::<Vec<_>>();
     if !(1..=3).contains(&values.len()) {
         return None;
     }
@@ -3508,11 +3504,7 @@ fn parse_flex_shorthand(source: &str) -> Option<Property> {
                 return None;
             }
         } else if basis.is_none() {
-            basis = Some(if value.eq_ignore_ascii_case("auto") {
-                FlexBasis::Auto
-            } else {
-                FlexBasis::Length(parse_length(value, false)?)
-            });
+            basis = Some(parse_flex_basis(value)?);
         } else {
             return None;
         }
@@ -3523,6 +3515,16 @@ fn parse_flex_shorthand(source: &str) -> Option<Property> {
         shrink: shrink.unwrap_or(1.0),
         basis: basis.unwrap_or(FlexBasis::Length(0.0)),
     })
+}
+
+fn parse_flex_basis(source: &str) -> Option<FlexBasis> {
+    if trim_css_whitespace(source).eq_ignore_ascii_case("auto") {
+        return Some(FlexBasis::Auto);
+    }
+    match parse_length_percentage(source, false)? {
+        LengthPercentage::Length(value) => Some(FlexBasis::Length(value)),
+        LengthPercentage::Percentage(value) => Some(FlexBasis::Percentage(value)),
+    }
 }
 
 fn parse_flex_flow_shorthand(source: &str) -> Option<Property> {
@@ -5612,16 +5614,20 @@ mod tests {
     }
 
     #[test]
-    fn parses_flex_basis_auto_and_pixel_lengths_only() {
+    fn parses_flex_basis_auto_lengths_and_percentages() {
         assert_eq!(
             parse_declarations(
-                "flex-basis: auto; flex-basis: 0; flex-basis: 0px; flex-basis: 24px; flex-basis: 10%; flex-basis: content; flex-basis: -1px; flex-basis: 1em; flex-basis: inherit;"
+                "flex-basis: auto; flex-basis: 0; flex-basis: 0px; flex-basis: 24px; flex-basis: 10%; flex-basis: 0%; flex-basis: 125%; flex-basis: 3.4028235e38%; flex-basis: NaN%; flex-basis: -1%; flex-basis: 1e999%; flex-basis: content; flex-basis: -1px; flex-basis: 1em; flex-basis: inherit;"
             ),
             [
                 Property::FlexBasis(FlexBasis::Auto),
                 Property::FlexBasis(FlexBasis::Length(0.0)),
                 Property::FlexBasis(FlexBasis::Length(0.0)),
                 Property::FlexBasis(FlexBasis::Length(24.0)),
+                Property::FlexBasis(FlexBasis::Percentage(10.0)),
+                Property::FlexBasis(FlexBasis::Percentage(0.0)),
+                Property::FlexBasis(FlexBasis::Percentage(125.0)),
+                Property::FlexBasis(FlexBasis::Percentage(f32::MAX)),
             ]
         );
     }
@@ -5630,7 +5636,7 @@ mod tests {
     fn parses_flex_shorthand_keywords_and_components() {
         assert_eq!(
             parse_declarations(
-                "flex: initial; flex: none; flex: auto; flex: 1; flex: 2 3; flex: 4 20px; flex: 5 0 16px; flex: 24px; flex: 16px 2; flex: 30px 2 0; flex: 1 2 0; flex: 1 10px 2;"
+                "flex: initial; flex: none; flex: auto; flex: 1; flex: 2 3; flex: 4 20px; flex: 5 0 16px; flex: 24px; flex: 16px 2; flex: 30px 2 0; flex: 1 2 0; flex: 1 10px 2; flex: 1 2 25%;"
             ),
             [
                 Property::FlexShorthand {
@@ -5693,6 +5699,11 @@ mod tests {
                     shrink: 2.0,
                     basis: FlexBasis::Length(10.0),
                 },
+                Property::FlexShorthand {
+                    grow: 1.0,
+                    shrink: 2.0,
+                    basis: FlexBasis::Percentage(25.0),
+                },
             ]
         );
     }
@@ -5701,7 +5712,7 @@ mod tests {
     fn rejects_invalid_flex_shorthands_atomically() {
         assert_eq!(
             parse_declarations(
-                "flex: 2 3 10px; flex: -1; flex: 1 2 10%; flex: 1 2 3 4; flex: 1px 2px; flex: 1 1 content; flex: 1e999; flex: 1 -2; flex: initial 0; flex: 0 0 -1px; flex: 1 2 0;"
+                "flex: 2 3 10px; flex: -1; flex: 1 2 3 4; flex: 1px 2px; flex: 1 1 content; flex: 1e999; flex: 1 -2; flex: initial 0; flex: 0 0 -1px; flex: 0 0 -10%; flex: 0 0 1e999%; flex: 1\u{000b}2; flex: 1 2 0;"
             ),
             [
                 Property::FlexShorthand {

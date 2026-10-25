@@ -383,6 +383,7 @@ pub enum FlexBasis {
     #[default]
     Auto,
     Length(f32),
+    Percentage(f32),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -2263,6 +2264,25 @@ mod tests {
             styles.get(node_with_id(&document, "default")).flex_shrink,
             1.0
         );
+    }
+
+    #[test]
+    fn percentage_flex_basis_cascades_without_inheritance() {
+        let document = parse(
+            "<style>.sheet{flex-basis:25%}.cascade{flex-basis:30%;flex:1 2 40%;flex-basis:50%}.important{flex:1 2 35%!important;flex-basis:40%}</style><div id='parent' style='flex-basis:90%'><div id='sheet' class='sheet'></div><div id='cascade' class='cascade'></div><div id='important' class='important'></div><div id='inline' style='flex-basis:60%;flex:0 0 20%'></div><div id='default'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style = |id| styles.get(node_with_id(&document, id));
+
+        assert_eq!(style("parent").flex_basis, FlexBasis::Percentage(90.0));
+        assert_eq!(style("sheet").flex_basis, FlexBasis::Percentage(25.0));
+        assert_eq!(style("cascade").flex_grow, 1.0);
+        assert_eq!(style("cascade").flex_shrink, 2.0);
+        assert_eq!(style("cascade").flex_basis, FlexBasis::Percentage(50.0));
+        assert_eq!(style("important").flex_basis, FlexBasis::Percentage(35.0));
+        assert_eq!(style("inline").flex_basis, FlexBasis::Percentage(20.0));
+        assert_eq!(style("default").flex_basis, FlexBasis::Auto);
     }
 
     #[test]

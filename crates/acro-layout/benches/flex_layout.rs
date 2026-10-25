@@ -76,7 +76,11 @@ fn run_case(case: &str, item_count: usize, options: CaseOptions, order_items: bo
         options.display,
     );
     for index in 0..item_count {
-        let item_style = if options.basis {
+        let item_style = if case == "flex-basis-percent" {
+            "<div style='width:12px;height:8px;flex-basis:50%'></div>"
+        } else if case == "flex-basis-percent-pixel" {
+            "<div style='width:12px;height:8px;flex-basis:200px'></div>"
+        } else if options.basis {
             "<div style='width:12px;height:8px;flex-basis:16px;flex-grow:1;flex-shrink:0'></div>"
         } else if options.grow {
             "<div style='width:12px;height:8px;flex-grow:1;flex-shrink:0'></div>"
@@ -326,6 +330,36 @@ fn main() {
                 gap: false,
                 grow: true,
                 basis: true,
+                shrink: false,
+                overflow: false,
+                wrapped: false,
+                wrap_reverse: false,
+                row_reverse: false,
+            },
+        ),
+        (
+            "flex-basis-percent",
+            CaseOptions {
+                display: "flex",
+                definite_height: true,
+                gap: false,
+                grow: false,
+                basis: false,
+                shrink: false,
+                overflow: false,
+                wrapped: false,
+                wrap_reverse: false,
+                row_reverse: false,
+            },
+        ),
+        (
+            "flex-basis-percent-pixel",
+            CaseOptions {
+                display: "flex",
+                definite_height: true,
+                gap: false,
+                grow: false,
+                basis: false,
                 shrink: false,
                 overflow: false,
                 wrapped: false,

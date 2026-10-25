@@ -2785,6 +2785,10 @@ fn build_flex_context(
             FlexBasis::Auto => None,
             FlexBasis::Length(value) if value.is_finite() && value >= 0.0 => Some(value),
             FlexBasis::Length(_) => return None,
+            FlexBasis::Percentage(value) if value.is_finite() && value >= 0.0 => {
+                Some(LengthPercentage::Percentage(value).resolve(content_width)?)
+            }
+            FlexBasis::Percentage(_) => return None,
         };
         if flex_basis.is_some()
             && (wraps
@@ -7655,6 +7659,68 @@ mod tests {
     }
 
     #[test]
+    fn percentage_flex_basis_resolves_before_flexing_and_box_sizing() {
+        let document = parse(
+            "<div id='fixed' style='display:flex;width:120px;height:20px;column-gap:10px'><div id='fixed-first' style='width:20px;height:10px;flex-basis:25%;flex-shrink:0'><div id='fixed-inner' style='width:100%;height:5px'></div></div><div id='fixed-second' style='width:20px;height:10px;flex:0 0 25%'></div></div><div id='grow' style='display:flex;width:100px;height:20px'><div id='grow-first' style='width:10px;height:10px;flex-basis:20%;flex-grow:1;flex-shrink:0'></div><div id='grow-second' style='width:10px;height:10px;flex-basis:20%;flex-grow:1;flex-shrink:0'></div></div><div id='shrink' style='display:flex;width:80px;height:20px;column-gap:10px'><div id='shrink-first' style='width:20px;height:10px;flex-basis:60%'></div><div id='shrink-second' style='width:20px;height:10px;flex-basis:40%'></div></div><div id='sizing' style='display:flex;width:120px;height:20px'><div id='border-box' style='width:20px;height:10px;box-sizing:border-box;padding:4px;border:1px solid;flex-basis:50%;flex-shrink:0'><div id='border-box-inner' style='width:100%;height:5px'></div></div><div id='content-box' style='width:20px;height:10px;flex-basis:50%;flex-shrink:0'></div></div><div id='image-row' style='display:flex;width:100px;height:20px'><img id='image' width='60' height='10' style='flex-basis:25%;flex-shrink:0' alt=''><div id='image-next' style='width:20px;height:10px;flex-shrink:0'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(140.0, 140.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("fixed-first").size.width, 30.0);
+        assert_eq!(rect("fixed-second"), Rect::new(40.0, 0.0, 30.0, 10.0));
+        assert_eq!(rect("fixed-inner").size.width, 30.0);
+        assert_eq!(rect("grow-first").size.width, 50.0);
+        assert_eq!(rect("grow-second"), Rect::new(50.0, 20.0, 50.0, 10.0));
+        assert_eq!(rect("shrink-first").size.width, 42.0);
+        assert_eq!(rect("shrink-second"), Rect::new(52.0, 40.0, 28.0, 10.0));
+        assert_eq!(rect("border-box").size.width, 60.0);
+        assert_eq!(rect("border-box-inner").size.width, 50.0);
+        assert_eq!(rect("content-box"), Rect::new(60.0, 60.0, 60.0, 10.0));
+        assert_eq!(rect("image"), Rect::new(0.0, 80.0, 25.0, 10.0));
+        assert_eq!(rect("image-next"), Rect::new(25.0, 80.0, 20.0, 10.0));
+    }
+
+    #[test]
+    fn percentage_flex_basis_keeps_unsupported_sizing_on_block_flow() {
+        let document = parse(
+            "<div style='display:flex;width:80px;height:30px'><div id='auto-width' style='height:10px;flex-basis:50%'></div><div id='auto-next' style='width:10px;height:10px'></div></div><div style='display:flex;width:120px;height:30px'><div id='large-basis' style='width:10px;height:10px;flex-basis:3.4028235e38%;flex-shrink:0'></div><div id='large-next' style='width:10px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(140.0, 100.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("auto-width").size.width, 80.0);
+        assert_eq!(
+            rect("auto-next").origin.y,
+            rect("auto-width").origin.y + 10.0
+        );
+        assert_eq!(rect("large-basis").size.width, 10.0);
+        assert_eq!(
+            rect("large-next").origin.y,
+            rect("large-basis").origin.y + 10.0
+        );
+    }
+
+    #[test]
     fn flex_basis_controls_scaled_shrink_and_explicit_zero_growth() {
         let shrink_document = parse(
             "<div style='display:flex;width:90px;height:20px;column-gap:10px'><div id='large' style='width:20px;height:10px;flex-basis:60px'></div><div id='small' style='width:20px;height:10px;flex-basis:40px'></div></div>",
@@ -7765,7 +7831,7 @@ mod tests {
     #[test]
     fn flex_basis_with_wrapping_or_min_width_constraints_falls_back() {
         let document = parse(
-            "<div style='display:flex;width:50px;flex-wrap:wrap'><div id='wrapped-first' style='width:20px;height:10px;flex-basis:30px'></div><div id='wrapped-next' style='width:20px;height:10px'></div></div><div style='display:flex;width:50px;flex-wrap:wrap'><div id='wrapped-shorthand-first' style='width:20px;height:10px;flex:1'></div><div id='wrapped-shorthand-next' style='width:20px;height:10px'></div></div><div style='display:flex;width:50px;height:30px'><div id='limited' style='width:20px;height:10px;flex-basis:30px;min-width:10px'></div><div id='limited-next' style='width:20px;height:10px'></div></div><div style='display:flex;width:100px;height:30px'><img id='implicit' style='flex-basis:20px' src='missing.jpg' alt=''><div id='implicit-next' style='width:20px;height:10px'></div></div>",
+            "<div style='display:flex;width:50px;flex-wrap:wrap'><div id='wrapped-first' style='width:20px;height:10px;flex-basis:30px'></div><div id='wrapped-next' style='width:20px;height:10px'></div></div><div style='display:flex;width:50px;flex-wrap:wrap'><div id='wrapped-percent-first' style='width:20px;height:10px;flex-basis:50%'></div><div id='wrapped-percent-next' style='width:20px;height:10px'></div></div><div style='display:flex;width:50px;flex-wrap:wrap'><div id='wrapped-shorthand-first' style='width:20px;height:10px;flex:1'></div><div id='wrapped-shorthand-next' style='width:20px;height:10px'></div></div><div style='display:flex;width:50px;height:30px'><div id='limited' style='width:20px;height:10px;flex-basis:30px;min-width:10px'></div><div id='limited-next' style='width:20px;height:10px'></div></div><div style='display:flex;width:50px;height:30px'><div id='limited-percent' style='width:20px;height:10px;flex-basis:50%;min-width:10px'></div><div id='limited-percent-next' style='width:20px;height:10px'></div></div><div style='display:flex;width:100px;height:30px'><img id='implicit' style='flex-basis:20px' src='missing.jpg' alt=''><div id='implicit-next' style='width:20px;height:10px'></div></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -7785,12 +7851,20 @@ mod tests {
             rect("wrapped-first").origin.y + 10.0
         );
         assert_eq!(
+            rect("wrapped-percent-next").origin.y,
+            rect("wrapped-percent-first").origin.y + 10.0
+        );
+        assert_eq!(
             rect("wrapped-shorthand-next").origin.y,
             rect("wrapped-shorthand-first").origin.y + 10.0
         );
         assert_eq!(
             rect("limited-next").origin.y,
             rect("limited").origin.y + 10.0
+        );
+        assert_eq!(
+            rect("limited-percent-next").origin.y,
+            rect("limited-percent").origin.y + 10.0
         );
         let implicit = layout
             .images
