@@ -7,7 +7,7 @@ Date: 2026-10-25
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Latest source commit: `012eb15` (`dom: preserve caret on unchanged value writes`).
 - Previous source commit: `8bd7e0f` (`dom: start untouched text carets at value beginning`).
-- Latest handover/evidence commit: `11d0f60` (`docs: update selection endpoint handover`).
+- Preceding handover/evidence commit: `11d0f60` (`docs: update selection endpoint handover`).
 - Commit this plan before stopping; identify its own commit with `git log -1 -- docs/agents/NEXT_AGENT_PLAN.md`.
 - No PR is attached. Do not push or create a PR without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
@@ -22,12 +22,14 @@ Continue bounded, standards-grounded product-readiness improvements in the trust
 - `8bd7e0f` changed an untouched text input's initial caret from the value end to the sanitized value start. Script value assignments that change the sanitized value still move the caret to the value end, and edits retain their resulting offsets. No selection sidecar was added.
 - `012eb15` preserves the caret or selection when a clean input is assigned the same sanitized value while still making that value dirty. Changed assignments still move the caret to the end and clear the selection. This follows the [HTML input value setter](https://html.spec.whatwg.org/multipage/input.html#dom-input-value).
 - The exact review of `8bd7e0f` found the unchanged-clean-value caret regression; `012eb15` fixes it. A fresh exact GPT-6 Luna High review of `012eb15` found no actionable findings.
+- `cc5fc35` committed this handover. Its exact GPT-6 Luna High review found that the plan mislabeled `11d0f60` as latest and omitted `cc5fc35`'s own verification/review record; this update corrects both.
 
 ## Verification actually performed
 
 - For `8bd7e0f`, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0, including workspace and example tests, strict Clippy, formatting and local policy checks; all 121 interactive-demo tests passed. `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` matched the fixture. `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` matched all nine existing pixel baselines without changing tracked evidence. Formatting, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
 - For `012eb15`, the focused DOM caret test passed. The final `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0, including all 121 interactive-demo tests. `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
 - The `8bd7e0f` reviewer did not run tests. The `012eb15` reviewer independently checked the fix against the HTML Standard and did not run tests.
+- For `cc5fc35`, `git diff --check` passed before commit. The exact reviewer checked the commit and handover against repository state, confirmed the proposed range target correctly leaves grapheme snapping for an explicit policy, and did not run tests.
 
 ## Verification not performed
 
