@@ -1542,7 +1542,10 @@ mod demo {
                         if self.chrome_focus.is_none() && self.focus_target().is_none() =>
                     {
                         let changed = self.text.select_all(&self.scene);
-                        effects.redraw = changed && self.update_selection_overlay();
+                        let image_selection_changed =
+                            self.text.selection().is_some() && self.images.cancel();
+                        effects.redraw =
+                            (changed || image_selection_changed) && self.update_selection_overlay();
                     }
                     KeyboardKey::SelectAll => {}
                     KeyboardKey::ArrowLeft if focused_address => {
@@ -9575,6 +9578,60 @@ mod demo {
             assert_eq!(model.text.selection(), None);
             assert_eq!(model.text.copy_selection(&model.scene), None);
             assert!(effects.page_keydown_task.is_some());
+        }
+
+        #[test]
+        fn select_all_replaces_image_selection_with_the_page_text_overlay() {
+            let mut model = rendered_model(800.0);
+            let image = model.scene.image_hit_regions()[0];
+            let position = Point::new(
+                image.rect.origin.x + image.rect.size.width * 0.5,
+                image.rect.origin.y + image.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.images.selection().unwrap().node, image.node);
+            assert!(model.text.selection().is_none());
+
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::SelectAll,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            let copied = model
+                .text
+                .copy_selection(&model.scene)
+                .expect("page text is selected");
+            assert!(copied.contains("Drag across this sentence"));
+            assert!(model.images.selection().is_none());
+            assert_eq!(model.scene.selection_rects(), model.text.selection_rects());
+            assert!(effects.redraw);
         }
 
         #[test]
