@@ -1190,7 +1190,10 @@ impl PageTaskRunner {
 #[allow(clippy::unused_unit)]
 mod tests {
     use super::MAX_PENDING_TEXT_INPUT_COMMITS;
-    use acro_dom::{Attribute, Document, DocumentLimits, NodeKind, TextInputCaretMove};
+    use acro_dom::{
+        Attribute, Document, DocumentLimits, NodeKind, TextInputCaretMove,
+        TextInputSelectionDirection,
+    };
     use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, NodeId};
     use acro_script::{ScriptKey, ScriptLimits, ScriptRuntime, ScriptValue};
 
@@ -3230,17 +3233,39 @@ mod tests {
         };
 
         let mut expected_status = String::from("Ready");
-        for (key, key_name, shift, expected_caret, expected_selection) in [
-            (BrowserKey::Home, "Home", true, 0, Some((0, anchor))),
+        for (key, key_name, shift, expected_caret, expected_selection, expected_direction) in [
+            (
+                BrowserKey::Home,
+                "Home",
+                true,
+                0,
+                Some((0, anchor)),
+                TextInputSelectionDirection::Backward,
+            ),
             (
                 BrowserKey::End,
                 "End",
                 true,
                 value.len(),
                 Some((anchor, value.len())),
+                TextInputSelectionDirection::Forward,
             ),
-            (BrowserKey::Home, "Home", false, 0, None),
-            (BrowserKey::End, "End", false, value.len(), None),
+            (
+                BrowserKey::Home,
+                "Home",
+                false,
+                0,
+                None,
+                TextInputSelectionDirection::None,
+            ),
+            (
+                BrowserKey::End,
+                "End",
+                false,
+                value.len(),
+                None,
+                TextInputSelectionDirection::None,
+            ),
         ] {
             let task = BrowserTask::new(
                 generation,
@@ -3263,6 +3288,7 @@ mod tests {
                 runner.with_document(|document| (
                     document.text_input_caret_offset(input),
                     document.text_input_selection_range(input),
+                    document.text_input_selection_direction(input),
                     document.text_input_value(input),
                     document.node(status_text).map(|node| match node.kind() {
                         NodeKind::Text(text) => text.to_string(),
@@ -3272,6 +3298,7 @@ mod tests {
                 Ok((
                     Some(expected_caret),
                     expected_selection,
+                    Some(expected_direction),
                     Some(value.to_owned()),
                     Some(expected_status.clone()),
                 ))

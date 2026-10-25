@@ -2928,7 +2928,8 @@ mod tests {
         assert_eq!(
             runtime.evaluate(
                 "globalThis.input = document.getElementById('text-input'); \
-                 input.selectionStart === 0 && input.selectionEnd === 0",
+                 input.selectionStart === 0 && input.selectionEnd === 0 && \
+                 input.selectionDirection === 'none'",
             ),
             Ok(ScriptValue::Boolean(true)),
             "an untouched input starts at the value beginning"
@@ -2950,7 +2951,8 @@ mod tests {
         assert_eq!(
             runtime.evaluate(&format!(
                 "input.setSelectionRange(2, {}, 'backward'); \
-                 input.selectionStart === 1 && input.selectionEnd === {after_family_utf16}",
+                 input.selectionStart === 1 && input.selectionEnd === {after_family_utf16} && \
+                 input.selectionDirection === 'backward'",
                 after_family_utf16 + 1
             )),
             Ok(ScriptValue::Boolean(true)),
@@ -2966,7 +2968,8 @@ mod tests {
         assert_eq!(
             runtime.evaluate(
                 "input.selectionStart = 0; \
-                 input.selectionStart === 0 && input.selectionEnd > 1"
+                 input.selectionStart === 0 && input.selectionEnd > 1 && \
+                 input.selectionDirection === 'backward'"
             ),
             Ok(ScriptValue::Boolean(true)),
             "the selectionStart setter preserves the existing range orientation"
@@ -2989,7 +2992,8 @@ mod tests {
             runtime.evaluate(&format!(
                 "input.setSelectionRange(1, {after_family_utf16}); \
                  input.selectionStart === 1 && \
-                 input.selectionEnd === {after_family_utf16}"
+                 input.selectionEnd === {after_family_utf16} && \
+                 input.selectionDirection === 'none'"
             )),
             Ok(ScriptValue::Boolean(true)),
             "the default none direction uses the model's forward orientation"
@@ -3001,14 +3005,63 @@ mod tests {
             Ok(Some(false))
         );
         assert_eq!(
+            runtime.evaluate(
+                "input.selectionDirection = 'backward'; \
+                 input.selectionDirection === 'backward' && \
+                 input.selectionStart === 1 && input.selectionEnd > 1"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "setting direction preserves ordered endpoints and updates anchor/focus orientation"
+        );
+        let direction_revision = runtime
+            .with_document(Document::mutation_revision)
+            .expect("bound document is readable");
+        assert_eq!(
+            runtime.evaluate(
+                "input.selectionDirection = 'forward'; \
+                 input.selectionDirection === 'forward'"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(Document::mutation_revision),
+            Ok(direction_revision + 1),
+            "a direction-only update advances the DOM revision"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "input.setSelectionRange(1, 2, 'invalid'); \
+                 input.selectionDirection === 'none' && \
+                 input.setSelectionRange(1, 1, 'backward') === undefined && \
+                 input.selectionDirection === 'backward' && \
+                 input.selectionStart === 1 && input.selectionEnd === 1"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "invalid directions reset to none while collapsed ranges retain explicit direction"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "input.selectionDirection = 'invalid'; \
+                 input.selectionDirection === 'none'"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "invalid property values reset direction to none"
+        );
+        assert_eq!(
+            runtime.evaluate("input.selectionDirection = Symbol()"),
+            Err(ScriptError::EvaluationFailed),
+            "selectionDirection uses captured DOMString conversion and rejects Symbols"
+        );
+        assert_eq!(
             runtime.evaluate("input.setSelectionRange()"),
             Err(ScriptError::EvaluationFailed),
             "setSelectionRange requires both endpoint arguments"
         );
         assert_eq!(
-            runtime.evaluate(&format!(
-                "input.selectionStart === 1 && input.selectionEnd === {after_family_utf16}"
-            )),
+            runtime.evaluate(
+                "input.selectionStart === 1 && input.selectionEnd === 1 && \
+                 input.selectionDirection === 'none'"
+            ),
             Ok(ScriptValue::Boolean(true)),
             "omitted endpoints leave the current selection unchanged"
         );
@@ -3018,9 +3071,10 @@ mod tests {
             "setSelectionRange rejects a missing end argument"
         );
         assert_eq!(
-            runtime.evaluate(&format!(
-                "input.selectionStart === 1 && input.selectionEnd === {after_family_utf16}"
-            )),
+            runtime.evaluate(
+                "input.selectionStart === 1 && input.selectionEnd === 1 && \
+                 input.selectionDirection === 'none'"
+            ),
             Ok(ScriptValue::Boolean(true)),
             "a missing end argument leaves the current selection unchanged"
         );
@@ -3067,7 +3121,8 @@ mod tests {
         assert_eq!(
             runtime.evaluate(
                 "input.select(); \
-                 input.selectionStart === 0 && input.selectionEnd === 4"
+                 input.selectionStart === 0 && input.selectionEnd === 4 && \
+                 input.selectionDirection === 'none'"
             ),
             Ok(ScriptValue::Boolean(true)),
             "select() updates the same endpoint properties"
@@ -3096,6 +3151,7 @@ mod tests {
                  empty.selectionStart === 0 && empty.selectionEnd === 0 && \
                  document.getElementById('search-input').selectionStart === null && \
                  document.getElementById('search-input').selectionEnd === null && \
+                 document.getElementById('search-input').selectionDirection === null && \
                  document.getElementById('checkbox').selectionStart === null && \
                  document.getElementById('checkbox').selectionEnd === null"
             ),
@@ -3109,6 +3165,8 @@ mod tests {
                  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), \
                  'selectionEnd').set instanceof Function && \
                  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), \
+                 'selectionDirection').set instanceof Function && \
+                 Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), \
                  'setSelectionRange').value.length === 2"
             ),
             Ok(ScriptValue::Boolean(true)),
@@ -3120,6 +3178,13 @@ mod tests {
             "unsupported input states reject selection mutation"
         );
         assert_eq!(
+            runtime.evaluate(
+                "document.getElementById('search-input').selectionDirection = 'backward'"
+            ),
+            Err(ScriptError::EvaluationFailed),
+            "unsupported input states reject selectionDirection writes"
+        );
+        assert_eq!(
             runtime.evaluate("document.getElementById('div').setSelectionRange(0, 0)"),
             Err(ScriptError::EvaluationFailed),
             "non-input receivers reject setSelectionRange through the binding error"
@@ -3128,6 +3193,11 @@ mod tests {
             runtime.evaluate("document.getElementById('div').selectionStart"),
             Err(ScriptError::EvaluationFailed),
             "non-input receivers reject selection access through the existing binding error"
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('div').selectionDirection"),
+            Err(ScriptError::EvaluationFailed),
+            "non-input receivers reject selectionDirection access through the binding error"
         );
     }
 

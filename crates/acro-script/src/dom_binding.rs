@@ -8,7 +8,7 @@ use std::{
 
 use acro_dom::{
     DEFAULT_MAX_DOCUMENT_STRING_BYTES, Document, DomError, ElementData, MAX_TEXT_NODE_DATA_BYTES,
-    Node, NodeKind,
+    Node, NodeKind, TextInputSelectionDirection,
 };
 use acro_foundation::NodeId;
 use rquickjs::{
@@ -593,6 +593,12 @@ const DOM_BOOTSTRAP: &str = r#"
       get() { return bridge.inputSelectionOffset(handleFor(this), true) ?? null; },
       set(value) {
         bridge.setInputSelectionOffset(handleFor(this), true, toUnsignedLong(value));
+      }
+    },
+    selectionDirection: {
+      get() { return bridge.inputSelectionDirection(handleFor(this)) ?? null; },
+      set(value) {
+        bridge.setInputSelectionDirection(handleFor(this), toDOMString(value));
       }
     },
     setSelectionRange: { value(start, end) {
@@ -1337,6 +1343,32 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "inputSelectionDirection",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                read_text_input_selection_direction(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "setInputSelectionDirection",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, direction: JsString<'js>| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let direction = direction.to_string()?;
+                    set_text_input_selection_direction(&state, handle, &direction)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "setDisabled",
             Function::new(
                 ctx.clone(),
@@ -1653,6 +1685,58 @@ fn read_text_input_selection_offset(
     Ok(Some(if is_end { end } else { start }))
 }
 
+fn read_text_input_selection_direction(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<Option<String>, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
+        return Err(DocumentBindingError::WrongNodeKind);
+    };
+    if !element.tag_name.eq_ignore_ascii_case("input") {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    Ok(document
+        .text_input_selection_direction(handle.node_id)
+        .map(|direction| {
+            match direction {
+                TextInputSelectionDirection::None => "none",
+                TextInputSelectionDirection::Forward => "forward",
+                TextInputSelectionDirection::Backward => "backward",
+            }
+            .to_owned()
+        }))
+}
+
+fn set_text_input_selection_direction(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    direction: &str,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, handle)?;
+    if document
+        .text_input_selection_direction(handle.node_id)
+        .is_none()
+    {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    let direction = match direction {
+        "forward" => TextInputSelectionDirection::Forward,
+        "backward" => TextInputSelectionDirection::Backward,
+        "none" => TextInputSelectionDirection::None,
+        _ => TextInputSelectionDirection::None,
+    };
+    document
+        .set_text_input_selection_direction(handle.node_id, direction)
+        .map(|_| ())
+        .map_err(|error| match error {
+            DomError::InvalidNode => DocumentBindingError::WrongNodeKind,
+            other => DocumentBindingError::Dom(other),
+        })
+}
+
 fn set_text_input_selection_offset(
     state: &Rc<RefCell<BindingState>>,
     handle: NodeHandle,
@@ -1695,7 +1779,11 @@ fn set_text_input_selection_range(
         handle.node_id,
         start,
         end,
-        direction == "backward",
+        match direction {
+            "forward" => TextInputSelectionDirection::Forward,
+            "backward" => TextInputSelectionDirection::Backward,
+            _ => TextInputSelectionDirection::None,
+        },
     ) {
         Ok(_) => Ok(()),
         Err(error) => Err(DocumentBindingError::Dom(error)),

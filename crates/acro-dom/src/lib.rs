@@ -82,10 +82,20 @@ pub struct Node {
     next_sibling: Option<NodeId>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum TextInputSelectionDirection {
+    #[default]
+    None,
+    Forward,
+    Backward,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 struct TextInputCaretState {
     offset: Option<u32>,
     selection_anchor: Option<u32>,
+    selection_direction: TextInputSelectionDirection,
 }
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
@@ -345,14 +355,17 @@ impl Document {
                 .text_input_caret_states
                 .capacity()
                 .saturating_mul(std::mem::size_of::<Option<u32>>()),
-            text_input_selection_state_bytes: self
-                .text_input_caret_states
-                .len()
-                .saturating_mul(std::mem::size_of::<Option<u32>>()),
+            text_input_selection_state_bytes: self.text_input_caret_states.len().saturating_mul(
+                std::mem::size_of::<TextInputCaretState>()
+                    .saturating_sub(std::mem::size_of::<Option<u32>>()),
+            ),
             text_input_selection_state_buffer_capacity_bytes: self
                 .text_input_caret_states
                 .capacity()
-                .saturating_mul(std::mem::size_of::<Option<u32>>()),
+                .saturating_mul(
+                    std::mem::size_of::<TextInputCaretState>()
+                        .saturating_sub(std::mem::size_of::<Option<u32>>()),
+                ),
             ..DomMemoryStats::default()
         };
         for groups in self
@@ -1197,17 +1210,32 @@ impl Document {
         Some(anchor > focus)
     }
 
+    /// Returns the stored selection direction for a supported text-state input.
+    #[must_use]
+    pub fn text_input_selection_direction(
+        &self,
+        id: NodeId,
+    ) -> Option<TextInputSelectionDirection> {
+        self.text_input_value_cow(id)?;
+        Some(
+            self.text_input_caret_states
+                .get(id.index())
+                .map(|state| state.selection_direction)
+                .unwrap_or_default(),
+        )
+    }
+
     /// Sets selection endpoints from UTF-16 code-unit offsets for a supported text input.
     ///
     /// Offsets are clamped to the sanitized live value and snap to the preceding extended
-    /// grapheme boundary. Collapsed ranges use the end offset. The DOM retains only UTF-8 anchor
-    /// and focus offsets.
+    /// grapheme boundary. Collapsed ranges use the end offset. The DOM retains UTF-8 anchor and
+    /// focus offsets plus the requested direction.
     pub fn set_text_input_selection_offsets_utf16(
         &mut self,
         id: NodeId,
         start: usize,
         end: usize,
-        backward: bool,
+        direction: TextInputSelectionDirection,
     ) -> Result<bool, DomError> {
         let Some(value) = self.text_input_value_cow(id) else {
             return Ok(false);
@@ -1218,12 +1246,24 @@ impl Document {
         let end = text_input_grapheme_byte_offset_for_utf16(value, end.min(value_length));
         let (anchor, focus) = if end <= start {
             (end, end)
-        } else if backward {
+        } else if direction == TextInputSelectionDirection::Backward {
             (end, start)
         } else {
             (start, end)
         };
-        self.set_text_input_selection_offsets(id, anchor, focus)
+        self.set_text_input_selection_offsets_with_direction(id, anchor, focus, direction)
+    }
+
+    /// Updates selection direction while preserving the ordered endpoints.
+    pub fn set_text_input_selection_direction(
+        &mut self,
+        id: NodeId,
+        direction: TextInputSelectionDirection,
+    ) -> Result<bool, DomError> {
+        let Some((start, end)) = self.text_input_selection_offsets_utf16(id) else {
+            return Ok(false);
+        };
+        self.set_text_input_selection_offsets_utf16(id, start, end, direction)
     }
 
     /// Updates `selectionStart` while preserving the current ordered end and orientation.
@@ -1235,8 +1275,8 @@ impl Document {
         let Some((_, current_end)) = self.text_input_selection_offsets_utf16(id) else {
             return Ok(false);
         };
-        let backward = self.text_input_selection_is_backward(id).unwrap_or(false);
-        self.set_text_input_selection_offsets_utf16(id, start, start.max(current_end), backward)
+        let direction = self.text_input_selection_direction(id).unwrap_or_default();
+        self.set_text_input_selection_offsets_utf16(id, start, start.max(current_end), direction)
     }
 
     /// Updates `selectionEnd` while preserving the current ordered start and orientation.
@@ -1248,8 +1288,8 @@ impl Document {
         let Some((current_start, _)) = self.text_input_selection_offsets_utf16(id) else {
             return Ok(false);
         };
-        let backward = self.text_input_selection_is_backward(id).unwrap_or(false);
-        self.set_text_input_selection_offsets_utf16(id, current_start, end, backward)
+        let direction = self.text_input_selection_direction(id).unwrap_or_default();
+        self.set_text_input_selection_offsets_utf16(id, current_start, end, direction)
     }
 
     /// Moves the insertion caret by grapheme boundaries or to a value endpoint.
@@ -1327,12 +1367,21 @@ impl Document {
         } else {
             None
         };
-        if next == current && next_anchor == current_anchor {
+        let next_direction = match next_anchor {
+            Some(anchor) if anchor < next => TextInputSelectionDirection::Forward,
+            Some(_) => TextInputSelectionDirection::Backward,
+            None => TextInputSelectionDirection::None,
+        };
+        if next == current
+            && next_anchor == current_anchor
+            && self.text_input_selection_direction(id) == Some(next_direction)
+        {
             return Ok(false);
         }
         let revision = self.next_mutation_revision()?;
         self.store_text_input_caret_offset(id, next);
         self.store_text_input_selection_anchor_offset(id, next_anchor);
+        self.store_text_input_selection_direction(id, next_direction);
         self.mutation_revision = revision;
         Ok(true)
     }
@@ -1364,6 +1413,7 @@ impl Document {
                 .text_input_caret_states
                 .get(id.index())
                 .is_none_or(|state| state.selection_anchor.is_none())
+            && self.text_input_selection_direction(id) == Some(TextInputSelectionDirection::None)
         {
             return Ok(false);
         }
@@ -1384,6 +1434,21 @@ impl Document {
         id: NodeId,
         anchor: usize,
         focus: usize,
+    ) -> Result<bool, DomError> {
+        let direction = match anchor.cmp(&focus) {
+            std::cmp::Ordering::Less => TextInputSelectionDirection::Forward,
+            std::cmp::Ordering::Equal => TextInputSelectionDirection::None,
+            std::cmp::Ordering::Greater => TextInputSelectionDirection::Backward,
+        };
+        self.set_text_input_selection_offsets_with_direction(id, anchor, focus, direction)
+    }
+
+    fn set_text_input_selection_offsets_with_direction(
+        &mut self,
+        id: NodeId,
+        anchor: usize,
+        focus: usize,
+        direction: TextInputSelectionDirection,
     ) -> Result<bool, DomError> {
         let Some(value) = self.text_input_value_cow(id) else {
             return Ok(false);
@@ -1413,13 +1478,17 @@ impl Document {
             .get(id.index())
             .and_then(|state| state.selection_anchor)
             .map(|offset| offset as usize);
-        if self.text_input_caret_offset(id) == Some(focus) && current_anchor == next_anchor {
+        if self.text_input_caret_offset(id) == Some(focus)
+            && current_anchor == next_anchor
+            && self.text_input_selection_direction(id) == Some(direction)
+        {
             return Ok(false);
         }
 
         let revision = self.next_mutation_revision()?;
         self.store_text_input_caret_offset(id, focus);
         self.store_text_input_selection_anchor_offset(id, next_anchor);
+        self.store_text_input_selection_direction(id, direction);
         self.mutation_revision = revision;
         Ok(true)
     }
@@ -1432,7 +1501,12 @@ impl Document {
         let Some(value_length) = self.text_input_value_cow(id).map(|value| value.len()) else {
             return Ok(false);
         };
-        self.set_text_input_selection_offsets(id, 0, value_length)
+        self.set_text_input_selection_offsets_with_direction(
+            id,
+            0,
+            value_length,
+            TextInputSelectionDirection::None,
+        )
     }
 
     /// Sets the live value of a supported HTML text-state input without changing its attribute.
@@ -2609,6 +2683,7 @@ impl Document {
             if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
                 state.selection_anchor = None;
             }
+            self.store_text_input_selection_direction(id, TextInputSelectionDirection::None);
             return;
         };
         if self.text_input_caret_states.len() < self.nodes.len() {
@@ -2618,6 +2693,22 @@ impl Document {
         self.text_input_caret_states[id.index()].selection_anchor = Some(
             u32::try_from(offset).expect("text input values are bounded below the u32 byte limit"),
         );
+    }
+
+    fn store_text_input_selection_direction(
+        &mut self,
+        id: NodeId,
+        direction: TextInputSelectionDirection,
+    ) {
+        if self.text_input_caret_states.is_empty() && direction == TextInputSelectionDirection::None
+        {
+            return;
+        }
+        if self.text_input_caret_states.len() < self.nodes.len() {
+            self.text_input_caret_states
+                .resize(self.nodes.len(), TextInputCaretState::default());
+        }
+        self.text_input_caret_states[id.index()].selection_direction = direction;
     }
 
     fn reset_clean_text_input_caret(&mut self, id: NodeId) {
@@ -3061,7 +3152,7 @@ impl Iterator for Children<'_> {
 mod tests {
     use super::{
         Attribute, CHECKEDNESS_STATES_PER_BYTE, Document, DocumentLimits, DomError,
-        MAX_TEXT_NODE_DATA_BYTES, NodeKind, TextInputCaretMove,
+        MAX_TEXT_NODE_DATA_BYTES, NodeKind, TextInputCaretMove, TextInputSelectionDirection,
     };
 
     fn limits(nodes: usize, attributes: usize, strings: usize) -> DocumentLimits {
@@ -4202,7 +4293,15 @@ mod tests {
         let selection_stats = document.memory_stats();
         assert_eq!(
             selection_stats.text_input_selection_state_bytes,
-            document.len() * std::mem::size_of::<Option<u32>>()
+            document.text_input_caret_states.len()
+                * (std::mem::size_of::<super::TextInputCaretState>()
+                    - std::mem::size_of::<Option<u32>>())
+        );
+        assert_eq!(
+            selection_stats.text_input_selection_state_buffer_capacity_bytes,
+            document.text_input_caret_states.capacity()
+                * (std::mem::size_of::<super::TextInputCaretState>()
+                    - std::mem::size_of::<Option<u32>>())
         );
         assert!(
             selection_stats.text_input_selection_state_buffer_capacity_bytes
@@ -4270,6 +4369,149 @@ mod tests {
         );
         assert_eq!(document.text_input_selection_range(input), None);
         assert_eq!(document.text_input_caret_offset(input), Some(family_start));
+    }
+
+    #[test]
+    fn text_input_selection_direction_is_independent_and_memory_accounted() {
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "abcd"),
+                ],
+            )
+            .unwrap();
+        let email = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "email"),
+                    Attribute::new("value", "abcd"),
+                ],
+            )
+            .unwrap();
+
+        assert_eq!(
+            document.text_input_selection_direction(input),
+            Some(TextInputSelectionDirection::None)
+        );
+        assert_eq!(
+            document
+                .memory_stats()
+                .text_input_selection_state_buffer_capacity_bytes,
+            0
+        );
+        assert_eq!(document.text_input_selection_direction(email), None);
+
+        assert_eq!(
+            document.set_text_input_selection_offsets_utf16(
+                input,
+                1,
+                3,
+                TextInputSelectionDirection::Forward,
+            ),
+            Ok(true)
+        );
+        let revision = document.mutation_revision();
+        assert_eq!(
+            document
+                .set_text_input_selection_direction(input, TextInputSelectionDirection::Backward),
+            Ok(true)
+        );
+        assert_eq!(document.mutation_revision(), revision + 1);
+        assert_eq!(document.text_input_selection_range(input), Some((1, 3)));
+        assert_eq!(document.text_input_selection_is_backward(input), Some(true));
+        assert_eq!(
+            document.text_input_selection_direction(input),
+            Some(TextInputSelectionDirection::Backward)
+        );
+
+        let mut snapshot = document.clone();
+        assert_eq!(
+            snapshot.set_text_input_selection_direction(input, TextInputSelectionDirection::None),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_selection_direction(input),
+            Some(TextInputSelectionDirection::Backward),
+            "selection direction remains isolated in document snapshots"
+        );
+        let later_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "later"),
+                ],
+            )
+            .unwrap();
+        assert_eq!(
+            document.text_input_selection_direction(later_input),
+            Some(TextInputSelectionDirection::None)
+        );
+        assert_eq!(document.text_input_caret_states.len(), document.len());
+
+        assert_eq!(
+            document.set_text_input_selection_start_utf16(input, 0),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_selection_direction(input),
+            Some(TextInputSelectionDirection::Backward),
+            "endpoint writes preserve direction independently from range orientation"
+        );
+        assert_eq!(document.text_input_selection_range(input), Some((0, 3)));
+
+        assert_eq!(
+            document.set_text_input_selection_offsets_utf16(
+                input,
+                2,
+                2,
+                TextInputSelectionDirection::Backward,
+            ),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_selection_range(input), None);
+        assert_eq!(
+            document.text_input_selection_direction(input),
+            Some(TextInputSelectionDirection::Backward)
+        );
+        let revision = document.mutation_revision();
+        assert_eq!(document.set_text_input_caret_offset(input, 2), Ok(true));
+        assert_eq!(
+            document.text_input_selection_direction(input),
+            Some(TextInputSelectionDirection::None)
+        );
+        assert_eq!(document.mutation_revision(), revision + 1);
+
+        let stats = document.memory_stats();
+        assert_eq!(
+            stats.text_input_selection_state_bytes,
+            document.text_input_caret_states.len()
+                * (std::mem::size_of::<super::TextInputCaretState>()
+                    - std::mem::size_of::<Option<u32>>())
+        );
+        assert_eq!(
+            stats.text_input_selection_state_buffer_capacity_bytes,
+            document.text_input_caret_states.capacity().saturating_mul(
+                std::mem::size_of::<super::TextInputCaretState>()
+                    .saturating_sub(std::mem::size_of::<Option<u32>>()),
+            )
+        );
+        assert_eq!(
+            stats.accounted_bytes(),
+            stats.node_buffer_capacity_bytes
+                + stats.checkedness_state_buffer_capacity_bytes
+                + stats.text_input_value_state_buffer_capacity_bytes
+                + stats.text_input_caret_state_buffer_capacity_bytes
+                + stats.text_input_selection_state_buffer_capacity_bytes
+                + stats.text_input_value_buffer_capacity_bytes
+                + stats.attribute_buffer_capacity_bytes
+                + stats.string_payload_bytes
+                - stats.text_input_value_payload_bytes
+        );
     }
 
     #[test]
@@ -4350,7 +4592,7 @@ mod tests {
                 input,
                 family_start_utf16 + 1,
                 family_end_utf16 + 1,
-                false,
+                TextInputSelectionDirection::Forward,
             ),
             Ok(true),
             "offsets inside graphemes snap to their preceding grapheme boundaries"
@@ -4369,7 +4611,7 @@ mod tests {
                 input,
                 family_start_utf16,
                 family_end_utf16,
-                true,
+                TextInputSelectionDirection::Backward,
             ),
             Ok(true),
             "changing only the anchor/focus orientation is observable"
@@ -4398,7 +4640,12 @@ mod tests {
 
         let utf16_length = value.encode_utf16().count();
         assert_eq!(
-            document.set_text_input_selection_offsets_utf16(input, usize::MAX, usize::MAX, false),
+            document.set_text_input_selection_offsets_utf16(
+                input,
+                usize::MAX,
+                usize::MAX,
+                TextInputSelectionDirection::None,
+            ),
             Ok(true),
             "offsets past the sanitized value clamp to its end"
         );
@@ -4418,7 +4665,12 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            document.set_text_input_selection_offsets_utf16(sanitized, 1, usize::MAX, false),
+            document.set_text_input_selection_offsets_utf16(
+                sanitized,
+                1,
+                usize::MAX,
+                TextInputSelectionDirection::None,
+            ),
             Ok(true)
         );
         assert_eq!(
@@ -4586,18 +4838,27 @@ mod tests {
         );
         assert_eq!(
             stats.text_input_selection_state_bytes,
-            document.len() * std::mem::size_of::<Option<u32>>()
+            document.len()
+                * (std::mem::size_of::<super::TextInputCaretState>()
+                    - std::mem::size_of::<Option<u32>>())
         );
         assert_eq!(
             stats.text_input_selection_state_buffer_capacity_bytes,
-            document
-                .text_input_caret_states
-                .capacity()
-                .saturating_mul(std::mem::size_of::<Option<u32>>())
+            document.text_input_caret_states.capacity().saturating_mul(
+                std::mem::size_of::<super::TextInputCaretState>()
+                    .saturating_sub(std::mem::size_of::<Option<u32>>()),
+            )
         );
         assert_eq!(
-            std::mem::size_of::<super::TextInputCaretState>(),
-            2 * std::mem::size_of::<Option<u32>>()
+            stats.text_input_caret_state_bytes + stats.text_input_selection_state_bytes,
+            document.text_input_caret_states.len()
+                * std::mem::size_of::<super::TextInputCaretState>()
+        );
+        assert_eq!(
+            stats.text_input_caret_state_buffer_capacity_bytes
+                + stats.text_input_selection_state_buffer_capacity_bytes,
+            document.text_input_caret_states.capacity()
+                * std::mem::size_of::<super::TextInputCaretState>()
         );
         assert_eq!(
             stats.accounted_bytes(),
