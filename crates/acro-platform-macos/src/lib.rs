@@ -210,6 +210,24 @@ mod macos {
                 false
             }
         }
+
+        fn dispatch_pending_resize_before_window_event(&mut self, event: &WindowEvent) -> bool {
+            if matches!(
+                event,
+                WindowEvent::Resized(_)
+                    | WindowEvent::ScaleFactorChanged { .. }
+                    | WindowEvent::RedrawRequested
+            ) {
+                return false;
+            }
+            self.dispatch_pending_resize()
+        }
+
+        fn request_redraw(&self) {
+            if let Some(window) = self.window.as_ref() {
+                window.request_redraw();
+            }
+        }
     }
 
     impl ApplicationHandler for NativeApplication<'_> {
@@ -253,13 +271,8 @@ mod macos {
                 return;
             }
 
-            if !matches!(
-                &event,
-                WindowEvent::Resized(_)
-                    | WindowEvent::ScaleFactorChanged { .. }
-                    | WindowEvent::RedrawRequested
-            ) {
-                self.dispatch_pending_resize();
+            if self.dispatch_pending_resize_before_window_event(&event) {
+                self.request_redraw();
             }
 
             let acro_window = WindowId::new(1);
@@ -398,9 +411,7 @@ mod macos {
 
         fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
             if self.dispatch_pending_resize() {
-                if let Some(window) = self.window.as_ref() {
-                    window.request_redraw();
-                }
+                self.request_redraw();
             }
         }
     }
@@ -725,8 +736,8 @@ mod macos {
             PointerButton, SurfaceMetrics, WindowId,
         };
         use std::sync::Arc;
-        use winit::event::MouseButton;
         use winit::event::MouseScrollDelta;
+        use winit::event::{MouseButton, WindowEvent};
         use winit::keyboard::{KeyCode, PhysicalKey};
         use winit::window::CursorIcon;
 
@@ -834,6 +845,69 @@ mod macos {
 
             drop(application);
             assert_eq!(handler.wake_count, 1);
+        }
+
+        #[test]
+        fn interleaved_window_events_flush_before_dispatch_and_preserve_later_resize() {
+            let mut handler = InputRecorder::default();
+            let mut application = NativeApplication {
+                handler: &mut handler,
+                window: None,
+                pending_resize: None,
+                pointer_position: NativePointerPosition::default(),
+                pressed_modifiers: PressedModifiers::default(),
+                cursor_style: CursorStyle::Default,
+                ime_allowed: false,
+                window_error: None,
+                pointer_diagnostics: false,
+                next_text_input_commit_id: 1,
+            };
+            let first = SurfaceMetrics {
+                logical_size: Size::new(400.0, 300.0),
+                scale_factor: 2.0,
+            };
+            let latest = SurfaceMetrics {
+                logical_size: Size::new(401.0, 300.0),
+                scale_factor: 2.0,
+            };
+
+            application.queue_resize(first);
+            assert!(
+                !application
+                    .dispatch_pending_resize_before_window_event(&WindowEvent::RedrawRequested),
+                "redraws wait for the final metrics",
+            );
+            assert!(application.pending_resize.is_some());
+            assert!(
+                application
+                    .dispatch_pending_resize_before_window_event(&WindowEvent::Focused(true)),
+                "non-redraw events observe layout measured for the current viewport",
+            );
+            application.handler.event(PlatformEvent::FocusChanged {
+                window: WindowId::new(1),
+                focused: true,
+            });
+            application.queue_resize(latest);
+            assert!(application.dispatch_pending_resize());
+
+            drop(application);
+            assert_eq!(
+                handler.events,
+                [
+                    PlatformEvent::Resized {
+                        window: WindowId::new(1),
+                        metrics: first,
+                    },
+                    PlatformEvent::FocusChanged {
+                        window: WindowId::new(1),
+                        focused: true,
+                    },
+                    PlatformEvent::Resized {
+                        window: WindowId::new(1),
+                        metrics: latest,
+                    },
+                ]
+            );
         }
 
         #[test]
