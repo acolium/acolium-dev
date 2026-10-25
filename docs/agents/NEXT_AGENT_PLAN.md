@@ -56,6 +56,7 @@ Expose the bounded `HTMLInputElement.select()` method through the trusted-fixtur
 - CSS, JavaScript and browser interactivity remain bounded subsets; these slices do not establish broad CSS 3.0 or ES2026 conformance.
 - External-page JavaScript stays disabled until the reviewed process-isolation and origin/resource policies exist. Native text-entry/IME delivery and physical input remain unverified.
 - `select()` is limited to the supported text-value state; standard-selectable input types such as `search` remain no-ops here, and the `select` event is not dispatched. `textarea`, selection endpoint APIs, form processing and general WebIDL behavior remain open.
+- An input with no explicitly moved caret currently reports its default insertion point at the live value's end. The HTML Standard initializes a text control's cursor at the beginning; the next getter slice will preserve and expose Acrolium's current position, and this deviation remains open for a separately reviewed behavior change.
 
 ## Why this target stopped
 
@@ -63,7 +64,7 @@ Expose the bounded `HTMLInputElement.select()` method through the trusted-fixtur
 
 ## Next bounded target
 
-Expose `selectionStart` and `selectionEnd` as read-only properties for the supported text-state input. Return the UTF-16 code-unit offsets corresponding to the existing live caret or ordered grapheme-safe selection; collapsed selections return the caret offset. Preserve the current selection sidecar and do not add setters or new selection behavior in this slice. Return `null` for input types outside Acrolium's text-value model, including `search` even though the standard supports selection APIs for it; reject non-input receivers through the existing binding error path, and keep the current lack of `select` event dispatch documented. The HTML Standard defines these offsets in code units; verify details in the [text-control selection APIs](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#dom-textarea/input-selectionstart).
+Expose `selectionStart` and `selectionEnd` as read-only properties for the supported text-state input. Return the UTF-16 code-unit offsets corresponding to the existing live caret or ordered grapheme-safe selection; collapsed selections return the current caret offset. Preserve the current selection sidecar and do not add setters or change caret initialization in this slice. An unmoved caret therefore reports the current value-end default, which differs from the HTML Standard's initial cursor-at-start rule; document this deviation explicitly. Return `null` for input types outside Acrolium's text-value model, including `search` even though the standard supports selection APIs for it; reject non-input receivers through the existing binding error path, and keep the current lack of `select` event dispatch documented. The HTML Standard defines these offsets in code units; verify details in the [text-control selection APIs](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#dom-textarea/input-selectionstart).
 
 ## Plan for the next commit sequence
 
