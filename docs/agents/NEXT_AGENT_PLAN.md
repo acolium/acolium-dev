@@ -5,8 +5,8 @@ Date: 2026-10-25
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Current implementation HEAD: `ef8a1692985ff994a356fb1300937cb7fd44f6d9` (`layout: support align-content for wrapped rows`), reviewed at its exact commit by GPT-6 Luna High. The reviewer found no layout or interaction defect and identified this handover's stale state/target text as P2; this update corrects it.
-- The current bounded CSS Flexbox work now includes `order` and `align-content` for eligible horizontal rows. Recent implementation and documentation commits are listed below. This handover's own commit hash and exact review must be recorded by the next handover.
+- Current implementation HEAD: `eaa91addedd2a83c125bb73fbfcc0915edd9fd1d` (`layout: support percentage flex basis`), reviewed at its exact commit by GPT-6 Luna High. The reviewer found no implementation defect and identified stale handover state/target text as P2; this update corrects it.
+- The current bounded CSS Flexbox work includes `order`, `align-content` and percentage `flex-basis` for eligible horizontal rows. Recent implementation and documentation commits are listed below. This handover's own commit hash and exact review must be recorded by the next handover.
 - No PR is attached. Do not push or create a PR without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
 
@@ -24,6 +24,7 @@ Date: 2026-10-25
 - Its exact-commit review found a P3 tokenizer bug: Rust ASCII whitespace splitting accepts vertical tab, which CSS does not define as whitespace. `4f6f08fcf41140eb5d02e49dacb1b4a5bf57e353` fixed tokenization and trimming with a shared five-character CSS whitespace predicate and added a vertical-tab rejection regression.
 - `0f1a564` added the non-inherited `order` property to eligible row/row-reverse flex contexts. Items are stably ordered before line formation, visual subtree paint and hit precedence follow the modified order, and DOM/event/copy/keyboard focus traversal remain source-ordered. Its exact review found the `Vec<bool>` scratch estimate was overstated and an architecture sentence still described source-order line formation unconditionally. `0e02c94` corrected byte accounting and the first sentence; its exact review found one remaining stale architecture sentence. `fa43c8c` corrected that wording and received a no-findings exact review.
 - `ef8a169` added all six CSS Flexbox Level 1 `align-content` values for eligible definite-height wrapped rows, including `wrap-reverse`, gap-aware distribution, negative free-space fallbacks, one-line behavior and empty-item stretch. It retains content-sized auto-height wrapping and block-flow fallback for unsupported cases. The exact GPT-6 Luna High review found no code issue and requested this handover correction.
+- `eaa91ad` added finite nonnegative percentage `flex-basis` values to eligible nowrap horizontal rows and the explicit percentage component of the `flex` shorthand. Used bases resolve against the definite container content width before existing `box-sizing` conversion and flex distribution. Unsupported sizing retains block-flow fallback. Its exact GPT-6 Luna High review found no implementation defect and requested this handover correction.
 
 ## Commits created since the preceding handover
 
@@ -38,6 +39,8 @@ Date: 2026-10-25
 - `0e02c94` — `layout: count flex order scratch accurately`.
 - `fa43c8c` — `docs: clarify flex order line formation`.
 - `ef8a169` — `layout: support align-content for wrapped rows`.
+- `8c8c918` — `docs: hand over align-content readiness work`; exact review found no actionable findings.
+- `eaa91addedd2a83c125bb73fbfcc0915edd9fd1d` — `layout: support percentage flex basis`; exact review found no implementation defect.
 
 ## Verification actually performed
 
@@ -50,6 +53,8 @@ Date: 2026-10-25
 - For `0f1a564`, focused style/layout/scene suites, the full local gate, and render/native render smokes passed; two benchmark runs recorded bounded sort scratch/capacity. Exact review found the scratch-accounting and architecture wording findings described above; both were corrected in separately reviewed commits.
 - For `0e02c94`, the exact review reproduced the documented 233/737/2,753-byte selected scratch totals and found the remaining architecture wording issue. `fa43c8c` received a no-findings exact review; its documentation diff, format-independent diff hygiene and no-CI guard passed.
 - For `ef8a169`, focused style/layout/scene suites passed (199/168/31), the full `./scripts/check-local.sh` gate passed, render smoke matched its updated trace fixture, and native render smoke matched all nine RGB baselines with tracked evidence unchanged. The native scene does not exercise `align-content`; tests cover layout and scene hit positions. Two benchmark runs measured definite wrapped `flex-start`/`stretch` medians at 8/32/128 items; differences were small and mixed, so no performance change is claimed. Exact review independently passed focused tests, render smoke, diff hygiene and no-CI guard and found no implementation issue.
+- For `8c8c918`, exact review checked the commit identity, handover content, diff hygiene and no-CI guard and found no actionable findings.
+- For `eaa91ad`, focused style/layout/scene suites passed (18/49/8), the full `./scripts/check-local.sh` gate passed, render smoke matched its trace fixture, formatting, diff hygiene and no-CI guard passed. The benchmark compared percentage and pixel bases at 8/32/128 items; medians were close and mixed, so no broad latency change is claimed. No native pixel capture exercises this basis behavior. Exact review independently passed focused tests, diff hygiene and no-CI guard and found no implementation issue.
 
 ## Verification not performed
 
@@ -62,34 +67,35 @@ Date: 2026-10-25
 - Source order, line membership, item size, fixed gaps, tree-order identity and visual link hits remain covered. The direction slice added no retained scratch; allocator metadata and process/RSS remain unmeasured.
 - Two optimized reverse-row benchmark runs measured normal/reverse medians of 2.235/2.239 and 2.277/2.233 µs at 8 items, 5.833/5.796 and 5.791/5.906 µs at 32 items, and 18.187/18.125 and 18.104/18.021 µs at 128 items. The small mixed differences establish no latency change.
 - Before the latest slice, wrapped rows always used their natural cross size and ignored `align-content`. They now distribute lines in eligible definite-height rows; auto-height rows retain the previous geometry. `ComputedStyle` grew from 288 to 292 bytes on the measured arm64 target, while flex-item scratch stayed at 32 bytes per item. Auto-height benchmark medians varied across runs; definite-height `flex-start`/`stretch` results were close and mixed. No broad performance claim follows.
+- Before `eaa91ad`, percentage `flex-basis` was rejected and the width remained the flex base. Eligible rows now resolve it against the container content width before sizing and distribution. `ComputedStyle` remains 292 bytes; selected flex-item storage remains 32 bytes per buffered item. Percentage/pixel benchmark differences were small and mixed; no broad latency claim follows.
 
 ## Known limitations and risks
 
-- Flexbox remains a bounded subset: columns, percentage/intrinsic `flex-basis`, full intrinsic sizing and RTL/writing-mode mapping remain unsupported; min/max-height-constrained wrapping and wrapped flex growth/shrink keep their existing fallback behavior. Definite-height wrapping and `align-content` work only for the documented eligible cases.
+- Flexbox remains a bounded subset: columns, percentage gaps, content/intrinsic `flex-basis`, full intrinsic sizing and RTL/writing-mode mapping remain unsupported; min/max-height-constrained wrapping and wrapped flex growth/shrink keep their existing fallback behavior. Definite-height wrapping and `align-content` work only for the documented eligible cases.
 - External-page scripts remain disabled. The JavaScript DOM/WebIDL and interaction surface remains trusted-fixture-only and bounded; external scripts require process isolation, origin/resource policy and adversarial security validation.
 - This work does not establish full CSS 3.0, ECMAScript 2026 or production-browser readiness. Native physical interaction and cross-platform acceptance remain open.
 
 ## Why this handover was prepared
 
-The `order` and `align-content` slices are locally green, recent exact-hash review findings were corrected, and the current implementation commit has no actionable code findings. Continue the broader product-readiness goal; this handover is a required checkpoint, not completion.
+The `order`, `align-content` and percentage `flex-basis` slices are locally green, recent exact-hash review findings were corrected, and the current implementation commit has no actionable code findings. Continue the broader product-readiness goal; this handover is a required checkpoint, not completion.
 
 ## Next bounded target
 
-Support percentage `flex-basis` values in the existing eligible nowrap horizontal row path. Resolve a finite nonnegative percentage against the definite flex container content width, apply the existing `box-sizing` conversion and feed the resulting basis into the already-supported grow/shrink and gap calculations. Preserve width override, descendant reflow, stable visual order/hit regions, and current block-flow fallback for wrapping, min/max-constrained items, auto-width items and images without explicit width and height. Extend the `flex` shorthand only for an explicit percentage basis component; keep its current omitted-component semantics. The W3C definition resolves percentage basis against the flex container and falls back to content sizing when its size is indefinite; this bounded path requires a definite inner main size: [CSS Flexible Box Layout Level 1, section 7.2.3](https://www.w3.org/TR/css-flexbox-1/#flex-basis-property).
+Support percentage `row-gap`, `column-gap` and `gap` values in eligible horizontal Flexbox rows. Resolve percentages against the corresponding flex-container content-box dimension when that dimension is definite; Flexbox cyclic percentages resolve to zero. Horizontal row layout already has a definite content width, while cross-axis `row-gap` needs the definite container height in wrapped rows and resolves to zero in the existing auto-height case. Preserve fixed-gap placement, line formation, `align-content`, visual order/hit geometry and unsupported-case fallbacks. Keep parsing atomic, non-inherited, cascade ordered and limited to finite nonnegative percentages. The CSS Gaps Level 1 rules define these percentage and cyclic-resolution behaviors: [CSS Gaps, section 2.3](https://www.w3.org/TR/css-gaps-1/#percentages-in-gap-properties).
 
 ## Plan for the next commit sequence
 
-1. Re-read the relevant flex-basis sections of `docs/evidence/flex-layout.md`, `docs/architecture/03-render-pipeline.md`, `docs/testing/00-testing-strategy.md`, `docs/performance/00-performance-charter.md`, the CSS parser/cascade and `layout_flex` implementation. Confirm before behavior changes that container content width is definite in this branch's eligible row path.
-2. Add a non-inherited finite nonnegative percentage variant to `FlexBasis`; parse percentages atomically in the longhand and as an explicit basis component in the `flex` shorthand. Preserve `auto`, length and shorthand reset/cascade behavior. Cover invalid/overflow values and `!important`/source-order precedence.
-3. Resolve the basis from the flex container's inner content width, then apply current content-box/border-box edge conversion before grow/shrink calculations. Keep the current eligibility limits: do not widen auto-width, wrapped, min/max-constrained or implicit-dimension image sizing.
-4. Add deterministic layout evidence for percentage override, grow and scaled shrink, fixed gaps, border-box conversion, descendant reflow and scene links at the new geometry. Retain `order`, row-reverse, DOM/copy/focus order and hit precedence invariants.
-5. Update architecture, roadmap, testing and Flexbox evidence, then benchmark the smallest affected path. Run focused style/layout/scene tests, the full local check, formatting, diff hygiene, no-CI guard and relevant render smoke. Only run native render if the changed fixture exercises this layout; report limitations plainly.
-6. Inspect the complete diff and commit one coherent percentage-basis slice. Obtain a fresh GPT-6 Luna High exact-commit review before starting another commit. Update and commit this handover before stopping; record the handover commit's hash/review in the next handover.
+1. Re-read the Flexbox gap sections of `docs/evidence/flex-layout.md`, `docs/architecture/03-render-pipeline.md`, `docs/testing/00-testing-strategy.md`, `docs/performance/00-performance-charter.md`, the CSS parser/cascade and every `layout_flex` gap consumer. Confirm definite content-width and content-height availability for each eligible row path.
+2. Replace the gap values' px-only representation with the smallest explicit length/percentage form needed to preserve percentages through cascade. Parse `normal`, supported lengths, unitless zero and finite nonnegative percentages atomically in longhands and the one/two-value shorthand. Use CSS whitespace, preserve shorthand expansion, non-inheritance, source order and `!important`; reject malformed/negative/overflow values.
+3. Resolve column percentages from the definite container content width. Resolve row percentages from a definite content height; use zero for cyclic/indefinite cross-size percentages per CSS Gaps in Flexbox. Apply used gaps consistently to nowrap placement, wrapped line formation, row stacking and `align-content` distribution without adding per-frame allocation.
+4. Add deterministic parser/cascade/style tests and layout/scene evidence for both percentages, one/two-value shorthand, definite dimensions, auto-height cyclic row gaps, wrapping thresholds, `wrap-reverse`, alignment, `order`, and link hit geometry. Keep unsupported sizing fallbacks and DOM/copy/focus order stable.
+5. Update architecture, roadmap, testing and Flexbox evidence, then benchmark the smallest affected paths. Run focused style/layout/scene tests, the full local check, formatting, diff hygiene, no-CI guard and relevant render smoke. Use native render only if the changed fixture exercises this layout; record unmeasured platform and input behavior.
+6. Inspect the complete diff and commit this coherent percentage-gap slice. Obtain a fresh GPT-6 Luna High exact-commit review before starting another commit. Update and commit this handover before stopping; record the handover commit's hash/review in the next handover.
 
 ## Invariants to preserve
 
 - `order` changes only visual layout/painting within implemented flex contexts. DOM order, listener path, sequential keyboard navigation, source ranges and node identity remain stable; ties preserve source order.
-- Preserve row-reverse physical placement, flex shorthand resets, source-order/`!important` cascade, fixed gaps, sizing constraints, hit geometry and current unsupported-case fallback.
+- Preserve row-reverse physical placement, flex shorthand resets, source-order/`!important` cascade, percentage and fixed gap arithmetic, sizing constraints, hit geometry and current unsupported-case fallback.
 - Keep paint and hit precedence consistent, use bounded storage/scratch, and add no unsafe Rust.
 - Keep main-size eligibility, known cross sizes, gaps, hidden-item behavior, unsupported-case block fallback and retained-capacity accounting deterministic.
 - Keep external-page scripts disabled, hosted CI absent, and the no-PR/no-push rule in force.
