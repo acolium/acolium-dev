@@ -69,7 +69,7 @@ DOM cases cover clean attribute fallback and updates, case-insensitive `type`/`v
 
 ## Trusted-fixture event listener options
 
-Script tests cover Web IDL option getter order, once and passive values across the ten bounded event types, passive cancellation behavior including callback exceptions, once-slot release before invocation, duplicate callback identity, and rejection of capture-phase listeners and non-null abort signals. These tests do not establish full DOM event-option conformance or native input delivery.
+Script tests cover Web IDL option getter order, once and passive values across the ten bounded event types, passive cancellation behavior including callback exceptions, once-slot release before invocation, object `handleEvent` receiver and method lookup, duplicate object identity and removal, null callback handling, and rejection of capture-phase listeners and non-null abort signals. These tests do not establish full DOM event-option conformance or native input delivery.
 
 ## Primary mouse pointer event coverage
 

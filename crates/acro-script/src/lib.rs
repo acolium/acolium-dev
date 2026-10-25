@@ -3780,6 +3780,35 @@ mod tests {
     }
 
     #[test]
+    fn object_event_listener_uses_handle_event_identity_and_current_method() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.trace = []; globalThis.action = document.getElementById('action'); globalThis.objectListener = { handleEvent(event) { trace.push('first:' + (this === objectListener) + ':' + (event.currentTarget === action) + ':' + event.type); } }; action.addEventListener('click', null); action.addEventListener('click', undefined); action.addEventListener('click', objectListener); action.addEventListener('click', objectListener); true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate(
+                "objectListener.handleEvent = function(event) { trace.push('second:' + (this === objectListener) + ':' + (event.currentTarget === action) + ':' + event.type); }; true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime
+                .evaluate("action.removeEventListener('click', objectListener); trace.join(',')"),
+            Ok(ScriptValue::String(
+                "first:true:true:click,second:true:true:click".into()
+            ))
+        );
+        assert_eq!(runtime.dispatch_click(action), Ok(false));
+    }
+
+    #[test]
     fn click_bubbles_target_to_root_with_stable_event_fields() {
         let (document, action) = document_with_nested_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
@@ -4453,7 +4482,7 @@ mod tests {
     }
 
     #[test]
-    fn event_listener_registration_rejects_unsupported_types_and_non_functions() {
+    fn event_listener_registration_rejects_unsupported_types_and_non_objects() {
         let (document, _) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
@@ -4773,7 +4802,7 @@ mod tests {
     }
 
     #[test]
-    fn event_listener_removal_rejects_unsupported_types_and_non_functions() {
+    fn event_listener_removal_rejects_unsupported_types_and_non_objects() {
         let (document, _) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");

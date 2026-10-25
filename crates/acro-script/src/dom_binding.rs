@@ -313,6 +313,13 @@ const DOM_BOOTSTRAP: &str = r#"
     if (signal != null) throw new TypeErrorCtor("AbortSignal event listeners are unsupported");
     return (once ? listenerOptionOnce : 0) | (passive ? listenerOptionPassive : 0);
   };
+  const invokeListener = (callback, currentTarget, event) => {
+    if (typeof callback === "function") {
+      apply(callback, currentTarget, [event]);
+    } else {
+      apply(callback.handleEvent, callback, [event]);
+    }
+  };
   const removeListenerAt = (listeners, entry, index, runtime, generation, type, node) => {
     apply(arraySplice, entry.callbacks, [index, 1]);
     eventListenerCount--;
@@ -446,7 +453,7 @@ const DOM_BOOTSTRAP: &str = r#"
           }
           dispatchState.inPassiveListener = record.passive;
           try {
-            apply(record.callback, entry.target, [event]);
+            invokeListener(record.callback, entry.target, event);
           } catch (error) {
             if (!failed) {
               failed = true;
@@ -539,10 +546,14 @@ const DOM_BOOTSTRAP: &str = r#"
       if (type !== "click" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup") {
         throw new TypeErrorCtor("Only click, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown and pointerup listeners are supported");
       }
-      if (typeof callback !== "function") throw new TypeErrorCtor("Event listener must be a function");
+      const nullCallback = callback === null || callback === undefined;
+      if (!nullCallback && typeof callback !== "function" && typeof callback !== "object") {
+        throw new TypeErrorCtor("Event listener must be a function or object");
+      }
       const handle = handleFor(this);
       if (bridge.nodeType(handle) !== 1) throw new TypeErrorCtor("Event listeners require an element");
       const listenerOptions = listenerOptionsFor(options, true);
+      if (nullCallback) return;
 
       let listeners = listenersFor(handle.runtime, handle.generation, type, false);
       let entry = listeners === undefined
@@ -575,10 +586,14 @@ const DOM_BOOTSTRAP: &str = r#"
       if (type !== "click" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup") {
         throw new TypeErrorCtor("Only click, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown and pointerup listeners are supported");
       }
-      if (typeof callback !== "function") throw new TypeErrorCtor("Event listener must be a function");
+      const nullCallback = callback === null || callback === undefined;
+      if (!nullCallback && typeof callback !== "function" && typeof callback !== "object") {
+        throw new TypeErrorCtor("Event listener must be a function or object");
+      }
       const handle = handleFor(this);
       if (bridge.nodeType(handle) !== 1) throw new TypeErrorCtor("Event listeners require an element");
       listenerOptionsFor(options, false);
+      if (nullCallback) return;
 
       const listeners = listenersFor(handle.runtime, handle.generation, type, false);
       if (listeners === undefined) return;
