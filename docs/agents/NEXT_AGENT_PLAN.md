@@ -2,20 +2,84 @@
 
 Date: 2026-10-25
 
-## Current handover
+## Repository state
 
-- **Repository state:** local branch `codex/product-readiness-css-js-2026-10-23`; source commit `9f8333ec680b289eae279e8ab739bf6086bf2791` (`demo: clarify fixture button activation feedback`) follows `9cc025be7a9272f2459aa37d13fa8962676eea27` (`script: expose fixture pointer event feedback`). Both source commits are local and reviewed. No push or PR is authorized. Keep `.github/workflows/` absent and external-page scripts disabled.
-- **Completed target:** the trusted Index fixture now exposes primary mouse `pointerdown` and `pointerup` through fixed worker delegates that report phase and target in status text. A worker-backed test checks down/up/click snapshot order. The shared button click feedback now reads `Fixture button activated.` for pointer, Enter and Space routes.
-- **Exact-commit reviews:** fresh GPT-6 Luna High reviews of `9cc025be7a9272f2459aa37d13fa8962676eea27` and `9f8333ec680b289eae279e8ab739bf6086bf2791` against their exact parents found no actionable source findings. The handover refresh `993c03fe2eb81ea1054386b0be46188f1509bbfe` passed `git diff --check` and `./scripts/assert-no-ci.sh`; its exact-commit reviewer found that the refresh commit and those checks were not named here, so this update records them.
-- **Verification performed at the current source state:** `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test -p acro-platform-macos --example interactive_demo` passed all 121 tests. `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` passed workspace/example tests, strict Clippy, formatting and the no-hosted-CI guard. `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/render-smoke.sh` matched its fixture. `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. `scripts/package-preview-macos.sh` succeeded at `9cc025b` before the activation-copy change.
-- **Native verification and limits:** at `9cc025b`, sandboxed `open -n` returned LaunchServices `-10822`; the authorized outside-sandbox retry failed with `RBSRequestErrorDomain` launch failure and POSIX code 162. CUA inventory listed `Acrolium Preview` as running, but binding by display name, bundle ID and bundle path failed or timed out. No native input was observed in this session; this does not invalidate the separate 2026-10-25 packaged-preview interaction evidence. No native app was rebuilt or verified at `9f8333e`. Physical pointer/keyboard/IME/clipboard acceptance, Windows/Linux, and performance benchmarking remain unverified.
-- **Before/after and risks:** previously dispatched pointer phases had no fixture feedback. They now update visible status in phase/target order; button activation feedback no longer labels mouse activation as keyboard-only. This remains a trusted Index fixture subset, not full Pointer Events or page-script interoperability. Worker events can cause the existing full UI-owner style/layout/paint rebuild when a script mutates the document.
-- **Why work continues:** CSS, ES2026 JavaScript, native input acceptance, accessibility, security, compatibility and application-shell readiness remain open. Keep the product-readiness goal active.
-- **Next bounded target:** deliver coalesced primary-mouse `pointermove` events to the trusted Index fixture worker. The existing browser task has a coalesced `PointerMove` record but the page runner currently ignores it; determine the smallest target-bearing finite-coordinate representation and dispatch path, then add a fixed worker delegate with snapshot-backed phase/target evidence.
-- **Target invariants and evidence:** only use current-generation, active-scene-resolved element targets on the Index fixture; reject non-finite client coordinates; preserve the fixed 64-task FIFO and task ordering around down/up/click; coalesce only adjacent pointer moves and verify the delivered record is the latest eligible move. Keep event metadata consistent for primary mouse moves, and do not route page events to other fixtures. Add deterministic runtime, queue and worker-backed coverage; report native input separately.
-- **Non-goals:** pointer capture, enter/leave/over/out/cancel, touch/pen input, general `PointerEvent` construction, external-page scripts, or full Pointer Events conformance.
-- **Review and publication discipline:** use a fresh GPT-6 Luna High subagent to review every exact commit before creating the next. Commit one coherent concern at a time. Do not push or create a PR without explicit authorization; keep hosted CI absent.
-- **Stop condition:** continue while material CSS, ES2026 JavaScript, user interaction, security, accessibility, compatibility and application-shell gaps remain. Before stopping a work session, update and commit this handover with actual commits, verification, risks and the next bounded target.
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Existing PR: none attached to this task; no push or PR creation is authorized.
+- Latest source commit: `ba73d9f68797caeef74c5a9d614e9309175fb623` (`browser: dispatch coalesced fixture pointer moves`), parent `3e9800daff0b7cce83fcc34d0369496715bf8b9e`.
+- Keep `.github/workflows/` absent and external-page scripts disabled.
+
+## Target pursued
+
+Deliver active-scene primary-mouse `pointermove` dispatch to the trusted Index fixture through the existing bounded worker path. Carry the hit element, finite client coordinates and primary-button state; preserve FIFO ordering and coalesce only adjacent moves.
+
+## Completed
+
+- `BrowserTaskEvent::PointerMove` now carries the target, viewport-relative client coordinates and primary-button state. The fixed 64-record queue rejects non-finite coordinates and replaces only an adjacent untagged move with the latest complete record.
+- The trusted Index fixture worker dispatches a frozen, bubbling, cancelable, composed `pointermove` with `button: -1`, primary `buttons: 0|1`, coordinates and corresponding pressure. The demo captures only current-generation element hits from its active scene.
+- Runtime, queue, disabled-control runner, worker and demo coverage now exercise the path. A worker snapshot verifies move feedback before down/up and click feedback.
+
+## Commits created
+
+- `ba73d9f68797caeef74c5a9d614e9309175fb623` — `browser: dispatch coalesced fixture pointer moves`.
+- This plan refresh is committed separately after the exact source review; its hash is available in branch history.
+
+## Verification actually performed
+
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` — passed workspace/example tests, strict Clippy and local policy checks; the interactive-demo example passed all 121 tests.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/render-smoke.sh` — render trace matched its fixture.
+- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` — passed.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo bench -p acro-script --bench pointermove` — three serial runs measured 7,867, 7,982 and 7,938 integer ns/event; evidence and exclusions are in `docs/evidence/pointermove-dispatch.md`.
+- Fresh GPT-6 Luna High review of `ba73d9f68797caeef74c5a9d614e9309175fb623` against its exact parent found no source-code findings. It ran the pointermove script test (1), adjacent queue-coalescing tests (2) and exact-diff check. The reviewer found this handover still stale; this update corrects that.
+
+## Verification not performed
+
+- The preview bundle built and validated, but running its executable directly exited with status 1 and no output. CUA inventory listed Acrolium Preview, while binding to it timed out. No native pointer input or changed-pixel presentation was observed for this commit.
+- No native render smoke, physical pointer test, Windows/Linux run, allocation/RSS measurement or end-to-end dispatch benchmark was performed.
+
+## Before/after observations
+
+- Before: the queue stored only pointer-move position and `PageTaskRunner` ignored the event. After: an active-scene element target, coordinates and primary-button state reach the worker; adjacent moves retain only the newest record, while other task order remains fixed.
+- Runtime-only timing covers QuickJS event creation, target-to-body bubbling and one callback. It does not measure scene hit testing, queue admission, worker scheduling, snapshots, rendering or native UI latency.
+
+## Known limitations / risks
+
+- This is a trusted Index-fixture primary-mouse subset. The host records only primary-button state and does not implement pointer capture, boundary/cancel events, touch/pen, compatibility mouse events, general `PointerEvent` construction or full Pointer Events conformance.
+- Native pointer delivery remains unverified. The broader CSS, ES2026 JavaScript, accessibility, security, compatibility and application-shell readiness goals remain open.
+
+## Why this agent stopped
+
+- The pointermove target is complete, locally green and reviewed. Work continues with the bounded evidence correction below; the product-readiness goal remains active.
+
+## Next bounded target
+
+Correct `docs/evidence/block-minmax-sizing.md` so its supported contract matches the current layout implementation. It currently says percentages, auto sizing, borders and general box sizing are outside the subset, although block layout handles supported percentage sizing, auto sizing, border edges, `box-sizing` and min/max constraints, and replaced images use `box-sizing` for explicit dimensions. Verify each statement against source/tests and retain the actual unsupported cases in the document.
+
+After that correction, inspect CSS Selectors Level 3 form-state coverage and consider a small `:required` selector slice for eligible existing controls; do not claim support until HTML applicability is checked against the implemented control subset.
+
+## Invariants to preserve
+
+- Keep event targets in the current document generation and resolve them from the active Index scene; reject non-finite coordinates.
+- Preserve the 64-record FIFO, adjacent-only pointer-move coalescing and ordering around down/up/click.
+- Keep pointer dispatch and updates on the worker owner; do not expose trusted-event dispatch to page scripts.
+- Treat runtime-only timing as characterization, not a latency or speedup claim.
+
+## Recommended first actions
+
+1. Read `docs/evidence/block-minmax-sizing.md`, the corresponding `acro-layout` sizing paths/tests and the architecture sizing summary.
+2. Rewrite only stale support/limitation statements; cite the applicable CSS Box Sizing specification and avoid behavior changes.
+3. Run documentation/diff checks, obtain a fresh exact-commit review, then update this handover before stopping.
+
+## Do not assume
+
+- Do not infer native pointer acceptance from CPU tests, a built bundle or the app inventory.
+- Do not infer full CSS 3.0 or ECMAScript 2026 conformance from selected features.
+- Do not treat the checked-in older render captures as verification of this commit.
+
+## PR / CI constraints
+
+- Do not push or create a PR without explicit human instruction.
+- Do not add hosted CI without explicit human instruction.
 
 ### Completed bounded target — CSS `flex` shorthand
 
