@@ -67,11 +67,13 @@ fn build_scene(fragments: usize, overlap_links: bool) -> Scene {
             clip_rect: None,
             clip_context_id: NO_CLIP_CONTEXT_ID,
             cursor: Cursor::Auto,
+            selection_enabled: true,
         });
         copy_nodes.push(CopyTextNode {
             node,
             source,
             hard_breaks_before: u32::from(index != 0),
+            selection_enabled: true,
         });
         hit_items.push(HitTestItem::Text {
             region_index: text_index,
@@ -172,11 +174,13 @@ fn build_mixed_bidi_shaped_line(graphemes: usize) -> Scene {
             clip_rect: None,
             clip_context_id: NO_CLIP_CONTEXT_ID,
             cursor: Cursor::Auto,
+            selection_enabled: true,
         }],
         copy_text_nodes: vec![CopyTextNode {
             node: NodeId::from_index(0).unwrap(),
             source: source_id,
             hard_breaks_before: 0,
+            selection_enabled: true,
         }],
         hit_test_items: vec![HitTestItem::Text {
             region_index: 0,

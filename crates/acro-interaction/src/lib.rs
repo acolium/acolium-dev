@@ -936,11 +936,26 @@ impl TextSelectionController {
             self.pressed = None;
             return TextSelectionOutcome::default();
         }
-        let Some(hit) = hit_text_position(scene, viewport, position) else {
+        let Some(point) = viewport.page_position(position) else {
             self.pressed = None;
             if !extend {
                 return self.replace_selection(scene, None);
             }
+            return TextSelectionOutcome::default();
+        };
+        let Some(region) = scene.hit_test_text_region(point, Point::default()) else {
+            self.pressed = None;
+            if !extend {
+                return self.replace_selection(scene, None);
+            }
+            return TextSelectionOutcome::default();
+        };
+        if !region.selection_enabled {
+            self.pressed = None;
+            return TextSelectionOutcome::default();
+        }
+        let Some((hit, _)) = text_caret_for_region(scene, region, point) else {
+            self.pressed = None;
             return TextSelectionOutcome::default();
         };
         let anchor = if extend {
@@ -1093,16 +1108,18 @@ impl TextSelectionController {
         }
         let nodes = scene.copy_text_nodes();
         let Some(first) = nodes.iter().find(|node| {
-            scene
-                .text_source(node.source)
-                .is_some_and(|source| !source.is_empty())
+            node.selection_enabled
+                && scene
+                    .text_source(node.source)
+                    .is_some_and(|source| !source.is_empty())
         }) else {
             return false;
         };
         let Some(last) = nodes.iter().rev().find(|node| {
-            scene
-                .text_source(node.source)
-                .is_some_and(|source| !source.is_empty())
+            node.selection_enabled
+                && scene
+                    .text_source(node.source)
+                    .is_some_and(|source| !source.is_empty())
         }) else {
             return false;
         };
@@ -1770,6 +1787,9 @@ fn text_region_is_selected(
     region: &TextHitRegion,
     selection: TextSelection,
 ) -> bool {
+    if !region.selection_enabled {
+        return false;
+    }
     let Some(region_order) = text_order.get(&region.node).copied() else {
         return false;
     };
@@ -1863,6 +1883,7 @@ pub fn clipped_outline_rects(rect: Rect, clip_rect: Option<Rect>) -> Option<[Rec
     Some(rects)
 }
 
+#[cfg(test)]
 fn hit_text_position(
     scene: &Scene,
     viewport: ContentViewport,
@@ -1906,6 +1927,17 @@ fn hit_text_caret(
     // CSS UI keeps text selection available even when pointer-events excludes the box
     // from event targeting, so caret mapping uses the geometric text query.
     let region = scene.hit_test_text_region(point, Point::default())?;
+    text_caret_for_region(scene, region, point)
+}
+
+fn text_caret_for_region(
+    scene: &Scene,
+    region: &TextHitRegion,
+    point: Point,
+) -> Option<(TextPosition, f32)> {
+    if !region.selection_enabled {
+        return None;
+    }
     let source = scene.text_source(region.source)?;
     let start = region.range.start as usize;
     let end = start.checked_add(region.range.len as usize)?;
@@ -2018,6 +2050,9 @@ fn visit_caret_stops_in_region(
     region: &acro_paint::TextHitRegion,
     visit: &mut impl FnMut(CaretStop) -> bool,
 ) -> bool {
+    if !region.selection_enabled {
+        return false;
+    }
     let Some(source) = scene.text_source(region.source) else {
         return false;
     };
@@ -2499,17 +2534,6 @@ fn copy_selected_text(scene: &Scene, selection: TextSelection) -> Option<String>
         .enumerate()
     {
         let absolute_index = start_index + index;
-        let source = scene.text_source(node.source)?;
-        let start = if absolute_index == start_index {
-            start_offset
-        } else {
-            0
-        };
-        let end = if absolute_index == end_index {
-            end_offset
-        } else {
-            source.len()
-        };
         if node.hard_breaks_before > 0 {
             pending_collapsible_whitespace = false;
             while output
@@ -2525,6 +2549,20 @@ fn copy_selected_text(scene: &Scene, selection: TextSelection) -> Option<String>
                 }
             }
         }
+        if !node.selection_enabled {
+            continue;
+        }
+        let source = scene.text_source(node.source)?;
+        let start = if absolute_index == start_index {
+            start_offset
+        } else {
+            0
+        };
+        let end = if absolute_index == end_index {
+            end_offset
+        } else {
+            source.len()
+        };
         let selected = source.get(start..end)?;
         for character in selected.chars() {
             if is_collapsible_copy_whitespace(character) {
@@ -2587,6 +2625,10 @@ fn build_selection_rects(
         };
     let mut previous_clip = None;
     for region in scene.text_hit_regions() {
+        if !region.selection_enabled {
+            previous_clip = None;
+            continue;
+        }
         let source_index = region.source.index();
         if source_index < start_source || source_index > end_source {
             previous_clip = None;
@@ -2645,7 +2687,7 @@ fn retag_text_position(scene: &Scene, position: TextPosition) -> Option<TextPosi
     let region = scene
         .text_hit_regions()
         .iter()
-        .find(|region| region.node == position.node)?;
+        .find(|region| region.node == position.node && region.selection_enabled)?;
     let source = scene.text_source(region.source)?;
     let offset = position.offset as usize;
     source.get(offset..offset)?;
@@ -2822,6 +2864,7 @@ mod tests {
                 node,
                 source,
                 hard_breaks_before: *hard_breaks_before,
+                selection_enabled: true,
             });
             if rect.size.width > 0.0 && rect.size.height > 0.0 {
                 text_hit_regions.push(TextHitRegion {
@@ -2836,6 +2879,7 @@ mod tests {
                     clip_rect: None,
                     clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                     cursor: Cursor::Auto,
+                    selection_enabled: true,
                 });
             }
         }
@@ -2871,6 +2915,7 @@ mod tests {
                 clip_rect: None,
                 clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
+                selection_enabled: true,
             })
             .collect();
         let mut scene = Scene::default();
@@ -2881,6 +2926,7 @@ mod tests {
                 node,
                 source,
                 hard_breaks_before: 0,
+                selection_enabled: true,
             }],
             ..acro_paint::DisplayList::default()
         });
@@ -3372,6 +3418,7 @@ mod tests {
                 clip_rect: None,
                 clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
+                selection_enabled: true,
             }],
             image_hit_regions: vec![ImageHitRegion {
                 node: image_node,
@@ -3400,6 +3447,7 @@ mod tests {
                 node: text_node,
                 source: text_source,
                 hard_breaks_before: 0,
+                selection_enabled: true,
             }],
             ..acro_paint::DisplayList::default()
         };
@@ -3943,11 +3991,13 @@ mod tests {
                 clip_rect: None,
                 clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
+                selection_enabled: true,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node: NodeId::from_index(0).unwrap(),
                 source,
                 hard_breaks_before: 0,
+                selection_enabled: true,
             }],
             ..acro_paint::DisplayList::default()
         });
@@ -4050,6 +4100,7 @@ mod tests {
                     clip_rect: None,
                     clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                     cursor: Cursor::Auto,
+                    selection_enabled: true,
                 },
                 TextHitRegion {
                     node,
@@ -4060,12 +4111,14 @@ mod tests {
                     clip_rect: None,
                     clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                     cursor: Cursor::Auto,
+                    selection_enabled: true,
                 },
             ],
             copy_text_nodes: vec![CopyTextNode {
                 node,
                 source,
                 hard_breaks_before: 0,
+                selection_enabled: true,
             }],
             ..acro_paint::DisplayList::default()
         });
@@ -4135,11 +4188,13 @@ mod tests {
                 clip_rect: None,
                 clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
+                selection_enabled: true,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node: NodeId::from_index(0).unwrap(),
                 source,
                 hard_breaks_before: 0,
+                selection_enabled: true,
             }],
             ..acro_paint::DisplayList::default()
         });
@@ -4269,6 +4324,88 @@ mod tests {
         assert_eq!(selection.focus.source, source.source);
         assert_eq!(selection.focus.offset, "Aé👩‍💻B".len() as u32);
         assert_eq!(controller.copy_selection(&scene).as_deref(), Some("Aé👩‍💻B"));
+    }
+
+    #[test]
+    fn user_select_none_blocks_its_text_without_changing_pointer_targeting() {
+        let mut display = text_display_list(&[
+            (0, "left", Rect::new(0.0, 0.0, 40.0, 10.0), 0),
+            (1, "hidden", Rect::new(40.0, 0.0, 60.0, 10.0), 0),
+            (2, "right", Rect::new(100.0, 0.0, 50.0, 10.0), 0),
+        ]);
+        display.copy_text_nodes[1].selection_enabled = false;
+        display.text_hit_regions[1].selection_enabled = false;
+        display.hit_test_items = (0..display.text_hit_regions.len())
+            .map(|region_index| HitTestItem::Text {
+                region_index,
+                link_region_index: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                pointer_enabled: true,
+            })
+            .collect();
+        let mut scene = Scene::default();
+        scene.replace(&display);
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 200.0, 100.0), Point::default());
+        let mut controller = TextSelectionController::default();
+
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(50.0, 5.0), Point::default()),
+            Some(acro_scene::SceneHit::Text(NodeId::from_index(1).unwrap()))
+        );
+        controller.pointer_down(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(1.0, 5.0),
+            false,
+        );
+        controller.pointer_moved(&scene, viewport, Point::new(149.0, 5.0));
+        controller.pointer_up(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(149.0, 5.0),
+            false,
+        );
+        assert_eq!(
+            controller.copy_selection(&scene).as_deref(),
+            Some("leftright")
+        );
+        assert_eq!(
+            controller.selection_rects(),
+            [
+                Rect::new(0.0, 0.0, 40.0, 10.0),
+                Rect::new(100.0, 0.0, 50.0, 10.0)
+            ]
+        );
+
+        let selection = controller.selection();
+        controller.pointer_down(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(50.0, 5.0),
+            false,
+        );
+        assert_eq!(controller.selection(), selection);
+        assert_eq!(
+            controller.copy_selection(&scene).as_deref(),
+            Some("leftright")
+        );
+    }
+
+    #[test]
+    fn select_all_returns_false_when_every_text_node_is_user_select_none() {
+        let mut display = text_display_list(&[(0, "blocked", Rect::new(0.0, 0.0, 70.0, 10.0), 0)]);
+        display.copy_text_nodes[0].selection_enabled = false;
+        display.text_hit_regions[0].selection_enabled = false;
+        let mut scene = Scene::default();
+        scene.replace(&display);
+        let mut controller = TextSelectionController::default();
+
+        assert!(!controller.select_all(&scene));
+        assert_eq!(controller.selection(), None);
+        assert!(controller.selection_rects().is_empty());
     }
 
     #[test]
@@ -4595,6 +4732,7 @@ mod tests {
                 clip_rect: None,
                 clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
+                selection_enabled: true,
             }],
             image_hit_regions: vec![ImageHitRegion {
                 node: NodeId::from_index(2).unwrap(),

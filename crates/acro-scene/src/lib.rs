@@ -1462,6 +1462,7 @@ mod tests {
             clip_rect: None,
             clip_context_id: NO_CLIP_CONTEXT_ID,
             cursor: Cursor::Pointer,
+            selection_enabled: true,
         }];
         text_display_list.link_hit_regions = vec![LinkHitRegion {
             target_node: target,
@@ -1604,6 +1605,7 @@ mod tests {
                 clip_rect: Some(visible_clip),
                 clip_context_id: NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Pointer,
+                selection_enabled: true,
             }],
             link_hit_regions: vec![LinkHitRegion {
                 target_node,
@@ -1651,6 +1653,7 @@ mod tests {
                 clip_rect: None,
                 clip_context_id: NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Pointer,
+                selection_enabled: true,
             }],
             link_hit_regions: vec![LinkHitRegion {
                 target_node,
@@ -1768,6 +1771,7 @@ mod tests {
                 clip_rect: None,
                 clip_context_id: 2,
                 cursor: Cursor::Pointer,
+                selection_enabled: true,
             }],
             link_hit_regions: vec![LinkHitRegion {
                 target_node,
@@ -1976,6 +1980,7 @@ mod tests {
                 clip_rect: None,
                 clip_context_id: NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
+                selection_enabled: true,
             }],
             image_hit_regions: vec![
                 ImageHitRegion {

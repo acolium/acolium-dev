@@ -156,6 +156,7 @@ pub struct TextHitRegion {
     pub clip_rect: Option<Rect>,
     pub clip_context_id: u32,
     pub cursor: Cursor,
+    pub selection_enabled: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -614,6 +615,7 @@ pub fn build_display_list_with_images(
                         clip_rect,
                         clip_context_id: encoded_clip_context_id(clip_state.context_id),
                         cursor: fragment.cursor,
+                        selection_enabled: fragment.selection_enabled,
                     });
                     Some(text_hit_regions.len() - 1)
                 } else {
@@ -1430,6 +1432,28 @@ mod tests {
         );
         assert!(display.commands.iter().any(|command| matches!(command,
             DisplayCommand::DrawText { color, .. } if *color == Color::rgb(0, 0, 255))));
+    }
+
+    #[test]
+    fn user_select_none_reaches_geometric_text_hit_regions() {
+        let document = parse(
+            "<style>#blocked { user-select:none } #enabled { user-select:text }</style><span id='blocked'>blocked</span><span id='enabled'>enabled</span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 40.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+
+        assert_eq!(display.text_hit_regions.len(), layout.text.len());
+        assert_eq!(
+            display
+                .text_hit_regions
+                .iter()
+                .map(|region| region.selection_enabled)
+                .collect::<Vec<_>>(),
+            [false, true]
+        );
     }
 
     #[test]

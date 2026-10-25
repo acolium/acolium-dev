@@ -9,7 +9,7 @@ use crate::{
     FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
     MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MediaViewport, OutlineStyle, Overflow,
     OverflowWrap, PointerEvents, Position, RadiusPair, TabSize, TextAlign, TextDecorationLine,
-    TextDecorationStyle, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -69,6 +69,7 @@ pub(super) enum Property {
     FlexShrink(f32),
     Visibility(Visibility),
     PointerEvents(PointerEvents),
+    UserSelect(UserSelect),
     Overflow(Overflow),
     JustifyContent(JustifyContent),
     AlignContent(AlignContent),
@@ -3294,6 +3295,14 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
+            "user-select" => match value.to_ascii_lowercase().as_str() {
+                "auto" => Some(Property::UserSelect(UserSelect::Auto)),
+                "text" => Some(Property::UserSelect(UserSelect::Text)),
+                "none" => Some(Property::UserSelect(UserSelect::None)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
             "box-sizing" => match value.to_ascii_lowercase().as_str() {
                 "content-box" => Some(Property::BoxSizing(BoxSizing::ContentBox)),
                 "border-box" => Some(Property::BoxSizing(BoxSizing::BorderBox)),
@@ -4688,7 +4697,7 @@ mod tests {
         BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis, FlexDirection, FlexWrap,
         LengthPercentage, LineHeight, MediaViewport, OutlineStyle, Overflow, OverflowWrap,
         PointerEvents, Position, RadiusPair, TabSize, TextAlign, TextDecorationLine,
-        TextDecorationStyle, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+        TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -5481,6 +5490,20 @@ mod tests {
             [
                 Property::PointerEvents(PointerEvents::None),
                 Property::PointerEvents(PointerEvents::Auto),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_user_select_auto_text_and_none_and_ignores_unsupported_values() {
+        assert_eq!(
+            parse_declarations(
+                "user-select: NONE; user-select: text; user-select: auto; user-select: contain; user-select: all;"
+            ),
+            [
+                Property::UserSelect(UserSelect::None),
+                Property::UserSelect(UserSelect::Text),
+                Property::UserSelect(UserSelect::Auto),
             ]
         );
     }

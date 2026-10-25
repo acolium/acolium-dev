@@ -11,7 +11,8 @@ use acro_style::{
     AlignContent, AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle,
     Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
     Outline, Overflow, OverflowWrap, PointerEvents, Position, StyleTree, TabSize, TextAlign,
-    TextDecorationLine, TextDecorationStyle, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace,
+    WordBreak,
 };
 use acro_text::{
     LineBreakPlanError, PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId,
@@ -99,6 +100,8 @@ pub struct TextFragment {
     pub baseline_follows_line: bool,
     /// Whether this fragment participates in page text selection and copy hit regions.
     pub selectable: bool,
+    /// Whether CSS user-select allows page selection of this fragment.
+    pub selection_enabled: bool,
     pub color: Color,
     pub cursor: Cursor,
     pub pointer_events: PointerEvents,
@@ -129,6 +132,7 @@ pub struct CopyTextNode {
     pub node: NodeId,
     pub source: TextResourceId,
     pub hard_breaks_before: u32,
+    pub selection_enabled: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -1548,6 +1552,8 @@ fn layout_document_with_tab_refinement_limit(
                                             hard_breaks_before: std::mem::take(
                                                 &mut copy_hard_breaks_before_next_text,
                                             ),
+                                            selection_enabled: style.user_select
+                                                != UserSelect::None,
                                         });
                                     }
                                     let range_len = u32::try_from(label.len())
@@ -1604,6 +1610,7 @@ fn layout_document_with_tab_refinement_limit(
                                         baseline_y: flow.baseline_y(),
                                         baseline_follows_line: true,
                                         selectable: true,
+                                        selection_enabled: style.user_select != UserSelect::None,
                                         color: style.color,
                                         text_decoration_line: style.text_decoration_line,
                                         text_decoration_style: style.text_decoration_style,
@@ -1671,6 +1678,7 @@ fn layout_document_with_tab_refinement_limit(
                                 hard_breaks_before: std::mem::take(
                                     &mut copy_hard_breaks_before_next_text,
                                 ),
+                                selection_enabled: style.user_select != UserSelect::None,
                             });
                         }
                         // A collapsible-only text node emits no terminal word. Looking
@@ -1692,6 +1700,7 @@ fn layout_document_with_tab_refinement_limit(
                             style.text_decoration_color,
                             style.cursor,
                             style.pointer_events,
+                            style.user_select != UserSelect::None,
                             style.font_weight,
                             style.italic,
                             style.white_space,
@@ -2679,6 +2688,7 @@ fn append_text_input_fragment(
         baseline_y: geometry.baseline_y,
         baseline_follows_line: false,
         selectable: false,
+        selection_enabled: true,
         color: style.color,
         text_decoration_line: TextDecorationLine::None,
         text_decoration_style: style.text_decoration_style,
@@ -3687,6 +3697,7 @@ fn append_image_alt_text(
             node,
             source,
             hard_breaks_before: std::mem::take(hard_breaks_before_next_text),
+            selection_enabled: style.user_select != UserSelect::None,
         });
     }
     let range_len = u32::try_from(alt.len()).map_err(|_| LayoutError::TextNodeTooLarge)?;
@@ -3725,6 +3736,7 @@ fn append_image_alt_text(
         baseline_y,
         baseline_follows_line: false,
         selectable: true,
+        selection_enabled: style.user_select != UserSelect::None,
         color: style.color,
         text_decoration_line: TextDecorationLine::None,
         text_decoration_style: style.text_decoration_style,
@@ -3946,6 +3958,7 @@ fn layout_text(
     text_decoration_color: Color,
     cursor: Cursor,
     pointer_events: PointerEvents,
+    selection_enabled: bool,
     font_weight: u16,
     italic: bool,
     white_space: WhiteSpace,
@@ -4263,6 +4276,7 @@ fn layout_text(
                 text_decoration_color,
                 cursor,
                 pointer_events,
+                selection_enabled,
                 font_weight,
                 italic,
                 text_decoration_line,
@@ -5067,6 +5081,7 @@ fn emit_directional_word(
     text_decoration_color: Color,
     cursor: Cursor,
     pointer_events: PointerEvents,
+    selection_enabled: bool,
     font_weight: u16,
     italic: bool,
     text_decoration_line: TextDecorationLine,
@@ -5203,6 +5218,7 @@ fn emit_directional_word(
             baseline_y: flow.baseline_y(),
             baseline_follows_line: true,
             selectable: true,
+            selection_enabled,
             color,
             text_decoration_color,
             cursor,
@@ -6664,6 +6680,57 @@ mod tests {
                     Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == id))
             })
             .unwrap_or_else(|| panic!("missing node id {id}"))
+    }
+
+    #[test]
+    fn user_select_none_flows_to_text_and_explicit_text_reenables_descendants() {
+        let document = parse(
+            "<style>#root { user-select:none } #enabled { user-select:text }</style><main id='root'>blocked<span id='enabled'>enabled</span>blocked again<input id='field' value='editable'></main>",
+        )
+        .unwrap();
+        let input = node_with_id(&document, "field");
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout =
+            layout_document(&document, &styles, Size::new(320.0, 100.0), &FixedMeasurer).unwrap();
+        let text_node = |target: &str| {
+            document
+                .node_ids()
+                .find(|id| {
+                    matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Text(text)) if &**text == target)
+                })
+                .unwrap()
+        };
+        let selection_flags = |target: &str| {
+            let node = text_node(target);
+            let copy_node = layout
+                .copy_text_nodes
+                .iter()
+                .find(|copy_node| copy_node.node == node)
+                .unwrap();
+            let fragment = layout
+                .text
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap();
+            (copy_node.selection_enabled, fragment.selection_enabled)
+        };
+
+        assert_eq!(selection_flags("blocked"), (false, false));
+        assert_eq!(selection_flags("enabled"), (true, true));
+        assert_eq!(selection_flags("blocked again"), (false, false));
+        let input_fragment = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == input && !fragment.selectable)
+            .unwrap();
+        assert!(input_fragment.selection_enabled);
+        assert_eq!(layout.text_input_hit_fragment.unwrap().node, input);
     }
 
     fn circular_radii(

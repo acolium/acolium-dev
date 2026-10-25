@@ -401,6 +401,15 @@ pub enum PointerEvents {
     None,
 }
 
+/// Bounded text-selection policy from CSS Basic User Interface Level 4.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UserSelect {
+    #[default]
+    Auto,
+    Text,
+    None,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Overflow {
     #[default]
@@ -646,6 +655,7 @@ pub struct ComputedStyle {
     pub flex_shrink: f32,
     pub visibility: Visibility,
     pub pointer_events: PointerEvents,
+    pub user_select: UserSelect,
     pub overflow: Overflow,
     pub justify_content: JustifyContent,
     pub align_content: AlignContent,
@@ -707,6 +717,7 @@ impl Default for ComputedStyle {
             flex_shrink: 1.0,
             visibility: Visibility::Visible,
             pointer_events: PointerEvents::Auto,
+            user_select: UserSelect::Auto,
             overflow: Overflow::Visible,
             justify_content: JustifyContent::FlexStart,
             align_content: AlignContent::Stretch,
@@ -1093,6 +1104,13 @@ fn compute_styles_with_resolver(
                     &mut position_offsets,
                     &mut text_decoration_color,
                 );
+                computed.user_select = match computed.user_select {
+                    UserSelect::Auto if inherited.user_select == UserSelect::None => {
+                        UserSelect::None
+                    }
+                    UserSelect::Auto | UserSelect::Text => UserSelect::Text,
+                    UserSelect::None => UserSelect::None,
+                };
                 if inherited.text_decoration_line != TextDecorationLine::None {
                     computed.text_decoration_line = inherited.text_decoration_line;
                     computed.text_decoration_style = inherited.text_decoration_style;
@@ -1504,6 +1522,7 @@ fn apply_property(
         Property::FlexShrink(value) => style.flex_shrink = value,
         Property::Visibility(value) => style.visibility = value,
         Property::PointerEvents(value) => style.pointer_events = value,
+        Property::UserSelect(value) => style.user_select = value,
         Property::Overflow(value) => style.overflow = value,
         Property::JustifyContent(value) => style.justify_content = value,
         Property::AlignContent(value) => style.align_content = value,
@@ -1708,8 +1727,8 @@ mod tests {
         MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES, MediaViewport,
         OutlineStyle, Overflow, OverflowWrap, PointerEvents, Position, RadiusPair,
         StyleInteractionState, TabSize, TextAlign, TextDecorationLine, TextDecorationStyle,
-        VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
-        compute_styles_with_hover_target, compute_styles_with_interaction_state,
+        UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles,
+        compute_styles, compute_styles_with_hover_target, compute_styles_with_interaction_state,
         compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
@@ -2907,6 +2926,26 @@ mod tests {
         assert_eq!(style_for("important").pointer_events, PointerEvents::None);
         assert_eq!(style_for("default").pointer_events, PointerEvents::Auto);
         assert_eq!(ComputedStyle::default().pointer_events, PointerEvents::Auto);
+    }
+
+    #[test]
+    fn user_select_auto_uses_parent_none_and_explicit_text_reenables_descendant() {
+        let document = parse(
+            "<style>#root { user-select:none } #auto { user-select:auto } #text { user-select:text } #important { user-select:text !important; user-select:none } #invalid { user-select:text; user-select:all }</style><main id='root'><span id='auto'><b id='blocked'></b></span><span id='text'><b id='enabled'></b></span><span id='important'><b id='important-child'></b></span><span id='invalid'></span></main>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |id| styles.get(node_with_id(&document, id)).user_select;
+
+        assert_eq!(ComputedStyle::default().user_select, UserSelect::Auto);
+        assert_eq!(style_for("root"), UserSelect::None);
+        assert_eq!(style_for("auto"), UserSelect::None);
+        assert_eq!(style_for("blocked"), UserSelect::None);
+        assert_eq!(style_for("text"), UserSelect::Text);
+        assert_eq!(style_for("enabled"), UserSelect::Text);
+        assert_eq!(style_for("important"), UserSelect::Text);
+        assert_eq!(style_for("important-child"), UserSelect::Text);
+        assert_eq!(style_for("invalid"), UserSelect::Text);
     }
 
     #[test]
