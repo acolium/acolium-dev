@@ -24,6 +24,10 @@ pub(super) enum Property {
     BorderColor(Option<Color>),
     BorderStyle(BorderStyle),
     BorderWidths([f32; 4]),
+    BorderTopWidth(f32),
+    BorderRightWidth(f32),
+    BorderBottomWidth(f32),
+    BorderLeftWidth(f32),
     BorderRadius([RadiusPair; 4]),
     BorderTopLeftRadius(RadiusPair),
     BorderTopRightRadius(RadiusPair),
@@ -2885,6 +2889,22 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderWidths)
                 .into_iter()
                 .collect(),
+            "border-top-width" => parse_length(value, false)
+                .map(Property::BorderTopWidth)
+                .into_iter()
+                .collect(),
+            "border-right-width" => parse_length(value, false)
+                .map(Property::BorderRightWidth)
+                .into_iter()
+                .collect(),
+            "border-bottom-width" => parse_length(value, false)
+                .map(Property::BorderBottomWidth)
+                .into_iter()
+                .collect(),
+            "border-left-width" => parse_length(value, false)
+                .map(Property::BorderLeftWidth)
+                .into_iter()
+                .collect(),
             "border" => parse_border_shorthand(value)
                 .map(|properties| properties.into_iter().collect())
                 .unwrap_or_default(),
@@ -4390,6 +4410,20 @@ mod tests {
                 Property::BorderWidths([1.0, 2.0, 3.0, 4.0]),
                 Property::BorderStyle(BorderStyle::Solid),
                 Property::BorderColor(None),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_supported_per_side_border_widths_and_ignores_invalid_values() {
+        assert_eq!(
+            parse_declarations(
+                "border-top-width: 1px; border-right-width: 2PX; border-bottom-width: 0; border-left-width: -1px; border-top-width: thin; border-right-width: 4%;"
+            ),
+            [
+                Property::BorderTopWidth(1.0),
+                Property::BorderRightWidth(2.0),
+                Property::BorderBottomWidth(0.0),
             ]
         );
     }

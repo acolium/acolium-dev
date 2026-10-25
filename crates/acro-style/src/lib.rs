@@ -1176,6 +1176,10 @@ fn apply_property(
         Property::BorderColor(value) => style.border.set_color(value),
         Property::BorderStyle(value) => style.border.style = value,
         Property::BorderWidths(value) => style.border.widths = value,
+        Property::BorderTopWidth(value) => style.border.widths[0] = value,
+        Property::BorderRightWidth(value) => style.border.widths[1] = value,
+        Property::BorderBottomWidth(value) => style.border.widths[2] = value,
+        Property::BorderLeftWidth(value) => style.border.widths[3] = value,
         Property::BorderRadius(value) => style.border_radii = value,
         Property::BorderTopLeftRadius(value) => style.border_radii[0] = value,
         Property::BorderTopRightRadius(value) => style.border_radii[1] = value,
@@ -2333,6 +2337,36 @@ mod tests {
         assert_eq!(current.border.widths, [3.0; 4]);
         assert_eq!(current.border.style, BorderStyle::Solid);
         assert_eq!(current.border.color, Color::rgb(18, 52, 86));
+    }
+
+    #[test]
+    fn per_side_border_widths_cascade_with_shorthands_and_importance() {
+        let document = parse(
+            "<style>#sides { border-width: 5px; border: 4px solid red; border-top-width: 1px; border-right-width: 2px; border-bottom-width: 0; border-left-width: 3px !important; } #shorthand-later { border-top-width: 1px; border: 4px solid blue; } #important-side { border-left-width: 3px !important; border: 4px solid green; }</style><div id='sides'></div><div id='shorthand-later'></div><div id='important-side'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        let sides = style_for("sides").border;
+        assert_eq!(sides.widths, [1.0, 2.0, 0.0, 3.0]);
+        assert_eq!(sides.style, BorderStyle::Solid);
+        assert_eq!(sides.color, Color::rgb(255, 0, 0));
+
+        assert_eq!(style_for("shorthand-later").border.widths, [4.0; 4]);
+        assert_eq!(
+            style_for("important-side").border.widths,
+            [4.0, 4.0, 4.0, 3.0]
+        );
     }
 
     #[test]

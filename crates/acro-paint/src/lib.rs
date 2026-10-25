@@ -1434,6 +1434,23 @@ mod tests {
     }
 
     #[test]
+    fn per_side_border_width_longhands_reach_asymmetric_box_geometry() {
+        let document = parse(
+            "<div style='width:40px;height:20px;border:4px solid #123456;border-top-width:1px;border-right-width:2px;border-bottom-width:3px;border-left-width:4px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+
+        assert!(layout.boxes.iter().any(|fragment| {
+            fragment.border.color == Color::rgb(18, 52, 86)
+                && fragment.border.style == acro_style::BorderStyle::Solid
+                && fragment.border.used_widths() == [1.0, 2.0, 3.0, 4.0]
+        }));
+    }
+
+    #[test]
     fn visible_rounded_boxes_share_normalized_paint_and_hit_geometry() {
         let background = Color::rgb(12, 34, 56);
         let border = Color::rgb(78, 90, 123);
