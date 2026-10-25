@@ -56,7 +56,7 @@ Implement and verify complementary CSS `:required` and `:optional` matching for 
 
 ## Next bounded target
 
-Implement CSS `:read-only` and `:read-write` for Acrolium's currently editable input-text state. A supported input is read-write only when its current type permits text editing, it has no `readonly` attribute, and it is not disabled directly or through a disabled `fieldset`; all other current HTML elements are read-only in this runtime subset. Preserve case-insensitive parsing, pseudo-class specificity, `:not()`, candidate indexing and dynamic attribute/type/ancestor changes. Add parser, matcher, disabled-ancestor, live-mutation, index and paint coverage, plus a narrow synthetic matcher benchmark. Record unsupported `textarea`, editing-host and additional input-type editability explicitly. Do not add constraint validation, form behavior, contenteditable editing or new control types.
+Implement CSS `:read-only` and `:read-write` for Acrolium's currently editable input-text state. A supported input is read-write only when its current type permits text editing, it has no `readonly` attribute, and its effective enabled state allows editing; inherit the existing disabled-fieldset rules, including the exemption for descendants of the first `legend` child. All other current HTML elements are read-only in this runtime subset. Preserve case-insensitive parsing, pseudo-class specificity, `:not()`, candidate indexing and dynamic attribute/type/ancestor changes. Add parser, matcher, disabled-ancestor, first-legend, live-mutation, index and paint coverage, plus a narrow synthetic matcher benchmark. Record unsupported `textarea`, editing-host and additional input-type editability explicitly. Do not add constraint validation, form behavior, contenteditable editing or new control types.
 
 ## Plan for the next commit sequence
 
@@ -66,7 +66,7 @@ Implement CSS `:read-only` and `:read-write` for Acrolium's currently editable i
 
 ## Invariants to preserve
 
-- Derive control state from the current DOM attributes and existing disabled-state rules; add no persistent sidecar state.
+- Derive control state from current DOM attributes and existing disabled-state rules, including the first-legend exemption; add no persistent sidecar state.
 - Preserve style matching, specificity, selective candidate indexing and one-simple-selector `:not()` behavior.
 - Treat synthetic timing as characterization, not a speedup or general latency claim.
 - Preserve bounded worker/event ownership and keep external-page scripts disabled.
