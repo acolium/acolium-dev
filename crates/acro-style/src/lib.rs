@@ -405,8 +405,10 @@ pub enum JustifyContent {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AlignItems {
     FlexStart,
+    Start,
     Center,
     FlexEnd,
+    End,
     #[default]
     Stretch,
 }
@@ -416,8 +418,10 @@ pub enum AlignSelf {
     #[default]
     Auto,
     FlexStart,
+    Start,
     Center,
     FlexEnd,
+    End,
     Stretch,
 }
 
@@ -1964,7 +1968,7 @@ mod tests {
     #[test]
     fn flex_display_and_alignment_properties_cascade() {
         let document = parse(
-            "<style>.row { display:flex; justify-content:space-between; align-items:center; }</style><div class='row'><div id='item'>x</div></div><div id='aliases' style='display:flex;justify-content:start;align-items:end'></div><div id='around' style='display:flex;justify-content:space-around'></div><div id='evenly' style='display:flex;justify-content:space-evenly'></div>",
+            "<style>.row { display:flex; justify-content:space-between; align-items:center; }</style><div class='row'><div id='item'>x</div></div><div id='aliases' style='display:flex;justify-content:start;align-items:end'></div><div id='start-alias' style='display:flex;align-items:start'></div><div id='around' style='display:flex;justify-content:space-around'></div><div id='evenly' style='display:flex;justify-content:space-evenly'></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -1996,6 +2000,7 @@ mod tests {
                     Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "around"))
             })
             .unwrap();
+        let start_alias = node_with_id(&document, "start-alias");
         let evenly = document
             .node_ids()
             .find(|id| {
@@ -2017,7 +2022,8 @@ mod tests {
             styles.get(aliases).justify_content,
             JustifyContent::FlexStart
         );
-        assert_eq!(styles.get(aliases).align_items, AlignItems::FlexEnd);
+        assert_eq!(styles.get(aliases).align_items, AlignItems::End);
+        assert_eq!(styles.get(start_alias).align_items, AlignItems::Start);
         assert_eq!(
             styles.get(around).justify_content,
             JustifyContent::SpaceAround
@@ -2147,7 +2153,7 @@ mod tests {
     #[test]
     fn flex_align_self_values_cascade_without_inheritance() {
         let document = parse(
-            "<div style='display:flex;align-items:center'><div id='default'></div><div id='auto' style='align-self:auto'></div><div id='start' style='align-self:flex-start'></div><div id='center' style='align-self:center'></div><div id='end' style='align-self:end'></div><div id='stretch' style='align-self:stretch'></div><div id='invalid' style='align-self:baseline'></div></div>",
+            "<div style='display:flex;align-items:center'><div id='default'></div><div id='auto' style='align-self:auto'></div><div id='start' style='align-self:start'></div><div id='flex-start' style='align-self:flex-start'></div><div id='center' style='align-self:center'></div><div id='end' style='align-self:end'></div><div id='flex-end' style='align-self:flex-end'></div><div id='stretch' style='align-self:stretch'></div><div id='invalid' style='align-self:baseline'></div></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -2162,6 +2168,10 @@ mod tests {
         );
         assert_eq!(
             styles.get(node_with_id(&document, "start")).align_self,
+            AlignSelf::Start
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "flex-start")).align_self,
             AlignSelf::FlexStart
         );
         assert_eq!(
@@ -2170,6 +2180,10 @@ mod tests {
         );
         assert_eq!(
             styles.get(node_with_id(&document, "end")).align_self,
+            AlignSelf::End
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "flex-end")).align_self,
             AlignSelf::FlexEnd
         );
         assert_eq!(

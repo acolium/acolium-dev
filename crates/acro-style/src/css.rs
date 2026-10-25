@@ -3194,9 +3194,11 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             .into_iter()
             .collect(),
             "align-items" => match value.to_ascii_lowercase().as_str() {
-                "flex-start" | "start" => Some(Property::AlignItems(AlignItems::FlexStart)),
+                "flex-start" => Some(Property::AlignItems(AlignItems::FlexStart)),
+                "start" => Some(Property::AlignItems(AlignItems::Start)),
                 "center" => Some(Property::AlignItems(AlignItems::Center)),
-                "flex-end" | "end" => Some(Property::AlignItems(AlignItems::FlexEnd)),
+                "flex-end" => Some(Property::AlignItems(AlignItems::FlexEnd)),
+                "end" => Some(Property::AlignItems(AlignItems::End)),
                 "stretch" => Some(Property::AlignItems(AlignItems::Stretch)),
                 _ => None,
             }
@@ -3204,9 +3206,11 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             .collect(),
             "align-self" => match value.to_ascii_lowercase().as_str() {
                 "auto" => Some(Property::AlignSelf(AlignSelf::Auto)),
-                "flex-start" | "start" => Some(Property::AlignSelf(AlignSelf::FlexStart)),
+                "flex-start" => Some(Property::AlignSelf(AlignSelf::FlexStart)),
+                "start" => Some(Property::AlignSelf(AlignSelf::Start)),
                 "center" => Some(Property::AlignSelf(AlignSelf::Center)),
-                "flex-end" | "end" => Some(Property::AlignSelf(AlignSelf::FlexEnd)),
+                "flex-end" => Some(Property::AlignSelf(AlignSelf::FlexEnd)),
+                "end" => Some(Property::AlignSelf(AlignSelf::End)),
                 "stretch" => Some(Property::AlignSelf(AlignSelf::Stretch)),
                 _ => None,
             }

@@ -2803,8 +2803,10 @@ fn build_flex_context(
         let align_items = match child_style.align_self {
             AlignSelf::Auto => style.align_items,
             AlignSelf::FlexStart => AlignItems::FlexStart,
+            AlignSelf::Start => AlignItems::Start,
             AlignSelf::Center => AlignItems::Center,
             AlignSelf::FlexEnd => AlignItems::FlexEnd,
+            AlignSelf::End => AlignItems::End,
             AlignSelf::Stretch => AlignItems::Stretch,
         };
         let align_items = if style.flex_wrap == FlexWrap::WrapReverse {
@@ -5293,9 +5295,9 @@ impl Flow {
         }
 
         let offset_y = match item.align_items {
-            AlignItems::FlexStart | AlignItems::Stretch => 0.0,
+            AlignItems::FlexStart | AlignItems::Start | AlignItems::Stretch => 0.0,
             AlignItems::Center => (item.cross_size - item_height) / 2.0,
-            AlignItems::FlexEnd => item.cross_size - item_height,
+            AlignItems::FlexEnd | AlignItems::End => item.cross_size - item_height,
         };
         if offset_y != 0.0 {
             for fragment in boxes.get_mut(output_start.boxes..).unwrap_or_default() {
@@ -6304,7 +6306,7 @@ mod tests {
     #[test]
     fn flex_wrap_reverse_stacks_lines_at_the_cross_end_without_reordering_items() {
         let document = parse(
-            "<div id='row' style='display:flex;flex-wrap:wrap-reverse;width:110px;column-gap:10px;row-gap:5px;justify-content:space-evenly;align-items:center'><div id='first' style='width:40px;height:10px;align-self:flex-start'></div><div id='hidden' style='display:none;width:1000px;height:1000px'></div><div id='second' style='width:60px;height:20px'></div><div id='third' style='width:50px;height:30px'></div><div id='fourth' style='width:40px;height:10px;align-self:flex-end'></div></div><div id='after' style='height:7px'></div>",
+            "<div id='row' style='display:flex;flex-wrap:wrap-reverse;width:110px;column-gap:10px;row-gap:5px;justify-content:space-evenly;align-items:flex-start'><div id='first' style='width:40px;height:10px;align-self:flex-start'></div><div id='hidden' style='display:none;width:1000px;height:1000px'></div><div id='second' style='width:60px;height:20px'></div><div id='third' style='width:50px;height:30px'></div><div id='fourth' style='width:40px;height:10px;align-self:flex-end'></div></div><div id='after' style='height:7px'></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -6333,6 +6335,32 @@ mod tests {
                 .iter()
                 .any(|fragment| fragment.node == node_with_id(&document, "hidden"))
         );
+    }
+
+    #[test]
+    fn flex_wrap_reverse_keeps_start_end_flow_relative() {
+        let document = parse(
+            "<div id='row' style='display:flex;flex-wrap:wrap-reverse;width:70px;row-gap:5px;align-items:end'><div id='first' style='width:20px;height:10px;align-self:start'></div><div id='second' style='width:20px;height:10px'></div><div id='third' style='width:30px;height:20px'></div><div id='fourth' style='width:40px;height:30px'></div><div id='fifth' style='width:30px;height:10px;align-self:end'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("row"), Rect::new(0.0, 0.0, 70.0, 55.0));
+        assert_eq!(rect("first").origin.y, 35.0);
+        assert_eq!(rect("second").origin.y, 45.0);
+        assert_eq!(rect("third").origin.y, 35.0);
+        assert_eq!(rect("fourth").origin.y, 0.0);
+        assert_eq!(rect("fifth").origin.y, 20.0);
     }
 
     #[test]
