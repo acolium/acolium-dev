@@ -369,6 +369,15 @@ pub enum FlexWrap {
     WrapReverse,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FlexDirection {
+    #[default]
+    Row,
+    RowReverse,
+    Column,
+    ColumnReverse,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum FlexBasis {
     #[default]
@@ -395,8 +404,10 @@ pub enum Overflow {
 pub enum JustifyContent {
     #[default]
     FlexStart,
+    Start,
     Center,
     FlexEnd,
+    End,
     SpaceBetween,
     SpaceAround,
     SpaceEvenly,
@@ -607,6 +618,7 @@ pub enum LineHeight {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ComputedStyle {
     pub display: Display,
+    pub flex_direction: FlexDirection,
     pub flex_wrap: FlexWrap,
     pub flex_basis: FlexBasis,
     pub flex_grow: f32,
@@ -664,6 +676,7 @@ impl Default for ComputedStyle {
     fn default() -> Self {
         Self {
             display: Display::Inline,
+            flex_direction: FlexDirection::Row,
             flex_wrap: FlexWrap::NoWrap,
             flex_basis: FlexBasis::Auto,
             flex_grow: 0.0,
@@ -1433,6 +1446,7 @@ fn apply_property(
         Property::BorderBottomRightRadius(value) => style.border_radii[2] = value,
         Property::BorderBottomLeftRadius(value) => style.border_radii[3] = value,
         Property::Display(value) => style.display = value,
+        Property::FlexDirection(value) => style.flex_direction = value,
         Property::FlexWrap(value) => style.flex_wrap = value,
         Property::FlexShorthand {
             grow,
@@ -1644,13 +1658,13 @@ mod tests {
     use super::css;
     use super::{
         AlignItems, AlignSelf, BorderStyle, BoxSizing, CanvasBackground, CaretColor, Color,
-        ComputedStyle, Display, FlexBasis, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
-        LinkedStylesheetError, LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES,
-        MAX_LINKED_STYLESHEET_SOURCES, MediaViewport, OutlineStyle, Overflow, OverflowWrap,
-        Position, RadiusPair, StyleInteractionState, TabSize, TextAlign, TextDecorationLine,
-        TextDecorationStyle, VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles,
-        compute_styles, compute_styles_with_hover_target, compute_styles_with_interaction_state,
-        compute_styles_with_linked_stylesheets,
+        ComputedStyle, Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent,
+        LengthPercentage, LineHeight, LinkedStylesheetError, LinkedStylesheetSource,
+        MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES, MediaViewport,
+        OutlineStyle, Overflow, OverflowWrap, Position, RadiusPair, StyleInteractionState, TabSize,
+        TextAlign, TextDecorationLine, TextDecorationStyle, VerticalAlign, Visibility, WhiteSpace,
+        WordBreak, author_styles, compute_styles, compute_styles_with_hover_target,
+        compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
     use acro_foundation::{Cursor, NodeId};
@@ -1968,7 +1982,7 @@ mod tests {
     #[test]
     fn flex_display_and_alignment_properties_cascade() {
         let document = parse(
-            "<style>.row { display:flex; justify-content:space-between; align-items:center; }</style><div class='row'><div id='item'>x</div></div><div id='aliases' style='display:flex;justify-content:start;align-items:end'></div><div id='start-alias' style='display:flex;align-items:start'></div><div id='around' style='display:flex;justify-content:space-around'></div><div id='evenly' style='display:flex;justify-content:space-evenly'></div>",
+            "<style>.row { display:flex; justify-content:space-between; align-items:center; }</style><div class='row'><div id='item'>x</div></div><div id='aliases' style='display:flex;justify-content:start;align-items:end'></div><div id='start-alias' style='display:flex;justify-content:flex-start;align-items:start'></div><div id='end-alias' style='display:flex;justify-content:end'></div><div id='flex-end-alias' style='display:flex;justify-content:flex-end'></div><div id='around' style='display:flex;justify-content:space-around'></div><div id='evenly' style='display:flex;justify-content:space-evenly'></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -2001,6 +2015,8 @@ mod tests {
             })
             .unwrap();
         let start_alias = node_with_id(&document, "start-alias");
+        let end_alias = node_with_id(&document, "end-alias");
+        let flex_end_alias = node_with_id(&document, "flex-end-alias");
         let evenly = document
             .node_ids()
             .find(|id| {
@@ -2018,12 +2034,18 @@ mod tests {
         assert_eq!(styles.get(item).justify_content, JustifyContent::FlexStart);
         assert_eq!(styles.get(item).align_items, AlignItems::Stretch);
         assert_eq!(styles.get(item).align_self, AlignSelf::Auto);
+        assert_eq!(styles.get(aliases).justify_content, JustifyContent::Start);
+        assert_eq!(styles.get(aliases).align_items, AlignItems::End);
         assert_eq!(
-            styles.get(aliases).justify_content,
+            styles.get(start_alias).justify_content,
             JustifyContent::FlexStart
         );
-        assert_eq!(styles.get(aliases).align_items, AlignItems::End);
         assert_eq!(styles.get(start_alias).align_items, AlignItems::Start);
+        assert_eq!(styles.get(end_alias).justify_content, JustifyContent::End);
+        assert_eq!(
+            styles.get(flex_end_alias).justify_content,
+            JustifyContent::FlexEnd
+        );
         assert_eq!(
             styles.get(around).justify_content,
             JustifyContent::SpaceAround
@@ -2031,6 +2053,44 @@ mod tests {
         assert_eq!(
             styles.get(evenly).justify_content,
             JustifyContent::SpaceEvenly
+        );
+    }
+
+    #[test]
+    fn flex_direction_is_non_inherited_and_keeps_column_values_for_fallback() {
+        let document = parse(
+            "<div id='parent' style='display:flex;flex-direction:row-reverse'><div id='child' style='display:flex'></div></div><div id='row' style='flex-direction:row'></div><div id='column' style='display:flex;flex-direction:column'></div><div id='column-reverse' style='display:flex;flex-direction:column-reverse'></div><div id='invalid' style='display:flex;flex-direction:row-reverses'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(
+            styles.get(node_with_id(&document, "parent")).flex_direction,
+            FlexDirection::RowReverse
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "child")).flex_direction,
+            FlexDirection::Row
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "row")).flex_direction,
+            FlexDirection::Row
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "column")).flex_direction,
+            FlexDirection::Column
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "column-reverse"))
+                .flex_direction,
+            FlexDirection::ColumnReverse
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "invalid"))
+                .flex_direction,
+            FlexDirection::Row
         );
     }
 

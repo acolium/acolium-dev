@@ -5,10 +5,11 @@ use acro_dom::{Attribute, Document, ElementData, NodeKind};
 use acro_foundation::{Cursor, NodeId};
 
 use crate::{
-    AlignItems, AlignSelf, BorderStyle, BoxSizing, CaretColor, Color, Display, FlexBasis, FlexWrap,
-    JustifyContent, LengthPercentage, LineHeight, MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX,
-    MediaViewport, OutlineStyle, Overflow, OverflowWrap, Position, RadiusPair, TabSize, TextAlign,
-    TextDecorationLine, TextDecorationStyle, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    AlignItems, AlignSelf, BorderStyle, BoxSizing, CaretColor, Color, Display, FlexBasis,
+    FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight, MAX_OUTLINE_OFFSET_PX,
+    MAX_OUTLINE_WIDTH_PX, MediaViewport, OutlineStyle, Overflow, OverflowWrap, Position,
+    RadiusPair, TabSize, TextAlign, TextDecorationLine, TextDecorationStyle, VerticalAlign,
+    Visibility, WhiteSpace, WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -51,6 +52,7 @@ pub(super) enum Property {
     BorderBottomRightRadius(RadiusPair),
     BorderBottomLeftRadius(RadiusPair),
     Display(Display),
+    FlexDirection(FlexDirection),
     FlexWrap(FlexWrap),
     FlexShorthand {
         grow: f32,
@@ -3133,6 +3135,15 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
+            "flex-direction" => match value.to_ascii_lowercase().as_str() {
+                "row" => Some(Property::FlexDirection(FlexDirection::Row)),
+                "row-reverse" => Some(Property::FlexDirection(FlexDirection::RowReverse)),
+                "column" => Some(Property::FlexDirection(FlexDirection::Column)),
+                "column-reverse" => Some(Property::FlexDirection(FlexDirection::ColumnReverse)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
             "flex-wrap" => match value.to_ascii_lowercase().as_str() {
                 "nowrap" => Some(Property::FlexWrap(FlexWrap::NoWrap)),
                 "wrap" => Some(Property::FlexWrap(FlexWrap::Wrap)),
@@ -3183,9 +3194,11 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             .into_iter()
             .collect(),
             "justify-content" => match value.to_ascii_lowercase().as_str() {
-                "flex-start" | "start" => Some(Property::JustifyContent(JustifyContent::FlexStart)),
+                "flex-start" => Some(Property::JustifyContent(JustifyContent::FlexStart)),
+                "start" => Some(Property::JustifyContent(JustifyContent::Start)),
                 "center" => Some(Property::JustifyContent(JustifyContent::Center)),
-                "flex-end" | "end" => Some(Property::JustifyContent(JustifyContent::FlexEnd)),
+                "flex-end" => Some(Property::JustifyContent(JustifyContent::FlexEnd)),
+                "end" => Some(Property::JustifyContent(JustifyContent::End)),
                 "space-between" => Some(Property::JustifyContent(JustifyContent::SpaceBetween)),
                 "space-around" => Some(Property::JustifyContent(JustifyContent::SpaceAround)),
                 "space-evenly" => Some(Property::JustifyContent(JustifyContent::SpaceEvenly)),

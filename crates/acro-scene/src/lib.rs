@@ -2015,6 +2015,43 @@ mod tests {
     }
 
     #[test]
+    fn row_reverse_keeps_links_interactive_at_their_visual_positions() {
+        let document = parse(
+            "<nav style='display:flex;flex-direction:row-reverse;width:100px;column-gap:10px'><a href='/first' style='width:20px;height:20px'>First</a><a href='/second' style='width:20px;height:20px'>Second</a></nav>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let first = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.link_target.as_deref() == Some("/first"))
+            .unwrap();
+        let second = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.link_target.as_deref() == Some("/second"))
+            .unwrap();
+        assert!(first.rect.origin.x > second.rect.origin.x);
+
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::build_display_list(&layout));
+        for (fragment, expected_target) in [(first, "/first"), (second, "/second")] {
+            let point = Point::new(
+                fragment.rect.origin.x + fragment.rect.size.width / 2.0,
+                fragment.rect.origin.y + fragment.rect.size.height / 2.0,
+            );
+            let (link, cursor) = scene.hit_test_link_and_cursor(point, Point::default());
+            assert_eq!(
+                link.map(|region| region.target.as_ref()),
+                Some(expected_target)
+            );
+            assert_eq!(cursor, Cursor::Pointer);
+        }
+    }
+
+    #[test]
     fn later_overlapping_image_paints_and_hits_above_linked_text() {
         let document = parse(
             "<div><a href='/under'>abc</a></div><img style='display:block;position:relative;top:-16px' width='24' height='16'>",

@@ -31,6 +31,7 @@ struct CaseOptions {
     overflow: bool,
     wrapped: bool,
     wrap_reverse: bool,
+    row_reverse: bool,
 }
 
 fn run_case(case: &str, item_count: usize, options: CaseOptions) {
@@ -58,9 +59,14 @@ fn run_case(case: &str, item_count: usize, options: CaseOptions) {
     } else {
         ""
     };
+    let direction = if options.row_reverse {
+        "flex-direction:row-reverse;"
+    } else {
+        ""
+    };
     let mut source = format!(
-        "<div style='display:{};width:{width}px;{height}{wrap}{gap}justify-content:space-between'>",
-        options.display
+        "<div style='display:{};width:{width}px;{height}{direction}{wrap}{gap}justify-content:space-between'>",
+        options.display,
     );
     for _ in 0..item_count {
         source.push_str(if options.basis {
@@ -140,6 +146,7 @@ fn main() {
                 overflow: false,
                 wrapped: false,
                 wrap_reverse: false,
+                row_reverse: false,
             },
         ),
         (
@@ -154,6 +161,7 @@ fn main() {
                 overflow: false,
                 wrapped: false,
                 wrap_reverse: false,
+                row_reverse: false,
             },
         ),
         (
@@ -168,6 +176,22 @@ fn main() {
                 overflow: false,
                 wrapped: false,
                 wrap_reverse: false,
+                row_reverse: false,
+            },
+        ),
+        (
+            "flex-row-reverse",
+            CaseOptions {
+                display: "flex",
+                definite_height: false,
+                gap: false,
+                grow: false,
+                basis: false,
+                shrink: false,
+                overflow: false,
+                wrapped: false,
+                wrap_reverse: false,
+                row_reverse: true,
             },
         ),
         (
@@ -182,6 +206,7 @@ fn main() {
                 overflow: false,
                 wrapped: false,
                 wrap_reverse: false,
+                row_reverse: false,
             },
         ),
         (
@@ -196,6 +221,7 @@ fn main() {
                 overflow: false,
                 wrapped: true,
                 wrap_reverse: false,
+                row_reverse: false,
             },
         ),
         (
@@ -210,6 +236,7 @@ fn main() {
                 overflow: false,
                 wrapped: true,
                 wrap_reverse: true,
+                row_reverse: false,
             },
         ),
         (
@@ -224,6 +251,7 @@ fn main() {
                 overflow: false,
                 wrapped: true,
                 wrap_reverse: false,
+                row_reverse: false,
             },
         ),
         (
@@ -238,6 +266,7 @@ fn main() {
                 overflow: false,
                 wrapped: false,
                 wrap_reverse: false,
+                row_reverse: false,
             },
         ),
         (
@@ -252,6 +281,7 @@ fn main() {
                 overflow: false,
                 wrapped: false,
                 wrap_reverse: false,
+                row_reverse: false,
             },
         ),
         (
@@ -266,6 +296,7 @@ fn main() {
                 overflow: true,
                 wrapped: false,
                 wrap_reverse: false,
+                row_reverse: false,
             },
         ),
         (
@@ -280,6 +311,7 @@ fn main() {
                 overflow: false,
                 wrapped: false,
                 wrap_reverse: false,
+                row_reverse: false,
             },
         ),
     ];

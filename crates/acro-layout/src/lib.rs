@@ -9,9 +9,9 @@ use acro_geometry::{CornerMask, CornerRadius, Point, Rect, RoundedRect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
-    FlexBasis, FlexWrap, JustifyContent, LengthPercentage, LineHeight, Outline, Overflow,
-    OverflowWrap, Position, StyleTree, TabSize, TextAlign, TextDecorationLine, TextDecorationStyle,
-    VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight, Outline,
+    Overflow, OverflowWrap, Position, StyleTree, TabSize, TextAlign, TextDecorationLine,
+    TextDecorationStyle, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 use acro_text::{
     LineBreakPlanError, PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId,
@@ -2567,6 +2567,12 @@ fn build_flex_context(
     if style.display != Display::Flex {
         return None;
     }
+    if !matches!(
+        style.flex_direction,
+        FlexDirection::Row | FlexDirection::RowReverse
+    ) {
+        return None;
+    }
     if !content_start.x.is_finite()
         || !content_start.y.is_finite()
         || !content_width.is_finite()
@@ -2972,45 +2978,36 @@ fn build_flex_context(
         if !total_width.is_finite() {
             return None;
         }
-        (content_width - total_width - fixed_gap_space).max(0.0)
+        let remaining_free_space = content_width - total_width - fixed_gap_space;
+        if total_shrink >= 1.0 {
+            remaining_free_space.max(0.0)
+        } else {
+            remaining_free_space
+        }
     } else {
-        initial_free_space.max(0.0)
+        initial_free_space
     };
     if !free_space.is_finite() {
         return None;
     }
-    let initial_offset = if free_space < 0.0 {
-        0.0
-    } else {
-        match style.justify_content {
-            JustifyContent::FlexStart | JustifyContent::SpaceBetween => 0.0,
-            JustifyContent::Center => free_space / 2.0,
-            JustifyContent::FlexEnd => free_space,
-            JustifyContent::SpaceAround if !items.is_empty() => {
-                free_space / (2.0 * item_count as f32)
-            }
-            JustifyContent::SpaceAround => 0.0,
-            JustifyContent::SpaceEvenly => free_space / (item_count as f32 + 1.0),
-        }
-    };
-    let between_space = if free_space > 0.0 && items.len() > 1 {
-        match style.justify_content {
-            JustifyContent::SpaceBetween => free_space / (items.len() - 1) as f32,
-            JustifyContent::SpaceAround => free_space / item_count as f32,
-            JustifyContent::SpaceEvenly => free_space / (item_count as f32 + 1.0),
-            JustifyContent::FlexStart | JustifyContent::Center | JustifyContent::FlexEnd => 0.0,
-        }
-    } else {
-        0.0
-    };
+    let (initial_offset, between_space) = justify_content_offsets(
+        free_space,
+        item_count,
+        style.justify_content,
+        style.flex_direction,
+    );
 
     let mut cursor_x = content_start.x + initial_offset;
     if !cursor_x.is_finite() {
         return None;
     }
     for (index, item) in items.iter_mut().enumerate() {
-        item.x = cursor_x;
-        if !(item.x + content_width).is_finite() {
+        item.x = if style.flex_direction == FlexDirection::RowReverse {
+            content_start.x + content_width - (cursor_x - content_start.x) - item.width
+        } else {
+            cursor_x
+        };
+        if !item.x.is_finite() || !(item.x + item.width).is_finite() {
             return None;
         }
         if index < item_count.saturating_sub(1) {
@@ -3131,6 +3128,46 @@ fn build_wrapped_flex_context(
     })
 }
 
+fn justify_content_offsets(
+    free_space: f32,
+    item_count: usize,
+    justify_content: JustifyContent,
+    flex_direction: FlexDirection,
+) -> (f32, f32) {
+    let reversed = flex_direction == FlexDirection::RowReverse;
+    let initial_offset = match justify_content {
+        JustifyContent::Start if reversed => free_space,
+        JustifyContent::Start | JustifyContent::FlexStart | JustifyContent::SpaceBetween => 0.0,
+        JustifyContent::End if reversed => 0.0,
+        JustifyContent::End => free_space,
+        JustifyContent::FlexEnd if free_space > 0.0 => free_space,
+        JustifyContent::FlexEnd => 0.0,
+        JustifyContent::Center if free_space > 0.0 => free_space / 2.0,
+        JustifyContent::Center => 0.0,
+        JustifyContent::SpaceAround if free_space > 0.0 && item_count > 0 => {
+            free_space / (2.0 * item_count as f32)
+        }
+        JustifyContent::SpaceAround => 0.0,
+        JustifyContent::SpaceEvenly if free_space <= 0.0 => 0.0,
+        JustifyContent::SpaceEvenly => free_space / (item_count as f32 + 1.0),
+    };
+    let between_space = if free_space > 0.0 && item_count > 1 {
+        match justify_content {
+            JustifyContent::SpaceBetween => free_space / (item_count - 1) as f32,
+            JustifyContent::SpaceAround => free_space / item_count as f32,
+            JustifyContent::SpaceEvenly => free_space / (item_count as f32 + 1.0),
+            JustifyContent::Start
+            | JustifyContent::FlexStart
+            | JustifyContent::Center
+            | JustifyContent::End
+            | JustifyContent::FlexEnd => 0.0,
+        }
+    } else {
+        0.0
+    };
+    (initial_offset, between_space)
+}
+
 fn position_wrapped_flex_line(
     items: &mut [FlexItem],
     line_origin: Point,
@@ -3146,37 +3183,26 @@ fn position_wrapped_flex_line(
     if !free_space.is_finite() {
         return None;
     }
-    let initial_offset = if free_space < 0.0 {
-        0.0
-    } else {
-        match style.justify_content {
-            JustifyContent::FlexStart | JustifyContent::SpaceBetween => 0.0,
-            JustifyContent::Center => free_space / 2.0,
-            JustifyContent::FlexEnd => free_space,
-            JustifyContent::SpaceAround => free_space / (2.0 * item_count as f32),
-            JustifyContent::SpaceEvenly => free_space / (item_count as f32 + 1.0),
-        }
-    };
-    let between_space = if free_space > 0.0 && item_count > 1 {
-        match style.justify_content {
-            JustifyContent::SpaceBetween => free_space / (item_count - 1) as f32,
-            JustifyContent::SpaceAround => free_space / item_count as f32,
-            JustifyContent::SpaceEvenly => free_space / (item_count as f32 + 1.0),
-            JustifyContent::FlexStart | JustifyContent::Center | JustifyContent::FlexEnd => 0.0,
-        }
-    } else {
-        0.0
-    };
+    let (initial_offset, between_space) = justify_content_offsets(
+        free_space,
+        item_count,
+        style.justify_content,
+        style.flex_direction,
+    );
 
     let mut cursor_x = line_origin.x + initial_offset;
     if !cursor_x.is_finite() {
         return None;
     }
     for (index, item) in items.iter_mut().enumerate() {
-        item.x = cursor_x;
+        item.x = if style.flex_direction == FlexDirection::RowReverse {
+            line_origin.x + content_width - (cursor_x - line_origin.x) - item.width
+        } else {
+            cursor_x
+        };
         item.y = line_origin.y;
         item.cross_size = line_size.height;
-        if !(item.x + item.width).is_finite() {
+        if !item.x.is_finite() || !(item.x + item.width).is_finite() {
             return None;
         }
         if index + 1 < item_count {
@@ -6267,6 +6293,119 @@ mod tests {
                 .saturating_add(layout.peak_flex_item_capacity_bytes)
                 .saturating_add(layout.peak_clip_stack_capacity_bytes)
         );
+    }
+
+    #[test]
+    fn flex_row_reverse_preserves_justification_semantics_and_overflow_edges() {
+        let document = parse(
+            "<div id='normal' style='display:flex;width:100px;column-gap:10px'><div id='normal-first' style='width:20px;height:10px'></div><div id='normal-second' style='width:20px;height:10px'></div></div><div id='flex-start' style='display:flex;flex-direction:row-reverse;width:100px;column-gap:10px;justify-content:flex-start'><div id='flex-start-first' style='width:20px;height:10px'></div><div id='flex-start-second' style='width:20px;height:10px'></div></div><div id='flex-end' style='display:flex;flex-direction:row-reverse;width:100px;column-gap:10px;justify-content:flex-end'><div id='flex-end-first' style='width:20px;height:10px'></div><div id='flex-end-second' style='width:20px;height:10px'></div></div><div id='flow-start' style='display:flex;flex-direction:row-reverse;width:100px;column-gap:10px;justify-content:start'><div id='flow-start-first' style='width:20px;height:10px'></div><div id='flow-start-second' style='width:20px;height:10px'></div></div><div id='flow-end' style='display:flex;flex-direction:row-reverse;width:100px;column-gap:10px;justify-content:end'><div id='flow-end-first' style='width:20px;height:10px'></div><div id='flow-end-second' style='width:20px;height:10px'></div></div><div id='center' style='display:flex;flex-direction:row-reverse;width:100px;column-gap:10px;justify-content:center'><div id='center-first' style='width:20px;height:10px'></div><div id='center-second' style='width:20px;height:10px'></div></div><div id='between' style='display:flex;flex-direction:row-reverse;width:100px;column-gap:10px;justify-content:space-between'><div id='between-first' style='width:20px;height:10px'></div><div id='between-second' style='width:20px;height:10px'></div></div><div id='overflow' style='display:flex;flex-direction:row-reverse;width:40px;column-gap:10px;justify-content:flex-start'><div id='overflow-first' style='width:20px;height:10px;flex-shrink:0'></div><div id='overflow-second' style='width:20px;height:10px;flex-shrink:0'></div></div><div id='overflow-start' style='display:flex;flex-direction:row-reverse;width:40px;column-gap:10px;justify-content:start'><div id='overflow-start-first' style='width:20px;height:10px;flex-shrink:0'></div><div id='overflow-start-second' style='width:20px;height:10px;flex-shrink:0'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 1000.0), &FixedMeasurer).unwrap();
+        let x = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+                .origin
+                .x
+        };
+
+        assert_eq!(x("normal-first"), 0.0);
+        assert_eq!(x("normal-second"), 30.0);
+        assert_eq!(x("flex-start-first"), 80.0);
+        assert_eq!(x("flex-start-second"), 50.0);
+        assert_eq!(x("flex-end-first"), 30.0);
+        assert_eq!(x("flex-end-second"), 0.0);
+        assert_eq!(x("flow-start-first"), 30.0);
+        assert_eq!(x("flow-start-second"), 0.0);
+        assert_eq!(x("flow-end-first"), 80.0);
+        assert_eq!(x("flow-end-second"), 50.0);
+        assert_eq!(x("center-first"), 55.0);
+        assert_eq!(x("center-second"), 25.0);
+        assert_eq!(x("between-first"), 80.0);
+        assert_eq!(x("between-second"), 0.0);
+        assert_eq!(x("overflow-first"), 20.0);
+        assert_eq!(x("overflow-second"), -10.0);
+        assert_eq!(x("overflow-start-first"), 30.0);
+        assert_eq!(x("overflow-start-second"), 0.0);
+    }
+
+    #[test]
+    fn flex_row_reverse_wraps_in_source_order_and_combines_with_wrap_reverse() {
+        let document = parse(
+            "<div id='row' style='display:flex;flex-direction:row-reverse;flex-wrap:wrap-reverse;width:70px;row-gap:5px'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div><div id='third' style='width:30px;height:10px'></div><div id='fourth' style='width:40px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("row"), Rect::new(0.0, 0.0, 70.0, 25.0));
+        assert_eq!(rect("first"), Rect::new(50.0, 15.0, 20.0, 10.0));
+        assert_eq!(rect("second"), Rect::new(30.0, 15.0, 20.0, 10.0));
+        assert_eq!(rect("third"), Rect::new(0.0, 15.0, 30.0, 10.0));
+        assert_eq!(rect("fourth"), Rect::new(30.0, 0.0, 40.0, 10.0));
+    }
+
+    #[test]
+    fn flex_row_reverse_mirrors_distributed_spacing_after_fixed_gaps() {
+        let document = parse(
+            "<div id='around' style='display:flex;flex-direction:row-reverse;width:100px;column-gap:10px;justify-content:space-around'><div id='around-first' style='width:20px;height:10px'></div><div id='around-second' style='width:20px;height:10px'></div></div><div id='evenly' style='display:flex;flex-direction:row-reverse;width:100px;column-gap:10px;justify-content:space-evenly'><div id='evenly-first' style='width:20px;height:10px'></div><div id='evenly-second' style='width:20px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let x = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+                .origin
+                .x
+        };
+
+        assert_eq!(x("around-first"), 67.5);
+        assert_eq!(x("around-second"), 12.5);
+        assert!((x("evenly-first") - 190.0 / 3.0).abs() < 0.001);
+        assert!((x("evenly-second") - 50.0 / 3.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn column_flex_direction_keeps_the_existing_block_flow_fallback() {
+        let document = parse(
+            "<div id='column' style='display:flex;flex-direction:column;width:100px'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:30px;height:12px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("first"), Rect::new(0.0, 0.0, 20.0, 10.0));
+        assert_eq!(rect("second"), Rect::new(0.0, 10.0, 30.0, 12.0));
     }
 
     #[test]
