@@ -5,14 +5,15 @@ Date: 2026-10-25
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Last implementation commit: `f472b94` (`script: expose input select method`).
+- Last implementation commit: `5533740` (`script: expose input selection endpoints`).
+- Most recent preceding handover: `05eb899` (`docs: record default caret selection limit`).
 - This plan must be committed before stopping; identify its own commit with `git log -1 -- docs/agents/NEXT_AGENT_PLAN.md`.
 - No PR is attached. Do not push or create a PR without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
 
 ## Target pursued
 
-Expose the bounded `HTMLInputElement.select()` method through the trusted-fixture JavaScript DOM binding for Acrolium's supported text-state input. Select the full current value through the existing document-owned grapheme-safe UTF-8 selection range, and verify that later user text replaces it.
+Keep improving the trusted-fixture interaction surface in bounded, standards-grounded slices. The latest slice exposes read-only `selectionStart` and `selectionEnd` getters for Acrolium's supported text-state input. The current default caret at the end of an untouched value is now observable and remains a standards deviation to correct next.
 
 ## Completed
 
@@ -20,6 +21,8 @@ Expose the bounded `HTMLInputElement.select()` method through the trusted-fixtur
 - `input.select()` selects from UTF-8 byte offset zero through the live value's end, including for read-only inputs. Repeated selections and empty values are no-ops. Unsupported input types remain no-ops in this bounded text-value model; a non-input receiver fails through the existing binding error path.
 - The method does not focus or edit the control. The current event surface does not dispatch the standard bubbling `select` event. These boundaries are recorded in architecture, testing and selection/binding evidence.
 - Script tests cover live and dirty Unicode values, grapheme-safe end offsets, read-only behavior, empty/repeated no-ops, unsupported search/checkbox types and non-input rejection. A browser-task test calls the method from a click listener and confirms a later committed text edit replaces the selection. Existing Ctrl+A coverage exercises the shared DOM operation.
+- `selectionStart` and `selectionEnd` expose the current ordered selection endpoints, or the collapsed caret, as UTF-16 code-unit offsets; unsupported input types return `null`. The getters are read-only, and no selection sidecar was added. Tests cover astral and combining Unicode, dirty values, reverse and collapsed selections, unsupported types, read-only descriptors and non-input receivers.
+- Fresh exact-commit GPT-6 Luna High reviews found no code findings on `5533740`. The review did find the stale evidence and handover claims corrected by the current docs commit; review this exact docs commit before continuing.
 
 ## Commits created since the preceding handover
 
@@ -33,63 +36,66 @@ Expose the bounded `HTMLInputElement.select()` method through the trusted-fixtur
 - `2bcbf44` — `docs: hand over readonly reflection completion` (fresh GPT-6 Luna High review found no actionable findings).
 - `185802b` — `docs: bound input select target` (fresh GPT-6 Luna High review found no actionable findings).
 - `f472b94` — `script: expose input select method` (fresh GPT-6 Luna High review found no actionable findings; reviewer passed the focused script and browser selection tests and `git diff --check`).
+- `05eb899` — `docs: record default caret selection limit` (fresh exact review found no actionable findings).
+- `5533740` — `script: expose input selection endpoints` (full local gate passed; fresh GPT-6 Luna High review found the stale claims corrected in this handover and `docs/evidence/interactive-demo.md`).
 
 ## Verification actually performed
 
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-script input_select_method_selects_supported_live_value_without_focus_or_editing` passed.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-browser script_select_method_selection_is_replaced_by_a_later_text_commit` and `... select_all_keydown_selects_the_entire_text_input_value` passed.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0 after the change, including workspace/example tests, strict Clippy, formatting and local policy checks; all 121 interactive-demo tests passed.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-script input_selection_endpoint_properties_report_utf16_offsets` passed.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0 after `5533740`, including workspace/example tests, strict Clippy, formatting and local policy checks; all 121 interactive-demo tests passed.
 - `cargo fmt --all -- --check`, `./scripts/assert-no-ci.sh` and `git diff --check` passed. The check confirmed no hosted CI configuration is present.
+- The `5533740` reviewer independently reran the focused script test and `git diff --check`; both passed. The current docs correction is additionally checked with `git diff --check` before commit.
 
 ## Verification not performed
 
-- No render smoke or native CUA interaction was run for this binding slice; the method writes the existing selection state consumed by the current input paint path.
+- No render smoke or native CUA interaction was run for this binding slice; the getters read the existing selection state and do not change painting.
 - No physical-device input, Windows/Linux run, native text-entry/IME run, allocator/RSS measurement, full CSS or ECMAScript conformance run, or broad real-page performance measurement was performed.
 
 ## Before/after observations
 
-- Before `f472b94`, scripts could only change text selection through host keyboard/pointer defaults. After it, a trusted-fixture click listener can call `input.select()` and subsequent committed text replaces the selected live value.
-- The binding reuses existing document selection state and does not claim full `HTMLInputElement`, event, CSS 3.0 or ECMAScript 2026 conformance.
+- `input.select()` is available from the preceding slice. Before `5533740`, scripts could not inspect selection endpoints; now the two read-only getters report UTF-16 code-unit offsets for the supported text input using the existing grapheme-safe selection state.
+- The implementation still does not claim full `HTMLInputElement`, event, CSS 3.0 or ECMAScript 2026 conformance.
 
 ## Known limitations / risks
 
 - CSS, JavaScript and browser interactivity remain bounded subsets; these slices do not establish broad CSS 3.0 or ES2026 conformance.
 - External-page JavaScript stays disabled until the reviewed process-isolation and origin/resource policies exist. Native text-entry/IME delivery and physical input remain unverified.
-- `select()` is limited to the supported text-value state; standard-selectable input types such as `search` remain no-ops here, and the `select` event is not dispatched. `textarea`, selection endpoint APIs, form processing and general WebIDL behavior remain open.
-- An input with no explicitly moved caret currently reports its default insertion point at the live value's end. The HTML Standard initializes a text control's cursor at the beginning; the next getter slice will preserve and expose Acrolium's current position, and this deviation remains open for a separately reviewed behavior change.
+- `select()` and the endpoint getters are limited to the supported text-value state; standard-selectable input types such as `search` remain outside the model, and the `select` event is not dispatched. Getters are read-only; setters, `setSelectionRange()`, `textarea`, form processing and general WebIDL behavior remain open.
+- An input with no explicitly moved caret currently reports its insertion point at the live value's end. The HTML Standard initializes a text control's cursor at the beginning. The next bounded behavior slice should change only this untouched-value default to the beginning, preserving explicit caret movement and selection updates, with tests and updated evidence.
 
 ## Why this target stopped
 
-- The bounded selection method is locally green, documented and reviewed. Continue the active product-readiness goal by exposing read-only selection endpoints to fixture scripts.
+- The getter slice is locally green and its exact-commit review caught only stale documentation, now corrected here and in the interactive-demo evidence. Continue the active product-readiness goal by aligning the untouched text input's caret default with the standard.
 
 ## Next bounded target
 
-Expose `selectionStart` and `selectionEnd` as read-only properties for the supported text-state input. Return the UTF-16 code-unit offsets corresponding to the existing live caret or ordered grapheme-safe selection; collapsed selections return the current caret offset. Preserve the current selection sidecar and do not add setters or change caret initialization in this slice. An unmoved caret therefore reports the current value-end default, which differs from the HTML Standard's initial cursor-at-start rule; document this deviation explicitly. Return `null` for input types outside Acrolium's text-value model, including `search` even though the standard supports selection APIs for it; reject non-input receivers through the existing binding error path, and keep the current lack of `select` event dispatch documented. The HTML Standard defines these offsets in code units; verify details in the [text-control selection APIs](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#dom-textarea/input-selectionstart).
+Change the default caret for a text input whose caret has never been explicitly moved from the live value's end to the beginning, matching the HTML Standard's initial cursor position. Preserve explicit pointer/keyboard caret placement, selected ranges, `input.select()`, and selection endpoint reporting; do not add state or alter UTF-8 grapheme-boundary handling. Confirm the existing `text_input_caret_offset` fallback and test expectations, add deterministic tests for empty and non-empty values plus explicit subsequent movement/selection, and update architecture, testing and selection evidence. The standard describes a text control's initial insertion point at the beginning in the [text-control selection APIs](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#dom-textarea/input-selectionstart).
 
 ## Plan for the next commit sequence
 
-1. Commit this updated handover and obtain a fresh GPT-6 Luna High review of that exact commit.
-2. Inspect `text_input_value_cow`, caret/range accessors and `select_all_text_input_value` in `crates/acro-dom/src/lib.rs`, then confirm collapsed-selection and UTF-16 offset semantics against the current HTML Standard.
-3. Implement read-only getters using the existing value and selection state; cover collapsed caret, active selection, astral and combining Unicode, unsupported input types and wrong-kind receivers. Update architecture, testing and DOM/selection evidence.
-4. Run focused tests, the full local gate, format and policy checks; inspect the complete diff and commit the source slice. Obtain a fresh GPT-6 Luna High review of that exact commit before any further commit.
-5. Address actionable findings in separately reviewed commits, then update and commit this handover before beginning another source slice.
+1. Commit the current handover and evidence correction; obtain a fresh GPT-6 Luna High review of that exact docs commit before any next commit.
+2. Inspect `text_input_caret_offset`, range accessors, getter tests and related DOM/selection contracts; verify the initial cursor rule against the linked HTML Standard.
+3. Change only the unset-caret fallback to the start of the live value; add deterministic tests for initial empty/non-empty caret and preserved explicit movement, selection and `input.select()` behavior. Update architecture, testing and selection evidence.
+4. Run focused tests, the full local gate, formatting and policy checks; inspect the complete diff and commit the source slice. Obtain a fresh GPT-6 Luna High review of that exact commit before any further commit.
+5. Fix actionable findings in their own commits, each followed by a fresh exact-commit review; then update and commit this handover before starting another bounded source slice.
 
 ## Invariants to preserve
 
-- Convert existing UTF-8 grapheme boundary offsets to UTF-16 code-unit offsets without adding a selection sidecar or changing selection semantics.
-- Keep `selectionStart`/`selectionEnd` read-only in this slice; do not imply setter or `setSelectionRange()` support.
+- Change only the untouched input caret default; explicit caret movement, grapheme-safe ranges, selection APIs and `input.select()` behavior must remain stable.
+- Do not imply setter or `setSelectionRange()` support.
 - Preserve bounded worker/event ownership and the documented lack of `select` event dispatch; external-page scripts remain disabled.
 
 ## Recommended first actions
 
-1. Inspect `text_input_value_cow`, `text_input_caret_offset`, `text_input_selection_range` and `select_all_text_input_value` in `crates/acro-dom/src/lib.rs`, plus input getters in `crates/acro-script/src/dom_binding.rs`.
-2. Confirm that selectionStart/End getters use ordered endpoints or the collapsed caret and expose UTF-16 code units; do not map byte offsets directly to JavaScript numbers.
-3. Add script tests and a deterministic worker/browser test if a selection getter can be exercised through its current owner-thread route, then run the full local gate and review each commit before continuing.
+1. Inspect the fallback and all tests that assert the initial caret position; retain the existing owner-thread and live-value contracts.
+2. Update the DOM selection tests and JavaScript endpoint test to expect UTF-16 offset zero for an untouched input, plus assertions that later explicit caret movement and selected ranges are unchanged.
+3. Run the full local gate and review the entire diff; commit the behavior slice and request its exact GPT-6 Luna High review before another commit.
 
 ## Do not assume
 
 - Do not infer current-source native input acceptance from prior captures or app inventory.
 - Do not infer full CSS 3.0 or ECMAScript 2026 conformance from selected features.
+- Do not claim full product readiness from this single caret correction; the roadmap still has broader engine and native interaction work.
 - Do not treat older render captures as verification of a later selection API commit.
 - Do not treat UTF-8 byte offsets as UTF-16 code-unit offsets.
 
