@@ -7046,6 +7046,38 @@ mod tests {
     }
 
     #[test]
+    fn checked_matches_live_radio_state_across_explicit_form_owners() {
+        let mut document = acro_html::parse(
+            "<form id='owner'><input id='inside' type='radio' name='choice' checked></form><input id='outside' type='radio' name='choice' form='owner'>",
+        )
+        .unwrap();
+        let find = |document: &Document, id: &str| {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.eq_ignore_ascii_case("id") && attribute.value.as_ref() == id))
+                })
+                .unwrap_or_else(|| panic!("missing element #{id}"))
+        };
+        let inside = find(&document, "inside");
+        let outside = find(&document, "outside");
+        let checked = parse_selector(":checked").unwrap();
+        let not_checked = parse_selector(":not(:checked)").unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+
+        assert_eq!(document.input_checkedness(inside), Some(true));
+        assert_eq!(document.input_checkedness(outside), Some(false));
+        assert!(checked.matches(&document, inside, &mut scratch));
+        assert!(not_checked.matches(&document, outside, &mut scratch));
+
+        assert_eq!(document.set_radio_checkedness(outside, true), Ok(true));
+        assert_eq!(document.input_checkedness(inside), Some(false));
+        assert!(not_checked.matches(&document, inside, &mut scratch));
+        assert!(checked.matches(&document, outside, &mut scratch));
+    }
+
+    #[test]
     fn checked_option_state_follows_initial_select_rules() {
         let document = acro_html::parse(
             "<select id='single-last'><option id='single-earlier' selected>Earlier</option><option id='single-explicit-last' selected>Last</option></select><select id='multiple' multiple><option id='multi-first' selected>First</option><option id='multi-second' selected='false'>Second</option><option id='multi-none'>None</option></select><select id='default'><option id='direct-disabled' disabled>Disabled</option><optgroup disabled><option id='group-disabled'>Group disabled</option></optgroup><optgroup><option id='default-enabled'>Enabled</option></optgroup></select><select><option id='omitted-size-option'>Default size</option></select><select size='1'><option id='size-one-option'>Size one</option></select><select size='2'><option id='size-two-option'>Size two</option></select><select size='0'><option id='size-zero-option'>Size zero</option></select><select size='invalid'><option id='size-invalid-option'>Invalid size falls back</option></select><select disabled><option id='disabled-select-option'>Disabled select</option></select><datalist><option id='datalist-selected' selected>Datalist</option></datalist><option id='orphan-selected' selected>Orphan</option>",

@@ -3,7 +3,7 @@
 
 use acro_foundation::NodeId;
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Maximum UTF-8 payload accepted by one text-node replacement.
@@ -110,10 +110,31 @@ struct RadioGroupIndexKey {
     name: Box<str>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 struct RadioIndex {
     node_ids: Vec<NodeId>,
     checked_groups: HashMap<RadioGroupScope, HashMap<Box<str>, NodeId>>,
+    form_owner_references: HashMap<Box<str>, FormOwnerReference>,
+    explicit_form_radios: HashSet<NodeId>,
+    form_owner_index_valid: bool,
+}
+
+impl Default for RadioIndex {
+    fn default() -> Self {
+        Self {
+            node_ids: Vec::new(),
+            checked_groups: HashMap::new(),
+            form_owner_references: HashMap::new(),
+            explicit_form_radios: HashSet::new(),
+            form_owner_index_valid: true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct FormOwnerReference {
+    count: usize,
+    first_candidate: Option<NodeId>,
 }
 
 impl Node {
@@ -204,6 +225,8 @@ pub struct DomMemoryStats {
     pub node_count: usize,
     pub node_buffer_capacity_bytes: usize,
     pub radio_node_index_buffer_capacity_bytes: usize,
+    pub radio_form_owner_index_buffer_capacity_bytes: usize,
+    pub radio_form_owner_index_key_bytes: usize,
     pub checked_radio_group_index_buffer_capacity_bytes: usize,
     pub checked_radio_group_index_key_bytes: usize,
     pub checkedness_state_bytes: usize,
@@ -228,6 +251,8 @@ impl DomMemoryStats {
     pub fn accounted_bytes(self) -> usize {
         self.node_buffer_capacity_bytes
             .saturating_add(self.radio_node_index_buffer_capacity_bytes)
+            .saturating_add(self.radio_form_owner_index_buffer_capacity_bytes)
+            .saturating_add(self.radio_form_owner_index_key_bytes)
             .saturating_add(self.checked_radio_group_index_buffer_capacity_bytes)
             .saturating_add(self.checked_radio_group_index_key_bytes)
             .saturating_add(self.checkedness_state_buffer_capacity_bytes)
@@ -323,6 +348,21 @@ impl Document {
                     .capacity()
                     .saturating_mul(std::mem::size_of::<NodeId>())
             }),
+            radio_form_owner_index_buffer_capacity_bytes: self.radio_index.as_ref().map_or(
+                0,
+                |index| {
+                    index
+                        .form_owner_references
+                        .capacity()
+                        .saturating_mul(std::mem::size_of::<(Box<str>, FormOwnerReference)>())
+                        .saturating_add(
+                            index
+                                .explicit_form_radios
+                                .capacity()
+                                .saturating_mul(std::mem::size_of::<NodeId>()),
+                        )
+                },
+            ),
             checked_radio_group_index_buffer_capacity_bytes: self.radio_index.as_ref().map_or(
                 0,
                 |index| {
@@ -383,6 +423,10 @@ impl Document {
             stats.checked_radio_group_index_key_bytes = stats
                 .checked_radio_group_index_key_bytes
                 .saturating_add(groups.keys().map(|name| name.len()).sum::<usize>());
+        }
+        if let Some(index) = &self.radio_index {
+            stats.radio_form_owner_index_key_bytes =
+                index.form_owner_references.keys().map(|id| id.len()).sum();
         }
         for node in &self.nodes {
             match node.kind() {
@@ -461,6 +505,8 @@ impl Document {
         }
 
         let previous_radio = is_radio_input(element);
+        let previous_form_reference = element_attribute_value(element, "form").map(str::to_owned);
+        let previous_id = element_attribute_value(element, "id").map(str::to_owned);
         let next_radio = is_radio_input_with_attributes(&element.tag_name, &attributes);
         let radio_name_changed = element_attribute_value(element, "name")
             != attributes
@@ -471,10 +517,16 @@ impl Document {
             != attributes
                 .iter()
                 .any(|attribute| attribute.name.eq_ignore_ascii_case("checked"));
-        let form_attribute_changed = has_attribute(element, "form")
+        let form_attribute_changed = element_attribute_value(element, "form")
             != attributes
                 .iter()
-                .any(|attribute| attribute.name.eq_ignore_ascii_case("form"));
+                .find(|attribute| attribute.name.eq_ignore_ascii_case("form"))
+                .map(|attribute| attribute.value.as_ref());
+        let id_attribute_changed = element_attribute_value(element, "id")
+            != attributes
+                .iter()
+                .find(|attribute| attribute.name.eq_ignore_ascii_case("id"))
+                .map(|attribute| attribute.value.as_ref());
         let radio_group_changed = previous_radio != next_radio
             || radio_name_changed
             || checked_attribute_changed
@@ -583,11 +635,22 @@ impl Document {
         self.text_input_value_buffer_capacity_bytes = next_value_buffer_capacity_bytes;
         self.mutation_revision = next_revision;
         self.update_radio_node_index(id, previous_radio, next_radio);
-        if let Some(key) = previous_checked_radio_group {
-            self.remove_checked_radio_group_index_key(id, &key);
-        }
-        if normalize_radio_group {
-            self.normalize_checked_radio_group(id);
+        let owner_index_rebuilt =
+            id_attribute_changed && self.handle_radio_owner_id_mutation(id, previous_id.as_deref());
+        if !owner_index_rebuilt {
+            if previous_radio != next_radio || form_attribute_changed {
+                self.update_form_owner_reference(
+                    id,
+                    previous_radio,
+                    previous_form_reference.as_deref(),
+                );
+            }
+            if let Some(key) = previous_checked_radio_group {
+                self.remove_checked_radio_group_index_key(id, &key);
+            }
+            if normalize_radio_group {
+                self.normalize_checked_radio_group(id);
+            }
         }
         Ok(())
     }
@@ -642,6 +705,15 @@ impl Document {
             .filter(|&bytes| bytes <= self.limits.max_string_payload_bytes)
             .ok_or(DomError::StringPayloadLimitExceeded)?;
         let next_revision = self.next_mutation_revision()?;
+        let was_radio = is_radio_input(element);
+        let previous_form_reference = name
+            .eq_ignore_ascii_case("form")
+            .then(|| element_attribute_value(element, "form").map(str::to_owned))
+            .flatten();
+        let previous_id = name
+            .eq_ignore_ascii_case("id")
+            .then(|| element_attribute_value(element, "id").map(str::to_owned))
+            .flatten();
         let previous_checked_radio_group = (name.eq_ignore_ascii_case("name")
             || name.eq_ignore_ascii_case("checked")
             || name.eq_ignore_ascii_case("form"))
@@ -662,6 +734,12 @@ impl Document {
         self.mutation_revision = next_revision;
         if name.eq_ignore_ascii_case("value") {
             self.reset_clean_text_input_caret(id);
+        }
+        if name.eq_ignore_ascii_case("id") {
+            self.handle_radio_owner_id_mutation(id, previous_id.as_deref());
+        }
+        if name.eq_ignore_ascii_case("form") {
+            self.update_form_owner_reference(id, was_radio, previous_form_reference.as_deref());
         }
         if name.eq_ignore_ascii_case("name")
             || name.eq_ignore_ascii_case("checked")
@@ -784,6 +862,15 @@ impl Document {
             .filter(|&bytes| bytes <= self.limits.max_string_payload_bytes)
             .ok_or(DomError::StringPayloadLimitExceeded)?;
         let next_revision = self.next_mutation_revision()?;
+        let was_radio = is_radio_input(element);
+        let previous_form_reference = name
+            .eq_ignore_ascii_case("form")
+            .then(|| element_attribute_value(element, "form").map(str::to_owned))
+            .flatten();
+        let previous_id = name
+            .eq_ignore_ascii_case("id")
+            .then(|| element_attribute_value(element, "id").map(str::to_owned))
+            .flatten();
         let previous_checked_radio_group = (name.eq_ignore_ascii_case("name")
             || name.eq_ignore_ascii_case("checked")
             || name.eq_ignore_ascii_case("form"))
@@ -809,6 +896,12 @@ impl Document {
         self.mutation_revision = next_revision;
         if name.eq_ignore_ascii_case("value") {
             self.reset_clean_text_input_caret(id);
+        }
+        if name.eq_ignore_ascii_case("id") {
+            self.handle_radio_owner_id_mutation(id, previous_id.as_deref());
+        }
+        if name.eq_ignore_ascii_case("form") {
+            self.update_form_owner_reference(id, was_radio, previous_form_reference.as_deref());
         }
         if name.eq_ignore_ascii_case("name")
             || name.eq_ignore_ascii_case("checked")
@@ -859,6 +952,15 @@ impl Document {
             .checked_sub(removed_string_bytes)
             .ok_or(DomError::StringPayloadLimitExceeded)?;
         let next_revision = self.next_mutation_revision()?;
+        let was_radio = is_radio_input(element);
+        let previous_form_reference = name
+            .eq_ignore_ascii_case("form")
+            .then(|| element_attribute_value(element, "form").map(str::to_owned))
+            .flatten();
+        let previous_id = name
+            .eq_ignore_ascii_case("id")
+            .then(|| element_attribute_value(element, "id").map(str::to_owned))
+            .flatten();
         let previous_checked_radio_group = (name.eq_ignore_ascii_case("name")
             || name.eq_ignore_ascii_case("checked")
             || name.eq_ignore_ascii_case("form"))
@@ -875,6 +977,12 @@ impl Document {
         self.mutation_revision = next_revision;
         if removed_value_attribute {
             self.reset_clean_text_input_caret(id);
+        }
+        if name.eq_ignore_ascii_case("id") {
+            self.handle_radio_owner_id_mutation(id, previous_id.as_deref());
+        }
+        if name.eq_ignore_ascii_case("form") {
+            self.update_form_owner_reference(id, was_radio, previous_form_reference.as_deref());
         }
         if name.eq_ignore_ascii_case("name")
             || name.eq_ignore_ascii_case("checked")
@@ -963,6 +1071,15 @@ impl Document {
         if !present && matching_count == 0 {
             return Ok(());
         }
+        let was_radio = is_radio_input(element);
+        let previous_form_reference = name
+            .eq_ignore_ascii_case("form")
+            .then(|| element_attribute_value(element, "form").map(str::to_owned))
+            .flatten();
+        let previous_id = name
+            .eq_ignore_ascii_case("id")
+            .then(|| element_attribute_value(element, "id").map(str::to_owned))
+            .flatten();
         let previous_checked_radio_group = (name.eq_ignore_ascii_case("checked")
             || name.eq_ignore_ascii_case("form"))
         .then(|| self.checked_radio_group_index_key(id))
@@ -989,6 +1106,20 @@ impl Document {
                 }
                 self.string_payload_bytes = next_string_payload_bytes;
                 self.mutation_revision = next_revision;
+                if name.eq_ignore_ascii_case("id") {
+                    self.handle_radio_owner_id_mutation(id, previous_id.as_deref());
+                }
+                if name.eq_ignore_ascii_case("form") {
+                    self.update_form_owner_reference(
+                        id,
+                        was_radio,
+                        previous_form_reference.as_deref(),
+                    );
+                    if let Some(key) = previous_checked_radio_group {
+                        self.remove_checked_radio_group_index_key(id, &key);
+                    }
+                    self.normalize_checked_radio_group(id);
+                }
                 return Ok(());
             }
 
@@ -1033,10 +1164,16 @@ impl Document {
             self.mutation_revision = next_revision;
         }
         if name.eq_ignore_ascii_case("checked") || name.eq_ignore_ascii_case("form") {
+            if name.eq_ignore_ascii_case("form") {
+                self.update_form_owner_reference(id, was_radio, previous_form_reference.as_deref());
+            }
             if let Some(key) = previous_checked_radio_group {
                 self.remove_checked_radio_group_index_key(id, &key);
             }
             self.normalize_checked_radio_group(id);
+        }
+        if name.eq_ignore_ascii_case("id") {
+            self.handle_radio_owner_id_mutation(id, previous_id.as_deref());
         }
         Ok(())
     }
@@ -1090,6 +1227,25 @@ impl Document {
             CHECKEDNESS_DIRTY_CHECKED => Some(true),
             _ => None,
         }
+    }
+
+    /// Returns the supported radio group's tree root, form owner and nonempty name.
+    ///
+    /// Connected controls with a `form` attribute use the first exact-ID match in tree order,
+    /// and that match owns the controls only when it is a form element. Disconnected controls
+    /// use their nearest ancestor form, including when they have a `form` attribute.
+    #[must_use]
+    pub fn radio_group_key(&self, id: NodeId) -> Option<(NodeId, Option<NodeId>, &str)> {
+        let node = self.node(id)?;
+        let NodeKind::Element(element) = node.kind() else {
+            return None;
+        };
+        if !is_radio_input(element) {
+            return None;
+        }
+        let name = element_attribute_value(element, "name").filter(|name| !name.is_empty())?;
+        let tree_root = self.tree_root(id)?;
+        Some((tree_root, self.radio_form_owner(id, tree_root), name))
     }
 
     /// Returns the live value of an HTML text-state input, or `None` for other nodes/types.
@@ -2283,30 +2439,9 @@ impl Document {
     }
 
     fn same_radio_group(&self, first: NodeId, second: NodeId) -> bool {
-        let (Some(first_node), Some(second_node)) = (self.node(first), self.node(second)) else {
-            return false;
-        };
-        let (NodeKind::Element(first_element), NodeKind::Element(second_element)) =
-            (first_node.kind(), second_node.kind())
-        else {
-            return false;
-        };
-        if !is_radio_input(first_element) || !is_radio_input(second_element) {
-            return false;
-        }
-
-        let first_name = element_attribute_value(first_element, "name");
-        let second_name = element_attribute_value(second_element, "name");
-        if first_name.is_none_or(str::is_empty)
-            || first_name != second_name
-            || has_attribute(first_element, "form")
-            || has_attribute(second_element, "form")
-            || self.tree_root(first) != self.tree_root(second)
-        {
-            return false;
-        }
-
-        self.nearest_ancestor_form(first) == self.nearest_ancestor_form(second)
+        self.radio_group_key(first)
+            .zip(self.radio_group_key(second))
+            .is_some_and(|(first, second)| first == second)
     }
 
     fn normalize_checked_radio_group(&mut self, id: NodeId) {
@@ -2318,21 +2453,21 @@ impl Document {
         }
 
         if self.tree_root(id) == Some(self.root()) {
-            let scope = RadioGroupScope {
-                tree_root: self.root(),
-                form_owner: self.nearest_ancestor_form(id),
+            let Some(tree_root) = self.tree_root(id) else {
+                return;
             };
-            let name = self.nodes.get(id.index()).and_then(|node| {
+            let form_owner = self.radio_form_owner(id, tree_root);
+            let Some(name) = self.nodes.get(id.index()).and_then(|node| {
                 let NodeKind::Element(element) = node.kind() else {
                     return None;
                 };
-                if !is_radio_input(element) || has_attribute(element, "form") {
-                    return None;
-                }
                 element_attribute_value(element, "name").filter(|name| !name.is_empty())
-            });
-            let Some(name) = name else {
+            }) else {
                 return;
+            };
+            let scope = RadioGroupScope {
+                tree_root,
+                form_owner,
             };
             let previous = self
                 .radio_index
@@ -2384,25 +2519,14 @@ impl Document {
     }
 
     fn connected_radio_group(&self, id: NodeId) -> Option<(RadioGroupScope, &str)> {
-        let tree_root = self.tree_root(id)?;
+        let (tree_root, form_owner, name) = self.radio_group_key(id)?;
         if tree_root != self.root() {
-            return None;
-        }
-        let node = self.node(id)?;
-        let NodeKind::Element(element) = node.kind() else {
-            return None;
-        };
-        if !is_radio_input(element) || has_attribute(element, "form") {
-            return None;
-        }
-        let name = element_attribute_value(element, "name")?;
-        if name.is_empty() {
             return None;
         }
         Some((
             RadioGroupScope {
                 tree_root,
-                form_owner: self.nearest_ancestor_form(id),
+                form_owner,
             },
             name,
         ))
@@ -2441,21 +2565,21 @@ impl Document {
         if self.tree_root(id) != Some(self.root()) {
             return;
         }
-        let scope = RadioGroupScope {
-            tree_root: self.root(),
-            form_owner: self.nearest_ancestor_form(id),
+        let Some(tree_root) = self.tree_root(id) else {
+            return;
         };
-        let name = self.nodes.get(id.index()).and_then(|node| {
+        let form_owner = self.radio_form_owner(id, tree_root);
+        let Some(name) = self.nodes.get(id.index()).and_then(|node| {
             let NodeKind::Element(element) = node.kind() else {
                 return None;
             };
-            if !is_radio_input(element) || has_attribute(element, "form") {
-                return None;
-            }
             element_attribute_value(element, "name").filter(|name| !name.is_empty())
-        });
-        let Some(name) = name else {
+        }) else {
             return;
+        };
+        let scope = RadioGroupScope {
+            tree_root,
+            form_owner,
         };
         let Some(index) = self.radio_index.as_mut() else {
             return;
@@ -2508,31 +2632,62 @@ impl Document {
         })
     }
 
-    fn normalize_connected_radio_subtree(&mut self, subtree_root: NodeId) {
+    fn normalize_radio_subtree_after_tree_change(&mut self, subtree_root: NodeId) {
         if self.tree_root(subtree_root) != Some(self.root()) {
             return;
         }
-
+        let mut contains_explicit_form_radio = false;
+        let mut contains_referenced_id = false;
+        let mut form_references = Vec::new();
         let mut first_checked_radio = None;
         let mut checked_radios = Vec::new();
+        let track_referenced_ids = self
+            .radio_index
+            .as_ref()
+            .is_some_and(|index| !index.form_owner_references.is_empty());
         let mut current = Some(subtree_root);
         while let Some(id) = current {
-            let is_checked_radio = self.node(id).is_some_and(
-                |node| matches!(node.kind(), NodeKind::Element(element) if is_radio_input(element)),
-            ) && self.input_checkedness(id) == Some(true);
-            if is_checked_radio {
-                if let Some(first) = first_checked_radio {
-                    if checked_radios.is_empty() {
-                        checked_radios.push(first);
+            if let Some(NodeKind::Element(element)) = self.node(id).map(Node::kind) {
+                if track_referenced_ids
+                    && element_attribute_value(element, "id").is_some_and(|value| {
+                        self.radio_index
+                            .as_ref()
+                            .is_some_and(|index| index.form_owner_references.contains_key(value))
+                    })
+                {
+                    contains_referenced_id = true;
+                }
+                if is_radio_input(element) {
+                    if let Some(reference) = element_attribute_value(element, "form") {
+                        contains_explicit_form_radio = true;
+                        form_references.push((id, reference.to_owned()));
                     }
-                    checked_radios.push(id);
-                } else {
-                    first_checked_radio = Some(id);
+                    if self.input_checkedness(id) == Some(true) {
+                        if let Some(first) = first_checked_radio {
+                            if checked_radios.is_empty() {
+                                checked_radios.push(first);
+                            }
+                            checked_radios.push(id);
+                        } else {
+                            first_checked_radio = Some(id);
+                        }
+                    }
                 }
             }
             current = self.next_node_within_subtree(id, subtree_root);
         }
 
+        if contains_explicit_form_radio && !self.radio_form_owner_index_is_valid() {
+            self.rebuild_connected_radio_groups();
+            return;
+        }
+        if contains_referenced_id {
+            self.rebuild_connected_radio_groups();
+            return;
+        }
+        for (id, reference) in form_references {
+            self.add_form_owner_reference(id, &reference);
+        }
         if checked_radios.is_empty() {
             if let Some(id) = first_checked_radio {
                 self.normalize_checked_radio_group(id);
@@ -2542,6 +2697,194 @@ impl Document {
                 self.normalize_checked_radio_group(id);
             }
         }
+    }
+
+    fn rebuild_connected_radio_groups(&mut self) {
+        if self.radio_index.is_none() {
+            return;
+        }
+        self.rebuild_radio_form_owner_index();
+        if let Some(index) = self.radio_index.as_mut() {
+            index.checked_groups.clear();
+        }
+
+        let root = self.root();
+        let mut checked_radios = Vec::new();
+        let mut current = Some(root);
+        while let Some(id) = current {
+            let is_checked_radio = matches!(
+                self.nodes[id.index()].kind(),
+                NodeKind::Element(element) if is_radio_input(element)
+            ) && self.input_checkedness(id) == Some(true);
+            if is_checked_radio {
+                checked_radios.push(id);
+            }
+            current = self.next_node_within_subtree(id, root);
+        }
+        for id in checked_radios.into_iter().rev() {
+            self.normalize_checked_radio_group(id);
+        }
+    }
+
+    fn rebuild_radio_form_owner_index(&mut self) {
+        let Some(index) = self.radio_index.as_mut() else {
+            return;
+        };
+        index.form_owner_references.clear();
+        index.explicit_form_radios.clear();
+        index.form_owner_index_valid = false;
+
+        let root = self.root();
+        let mut current = Some(root);
+        while let Some(id) = current {
+            if let NodeKind::Element(element) = self.nodes[id.index()].kind() {
+                if is_radio_input(element) {
+                    if let Some(reference) = element_attribute_value(element, "form") {
+                        let index = self
+                            .radio_index
+                            .as_mut()
+                            .expect("radio index remains allocated during rebuild");
+                        index.explicit_form_radios.insert(id);
+                        if !reference.is_empty() {
+                            let entry = index
+                                .form_owner_references
+                                .entry(reference.into())
+                                .or_default();
+                            entry.count = entry.count.saturating_add(1);
+                        }
+                    }
+                }
+            }
+            current = self.next_node_within_subtree(id, root);
+        }
+
+        current = Some(root);
+        while let Some(id) = current {
+            let id_value = match self.nodes[id.index()].kind() {
+                NodeKind::Element(element) => element_attribute_value(element, "id"),
+                _ => None,
+            };
+            if let Some(id_value) = id_value {
+                if let Some(owner) = self
+                    .radio_index
+                    .as_mut()
+                    .and_then(|index| index.form_owner_references.get_mut(id_value))
+                {
+                    if owner.first_candidate.is_none() {
+                        owner.first_candidate = Some(id);
+                    }
+                }
+            }
+            current = self.next_node_within_subtree(id, root);
+        }
+        if let Some(index) = self.radio_index.as_mut() {
+            index.form_owner_index_valid = true;
+        }
+    }
+
+    fn radio_form_owner_index_is_valid(&self) -> bool {
+        self.radio_index
+            .as_ref()
+            .is_some_and(|index| index.form_owner_index_valid)
+    }
+
+    fn add_form_owner_reference(&mut self, id: NodeId, reference: &str) {
+        let existing = self.radio_index.as_mut().and_then(|index| {
+            index.explicit_form_radios.insert(id);
+            index.form_owner_references.get_mut(reference)
+        });
+        if reference.is_empty() {
+            return;
+        }
+        if let Some(existing) = existing {
+            existing.count = existing.count.saturating_add(1);
+            return;
+        }
+        let first_candidate = self.first_element_with_id(reference);
+        if let Some(index) = self.radio_index.as_mut() {
+            index.form_owner_references.insert(
+                reference.into(),
+                FormOwnerReference {
+                    count: 1,
+                    first_candidate,
+                },
+            );
+        }
+    }
+
+    fn update_form_owner_reference(
+        &mut self,
+        id: NodeId,
+        was_radio: bool,
+        previous_reference: Option<&str>,
+    ) {
+        if self.tree_root(id) != Some(self.root()) {
+            return;
+        }
+        let previous_reference = was_radio.then_some(previous_reference).flatten();
+        let next_reference = if self.is_connected_radio(id) {
+            self.node(id).and_then(|node| match node.kind() {
+                NodeKind::Element(element) => {
+                    element_attribute_value(element, "form").map(str::to_owned)
+                }
+                _ => None,
+            })
+        } else {
+            None
+        };
+        if previous_reference == next_reference.as_deref() {
+            return;
+        }
+        if !self.radio_form_owner_index_is_valid() {
+            self.rebuild_radio_form_owner_index();
+            return;
+        }
+        if let Some(index) = self.radio_index.as_mut() {
+            index.explicit_form_radios.remove(&id);
+        }
+        if let Some(reference) = previous_reference.filter(|reference| !reference.is_empty()) {
+            if let Some(index) = self.radio_index.as_mut() {
+                let remove = index
+                    .form_owner_references
+                    .get_mut(reference)
+                    .is_some_and(|entry| {
+                        entry.count = entry.count.saturating_sub(1);
+                        entry.count == 0
+                    });
+                if remove {
+                    index.form_owner_references.remove(reference);
+                }
+            }
+        }
+        if let Some(reference) = next_reference.as_deref() {
+            self.add_form_owner_reference(id, reference);
+        }
+    }
+
+    fn handle_radio_owner_id_mutation(&mut self, id: NodeId, previous_id: Option<&str>) -> bool {
+        if self.tree_root(id) != Some(self.root()) {
+            return false;
+        }
+        let next_id = self.node(id).and_then(|node| match node.kind() {
+            NodeKind::Element(element) => element_attribute_value(element, "id"),
+            _ => None,
+        });
+        let used_reference_changed = self.radio_index.as_ref().is_some_and(|index| {
+            (!index.form_owner_index_valid && !index.form_owner_references.is_empty())
+                || previous_id.is_some_and(|value| index.form_owner_references.contains_key(value))
+                || next_id.is_some_and(|value| index.form_owner_references.contains_key(value))
+        });
+        if used_reference_changed {
+            self.rebuild_connected_radio_groups();
+        }
+        used_reference_changed
+    }
+
+    fn is_connected_radio(&self, id: NodeId) -> bool {
+        self.tree_root(id) == Some(self.root())
+            && self.node(id).is_some_and(
+                |node| matches!(node.kind(), NodeKind::Element(element) if is_radio_input(element)),
+            )
     }
 
     fn next_node_within_subtree(&self, id: NodeId, subtree_root: NodeId) -> Option<NodeId> {
@@ -2582,6 +2925,69 @@ impl Document {
                 return Some(ancestor_id);
             }
             ancestor = node.parent();
+        }
+        None
+    }
+
+    #[inline]
+    fn radio_form_owner(&self, id: NodeId, tree_root: NodeId) -> Option<NodeId> {
+        if tree_root != self.root() {
+            return self.nearest_ancestor_form(id);
+        }
+        if self.radio_index.as_ref().is_some_and(|index| {
+            index.form_owner_index_valid && index.explicit_form_radios.is_empty()
+        }) {
+            return self.nearest_ancestor_form(id);
+        }
+        let node = self.node(id)?;
+        let NodeKind::Element(element) = node.kind() else {
+            return None;
+        };
+        let form_reference = match self.radio_index.as_deref() {
+            Some(index) if index.form_owner_index_valid => {
+                if index.explicit_form_radios.is_empty()
+                    || !index.explicit_form_radios.contains(&id)
+                {
+                    return self.nearest_ancestor_form(id);
+                }
+                element_attribute_value(element, "form")
+            }
+            _ => element_attribute_value(element, "form"),
+        };
+        let Some(form_reference) = form_reference else {
+            return self.nearest_ancestor_form(id);
+        };
+        if form_reference.is_empty() {
+            return None;
+        }
+
+        let owner_candidate = match self.radio_index.as_deref() {
+            Some(index) if index.form_owner_index_valid => {
+                match index.form_owner_references.get(form_reference) {
+                    Some(reference) => reference.first_candidate,
+                    None => self.first_element_with_id(form_reference),
+                }
+            }
+            _ => self.first_element_with_id(form_reference),
+        }?;
+        self.node(owner_candidate).and_then(|owner| {
+            matches!(owner.kind(), NodeKind::Element(element)
+                if element.tag_name.eq_ignore_ascii_case("form"))
+            .then_some(owner_candidate)
+        })
+    }
+
+    fn first_element_with_id(&self, expected_id: &str) -> Option<NodeId> {
+        let root = self.root();
+        let mut current = Some(root);
+        while let Some(id) = current {
+            if self.node(id).is_some_and(|node| {
+                matches!(node.kind(), NodeKind::Element(element)
+                    if element_attribute_value(element, "id") == Some(expected_id))
+            }) {
+                return Some(id);
+            }
+            current = self.next_node_within_subtree(id, root);
         }
         None
     }
@@ -2751,7 +3157,7 @@ impl Document {
         }
         self.nodes[parent.index()].last_child = Some(child);
         self.mutation_revision = next_revision;
-        self.normalize_connected_radio_subtree(child);
+        self.normalize_radio_subtree_after_tree_change(child);
         Ok(())
     }
 
@@ -2844,7 +3250,7 @@ impl Document {
         } else {
             self.nodes[parent.index()].first_child = Some(child);
         }
-        self.normalize_connected_radio_subtree(child);
+        self.normalize_radio_subtree_after_tree_change(child);
     }
 
     fn would_create_cycle(&self, parent: NodeId, child: NodeId) -> bool {
@@ -5695,7 +6101,7 @@ mod tests {
     }
 
     #[test]
-    fn radio_groups_respect_name_form_owner_and_explicit_form_boundary() {
+    fn radio_groups_resolve_explicit_form_owner_and_preserve_other_boundaries() {
         let mut document = Document::new();
         let first_form = document.create_element("form", vec![]).unwrap();
         let nested = document.create_element("div", vec![]).unwrap();
@@ -5744,20 +6150,231 @@ mod tests {
         document.append_child(first_form, unnamed_second).unwrap();
         document.append_child(first_form, explicit_form).unwrap();
 
+        assert_eq!(
+            document.radio_group_key(explicit_form),
+            Some((document.root(), Some(first_form), "choice"))
+        );
+
         assert_eq!(document.set_radio_checkedness(second, true), Ok(true));
-        for unaffected in [other_form, other_name, unnamed_first, explicit_form] {
+        for unaffected in [other_form, other_name, unnamed_first] {
             assert_eq!(
                 document.input_checkedness(unaffected),
                 Some(true),
-                "different form owners, names, unnamed inputs and explicit form associations stay independent"
+                "different form owners, names and unnamed inputs stay independent"
             );
         }
         assert_eq!(document.input_checkedness(first), Some(false));
+        assert_eq!(document.input_checkedness(explicit_form), Some(false));
         assert_eq!(
             document.set_radio_checkedness(unnamed_second, true),
             Ok(true)
         );
         assert_eq!(document.input_checkedness(unnamed_first), Some(true));
+    }
+
+    #[test]
+    fn explicit_radio_owner_tracks_tree_order_id_and_connection_changes() {
+        let mut document = Document::new();
+        let blocker = document
+            .create_element("div", vec![Attribute::new("id", "owner")])
+            .unwrap();
+        let first_form = document
+            .create_element("form", vec![Attribute::new("id", "owner")])
+            .unwrap();
+        let second_form = document
+            .create_element("form", vec![Attribute::new("id", "owner")])
+            .unwrap();
+        let implicit_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let explicit_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("form", "owner"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), blocker).unwrap();
+        document.append_child(document.root(), first_form).unwrap();
+        document.append_child(first_form, implicit_radio).unwrap();
+        document.append_child(document.root(), second_form).unwrap();
+        document
+            .append_child(document.root(), explicit_radio)
+            .unwrap();
+        let unowned_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                ],
+            )
+            .unwrap();
+        document
+            .append_child(document.root(), unowned_radio)
+            .unwrap();
+
+        assert_eq!(
+            document.radio_group_key(explicit_radio),
+            Some((document.root(), None, "choice")),
+            "the first exact ID match blocks later forms when it is not a form"
+        );
+        assert_eq!(
+            document.radio_group_key(unowned_radio),
+            Some((document.root(), None, "choice")),
+            "an unresolved form reference shares the null-owner group"
+        );
+        assert_eq!(document.input_checkedness(implicit_radio), Some(true));
+        assert_eq!(document.input_checkedness(explicit_radio), Some(true));
+
+        document.remove_element_attribute(blocker, "id").unwrap();
+        assert_eq!(
+            document.radio_group_key(explicit_radio),
+            Some((document.root(), Some(first_form), "choice"))
+        );
+        assert_eq!(document.input_checkedness(implicit_radio), Some(true));
+        assert_eq!(document.input_checkedness(explicit_radio), Some(false));
+
+        let earlier_form = document
+            .create_element("form", vec![Attribute::new("id", "owner")])
+            .unwrap();
+        document
+            .insert_before(document.root(), first_form, earlier_form)
+            .unwrap();
+        assert_eq!(
+            document.radio_group_key(explicit_radio),
+            Some((document.root(), Some(earlier_form), "choice"))
+        );
+        assert_eq!(
+            document.set_radio_checkedness(explicit_radio, true),
+            Ok(true)
+        );
+        assert_eq!(document.input_checkedness(implicit_radio), Some(true));
+
+        document
+            .remove_element_attribute(earlier_form, "id")
+            .unwrap();
+        assert_eq!(
+            document.radio_group_key(explicit_radio),
+            Some((document.root(), Some(first_form), "choice"))
+        );
+        assert_eq!(document.input_checkedness(implicit_radio), Some(true));
+        assert_eq!(document.input_checkedness(explicit_radio), Some(false));
+        let stats = document.memory_stats();
+        assert!(stats.radio_form_owner_index_buffer_capacity_bytes > 0);
+        assert_eq!(stats.radio_form_owner_index_key_bytes, "owner".len());
+        assert!(stats.accounted_bytes() >= stats.radio_form_owner_index_key_bytes);
+        let snapshot = document.clone();
+        assert_eq!(
+            snapshot.radio_group_key(explicit_radio),
+            Some((snapshot.root(), Some(first_form), "choice"))
+        );
+
+        let detached_form = document.create_element("form", vec![]).unwrap();
+        let detached_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("form", "owner"),
+                ],
+            )
+            .unwrap();
+        document
+            .append_child(detached_form, detached_radio)
+            .unwrap();
+        assert_eq!(
+            document.radio_group_key(detached_radio),
+            Some((detached_form, Some(detached_form), "choice")),
+            "disconnected controls use their nearest ancestor form"
+        );
+
+        let empty_id_form = document
+            .create_element("form", vec![Attribute::new("id", "")])
+            .unwrap();
+        let empty_reference_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "empty-reference"),
+                    Attribute::new("form", ""),
+                ],
+            )
+            .unwrap();
+        document
+            .append_child(document.root(), empty_id_form)
+            .unwrap();
+        document
+            .append_child(document.root(), empty_reference_radio)
+            .unwrap();
+        assert_eq!(
+            document.radio_group_key(empty_reference_radio),
+            Some((document.root(), None, "empty-reference")),
+            "an empty connected form reference has no owner even if an empty id exists"
+        );
+    }
+
+    #[test]
+    fn canceled_radio_activation_respects_explicit_owner_changes() {
+        let mut document = Document::new();
+        let form = document
+            .create_element("form", vec![Attribute::new("id", "owner")])
+            .unwrap();
+        let implicit_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let explicit_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("form", "owner"),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), form).unwrap();
+        document.append_child(form, implicit_radio).unwrap();
+        document
+            .append_child(document.root(), explicit_radio)
+            .unwrap();
+
+        let activation = document
+            .pre_activate_radio(explicit_radio)
+            .unwrap()
+            .unwrap();
+        assert_eq!(document.input_checkedness(implicit_radio), Some(false));
+        assert_eq!(document.input_checkedness(explicit_radio), Some(true));
+        document
+            .set_element_attribute(form, "id", "changed")
+            .unwrap();
+        assert_eq!(
+            document.radio_group_key(explicit_radio),
+            Some((document.root(), None, "choice"))
+        );
+        assert_eq!(document.cancel_radio_activation(activation), Ok(true));
+        assert_eq!(document.input_checkedness(implicit_radio), Some(false));
+        assert_eq!(document.input_checkedness(explicit_radio), Some(false));
     }
 
     #[test]
@@ -5862,11 +6479,19 @@ mod tests {
                 .any(|groups| groups.get("checked-choice") == Some(&checked_target))
         );
 
+        let form_owner = document
+            .create_element("form", vec![Attribute::new("id", "external-form")])
+            .unwrap();
+        document.append_child(document.root(), form_owner).unwrap();
         let form_target = checked_radio(&mut document, "form-choice");
         document.append_child(document.root(), form_target).unwrap();
         document
             .set_element_attribute(form_target, "form", "external-form")
             .unwrap();
+        assert_eq!(
+            document.radio_group_key(form_target),
+            Some((document.root(), Some(form_owner), "form-choice"))
+        );
         let form_peer = checked_radio(&mut document, "form-choice");
         document.append_child(document.root(), form_peer).unwrap();
         assert_eq!(document.input_checkedness(form_target), Some(true));

@@ -93,6 +93,94 @@ fn run_case(node_count: usize, radio_node_count: usize) {
     );
 }
 
+fn explicit_owner_document(node_count: usize) -> (Document, NodeId, NodeId, NodeId) {
+    let mut document = Document::new();
+    let form = document
+        .create_element("form", vec![Attribute::new("id", "owner")])
+        .unwrap();
+    let first = document
+        .create_element(
+            "input",
+            vec![
+                Attribute::new("type", "radio"),
+                Attribute::new("name", "choice"),
+                Attribute::new("form", "owner"),
+                Attribute::new("checked", ""),
+            ],
+        )
+        .unwrap();
+    let second = document
+        .create_element(
+            "input",
+            vec![
+                Attribute::new("type", "radio"),
+                Attribute::new("name", "choice"),
+                Attribute::new("form", "owner"),
+            ],
+        )
+        .unwrap();
+    document.append_child(document.root(), form).unwrap();
+    document.append_child(document.root(), first).unwrap();
+    document.append_child(document.root(), second).unwrap();
+    while document.len() < node_count {
+        let filler = document.create_element("div", vec![]).unwrap();
+        document.append_child(document.root(), filler).unwrap();
+    }
+    (document, form, first, second)
+}
+
+fn run_explicit_owner_selection_case(node_count: usize) {
+    let (mut document, _form, first, second) = explicit_owner_document(node_count);
+    for index in 0..4 {
+        let target = if index % 2 == 0 { second } else { first };
+        black_box(document.set_radio_checkedness(target, true).unwrap());
+    }
+
+    let repetitions = iterations(node_count);
+    let mut samples = Vec::with_capacity(7);
+    for _ in 0..7 {
+        let started = Instant::now();
+        for index in 0..repetitions {
+            let target = if index % 2 == 0 { second } else { first };
+            black_box(document.set_radio_checkedness(target, true).unwrap());
+        }
+        samples.push(started.elapsed() / repetitions as u32);
+    }
+
+    let stats = document.memory_stats();
+    println!(
+        "explicit_owner_selection,{node_count},2,{:.3},{},{}",
+        median(samples).as_secs_f64() * 1_000_000.0,
+        stats.radio_form_owner_index_buffer_capacity_bytes,
+        stats.radio_form_owner_index_key_bytes,
+    );
+}
+
+fn run_owner_id_mutation_case(node_count: usize) {
+    let (mut document, form, _first, _second) = explicit_owner_document(node_count);
+    let operations_per_sample = 4;
+    let mut samples = Vec::with_capacity(7);
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..operations_per_sample {
+            document
+                .set_element_attribute(form, "id", "changed")
+                .unwrap();
+            document.set_element_attribute(form, "id", "owner").unwrap();
+        }
+        samples.push(started.elapsed() / (operations_per_sample * 2) as u32);
+    }
+
+    println!(
+        "explicit_owner_id_mutation,{node_count},2,{:.3},{},{}",
+        median(samples).as_secs_f64() * 1_000_000.0,
+        document
+            .memory_stats()
+            .radio_form_owner_index_buffer_capacity_bytes,
+        document.memory_stats().radio_form_owner_index_key_bytes,
+    );
+}
+
 fn run_connected_subtree_case(radio_count: usize, same_group: bool) {
     let mut samples = Vec::with_capacity(7);
     let mut group_index_capacity_bytes = 0;
@@ -194,6 +282,11 @@ fn main() {
         run_case(node_count, 2);
     }
     run_case(32_768, 32_767);
+    println!(
+        "operation,document_nodes,radio_nodes,median_microseconds,owner_index_capacity_bytes,owner_index_key_bytes"
+    );
+    run_explicit_owner_selection_case(65_536);
+    run_owner_id_mutation_case(65_536);
 
     println!(
         "operation,radio_nodes,group_shape,median_milliseconds,group_index_capacity_bytes,group_index_key_bytes"

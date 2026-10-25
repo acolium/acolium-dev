@@ -2062,10 +2062,9 @@ mod demo {
                 self.page_focus_candidates.push(PageFocusCandidate {
                     target,
                     kind,
-                    radio_group_scope: if kind == PageFocusKind::Radio
-                        && radio_group_name(document, target).is_some()
-                    {
-                        current_form_scope
+                    radio_group_scope: if kind == PageFocusKind::Radio {
+                        radio_group_scope(document, target, current_form_scope)
+                            .unwrap_or(UNGROUPED_RADIO_SCOPE)
                     } else {
                         UNGROUPED_RADIO_SCOPE
                     },
@@ -4065,12 +4064,7 @@ mod demo {
         let NodeKind::Element(element) = document.node(target)?.kind() else {
             return None;
         };
-        if !is_radio_element(element)
-            || element
-                .attributes
-                .iter()
-                .any(|attribute| attribute.name.eq_ignore_ascii_case("form"))
-        {
+        if !is_radio_element(element) {
             return None;
         }
         let name = element
@@ -4080,6 +4074,27 @@ mod demo {
             .value
             .as_ref();
         (!name.is_empty()).then_some(name)
+    }
+
+    fn radio_group_scope(
+        document: &Document,
+        target: acro_foundation::NodeId,
+        implicit_scope: u32,
+    ) -> Option<u32> {
+        radio_group_name(document, target)?;
+        let NodeKind::Element(element) = document.node(target)?.kind() else {
+            return None;
+        };
+        if element
+            .attributes
+            .iter()
+            .any(|attribute| attribute.name.eq_ignore_ascii_case("form"))
+        {
+            let (_, form_owner, _) = document.radio_group_key(target)?;
+            form_owner.map_or(Some(0), |owner| u32::try_from(owner.index() + 1).ok())
+        } else {
+            Some(implicit_scope)
+        }
     }
 
     fn radio_candidate_group_key(
@@ -4106,25 +4121,7 @@ mod demo {
         Option<acro_foundation::NodeId>,
         &str,
     )> {
-        let name = radio_group_name(document, target)?;
-
-        let mut tree_root = target;
-        let mut form_owner = None;
-        let mut current = target;
-        while let Some(parent) = document.node(current)?.parent() {
-            tree_root = parent;
-            if form_owner.is_none()
-                && matches!(
-                    document.node(parent)?.kind(),
-                    NodeKind::Element(parent_element)
-                        if parent_element.tag_name.eq_ignore_ascii_case("form")
-                )
-            {
-                form_owner = Some(parent);
-            }
-            current = parent;
-        }
-        Some((tree_root, form_owner, name))
+        document.radio_group_key(target)
     }
 
     #[cfg(test)]
@@ -9172,7 +9169,7 @@ mod demo {
                     .iter()
                     .map(|candidate| candidate.radio_tab_stop)
                     .collect::<Vec<_>>(),
-                [false, true, false, true, true, true]
+                [false, true, false, true, true, false]
             );
             let document = &model.retained_document.as_ref().unwrap().1;
             assert_eq!(document.input_checkedness(radios[1].target), Some(true));
@@ -9191,10 +9188,11 @@ mod demo {
                 );
             }
             let explicit_radio_one = element_with_id(document, "explicit-radio-one").unwrap();
+            let explicit_radio_two = element_with_id(document, "explicit-radio-two").unwrap();
             assert_eq!(
                 model.radio_group_neighbor(explicit_radio_one, BrowserKey::ArrowRight),
-                None,
-                "explicit form ownership remains outside the supported focus radio grouping"
+                Some(explicit_radio_two),
+                "explicit form ownership shares focus and arrow navigation"
             );
 
             let expected_tab_targets = model
