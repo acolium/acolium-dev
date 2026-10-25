@@ -5,78 +5,82 @@ Date: 2026-10-25
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Latest source commit: `012eb15` (`dom: preserve caret on unchanged value writes`).
-- Previous source commit: `8bd7e0f` (`dom: start untouched text carets at value beginning`).
-- Preceding handover/evidence commit: `11d0f60` (`docs: update selection endpoint handover`).
+- Head before this handover: `cf81663` (`script: reject incomplete selection ranges`).
+- Latest source commit: `cf81663`.
+- Previous behavior commit: `fa3a20c` (`dom: add bounded text input selection control`).
 - Commit this plan before stopping; identify its own commit with `git log -1 -- docs/agents/NEXT_AGENT_PLAN.md`.
 - No PR is attached. Do not push or create a PR without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
 
 ## Target pursued
 
-Continue bounded, standards-grounded product-readiness improvements in the trusted-fixture interaction surface. The latest slice corrects the initial caret and value-assignment behavior for supported text-state inputs.
+Add bounded script control of the selected range for supported text-state inputs, using the existing DOM-owned UTF-8 grapheme-safe anchor/focus representation.
 
 ## Completed since the preceding handover
 
-- `11d0f60` corrected stale selection endpoint and handover claims. Its fresh exact GPT-6 Luna High review found no actionable findings.
-- `8bd7e0f` changed an untouched text input's initial caret from the value end to the sanitized value start. Script value assignments that change the sanitized value still move the caret to the value end, and edits retain their resulting offsets. No selection sidecar was added.
-- `012eb15` preserves the caret or selection when a clean input is assigned the same sanitized value while still making that value dirty. Changed assignments still move the caret to the end and clear the selection. This follows the [HTML input value setter](https://html.spec.whatwg.org/multipage/input.html#dom-input-value).
-- The exact review of `8bd7e0f` found the unchanged-clean-value caret regression; `012eb15` fixes it. A fresh exact GPT-6 Luna High review of `012eb15` found no actionable findings.
-- `cc5fc35` committed this handover. Its exact GPT-6 Luna High review found that the plan mislabeled `11d0f60` as latest and omitted `cc5fc35`'s own verification/review record; this update corrects both.
+- `fa3a20c` added writable `selectionStart`/`selectionEnd` and `setSelectionRange(start, end, direction)`. Script numbers use Web IDL unsigned-long conversion, clamp to the sanitized value, and snap offsets inside an extended grapheme backward to its preceding boundary. Endpoint setters preserve selection orientation. No JavaScript offset sidecar was added. DOM, script and browser-task tests cover Unicode ranges, conversion, clamping, unsupported states and later text replacement.
+- A fresh exact GPT-6 Luna High review of `fa3a20c` found P2: missing required `start` or `end` arguments were converted from `undefined` to zero. The reviewer did not run checks.
+- `cf81663` adds a required-argument check and regression assertions that zero-argument and one-argument calls throw without changing the current selection. A fresh exact GPT-6 Luna High review found no actionable findings; the reviewer ran the focused script test and `git diff --check` on the exact commit.
+
+## Commits created
+
+- `fa3a20c` — `dom: add bounded text input selection control`.
+- `cf81663` — `script: reject incomplete selection ranges`.
 
 ## Verification actually performed
 
-- For `8bd7e0f`, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0, including workspace and example tests, strict Clippy, formatting and local policy checks; all 121 interactive-demo tests passed. `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` matched the fixture. `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` matched all nine existing pixel baselines without changing tracked evidence. Formatting, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
-- For `012eb15`, the focused DOM caret test passed. The final `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0, including all 121 interactive-demo tests. `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
-- The `8bd7e0f` reviewer did not run tests. The `012eb15` reviewer independently checked the fix against the HTML Standard and did not run tests.
-- For `cc5fc35`, `git diff --check` passed before commit. The exact reviewer checked the commit and handover against repository state, confirmed the proposed range target correctly leaves grapheme snapping for an explicit policy, and did not run tests.
+- The focused DOM grapheme-offset test, script selection API test, and browser-task selection-replacement test passed for `fa3a20c`.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0 for `fa3a20c`, including workspace/example tests, strict Clippy, formatting and local policy checks; all 121 interactive-demo tests passed.
+- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed for `fa3a20c`.
+- The focused script selection API test passed for `cf81663`; the full local check script exited 0, including all 121 interactive-demo tests. Formatting, diff hygiene and the no-hosted-CI check passed.
+- The `cf81663` reviewer independently ran the focused script selection API test and exact-commit diff check.
 
 ## Verification not performed
 
-- No render or native CUA smoke was repeated for `012eb15`; its changed path is covered by the DOM caret/selection regression and full local gate.
-- No physical-device input, Windows/Linux run, native text-entry/IME acceptance, allocator/RSS measurement, full CSS 3.0 or ECMAScript 2026 conformance run, or broad real-page performance measurement was performed.
+- No render smoke, visual selection check or native CUA run was performed for this slice.
+- No physical-device keyboard, pointer, text-entry or IME acceptance, Windows/Linux run, allocator/RSS measurement, full CSS 3.0 or ECMAScript 2026 conformance run, or broad real-page performance measurement was performed.
 
 ## Before/after observations
 
-- Before `8bd7e0f`, an untouched non-empty text input reported its caret at the sanitized value end. It now reports offset zero, matching the HTML Standard's initial text-control cursor position.
-- Before `012eb15`, assigning an unchanged clean value moved that initial caret to the end. It now preserves the caret and an existing selection while still making the clean value dirty. A changed value assignment continues to move the caret to the end and clear any selection.
-- `selectionStart` and `selectionEnd` remain read-only UTF-16 getters backed by grapheme-safe UTF-8 offsets; no new JavaScript offset state was added.
+- Before `fa3a20c`, scripts could read ordered UTF-16 selection endpoints but could not set them. They can now set endpoints directly or through `setSelectionRange`; later committed text replaces the selected range.
+- Offsets clamp to the sanitized live value and floor-snap to grapheme boundaries. Required arguments are checked before conversion, so omitted endpoints no longer collapse the selection at zero.
+- The range remains stored in existing UTF-8 anchor/focus state; no code-unit offsets are retained.
 
 ## Known limitations and risks
 
-- CSS, JavaScript and browser interactivity remain bounded subsets; this work does not establish broad CSS 3.0 or ES2026 conformance or full product readiness.
-- Changed value assignments materialize the existing per-node caret-state vector to retain their resulting offset. Its retained capacity is accounted by DOM memory statistics; no allocator/RSS benchmark was performed.
-- `input.select()` and the endpoint getters are limited to the supported `type=text` value state. Selection setters, `setSelectionRange()`, `selectionDirection`, and the standard bubbling `select` event remain unsupported; textareas, form processing, general WebIDL and native IME delivery remain open.
-- External-page JavaScript stays disabled until process isolation, origin/resource policy and adversarial security validation exist. Physical input remains unverified.
+- The implementation floor-snaps inside-grapheme offsets, which is an explicit bounded policy rather than exact platform selection behavior.
+- The model stores anchor/focus orientation only. At present, `setSelectionRange()` maps only the exact `backward` token to a backward range; omitted `none`, `forward`, and other direction strings map forward. The `selectionDirection` property and queued bubbling `select` event remain unsupported.
+- Only the supported text-state input exposes selection APIs. Textareas, forms, general WebIDL behavior and native IME delivery remain open.
+- CSS, JavaScript and browser interactivity remain bounded subsets; these commits do not establish full CSS 3.0, ECMAScript 2026 or product readiness. External-page JavaScript remains disabled pending process isolation, origin/resource policy and adversarial security validation.
 
 ## Why this target stopped
 
-The initial-caret change and the review correction are locally green and received exact-commit reviews. The selection state is now observable, so the next material interactivity slice is allowing trusted fixture scripts to update the supported text input's selection through the existing DOM range model.
+The bounded range-control API and its exact-review correction are locally green. The next useful selection slice is to represent the three script-visible selection directions correctly without retaining JavaScript code-unit offsets; event-task delivery remains a separate documented gap.
 
 ## Next bounded target
 
-Add bounded script control of the selected range for supported text-state inputs: writable `selectionStart` and `selectionEnd` plus `setSelectionRange(start, end)`. Convert script offsets from UTF-16 code units to the existing UTF-8 grapheme-safe range, clamp offsets to the sanitized live value, and define/test behavior when an offset falls inside a grapheme. Preserve ordered endpoint getters, caret-at-start defaults, range replacement by committed text, read-only behavior, and the existing bounded owner-thread runtime. Do not add JavaScript-specific offset sidecars. Keep `selectionDirection` and the queued bubbling `select` event explicitly unsupported and documented until a bounded event-queue design is implemented. Verify supported and unsupported input behavior, numeric conversion and Unicode boundary cases against the HTML Standard.
+Implement `selectionDirection` getter/setter state for supported text-state inputs and align `setSelectionRange()` with the HTML Standard's `none`, `forward` and `backward` semantics, including its omitted/invalid direction behavior. Preserve direction when endpoint properties change and keep the state DOM-owned, bounded and accurately accounted; do not add a JavaScript offset sidecar. Keep the queued bubbling `select` event explicit as a separate event-loop target until element-task scheduling is bounded. Test collapsed and non-collapsed selections, direction-only changes, endpoint writes, default direction and supported/unsupported input states against the [HTML text-control selection algorithms](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#textFieldSelection).
 
 ## Plan for the next commit sequence
 
-1. Inspect the current input wrapper descriptors, captured JavaScript numeric conversions, DOM range methods, event/task queue ownership, related tests and the relevant HTML Standard selection algorithms.
-2. Specify the UTF-16-to-grapheme mapping at value end, inside surrogate pairs, and inside multi-code-point graphemes; then implement the setters and `setSelectionRange` through the existing anchor/focus state without adding a separate offset store.
-3. Add deterministic DOM, script and browser-task tests for collapsed and non-empty ranges, reversed endpoint operations, clamping, astral/combining values, dirty values, unsupported input types, read-only behavior, and later text replacement. Update the architecture, test and evidence docs with the implemented boundary policy and remaining event/direction limits.
-4. Run focused tests, the full local gate, formatting and local policy checks; inspect the complete diff and commit this one behavior slice. Obtain a fresh GPT-6 Luna High review of that exact commit before any subsequent commit.
+1. Inspect the current DOM anchor/focus representation, wrapper descriptors, selection mutation paths and memory accounting; check the current HTML selection-direction algorithms.
+2. Choose a compact DOM-owned representation for `none`/`forward`/`backward`, preserving the existing grapheme-safe UTF-8 offsets and accounting for any retained capacity. Define how pointer, keyboard and script range mutations update direction.
+3. Implement the `selectionDirection` getter/setter and correct `setSelectionRange()` direction conversion/defaults. Add deterministic DOM, script and browser-task tests for range extent, direction changes, collapsed ranges, endpoint writes, keyboard changes and unsupported input states. Update architecture, performance, test and evidence docs; keep the queued `select` event limitation explicit.
+4. Run focused tests, the full local gate, formatting and local policy checks; inspect the complete diff and commit one coherent concern. Obtain a fresh GPT-6 Luna High review of that exact commit before any subsequent commit.
 5. Fix actionable review findings in their own commits, each followed by a fresh exact-commit review. Update and commit this handover before stopping.
 
 ## Invariants to preserve
 
-- Selection state remains in the existing DOM-owned UTF-8 grapheme-safe representation; do not retain JS code-unit offsets.
-- Value writes/edit defaults, pointer and keyboard selection, `input.select()`, UTF-16 read-only getters, mutation revisions, memory accounting and snapshot ownership remain coherent.
-- Keep `selectionDirection` and `select` event limitations explicit; do not imply full HTMLInputElement/WebIDL conformance.
+- Selection endpoints remain DOM-owned UTF-8 grapheme-safe offsets; do not retain JavaScript code-unit offsets.
+- Value writes/edit defaults, pointer and keyboard selection, `input.select()`, endpoint setters, mutation revisions, memory accounting and snapshot ownership remain coherent.
+- Keep event-task scheduling bounded; do not imply that the standard queued `select` event is implemented.
 - Preserve fixed queue capacities, owner-thread event dispatch, the disabled external-page script policy, absent hosted CI, and the no-PR/no-push rule.
 
 ## Recommended first actions
 
-1. Read the wrapper's current property descriptors and script-to-DOM callback conversions, then inspect `Document::set_text_input_selection_offsets` and UTF-16 endpoint reads.
-2. Check the official HTML selection algorithms for clamping, endpoint ordering and applicable input states; choose and document the grapheme-boundary mapping before coding.
-3. Implement the DOM and binding tests first as a single coherent vertical slice, then run the full local gate and review the complete diff before committing.
+1. Read the official HTML text-control selection algorithms and inspect all `set_text_input_selection_offsets` call sites.
+2. Trace current selection orientation across API, keyboard, pointer and committed-text paths; identify the smallest state representation and exact memory-stat updates it needs.
+3. Add the DOM and binding tests with the state change, then run the full local gate and exact-diff review before committing.
 
 ## Do not assume
 
