@@ -41,6 +41,8 @@ Embedded CSS supports type/class/id compounds joined by descendant and child com
 
 Text selection, image selection and page focus/link outlines carry the same rounded clip-context ID as their hit target. WGPU draws contiguous overlay rectangles in clip-context batches, so the fragment shader applies nested rounded ancestor clips without reordering translucent highlights. Viewport-feedback rectangles remain unclipped because they represent browser chrome in viewport coordinates, outside the page clip tree.
 
+Viewport-overlay text commands may carry a rectangular clip in viewport coordinates. WGPU intersects that clip with the viewport scissor; the fixture address field uses it to contain glyphs while measured caret movement scrolls the text horizontally.
+
 ## Verification boundary
 
 The checked-in nine native baselines establish the macOS renderer behavior at the commits that produced them. PR #10's later solid-border, wrapped-inline, percentage-sizing, resource-owner and profile-accounting head did not complete a fresh native capture because the host's LaunchServices/HIServices path failed. Platform-neutral tests are the current evidence for those newer slices; do not describe the checked-in PNGs as verification of them.

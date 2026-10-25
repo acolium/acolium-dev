@@ -156,6 +156,7 @@ impl RenderApplication {
                 DisplayCommand::DrawViewportText {
                     text: "Fixed preview".into(),
                     origin: Point::new(16.0, 0.0),
+                    clip_rect: None,
                     baseline_y: 31.0,
                     color: Color::WHITE,
                     font_size: 16.0,

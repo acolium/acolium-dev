@@ -80,6 +80,10 @@ mod demo {
     const CHROME_HEIGHT: f32 = 48.0;
     const ADDRESS_LEFT: f32 = 196.0;
     const ADDRESS_RIGHT_INSET: f32 = 8.0;
+    const ADDRESS_TEXT_LEFT_INSET: f32 = 8.0;
+    const ADDRESS_TEXT_RIGHT_INSET: f32 = 8.0;
+    const ADDRESS_TEXT_FONT_SIZE: f32 = 13.0;
+    const ADDRESS_CARET_WIDTH: f32 = 1.5;
     const ADDRESS_TEXT_OVERLAY_INDEX: usize = 8;
     const ADDRESS_STATUS_OVERLAY_INDEX: usize = 9;
     const PENDING_DEFAULT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
@@ -228,11 +232,15 @@ mod demo {
         }
     }
 
-    #[derive(Clone, Debug, PartialEq, Eq)]
+    #[derive(Clone, Debug, PartialEq)]
     struct FixtureAddressEditor {
         value: Arc<str>,
         anchor: usize,
         focus: usize,
+        text_scroll_x: f32,
+        selection_start_advance: f32,
+        selection_end_advance: f32,
+        focus_advance: f32,
         error: Option<AddressEntryError>,
     }
 
@@ -244,6 +252,10 @@ mod demo {
                 value,
                 anchor: end,
                 focus: end,
+                text_scroll_x: 0.0,
+                selection_start_advance: 0.0,
+                selection_end_advance: 0.0,
+                focus_advance: 0.0,
                 error: None,
             }
         }
@@ -253,7 +265,37 @@ mod demo {
         fn sync_location(&mut self, location: &FixtureLocation) {
             self.value = location.address();
             self.collapse_to_end();
+            self.text_scroll_x = 0.0;
+            self.selection_start_advance = 0.0;
+            self.selection_end_advance = 0.0;
+            self.focus_advance = 0.0;
             self.error = None;
+        }
+
+        fn update_text_metrics(
+            &mut self,
+            font: &dyn TextMeasurer,
+            available_width: f32,
+            focused: bool,
+        ) {
+            let (start, end) = self.selection_range();
+            self.selection_start_advance = address_text_advance(font, &self.value[..start]);
+            self.selection_end_advance = address_text_advance(font, &self.value[..end]);
+            self.focus_advance = address_text_advance(font, &self.value[..self.focus]);
+            if !focused {
+                self.text_scroll_x = 0.0;
+                return;
+            }
+
+            let total_advance = address_text_advance(font, &self.value);
+            let caret_area = (available_width - ADDRESS_CARET_WIDTH).max(0.0);
+            let mut scroll_x = self.text_scroll_x;
+            if self.focus_advance < scroll_x {
+                scroll_x = self.focus_advance;
+            } else if self.focus_advance > scroll_x + caret_area {
+                scroll_x = self.focus_advance - caret_area;
+            }
+            self.text_scroll_x = scroll_x.clamp(0.0, (total_advance - caret_area).max(0.0));
         }
 
         fn select_all(&mut self) {
@@ -461,6 +503,7 @@ mod demo {
             commands.push(DisplayCommand::DrawViewportText {
                 text: Arc::from(control.label()),
                 origin: Point::new(bounds.origin.x + 8.0, 0.0),
+                clip_rect: None,
                 baseline_y: 28.0,
                 color: Color::rgb(244, 246, 250),
                 font_size: 13.0,
@@ -469,22 +512,25 @@ mod demo {
             });
         }
         let address_bounds = ChromeControl::Address.bounds(width);
+        let address_text_clip = address_text_clip(address_bounds);
         commands.push(DisplayCommand::FillRect {
             rect: address_bounds,
             color: Color::rgb(20, 23, 29),
         });
         commands.push(DisplayCommand::DrawViewportText {
             text: Arc::clone(&address.value),
-            origin: Point::new(address_bounds.origin.x + 8.0, 0.0),
+            origin: Point::new(address_text_clip.origin.x - address.text_scroll_x, 0.0),
+            clip_rect: Some(address_text_clip),
             baseline_y: 28.0,
             color: Color::rgb(220, 224, 232),
-            font_size: 13.0,
+            font_size: ADDRESS_TEXT_FONT_SIZE,
             font_weight: 400,
             italic: false,
         });
         commands.push(DisplayCommand::DrawViewportText {
             text: Arc::from(address.error.map_or("", AddressEntryError::message)),
             origin: Point::new(address_bounds.origin.x + 8.0, 0.0),
+            clip_rect: None,
             baseline_y: 45.0,
             color: Color::rgb(255, 132, 132),
             font_size: 8.0,
@@ -492,6 +538,26 @@ mod demo {
             italic: false,
         });
         commands
+    }
+
+    fn address_text_clip(bounds: Rect) -> Rect {
+        Rect::new(
+            bounds.origin.x + ADDRESS_TEXT_LEFT_INSET,
+            bounds.origin.y,
+            (bounds.size.width - ADDRESS_TEXT_LEFT_INSET - ADDRESS_TEXT_RIGHT_INSET).max(0.0),
+            bounds.size.height,
+        )
+    }
+
+    fn address_text_advance(font: &dyn TextMeasurer, text: &str) -> f32 {
+        let advance = font
+            .measure_styled(text, ADDRESS_TEXT_FONT_SIZE, 400, false)
+            .width;
+        if advance.is_finite() {
+            advance.max(0.0)
+        } else {
+            0.0
+        }
     }
 
     fn content_viewport_height(viewport_height: f32) -> f32 {
@@ -975,7 +1041,7 @@ mod demo {
                 } => {
                     if self.chrome_focus == Some(ChromeControl::Address) {
                         if self.address.insert_committed_text(text.as_str()) {
-                            effects.redraw = self.refresh_address_chrome()?;
+                            effects.redraw = self.refresh_address_chrome(font)?;
                         }
                     } else if self.chrome_focus.is_none() {
                         effects.page_task = self
@@ -1061,12 +1127,19 @@ mod demo {
                     }
                     self.chrome_pointer_over = false;
                     self.chrome_hover = None;
+                    let address_was_focused = self.chrome_focus == Some(ChromeControl::Address);
                     if button == PointerButton::Primary {
                         self.chrome_pressed_pointer = None;
                         self.chrome_pressed_space = None;
                         self.chrome_focus = None;
                     }
-                    let chrome_changed = self.update_chrome_feedback();
+                    let chrome_changed = if address_was_focused
+                        && self.chrome_focus != Some(ChromeControl::Address)
+                    {
+                        self.refresh_address_chrome(font)?
+                    } else {
+                        self.update_chrome_feedback()
+                    };
                     if let Some(metrics) = self.metrics {
                         let mut style_changed = self.update_hover_at(position, font)?;
                         let focused_before = self.focus_target();
@@ -1346,7 +1419,11 @@ mod demo {
                     }
                     let style_changed = self.apply_pending_interaction_restyle(font)?;
                     let overlay_changed = self.update_selection_overlay();
-                    let feedback_changed = self.update_chrome_feedback();
+                    let feedback_changed = if !focused {
+                        self.refresh_address_chrome(font)?
+                    } else {
+                        self.update_chrome_feedback()
+                    };
                     effects.redraw = style_changed || overlay_changed || feedback_changed;
                 }
                 PlatformEvent::Scroll { delta, .. } => {
@@ -1415,7 +1492,7 @@ mod demo {
                     }
                     KeyboardKey::Backspace | KeyboardKey::Delete if focused_address => {
                         effects.redraw = self.address.delete(key == KeyboardKey::Backspace)
-                            && self.refresh_address_chrome()?;
+                            && self.refresh_address_chrome(font)?;
                     }
                     KeyboardKey::Backspace | KeyboardKey::Delete => {}
                     KeyboardKey::Back => effects.redraw = self.go_back(font)?,
@@ -1426,7 +1503,7 @@ mod demo {
                             self.address.sync_location(self.navigation.location());
                             self.chrome_focus = None;
                             self.chrome_pressed_space = None;
-                            effects.redraw = self.refresh_address_chrome()?;
+                            effects.redraw = self.refresh_address_chrome(font)?;
                         } else {
                             let changed = self.images.cancel() | self.text.cancel();
                             effects.redraw = changed && self.update_selection_overlay();
@@ -1444,7 +1521,7 @@ mod demo {
                     }
                     KeyboardKey::ArrowLeft if focused_address => {
                         effects.redraw = self.address.move_horizontal(true, shift)
-                            && self.update_chrome_feedback();
+                            && self.refresh_address_chrome(font)?;
                     }
                     KeyboardKey::ArrowLeft if focused_text_input || focused_radio => {}
                     KeyboardKey::ArrowLeft => {
@@ -1455,7 +1532,7 @@ mod demo {
                     }
                     KeyboardKey::ArrowRight if focused_address => {
                         effects.redraw = self.address.move_horizontal(false, shift)
-                            && self.update_chrome_feedback();
+                            && self.refresh_address_chrome(font)?;
                     }
                     KeyboardKey::ArrowRight if focused_text_input || focused_radio => {}
                     KeyboardKey::ArrowRight => {
@@ -1481,7 +1558,7 @@ mod demo {
                     }
                     KeyboardKey::Home if focused_address => {
                         effects.redraw = self.address.move_to_edge(false, shift)
-                            && self.update_chrome_feedback();
+                            && self.refresh_address_chrome(font)?;
                     }
                     KeyboardKey::Home if focused_text_input => {}
                     KeyboardKey::Home => {
@@ -1491,8 +1568,8 @@ mod demo {
                                 && self.update_selection_overlay();
                     }
                     KeyboardKey::End if focused_address => {
-                        effects.redraw =
-                            self.address.move_to_edge(true, shift) && self.update_chrome_feedback();
+                        effects.redraw = self.address.move_to_edge(true, shift)
+                            && self.refresh_address_chrome(font)?;
                     }
                     KeyboardKey::End if focused_text_input => {}
                     KeyboardKey::End => {
@@ -1995,8 +2072,9 @@ mod demo {
             } else {
                 false
             };
+            let address_changed = self.refresh_address_chrome(font)?;
             let overlay_changed = self.update_selection_overlay();
-            Ok(style_changed || overlay_changed || focus_changed)
+            Ok(style_changed || overlay_changed || focus_changed || address_changed)
         }
 
         fn tab_default_is_current(
@@ -2131,15 +2209,17 @@ mod demo {
             }
             if self.chrome_focus == Some(ChromeControl::Address) {
                 let address_bounds = ChromeControl::Address.bounds(width);
+                let text_clip = address_text_clip(address_bounds);
+                let clip_left = text_clip.origin.x;
+                let clip_right = clip_left + text_clip.size.width;
                 let (start, end) = self.address.selection_range();
-                let prefix_width = self.address.value[..start].graphemes(true).count() as f32 * 7.0;
-                let left = (address_bounds.origin.x + 8.0 + prefix_width)
-                    .min(address_bounds.origin.x + address_bounds.size.width - 5.0);
                 if start < end {
-                    let selected_width =
-                        self.address.value[start..end].graphemes(true).count() as f32 * 7.0;
-                    let right = (left + selected_width)
-                        .min(address_bounds.origin.x + address_bounds.size.width - 4.0);
+                    let left = (clip_left + self.address.selection_start_advance
+                        - self.address.text_scroll_x)
+                        .clamp(clip_left, clip_right);
+                    let right = (clip_left + self.address.selection_end_advance
+                        - self.address.text_scroll_x)
+                        .clamp(clip_left, clip_right);
                     if right > left {
                         rects[len] = (
                             Rect::new(left, 15.0, right - left, 15.0),
@@ -2148,25 +2228,46 @@ mod demo {
                         len += 1;
                     }
                 } else if address_bounds.size.width > 0.0 {
-                    rects[len] = (Rect::new(left, 14.0, 1.5, 17.0), Color::rgb(248, 250, 252));
+                    let caret_width = ADDRESS_CARET_WIDTH.min(text_clip.size.width);
+                    let max_caret_x = (clip_right - caret_width).max(clip_left);
+                    let caret_x = (clip_left + self.address.focus_advance
+                        - self.address.text_scroll_x)
+                        .clamp(clip_left, max_caret_x);
+                    rects[len] = (
+                        Rect::new(caret_x, 14.0, caret_width, 17.0),
+                        Color::rgb(248, 250, 252),
+                    );
                     len += 1;
                 }
             }
             self.scene.set_viewport_feedback_rects(&rects[..len])
         }
 
-        fn refresh_address_chrome(&mut self) -> Result<bool, DemoError> {
+        fn refresh_address_chrome(&mut self, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
+            let address_bounds = ChromeControl::Address.bounds(self.chrome_width());
+            let text_clip = address_text_clip(address_bounds);
+            self.address.update_text_metrics(
+                font,
+                text_clip.size.width,
+                self.chrome_focus == Some(ChromeControl::Address),
+            );
+            let text_origin = Point::new(text_clip.origin.x - self.address.text_scroll_x, 0.0);
             let value_changed = self
                 .scene
                 .update_viewport_overlay_text(
                     ADDRESS_TEXT_OVERLAY_INDEX,
                     Arc::clone(&self.address.value),
+                    text_origin,
                 )
                 .map_err(|error| DemoError(format!("address text update failed: {error}")))?;
             let status = Arc::from(self.address.error.map_or("", AddressEntryError::message));
             let status_changed = self
                 .scene
-                .update_viewport_overlay_text(ADDRESS_STATUS_OVERLAY_INDEX, status)
+                .update_viewport_overlay_text(
+                    ADDRESS_STATUS_OVERLAY_INDEX,
+                    status,
+                    Point::new(address_bounds.origin.x + ADDRESS_TEXT_LEFT_INSET, 0.0),
+                )
                 .map_err(|error| DemoError(format!("address status update failed: {error}")))?;
             let feedback_changed = self.update_chrome_feedback();
             Ok(value_changed || status_changed || feedback_changed)
@@ -2201,6 +2302,7 @@ mod demo {
                 self.chrome_pressed_pointer =
                     control.filter(|control| *control != ChromeControl::Address);
             }
+            let address_was_focused = self.chrome_focus == Some(ChromeControl::Address);
             let page_focus_before = self.focus_target();
             let mut redraw = self.clear_page_pointer_state(font)?;
             if button == PointerButton::Primary {
@@ -2210,7 +2312,9 @@ mod demo {
                 self.chrome_pressed_space = None;
                 if control == Some(ChromeControl::Address) {
                     self.address.select_all();
-                    redraw |= self.refresh_address_chrome()?;
+                }
+                if address_was_focused || control == Some(ChromeControl::Address) {
+                    redraw |= self.refresh_address_chrome(font)?;
                 }
             }
             if self.focus_target() != page_focus_before {
@@ -2271,7 +2375,7 @@ mod demo {
                 Ok(location) => location,
                 Err(error) => {
                     self.address.error = Some(AddressEntryError::from_navigation(error));
-                    return self.refresh_address_chrome();
+                    return self.refresh_address_chrome(font);
                 }
             };
             let previous_page = self.navigation.location().page;
@@ -2284,7 +2388,7 @@ mod demo {
             } else {
                 false
             };
-            changed |= self.refresh_address_chrome()?;
+            changed |= self.refresh_address_chrome(font)?;
             Ok(changed)
         }
 
@@ -2792,7 +2896,7 @@ mod demo {
             self.links
                 .refresh_hover(&self.scene, self.content_viewport(metrics));
             let overlay_changed = self.update_selection_overlay();
-            let address_changed = self.refresh_address_chrome()?;
+            let address_changed = self.refresh_address_chrome(font)?;
             self.normalize_chrome_interaction_state();
             let feedback_changed = self.update_chrome_feedback();
             Ok(self.scroll_offset.y != previous
@@ -2973,6 +3077,7 @@ mod demo {
             };
             self.install_render_output(output, viewport, generation, seek_fragment, false, false);
             self.rendered_target_target = target_target;
+            self.refresh_address_chrome(font)?;
             Ok(())
         }
 
@@ -4888,20 +4993,21 @@ mod demo {
         };
         use acro_scene::Scene;
         use acro_script::{ScriptError, ScriptLimits, ScriptValue};
+        use acro_style::Color;
         use std::collections::VecDeque;
         use std::sync::Arc;
         use std::time::Duration;
 
         use super::{
-            CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl, DemoInputOutcome, DemoModel, Document,
-            FixtureAddressEditor, FixtureLocation, FixtureNavigationError, FixtureNavigator,
-            FixturePage, INDEX_HTML, InteractiveDemo, LivePageWorker, MAX_ADDRESS_INPUT_BYTES,
-            MacWindowHandler, PendingLabelDefault, PendingLinkDefault, PendingRadioDefault,
-            PendingTabDefault, SnapshotApplyOutcome, VerificationCounters, browser_key,
-            element_with_id, event_kind, fixture_image_resources, hit_text_input_caret,
-            interactive_demo_window_title, resolve_fixture_href, take_completed_label_default,
-            take_completed_radio_default, take_completed_tab_default, take_ready_link_default,
-            verification_pointer_details, verification_targets_changed,
+            ADDRESS_CARET_WIDTH, CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl, DemoInputOutcome,
+            DemoModel, Document, FixtureAddressEditor, FixtureLocation, FixtureNavigationError,
+            FixtureNavigator, FixturePage, INDEX_HTML, InteractiveDemo, LivePageWorker,
+            MAX_ADDRESS_INPUT_BYTES, MacWindowHandler, PendingLabelDefault, PendingLinkDefault,
+            PendingRadioDefault, PendingTabDefault, SnapshotApplyOutcome, VerificationCounters,
+            browser_key, element_with_id, event_kind, fixture_image_resources,
+            hit_text_input_caret, interactive_demo_window_title, resolve_fixture_href,
+            take_completed_label_default, take_completed_radio_default, take_completed_tab_default,
+            take_ready_link_default, verification_pointer_details, verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -4913,8 +5019,12 @@ mod demo {
         }
 
         fn metrics(height: f32) -> SurfaceMetrics {
+            metrics_with_width(420.0, height)
+        }
+
+        fn metrics_with_width(width: f32, height: f32) -> SurfaceMetrics {
             SurfaceMetrics {
-                logical_size: Size::new(420.0, height),
+                logical_size: Size::new(width, height),
                 scale_factor: 1.0,
             }
         }
@@ -9095,6 +9205,123 @@ mod demo {
                 model.address.value.as_ref(),
                 "fixture://local/details.html#destination"
             );
+        }
+
+        #[test]
+        fn address_text_is_clipped_and_caret_scrolls_into_view() {
+            fn caret_rect(model: &DemoModel) -> Rect {
+                model
+                    .scene
+                    .viewport_feedback_rects()
+                    .iter()
+                    .find(|(rect, color)| {
+                        rect.size.width == ADDRESS_CARET_WIDTH
+                            && *color == Color::rgb(248, 250, 252)
+                    })
+                    .map(|(rect, _)| *rect)
+                    .expect("focused address has a caret")
+            }
+
+            let mut model = DemoModel::default();
+            model.test_page_coordinates = false;
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window,
+                        metrics: metrics_with_width(320.0, 600.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: Point::new(240.0, 24.0),
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            let text =
+                InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str(&"x".repeat(60))
+                    .unwrap();
+            model
+                .event(
+                    PlatformEvent::TextInput {
+                        window,
+                        text,
+                        commit_id: 1,
+                        chunk_index: 0,
+                        chunk_count: 1,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let address_text = model
+                .scene
+                .commands()
+                .iter()
+                .find_map(|command| match command {
+                    DisplayCommand::DrawViewportText {
+                        text,
+                        origin,
+                        clip_rect: Some(clip),
+                        ..
+                    } if text == &model.address.value => Some((*origin, *clip)),
+                    _ => None,
+                });
+            let (origin, clip) = address_text.expect("address text has a clipping rectangle");
+            assert_eq!(clip, Rect::new(204.0, 8.0, 100.0, 32.0));
+            assert!(origin.x < clip.origin.x);
+            let caret = caret_rect(&model);
+            assert!(caret.origin.x >= clip.origin.x);
+            assert!(caret.origin.x + caret.size.width <= clip.origin.x + clip.size.width);
+
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Home,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.address.text_scroll_x, 0.0);
+            let caret = caret_rect(&model);
+            assert_eq!(caret.origin.x, clip.origin.x);
+
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::End,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let caret = caret_rect(&model);
+            assert!(caret.origin.x + caret.size.width <= clip.origin.x + clip.size.width);
+            let (_, clip_after_end) = model
+                .scene
+                .commands()
+                .iter()
+                .find_map(|command| match command {
+                    DisplayCommand::DrawViewportText {
+                        text,
+                        origin,
+                        clip_rect: Some(clip),
+                        ..
+                    } if text == &model.address.value => Some((*origin, *clip)),
+                    _ => None,
+                })
+                .unwrap();
+            assert_eq!(clip_after_end, clip);
         }
 
         #[test]

@@ -119,6 +119,7 @@ impl Scene {
         &mut self,
         overlay_index: usize,
         text: std::sync::Arc<str>,
+        origin: Point,
     ) -> Result<bool, ViewportOverlayError> {
         let Some(overlay_start) = viewport_overlay_start(&self.commands)? else {
             return Err(ViewportOverlayError::TextOutsideSection);
@@ -128,13 +129,15 @@ impl Scene {
             .and_then(|index| index.checked_add(overlay_index))
             .ok_or(ViewportOverlayError::UnsupportedCommand)?;
         let Some(DisplayCommand::DrawViewportText {
-            text: current_text, ..
+            text: current_text,
+            origin: current_origin,
+            ..
         }) = self.commands.get(command_index)
         else {
             return Err(ViewportOverlayError::UnsupportedCommand);
         };
         let current_len = current_text.len();
-        if current_text == &text {
+        if current_text == &text && *current_origin == origin {
             return Ok(false);
         }
         let text_bytes = self.commands[overlay_start + 1..]
@@ -150,12 +153,15 @@ impl Scene {
             return Err(ViewportOverlayError::TextTooLong);
         }
         let Some(DisplayCommand::DrawViewportText {
-            text: current_text, ..
+            text: current_text,
+            origin: current_origin,
+            ..
         }) = self.commands.get_mut(command_index)
         else {
             return Err(ViewportOverlayError::UnsupportedCommand);
         };
         *current_text = text;
+        *current_origin = origin;
         self.viewport_overlay_revision = self.viewport_overlay_revision.wrapping_add(1);
         Ok(true)
     }
@@ -1642,6 +1648,7 @@ mod tests {
             DisplayCommand::DrawViewportText {
                 text: Arc::from("fixture://local/index.html"),
                 origin: Point::new(204.0, 0.0),
+                clip_rect: Some(Rect::new(204.0, 8.0, 580.0, 32.0)),
                 baseline_y: 28.0,
                 color: Color::WHITE,
                 font_size: 13.0,
@@ -1651,6 +1658,7 @@ mod tests {
             DisplayCommand::DrawViewportText {
                 text: Arc::from(""),
                 origin: Point::new(204.0, 0.0),
+                clip_rect: None,
                 baseline_y: 45.0,
                 color: Color::rgb(255, 132, 132),
                 font_size: 8.0,
@@ -1670,7 +1678,11 @@ mod tests {
         assert_eq!(scene.commands()[0], page_command);
         assert!(
             scene
-                .update_viewport_overlay_text(1, Arc::from("fixture://local/details.html"))
+                .update_viewport_overlay_text(
+                    1,
+                    Arc::from("fixture://local/details.html"),
+                    Point::new(196.0, 0.0),
+                )
                 .unwrap()
         );
         assert_eq!(scene.generation(), generation);
@@ -1678,24 +1690,40 @@ mod tests {
         assert_eq!(scene.commands()[0], page_command);
         assert!(matches!(
             &scene.commands()[3],
-            DisplayCommand::DrawViewportText { text, .. }
+            DisplayCommand::DrawViewportText { text, origin, .. }
                 if text.as_ref() == "fixture://local/details.html"
+                    && *origin == Point::new(196.0, 0.0)
         ));
         assert!(
             !scene
-                .update_viewport_overlay_text(1, Arc::from("fixture://local/details.html"))
+                .update_viewport_overlay_text(
+                    1,
+                    Arc::from("fixture://local/details.html"),
+                    Point::new(196.0, 0.0),
+                )
                 .unwrap()
         );
         assert_eq!(scene.viewport_overlay_revision(), overlay_revision + 1);
+        assert!(
+            scene
+                .update_viewport_overlay_text(
+                    1,
+                    Arc::from("fixture://local/details.html"),
+                    Point::new(197.0, 0.0),
+                )
+                .unwrap()
+        );
+        assert_eq!(scene.viewport_overlay_revision(), overlay_revision + 2);
 
         let too_long =
             Arc::<str>::from("x".repeat(acro_paint::MAX_VIEWPORT_OVERLAY_TEXT_BYTES + 1));
         assert_eq!(
-            scene.update_viewport_overlay_text(2, too_long),
+            scene.update_viewport_overlay_text(2, too_long, Point::new(204.0, 0.0)),
             Err(ViewportOverlayError::TextTooLong)
         );
         assert_eq!(scene.commands()[0], page_command);
         assert_eq!(scene.generation(), generation);
+        assert_eq!(scene.viewport_overlay_revision(), overlay_revision + 2);
     }
 
     #[test]

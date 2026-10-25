@@ -1482,6 +1482,7 @@ impl WgpuRenderer {
                     font_size,
                     font_weight,
                     italic,
+                    ..
                 } => {
                     let started = Instant::now();
                     text_metrics.command_count += 1;
@@ -1545,6 +1546,7 @@ impl WgpuRenderer {
                     font_size,
                     font_weight,
                     italic,
+                    ..
                 } => {
                     let started = Instant::now();
                     text_metrics.command_count = text_metrics.command_count.saturating_add(1);
@@ -1568,7 +1570,16 @@ impl WgpuRenderer {
                     ));
                 }
             }
-            self.append_draw_batch(BatchTexture::GlyphAtlas, vertex_start, None, 0, true)?;
+            self.append_draw_batch(
+                BatchTexture::GlyphAtlas,
+                vertex_start,
+                match command {
+                    DisplayCommand::DrawViewportText { clip_rect, .. } => *clip_rect,
+                    _ => None,
+                },
+                0,
+                true,
+            )?;
         }
         Ok(text_metrics)
     }
@@ -2182,7 +2193,19 @@ impl GpuRenderer for WgpuRenderer {
                     viewport_scissor.width,
                     viewport_scissor.height,
                 );
+                let mut current_scissor = Some(viewport_scissor);
                 for batch in &self.viewport_overlay_draw_batches {
+                    let scissor = match batch.clip_rect {
+                        Some(clip) => viewport_clip_scissor(frame, viewport_scissor, clip),
+                        None => Some(viewport_scissor),
+                    };
+                    let Some(scissor) = scissor else {
+                        continue;
+                    };
+                    if current_scissor != Some(scissor) {
+                        pass.set_scissor_rect(scissor.x, scissor.y, scissor.width, scissor.height);
+                        current_scissor = Some(scissor);
+                    }
                     let bind_group = match batch.texture {
                         BatchTexture::GlyphAtlas => &self.atlas_bind_group,
                         BatchTexture::Image(resource) => {
@@ -3000,6 +3023,73 @@ fn clip_scissor(
     })
 }
 
+fn viewport_clip_scissor(
+    frame: FrameDescriptor,
+    viewport_scissor: ScissorRect,
+    clip: Rect,
+) -> Option<ScissorRect> {
+    let viewport_width = frame.logical_viewport.width;
+    let viewport_height = frame.logical_viewport.height;
+    if !frame.scale_factor.is_finite()
+        || frame.scale_factor <= 0.0
+        || !viewport_width.is_finite()
+        || viewport_width <= 0.0
+        || !viewport_height.is_finite()
+        || viewport_height <= 0.0
+        || frame.physical_size.width == 0
+        || frame.physical_size.height == 0
+        || !clip.origin.x.is_finite()
+        || !clip.origin.y.is_finite()
+        || !clip.size.width.is_finite()
+        || !clip.size.height.is_finite()
+        || clip.size.width <= 0.0
+        || clip.size.height <= 0.0
+        || viewport_scissor.width == 0
+        || viewport_scissor.height == 0
+    {
+        return None;
+    }
+    let base_left = f64::from(viewport_scissor.x);
+    let base_top = f64::from(viewport_scissor.y);
+    let base_right = f64::from(
+        viewport_scissor
+            .x
+            .saturating_add(viewport_scissor.width)
+            .min(frame.physical_size.width),
+    );
+    let base_bottom = f64::from(
+        viewport_scissor
+            .y
+            .saturating_add(viewport_scissor.height)
+            .min(frame.physical_size.height),
+    );
+    let scale_x = f64::from(frame.physical_size.width) / f64::from(viewport_width);
+    let scale_y = f64::from(frame.physical_size.height) / f64::from(viewport_height);
+    let left = (base_left + f64::from(clip.origin.x) * scale_x - 0.5)
+        .ceil()
+        .clamp(base_left, base_right);
+    let top = (base_top + f64::from(clip.origin.y) * scale_y - 0.5)
+        .ceil()
+        .clamp(base_top, base_bottom);
+    let right = (base_left + (f64::from(clip.origin.x) + f64::from(clip.size.width)) * scale_x
+        - 0.5)
+        .ceil()
+        .clamp(base_left, base_right);
+    let bottom = (base_top + (f64::from(clip.origin.y) + f64::from(clip.size.height)) * scale_y
+        - 0.5)
+        .ceil()
+        .clamp(base_top, base_bottom);
+    if right <= left || bottom <= top {
+        return None;
+    }
+    Some(ScissorRect {
+        x: left as u32,
+        y: top as u32,
+        width: (right - left) as u32,
+        height: (bottom - top) as u32,
+    })
+}
+
 fn scene_transform(frame: FrameDescriptor) -> SceneTransform {
     let width = frame.logical_viewport.width;
     let height = frame.logical_viewport.height;
@@ -3056,6 +3146,7 @@ mod tests {
         append_rounded_fill, append_rounded_fill_with_limit, clip_scissor, color_to_linear_array,
         color_to_wgpu, image_texture_plan, next_vertex_buffer_capacity, push_selection_draw_batch,
         rounded_outline, rounded_segments, scene_transform, selection_clip_instance,
+        viewport_clip_scissor,
     };
 
     fn image_display_list(resource: ImageResourceId, images: ImageResources) -> DisplayList {
@@ -3231,6 +3322,19 @@ mod tests {
         );
         assert_eq!(
             clip_scissor(frame, frame.scissor, Rect::new(500.0, 20.0, 30.0, 15.0)),
+            None
+        );
+        assert_eq!(
+            viewport_clip_scissor(frame, frame.scissor, Rect::new(10.0, 20.0, 30.0, 15.0)),
+            Some(ScissorRect {
+                x: 40,
+                y: 70,
+                width: 60,
+                height: 30,
+            })
+        );
+        assert_eq!(
+            viewport_clip_scissor(frame, frame.scissor, Rect::new(500.0, 20.0, 30.0, 15.0)),
             None
         );
     }

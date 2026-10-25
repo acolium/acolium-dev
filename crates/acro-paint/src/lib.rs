@@ -59,6 +59,7 @@ pub enum DisplayCommand {
     DrawViewportText {
         text: Arc<str>,
         origin: Point,
+        clip_rect: Option<Rect>,
         baseline_y: f32,
         color: Color,
         font_size: f32,
@@ -808,6 +809,7 @@ mod tests {
         let label = DisplayCommand::DrawViewportText {
             text: Arc::from("Back"),
             origin: Point::new(8.0, 8.0),
+            clip_rect: Some(Rect::new(8.0, 8.0, 40.0, 32.0)),
             baseline_y: 24.0,
             color: Color::BLACK,
             font_size: 14.0,
@@ -867,6 +869,7 @@ mod tests {
         let too_long = DisplayCommand::DrawViewportText {
             text: Arc::from("x".repeat(MAX_VIEWPORT_OVERLAY_TEXT_BYTES + 1)),
             origin: Point::default(),
+            clip_rect: None,
             baseline_y: 0.0,
             color: Color::BLACK,
             font_size: 14.0,
