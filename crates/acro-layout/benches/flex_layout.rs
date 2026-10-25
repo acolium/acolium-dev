@@ -35,7 +35,9 @@ struct CaseOptions {
 }
 
 fn run_case(case: &str, item_count: usize, options: CaseOptions, order_items: bool) {
-    let height = if options.definite_height {
+    let height = if options.definite_height && options.wrapped {
+        "height:160px;"
+    } else if options.definite_height {
         "height:40px;"
     } else {
         ""
@@ -64,8 +66,13 @@ fn run_case(case: &str, item_count: usize, options: CaseOptions, order_items: bo
     } else {
         ""
     };
+    let align_content = match case {
+        "flex-wrap-definite-start" => "align-content:flex-start;",
+        "flex-wrap-definite-stretch" => "align-content:stretch;",
+        _ => "",
+    };
     let mut source = format!(
-        "<div style='display:{};width:{width}px;{height}{direction}{wrap}{gap}justify-content:space-between'>",
+        "<div style='display:{};width:{width}px;{height}{direction}{wrap}{gap}{align_content}justify-content:space-between'>",
         options.display,
     );
     for index in 0..item_count {
@@ -248,6 +255,36 @@ fn main() {
                 overflow: false,
                 wrapped: true,
                 wrap_reverse: true,
+                row_reverse: false,
+            },
+        ),
+        (
+            "flex-wrap-definite-start",
+            CaseOptions {
+                display: "flex",
+                definite_height: true,
+                gap: false,
+                grow: false,
+                basis: false,
+                shrink: false,
+                overflow: false,
+                wrapped: true,
+                wrap_reverse: false,
+                row_reverse: false,
+            },
+        ),
+        (
+            "flex-wrap-definite-stretch",
+            CaseOptions {
+                display: "flex",
+                definite_height: true,
+                gap: false,
+                grow: false,
+                basis: false,
+                shrink: false,
+                overflow: false,
+                wrapped: true,
+                wrap_reverse: false,
                 row_reverse: false,
             },
         ),

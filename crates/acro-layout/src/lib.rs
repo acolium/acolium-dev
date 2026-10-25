@@ -8,9 +8,9 @@ use acro_foundation::{Cursor, NodeId};
 use acro_geometry::{CornerMask, CornerRadius, Point, Rect, RoundedRect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
-    AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
-    FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight, Outline,
-    Overflow, OverflowWrap, Position, StyleTree, TabSize, TextAlign, TextDecorationLine,
+    AlignContent, AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle,
+    Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
+    Outline, Overflow, OverflowWrap, Position, StyleTree, TabSize, TextAlign, TextDecorationLine,
     TextDecorationStyle, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 use acro_text::{
@@ -542,6 +542,7 @@ struct FlexItem {
     cross_size: f32,
     align_items: AlignItems,
     stretch_height: Option<f32>,
+    stretch_to_line: bool,
 }
 
 struct FlexContext {
@@ -2738,7 +2739,7 @@ fn build_flex_context(
     }
     let height_is_auto = definite_content_height.is_none();
     let wraps = style.flex_wrap != FlexWrap::NoWrap;
-    if wraps && (!height_is_auto || minimum_content_height > 0.0 || style.max_height.is_some()) {
+    if wraps && (minimum_content_height > 0.0 || style.max_height.is_some()) {
         return None;
     }
 
@@ -2918,7 +2919,36 @@ fn build_flex_context(
             return None;
         }
         let mut known_item_height = None;
-        if height_is_auto {
+        if wraps {
+            let item_height = if is_image {
+                let has_known_size = item_image_info.is_some()
+                    || (!child_style.height_auto
+                        && (child_style.height.is_some()
+                            || image_dimension(element, "height").is_some()));
+                if !has_known_size {
+                    return None;
+                }
+                image_dimensions?.1 + vertical_edges
+            } else if let Some(height) =
+                definite_flex_block_item_height(child_style, vertical_edges)
+            {
+                height
+            } else if !height_is_auto
+                && child_style.height.is_none()
+                && child_node.first_child().is_none()
+                && child_style.min_height == 0.0
+                && child_style.max_height.is_none()
+            {
+                vertical_edges
+            } else {
+                return None;
+            };
+            if !item_height.is_finite() || item_height < 0.0 {
+                return None;
+            }
+            tallest_item_height = tallest_item_height.max(item_height);
+            known_item_height = Some(item_height);
+        } else if height_is_auto {
             let item_height = if is_image {
                 let has_known_size = item_image_info.is_some()
                     || (!child_style.height_auto
@@ -2960,6 +2990,7 @@ fn build_flex_context(
             align_items
         };
         let stretch_height = if !height_is_auto
+            && !wraps
             && align_items == AlignItems::Stretch
             && !is_image
             && child_style.height.is_none()
@@ -2984,6 +3015,14 @@ fn build_flex_context(
         } else {
             None
         };
+        let stretch_to_line = wraps
+            && !height_is_auto
+            && !is_image
+            && child_style.height.is_none()
+            && child_node.first_child().is_none()
+            && child_style.min_height == 0.0
+            && child_style.max_height.is_none()
+            && align_items == AlignItems::Stretch;
         items.push(FlexItem {
             node: child_id,
             x: 0.0,
@@ -2996,6 +3035,7 @@ fn build_flex_context(
             },
             align_items,
             stretch_height,
+            stretch_to_line,
         });
         paint_order_changed |= previous_order.is_some_and(|previous| child_style.order < previous);
         previous_order = Some(child_style.order);
@@ -3021,6 +3061,7 @@ fn build_flex_context(
             content_width,
             style,
             items,
+            definite_content_height,
             FlexOrdering {
                 indices: &ordered_items,
                 capacity_bytes: order_capacity_bytes,
@@ -3199,6 +3240,7 @@ fn build_wrapped_flex_context(
     content_width: f32,
     style: ComputedStyle,
     mut items: Vec<FlexItem>,
+    definite_content_height: Option<f32>,
     ordering: FlexOrdering<'_>,
 ) -> Option<FlexContext> {
     if !style.row_gap.is_finite()
@@ -3214,6 +3256,7 @@ fn build_wrapped_flex_context(
     let mut line_start = 0;
     let mut line_width = 0.0_f32;
     let mut line_height = 0.0_f32;
+    let mut line_count = 0;
 
     for index in 0..items.len() {
         let item = items[flex_item_index(ordering.indices, index)];
@@ -3239,6 +3282,7 @@ fn build_wrapped_flex_context(
                 content_width,
                 style,
             )?;
+            line_count += 1;
             let line_advance = line_height + style.row_gap;
             content_height += line_advance;
             line_y += line_advance;
@@ -3269,11 +3313,31 @@ fn build_wrapped_flex_context(
             style,
         )?;
         content_height += line_height;
+        line_count += 1;
     }
     if !content_height.is_finite() || content_height < 0.0 {
         return None;
     }
-    if style.flex_wrap == FlexWrap::WrapReverse {
+    let container_height = definite_content_height.unwrap_or(content_height);
+    if let Some(definite_height) = definite_content_height {
+        let free_space = definite_height - content_height;
+        if !free_space.is_finite() {
+            return None;
+        }
+        let (initial_offset, between_space, line_stretch) =
+            align_content_distribution(free_space, line_count, style.align_content);
+        reposition_wrapped_flex_lines(
+            &mut items,
+            ordering.indices,
+            content_start,
+            content_width,
+            definite_height,
+            style,
+            initial_offset,
+            between_space,
+            line_stretch,
+        )?;
+    } else if style.flex_wrap == FlexWrap::WrapReverse {
         for item in &mut items {
             let line_offset = item.y - content_start.y;
             let reversed_offset = content_height - line_offset - item.cross_size;
@@ -3293,13 +3357,124 @@ fn build_wrapped_flex_context(
         content_start_x: content_start.x,
         content_start_y: content_start.y,
         content_width,
-        content_height,
+        content_height: container_height,
         items,
         next_item: 0,
         retained_capacity_bytes,
         order_capacity_bytes: ordering.capacity_bytes,
         paint_order_changed: ordering.changed,
     })
+}
+
+fn align_content_distribution(
+    free_space: f32,
+    line_count: usize,
+    align_content: AlignContent,
+) -> (f32, f32, f32) {
+    if line_count == 0 {
+        return (0.0, 0.0, 0.0);
+    }
+    let count = line_count as f32;
+    match align_content {
+        AlignContent::FlexStart => (0.0, 0.0, 0.0),
+        AlignContent::FlexEnd => (free_space, 0.0, 0.0),
+        AlignContent::Center => (free_space / 2.0, 0.0, 0.0),
+        AlignContent::SpaceBetween if free_space > 0.0 && line_count > 1 => {
+            (0.0, free_space / (count - 1.0), 0.0)
+        }
+        AlignContent::SpaceBetween | AlignContent::Stretch if free_space <= 0.0 => (0.0, 0.0, 0.0),
+        AlignContent::SpaceBetween => (0.0, 0.0, 0.0),
+        AlignContent::SpaceAround if free_space < 0.0 => (free_space / 2.0, 0.0, 0.0),
+        AlignContent::SpaceAround => (free_space / (2.0 * count), free_space / count, 0.0),
+        AlignContent::Stretch => (0.0, 0.0, free_space / count),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn reposition_wrapped_flex_lines(
+    items: &mut [FlexItem],
+    ordered_items: &[usize],
+    content_start: Point,
+    content_width: f32,
+    container_height: f32,
+    style: ComputedStyle,
+    initial_offset: f32,
+    between_space: f32,
+    line_stretch: f32,
+) -> Option<()> {
+    if items.is_empty() {
+        return Some(());
+    }
+
+    let mut line_start = 0;
+    let first = items[flex_item_index(ordered_items, 0)];
+    let mut line_width = first.width;
+    let mut line_height = first.cross_size;
+    let mut line_offset = 0.0_f32;
+    let mut line_index = 0_usize;
+    let mut position = 1;
+
+    while position <= items.len() {
+        let next_width = if position < items.len() {
+            let next_item = items[flex_item_index(ordered_items, position)];
+            line_width + style.column_gap + next_item.width
+        } else {
+            f32::INFINITY
+        };
+        if position == items.len() || next_width > content_width {
+            let stretched_height = line_height + line_stretch;
+            let logical_offset = initial_offset + line_offset + between_space * line_index as f32;
+            let physical_offset = if style.flex_wrap == FlexWrap::WrapReverse {
+                container_height - logical_offset - stretched_height
+            } else {
+                logical_offset
+            };
+            let line_y = content_start.y + physical_offset;
+            if !stretched_height.is_finite() || !line_y.is_finite() {
+                return None;
+            }
+            for ordered_position in line_start..position {
+                let item_index = flex_item_index(ordered_items, ordered_position);
+                let item = &mut items[item_index];
+                if item.stretch_to_line {
+                    item.stretch_height = Some(stretched_height);
+                }
+            }
+            position_wrapped_flex_line(
+                items,
+                ordered_items,
+                FlexLine {
+                    start: line_start,
+                    end: position,
+                    origin: Point::new(content_start.x, line_y),
+                    size: Size::new(line_width, stretched_height),
+                },
+                content_width,
+                style,
+            )?;
+            line_offset += line_height + line_stretch + style.row_gap;
+            if !line_offset.is_finite() {
+                return None;
+            }
+            line_index += 1;
+            line_start = position;
+            if position == items.len() {
+                break;
+            }
+            if position < items.len() {
+                let next_item = items[flex_item_index(ordered_items, position)];
+                line_width = next_item.width;
+                line_height = next_item.cross_size;
+                position += 1;
+            }
+        } else {
+            let next_item = items[flex_item_index(ordered_items, position)];
+            line_width = next_width;
+            line_height = line_height.max(next_item.cross_size);
+            position += 1;
+        }
+    }
+    Some(())
 }
 
 fn flex_item_index(ordered_items: &[usize], position: usize) -> usize {
@@ -6661,7 +6836,7 @@ mod tests {
     #[test]
     fn flex_wrap_forms_rows_at_width_boundary_and_applies_gaps_and_item_alignment() {
         let document = parse(
-            "<div id='row' style='display:flex;flex-wrap:wrap;width:110px;column-gap:10px;row-gap:5px;justify-content:space-evenly;align-items:center'><div id='first' style='width:40px;height:10px'></div><div id='hidden' style='display:none;width:1000px;height:1000px'></div><div id='second' style='width:60px;height:20px'></div><div id='third' style='width:50px;height:30px'></div><div id='fourth' style='width:40px;height:10px;align-self:flex-end'></div></div><div id='after' style='height:7px'></div>",
+            "<div id='row' style='display:flex;flex-wrap:wrap;width:110px;column-gap:10px;row-gap:5px;justify-content:space-evenly;align-content:center;align-items:center'><div id='first' style='width:40px;height:10px'></div><div id='hidden' style='display:none;width:1000px;height:1000px'></div><div id='second' style='width:60px;height:20px'></div><div id='third' style='width:50px;height:30px'></div><div id='fourth' style='width:40px;height:10px;align-self:flex-end'></div></div><div id='after' style='height:7px'></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -6810,9 +6985,9 @@ mod tests {
     }
 
     #[test]
-    fn flex_wrap_falls_back_for_definite_or_constrained_container_heights() {
+    fn flex_wrap_supports_definite_height_and_falls_back_for_constrained_height() {
         let document = parse(
-            "<div id='definite' style='display:flex;flex-wrap:wrap;width:50px;height:40px'><div id='definite-first' style='width:40px;height:10px'></div><div id='definite-second' style='width:40px;height:10px'></div></div><div id='constrained' style='display:flex;flex-wrap:wrap;width:50px;min-height:40px'><div id='constrained-first' style='width:40px;height:10px'></div><div id='constrained-second' style='width:40px;height:10px'></div></div>",
+            "<div id='definite' style='display:flex;flex-wrap:wrap;width:50px;height:40px;align-content:flex-end'><div id='definite-first' style='width:40px;height:10px'></div><div id='definite-second' style='width:40px;height:10px'></div></div><div id='constrained' style='display:flex;flex-wrap:wrap;width:50px;min-height:40px'><div id='constrained-first' style='width:40px;height:10px'></div><div id='constrained-second' style='width:40px;height:10px'></div></div><div id='indefinite' style='display:flex;flex-wrap:wrap;width:50px;height:40px;align-content:flex-end'><div id='indefinite-first' style='width:40px'>fallback text</div><div id='indefinite-second' style='width:40px;height:10px'></div></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -6828,11 +7003,145 @@ mod tests {
         };
 
         assert_eq!(rect("definite").size.height, 40.0);
-        assert_eq!(rect("definite-first").origin.y, 0.0);
-        assert_eq!(rect("definite-second").origin.y, 10.0);
+        assert_eq!(rect("definite-first").origin.y, 20.0);
+        assert_eq!(rect("definite-second").origin.y, 30.0);
         assert_eq!(rect("constrained").size.height, 40.0);
         assert_eq!(rect("constrained-first").origin.y, 40.0);
         assert_eq!(rect("constrained-second").origin.y, 50.0);
+        assert_eq!(rect("indefinite").size.height, 40.0);
+        assert_eq!(rect("indefinite-first").origin.y, 80.0);
+        assert_eq!(rect("indefinite-second").origin.y, 112.0);
+    }
+
+    #[test]
+    fn flex_wrap_align_content_distributes_lines_in_a_definite_height() {
+        let cases = [
+            ("flex-start", 0.0, 14.0),
+            ("flex-end", 76.0, 90.0),
+            ("center", 38.0, 52.0),
+            ("space-between", 0.0, 90.0),
+            ("space-around", 19.0, 71.0),
+            ("stretch", 0.0, 52.0),
+        ];
+
+        for (alignment, first_y, second_y) in cases {
+            let document = parse(&format!(
+                "<div id='row' style='display:flex;flex-wrap:wrap;width:40px;height:100px;row-gap:4px;align-content:{alignment}'><div id='first' style='width:40px;height:10px'></div><div id='second' style='width:40px;height:10px'></div></div>"
+            ))
+            .unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(100.0, 120.0), &FixedMeasurer)
+                    .unwrap();
+            let rect = |id| {
+                layout
+                    .boxes
+                    .iter()
+                    .find(|fragment| fragment.node == node_with_id(&document, id))
+                    .unwrap()
+                    .rect
+            };
+
+            assert_eq!(rect("row").size.height, 100.0, "{alignment}");
+            assert_eq!(rect("first").origin.y, first_y, "{alignment}");
+            assert_eq!(rect("second").origin.y, second_y, "{alignment}");
+        }
+
+        for (alignment, expected_y) in [
+            ("flex-start", 0.0),
+            ("flex-end", 30.0),
+            ("center", 15.0),
+            ("space-between", 0.0),
+            ("space-around", 15.0),
+            ("stretch", 15.0),
+        ] {
+            let document = parse(&format!(
+                "<div id='row' style='display:flex;flex-wrap:wrap;width:100px;height:40px;align-content:{alignment}'><div id='only' style='width:100px;height:10px;align-self:center'></div></div>"
+            ))
+            .unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(120.0, 60.0), &FixedMeasurer)
+                    .unwrap();
+            let only = layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, "only"))
+                .unwrap();
+
+            assert_eq!(only.rect.origin.y, expected_y, "{alignment}");
+        }
+    }
+
+    #[test]
+    fn flex_wrap_align_content_handles_wrap_reverse_overflow_and_stretch_items() {
+        let reversed = parse(
+            "<div id='row' style='display:flex;flex-wrap:wrap-reverse;width:40px;height:100px;row-gap:4px;align-content:space-between'><div id='first' style='width:40px;height:10px'></div><div id='second' style='width:40px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&reversed);
+        let layout =
+            layout_document(&reversed, &styles, Size::new(100.0, 120.0), &FixedMeasurer).unwrap();
+        let y = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&reversed, id))
+                .unwrap()
+                .rect
+                .origin
+                .y
+        };
+        assert_eq!(y("first"), 90.0);
+        assert_eq!(y("second"), 0.0);
+
+        for (alignment, expected_first, expected_second) in [
+            ("space-between", 0.0, 14.0),
+            ("space-around", -4.5, 9.5),
+            ("center", -4.5, 9.5),
+            ("flex-end", -9.0, 5.0),
+            ("stretch", 0.0, 14.0),
+        ] {
+            let document = parse(&format!(
+                "<div id='row' style='display:flex;flex-wrap:wrap;width:40px;height:15px;row-gap:4px;align-content:{alignment}'><div id='first' style='width:40px;height:10px'></div><div id='second' style='width:40px;height:10px'></div></div>"
+            ))
+            .unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(100.0, 40.0), &FixedMeasurer)
+                    .unwrap();
+            let item_y = |id| {
+                layout
+                    .boxes
+                    .iter()
+                    .find(|fragment| fragment.node == node_with_id(&document, id))
+                    .unwrap()
+                    .rect
+                    .origin
+                    .y
+            };
+            assert_eq!(item_y("first"), expected_first, "{alignment}");
+            assert_eq!(item_y("second"), expected_second, "{alignment}");
+        }
+
+        let stretch = parse(
+            "<div id='row' style='display:flex;flex-wrap:wrap;width:60px;height:70px;align-content:stretch'><div id='fixed' style='width:30px;height:10px'></div><div id='stretched' style='width:30px'></div><div id='centered' style='width:60px;height:20px;align-self:center'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&stretch);
+        let layout =
+            layout_document(&stretch, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&stretch, id))
+                .unwrap()
+                .rect
+        };
+        assert_eq!(rect("fixed"), Rect::new(0.0, 0.0, 30.0, 10.0));
+        assert_eq!(rect("stretched"), Rect::new(30.0, 0.0, 30.0, 30.0));
+        assert_eq!(rect("centered"), Rect::new(0.0, 40.0, 60.0, 20.0));
     }
 
     #[test]

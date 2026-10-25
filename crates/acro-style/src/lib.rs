@@ -437,6 +437,17 @@ pub enum AlignSelf {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AlignContent {
+    FlexStart,
+    FlexEnd,
+    Center,
+    SpaceBetween,
+    SpaceAround,
+    #[default]
+    Stretch,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BoxSizing {
     #[default]
     ContentBox,
@@ -627,6 +638,7 @@ pub struct ComputedStyle {
     pub visibility: Visibility,
     pub overflow: Overflow,
     pub justify_content: JustifyContent,
+    pub align_content: AlignContent,
     pub align_items: AlignItems,
     pub align_self: AlignSelf,
     pub row_gap: f32,
@@ -686,6 +698,7 @@ impl Default for ComputedStyle {
             visibility: Visibility::Visible,
             overflow: Overflow::Visible,
             justify_content: JustifyContent::FlexStart,
+            align_content: AlignContent::Stretch,
             align_items: AlignItems::Stretch,
             align_self: AlignSelf::Auto,
             row_gap: 0.0,
@@ -1470,6 +1483,7 @@ fn apply_property(
         Property::Visibility(value) => style.visibility = value,
         Property::Overflow(value) => style.overflow = value,
         Property::JustifyContent(value) => style.justify_content = value,
+        Property::AlignContent(value) => style.align_content = value,
         Property::AlignItems(value) => style.align_items = value,
         Property::AlignSelf(value) => style.align_self = value,
         Property::RowGap(value) => style.row_gap = value,
@@ -1664,8 +1678,8 @@ mod tests {
 
     use super::css;
     use super::{
-        AlignItems, AlignSelf, BorderStyle, BoxSizing, CanvasBackground, CaretColor, Color,
-        ComputedStyle, Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent,
+        AlignContent, AlignItems, AlignSelf, BorderStyle, BoxSizing, CanvasBackground, CaretColor,
+        Color, ComputedStyle, Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent,
         LengthPercentage, LineHeight, LinkedStylesheetError, LinkedStylesheetSource,
         MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES, MediaViewport,
         OutlineStyle, Overflow, OverflowWrap, Position, RadiusPair, StyleInteractionState, TabSize,
@@ -2321,6 +2335,28 @@ mod tests {
             styles.get(node_with_id(&document, "invalid")).align_self,
             AlignSelf::Auto
         );
+    }
+
+    #[test]
+    fn flex_align_content_values_cascade_without_inheritance() {
+        let document = parse(
+            "<style>#important { align-content:flex-end !important }</style><div id='default'></div><div id='start' style='align-content:flex-start'></div><div id='center' style='align-content:center'></div><div id='end' style='align-content:flex-end'></div><div id='between' style='align-content:space-between'></div><div id='around' style='align-content:space-around'></div><div id='stretch' style='align-content:flex-start;align-content:stretch'></div><div id='invalid' style='align-content:baseline'></div><div id='parent' style='align-content:center'><div id='child'></div></div><div id='important' style='align-content:center'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let align_content = |id| styles.get(node_with_id(&document, id)).align_content;
+
+        assert_eq!(align_content("default"), AlignContent::Stretch);
+        assert_eq!(align_content("start"), AlignContent::FlexStart);
+        assert_eq!(align_content("center"), AlignContent::Center);
+        assert_eq!(align_content("end"), AlignContent::FlexEnd);
+        assert_eq!(align_content("between"), AlignContent::SpaceBetween);
+        assert_eq!(align_content("around"), AlignContent::SpaceAround);
+        assert_eq!(align_content("stretch"), AlignContent::Stretch);
+        assert_eq!(align_content("invalid"), AlignContent::Stretch);
+        assert_eq!(align_content("parent"), AlignContent::Center);
+        assert_eq!(align_content("child"), AlignContent::Stretch);
+        assert_eq!(align_content("important"), AlignContent::FlexEnd);
     }
 
     #[test]

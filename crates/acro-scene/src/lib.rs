@@ -1978,6 +1978,44 @@ mod tests {
     }
 
     #[test]
+    fn definite_height_flex_line_distribution_keeps_links_interactive() {
+        let document = parse(
+            "<nav style='display:flex;flex-wrap:wrap;width:120px;height:100px;column-gap:8px;row-gap:6px;align-content:space-between;justify-content:space-evenly;align-items:center'><a href='/first' style='width:60px;height:20px'>First</a><a href='/second' style='width:50px;height:30px'>Second</a><a href='/third' style='width:60px;height:12px'>Third</a><a href='/fourth' style='width:50px;height:24px'>Fourth</a></nav>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 120.0), &FixedMeasurer).unwrap();
+        let fragments = ["/first", "/second", "/third", "/fourth"].map(|target| {
+            layout
+                .text
+                .iter()
+                .find(|fragment| fragment.link_target.as_deref() == Some(target))
+                .unwrap()
+        });
+        assert_eq!(fragments[0].rect.origin.y, 5.0);
+        assert_eq!(fragments[2].rect.origin.y, 82.0);
+
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::build_display_list(&layout));
+        for (fragment, expected_target) in fragments
+            .into_iter()
+            .zip(["/first", "/second", "/third", "/fourth"])
+        {
+            let point = Point::new(
+                fragment.rect.origin.x + fragment.rect.size.width / 2.0,
+                fragment.rect.origin.y + fragment.rect.size.height / 2.0,
+            );
+            let (link, cursor) = scene.hit_test_link_and_cursor(point, Point::default());
+            assert_eq!(
+                link.map(|region| region.target.as_ref()),
+                Some(expected_target)
+            );
+            assert_eq!(cursor, Cursor::Pointer);
+        }
+    }
+
+    #[test]
     fn wrapped_reverse_auto_height_flex_links_hit_their_painted_lines() {
         let document = parse(
             "<nav style='display:flex;flex-wrap:wrap-reverse;width:120px;column-gap:8px;row-gap:6px;justify-content:space-evenly;align-items:center'><a href='/first' style='width:60px;height:20px'>First</a><a href='/second' style='width:50px;height:30px'>Second</a><a href='/third' style='width:60px;height:12px'>Third</a><a href='/fourth' style='width:50px;height:24px'>Fourth</a></nav>",
