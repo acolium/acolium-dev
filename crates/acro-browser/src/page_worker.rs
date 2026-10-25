@@ -1088,7 +1088,7 @@ mod tests {
         expected: PageDispatchDiagnostics,
     ) {
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while worker.dispatch_diagnostics() != expected {
+        loop {
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
             assert!(!remaining.is_zero(), "the worker publishes diagnostics");
             wake_receiver
@@ -1098,6 +1098,9 @@ mod tests {
                 worker.take_snapshot(generation),
                 crate::DocumentSnapshotTakeOutcome::Empty
             ));
+            if worker.dispatch_diagnostics() == expected {
+                break;
+            }
         }
     }
 
