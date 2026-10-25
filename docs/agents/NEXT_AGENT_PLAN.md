@@ -5,7 +5,7 @@ Date: 2026-10-26
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Latest production-code commit: `479d848ff48a3e2a6d16c42e6214067583535a5e` (`input: support textarea keyboard editing`), which adds textarea keyboard defaults, cancelable line-break insertion, read-only enforcement and CSS mutability matching on top of the bounded textarea value, selection, focus and multiline-rendering paths.
+- Latest production-code commit: `c6d8f5b` (`platform: defer resize redraw until event batch drains`), following `5bea006` (`platform: coalesce native resize events`). The macOS adapter now flushes the latest queued surface metrics at the event-loop idle boundary, skips redraws while newer metrics are pending, and requests one redraw after the resize batch.
 - The earlier trace-repair commits are `f8e01e199668ab955b849616123f6760f1c46ecc` (`docs: plan render trace snapshot repair`) and `25b553cc17ba11d8cc7f81bfd0ca21f597edc01c` (`test: refresh user-select render snapshots`); both reviews and the verification are recorded below.
 - The textarea handover commit `dbd9d0c3fc8a3c90667f6178cd20be1979c20438` was reviewed against `25b553cc17ba11d8cc7f81bfd0ca21f597edc01c`. Its exact GPT-6 Luna High review found one medium handover-completeness issue: it omitted its own exact commit identity and review state from repository state and the recent-commits list. The reviewer confirmed the exact HEAD and parent, a clean worktree and clean diff checks, and found the textarea target and sequence coherent against source/docs. No tests were run for this docs-only commit. This correction records that finding before implementation begins.
 - The correction commit `e4078076be1c0dbf2ee1cc25a337d9c6fed5390a` (`docs: record textarea handover review`) was reviewed against `dbd9d0c3fc8a3c90667f6178cd20be1979c20438`. The reviewer verified its exact HEAD/parent, clean tree, diff checks and no-CI policy. It found the same self-reference omission for `e4078076`: a committed handover cannot contain its own final Git hash. This successor records that review and establishes the handover convention: record a handover commit's exact hash and review in the next handover update, after the hash exists. No tests were run for either docs-only commit.
@@ -21,7 +21,7 @@ Date: 2026-10-26
 - No PR is attached. Do not push or create a PR without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
 
-## Current handover — textarea keyboard editing
+## Completed bounded work — textarea keyboard editing
 
 **Before/after:** textareas already had bounded clean/dirty values, script selection properties, focus, pointer caret placement and multiline rendering. This slice adds default Home/End movement to the current hard LF-separated line, Up/Down movement by grapheme column with the preferred column retained when a short line clamps it, and Enter as a cancelable `insertLineBreak` edit. Read-only and disabled controls reject edit defaults; `:read-write`/`:read-only` now cover textarea state. Visual soft-wrapped-row navigation remains outside the current caret-movement model.
 
@@ -30,6 +30,16 @@ Date: 2026-10-26
 **Verification:** seven focused DOM textarea tests passed, the focused `:read-only`/`:read-write` textarea selector regression passed, and `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0, including workspace/example tests, strict Clippy, formatting and the no-hosted-CI guard; all 132 interactive-demo tests passed. `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/render-smoke.sh`, `cargo +1.87.0 fmt --all -- --check`, `./scripts/assert-no-ci.sh` and `git diff --check` passed.
 
 **Not verified and stop reason:** hard-line grapheme navigation is covered, but Up/Down does not yet follow visual rows created by soft wrapping. Native physical keyboard, pointer and text-entry acceptance, cross-platform behavior, full CSS 3.0/ES2026 conformance and external-page scripts remain unverified. The bounded keyboard slice is reviewed and the full local gate is green; continue with the visual-row target below.
+
+## Current handover — macOS live-resize frame batching
+
+**Target and change:** reduce duplicate full layout, scene rebuilding and text processing while the native window is actively resized. `5bea006` queued the latest metrics, but the pending resize was still delivered immediately before `RedrawRequested`. `c6d8f5b` defers that resize until Winit's `about_to_wait` boundary, skips a redraw when newer metrics are pending, and requests redraw after the latest metrics have been applied. Pending resize metrics are still delivered before non-redraw input and user-wakeup events.
+
+**Invariants:** a rendered frame must not use a stale surface size after a resize is queued. Resize metrics coalesce to the latest value before scene rebuild; input event ordering remains unchanged. This does not make layout incremental and can still rebuild once per event-loop batch.
+
+**Verification:** `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test -p acro-platform-macos --lib` passed all 14 tests. `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` passed workspace/example tests, strict Clippy, formatting and the no-hosted-CI gate. `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/package-preview-macos.sh` built and validated `target/AcroliumPreview.app`.
+
+**Not verified and next target:** native visual resize acceptance was not completed; the CUA app-state call timed out. Retest live resizing with the freshly built `./target/debug/examples/interactive_demo` binary. If text still shakes, measure full layout and renderer work per event-loop batch before changing layout or glyph placement. No visual resolution claim is made until that native check passes. Preserve the existing uncommitted edits in browser, DOM, interaction, layout, demo and scene files; they were not part of either resize commit.
 
 ## Completed bounded work — resolved radio form owners
 
@@ -87,6 +97,8 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 - `479d848ff48a3e2a6d16c42e6214067583535a5e` — `input: support textarea keyboard editing`; exact review against `da374e2f1d9ec2bf454b3236a88a16e2511189ea` found no actionable findings and passed `git diff-tree --check`.
 
 - `cc10deca24b2404e88e35926b99586133212cbed` — `dom: resolve explicit radio form owners`; the exact GPT-6 Luna High review found no actionable findings, verified the hash and clean tree, and passed `git diff --check`.
+- `5bea006` — `platform: coalesce native resize events`; the latest native size was queued but was still flushed before redraw.
+- `c6d8f5b` — `platform: defer resize redraw until event batch drains`; the focused platform tests and full local gate passed. Native visual acceptance remains unverified.
 - `f8e01e199668ab955b849616123f6760f1c46ecc` — `docs: plan render trace snapshot repair`; exact GPT-6 Luna High review found no actionable findings and passed `git diff-tree --check` and `./scripts/assert-no-ci.sh`; no tests were run for the docs-only change.
 - `25b553cc17ba11d8cc7f81bfd0ca21f597edc01c` — `test: refresh user-select render snapshots`; exact GPT-6 Luna High review found no actionable findings and confirmed only the generated `user_select` and `selection_enabled` fields differ. The coordinator's render smoke and full local gate passed.
 - `dbd9d0c3fc8a3c90667f6178cd20be1979c20438` — `docs: plan textarea interaction support`; exact GPT-6 Luna High review found one medium omission: the handover lacked its own commit identity/review state in the repository-state and recent-commit sections. The reviewer verified exact HEAD/parent, clean worktree and diff checks, and source/doc alignment for the bounded target; no tests were run.
