@@ -5,76 +5,79 @@ Date: 2026-10-25
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Existing PR: none attached to this task; no push or PR creation is authorized.
-- Latest source commit: `ba73d9f68797caeef74c5a9d614e9309175fb623` (`browser: dispatch coalesced fixture pointer moves`), parent `3e9800daff0b7cce83fcc34d0369496715bf8b9e`.
+- HEAD: `7297f88ca03c1ce1777ecf432be06a9b3e4bc1a9` (`style: support required control selector`).
+- No PR is attached; do not push or create one without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
 
 ## Target pursued
 
-Deliver active-scene primary-mouse `pointermove` dispatch to the trusted Index fixture through the existing bounded worker path. Carry the hit element, finite client coordinates and primary-button state; preserve FIFO ordering and coalesce only adjacent moves.
+Implement CSS `:required` matching for the existing HTML control subset, including the HTML-defined input-type applicability rules. Keep constraint validation, submission, `:optional`, and a `required` JavaScript property out of scope.
 
 ## Completed
 
-- `BrowserTaskEvent::PointerMove` now carries the target, viewport-relative client coordinates and primary-button state. The fixed 64-record queue rejects non-finite coordinates and replaces only an adjacent untagged move with the latest complete record.
-- The trusted Index fixture worker dispatches a frozen, bubbling, cancelable, composed `pointermove` with `button: -1`, primary `buttons: 0|1`, coordinates and corresponding pressure. The demo captures only current-generation element hits from its active scene.
-- Runtime, queue, disabled-control runner, worker and demo coverage now exercise the path. A worker snapshot verifies move feedback before down/up and click feedback.
+- `acro-style` parses case-insensitive `:required`, applies pseudo-class specificity, supports the existing one-simple-selector `:not()` form, and checks live attributes without adding style-pass scratch or retained DOM state.
+- Inputs with absent or invalid `type` use the text state. Hidden, range, color, submit, image, reset and button input states do not match. Required `select` and `textarea` elements match based on boolean attribute presence.
+- Parser, applicability, type-change, selective-index and engine paint tests cover the slice. A narrow `style_matching --required-only` benchmark characterizes the additional predicate work on synthetic fixtures.
+- Architecture, testing, performance and evidence docs record the supported contract and limits.
 
-## Commits created
+## Commits created since the preceding handover
 
-- `ba73d9f68797caeef74c5a9d614e9309175fb623` — `browser: dispatch coalesced fixture pointer moves`.
-- This plan refresh is committed separately after the exact source review; its hash is available in branch history.
+- `4890a64319c688cf344c25a93bf7ffe3920a5114` — `docs: align block sizing evidence`.
+- `e1cd7cd18cedd34f6cb02f47617438b1b2b777fd` — `docs: clarify automatic sizing constraints`.
+- `458031a2abef641dd5e8f2d5c9aff40310cbcc80` — `docs: specify automatic sizing cases`.
+- `7297f88ca03c1ce1777ecf432be06a9b3e4bc1a9` — `style: support required control selector`.
+- This handover refresh will be committed separately after its exact review.
 
 ## Verification actually performed
 
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` — passed workspace/example tests, strict Clippy and local policy checks; the interactive-demo example passed all 121 tests.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/render-smoke.sh` — render trace matched its fixture.
-- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` — passed.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo bench -p acro-script --bench pointermove` — three serial runs measured 7,867, 7,982 and 7,938 integer ns/event; evidence and exclusions are in `docs/evidence/pointermove-dispatch.md`.
-- Fresh GPT-6 Luna High review of `ba73d9f68797caeef74c5a9d614e9309175fb623` against its exact parent found no source-code findings. It ran the pointermove script test (1), adjacent queue-coalescing tests (2) and exact-diff check. The reviewer found this handover still stale; this update corrects that.
+- Focused `required_` tests passed: 2 `acro-style`, 1 `acro-engine`.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test --locked -p acro-style -p acro-engine` passed 176 style and 46 engine tests.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` passed workspace/example tests, strict Clippy and local policy checks; the interactive-demo example passed all 121 tests.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/render-smoke.sh` matched its render trace fixture. `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- Three serial optimized `style_matching --required-only` runs measured median added synthetic style-pass time of 4.9%, 4.5%, 3.9% and 5.3% at 128, 512, 2,048 and 4,096 required inputs. The evidence records per-size timings and measurement limits; this is not a general page-performance claim.
+- A fresh GPT-6 Luna High reviewer examined exact commit `7297f88` against its parent and found no actionable findings. The reviewer confirmed type applicability, attribute matching, parser/negation/specificity, index/paint integration and benchmark sample counts; it did not run tests.
 
 ## Verification not performed
 
-- The preview bundle built and validated, but running its executable directly exited with status 1 and no output. CUA inventory listed Acrolium Preview, while binding to it timed out. No native pointer input or changed-pixel presentation was observed for this commit.
-- No native render smoke, physical pointer test, Windows/Linux run, allocation/RSS measurement or end-to-end dispatch benchmark was performed.
+- No native UI or physical control interaction was observed for `:required`.
+- No Windows/Linux run, allocator/RSS measurement, full CSS conformance test, or broad real-page performance measurement was performed.
 
 ## Before/after observations
 
-- Before: the queue stored only pointer-move position and `PageTaskRunner` ignored the event. After: an active-scene element target, coordinates and primary-button state reach the worker; adjacent moves retain only the newest record, while other task order remains fixed.
-- Runtime-only timing covers QuickJS event creation, target-to-body bubbling and one callback. It does not measure scene hit testing, queue admission, worker scheduling, snapshots, rendering or native UI latency.
+- Before: `:required` was rejected by the CSS parser. After: it matches eligible required controls and can affect computed style and rendered label text; ineligible input types remain unmatched even when the attribute is present.
+- The synthetic style-pass benchmark includes stylesheet extraction, selector parsing/indexing, matching and cascade, but excludes DOM parsing, layout/paint, allocator calls, RSS and real-page behavior.
 
 ## Known limitations / risks
 
-- This is a trusted Index-fixture primary-mouse subset. The host records only primary-button state and does not implement pointer capture, boundary/cancel events, touch/pen, compatibility mouse events, general `PointerEvent` construction or full Pointer Events conformance.
-- Native pointer delivery remains unverified. The broader CSS, ES2026 JavaScript, accessibility, security, compatibility and application-shell readiness goals remain open.
+- This remains a bounded CSS selector subset. `:optional`, constraint validation, form submission, form ownership, a general form model and a required JavaScript property are unsupported.
+- Native input delivery, Windows/Linux runtime behavior and broad CSS/ES2026 compatibility remain unverified. No full readiness claim follows from this slice.
 
-## Why this agent stopped
+## Why this target stopped
 
-- The pointermove target is complete, locally green and reviewed. Work continues with the bounded evidence correction below; the product-readiness goal remains active.
+- The bounded `:required` implementation is locally green and received its required exact-commit review. Continue the active product-readiness goal with the complementary selector described below.
 
 ## Next bounded target
 
-Correct `docs/evidence/block-minmax-sizing.md` so its supported contract matches the current layout implementation. It currently says percentages, auto sizing, borders and general box sizing are outside the subset, although block layout handles supported percentage sizing, auto sizing, border edges, `box-sizing` and min/max constraints, and replaced images use `box-sizing` for explicit dimensions. Verify each statement against source/tests and retain the actual unsupported cases in the document.
-
-After that correction, inspect CSS Selectors Level 3 form-state coverage and consider a small `:required` selector slice for eligible existing controls; do not claim support until HTML applicability is checked against the implemented control subset.
+Implement CSS `:optional` for the existing control subset. Per the [HTML Standard optional selector definition](https://html.spec.whatwg.org/multipage/semantics-other.html#selector-optional), match `input` elements only when `required` applies to their type and the attribute is absent; match `select` and `textarea` only when the attribute is absent. Inputs whose type excludes `required` must match neither `:required` nor `:optional`. Missing/invalid input type uses text-state applicability. Preserve ASCII-case-insensitive parsing, attribute-name handling, pseudo-class specificity, existing one-simple-selector `:not()`, rightmost rule indexing and direct matching with no retained state. Add eligible/excluded type, select/textarea, boolean attribute, type-change, index and paint coverage; characterize the hot-path cost with a narrow benchmark. Do not add validation or submission behavior.
 
 ## Invariants to preserve
 
-- Keep event targets in the current document generation and resolve them from the active Index scene; reject non-finite coordinates.
-- Preserve the 64-record FIFO, adjacent-only pointer-move coalescing and ordering around down/up/click.
-- Keep pointer dispatch and updates on the worker owner; do not expose trusted-event dispatch to page scripts.
-- Treat runtime-only timing as characterization, not a latency or speedup claim.
+- Keep control applicability derived from current attributes; do not add a DOM sidecar or style-pass allocation for these direct predicates.
+- Keep selector parsing/cascade behavior, existing specificity rules, selective indexing and one-simple-selector `:not()` semantics stable.
+- Treat synthetic timing as characterization, not a speedup or general latency claim.
+- Preserve the repository's bounded worker/event ownership and keep external-page scripts disabled.
 
 ## Recommended first actions
 
-1. Read `docs/evidence/block-minmax-sizing.md`, the corresponding `acro-layout` sizing paths/tests and the architecture sizing summary.
-2. Rewrite only stale support/limitation statements; cite the applicable CSS Box Sizing specification and avoid behavior changes.
-3. Run documentation/diff checks, obtain a fresh exact-commit review, then update this handover before stopping.
+1. Re-read the HTML Standard optional selector definition and inspect the `:required` parser/matcher, tests and benchmark as the closest local contract.
+2. Add the smallest `:optional` predicate and tests, explicitly checking that ineligible input types match neither optionality state.
+3. Run the relevant tests, local gates and benchmark; inspect the complete diff, commit one concern and obtain a fresh exact-commit review before another commit.
 
 ## Do not assume
 
-- Do not infer native pointer acceptance from CPU tests, a built bundle or the app inventory.
+- Do not infer native input acceptance from CPU tests, a built bundle or app inventory.
 - Do not infer full CSS 3.0 or ECMAScript 2026 conformance from selected features.
-- Do not treat the checked-in older render captures as verification of this commit.
+- Do not treat checked-in older render captures as verification of this commit.
 
 ## PR / CI constraints
 
