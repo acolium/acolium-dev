@@ -5,8 +5,8 @@ Date: 2026-10-25
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Current implementation HEAD: `eaa91addedd2a83c125bb73fbfcc0915edd9fd1d` (`layout: support percentage flex basis`), reviewed at its exact commit by GPT-6 Luna High. The reviewer found no implementation defect and identified stale handover state/target text as P2; this update corrects it.
-- The current bounded CSS Flexbox work includes `order`, `align-content` and percentage `flex-basis` for eligible horizontal rows. Recent implementation and documentation commits are listed below. This handover's own commit hash and exact review must be recorded by the next handover.
+- Latest source commit: `8802d3a4b60d30cffa1867693894ac204304d0a1` (`layout: support percentage flex gaps`), reviewed at its exact commit by GPT-6 Luna High with no actionable findings. The reviewer independently passed focused gap tests, render smoke and `git diff --check`.
+- The current bounded CSS Flexbox work includes `order`, `align-content`, percentage `flex-basis` and percentage row/column gaps for eligible horizontal rows. Source and handover commits and their verification are listed below; record this handover commit's hash and exact review in the next handover.
 - No PR is attached. Do not push or create a PR without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
 
@@ -25,6 +25,7 @@ Date: 2026-10-25
 - `0f1a564` added the non-inherited `order` property to eligible row/row-reverse flex contexts. Items are stably ordered before line formation, visual subtree paint and hit precedence follow the modified order, and DOM/event/copy/keyboard focus traversal remain source-ordered. Its exact review found the `Vec<bool>` scratch estimate was overstated and an architecture sentence still described source-order line formation unconditionally. `0e02c94` corrected byte accounting and the first sentence; its exact review found one remaining stale architecture sentence. `fa43c8c` corrected that wording and received a no-findings exact review.
 - `ef8a169` added all six CSS Flexbox Level 1 `align-content` values for eligible definite-height wrapped rows, including `wrap-reverse`, gap-aware distribution, negative free-space fallbacks, one-line behavior and empty-item stretch. It retains content-sized auto-height wrapping and block-flow fallback for unsupported cases. The exact GPT-6 Luna High review found no code issue and requested this handover correction.
 - `eaa91ad` added finite nonnegative percentage `flex-basis` values to eligible nowrap horizontal rows and the explicit percentage component of the `flex` shorthand. Used bases resolve against the definite container content width before existing `box-sizing` conversion and flex distribution. Unsupported sizing retains block-flow fallback. Its exact GPT-6 Luna High review found no implementation defect and requested this handover correction.
+- `8802d3a4b60d30cffa1867693894ac204304d0a1` added finite nonnegative percentage `row-gap`, `column-gap` and `gap` values to eligible horizontal flex rows. Column percentages resolve against content width; row percentages use definite content height and resolve to zero when cyclic in auto-height wrapping. Geometry, scene hit testing and deterministic render fixtures cover the supported paths; the exact review found no actionable findings.
 
 ## Commits created since the preceding handover
 
@@ -41,6 +42,7 @@ Date: 2026-10-25
 - `ef8a169` — `layout: support align-content for wrapped rows`.
 - `8c8c918` — `docs: hand over align-content readiness work`; exact review found no actionable findings.
 - `eaa91addedd2a83c125bb73fbfcc0915edd9fd1d` — `layout: support percentage flex basis`; exact review found no implementation defect.
+- `8802d3a4b60d30cffa1867693894ac204304d0a1` — `layout: support percentage flex gaps`; its exact GPT-6 Luna High review found no actionable findings.
 
 ## Verification actually performed
 
@@ -55,10 +57,11 @@ Date: 2026-10-25
 - For `ef8a169`, focused style/layout/scene suites passed (199/168/31), the full `./scripts/check-local.sh` gate passed, render smoke matched its updated trace fixture, and native render smoke matched all nine RGB baselines with tracked evidence unchanged. The native scene does not exercise `align-content`; tests cover layout and scene hit positions. Two benchmark runs measured definite wrapped `flex-start`/`stretch` medians at 8/32/128 items; differences were small and mixed, so no performance change is claimed. Exact review independently passed focused tests, render smoke, diff hygiene and no-CI guard and found no implementation issue.
 - For `8c8c918`, exact review checked the commit identity, handover content, diff hygiene and no-CI guard and found no actionable findings.
 - For `eaa91ad`, focused style/layout/scene suites passed (18/49/8), the full `./scripts/check-local.sh` gate passed, render smoke matched its trace fixture, formatting, diff hygiene and no-CI guard passed. The benchmark compared percentage and pixel bases at 8/32/128 items; medians were close and mixed, so no broad latency change is claimed. No native pixel capture exercises this basis behavior. Exact review independently passed focused tests, diff hygiene and no-CI guard and found no implementation issue.
+- For `8802d3a`, focused gap tests passed (2 style, 8 layout, 4 scene), `./scripts/check-local.sh` passed the workspace/examples and strict Clippy gates, `render-smoke.sh` matched both general and percentage-gap traces, formatting, diff hygiene and the no-CI guard passed. Native render smoke matched all nine existing RGB baselines on retry after sandboxed LaunchServices failed with `-10822`; this native fixture does not exercise percentage gaps. Two optimized percent/pixel benchmark runs were small and mixed; `ComputedStyle` grew from 292 to 300 bytes and selected `FlexItem` storage remained 32 bytes per item with no new layout scratch. The exact reviewer independently passed focused tests, render smoke and diff hygiene.
 
 ## Verification not performed
 
-- No physical keyboard, pointer, text-entry or IME acceptance, Windows/Linux verification, allocator/RSS measurement, full CSS 3.0 or ECMAScript 2026 conformance run, or broad real-page performance measurement was performed. The whitespace correction had no separate render/native smoke run.
+- No physical keyboard, pointer, text-entry or IME acceptance, Windows/Linux verification, allocator/RSS measurement, full CSS 3.0 or ECMAScript 2026 conformance run, or broad real-page performance measurement was performed. No native pixel capture exercises percentage gaps.
 - The align-content native render smoke is not targeted coverage for wrapped rows, and no cross-platform, full CSS/ECMAScript conformance, physical input or real-page performance run was performed.
 
 ## Before/after observations
@@ -68,34 +71,36 @@ Date: 2026-10-25
 - Two optimized reverse-row benchmark runs measured normal/reverse medians of 2.235/2.239 and 2.277/2.233 µs at 8 items, 5.833/5.796 and 5.791/5.906 µs at 32 items, and 18.187/18.125 and 18.104/18.021 µs at 128 items. The small mixed differences establish no latency change.
 - Before the latest slice, wrapped rows always used their natural cross size and ignored `align-content`. They now distribute lines in eligible definite-height rows; auto-height rows retain the previous geometry. `ComputedStyle` grew from 288 to 292 bytes on the measured arm64 target, while flex-item scratch stayed at 32 bytes per item. Auto-height benchmark medians varied across runs; definite-height `flex-start`/`stretch` results were close and mixed. No broad performance claim follows.
 - Before `eaa91ad`, percentage `flex-basis` was rejected and the width remained the flex base. Eligible rows now resolve it against the container content width before sizing and distribution. `ComputedStyle` remains 292 bytes; selected flex-item storage remains 32 bytes per buffered item. Percentage/pixel benchmark differences were small and mixed; no broad latency claim follows.
+- Before `8802d3a`, percentage gaps were rejected and eligible rows used only fixed gaps. Column percentages now resolve against content width; row percentages resolve against definite content height and use zero for cyclic auto-height wrapping. `ComputedStyle` is 300 bytes on the measured arm64 target, selected flex-item storage remains 32 bytes per buffered item, and no new layout scratch was added. Percent/pixel benchmark differences were small and mixed.
 
 ## Known limitations and risks
 
-- Flexbox remains a bounded subset: columns, percentage gaps, content/intrinsic `flex-basis`, full intrinsic sizing and RTL/writing-mode mapping remain unsupported; min/max-height-constrained wrapping and wrapped flex growth/shrink keep their existing fallback behavior. Definite-height wrapping and `align-content` work only for the documented eligible cases.
+- Flexbox remains a bounded subset: columns, grid/multicol gap layout, content/intrinsic `flex-basis`, full intrinsic sizing and RTL/writing-mode mapping remain unsupported; min/max-height-constrained wrapping and wrapped flex growth/shrink keep their existing fallback behavior. Definite-height wrapping and `align-content` work only for the documented eligible cases.
 - External-page scripts remain disabled. The JavaScript DOM/WebIDL and interaction surface remains trusted-fixture-only and bounded; external scripts require process isolation, origin/resource policy and adversarial security validation.
 - This work does not establish full CSS 3.0, ECMAScript 2026 or production-browser readiness. Native physical interaction and cross-platform acceptance remain open.
 
 ## Why this handover was prepared
 
-The `order`, `align-content` and percentage `flex-basis` slices are locally green, recent exact-hash review findings were corrected, and the current implementation commit has no actionable code findings. Continue the broader product-readiness goal; this handover is a required checkpoint, not completion.
+The percentage-gap slice is locally green and has no actionable exact-hash review findings. The current CSS evidence also showed that fixture text-input pointer dragging is implemented and tested even though several docs still called it unsupported; this handover corrects those claims. Continue the broader product-readiness goal; this handover is a required checkpoint, not completion.
 
 ## Next bounded target
 
-Support percentage `row-gap`, `column-gap` and `gap` values in eligible horizontal Flexbox rows. Resolve percentages against the corresponding flex-container content-box dimension when that dimension is definite; Flexbox cyclic percentages resolve to zero. Horizontal row layout already has a definite content width, while cross-axis `row-gap` needs the definite container height in wrapped rows and resolves to zero in the existing auto-height case. Preserve fixed-gap placement, line formation, `align-content`, visual order/hit geometry and unsupported-case fallbacks. Keep parsing atomic, non-inherited, cascade ordered and limited to finite nonnegative percentages. The CSS Gaps Level 1 rules define these percentage and cyclic-resolution behaviors: [CSS Gaps, section 2.3](https://www.w3.org/TR/css-gaps-1/#percentages-in-gap-properties).
+Add Unicode-aware double-click word selection to the focused single-line text input in the trusted fixture demo. Recognize a second primary press only within a bounded, injectable time-and-distance window on the same focused input and document generation; keep the existing caret click and pointer-drag behavior intact. Map the word range through the existing shaped-position and grapheme-safe UTF-8 offsets, send it through the bounded `SetTextInputSelection` task path, and clear stale click history on drag, target change, focus loss, pointer exit or navigation. Keep word boundary scanning allocation-bounded and document the Unicode segmentation policy. The DOM `dblclick` event surface is outside this slice.
 
 ## Plan for the next commit sequence
 
-1. Re-read the Flexbox gap sections of `docs/evidence/flex-layout.md`, `docs/architecture/03-render-pipeline.md`, `docs/testing/00-testing-strategy.md`, `docs/performance/00-performance-charter.md`, the CSS parser/cascade and every `layout_flex` gap consumer. Confirm definite content-width and content-height availability for each eligible row path.
-2. Replace the gap values' px-only representation with the smallest explicit length/percentage form needed to preserve percentages through cascade. Parse `normal`, supported lengths, unitless zero and finite nonnegative percentages atomically in longhands and the one/two-value shorthand. Use CSS whitespace, preserve shorthand expansion, non-inheritance, source order and `!important`; reject malformed/negative/overflow values.
-3. Resolve column percentages from the definite container content width. Resolve row percentages from a definite content height; use zero for cyclic/indefinite cross-size percentages per CSS Gaps in Flexbox. Apply used gaps consistently to nowrap placement, wrapped line formation, row stacking and `align-content` distribution without adding per-frame allocation.
-4. Add deterministic parser/cascade/style tests and layout/scene evidence for both percentages, one/two-value shorthand, definite dimensions, auto-height cyclic row gaps, wrapping thresholds, `wrap-reverse`, alignment, `order`, and link hit geometry. Keep unsupported sizing fallbacks and DOM/copy/focus order stable.
-5. Update architecture, roadmap, testing and Flexbox evidence, then benchmark the smallest affected paths. Run focused style/layout/scene tests, the full local check, formatting, diff hygiene, no-CI guard and relevant render smoke. Use native render only if the changed fixture exercises this layout; record unmeasured platform and input behavior.
-6. Inspect the complete diff and commit this coherent percentage-gap slice. Obtain a fresh GPT-6 Luna High exact-commit review before starting another commit. Update and commit this handover before stopping; record the handover commit's hash/review in the next handover.
+1. Re-read the input-selection architecture/evidence, native interaction evidence, browser task queue and platform event adapter. Inspect the existing `TextInputPointerGesture`, caret hit-test and `SetTextInputSelection` path before adding click history.
+2. Define deterministic, injectable double-click time/slop thresholds; confirm how macOS `winit` timestamps or system settings can feed the contract and retain a bounded fallback if the native setting is unavailable. Bind the candidate press to the text-input target and document generation.
+3. Use the existing Unicode segmentation dependency to locate the word-like range at the hit grapheme, including punctuation, whitespace, CJK and emoji-adjacent cases without allocating an unbounded buffer. Preserve grapheme-safe UTF-8 offsets and selection direction.
+4. Add focused model/adapter tests for single click, double click, pointer drag precedence, time/slop boundaries, target/focus/generation changes and worker task delivery. Verify a selection update is not lost across a worker snapshot and remains visible/copyable through current paths.
+5. Update input architecture, roadmap and evidence. Run focused interactive-demo tests, the full local gate, formatting, diff hygiene and no-CI guard; run the packaged app/native interaction smoke if the local UI bridge can bind the unique bundle. Do not infer physical-device acceptance from automation.
+6. Inspect the complete diff and make one coherent implementation commit; obtain a fresh GPT-6 Luna High exact-commit review before any following commit. Update and commit this handover before stopping, including that commit's hash and review outcome.
 
 ## Invariants to preserve
 
 - `order` changes only visual layout/painting within implemented flex contexts. DOM order, listener path, sequential keyboard navigation, source ranges and node identity remain stable; ties preserve source order.
-- Preserve row-reverse physical placement, flex shorthand resets, source-order/`!important` cascade, percentage and fixed gap arithmetic, sizing constraints, hit geometry and current unsupported-case fallback.
+- Preserve row-reverse physical placement, flex shorthand resets, source-order/`!important` cascade, fixed and percentage gap arithmetic, sizing constraints, hit geometry and current unsupported-case fallback.
+- Preserve the input pointer-drag gesture's focus/generation checks, grapheme-safe offsets, bounded task delivery and reset behavior while adding any double-click recognition.
 - Keep paint and hit precedence consistent, use bounded storage/scratch, and add no unsafe Rust.
 - Keep main-size eligibility, known cross sizes, gaps, hidden-item behavior, unsupported-case block fallback and retained-capacity accounting deterministic.
 - Keep external-page scripts disabled, hosted CI absent, and the no-PR/no-push rule in force.

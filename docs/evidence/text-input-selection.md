@@ -12,6 +12,8 @@ Before this slice, Shift+Home/End moved the caret to a value endpoint and discar
 
 The demo's Copy command now extracts a focused text input's selected substring, in either selection direction, ahead of stale page-text or image selections. A missing range or a document-generation mismatch falls back to the existing page-text then image-alt-text behavior. The operation reads the retained UI snapshot and does not rebuild the scene; delivery through the native system clipboard is a separate platform behavior.
 
+Primary-pointer dragging in the fixture demo keeps a generation- and focus-scoped input gesture, maps pointer positions to grapheme-safe offsets, and queues bounded selection updates. Deterministic demo tests cover anchor/focus movement, preservation across worker snapshot replacement, and gesture cancellation on focus loss, pointer exit and reload. Native physical drag and release behavior remains unverified.
+
 The browser task-runner tests place the caret after a family-emoji grapheme, then verify Shift+Home, Shift+End, unshifted Home and End preserve the UTF-8 value and expected selection direction/range. A prevented Shift+Home or Shift+End leaves both caret and selection unchanged. The movement dispatches no `beforeinput` or `input` events.
 
 ## Verification
@@ -30,4 +32,4 @@ The initial-caret correction passed the focused DOM, script-getter, browser-task
 
 ## Limits
 
-This is a host-controlled keyboard subset for one focused single-line fixture input. Copy extraction from an input selection is covered by the deterministic demo model, but native clipboard delivery remains unverified in this environment. Pointer-drag and double-click selection, caret blinking, horizontal text scrolling, IME/composition, paste, general `InputEvent` construction, selection DOM APIs, forms and general `HTMLInputElement` behavior remain unsupported. External-page scripts remain disabled.
+This is a host-controlled input subset for one focused single-line fixture input. Copy extraction from an input selection is covered by the deterministic demo model, but native clipboard delivery remains unverified in this environment. Double-click selection, caret blinking, horizontal text scrolling, IME/composition, paste, general `InputEvent` construction, selection DOM APIs, forms and general `HTMLInputElement` behavior remain unsupported. External-page scripts remain disabled.
