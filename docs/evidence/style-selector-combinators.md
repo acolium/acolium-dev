@@ -525,6 +525,25 @@ The parser accepts ASCII-case-insensitive `:enabled` and `:disabled` in compound
 
 Tests cover each eligible element, non-control exclusion, boolean attribute presence, disabled-fieldset propagation and nested first-legend behavior, nearest-select and nearest-optgroup inheritance (including malformed nested-control trees), `:not()`, specificity, selective candidates, lazy state construction and disabled color reaching an engine text draw command. These deterministic CPU tests establish this subset, not full HTML form behavior or full CSS conformance. No latency or allocator benchmark is recorded.
 
+## Required control state
+
+The CSS3 UI optionality pseudo-class [`:required`](https://www.w3.org/TR/selectors-4/#opt-pseudos) is mapped to HTML control applicability by the [HTML Standard](https://html.spec.whatwg.org/multipage/semantics-other.html#selector-required). It matches `select` and `textarea` elements with a `required` attribute, and `input` elements whose type state allows that attribute. Hidden, range, color, submit, image, reset and button input states exclude it; missing and invalid `type` values use the text state. A present attribute counts regardless of its value, and names are matched ASCII-case-insensitively.
+
+The parser accepts `:required` in selector compounds and in the existing one-simple-selector `:not()` form. Each occurrence contributes one pseudo-class specificity point. Matching checks the current element attributes directly; it adds no style-pass scratch or retained DOM state. Selective indexing continues to use the rightmost positive tag/class/id, so `input:required` can use the input tag bucket.
+
+Tests cover applicable and excluded input states, absent and invalid `type`, boolean attribute presence, `select`/`textarea`, type changes, `:not()`, specificity, selective candidates and an engine fixture that paints the adjacent label text. This predicate does not implement constraint validation, form submission, `:optional`, form ownership, or a required JavaScript property. The benchmark below characterizes a synthetic style-pass workload.
+
+The optimized `style_matching --required-only` benchmark compares `input` with `input:required` over the same documents, with every input marked required. It parses each DOM before timing and reports each run's median of nine samples, with 64 style passes per sample. The values below are the median of three serial benchmark-process medians on macOS 14.7.1 arm64 with Rust 1.87.0:
+
+| Inputs | Elements | `input` µs/pass | `input:required` µs/pass | Added synthetic time |
+| ---: | ---: | ---: | ---: | ---: |
+| 128 | 133 | 18.973 | 19.908 | 4.9% |
+| 512 | 517 | 73.270 | 76.579 | 4.5% |
+| 2,048 | 2,053 | 288.872 | 300.231 | 3.9% |
+| 4,096 | 4,101 | 571.829 | 602.223 | 5.3% |
+
+Each style pass includes stylesheet extraction, selector parsing/indexing, matching and cascade. The benchmark excludes DOM parsing, layout/paint, allocator calls, RSS and real-page behavior. These synthetic measurements characterize the added predicate on this fixture and do not establish a general page-performance bound.
+
 ## Checked control state
 
 [Selectors Level 3](https://www.w3.org/TR/2011/REC-css3-selectors-20110929/#checked) defines `:checked` for checked checkboxes, checked radio buttons and selected `option` elements. The [HTML Standard](https://html.spec.whatwg.org/multipage/semantics-other.html#selector-checked) defines those matches in terms of checkedness and selectedness state. Checkbox/radio inputs use live DOM checkedness: before interaction it reflects the `checked` boolean attribute when the first `type` attribute identifies `checkbox` or `radio`; attribute values are ignored. Fixture checkbox clicks toggle checkedness; checking a named radio clears its checked peers in the same tree and nearest ancestor form. Both keep the content attribute unchanged. Option selectedness remains derived in lazy style-pass scratch. Every option with a `selected` attribute starts selected. The [HTML select algorithms](https://html.spec.whatwg.org/multipage/form-elements.html#the-select-element) keep only the last explicitly selected option in a single-select; with none explicit, a select whose display size is 1 selects the first enabled option. Multiple selects preserve all explicitly selected options and do not get an implicit default. A present invalid `size` falls back to the default display size; `size=0` and values greater than 1 do not get an implicit default.
