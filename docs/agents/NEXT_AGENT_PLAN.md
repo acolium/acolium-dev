@@ -5,71 +5,70 @@ Date: 2026-10-25
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Latest implementation commit: `244f6c8` (`layout: preserve flow-relative flex alignment`), reviewed at its exact commit by GPT-6 Luna High with no actionable findings.
-- Earlier handover `ec40b2c` corrected stale event-dispatch documentation; this handover reconciles the later Flexbox work and review findings.
+- Latest implementation commit: `372bb4c` (`layout: support row-reverse flex direction`), reviewed at its exact commit by GPT-6 Luna High with no actionable findings.
+- The preceding handover commit `bbabec0` documented `row-reverse` as the next target; the implementation now completes it.
 - No PR is attached. Do not push or create a PR without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
 
 ## Target pursued
 
-Add bounded `flex-wrap: wrap-reverse` support to the existing horizontal row Flexbox subset. Reversing the cross axis must reverse line stacking and flex-relative item alignment while preserving source order, horizontal line order, flow-relative alignment, hit geometry and bounded scratch ownership.
+Add non-inherited `flex-direction` parsing for all four standard keywords, enable `row-reverse` in eligible horizontal rows, preserve distinct flow-relative `justify-content: start|end` semantics, and retain the existing block-flow fallback for column directions. Reversed placement must preserve source order, line membership, fixed gaps, supported sizing, hit geometry and bounded scratch ownership.
 
 ## Completed since the preceding handover
 
-- Earlier work remains complete: text selection direction/events, bounded CSS UI and text-decoration, exception diagnostics, and trusted-fixture listener options/capture dispatch. See prior completed-target records below.
-- `4198d38` added parsed `wrap-reverse`, reverse cross-axis line stacking, scene hit coverage, benchmark observations and related evidence. Its exact reviewer found that flex-relative alignment was not reversed, the roadmap contradicted itself, and the recorded benchmark compared unlike workloads.
-- `0362ab9` corrected flex-relative `flex-start`/`flex-end` alignment and added a geometry regression. Its exact review then found that `start`/`end` must remain distinct flow-relative values.
-- `244f6c8` introduced distinct computed `start`/`end` variants for `align-items` and `align-self`, preserved them under `wrap-reverse`, and added cascade/layout tests and synchronized architecture, evidence and test notes. Its exact review found no actionable issues.
-- `ec40b2c` refreshed the stale handover before the Flexbox work; its exact review found no actionable issues.
+- `372bb4c` added `FlexDirection::{Row,RowReverse,Column,ColumnReverse}`, non-inherited parsing/cascade, and physical main-axis mirroring for nowrap and wrapped rows. Columns keep the block-flow fallback. `justify-content:start|end` is now distinct from `flex-start|flex-end`; tests cover reverse placement, negative free space, fixed gaps, wrapping with `wrap-reverse`, column fallback, and clickable links at their visual positions.
+- The slice added a matched nowrap reverse-row benchmark and updated architecture, roadmap, test, performance and Flexbox evidence. `ComputedStyle` remains 284 bytes and flex item storage remains 32 bytes per buffered item; measured timing differences were small and mixed, so no latency improvement is claimed.
+- Earlier work remains complete: text selection direction/events, bounded CSS UI and text-decoration, exception diagnostics, trusted-fixture listener options/capture dispatch, and the bounded flex-wrap subset. See prior completed-target records below.
 
 ## Commits created since the preceding handover
 
-The previous sequence includes `f9db38f`, `a96fc4d`, `98a04a0`, `4b84271`, `70d7b1a`, `348dc9d`, `3fd81ae`, `ec2501e`, `8af21d2`, `a39d64e`, `3dd5505`, `eadb9ac`, `1101d2e`, `5acf3d3`, `23da377`, `c58542c`, `b42d938`, `d435de1`, `5e70f2e`, `764b910`, `18ad031`, `86a4abd`, `366a896`, `ec6b811`, `7d15751`, `2b29f8f`, `0b93ccf`, `721aad5`, `ec40b2c`, `4198d38`, `0362ab9` and `244f6c8`, plus this documentation/handover commit, whose revision is its Git commit hash.
+`372bb4c` (`layout: support row-reverse flex direction`) is the implementation commit in this handover. Its full commit hash and exact review result are recorded below. Earlier commits and their reviews remain in the history below.
 
 ## Verification actually performed
 
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0 after both `0362ab9` and `244f6c8`. The gate ran workspace/example tests, strict Clippy and local policy checks; the latter run includes the style/layout and interactive-demo suites.
-- Focused `wrap-reverse` layout tests passed, including the flow-relative alias regression. `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed for the implementation sequence.
-- Before the alignment corrections, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/render-smoke.sh` passed on `4198d38`. This was not rerun after later layout corrections. The `4198d38` flex benchmark recorded before/after values later clarified below; it did not isolate reversal overhead.
-- Exact-commit reviews: `ec40b2c` no findings; `4198d38` found three findings; `0362ab9` found the flow-relative alias issue; `244f6c8` no findings. Each correction was committed and reviewed before another commit.
-- No hosted CI was run or added.
+- Focused `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test --locked -p acro-style -p acro-layout -p acro-scene` passed 193 style, 164 layout and 27 scene tests.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0, including workspace/example tests, strict Clippy, formatting and local policy checks.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/render-smoke.sh` matched the refreshed trace fixture. The trace changed only because `ComputedStyle` now prints its default `flex_direction: Row`; render counts and geometry remained unchanged.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/native-render-smoke.sh` passed all nine RGB baselines with tracked render evidence unchanged. The first sandboxed attempt failed at LaunchServices with `-10822`; the same repository script passed with the user's authorized host application access.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. No hosted CI was run or added.
+- Fresh GPT-6 Luna High review of exact commit `372bb4cac909417d85b0f8dac1a35ede580a978a` found no actionable findings. The reviewer confirmed focused suites but did not run the workspace gate or benchmark.
 
 ## Verification not performed
 
-- Native render smoke could not connect to LaunchServices (`-10822`), and no native image capture was obtained for the alignment corrections. No physical keyboard, pointer, text-entry or IME acceptance, Windows/Linux verification, allocator/RSS measurement, full CSS 3.0 or ECMAScript 2026 conformance run, or broad real-page performance measurement was performed.
+- No physical keyboard, pointer, text-entry or IME acceptance, Windows/Linux verification, allocator/RSS measurement, full CSS 3.0 or ECMAScript 2026 conformance run, or broad real-page performance measurement was performed.
 
 ## Before/after observations
 
-- Before `4198d38`, `wrap-reverse` fell back to the initial wrap mode. It now stacks already-formed auto-height row lines from cross-end to cross-start using the existing flex-item buffer.
-- Flex-relative `flex-start`/`flex-end` item alignment now follows the reversed cross-start/cross-end. Flow-relative `start`/`end` stay tied to the supported horizontal writing mode. Center and stretch behavior remain unchanged.
-- Source order, each line's horizontal item order, row sizing, fixed gaps, paint geometry and scene hit targets remain covered by deterministic tests. No retained scratch buffer was added.
+- Before `372bb4c`, every `flex-direction` value fell through the style parser and horizontal items were laid out in normal row direction. Now `row-reverse` mirrors positions after existing sizing/distribution, including each wrapped line; column values parse but keep block-flow layout.
+- Source order, line membership, item size, fixed gaps, tree-order identity and visual link hits are covered by deterministic tests. No new retained scratch storage was added.
+- Two optimized benchmark runs for matched rows measured normal/reverse medians of 2.235/2.239 and 2.277/2.233 µs at 8 items, 5.833/5.796 and 5.791/5.906 µs at 32 items, and 18.187/18.125 and 18.104/18.021 µs at 128 items. These small mixed differences do not establish a latency change. Allocator metadata and real-page performance remain unmeasured.
 
 ## Known limitations and risks
 
-- Wrapped layout remains limited to auto-height rows with known item cross sizes, fixed main sizes and fixed gaps. Definite-height/min-max-height wrapping, `align-content`, columns, wrapped flex growth/shrink, percentages and broader intrinsic sizing remain unsupported.
+- Flexbox remains a bounded subset: columns, `align-content`, full intrinsic sizing and RTL/writing-mode mapping remain unsupported; definite-height/min-max-height wrapping and wrapped flex growth/shrink keep their existing fallback behavior.
 - External-page scripts remain disabled. The JavaScript DOM/WebIDL and interaction surface remains trusted-fixture-only and bounded; external scripts require process isolation, origin/resource policy and adversarial security validation.
-- This work does not establish full CSS 3.0, ECMAScript 2026 or production-browser readiness. Native interaction and cross-platform acceptance remain open.
+- This work does not establish full CSS 3.0, ECMAScript 2026 or production-browser readiness. Native physical interaction and cross-platform acceptance remain open.
 
 ## Why this target stopped
 
-The alignment behavior, its review findings, the roadmap status and benchmark qualification are corrected. The local workspace gate passes and the latest implementation commit received a clean exact review. Continue with the next bounded Flexbox capability.
+The bounded reverse-row behavior passes the full local gate and native visual baselines, and its exact commit review found no actionable findings. Continue the product-readiness sequence; the overall goal remains active.
 
 ## Next bounded target
 
-Support `flex-direction: row-reverse` in eligible horizontal row containers. Keep columns unsupported, preserve DOM/source order and tree-order event identity, and reverse physical main-axis placement using existing item storage. Preserve the standards distinction between flow-relative `justify-content: start|end` and flex-relative `flex-start|flex-end`; verify interaction with wrapping, fixed gaps and currently supported sizing paths before widening eligibility.
+Support the CSS `flex-flow` shorthand for the already-supported `flex-direction` and `flex-wrap` keyword subsets. Parse the two components in either order, reset an omitted component to its initial value, reject duplicate/unsupported components atomically, and preserve cascade order and `!important` behavior. Do not widen layout eligibility or add new axes/sizing behavior.
 
 ## Plan for the next commit sequence
 
-1. Re-read the flex style/parser/cascade path, row positioning helpers, current architecture/testing/performance notes and this handover. Confirm the documented row subset and item eligibility still match code.
-2. Check the current W3C Flexbox and Box Alignment rules for `row-reverse`, line formation and `justify-content` aliases. Keep the target limited to `row|row-reverse`; do not add columns, `order`, RTL/writing-mode support or new sizing modes.
-3. Add a non-inherited computed direction and parser/cascade coverage. Reverse physical main-axis item positions while retaining DOM/source order and existing line membership; keep flow-relative `start`/`end` distinct from flex-relative `flex-start`/`flex-end`.
-4. Add deterministic layout and scene tests for wrapped and nowrap rows, exact gaps/justification, oversized items, supported grow/shrink cases or explicit fallback, source-order painting/hit identity and combined `wrap-reverse` behavior. Compare retained sizes and fallback paths.
-5. Update architecture, roadmap, testing, performance and evidence notes. Run focused tests, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh`, formatting, diff hygiene, the no-hosted-CI guard and an available render smoke. Inspect the complete diff, commit one concern, then obtain a fresh GPT-6 Luna High exact-commit review before any later commit.
+1. Inspect how CSS shorthands are represented, expanded and ordered with longhands/importance; confirm current `flex-direction` and `flex-wrap` initial values and parsing behavior.
+2. Check the current CSS Flexible Box Layout Level 1 grammar for `flex-flow` and the reset semantics when either component is omitted.
+3. Add an atomic grouped shorthand declaration that composes only the supported direction and wrap keywords, in either order, with initial-value resets. Cover invalid values and duplicate components.
+4. Add style/cascade tests for shorthand before/after each longhand, `!important`, one-component forms and invalid atomic rejection; verify the shorthand itself does not alter layout eligibility.
+5. Update architecture, roadmap, testing and evidence notes; run focused tests, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh`, formatting, diff hygiene, the no-hosted-CI guard and relevant smoke checks. Inspect and commit one concern, then obtain a fresh GPT-6 Luna High review of that exact hash before any later commit.
 
 ## Invariants to preserve
 
-- `wrap-reverse` changes cross-start/cross-end, reverses flex-relative cross alignment, and preserves flow-relative `start`/`end` for the current writing mode.
-- Direction changes must not reorder DOM children, listener path order, source ranges, hit identity or tree-order paint sequencing.
+- `row-reverse` changes physical main-axis placement while preserving DOM order, listener path order, source ranges, link identity, tree-order paint sequencing and existing line membership.
+- `flex-direction` and `flex-wrap` remain non-inherited; `flex-flow` shorthand resets omitted components to their initial values and participates in ordinary declaration ordering/importance.
 - Keep main-size eligibility, known cross sizes, gaps, hidden-item behavior, unsupported-case block fallback and retained-capacity accounting deterministic.
 - Keep external-page scripts disabled, hosted CI absent, and the no-PR/no-push rule in force.
 
