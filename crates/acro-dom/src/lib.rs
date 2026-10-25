@@ -1248,10 +1248,11 @@ impl Document {
         Some((tree_root, self.radio_form_owner(id, tree_root), name))
     }
 
-    /// Returns the live value of an HTML text-state input, or `None` for other nodes/types.
+    /// Returns the live value of a supported text-state input or textarea.
     ///
-    /// While the value is clean, it is read from the first `value` content attribute and has
-    /// CR and LF removed. A dirty value is stored independently of that attribute.
+    /// Clean input values come from the first `value` content attribute with CR/LF removed;
+    /// clean textarea values come from descendant text with line endings normalized to LF. Dirty
+    /// values are stored independently of their default source.
     #[must_use]
     pub fn text_input_value(&self, id: NodeId) -> Option<String> {
         self.text_input_value_cow(id).map(Cow::into_owned)
@@ -1265,6 +1266,9 @@ impl Document {
         let NodeKind::Element(element) = &node.kind else {
             return None;
         };
+        if is_textarea(element) {
+            return self.textarea_value_cow(id);
+        }
         if !is_text_input(element) {
             return None;
         }
@@ -1370,6 +1374,9 @@ impl Document {
         if current_dirty_value.is_some_and(|current| textarea_value_matches(current, value)) {
             return Ok(true);
         }
+        let value_changed = !self
+            .textarea_value_cow(id)
+            .is_some_and(|current| textarea_value_matches(&current, value));
         let next_value_bytes = normalized_textarea_value_bytes(value);
         let previous_value_bytes = current_dirty_value.map_or(0, str::len);
         let next_string_payload_bytes = self
@@ -1415,41 +1422,23 @@ impl Document {
         } else {
             *slot = replacement_value;
         }
+        if value_changed {
+            self.store_text_input_caret_offset(id, next_value_bytes);
+            self.store_text_input_selection_anchor_offset(id, None);
+        }
         self.string_payload_bytes = next_string_payload_bytes;
         self.text_input_value_buffer_capacity_bytes = next_value_buffer_capacity_bytes;
         self.mutation_revision = next_revision;
         Ok(true)
     }
 
-    /// Returns the insertion caret's UTF-8 byte offset in a supported text-state input.
+    /// Returns the insertion caret's UTF-8 byte offset in a supported text input or textarea.
     ///
-    /// An input without an explicitly moved caret reports its value start. The offset is always a
-    /// grapheme boundary in the sanitized live value.
+    /// A control without an explicitly moved caret reports its value start. The offset is always
+    /// an extended-grapheme boundary in the normalized live value.
     #[must_use]
     pub fn text_input_caret_offset(&self, id: NodeId) -> Option<usize> {
-        let node = self.nodes.get(id.index())?;
-        let NodeKind::Element(element) = &node.kind else {
-            return None;
-        };
-        if !is_text_input(element) {
-            return None;
-        }
-        let value_len = self
-            .text_input_values
-            .get(id.index())
-            .and_then(Option::as_deref)
-            .map_or_else(
-                || {
-                    element
-                        .attributes
-                        .iter()
-                        .find(|attribute| attribute.name.eq_ignore_ascii_case("value"))
-                        .map_or(0, |attribute| {
-                            sanitized_text_input_value_bytes(&attribute.value)
-                        })
-                },
-                str::len,
-            );
+        let value_len = self.text_control_value_len(id)?;
         Some(
             self.text_input_caret_states
                 .get(id.index())
@@ -1458,7 +1447,7 @@ impl Document {
         )
     }
 
-    /// Returns the ordered selected UTF-8 byte range for a supported text-state input.
+    /// Returns the ordered selected UTF-8 byte range for a supported text input or textarea.
     ///
     /// Both endpoints are extended grapheme boundaries. Collapsed selections return `None`.
     #[must_use]
@@ -1471,7 +1460,7 @@ impl Document {
         (anchor != focus).then_some((anchor.min(focus), anchor.max(focus)))
     }
 
-    /// Returns selection endpoints as UTF-16 code-unit offsets for a supported text-state input.
+    /// Returns selection endpoints as UTF-16 code-unit offsets for a supported text control.
     ///
     /// A collapsed selection returns the caret offset twice. The conversion reads the existing
     /// grapheme-safe UTF-8 state and does not retain JavaScript-specific selection data.
@@ -1518,7 +1507,7 @@ impl Document {
         )
     }
 
-    /// Sets selection endpoints from UTF-16 code-unit offsets for a supported text input.
+    /// Sets selection endpoints from UTF-16 code-unit offsets for a supported text control.
     ///
     /// Offsets are clamped to the sanitized live value and snap to the preceding extended
     /// grapheme boundary. Collapsed ranges use the end offset. The DOM retains UTF-8 anchor and
@@ -1718,7 +1707,7 @@ impl Document {
         Ok(true)
     }
 
-    /// Sets a supported text input's selection endpoints on extended grapheme boundaries.
+    /// Sets a supported text control's selection endpoints on extended grapheme boundaries.
     ///
     /// Equal endpoints produce a collapsed selection. Returns `false` for unsupported inputs or
     /// when the requested range already matches the live selection.
@@ -1786,7 +1775,7 @@ impl Document {
         Ok(true)
     }
 
-    /// Selects the full live value of a supported text-state input.
+    /// Selects the full live value of a supported text input or textarea.
     ///
     /// Returns `false` for nodes and input types outside this bounded text-input subset, or when
     /// the full value is already selected.
@@ -1802,16 +1791,18 @@ impl Document {
         )
     }
 
-    /// Sets the live value of a supported HTML text-state input without changing its attribute.
-    ///
-    /// CR and LF are stripped. The first write marks the value dirty even when it equals the
-    /// current default; dirty payload bytes count against the document string limit. Returns
-    /// `false` for nodes and input types outside this bounded text-input subset.
+    /// Sets the live value of a supported HTML text-state input or textarea without changing its
+    /// default source. Input CR/LF are stripped and textarea line endings normalize to LF. The
+    /// first write marks the value dirty even when it equals the current default; dirty payload
+    /// bytes count against the document string limit.
     pub fn set_text_input_value(&mut self, id: NodeId, value: &str) -> Result<bool, DomError> {
         let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
         let NodeKind::Element(element) = &node.kind else {
             return Ok(false);
         };
+        if is_textarea(element) {
+            return self.set_textarea_value(id, value);
+        }
         if !is_text_input(element) {
             return Ok(false);
         }
@@ -1883,18 +1874,18 @@ impl Document {
         Ok(true)
     }
 
-    /// Appends committed text to the end of an existing text-state input.
+    /// Appends committed text to the end of an existing text input or textarea.
     ///
     /// CR/LF-only commits are ignored. The insertion caret moves to the new value end.
     pub fn append_text_input_value(&mut self, id: NodeId, text: &str) -> Result<bool, DomError> {
         self.insert_text_input_value(id, text, true)
     }
 
-    /// Inserts committed text at the current caret in an existing text-state input.
+    /// Inserts committed text at the current caret in an existing text input or textarea.
     ///
-    /// The input's live value is updated through the same payload and retained-capacity limits as
-    /// [`Self::set_text_input_value`]. CR/LF-only commits are ignored. Returns `false` when no
-    /// supported input value changes.
+    /// The live value uses the same payload and retained-capacity limits as
+    /// [`Self::set_text_input_value`]. Text inputs ignore CR/LF-only commits; textarea preserves
+    /// normalized line breaks. Returns `false` when no supported text-control value changes.
     pub fn insert_text_input_value_at_caret(
         &mut self,
         id: NodeId,
@@ -1915,7 +1906,8 @@ impl Document {
         let NodeKind::Element(element) = &node.kind else {
             return Ok(false);
         };
-        if !is_text_input(element) {
+        let textarea = is_textarea(element);
+        if !textarea && !is_text_input(element) {
             return Ok(false);
         }
 
@@ -1923,14 +1915,19 @@ impl Document {
             .text_input_values
             .get(id.index())
             .and_then(Option::as_deref);
-        let default_value = element
-            .attributes
-            .iter()
-            .find(|attribute| attribute.name.eq_ignore_ascii_case("value"))
-            .map_or("", |attribute| attribute.value.as_ref());
-        let current_value_bytes = current_dirty_value
-            .map_or_else(|| sanitized_text_input_value_bytes(default_value), str::len);
-        let sanitized_text = if text.bytes().any(|byte| matches!(byte, b'\r' | b'\n')) {
+        let current_value = self
+            .text_input_value_cow(id)
+            .expect("the node is a supported text control");
+        let current_value_bytes = current_value.len();
+        let sanitized_text = if textarea {
+            if text.contains('\r') {
+                let mut normalized = String::with_capacity(text.len());
+                append_normalized_textarea_text(text, &mut normalized);
+                Cow::Owned(normalized)
+            } else {
+                Cow::Borrowed(text)
+            }
+        } else if text.bytes().any(|byte| matches!(byte, b'\r' | b'\n')) {
             Cow::Owned(sanitize_text_input_value(text))
         } else {
             Cow::Borrowed(text)
@@ -1996,15 +1993,7 @@ impl Document {
             None
         } else {
             let mut value = String::with_capacity(next_value_bytes);
-            if let Some(current_value) = current_dirty_value {
-                value.push_str(current_value);
-            } else {
-                value.extend(
-                    default_value
-                        .chars()
-                        .filter(|character| !matches!(*character, '\r' | '\n')),
-                );
-            }
+            value.push_str(&current_value);
             value.replace_range(insertion_offset..selection_end, &sanitized_text);
             Some(value)
         };
@@ -2045,7 +2034,7 @@ impl Document {
         Ok(true)
     }
 
-    /// Removes the grapheme cluster immediately before a text-state input's insertion caret.
+    /// Removes the grapheme cluster immediately before a text control's insertion caret.
     ///
     /// A dirty value is truncated in place and retains its existing bounded buffer capacity.
     /// Returns `false` for unsupported nodes and when the caret is at the value start.
@@ -2053,7 +2042,7 @@ impl Document {
         self.delete_text_input_grapheme_at_caret(id, false)
     }
 
-    /// Removes the grapheme cluster immediately after a text-state input's insertion caret.
+    /// Removes the grapheme cluster immediately after a text control's insertion caret.
     ///
     /// A dirty value is updated in place and retains its existing bounded buffer capacity.
     /// Returns `false` for unsupported nodes and when the caret is at the value end.
@@ -2066,42 +2055,18 @@ impl Document {
         id: NodeId,
         forward: bool,
     ) -> Result<bool, DomError> {
-        let supported = self.nodes.get(id.index()).is_some_and(
-            |node| matches!(&node.kind, NodeKind::Element(element) if is_text_input(element)),
-        );
-        if !supported {
+        let Some(current_value) = self.text_input_value_cow(id) else {
             return Ok(false);
-        }
+        };
 
         let dirty_value = self
             .text_input_values
             .get(id.index())
             .and_then(Option::as_deref);
-        let default_value = self
-            .nodes
-            .get(id.index())
-            .and_then(|node| match &node.kind {
-                NodeKind::Element(element) => Some(
-                    element
-                        .attributes
-                        .iter()
-                        .find(|attribute| attribute.name.eq_ignore_ascii_case("value"))
-                        .map_or("", |attribute| attribute.value.as_ref()),
-                ),
-                NodeKind::Document | NodeKind::Text(_) => None,
-            })
-            .expect("the supported input node exists");
-        let mut clean_value = dirty_value
-            .is_none()
-            .then(|| sanitize_text_input_value(default_value));
-        let current_value = dirty_value.unwrap_or_else(|| {
-            clean_value
-                .as_deref()
-                .expect("a clean input value was sanitized")
-        });
+        let current_value = current_value.as_ref();
         let caret_offset = self
             .text_input_caret_offset(id)
-            .expect("the supported input node has a caret")
+            .expect("the supported text control has a caret")
             .min(current_value.len());
         let delete_range = self.text_input_selection_range(id).or_else(|| {
             if forward {
@@ -2140,11 +2105,9 @@ impl Document {
             return Ok(true);
         }
 
-        let value = clean_value
-            .as_mut()
-            .expect("a clean input value was sanitized");
+        let mut value = current_value.to_owned();
         value.replace_range(delete_from..delete_to, "");
-        self.set_text_input_value(id, value)?;
+        self.set_text_input_value(id, &value)?;
         self.store_text_input_caret_offset(id, delete_from);
         self.store_text_input_selection_anchor_offset(id, None);
         Ok(true)
@@ -2152,9 +2115,9 @@ impl Document {
 
     /// Returns whether a supported button or input is disabled by itself or an ancestor fieldset.
     ///
-    /// Supported inputs are checkbox, radio and the bounded text-value state. The first legend
-    /// element child of each disabled fieldset exempts its descendants from that fieldset's
-    /// disabled state. Returns `None` for other nodes and unsupported controls.
+    /// Supported inputs are checkbox, radio and text-state controls. The first legend element
+    /// child of each disabled fieldset exempts its descendants from that fieldset's disabled
+    /// state. Returns `None` for other nodes and unsupported controls.
     #[must_use]
     pub fn supported_form_control_is_disabled(&self, id: NodeId) -> Option<bool> {
         let node = self.node(id)?;
@@ -2164,6 +2127,7 @@ impl Document {
         if !(is_checkbox_input(element)
             || is_radio_input(element)
             || is_text_input(element)
+            || is_textarea(element)
             || element.tag_name.eq_ignore_ascii_case("button"))
         {
             return None;
@@ -2207,6 +2171,18 @@ impl Document {
             return None;
         };
         is_text_input(element).then(|| has_attribute(element, "readonly"))
+    }
+
+    /// Returns whether a supported text control has the boolean `readonly` attribute.
+    ///
+    /// Attribute values are ignored. Returns `None` for other nodes and unsupported controls.
+    #[must_use]
+    pub fn text_control_is_read_only(&self, id: NodeId) -> Option<bool> {
+        let node = self.node(id)?;
+        let NodeKind::Element(element) = node.kind() else {
+            return None;
+        };
+        (is_text_input(element) || is_textarea(element)).then(|| has_attribute(element, "readonly"))
     }
 
     /// Resolves an explicit `<label for>` reference to a supported control in the same tree.
@@ -3205,6 +3181,76 @@ impl Document {
             .map_or(&[], |index| index.node_ids.as_slice())
     }
 
+    fn text_control_value_len(&self, id: NodeId) -> Option<usize> {
+        let node = self.nodes.get(id.index())?;
+        let NodeKind::Element(element) = &node.kind else {
+            return None;
+        };
+        if let Some(value) = self
+            .text_input_values
+            .get(id.index())
+            .and_then(Option::as_deref)
+        {
+            return Some(value.len());
+        }
+        if is_textarea(element) {
+            if let Some(first_child) = node.first_child {
+                if node.last_child == Some(first_child) {
+                    if let Some(Node {
+                        kind: NodeKind::Text(text),
+                        ..
+                    }) = self.nodes.get(first_child.index())
+                    {
+                        if !text.contains('\r') {
+                            return Some(text.len());
+                        }
+                    }
+                }
+            } else {
+                return Some(0);
+            }
+            let mut byte_len = 0usize;
+            let mut pending_carriage_return = false;
+            let mut current = node.first_child;
+            while let Some(node_id) = current {
+                if let Some(Node {
+                    kind: NodeKind::Text(text),
+                    ..
+                }) = self.nodes.get(node_id.index())
+                {
+                    for character in text.chars() {
+                        if pending_carriage_return {
+                            byte_len += 1;
+                            pending_carriage_return = false;
+                            if character == '\n' {
+                                continue;
+                            }
+                        }
+                        if character == '\r' {
+                            pending_carriage_return = true;
+                        } else {
+                            byte_len += character.len_utf8();
+                        }
+                    }
+                }
+                current = self.next_node_within_subtree(node_id, id);
+            }
+            return Some(byte_len + usize::from(pending_carriage_return));
+        }
+        if !is_text_input(element) {
+            return None;
+        }
+        Some(
+            element
+                .attributes
+                .iter()
+                .find(|attribute| attribute.name.eq_ignore_ascii_case("value"))
+                .map_or(0, |attribute| {
+                    sanitized_text_input_value_bytes(&attribute.value)
+                }),
+        )
+    }
+
     fn next_mutation_revision(&self) -> Result<u64, DomError> {
         self.mutation_revision
             .checked_add(1)
@@ -3467,6 +3513,7 @@ fn is_supported_label_control(element: &ElementData) -> bool {
         || is_checkbox_input(element)
         || is_radio_input(element)
         || is_text_input(element)
+        || is_textarea(element)
 }
 
 fn is_checkbox_input(element: &ElementData) -> bool {
@@ -3583,6 +3630,10 @@ fn is_text_input(element: &ElementData) -> bool {
     ]
     .iter()
     .any(|known_type| input_type.eq_ignore_ascii_case(known_type))
+}
+
+fn is_textarea(element: &ElementData) -> bool {
+    element.tag_name.eq_ignore_ascii_case("textarea")
 }
 
 fn input_type(element: &ElementData) -> Option<&str> {
@@ -4620,7 +4671,11 @@ mod tests {
             document.textarea_value_cow(textarea),
             Some(Cow::Owned(value)) if value == "first\nsecond\nthird"
         ));
-        assert_eq!(document.text_input_value(textarea), None);
+        assert_eq!(
+            document.text_input_value(textarea).as_deref(),
+            Some("first\nsecond\nthird"),
+            "the shared text-control value accessor includes textarea"
+        );
         document.set_text_node_data(first, "changed\r").unwrap();
         assert_eq!(
             document.textarea_value(textarea).as_deref(),
@@ -4662,6 +4717,140 @@ mod tests {
         assert_eq!(
             snapshot.textarea_value(textarea).as_deref(),
             Some("live\nvalue\nlast")
+        );
+    }
+
+    #[test]
+    fn textarea_reuses_grapheme_safe_text_control_selection_and_editing_state() {
+        let mut document = Document::new();
+        let textarea = document
+            .create_element("textarea", vec![Attribute::new("readonly", "false")])
+            .unwrap();
+        let family = "👨‍👩‍👧‍👦";
+        let default = format!("A{family}\r\nB");
+        let text = document.create_text(default.as_str()).unwrap();
+        document.append_child(document.root(), textarea).unwrap();
+        document.append_child(textarea, text).unwrap();
+
+        assert_eq!(document.text_control_is_read_only(textarea), Some(true));
+        assert_eq!(document.text_input_caret_offset(textarea), Some(0));
+        assert_eq!(
+            document.set_text_input_selection_offsets_utf16(
+                textarea,
+                1,
+                1 + family.encode_utf16().count(),
+                TextInputSelectionDirection::Forward,
+            ),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_selection_range(textarea),
+            Some((1, 1 + family.len()))
+        );
+        assert_eq!(
+            document.text_input_selection_offsets_utf16(textarea),
+            Some((1, 1 + family.encode_utf16().count()))
+        );
+
+        assert_eq!(
+            document.set_text_input_value(textarea, "live\r\nvalue"),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_value(textarea).as_deref(),
+            Some("live\nvalue")
+        );
+        assert_eq!(
+            document.text_input_caret_offset(textarea),
+            Some("live\nvalue".len()),
+            "a changed script value places the caret at its normalized end"
+        );
+        assert_eq!(document.text_input_selection_range(textarea), None);
+        assert!(
+            document.node(text).is_some_and(|node| matches!(
+                node.kind(),
+                NodeKind::Text(value) if value.as_ref() == default
+            )),
+            "live edits leave textarea child text unchanged"
+        );
+
+        assert_eq!(
+            document.set_text_input_selection_offsets(textarea, 0, 4),
+            Ok(true)
+        );
+        assert_eq!(
+            document.insert_text_input_value_at_caret(textarea, "new\r\nline"),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_value(textarea).as_deref(),
+            Some("new\nline\nvalue")
+        );
+        assert_eq!(
+            document.text_input_caret_offset(textarea),
+            Some("new\nline".len())
+        );
+        assert_eq!(document.text_input_selection_range(textarea), None);
+        assert_eq!(
+            document.delete_text_input_grapheme_backward(textarea),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_value(textarea).as_deref(),
+            Some("new\nlin\nvalue")
+        );
+        assert_eq!(
+            document.memory_stats().text_input_value_payload_bytes,
+            "new\nlin\nvalue".len()
+        );
+    }
+
+    #[test]
+    fn textarea_is_a_disabled_control_and_keeps_the_first_legend_exemption() {
+        let mut document = Document::new();
+        let fieldset = document
+            .create_element("fieldset", vec![Attribute::new("disabled", "")])
+            .unwrap();
+        let legend = document.create_element("legend", vec![]).unwrap();
+        let legend_textarea = document.create_element("textarea", vec![]).unwrap();
+        let outside_textarea = document.create_element("textarea", vec![]).unwrap();
+        let direct_disabled = document
+            .create_element("textarea", vec![Attribute::new("disabled", "")])
+            .unwrap();
+        let label = document
+            .create_element("label", vec![Attribute::new("for", "textarea")])
+            .unwrap();
+        let labeled_textarea = document
+            .create_element("textarea", vec![Attribute::new("id", "textarea")])
+            .unwrap();
+        document.append_child(document.root(), fieldset).unwrap();
+        document.append_child(fieldset, legend).unwrap();
+        document.append_child(legend, legend_textarea).unwrap();
+        document.append_child(fieldset, outside_textarea).unwrap();
+        document
+            .append_child(document.root(), direct_disabled)
+            .unwrap();
+        document.append_child(document.root(), label).unwrap();
+        document
+            .append_child(document.root(), labeled_textarea)
+            .unwrap();
+
+        assert_eq!(
+            document.supported_form_control_is_disabled(legend_textarea),
+            Some(false)
+        );
+        assert_eq!(
+            document.supported_form_control_is_disabled(outside_textarea),
+            Some(true)
+        );
+        assert_eq!(
+            document.supported_form_control_is_disabled(direct_disabled),
+            Some(true)
+        );
+        assert_eq!(
+            document.explicit_supported_label_control(label),
+            Some(labeled_textarea),
+            "an explicit supported label may target textarea"
         );
     }
 
