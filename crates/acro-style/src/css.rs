@@ -21,7 +21,11 @@ const HOVERED_NODE_BITS: usize = 64;
 pub(super) enum Property {
     Color(Color),
     BackgroundColor(Color),
-    BorderColor(Option<Color>),
+    BorderColor([Option<Color>; 4]),
+    BorderTopColor(Option<Color>),
+    BorderRightColor(Option<Color>),
+    BorderBottomColor(Option<Color>),
+    BorderLeftColor(Option<Color>),
     BorderStyles([BorderStyle; 4]),
     BorderTopStyle(BorderStyle),
     BorderRightStyle(BorderStyle),
@@ -2878,8 +2882,24 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BackgroundColor)
                 .into_iter()
                 .collect(),
-            "border-color" => parse_border_color(value)
+            "border-color" => parse_border_colors(value)
                 .map(Property::BorderColor)
+                .into_iter()
+                .collect(),
+            "border-top-color" => parse_border_color(value)
+                .map(Property::BorderTopColor)
+                .into_iter()
+                .collect(),
+            "border-right-color" => parse_border_color(value)
+                .map(Property::BorderRightColor)
+                .into_iter()
+                .collect(),
+            "border-bottom-color" => parse_border_color(value)
+                .map(Property::BorderBottomColor)
+                .into_iter()
+                .collect(),
+            "border-left-color" => parse_border_color(value)
+                .map(Property::BorderLeftColor)
                 .into_iter()
                 .collect(),
             "border-style" => parse_border_styles(value)
@@ -3354,6 +3374,60 @@ fn parse_border_color(source: &str) -> Option<Option<Color>> {
     }
 }
 
+fn parse_border_colors(source: &str) -> Option<[Option<Color>; 4]> {
+    let mut components = [""; 4];
+    let count = split_top_level_components(source, &mut components)?;
+    if count == 0 {
+        return None;
+    }
+
+    let mut values = [None; 4];
+    for (index, component) in components.iter().take(count).enumerate() {
+        values[index] = parse_border_color(component)?;
+    }
+    match count {
+        1 => Some([values[0]; 4]),
+        2 => Some([values[0], values[1], values[0], values[1]]),
+        3 => Some([values[0], values[1], values[2], values[1]]),
+        4 => Some(values),
+        _ => None,
+    }
+}
+
+fn split_top_level_components<'a, const N: usize>(
+    source: &'a str,
+    components: &mut [&'a str; N],
+) -> Option<usize> {
+    let mut component_count = 0;
+    let mut component_start = None;
+    let mut function_depth = 0_usize;
+
+    for (index, character) in source.char_indices() {
+        if function_depth == 0 && matches!(character, ' ' | '\t' | '\n' | '\u{000c}' | '\r') {
+            if let Some(start) = component_start.take() {
+                *components.get_mut(component_count)? = source.get(start..index)?;
+                component_count += 1;
+            }
+            continue;
+        }
+
+        if component_start.is_none() {
+            component_start = Some(index);
+        }
+        match character {
+            '(' => function_depth = function_depth.checked_add(1)?,
+            ')' => function_depth = function_depth.checked_sub(1)?,
+            _ => {}
+        }
+    }
+
+    if let Some(start) = component_start {
+        *components.get_mut(component_count)? = source.get(start..source.len())?;
+        component_count += 1;
+    }
+    (function_depth == 0).then_some(component_count)
+}
+
 fn parse_border_style_value(source: &str) -> Option<BorderStyle> {
     if source.eq_ignore_ascii_case("none") {
         Some(BorderStyle::None)
@@ -3397,40 +3471,8 @@ fn parse_border_width_value(source: &str) -> Option<f32> {
 
 fn parse_border_shorthand(source: &str) -> Option<[Property; 3]> {
     let mut components = [""; 3];
-    let mut component_count = 0;
-    let mut component_start = None;
-    let mut function_depth = 0_usize;
-
-    for (index, character) in source.char_indices() {
-        if function_depth == 0 && matches!(character, ' ' | '\t' | '\n' | '\u{000c}' | '\r') {
-            if let Some(start) = component_start.take() {
-                push_border_component(
-                    &mut components,
-                    &mut component_count,
-                    source.get(start..index)?,
-                )?;
-            }
-            continue;
-        }
-
-        if component_start.is_none() {
-            component_start = Some(index);
-        }
-        match character {
-            '(' => function_depth = function_depth.checked_add(1)?,
-            ')' => function_depth = function_depth.checked_sub(1)?,
-            _ => {}
-        }
-    }
-
-    if let Some(start) = component_start {
-        push_border_component(
-            &mut components,
-            &mut component_count,
-            source.get(start..source.len())?,
-        )?;
-    }
-    if function_depth != 0 || component_count == 0 {
+    let component_count = split_top_level_components(source, &mut components)?;
+    if component_count == 0 {
         return None;
     }
 
@@ -3477,18 +3519,8 @@ fn parse_border_shorthand(source: &str) -> Option<[Property; 3]> {
     Some([
         Property::BorderWidths(widths),
         Property::BorderStyles([style; 4]),
-        Property::BorderColor(color.unwrap_or(None)),
+        Property::BorderColor([color.unwrap_or(None); 4]),
     ])
-}
-
-fn push_border_component<'a>(
-    components: &mut [&'a str; 3],
-    component_count: &mut usize,
-    component: &'a str,
-) -> Option<()> {
-    *components.get_mut(*component_count)? = component;
-    *component_count += 1;
-    Some(())
 }
 
 fn parse_border_widths(source: &str) -> Option<[f32; 4]> {
@@ -4139,7 +4171,7 @@ mod tests {
             [
                 Property::Color(Color::rgba(0x11, 0x22, 0x33, 0x44)),
                 Property::BackgroundColor(Color::rgba(0x12, 0x34, 0x56, 0x78)),
-                Property::BorderColor(Some(Color::rgba(0xaa, 0xbb, 0xcc, 0xdd))),
+                Property::BorderColor([Some(Color::rgba(0xaa, 0xbb, 0xcc, 0xdd)); 4]),
             ]
         );
     }
@@ -4195,7 +4227,7 @@ mod tests {
             [
                 Property::Color(Color::rgb(255, 0, 255)),
                 Property::BackgroundColor(Color::rgb(0, 255, 0)),
-                Property::BorderColor(Some(Color::rgb(0, 128, 128))),
+                Property::BorderColor([Some(Color::rgb(0, 128, 128)); 4]),
             ]
         );
     }
@@ -4471,9 +4503,46 @@ mod tests {
             [
                 Property::BorderWidths([1.0, 2.0, 3.0, 4.0]),
                 Property::BorderStyles([BorderStyle::Solid; 4]),
-                Property::BorderColor(None),
+                Property::BorderColor([None; 4]),
+                Property::BorderColor([
+                    Some(Color::rgb(255, 0, 0)),
+                    Some(Color::rgb(0, 0, 255)),
+                    Some(Color::rgb(255, 0, 0)),
+                    Some(Color::rgb(0, 0, 255)),
+                ]),
             ]
         );
+    }
+
+    #[test]
+    fn expands_border_colors_and_parses_each_side_longhand() {
+        let red = Some(Color::rgb(255, 0, 0));
+        let blue = Some(Color::rgb(0, 0, 255));
+        let green = Some(Color::rgb(0, 128, 0));
+        let rgb = Some(Color::rgb(1, 2, 3));
+        assert_eq!(
+            parse_declarations(
+                "border-color: red; border-color: red blue; border-color: red blue green; border-color: rgb(1, 2, 3) blue green currentColor; border-top-color: CURRENTCOLOR; border-right-color: #1234; border-bottom-color: teal; border-left-color: transparent;"
+            ),
+            [
+                Property::BorderColor([red; 4]),
+                Property::BorderColor([red, blue, red, blue]),
+                Property::BorderColor([red, blue, green, blue]),
+                Property::BorderColor([rgb, blue, green, None]),
+                Property::BorderTopColor(None),
+                Property::BorderRightColor(Some(Color::rgba(0x11, 0x22, 0x33, 0x44))),
+                Property::BorderBottomColor(Some(Color::rgb(0, 128, 128))),
+                Property::BorderLeftColor(Some(Color::TRANSPARENT)),
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_border_color_lists_atomically() {
+        assert!(parse_declarations(
+            "border-color:; border-color: red blue green black white; border-color: rgb(1, 2, 3; border-color: red invalid; border-color: currentColor blue red invalid;"
+        )
+        .is_empty());
     }
 
     #[test]
@@ -4486,10 +4555,10 @@ mod tests {
                 Property::BorderStyles([BorderStyle::Hidden; 4]),
                 Property::BorderWidths([3.0; 4]),
                 Property::BorderStyles([BorderStyle::Hidden; 4]),
-                Property::BorderColor(None),
+                Property::BorderColor([None; 4]),
                 Property::BorderWidths([2.0; 4]),
                 Property::BorderStyles([BorderStyle::Hidden; 4]),
-                Property::BorderColor(Some(Color::rgb(0, 0, 255))),
+                Property::BorderColor([Some(Color::rgb(0, 0, 255)); 4]),
             ]
         );
     }
@@ -4572,25 +4641,25 @@ mod tests {
             [
                 Property::BorderWidths([2.0; 4]),
                 Property::BorderStyles([BorderStyle::Solid; 4]),
-                Property::BorderColor(Some(Color::rgb(1, 2, 3))),
+                Property::BorderColor([Some(Color::rgb(1, 2, 3)); 4]),
                 Property::BorderWidths([0.0; 4]),
                 Property::BorderStyles([BorderStyle::None; 4]),
-                Property::BorderColor(None),
+                Property::BorderColor([None; 4]),
                 Property::BorderWidths([3.0; 4]),
                 Property::BorderStyles([BorderStyle::Solid; 4]),
-                Property::BorderColor(None),
+                Property::BorderColor([None; 4]),
                 Property::BorderWidths([3.0; 4]),
                 Property::BorderStyles([BorderStyle::None; 4]),
-                Property::BorderColor(Some(Color::rgb(255, 0, 0))),
+                Property::BorderColor([Some(Color::rgb(255, 0, 0)); 4]),
                 Property::BorderWidths([1.0; 4]),
                 Property::BorderStyles([BorderStyle::Solid; 4]),
-                Property::BorderColor(Some(Color::rgb(255, 0, 0))),
+                Property::BorderColor([Some(Color::rgb(255, 0, 0)); 4]),
                 Property::BorderWidths([3.0; 4]),
                 Property::BorderStyles([BorderStyle::Solid; 4]),
-                Property::BorderColor(Some(Color::rgb(0, 0, 255))),
+                Property::BorderColor([Some(Color::rgb(0, 0, 255)); 4]),
                 Property::BorderWidths([5.0; 4]),
                 Property::BorderStyles([BorderStyle::Solid; 4]),
-                Property::BorderColor(None),
+                Property::BorderColor([None; 4]),
             ]
         );
     }

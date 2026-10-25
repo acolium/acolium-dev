@@ -9871,7 +9871,7 @@ mod tests {
         assert_eq!(block.rect.origin, acro_geometry::Point::new(7.0, 4.0));
         assert_eq!(block.rect.size, Size::new(82.0, 56.0));
         assert_eq!(block.border.used_widths(), [1.0, 2.0, 3.0, 4.0]);
-        assert_eq!(block.border.color, acro_style::Color::rgb(18, 52, 86));
+        assert_eq!(block.border.colors, [acro_style::Color::rgb(18, 52, 86); 4]);
         assert_eq!(
             layout.text[0].rect.origin,
             acro_geometry::Point::new(19.0, 11.0)

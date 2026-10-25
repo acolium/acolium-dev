@@ -1393,14 +1393,14 @@ impl WgpuRenderer {
                     outer,
                     inner,
                     solid_sides,
-                    color,
+                    colors,
                 } => {
                     if !append_rounded_border(
                         &mut self.vertices,
                         *outer,
                         *inner,
                         *solid_sides,
-                        *color,
+                        *colors,
                         scale_factor,
                         viewport,
                     ) {
@@ -2701,7 +2701,7 @@ fn append_rounded_border(
     outer: RoundedRect,
     inner: RoundedRect,
     solid_sides: [bool; 4],
-    color: Color,
+    colors: [Color; 4],
     scale_factor: f32,
     viewport: Size,
 ) -> bool {
@@ -2749,9 +2749,10 @@ fn append_rounded_border(
         return false;
     }
 
-    let linear_color = color_to_linear_array(color);
+    let linear_colors = colors.map(color_to_linear_array);
     for index in 0..outer_count {
-        if !solid_sides[rounded_border_side(index, segments)] {
+        let side = rounded_border_side(index, segments);
+        if !solid_sides[side] {
             continue;
         }
         let next = (index + 1) % outer_count;
@@ -2760,7 +2761,7 @@ fn append_rounded_border(
             outer_points[index],
             outer_points[next],
             inner_points[next],
-            linear_color,
+            linear_colors[side],
             viewport,
         );
         append_rounded_triangle(
@@ -2768,7 +2769,7 @@ fn append_rounded_border(
             outer_points[index],
             inner_points[next],
             inner_points[index],
-            linear_color,
+            linear_colors[side],
             viewport,
         );
     }
@@ -3289,7 +3290,7 @@ mod tests {
                 outer,
                 inner,
                 solid_sides,
-                Color::rgb(12, 34, 56),
+                [Color::rgb(12, 34, 56); 4],
                 2.0,
                 Size::new(100.0, 80.0),
             ));
@@ -3305,7 +3306,7 @@ mod tests {
             outer,
             inner,
             mixed_sides,
-            Color::rgb(12, 34, 56),
+            [Color::rgb(12, 34, 56); 4],
             2.0,
             Size::new(100.0, 80.0),
         ));
@@ -3318,11 +3319,68 @@ mod tests {
             outer,
             inner,
             [false; 4],
-            Color::rgb(12, 34, 56),
+            [Color::rgb(12, 34, 56); 4],
             2.0,
             Size::new(100.0, 80.0),
         ));
         assert!(hidden_vertices.is_empty());
+    }
+
+    #[test]
+    fn rounded_border_emits_the_color_for_each_contour_side_without_growth() {
+        let outer = RoundedRect::uniform(Rect::new(8.0, 10.0, 80.0, 50.0), 14.0);
+        let inner = outer.inset([2.0; 4]);
+        let colors = [
+            Color::rgb(255, 0, 0),
+            Color::rgb(0, 128, 0),
+            Color::rgb(0, 0, 255),
+            Color::rgb(255, 255, 0),
+        ];
+        let segments = rounded_segments(outer, 2.0);
+        let outline_count = 4 * segments + 4;
+        let mut vertices = Vec::with_capacity(outline_count * 6);
+        let capacity = vertices.capacity();
+
+        assert!(append_rounded_border(
+            &mut vertices,
+            outer,
+            inner,
+            [true; 4],
+            colors,
+            2.0,
+            Size::new(100.0, 80.0),
+        ));
+        assert_eq!(vertices.len(), outline_count * 6);
+        assert_eq!(vertices.capacity(), capacity);
+        for segment in 0..outline_count {
+            let expected = color_to_linear_array(colors[rounded_border_side(segment, segments)]);
+            assert!(
+                vertices[segment * 6..segment * 6 + 6]
+                    .iter()
+                    .all(|vertex| vertex.color == expected)
+            );
+        }
+
+        let square = RoundedRect::uniform(Rect::new(8.0, 10.0, 80.0, 50.0), 0.0);
+        let mut square_vertices = Vec::new();
+        assert!(append_rounded_border(
+            &mut square_vertices,
+            square,
+            square.inset([2.0; 4]),
+            [true; 4],
+            colors,
+            2.0,
+            Size::new(100.0, 80.0),
+        ));
+        assert_eq!(square_vertices.len(), 8 * 6);
+        for segment in 0..8 {
+            let expected = color_to_linear_array(colors[rounded_border_side(segment, 1)]);
+            assert!(
+                square_vertices[segment * 6..segment * 6 + 6]
+                    .iter()
+                    .all(|vertex| vertex.color == expected)
+            );
+        }
     }
 
     #[test]
