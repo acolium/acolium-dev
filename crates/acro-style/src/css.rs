@@ -3648,6 +3648,7 @@ fn parse_text_decoration_line(source: &str) -> Option<TextDecorationLine> {
     match source.to_ascii_lowercase().as_str() {
         "none" => Some(TextDecorationLine::None),
         "underline" => Some(TextDecorationLine::Underline),
+        "overline" => Some(TextDecorationLine::Overline),
         "line-through" => Some(TextDecorationLine::LineThrough),
         _ => None,
     }
@@ -5553,7 +5554,7 @@ mod tests {
     fn parses_bounded_text_decoration_values() {
         assert_eq!(
             parse_declarations(
-                "text-decoration: underline; text-decoration-line: NONE; text-decoration-line: overline; text-decoration: underline solid; text-decoration-style: DOUBLE; text-decoration: double underline; text-decoration: double; text-decoration: underline dotted; text-decoration: underline underline; text-decoration-style: dotted; text-decoration: underline red; text-decoration-line: LINE-THROUGH; text-decoration: line-through double; text-decoration-line: underline line-through;"
+                "text-decoration: underline; text-decoration-line: NONE; text-decoration-line: blink; text-decoration: underline solid; text-decoration-style: DOUBLE; text-decoration: double underline; text-decoration: double; text-decoration: underline dotted; text-decoration: underline underline; text-decoration-style: dotted; text-decoration: underline red; text-decoration-line: LINE-THROUGH; text-decoration: line-through double; text-decoration-line: underline line-through; text-decoration-line: OVERLINE; text-decoration: overline double;"
             ),
             [
                 Property::TextDecorationLine(TextDecorationLine::Underline),
@@ -5572,6 +5573,10 @@ mod tests {
                 Property::TextDecorationStyle(TextDecorationStyle::Double),
                 Property::TextDecorationLine(TextDecorationLine::LineThrough),
                 Property::TextDecorationLine(TextDecorationLine::LineThrough),
+                Property::TextDecorationColor(None),
+                Property::TextDecorationStyle(TextDecorationStyle::Double),
+                Property::TextDecorationLine(TextDecorationLine::Overline),
+                Property::TextDecorationLine(TextDecorationLine::Overline),
                 Property::TextDecorationColor(None),
                 Property::TextDecorationStyle(TextDecorationStyle::Double),
             ]

@@ -246,6 +246,7 @@ pub enum TextDecorationLine {
     #[default]
     None,
     Underline,
+    Overline,
     LineThrough,
 }
 
@@ -2396,6 +2397,24 @@ mod tests {
         assert_eq!(cascade.text_decoration_color, super::Color::rgb(0, 128, 0));
         let reset_color = styles.get(node_with_id(&document, "reset-color"));
         assert_eq!(reset_color.text_decoration_color, reset_color.color);
+    }
+
+    #[test]
+    fn text_decoration_overline_keeps_its_origin_for_descendants() {
+        let document = parse(
+            "<span id='origin' style='color:red;text-decoration:overline double'><span id='child' style='color:blue;text-decoration:line-through;text-decoration-color:green'>over</span></span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let origin = styles.get(node_with_id(&document, "origin"));
+        let child = styles.get(node_with_id(&document, "child"));
+
+        assert_eq!(origin.text_decoration_line, TextDecorationLine::Overline);
+        assert_eq!(child.text_decoration_line, TextDecorationLine::Overline);
+        assert_eq!(origin.text_decoration_style, TextDecorationStyle::Double);
+        assert_eq!(child.text_decoration_style, TextDecorationStyle::Double);
+        assert_eq!(origin.text_decoration_color, super::Color::rgb(255, 0, 0));
+        assert_eq!(child.text_decoration_color, origin.text_decoration_color);
     }
 
     #[test]

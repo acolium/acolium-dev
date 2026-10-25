@@ -376,8 +376,8 @@ pub fn build_display_list_with_images(
         color: layout.canvas_background.color,
     });
 
-    let mut underline_commands = [None; 2];
-    let mut active_underline_style = None;
+    let mut below_text_decoration_commands = [None; 2];
+    let mut active_below_text_decoration = None;
     let mut pending_line_through_rects = [None; 2];
     let mut pending_line_through_style = None;
     let mut pending_line_through_color = None;
@@ -395,8 +395,8 @@ pub fn build_display_list_with_images(
                 &mut pending_line_through_color,
                 &mut pending_line_through_style,
             );
-            underline_commands = [None; 2];
-            active_underline_style = None;
+            below_text_decoration_commands = [None; 2];
+            active_below_text_decoration = None;
             link_merge_allowed = false;
             continue;
         }
@@ -409,8 +409,8 @@ pub fn build_display_list_with_images(
             );
             commands.push(DisplayCommand::SetClip { rect: clip_rect });
             current_clip = clip_rect;
-            underline_commands = [None; 2];
-            active_underline_style = None;
+            below_text_decoration_commands = [None; 2];
+            active_below_text_decoration = None;
             link_merge_allowed = false;
         }
         if clip_state.context_id != current_clip_context {
@@ -424,8 +424,8 @@ pub fn build_display_list_with_images(
                 context_id: clip_state.context_id,
             });
             current_clip_context = clip_state.context_id;
-            underline_commands = [None; 2];
-            active_underline_style = None;
+            below_text_decoration_commands = [None; 2];
+            active_below_text_decoration = None;
             link_merge_allowed = false;
         }
         match item.kind {
@@ -455,8 +455,8 @@ pub fn build_display_list_with_images(
                         cursor: fragment.cursor,
                     });
                 }
-                underline_commands = [None; 2];
-                active_underline_style = None;
+                below_text_decoration_commands = [None; 2];
+                active_below_text_decoration = None;
                 link_merge_allowed = false;
             }
             PaintItemKind::Image => {
@@ -520,8 +520,8 @@ pub fn build_display_list_with_images(
                         color: Color::rgb(224, 224, 224),
                     });
                 }
-                underline_commands = [None; 2];
-                active_underline_style = None;
+                below_text_decoration_commands = [None; 2];
+                active_below_text_decoration = None;
                 link_merge_allowed = link_region_index.is_some();
             }
             PaintItemKind::Text => {
@@ -628,63 +628,119 @@ pub fn build_display_list_with_images(
                         clip_context_id: encoded_clip_context_id(clip_state.context_id),
                     });
                 }
-                let mut underline_merged = false;
-                if fragment.text_decoration_line == TextDecorationLine::Underline
-                    && is_hittable_rect(fragment.rect)
-                {
-                    if active_underline_style != Some(fragment.text_decoration_style) {
-                        underline_commands = [None; 2];
-                        active_underline_style = Some(fragment.text_decoration_style);
-                    }
-                    let lower_underline_rect = Rect::new(
-                        fragment.rect.origin.x,
-                        fragment.rect.origin.y + (fragment.rect.size.height - 1.0).max(0.0),
-                        fragment.rect.size.width,
-                        1.0,
-                    );
-                    let underline_rects = match fragment.text_decoration_style {
-                        TextDecorationStyle::Solid => [None, Some(lower_underline_rect)],
-                        TextDecorationStyle::Double => [
+                let mut decoration_merged = false;
+                let below_text_decoration_rects = match (
+                    fragment.text_decoration_line,
+                    fragment.text_decoration_style,
+                ) {
+                    (TextDecorationLine::Underline, TextDecorationStyle::Solid)
+                        if is_hittable_rect(fragment.rect) =>
+                    {
+                        [
+                            None,
                             Some(Rect::new(
-                                lower_underline_rect.origin.x,
-                                lower_underline_rect.origin.y - 2.0,
-                                lower_underline_rect.size.width,
-                                lower_underline_rect.size.height,
+                                fragment.rect.origin.x,
+                                fragment.rect.origin.y + (fragment.rect.size.height - 1.0).max(0.0),
+                                fragment.rect.size.width,
+                                1.0,
                             )),
-                            Some(lower_underline_rect),
-                        ],
-                    };
-                    for (line_index, underline_rect) in underline_rects.into_iter().enumerate() {
-                        let Some(underline_rect) = underline_rect else {
+                        ]
+                    }
+                    (TextDecorationLine::Underline, TextDecorationStyle::Double)
+                        if is_hittable_rect(fragment.rect) =>
+                    {
+                        let lower = Rect::new(
+                            fragment.rect.origin.x,
+                            fragment.rect.origin.y + (fragment.rect.size.height - 1.0).max(0.0),
+                            fragment.rect.size.width,
+                            1.0,
+                        );
+                        [
+                            Some(Rect::new(
+                                lower.origin.x,
+                                lower.origin.y - 2.0,
+                                lower.size.width,
+                                lower.size.height,
+                            )),
+                            Some(lower),
+                        ]
+                    }
+                    (TextDecorationLine::Overline, TextDecorationStyle::Solid)
+                        if is_hittable_rect(fragment.rect) =>
+                    {
+                        [
+                            None,
+                            Some(Rect::new(
+                                fragment.rect.origin.x,
+                                fragment.rect.origin.y,
+                                fragment.rect.size.width,
+                                1.0,
+                            )),
+                        ]
+                    }
+                    (TextDecorationLine::Overline, TextDecorationStyle::Double)
+                        if is_hittable_rect(fragment.rect) =>
+                    {
+                        let upper = Rect::new(
+                            fragment.rect.origin.x,
+                            fragment.rect.origin.y,
+                            fragment.rect.size.width,
+                            1.0,
+                        );
+                        [
+                            Some(upper),
+                            Some(Rect::new(
+                                upper.origin.x,
+                                upper.origin.y + 2.0,
+                                upper.size.width,
+                                upper.size.height,
+                            )),
+                        ]
+                    }
+                    _ => [None; 2],
+                };
+                if below_text_decoration_rects[1].is_some() {
+                    let current_decoration = (
+                        fragment.text_decoration_line,
+                        fragment.text_decoration_style,
+                    );
+                    if active_below_text_decoration != Some(current_decoration) {
+                        below_text_decoration_commands = [None; 2];
+                        active_below_text_decoration = Some(current_decoration);
+                    }
+                    for (line_index, decoration_rect) in
+                        below_text_decoration_rects.into_iter().enumerate()
+                    {
+                        let Some(decoration_rect) = decoration_rect else {
                             continue;
                         };
-                        if let Some(index) = underline_commands[line_index] {
+                        if let Some(index) = below_text_decoration_commands[line_index] {
                             if let Some(DisplayCommand::FillRect { rect, color }) =
                                 commands.get_mut(index)
                             {
                                 if *color == fragment.text_decoration_color
-                                    && rect.origin.y == underline_rect.origin.y
-                                    && rect.origin.x + rect.size.width <= underline_rect.origin.x
+                                    && rect.origin.y == decoration_rect.origin.y
+                                    && rect.origin.x + rect.size.width <= decoration_rect.origin.x
                                 {
-                                    rect.size.width = underline_rect.origin.x
-                                        + underline_rect.size.width
+                                    rect.size.width = decoration_rect.origin.x
+                                        + decoration_rect.size.width
                                         - rect.origin.x;
-                                    underline_merged = true;
+                                    decoration_merged = true;
                                 }
                             }
                         }
-                        if !underline_merged {
+                        if !decoration_merged {
                             commands.push(DisplayCommand::FillRect {
-                                rect: underline_rect,
+                                rect: decoration_rect,
                                 color: fragment.text_decoration_color,
                             });
-                            underline_commands[line_index] = Some(commands.len() - 1);
+                            below_text_decoration_commands[line_index] = Some(commands.len() - 1);
                         }
-                        underline_merged = false;
+                        decoration_merged = false;
                     }
                 } else {
-                    underline_commands = [None; 2];
-                    active_underline_style = None;
+                    below_text_decoration_commands = [None; 2];
+                    active_below_text_decoration = None;
                 }
                 let text_clip = fragment.clip_rect.map_or(clip_rect, |local_clip| {
                     match (clip_rect, local_clip) {
@@ -761,8 +817,8 @@ pub fn build_display_list_with_images(
                         commands.push(DisplayCommand::SetClip { rect: clip_rect });
                     }
                 }
-                underline_commands = [None; 2];
-                active_underline_style = None;
+                below_text_decoration_commands = [None; 2];
+                active_below_text_decoration = None;
                 link_merge_allowed = false;
             }
             PaintItemKind::TextInputCaret => {
@@ -785,8 +841,8 @@ pub fn build_display_list_with_images(
                         commands.push(DisplayCommand::SetClip { rect: clip_rect });
                     }
                 }
-                underline_commands = [None; 2];
-                active_underline_style = None;
+                below_text_decoration_commands = [None; 2];
+                active_below_text_decoration = None;
                 link_merge_allowed = false;
             }
         }
@@ -1410,6 +1466,88 @@ mod tests {
         assert_eq!(double_lines[0].size.width, 48.0);
         assert_eq!(double_lines[1].size.width, 48.0);
         assert_eq!(double_lines[1].origin.y - double_lines[0].origin.y, 2.0);
+    }
+
+    #[test]
+    fn solid_overline_paints_at_the_fragment_top_before_text() {
+        let document = parse("<span style='text-decoration:overline'>over</span>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let text_index = display
+            .commands
+            .iter()
+            .position(|command| matches!(command, DisplayCommand::DrawText { .. }))
+            .unwrap();
+        let overline = display
+            .commands
+            .iter()
+            .enumerate()
+            .find_map(|(index, command)| match command {
+                DisplayCommand::FillRect { rect, color } if *color == Color::BLACK => {
+                    Some((index, *rect))
+                }
+                _ => None,
+            })
+            .unwrap();
+
+        assert_eq!(display.text_hit_regions.len(), layout.text.len());
+        assert_eq!(layout.text.len(), 1);
+        assert!(overline.0 < text_index);
+        assert_eq!(overline.1.origin.y, layout.text[0].rect.origin.y);
+        assert_eq!(overline.1.size.width, layout.text[0].rect.size.width);
+        assert_eq!(overline.1.size.height, 1.0);
+    }
+
+    #[test]
+    fn overline_paints_above_text_and_keeps_link_hits() {
+        let document = parse(
+            "<a href='/target' style='text-decoration:overline double;text-decoration-color:red'><span>ov</span><span>er</span></a>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let text_indices = display
+            .commands
+            .iter()
+            .enumerate()
+            .filter_map(|(index, command)| {
+                matches!(command, DisplayCommand::DrawText { .. }).then_some(index)
+            })
+            .collect::<Vec<_>>();
+        let overlines = display
+            .commands
+            .iter()
+            .enumerate()
+            .filter_map(|(index, command)| match command {
+                DisplayCommand::FillRect { rect, color }
+                    if rect.size.height == 1.0 && *color == Color::rgb(255, 0, 0) =>
+                {
+                    Some((index, *rect))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(display.link_hit_regions.len(), 1);
+        assert_eq!(&*display.link_hit_regions[0].target, "/target");
+        assert_eq!(display.text_hit_regions.len(), layout.text.len());
+        assert_eq!(layout.text.len(), 2);
+        assert_eq!(text_indices.len(), 2);
+        assert_eq!(overlines.len(), 2);
+        assert!(overlines.iter().all(|(index, _)| *index < text_indices[0]));
+        assert_eq!(overlines[0].1.origin.y, layout.text[0].rect.origin.y);
+        assert_eq!(overlines[1].1.origin.y - overlines[0].1.origin.y, 2.0);
+        let text_width = layout
+            .text
+            .iter()
+            .map(|fragment| fragment.rect.size.width)
+            .sum::<f32>();
+        assert_eq!(overlines[0].1.size.width, text_width);
+        assert_eq!(overlines[1].1.size.width, text_width);
     }
 
     #[test]
