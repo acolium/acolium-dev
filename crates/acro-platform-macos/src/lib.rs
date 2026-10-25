@@ -199,12 +199,15 @@ mod macos {
             self.pending_resize = Some(metrics);
         }
 
-        fn dispatch_pending_resize(&mut self) {
+        fn dispatch_pending_resize(&mut self) -> bool {
             if let Some(metrics) = self.pending_resize.take() {
                 self.handler.event(PlatformEvent::Resized {
                     window: WindowId::new(1),
                     metrics,
                 });
+                true
+            } else {
+                false
             }
         }
     }
@@ -252,7 +255,9 @@ mod macos {
 
             if !matches!(
                 &event,
-                WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }
+                WindowEvent::Resized(_)
+                    | WindowEvent::ScaleFactorChanged { .. }
+                    | WindowEvent::RedrawRequested
             ) {
                 self.dispatch_pending_resize();
             }
@@ -268,14 +273,11 @@ mod macos {
                 }
                 WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                     self.send_resize();
-                    if let Some(window) = self.window.as_ref() {
-                        window.request_redraw();
-                    }
                 }
-                WindowEvent::RedrawRequested => {
+                WindowEvent::RedrawRequested if self.pending_resize.is_none() => {
                     self.handler.event(PlatformEvent::RedrawRequested {
                         window: acro_window,
-                    })
+                    });
                 }
                 WindowEvent::Focused(focused) => {
                     self.pressed_modifiers.focus_changed(focused);
@@ -391,6 +393,14 @@ mod macos {
             if self.handler.should_exit() {
                 self.window.take();
                 event_loop.exit();
+            }
+        }
+
+        fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+            if self.dispatch_pending_resize() {
+                if let Some(window) = self.window.as_ref() {
+                    window.request_redraw();
+                }
             }
         }
     }
@@ -791,8 +801,8 @@ mod macos {
             application.queue_resize(first);
             application.queue_resize(latest);
 
-            application.dispatch_pending_resize();
-            application.dispatch_pending_resize();
+            assert!(application.dispatch_pending_resize());
+            assert!(!application.dispatch_pending_resize());
             drop(application);
 
             assert_eq!(
