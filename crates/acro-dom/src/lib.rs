@@ -125,6 +125,11 @@ struct RadioIndex {
     form_owner_index_valid: bool,
 }
 
+#[derive(Clone, Debug, Default)]
+struct TextareaValueRevisions {
+    values: HashMap<NodeId, u64>,
+}
+
 impl Default for RadioIndex {
     fn default() -> Self {
         Self {
@@ -200,6 +205,7 @@ pub struct Document {
     checkedness_states: Vec<u8>,
     text_input_values: Vec<Option<String>>,
     text_input_caret_states: Vec<TextInputCaretState>,
+    textarea_value_revisions: Option<Box<TextareaValueRevisions>>,
     text_input_value_buffer_capacity_bytes: usize,
     limits: DocumentLimits,
     attribute_count: usize,
@@ -249,6 +255,8 @@ pub struct DomMemoryStats {
     pub text_input_vertical_navigation_state_buffer_capacity_bytes: usize,
     pub textarea_scroll_state_bytes: usize,
     pub textarea_scroll_state_buffer_capacity_bytes: usize,
+    pub textarea_value_revision_count: usize,
+    pub textarea_value_revision_buffer_capacity_bytes: usize,
     /// Dirty text-input string bytes, also included in `string_payload_bytes`.
     pub text_input_value_payload_bytes: usize,
     /// Allocated capacities of dirty input value strings.
@@ -273,6 +281,7 @@ impl DomMemoryStats {
             .saturating_add(self.text_input_selection_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_vertical_navigation_state_buffer_capacity_bytes)
             .saturating_add(self.textarea_scroll_state_buffer_capacity_bytes)
+            .saturating_add(self.textarea_value_revision_buffer_capacity_bytes)
             .saturating_add(self.text_input_value_buffer_capacity_bytes)
             .saturating_add(self.attribute_buffer_capacity_bytes)
             .saturating_add(
@@ -319,6 +328,7 @@ impl Document {
             checkedness_states: Vec::new(),
             text_input_values: Vec::new(),
             text_input_caret_states: Vec::new(),
+            textarea_value_revisions: None,
             text_input_value_buffer_capacity_bytes: 0,
             limits,
             attribute_count: 0,
@@ -437,6 +447,20 @@ impl Document {
                 .text_input_caret_states
                 .capacity()
                 .saturating_mul(std::mem::size_of::<Option<u32>>()),
+            textarea_value_revision_count: self
+                .textarea_value_revisions
+                .as_ref()
+                .map_or(0, |revisions| revisions.values.len()),
+            textarea_value_revision_buffer_capacity_bytes: self
+                .textarea_value_revisions
+                .as_ref()
+                .map_or(0, |revisions| {
+                    revisions
+                        .values
+                        .capacity()
+                        .saturating_mul(std::mem::size_of::<(NodeId, u64)>())
+                        .saturating_add(std::mem::size_of::<TextareaValueRevisions>())
+                }),
             ..DomMemoryStats::default()
         };
         for groups in self
@@ -1250,6 +1274,7 @@ impl Document {
         *previous_text = text.into();
         self.string_payload_bytes = next_string_payload_bytes;
         self.mutation_revision = next_revision;
+        self.invalidate_textarea_value_revisions_for_ancestors(parent, next_revision);
         self.reset_clean_textarea_carets_for_ancestors(parent);
         Ok(())
     }
@@ -1396,6 +1421,25 @@ impl Document {
             value.push('\n');
         }
         Some(Cow::Owned(value))
+    }
+
+    /// Returns the invalidation revision for a textarea's live value.
+    ///
+    /// The revision changes when descendant text or tree structure changes and when the live
+    /// value is written. A newly created textarea starts at revision zero; unrelated document
+    /// mutations and caret movement do not change it.
+    #[must_use]
+    pub fn textarea_value_revision(&self, id: NodeId) -> Option<u64> {
+        let node = self.nodes.get(id.index())?;
+        if !matches!(&node.kind, NodeKind::Element(element) if is_textarea(element)) {
+            return None;
+        }
+        Some(
+            self.textarea_value_revisions
+                .as_ref()
+                .and_then(|revisions| revisions.values.get(&id).copied())
+                .unwrap_or(0),
+        )
     }
 
     /// Returns a textarea value suitable for bounded layout rendering.
@@ -1583,6 +1627,10 @@ impl Document {
         self.string_payload_bytes = next_string_payload_bytes;
         self.text_input_value_buffer_capacity_bytes = next_value_buffer_capacity_bytes;
         self.mutation_revision = next_revision;
+        self.textarea_value_revisions
+            .get_or_insert_with(|| Box::new(TextareaValueRevisions::default()))
+            .values
+            .insert(id, next_revision);
         Ok(true)
     }
 
@@ -3645,6 +3693,36 @@ impl Document {
         }
     }
 
+    fn invalidate_textarea_value_revisions_for_ancestors(
+        &mut self,
+        mut current: Option<NodeId>,
+        revision: u64,
+    ) {
+        if !current.is_some_and(|id| {
+            self.nodes.get(id.index()).is_some_and(|node| {
+                node.has_textarea_ancestor
+                    || matches!(&node.kind, NodeKind::Element(element) if is_textarea(element))
+            })
+        }) {
+            return;
+        }
+        while let Some(id) = current {
+            let Some(node) = self.nodes.get(id.index()) else {
+                break;
+            };
+            let parent = node.parent;
+            let is_textarea =
+                matches!(&node.kind, NodeKind::Element(element) if is_textarea(element));
+            if is_textarea {
+                self.textarea_value_revisions
+                    .get_or_insert_with(|| Box::new(TextareaValueRevisions::default()))
+                    .values
+                    .insert(id, revision);
+            }
+            current = parent;
+        }
+    }
+
     fn update_textarea_ancestor_state_for_subtree(&mut self, subtree_root: NodeId) {
         let Some(parent) = self.nodes[subtree_root.index()].parent else {
             return;
@@ -3688,6 +3766,7 @@ impl Document {
         self.nodes[parent.index()].last_child = Some(child);
         self.mutation_revision = next_revision;
         self.update_textarea_ancestor_state_for_subtree(child);
+        self.invalidate_textarea_value_revisions_for_ancestors(Some(parent), next_revision);
         self.reset_clean_textarea_carets_for_ancestors(Some(parent));
         self.normalize_radio_subtree_after_tree_change(child);
         Ok(())
@@ -3712,6 +3791,7 @@ impl Document {
         self.link_before(parent, reference, previous, child);
         self.mutation_revision = next_revision;
         self.update_textarea_ancestor_state_for_subtree(child);
+        self.invalidate_textarea_value_revisions_for_ancestors(Some(parent), next_revision);
         self.reset_clean_textarea_carets_for_ancestors(Some(parent));
         Ok(())
     }
@@ -3741,6 +3821,7 @@ impl Document {
         self.link_before(parent, reference, previous, child);
         self.mutation_revision = next_revision;
         self.update_textarea_ancestor_state_for_subtree(child);
+        self.invalidate_textarea_value_revisions_for_ancestors(Some(parent), next_revision);
         self.reset_clean_textarea_carets_for_ancestors(Some(parent));
         Ok(())
     }
@@ -4247,6 +4328,102 @@ mod tests {
         assert_eq!(document.mutation_revision(), 5);
         document.append_child(element, text).unwrap();
         assert_eq!(document.mutation_revision(), 6);
+    }
+
+    #[test]
+    fn textarea_value_revision_tracks_value_sources_without_caret_or_unrelated_changes() {
+        let mut document = Document::new();
+        let textarea = document.create_element("textarea", vec![]).unwrap();
+        let default_text = document.create_text("ab").unwrap();
+        let unrelated = document.create_element("div", vec![]).unwrap();
+
+        assert_eq!(document.textarea_value_revision(textarea), Some(0));
+        assert_eq!(document.textarea_value_revision(unrelated), None);
+        assert_eq!(document.textarea_value_revision(document.root()), None);
+        document.append_child(document.root(), textarea).unwrap();
+        document.append_child(textarea, default_text).unwrap();
+        let mut revision = document.textarea_value_revision(textarea).unwrap();
+        assert!(revision > 0);
+
+        document.set_text_input_caret_offset(textarea, 1).unwrap();
+        assert_eq!(document.textarea_value_revision(textarea), Some(revision));
+        document.append_child(document.root(), unrelated).unwrap();
+        document
+            .set_element_attribute(unrelated, "title", "unrelated")
+            .unwrap();
+        assert_eq!(document.textarea_value_revision(textarea), Some(revision));
+
+        document.set_text_node_data(default_text, "abcd").unwrap();
+        let next_revision = document.textarea_value_revision(textarea).unwrap();
+        assert!(next_revision > revision);
+        revision = next_revision;
+        document.set_text_node_data(default_text, "abcd").unwrap();
+        assert_eq!(document.textarea_value_revision(textarea), Some(revision));
+
+        let wrapper = document.create_element("span", vec![]).unwrap();
+        let nested_text = document.create_text("nested").unwrap();
+        document.append_child(wrapper, nested_text).unwrap();
+        document.append_child(textarea, wrapper).unwrap();
+        let next_revision = document.textarea_value_revision(textarea).unwrap();
+        assert!(next_revision > revision);
+        revision = next_revision;
+
+        let anchor = document.create_text("tail").unwrap();
+        let before_anchor_append = revision;
+        document.append_child(textarea, anchor).unwrap();
+        revision = document.textarea_value_revision(textarea).unwrap();
+        assert!(revision > before_anchor_append);
+        let first_inserted = document.create_text("first").unwrap();
+        document
+            .insert_before(textarea, anchor, first_inserted)
+            .unwrap();
+        let next_revision = document.textarea_value_revision(textarea).unwrap();
+        assert!(next_revision > revision);
+        revision = next_revision;
+        let second_inserted = document.create_text("second").unwrap();
+        document
+            .insert_before_with_predecessor(textarea, anchor, Some(first_inserted), second_inserted)
+            .unwrap();
+        let next_revision = document.textarea_value_revision(textarea).unwrap();
+        assert!(next_revision > revision);
+        revision = next_revision;
+
+        let clean_value = document.textarea_value(textarea).unwrap();
+        assert_eq!(
+            document.set_textarea_value(textarea, &clean_value),
+            Ok(true)
+        );
+        let next_revision = document.textarea_value_revision(textarea).unwrap();
+        assert!(
+            next_revision > revision,
+            "the first equal write changes the live-value source"
+        );
+        revision = next_revision;
+        assert_eq!(
+            document.set_textarea_value(textarea, &clean_value),
+            Ok(true)
+        );
+        assert_eq!(document.textarea_value_revision(textarea), Some(revision));
+        assert_eq!(document.set_textarea_value(textarea, "live"), Ok(true));
+        let next_revision = document.textarea_value_revision(textarea).unwrap();
+        assert!(next_revision > revision);
+
+        let stats = document.memory_stats();
+        assert_eq!(stats.textarea_value_revision_count, 1);
+        assert_eq!(
+            stats.textarea_value_revision_buffer_capacity_bytes,
+            document
+                .textarea_value_revisions
+                .as_ref()
+                .map_or(0, |revisions| {
+                    revisions
+                        .values
+                        .capacity()
+                        .saturating_mul(std::mem::size_of::<(super::NodeId, u64)>())
+                        .saturating_add(std::mem::size_of::<super::TextareaValueRevisions>())
+                })
+        );
+        assert!(stats.accounted_bytes() >= stats.textarea_value_revision_buffer_capacity_bytes);
     }
 
     #[test]
@@ -5005,6 +5182,7 @@ mod tests {
                 + stats.text_input_selection_state_buffer_capacity_bytes
                 + stats.text_input_vertical_navigation_state_buffer_capacity_bytes
                 + stats.textarea_scroll_state_buffer_capacity_bytes
+                + stats.textarea_value_revision_buffer_capacity_bytes
                 + stats.text_input_value_buffer_capacity_bytes
                 + stats.attribute_buffer_capacity_bytes
                 + stats.string_payload_bytes
@@ -6276,6 +6454,7 @@ mod tests {
                 + stats.text_input_selection_state_buffer_capacity_bytes
                 + stats.text_input_vertical_navigation_state_buffer_capacity_bytes
                 + stats.textarea_scroll_state_buffer_capacity_bytes
+                + stats.textarea_value_revision_buffer_capacity_bytes
                 + stats.text_input_value_buffer_capacity_bytes
                 + stats.attribute_buffer_capacity_bytes
                 + stats.string_payload_bytes
@@ -6659,6 +6838,7 @@ mod tests {
                 + stats.text_input_selection_state_buffer_capacity_bytes
                 + stats.text_input_vertical_navigation_state_buffer_capacity_bytes
                 + stats.textarea_scroll_state_buffer_capacity_bytes
+                + stats.textarea_value_revision_buffer_capacity_bytes
                 + stats.text_input_value_buffer_capacity_bytes
                 + stats.attribute_buffer_capacity_bytes
                 + stats.string_payload_bytes
