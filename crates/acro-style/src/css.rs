@@ -124,6 +124,7 @@ struct CompoundSelector {
     disabled_count: u16,
     checked_count: u16,
     required_count: u16,
+    optional_count: u16,
     nth_children: Vec<NthChild>,
     nth_last_children: Vec<NthChild>,
     of_type_selectors: Vec<OfTypeSelector>,
@@ -159,6 +160,7 @@ enum SimpleSelector {
     Disabled,
     Checked,
     Required,
+    Optional,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1281,6 +1283,7 @@ impl CompoundSelector {
                 .saturating_add(self.disabled_count)
                 .saturating_add(self.checked_count)
                 .saturating_add(self.required_count)
+                .saturating_add(self.optional_count)
                 .saturating_add(u16::try_from(self.nth_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.nth_last_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.of_type_selectors.len()).unwrap_or(u16::MAX))
@@ -1318,6 +1321,7 @@ impl CompoundSelector {
             .saturating_add(usize::from(self.disabled_count))
             .saturating_add(usize::from(self.checked_count))
             .saturating_add(usize::from(self.required_count))
+            .saturating_add(usize::from(self.optional_count))
             .saturating_add(self.nth_children.len())
             .saturating_add(self.nth_last_children.len())
             .saturating_add(self.of_type_selectors.len())
@@ -1385,6 +1389,7 @@ impl CompoundSelector {
             && (self.checked_count == 0
                 || scratch.matches_checked_state(document, node_id, element))
             && (self.required_count == 0 || is_required_control(element))
+            && (self.optional_count == 0 || is_optional_control(element))
             && (self.empty_count == 0
                 || !document.children(node_id).any(|child_id| {
                     document
@@ -1427,14 +1432,21 @@ fn is_unvisited_link(element: &ElementData) -> bool {
 }
 
 fn is_required_control(element: &ElementData) -> bool {
-    if !element
+    has_required_attribute(element) && required_attribute_applies(element)
+}
+
+fn is_optional_control(element: &ElementData) -> bool {
+    required_attribute_applies(element) && !has_required_attribute(element)
+}
+
+fn has_required_attribute(element: &ElementData) -> bool {
+    element
         .attributes
         .iter()
         .any(|attribute| attribute.name.eq_ignore_ascii_case("required"))
-    {
-        return false;
-    }
+}
 
+fn required_attribute_applies(element: &ElementData) -> bool {
     if element.tag_name.eq_ignore_ascii_case("input") {
         let input_type = element
             .attributes
@@ -1590,7 +1602,8 @@ impl SimpleSelector {
             | Self::Enabled
             | Self::Disabled
             | Self::Checked
-            | Self::Required => Specificity(0, 1, 0),
+            | Self::Required
+            | Self::Optional => Specificity(0, 1, 0),
             Self::Universal => Specificity::default(),
         }
     }
@@ -1651,6 +1664,7 @@ impl SimpleSelector {
             Self::Disabled => scratch.matches_enabled_state(document, node_id, element, false),
             Self::Checked => scratch.matches_checked_state(document, node_id, element),
             Self::Required => is_required_control(element),
+            Self::Optional => is_optional_control(element),
         }
     }
 }
@@ -2317,6 +2331,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
     let mut disabled_count = 0_u16;
     let mut checked_count = 0_u16;
     let mut required_count = 0_u16;
+    let mut optional_count = 0_u16;
     let mut nth_children = Vec::new();
     let mut nth_last_children = Vec::new();
     let mut of_type_selectors = Vec::new();
@@ -2376,6 +2391,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
                 checked_count = checked_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("required") {
                 required_count = required_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("optional") {
+                optional_count = optional_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("nth-child") {
                 if bytes.get(end) != Some(&b'(') {
                     return None;
@@ -2479,6 +2496,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         && disabled_count == 0
         && checked_count == 0
         && required_count == 0
+        && optional_count == 0
         && nth_children.is_empty()
         && nth_last_children.is_empty()
         && of_type_selectors.is_empty()
@@ -2511,6 +2529,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         disabled_count,
         checked_count,
         required_count,
+        optional_count,
         nth_children,
         nth_last_children,
         of_type_selectors,
@@ -2599,6 +2618,9 @@ fn parse_simple_selector(source: &str) -> Option<SimpleSelector> {
     }
     if compound.required_count == 1 {
         return Some(SimpleSelector::Required);
+    }
+    if compound.optional_count == 1 {
+        return Some(SimpleSelector::Optional);
     }
     None
 }
@@ -5988,6 +6010,150 @@ mod tests {
         assert!(index.candidate_rules(element, &mut candidates));
         assert_eq!(candidates, [0]);
         assert!(rules[0].selectors[0].matches(&document, checkbox, &mut scratch));
+    }
+
+    #[test]
+    fn optional_selector_parser_preserves_specificity_and_negation() {
+        for (source, specificity) in [
+            (":optional", super::Specificity(0, 1, 0)),
+            ("input:OPTIONAL", super::Specificity(0, 1, 1)),
+            (".target:optional:optional", super::Specificity(0, 3, 0)),
+            ("input:not(:optional)", super::Specificity(0, 1, 1)),
+            (":not(:optional)", super::Specificity(0, 1, 0)),
+        ] {
+            assert_eq!(
+                parse_selector(source).unwrap().specificity(),
+                specificity,
+                "{source}"
+            );
+        }
+        for source in [
+            ":optional()",
+            ":optiona",
+            ":optionality",
+            ":not(:optional:optional)",
+        ] {
+            assert!(parse_selector(source).is_none(), "accepted {source:?}");
+        }
+    }
+
+    #[test]
+    fn optional_matches_only_controls_where_required_applies_without_the_attribute() {
+        fn find(document: &Document, id: &str) -> acro_foundation::NodeId {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.eq_ignore_ascii_case("id") && attribute.value.as_ref() == id))
+                })
+                .unwrap_or_else(|| panic!("missing element #{id}"))
+        }
+
+        let eligible_types = [
+            "text",
+            "search",
+            "tel",
+            "url",
+            "email",
+            "password",
+            "date",
+            "month",
+            "week",
+            "time",
+            "datetime-local",
+            "number",
+            "checkbox",
+            "radio",
+            "file",
+        ];
+        let excluded_types = [
+            "hidden", "range", "color", "submit", "image", "reset", "button",
+        ];
+        let mut html = String::from(
+            "<input id='default'><input id='invalid-type' type='unknown'><input id='empty-type' type=''>",
+        );
+        for (index, input_type) in eligible_types.iter().enumerate() {
+            let input_type = if index == 1 { "SeArCh" } else { input_type };
+            html.push_str(&format!(
+                "<input id='eligible-{index}' type='{input_type}'>"
+            ));
+        }
+        for (index, input_type) in excluded_types.iter().enumerate() {
+            html.push_str(&format!(
+                "<input id='ineligible-{index}' type='{input_type}'>"
+            ));
+        }
+        html.push_str(
+            "<input id='type-change' type='hidden'><input id='required-default' required='false'><input id='required-invalid' type='unknown' required><input id='required-search' type='search' required><input id='required-hidden' type='hidden' required><select id='select'></select><select id='required-select' required></select><textarea id='textarea'></textarea><textarea id='required-textarea' required></textarea><button id='button'></button><div id='non-control'></div>",
+        );
+        let mut document = acro_html::parse(&html).unwrap();
+        let optional = parse_selector(":optional").unwrap();
+        let not_optional = parse_selector(":not(:optional)").unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+
+        let mut optional_ids = vec![
+            "default".to_owned(),
+            "invalid-type".to_owned(),
+            "empty-type".to_owned(),
+            "select".to_owned(),
+            "textarea".to_owned(),
+        ];
+        optional_ids.extend((0..eligible_types.len()).map(|index| format!("eligible-{index}")));
+        let mut not_optional_ids = [
+            "required-default",
+            "required-invalid",
+            "required-search",
+            "required-hidden",
+            "required-select",
+            "required-textarea",
+            "button",
+            "non-control",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        not_optional_ids
+            .extend((0..excluded_types.len()).map(|index| format!("ineligible-{index}")));
+
+        for id in optional_ids {
+            let node_id = find(&document, &id);
+            assert!(optional.matches(&document, node_id, &mut scratch), "{id}");
+            assert!(
+                !not_optional.matches(&document, node_id, &mut scratch),
+                "{id}"
+            );
+        }
+        for id in not_optional_ids {
+            let node_id = find(&document, &id);
+            assert!(!optional.matches(&document, node_id, &mut scratch), "{id}");
+            assert!(
+                not_optional.matches(&document, node_id, &mut scratch),
+                "{id}"
+            );
+        }
+
+        let changing_type = find(&document, "type-change");
+        assert!(!optional.matches(&document, changing_type, &mut scratch));
+        document
+            .set_element_attribute_value(changing_type, "type", "SeArCh")
+            .unwrap();
+        assert!(optional.matches(&document, changing_type, &mut scratch));
+
+        let mut stylesheet = String::from("input:optional { color: red; }");
+        for unused in 0..16 {
+            stylesheet.push_str(&format!(".unused{unused} {{ color: blue; }}"));
+        }
+        let rules = parse_stylesheet(&stylesheet, 0);
+        let index = RuleIndex::new(&rules);
+        let eligible_input = find(&document, "eligible-0");
+        let Some(NodeKind::Element(element)) =
+            document.node(eligible_input).map(|node| node.kind())
+        else {
+            unreachable!();
+        };
+        let mut candidates = Vec::new();
+        assert!(index.candidate_rules(element, &mut candidates));
+        assert_eq!(candidates, [0]);
+        assert!(rules[0].selectors[0].matches(&document, eligible_input, &mut scratch));
     }
 
     #[test]

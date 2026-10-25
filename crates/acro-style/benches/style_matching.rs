@@ -31,6 +31,10 @@ fn main() {
         print_required_control_cases();
         return;
     }
+    if std::env::args().any(|argument| argument == "--optional-only") {
+        print_optional_control_cases();
+        return;
+    }
     if std::env::args().any(|argument| argument == "--of-type-only") {
         print_of_type_selector_cases();
         return;
@@ -988,6 +992,41 @@ fn print_required_control_cases() {
             }
             html.push_str("</div>");
             let document = parse(&html).expect("generated required-control fixture parses");
+            let element_count = document
+                .node_ids()
+                .filter(|id| {
+                    matches!(
+                        document.node(*id).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    )
+                })
+                .count();
+            let iterations = (TARGET_RULE_CHECKS_PER_SAMPLE / element_count).clamp(1, 64);
+            black_box(compute_styles(&document));
+            let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+            for _ in 0..SAMPLE_COUNT {
+                let elapsed = measure(&document, iterations);
+                samples.push(elapsed.as_nanos() as f64 / iterations as f64);
+            }
+            samples.sort_by(f64::total_cmp);
+            println!(
+                "{pattern},{input_count},{element_count},{iterations},{:.3}",
+                samples[SAMPLE_COUNT / 2] / 1_000.0
+            );
+        }
+    }
+}
+
+fn print_optional_control_cases() {
+    println!("pattern,input_count,elements,iterations,median_us_per_pass");
+    for input_count in [128, 512, 2_048, 4_096] {
+        for (pattern, selector) in [("input", "input"), ("input-optional", "input:optional")] {
+            let mut html = format!("<style>{selector} {{ color: red; }}</style><div>");
+            for _ in 0..input_count {
+                html.push_str("<input>");
+            }
+            html.push_str("</div>");
+            let document = parse(&html).expect("generated optional-control fixture parses");
             let element_count = document
                 .node_ids()
                 .filter(|id| {

@@ -531,7 +531,9 @@ The CSS3 UI optionality pseudo-class [`:required`](https://www.w3.org/TR/selecto
 
 The parser accepts `:required` in selector compounds and in the existing one-simple-selector `:not()` form. Each occurrence contributes one pseudo-class specificity point. Matching checks the current element attributes directly; it adds no style-pass scratch or retained DOM state. Selective indexing continues to use the rightmost positive tag/class/id, so `input:required` can use the input tag bucket.
 
-Tests cover applicable and excluded input states, absent and invalid `type`, boolean attribute presence, `select`/`textarea`, type changes, `:not()`, specificity, selective candidates and an engine fixture that paints the adjacent label text. This predicate does not implement constraint validation, form submission, `:optional`, form ownership, or a required JavaScript property. The benchmark below characterizes a synthetic style-pass workload.
+The complementary [`:optional`](https://html.spec.whatwg.org/multipage/semantics-other.html#selector-optional) predicate matches supported inputs only when the `required` attribute applies to their type and is absent. A `select` or `textarea` matches when it lacks the attribute. Inputs whose type excludes `required` match neither pseudo-class. The same default-type, case-insensitive attribute and direct-matching rules apply.
+
+Tests cover applicable and excluded input states, absent and invalid `type`, boolean attribute presence, `select`/`textarea`, type changes, `:not()`, specificity, selective candidates and engine fixtures that paint adjacent label text. These predicates do not implement constraint validation, form submission, form ownership or a required JavaScript property. The benchmarks below characterize synthetic style-pass workloads.
 
 The optimized `style_matching --required-only` benchmark compares `input` with `input:required` over the same documents, with every input marked required. It parses each DOM before timing and reports each run's median of nine samples, with 64 style passes per sample. The values below are the median of three serial benchmark-process medians on macOS 14.7.1 arm64 with Rust 1.87.0:
 
@@ -543,6 +545,19 @@ The optimized `style_matching --required-only` benchmark compares `input` with `
 | 4,096 | 4,101 | 571.829 | 602.223 | 5.3% |
 
 Each style pass includes stylesheet extraction, selector parsing/indexing, matching and cascade. The benchmark excludes DOM parsing, layout/paint, allocator calls, RSS and real-page behavior. These synthetic measurements characterize the added predicate on this fixture and do not establish a general page-performance bound.
+
+### Optional selector pass-time observation
+
+The optimized `style_matching --optional-only` benchmark compares `input` with `input:optional` over the same documents, where no input has a `required` attribute. It uses the same nine-sample median per process and 64 style passes per sample; values below are the median of three serial benchmark-process medians on macOS 14.7.1 arm64 with Rust 1.87.0:
+
+| Inputs | Elements | `input` µs/pass | `input:optional` µs/pass | Added synthetic time |
+| ---: | ---: | ---: | ---: | ---: |
+| 128 | 133 | 18.827 | 19.365 | 2.9% |
+| 512 | 517 | 73.621 | 74.652 | 1.4% |
+| 2,048 | 2,053 | 283.792 | 293.134 | 3.3% |
+| 4,096 | 4,101 | 569.566 | 585.273 | 2.8% |
+
+As with the required-selector comparison, each pass includes stylesheet extraction, selector parsing/indexing, matching and cascade, and excludes DOM parsing, layout/paint, allocator calls, RSS and real-page behavior. These values characterize only this synthetic fixture.
 
 ## Checked control state
 
