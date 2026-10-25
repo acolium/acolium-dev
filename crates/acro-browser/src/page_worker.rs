@@ -1678,15 +1678,25 @@ mod tests {
                 match task.event() {
                     BrowserTaskEvent::Click { target }
                     | BrowserTaskEvent::ClickWithTextInputCaret { target, .. }
+                    | BrowserTaskEvent::ClickWithPosition { target, .. }
                     | BrowserTaskEvent::ClickAndDoubleClick { target, .. }
+                    | BrowserTaskEvent::ClickAndDoubleClickWithPosition { target, .. }
                     | BrowserTaskEvent::KeyboardActivate { target, .. } => {
                         let detail = task
                             .event()
                             .click_detail()
                             .expect("click dispatch tasks carry click detail");
-                        PageTaskDispatchOutcome::from(
-                            runtime.dispatch_click_with_detail_outcome(target, detail),
-                        )
+                        let outcome = match task.event().client_position() {
+                            Some(position) => runtime
+                                .dispatch_click_with_detail_and_coordinates_outcome(
+                                    target,
+                                    detail,
+                                    position.x,
+                                    position.y,
+                                ),
+                            None => runtime.dispatch_click_with_detail_outcome(target, detail),
+                        };
+                        PageTaskDispatchOutcome::from(outcome)
                     }
                     BrowserTaskEvent::KeyDown { target, .. } => PageTaskDispatchOutcome::from(
                         runtime.dispatch_key_down(target, ScriptKey::Enter, false),

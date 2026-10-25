@@ -575,6 +575,25 @@ impl ScriptRuntime {
         target: NodeId,
         detail: ClickEventDetail,
     ) -> Result<ScriptClickDispatchOutcome, ScriptError> {
+        self.dispatch_click_with_detail_and_coordinates_outcome(target, detail, 0.0, 0.0)
+    }
+
+    /// Dispatches one click with bounded click detail and viewport-relative client coordinates.
+    pub fn dispatch_click_with_detail_and_coordinates_outcome(
+        &mut self,
+        target: NodeId,
+        detail: ClickEventDetail,
+        client_x: f32,
+        client_y: f32,
+    ) -> Result<ScriptClickDispatchOutcome, ScriptError> {
+        if !client_x.is_finite() || !client_y.is_finite() {
+            return Err(ScriptError::InvalidPointerCoordinates);
+        }
+        let (client_x, client_y) = if detail == ClickEventDetail::KeyboardActivation {
+            (0.0, 0.0)
+        } else {
+            (client_x, client_y)
+        };
         let Some((runtime, generation, node)) = self.dom_binding.event_dispatch_target(target)
         else {
             return Ok(ScriptClickDispatchOutcome::default());
@@ -589,6 +608,7 @@ impl ScriptRuntime {
             generation,
             node,
             detail.value(),
+            (client_x, client_y),
         );
         let interrupted = self.interrupt_state.get().tripped;
         if result.is_err() {
@@ -616,6 +636,19 @@ impl ScriptRuntime {
         &mut self,
         target: NodeId,
     ) -> Result<ScriptDoubleClickDispatchOutcome, ScriptError> {
+        self.dispatch_double_click_with_position_outcome(target, 0.0, 0.0)
+    }
+
+    /// Dispatches one `dblclick` with viewport-relative client coordinates.
+    pub fn dispatch_double_click_with_position_outcome(
+        &mut self,
+        target: NodeId,
+        client_x: f32,
+        client_y: f32,
+    ) -> Result<ScriptDoubleClickDispatchOutcome, ScriptError> {
+        if !client_x.is_finite() || !client_y.is_finite() {
+            return Err(ScriptError::InvalidPointerCoordinates);
+        }
         let Some((runtime, generation, node)) = self.dom_binding.event_dispatch_target(target)
         else {
             return Ok(ScriptDoubleClickDispatchOutcome::default());
@@ -624,13 +657,13 @@ impl ScriptRuntime {
             remaining_checks: self.limits.max_interrupt_checks,
             tripped: false,
         });
-        let result = self.dom_controls.dispatch_simple_event(
+        let result = self.dom_controls.dispatch_double_click(
             &self.context,
-            "dblclick",
             runtime,
             generation,
             node,
-            ClickEventDetail::PrimaryPointerDoubleClick.value(),
+            client_x,
+            client_y,
         );
         let interrupted = self.interrupt_state.get().tripped;
         if result.is_err() {
@@ -3872,13 +3905,13 @@ mod tests {
     }
 
     #[test]
-    fn click_and_double_click_expose_bounded_frozen_detail_values() {
+    fn click_and_double_click_expose_bounded_frozen_detail_and_client_coordinates() {
         let (document, action) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "const action = document.getElementById('action'); const status = document.getElementById('status').firstChild; const record = event => { status.data += event.type + ':' + event.detail + ':' + Object.isFrozen(event) + ':' + Reflect.set(event, 'detail', 9) + ':' + event.detail + '|'; }; action.addEventListener('click', record); action.addEventListener('dblclick', record);"
+                "const action = document.getElementById('action'); const status = document.getElementById('status').firstChild; const record = event => { status.data += event.type + ':' + event.detail + ':' + event.clientX + ',' + event.clientY + ':' + Object.isFrozen(event) + ':' + Reflect.set(event, 'clientX', 9) + ':' + event.clientX + '|'; }; action.addEventListener('click', record); action.addEventListener('dblclick', record);"
             ),
             Ok(ScriptValue::Undefined)
         );
@@ -3886,18 +3919,28 @@ mod tests {
         for detail in [
             ClickEventDetail::PrimaryPointerClick,
             ClickEventDetail::PrimaryPointerDoubleClick,
-            ClickEventDetail::KeyboardActivation,
         ] {
             assert!(
                 runtime
-                    .dispatch_click_with_detail_outcome(action, detail)
+                    .dispatch_click_with_detail_and_coordinates_outcome(action, detail, 12.5, 4.25)
                     .expect("click dispatch succeeds")
                     .listeners_invoked
             );
         }
         assert!(
             runtime
-                .dispatch_double_click_with_outcome(action)
+                .dispatch_click_with_detail_and_coordinates_outcome(
+                    action,
+                    ClickEventDetail::KeyboardActivation,
+                    8.0,
+                    9.0,
+                )
+                .expect("keyboard click dispatch succeeds")
+                .listeners_invoked
+        );
+        assert!(
+            runtime
+                .dispatch_double_click_with_position_outcome(action, 15.25, 9.5)
                 .expect("double-click dispatch succeeds")
                 .listeners_invoked
         );
@@ -3905,7 +3948,7 @@ mod tests {
         assert_eq!(
             runtime.evaluate("document.getElementById('status').textContent"),
             Ok(ScriptValue::String(
-                "Readyclick:1:true:false:1|click:2:true:false:2|click:0:true:false:0|dblclick:2:true:false:2|".into()
+                "Readyclick:1:12.5,4.25:true:false:12.5|click:2:12.5,4.25:true:false:12.5|click:0:0,0:true:false:0|dblclick:2:15.25,9.5:true:false:15.25|".into()
             ))
         );
     }
@@ -4301,6 +4344,19 @@ mod tests {
         );
         assert_eq!(
             runtime.dispatch_pointer_move(action, 0.0, f32::INFINITY, false),
+            Err(ScriptError::InvalidPointerCoordinates)
+        );
+        assert_eq!(
+            runtime.dispatch_click_with_detail_and_coordinates_outcome(
+                action,
+                ClickEventDetail::PrimaryPointerClick,
+                f32::NAN,
+                0.0,
+            ),
+            Err(ScriptError::InvalidPointerCoordinates)
+        );
+        assert_eq!(
+            runtime.dispatch_double_click_with_position_outcome(action, 0.0, f32::INFINITY),
             Err(ScriptError::InvalidPointerCoordinates)
         );
         assert_eq!(

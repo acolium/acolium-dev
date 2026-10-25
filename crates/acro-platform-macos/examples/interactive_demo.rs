@@ -836,11 +836,12 @@ mod demo {
         focused_before: Option<acro_foundation::NodeId>,
     }
 
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    #[derive(Clone, Copy, Debug, PartialEq)]
     struct DeferredLabelActivation {
         generation: NavigationGeneration,
         label: acro_foundation::NodeId,
         double_click: bool,
+        client_position: Option<Point>,
         focused_before: Option<acro_foundation::NodeId>,
     }
 
@@ -973,7 +974,11 @@ mod demo {
             && result.task.generation() == pending.generation
             && matches!(
                 result.task.event(),
-                BrowserTaskEvent::Click { target } if target == pending.label
+                BrowserTaskEvent::Click { target }
+                    | BrowserTaskEvent::ClickWithPosition { target, .. }
+                    | BrowserTaskEvent::ClickAndDoubleClick { target, .. }
+                    | BrowserTaskEvent::ClickAndDoubleClickWithPosition { target, .. }
+                    if target == pending.label
             );
         let allowed = event_matches
             && result.outcome.script_error.is_none()
@@ -1460,6 +1465,8 @@ mod demo {
                     }
                     let chrome_changed = self.update_chrome_feedback();
                     if let Some(metrics) = self.metrics {
+                        let click_client_position =
+                            self.content_pointer_position(metrics, position);
                         effects.page_pointer_task = if button == PointerButton::Primary {
                             self.fixture_pointer_task(position, false)
                         } else {
@@ -1587,22 +1594,16 @@ mod demo {
                         }
                         if let Some(request) = outcome.activated_link {
                             let click_task = self.fixture_script_task(&request);
-                            effects.page_task = if double_click_target == Some(request.source_node)
-                            {
-                                match click_task {
-                                    Some(BrowserTaskEvent::Click { target })
-                                        if target == request.source_node =>
-                                    {
-                                        Some(BrowserTaskEvent::ClickAndDoubleClick {
-                                            target,
-                                            caret_offset: None,
-                                        })
+                            effects.page_task = click_client_position.and_then(|position| {
+                                click_task.map(|event| {
+                                    let event = event.with_pointer_position(position);
+                                    if double_click_target == Some(request.source_node) {
+                                        event.with_double_click()
+                                    } else {
+                                        event
                                     }
-                                    event => event,
-                                }
-                            } else {
-                                click_task
-                            };
+                                })
+                            });
                             if self.navigate_request(request, font)? {
                                 effects.redraw = true;
                                 return Ok(effects);
@@ -1610,25 +1611,21 @@ mod demo {
                         } else if text_input_selection_dragged {
                             effects.page_task = text_input_selection_task;
                         } else if let Some(target) = clicked_element {
-                            effects.page_task = if double_click_target == Some(target) {
-                                self.fixture_element_click_task(target).map(|_| {
-                                    BrowserTaskEvent::ClickAndDoubleClick {
-                                        target,
-                                        caret_offset: text_input_caret_offset,
+                            effects.page_task = click_client_position.and_then(|position| {
+                                self.fixture_element_click_task(target).map(|event| {
+                                    let event = if let Some(offset) = text_input_caret_offset {
+                                        BrowserTaskEvent::ClickWithTextInputCaret { target, offset }
+                                    } else {
+                                        event
+                                    }
+                                    .with_pointer_position(position);
+                                    if double_click_target == Some(target) {
+                                        event.with_double_click()
+                                    } else {
+                                        event
                                     }
                                 })
-                            } else {
-                                self.fixture_element_click_task(target)
-                            };
-                            if let (Some(offset), Some(BrowserTaskEvent::Click { target })) =
-                                (text_input_caret_offset, effects.page_task)
-                            {
-                                effects.page_task =
-                                    Some(BrowserTaskEvent::ClickWithTextInputCaret {
-                                        target,
-                                        offset,
-                                    });
-                            }
+                            });
                         }
                         style_changed |= self.apply_pending_interaction_restyle(font)?;
                         let overlay_changed = (style_changed
@@ -3948,15 +3945,25 @@ mod demo {
                 match task.event() {
                     BrowserTaskEvent::Click { target }
                     | BrowserTaskEvent::ClickWithTextInputCaret { target, .. }
+                    | BrowserTaskEvent::ClickWithPosition { target, .. }
                     | BrowserTaskEvent::ClickAndDoubleClick { target, .. }
+                    | BrowserTaskEvent::ClickAndDoubleClickWithPosition { target, .. }
                     | BrowserTaskEvent::KeyboardActivate { target, .. } => {
                         let detail = task
                             .event()
                             .click_detail()
                             .expect("click dispatch tasks carry click detail");
-                        PageTaskDispatchOutcome::from(
-                            runtime.dispatch_click_with_detail_outcome(target, detail),
-                        )
+                        let outcome = match task.event().client_position() {
+                            Some(position) => runtime
+                                .dispatch_click_with_detail_and_coordinates_outcome(
+                                    target,
+                                    detail,
+                                    position.x,
+                                    position.y,
+                                ),
+                            None => runtime.dispatch_click_with_detail_outcome(target, detail),
+                        };
+                        PageTaskDispatchOutcome::from(outcome)
                     }
                     BrowserTaskEvent::KeyDown { target, key, shift } => {
                         PageTaskDispatchOutcome::from(runtime.dispatch_key_down_with_outcome(
@@ -4664,12 +4671,18 @@ mod demo {
             }
             if let Some(event) = page_task {
                 let label = match event {
-                    BrowserTaskEvent::Click { target } => Some((target, false)),
-                    BrowserTaskEvent::ClickAndDoubleClick { target, .. } => Some((target, true)),
+                    BrowserTaskEvent::Click { target }
+                    | BrowserTaskEvent::ClickWithPosition { target, .. } => {
+                        Some((target, false, event.client_position()))
+                    }
+                    BrowserTaskEvent::ClickAndDoubleClick { target, .. }
+                    | BrowserTaskEvent::ClickAndDoubleClickWithPosition { target, .. } => {
+                        Some((target, true, event.client_position()))
+                    }
                     _ => None,
                 }
-                .filter(|(target, _)| self.model.fixture_label_element(*target));
-                if let Some((label, double_click)) = label {
+                .filter(|(target, _, _)| self.model.fixture_label_element(*target));
+                if let Some((label, double_click, client_position)) = label {
                     let Some(generation) =
                         input_generation.or_else(|| self.model.document_generation())
                     else {
@@ -4679,6 +4692,7 @@ mod demo {
                         generation,
                         label,
                         double_click,
+                        client_position,
                         focused_before: self.model.focus_target(),
                     };
                     self.submit_label_activation(deferred);
@@ -4728,6 +4742,9 @@ mod demo {
                     target: activation.label,
                 }
             };
+            let event = activation
+                .client_position
+                .map_or(event, |position| event.with_pointer_position(position));
             let task = BrowserTask::new(activation.generation, event)
                 .with_dispatch_result_id(dispatch_result_id);
             let Some(submission) = self.submit_browser_task(task) else {
@@ -5409,7 +5426,7 @@ mod demo {
             ApplicationHandler, KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics, WindowId,
         };
         use acro_scene::Scene;
-        use acro_script::{ScriptError, ScriptLimits, ScriptValue};
+        use acro_script::{ClickEventDetail, ScriptError, ScriptLimits, ScriptValue};
         use acro_style::Color;
         use std::collections::VecDeque;
         use std::sync::Arc;
@@ -6459,9 +6476,8 @@ mod demo {
             let document = application.model.worker_document().unwrap();
             let target = element_with_id(&document, "run-script")
                 .expect("action node remains in the retained document");
-            assert_eq!(
-                task,
-                BrowserTaskEvent::Click { target },
+            assert!(
+                matches!(task, BrowserTaskEvent::ClickWithPosition { target: click_target, .. } if click_target == target),
                 "link activation must target the trusted fixture action",
             );
             application.submit_page_task(task);
@@ -6564,11 +6580,8 @@ mod demo {
             let task = activation
                 .page_task
                 .expect("a same-document link activation becomes a worker task");
-            assert_eq!(
-                task,
-                BrowserTaskEvent::Click {
-                    target: link.target_node
-                }
+            assert!(
+                matches!(task, BrowserTaskEvent::ClickWithPosition { target, .. } if target == link.target_node)
             );
             application.sync_page_worker().unwrap();
             assert_eq!(
@@ -6668,18 +6681,31 @@ mod demo {
                         &TestMeasurer,
                     )
                     .unwrap();
+                assert!(if click_index == 0 {
+                    matches!(release.page_task, Some(BrowserTaskEvent::ClickWithPosition { target: click_target, .. }) if click_target == target)
+                } else {
+                    matches!(release.page_task, Some(BrowserTaskEvent::ClickAndDoubleClickWithPosition { target: click_target, .. }) if click_target == target)
+                });
+                let task = release.page_task.unwrap();
+                let pointer_release_position = match release.page_pointer_task {
+                    Some(BrowserTaskEvent::PointerUp {
+                        target: pointer_target,
+                        client_position,
+                    }) if pointer_target == target => client_position,
+                    pointer_task => {
+                        panic!("expected a matching pointer-up task, got {pointer_task:?}")
+                    }
+                };
+                assert_eq!(task.client_position(), Some(pointer_release_position));
                 assert_eq!(
-                    release.page_task,
+                    task.click_detail(),
                     Some(if click_index == 0 {
-                        BrowserTaskEvent::Click { target }
+                        ClickEventDetail::PrimaryPointerClick
                     } else {
-                        BrowserTaskEvent::ClickAndDoubleClick {
-                            target,
-                            caret_offset: None,
-                        }
+                        ClickEventDetail::PrimaryPointerDoubleClick
                     })
                 );
-                application.submit_page_task(release.page_task.unwrap());
+                application.submit_page_task(task);
                 apply_next_worker_snapshot(&mut application, &wake_receiver);
                 assert_eq!(application.model.document_generation(), Some(generation));
             }
@@ -7126,7 +7152,9 @@ mod demo {
                 .unwrap()
                 .page_task
                 .expect("clicking label text routes its page click");
-            assert_eq!(click, BrowserTaskEvent::Click { target: label });
+            assert!(
+                matches!(click, BrowserTaskEvent::ClickWithPosition { target, .. } if target == label)
+            );
             application.submit_page_effects(Some(generation), None, None, Some(click), None);
 
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
@@ -7275,9 +7303,8 @@ mod demo {
                 .unwrap()
                 .page_task
                 .expect("label text click becomes a page click task");
-            assert_eq!(
-                click,
-                BrowserTaskEvent::Click { target: label },
+            assert!(
+                matches!(click, BrowserTaskEvent::ClickWithPosition { target: click_target, .. } if click_target == label),
                 "clicked checkbox={checkbox:?}, label={label:?}"
             );
             application.submit_page_effects(Some(generation), None, None, Some(click), None);
@@ -7782,7 +7809,9 @@ mod demo {
                 )
                 .unwrap();
 
-            assert_eq!(release.page_task, Some(BrowserTaskEvent::Click { target }));
+            assert!(
+                matches!(release.page_task, Some(BrowserTaskEvent::ClickWithPosition { target: click_target, .. }) if click_target == target)
+            );
             assert_eq!(model.keyboard.focused_target(), Some(target));
         }
 
@@ -8930,13 +8959,14 @@ mod demo {
                 model.styles.as_ref().unwrap().get(target).background,
                 focus_background
             );
-            assert_eq!(
+            assert!(matches!(
                 release.page_task,
-                Some(BrowserTaskEvent::ClickWithTextInputCaret {
-                    target,
-                    offset: u32::try_from(expected_caret.1).unwrap(),
-                })
-            );
+                Some(BrowserTaskEvent::ClickWithPosition {
+                    target: click_target,
+                    caret_offset: Some(offset),
+                    ..
+                }) if click_target == target && offset == u32::try_from(expected_caret.1).unwrap()
+            ));
             assert_eq!(
                 press.page_task,
                 Some(BrowserTaskEvent::SetTextInputSelection {
@@ -9128,8 +9158,9 @@ mod demo {
             let first_release = pointer_up(&mut model);
             assert!(matches!(
                 first_release.page_task,
-                Some(BrowserTaskEvent::ClickWithTextInputCaret {
+                Some(BrowserTaskEvent::ClickWithPosition {
                     target: click_target,
+                    caret_offset: Some(_),
                     ..
                 }) if click_target == target
             ));
@@ -9151,13 +9182,14 @@ mod demo {
             );
 
             let second_release = pointer_up(&mut model);
-            assert_eq!(
+            assert!(matches!(
                 second_release.page_task,
-                Some(BrowserTaskEvent::ClickAndDoubleClick {
-                    target,
+                Some(BrowserTaskEvent::ClickAndDoubleClickWithPosition {
+                    target: click_target,
                     caret_offset: None,
-                })
-            );
+                    ..
+                }) if click_target == target
+            ));
             assert!(model.text_input_pointer_gesture.is_none());
             assert!(model.recent_primary_click.is_none());
         }
@@ -9225,15 +9257,18 @@ mod demo {
                     )
                     .unwrap();
                 if click_index == 0 {
-                    assert_eq!(release.page_task, Some(BrowserTaskEvent::Click { target }));
-                } else {
-                    assert_eq!(
-                        release.page_task,
-                        Some(BrowserTaskEvent::ClickAndDoubleClick {
-                            target,
-                            caret_offset: None,
-                        })
+                    assert!(
+                        matches!(release.page_task, Some(BrowserTaskEvent::ClickWithPosition { target: click_target, .. }) if click_target == target)
                     );
+                } else {
+                    assert!(matches!(
+                        release.page_task,
+                        Some(BrowserTaskEvent::ClickAndDoubleClickWithPosition {
+                            target: click_target,
+                            caret_offset: None,
+                            ..
+                        }) if click_target == target
+                    ));
                 }
             }
         }
@@ -9477,7 +9512,13 @@ mod demo {
                 ScriptLimits::default(),
                 DocumentSnapshotLimits::default(),
                 |task, runtime| {
-                    if matches!(task.event(), BrowserTaskEvent::Click { .. }) {
+                    if matches!(
+                        task.event(),
+                        BrowserTaskEvent::Click { .. }
+                            | BrowserTaskEvent::ClickWithPosition { .. }
+                            | BrowserTaskEvent::ClickAndDoubleClick { .. }
+                            | BrowserTaskEvent::ClickAndDoubleClickWithPosition { .. }
+                    ) {
                         let _ = runtime.evaluate(
                             "document.getElementById('fixture-text-input').value = 'after-click';",
                         );
@@ -9538,10 +9579,10 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            assert_eq!(
+            assert!(matches!(
                 release.page_task,
-                Some(BrowserTaskEvent::ClickWithTextInputCaret { target, offset: 0 })
-            );
+                Some(BrowserTaskEvent::ClickWithPosition { target: click_target, caret_offset: Some(0), .. }) if click_target == target
+            ));
             submit_page_task_until_admitted(&mut application, generation, press.page_task.unwrap());
             submit_page_task_until_admitted(
                 &mut application,
@@ -10790,7 +10831,9 @@ mod demo {
                 .unwrap()
                 .page_task
                 .expect("primary release activates the fixture checkbox");
-            assert_eq!(click, BrowserTaskEvent::Click { target });
+            assert!(
+                matches!(click, BrowserTaskEvent::ClickWithPosition { target: click_target, .. } if click_target == target)
+            );
             application.submit_page_task(click);
             apply_next_worker_snapshot(&mut application, &wake_receiver);
 
@@ -10868,7 +10911,9 @@ mod demo {
                 .unwrap()
                 .page_task
                 .expect("primary release activates the fixture radio");
-            assert_eq!(click, BrowserTaskEvent::Click { target });
+            assert!(
+                matches!(click, BrowserTaskEvent::ClickWithPosition { target: click_target, .. } if click_target == target)
+            );
             assert_eq!(application.model.keyboard.focused_target(), Some(target));
             application.submit_page_task(click);
             apply_next_worker_snapshot(&mut application, &wake_receiver);
@@ -10977,7 +11022,14 @@ mod demo {
                     client_position,
                 })
             );
-            assert_eq!(up.page_task, Some(BrowserTaskEvent::Click { target }));
+            assert!(matches!(
+                up.page_task,
+                Some(BrowserTaskEvent::ClickWithPosition {
+                    target: click_target,
+                    client_position: click_position,
+                    ..
+                }) if click_target == target && click_position == client_position
+            ));
         }
 
         #[test]
@@ -11050,7 +11102,9 @@ mod demo {
                 )
                 .unwrap();
 
-            assert_eq!(release.page_task, Some(BrowserTaskEvent::Click { target }));
+            assert!(
+                matches!(release.page_task, Some(BrowserTaskEvent::ClickWithPosition { target: click_target, .. }) if click_target == target)
+            );
             assert!(release.redraw);
             assert_eq!(model.keyboard.focused_target(), Some(target));
             assert_eq!(model.rendered_focus_target, Some(target));
@@ -11140,7 +11194,9 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            assert_eq!(release.page_task, Some(BrowserTaskEvent::Click { target }));
+            assert!(
+                matches!(release.page_task, Some(BrowserTaskEvent::ClickWithPosition { target: click_target, .. }) if click_target == target)
+            );
             assert!(release.redraw);
             assert_eq!(model.active_target, None);
             assert_eq!(
@@ -11320,7 +11376,9 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            assert_eq!(release.page_task, Some(BrowserTaskEvent::Click { target }));
+            assert!(
+                matches!(release.page_task, Some(BrowserTaskEvent::ClickWithPosition { target: click_target, .. }) if click_target == target)
+            );
             let caret = application.model.text.focused_position().unwrap();
             application.submit_page_task(release.page_task.unwrap());
             apply_next_worker_snapshot(&mut application, &wake_receiver);
@@ -11380,10 +11438,10 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            assert_eq!(
+            assert!(matches!(
                 release.page_task,
-                Some(BrowserTaskEvent::Click { target: image.node })
-            );
+                Some(BrowserTaskEvent::ClickWithPosition { target: click_target, .. }) if click_target == image.node
+            ));
             application.submit_page_task(release.page_task.unwrap());
             apply_next_worker_snapshot(&mut application, &wake_receiver);
             let selected_image = application
@@ -11501,10 +11559,10 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            assert_eq!(
+            assert!(matches!(
                 release.page_task,
-                Some(BrowserTaskEvent::Click { target: front })
-            );
+                Some(BrowserTaskEvent::ClickWithPosition { target: click_target, .. }) if click_target == front
+            ));
 
             let mut model = rendered_model(800.0);
             let document = &model.retained_document.as_ref().unwrap().1;
@@ -11541,10 +11599,10 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            assert_eq!(
+            assert!(matches!(
                 release.page_task,
-                Some(BrowserTaskEvent::Click { target: paragraph })
-            );
+                Some(BrowserTaskEvent::ClickWithPosition { target: click_target, .. }) if click_target == paragraph
+            ));
             assert!(model.text.focused_position().is_some());
 
             let mut model = rendered_model(800.0);
@@ -11588,10 +11646,10 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            assert_eq!(
+            assert!(matches!(
                 release.page_task,
-                Some(BrowserTaskEvent::Click { target: image.node })
-            );
+                Some(BrowserTaskEvent::ClickWithPosition { target: click_target, .. }) if click_target == image.node
+            ));
             assert_eq!(
                 model.images.selection().map(|selection| selection.node),
                 Some(image.node)
@@ -12968,12 +13026,18 @@ mod demo {
             let click_target =
                 element_with_id(&text_model.retained_document.as_ref().unwrap().1, "target")
                     .unwrap();
-            assert_eq!(
+            let expected_client_position = match release.page_pointer_task {
+                Some(BrowserTaskEvent::PointerUp {
+                    target: pointer_target,
+                    client_position,
+                }) if pointer_target == click_target => client_position,
+                task => panic!("expected a matching pointer-up task, got {task:?}"),
+            };
+            assert!(matches!(
                 release.page_task,
-                Some(BrowserTaskEvent::Click {
-                    target: click_target
-                })
-            );
+                Some(BrowserTaskEvent::ClickWithPosition { target: actual_target, client_position, .. })
+                    if actual_target == click_target && client_position == expected_client_position
+            ));
             let active_caret = text_model.text.focused_position().unwrap();
             assert_eq!(
                 (active_caret.node, active_caret.source, active_caret.offset),

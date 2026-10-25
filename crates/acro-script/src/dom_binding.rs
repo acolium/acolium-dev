@@ -343,7 +343,7 @@ const DOM_BOOTSTRAP: &str = r#"
     wrapperRuntime = null;
     wrapperGeneration = null;
   };
-  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null, pointerEvent = null, detail = 0) => {
+  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null, pointerEvent = null, detail = 0, clientX = 0, clientY = 0) => {
     const isClick = type === "click";
     const isDoubleClick = type === "dblclick";
     const isKeyDown = type === "keydown";
@@ -425,6 +425,10 @@ const DOM_BOOTSTRAP: &str = r#"
         immediatePropagationStopped = true;
       }
     };
+    if (isClick || isDoubleClick) {
+      eventInit.clientX = clientX;
+      eventInit.clientY = clientY;
+    }
     if (isTextEdit) {
       eventInit.cancelable = isBeforeInput;
       eventInit.composed = true;
@@ -529,10 +533,12 @@ const DOM_BOOTSTRAP: &str = r#"
     }
     return 1;
   };
-  const dispatchClick = (runtimeId, generationId, node, detail) =>
-    dispatchEvent("click", runtimeId, generationId, node, "", false, null, null, detail);
+  const dispatchClick = (runtimeId, generationId, node, detail, clientX, clientY) =>
+    dispatchEvent("click", runtimeId, generationId, node, "", false, null, null, detail, clientX, clientY);
   const dispatchFixtureEvent = (type, runtimeId, generationId, node, key, shiftKey, detail = 0) =>
     dispatchEvent(type, runtimeId, generationId, node, key, shiftKey, null, null, detail);
+  const dispatchDoubleClick = (runtimeId, generationId, node, clientX, clientY) =>
+    dispatchEvent("dblclick", runtimeId, generationId, node, "", false, null, null, 2, clientX, clientY);
   const dispatchTextEdit = (type, runtimeId, generationId, node, hasData, data, inputType) =>
     dispatchEvent(type, runtimeId, generationId, node, "", false, { hasData, data, inputType });
   const dispatchPointerEvent = (type, runtimeId, generationId, node, clientX, clientY, buttons) =>
@@ -738,7 +744,7 @@ const DOM_BOOTSTRAP: &str = r#"
     value: document,
     writable: false
   });
-  return freeze({ dispatchClick, dispatchFixtureEvent, dispatchTextEdit, dispatchPointerEvent, clearDocument });
+  return freeze({ dispatchClick, dispatchDoubleClick, dispatchFixtureEvent, dispatchTextEdit, dispatchPointerEvent, clearDocument });
 })();
 "#;
 
@@ -771,6 +777,7 @@ pub enum DocumentBindingError {
 
 pub(crate) struct DomBindingControls {
     dispatch_click: Persistent<Function<'static>>,
+    dispatch_double_click: Persistent<Function<'static>>,
     dispatch_event: Persistent<Function<'static>>,
     dispatch_text_edit: Persistent<Function<'static>>,
     dispatch_pointer_event: Persistent<Function<'static>>,
@@ -797,12 +804,14 @@ impl DomBindingControls {
                 .prop(BRIDGE_GLOBAL, Property::from(bridge).configurable())?;
             let controls: Object = ctx.eval(DOM_BOOTSTRAP)?;
             let dispatch_click: Function = controls.get("dispatchClick")?;
+            let dispatch_double_click: Function = controls.get("dispatchDoubleClick")?;
             let dispatch_event: Function = controls.get("dispatchFixtureEvent")?;
             let dispatch_text_edit: Function = controls.get("dispatchTextEdit")?;
             let dispatch_pointer_event: Function = controls.get("dispatchPointerEvent")?;
             let clear_document: Function = controls.get("clearDocument")?;
             Ok(Self {
                 dispatch_click: Persistent::save(&ctx, dispatch_click),
+                dispatch_double_click: Persistent::save(&ctx, dispatch_double_click),
                 dispatch_event: Persistent::save(&ctx, dispatch_event),
                 dispatch_text_edit: Persistent::save(&ctx, dispatch_text_edit),
                 dispatch_pointer_event: Persistent::save(&ctx, dispatch_pointer_event),
@@ -818,6 +827,7 @@ impl DomBindingControls {
         generation_id: u64,
         node_id: usize,
         detail: i32,
+        client_position: (f32, f32),
     ) -> JsResult<u32> {
         context.with(|ctx| {
             self.dispatch_click.clone().restore(&ctx)?.call((
@@ -825,6 +835,8 @@ impl DomBindingControls {
                 generation_id,
                 node_id,
                 detail,
+                client_position.0,
+                client_position.1,
             ))
         })
     }
@@ -847,6 +859,26 @@ impl DomBindingControls {
                 "",
                 false,
                 detail,
+            ))
+        })
+    }
+
+    pub(crate) fn dispatch_double_click(
+        &self,
+        context: &Context,
+        runtime_id: u64,
+        generation_id: u64,
+        node_id: usize,
+        client_x: f32,
+        client_y: f32,
+    ) -> JsResult<u32> {
+        context.with(|ctx| {
+            self.dispatch_double_click.clone().restore(&ctx)?.call((
+                runtime_id,
+                generation_id,
+                node_id,
+                client_x,
+                client_y,
             ))
         })
     }

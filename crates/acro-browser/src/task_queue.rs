@@ -84,6 +84,12 @@ pub enum BrowserTaskEvent {
     },
     /// A primary-pointer click already resolved to its target in the active scene (`detail: 1`).
     Click { target: NodeId },
+    /// Dispatches a primary-pointer click with viewport-relative client coordinates.
+    ClickWithPosition {
+        target: NodeId,
+        client_position: Point,
+        caret_offset: Option<u32>,
+    },
     /// Dispatches one queued, bubbling text-control selection event.
     Select { target: NodeId },
     /// Sets a text input caret before dispatching a pointer click to the same input.
@@ -94,6 +100,12 @@ pub enum BrowserTaskEvent {
     /// `detail: 2`; click defaults run between them, before the task's microtask checkpoint.
     ClickAndDoubleClick {
         target: NodeId,
+        caret_offset: Option<u32>,
+    },
+    /// Dispatches a primary click pair with viewport-relative client coordinates.
+    ClickAndDoubleClickWithPosition {
+        target: NodeId,
+        client_position: Point,
         caret_offset: Option<u32>,
     },
     /// Dispatches a click produced by a trusted fixture's keyboard activation default (`detail: 0`).
@@ -133,14 +145,81 @@ pub enum BrowserTaskEvent {
 }
 
 impl BrowserTaskEvent {
+    /// Attaches a viewport-relative pointer position to a click event when it dispatches one.
+    #[must_use]
+    pub const fn with_pointer_position(self, client_position: Point) -> Self {
+        match self {
+            Self::Click { target } => Self::ClickWithPosition {
+                target,
+                client_position,
+                caret_offset: None,
+            },
+            Self::ClickWithTextInputCaret { target, offset } => Self::ClickWithPosition {
+                target,
+                client_position,
+                caret_offset: Some(offset),
+            },
+            Self::ClickAndDoubleClick {
+                target,
+                caret_offset,
+            } => Self::ClickAndDoubleClickWithPosition {
+                target,
+                client_position,
+                caret_offset,
+            },
+            event => event,
+        }
+    }
+
+    /// Marks a click task as a qualifying primary-pointer double-click pair.
+    #[must_use]
+    pub const fn with_double_click(self) -> Self {
+        match self {
+            Self::Click { target } => Self::ClickAndDoubleClick {
+                target,
+                caret_offset: None,
+            },
+            Self::ClickWithTextInputCaret { target, offset } => Self::ClickAndDoubleClick {
+                target,
+                caret_offset: Some(offset),
+            },
+            Self::ClickWithPosition {
+                target,
+                client_position,
+                caret_offset,
+            } => Self::ClickAndDoubleClickWithPosition {
+                target,
+                client_position,
+                caret_offset,
+            },
+            event => event,
+        }
+    }
+
+    /// Returns a click's viewport-relative client coordinates, if carried by the task.
+    #[must_use]
+    pub const fn client_position(self) -> Option<Point> {
+        match self {
+            Self::ClickWithPosition {
+                client_position, ..
+            }
+            | Self::ClickAndDoubleClickWithPosition {
+                client_position, ..
+            } => Some(client_position),
+            _ => None,
+        }
+    }
+
     /// Returns the trusted-fixture click detail for events that dispatch a click.
     #[must_use]
     pub const fn click_detail(self) -> Option<ClickEventDetail> {
         match self {
-            Self::Click { .. } | Self::ClickWithTextInputCaret { .. } => {
-                Some(ClickEventDetail::PrimaryPointerClick)
+            Self::Click { .. }
+            | Self::ClickWithTextInputCaret { .. }
+            | Self::ClickWithPosition { .. } => Some(ClickEventDetail::PrimaryPointerClick),
+            Self::ClickAndDoubleClick { .. } | Self::ClickAndDoubleClickWithPosition { .. } => {
+                Some(ClickEventDetail::PrimaryPointerDoubleClick)
             }
-            Self::ClickAndDoubleClick { .. } => Some(ClickEventDetail::PrimaryPointerDoubleClick),
             Self::KeyboardActivate { .. } => Some(ClickEventDetail::KeyboardActivation),
             _ => None,
         }
@@ -247,7 +326,7 @@ impl BrowserTaskQueue {
         if self.retired || task.generation != self.generation {
             return BrowserTaskPushOutcome::StaleGeneration;
         }
-        if matches!(task.event, BrowserTaskEvent::PointerMove { client_position, .. } if !client_position.x.is_finite() || !client_position.y.is_finite())
+        if matches!(task.event, BrowserTaskEvent::ClickWithPosition { client_position, .. } | BrowserTaskEvent::ClickAndDoubleClickWithPosition { client_position, .. } | BrowserTaskEvent::PointerMove { client_position, .. } if !client_position.x.is_finite() || !client_position.y.is_finite())
             || matches!(task.event, BrowserTaskEvent::PointerDown { client_position, .. } | BrowserTaskEvent::PointerUp { client_position, .. } if !client_position.x.is_finite() || !client_position.y.is_finite())
         {
             return BrowserTaskPushOutcome::InvalidPointerPosition;
@@ -362,7 +441,7 @@ impl BrowserTaskQueue {
 mod tests {
     use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, NodeId};
     use acro_geometry::Point;
-    use acro_script::ScriptKey;
+    use acro_script::{ClickEventDetail, ScriptKey};
 
     use crate::{NavigationController, NavigationGeneration};
 
@@ -623,6 +702,42 @@ mod tests {
             );
         }
         assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(paired));
+    }
+
+    #[test]
+    fn positioned_clicks_preserve_client_coordinates_and_click_counts() {
+        let generation = generation();
+        let target = NodeId::from_index(9).expect("test node ID fits");
+        let position = Point::new(12.5, 4.25);
+        let click = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::Click { target }.with_pointer_position(position),
+        );
+        let double_click = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::Click { target }
+                .with_pointer_position(position)
+                .with_double_click(),
+        );
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        assert_eq!(click.event().client_position(), Some(position));
+        assert_eq!(
+            click.event().click_detail(),
+            Some(ClickEventDetail::PrimaryPointerClick)
+        );
+        assert_eq!(double_click.event().client_position(), Some(position));
+        assert_eq!(
+            double_click.event().click_detail(),
+            Some(ClickEventDetail::PrimaryPointerDoubleClick)
+        );
+        assert_eq!(queue.push(click), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(click));
+        assert_eq!(queue.push(double_click), BrowserTaskPushOutcome::Queued);
+        assert_eq!(
+            queue.pop(generation),
+            BrowserTaskPopOutcome::Task(double_click)
+        );
     }
 
     #[test]
@@ -981,6 +1096,16 @@ mod tests {
                 BrowserTaskPushOutcome::InvalidPointerPosition
             );
         }
+        assert_eq!(
+            queue.push(BrowserTask::new(
+                generation,
+                BrowserTaskEvent::Click {
+                    target: NodeId::from_index(1).unwrap()
+                }
+                .with_pointer_position(Point::new(f32::NAN, 0.0)),
+            )),
+            BrowserTaskPushOutcome::InvalidPointerPosition
+        );
         assert!(queue.is_empty());
     }
 
