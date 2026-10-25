@@ -3590,17 +3590,20 @@ impl Document {
     }
 
     fn reset_clean_text_input_caret(&mut self, id: NodeId) {
-        if self
+        if !self.nodes.get(id.index()).is_some_and(
+            |node| matches!(&node.kind, NodeKind::Element(element) if is_text_input(element)),
+        ) || self
             .text_input_values
             .get(id.index())
-            .is_none_or(Option::is_none)
+            .is_some_and(Option::is_some)
         {
-            if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
-                state.offset = None;
-                state.textarea_scroll_top_visual_line = None;
-            }
-            self.store_text_input_selection_anchor_offset(id, None);
+            return;
         }
+        if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
+            state.offset = None;
+            state.textarea_scroll_top_visual_line = None;
+        }
+        self.store_text_input_selection_anchor_offset(id, None);
     }
 
     fn reset_clean_textarea_carets_for_ancestors(&mut self, mut current: Option<NodeId>) {
@@ -5527,6 +5530,48 @@ mod tests {
             Some("livevalue")
         );
         assert_eq!(document.text_input_caret_offset(input), Some(4));
+    }
+
+    #[test]
+    fn textarea_caret_and_selection_ignore_value_attribute_mutations() {
+        let mut document = Document::new();
+        let textarea = document.create_element("textarea", vec![]).unwrap();
+        let text = document.create_text("abcdef").unwrap();
+        document.append_child(document.root(), textarea).unwrap();
+        document.append_child(textarea, text).unwrap();
+        assert_eq!(
+            document.set_text_input_selection_offsets(textarea, 2, 5),
+            Ok(true)
+        );
+
+        document
+            .set_element_boolean_attribute(textarea, "value", true)
+            .unwrap();
+        assert_eq!(
+            document.text_input_value(textarea).as_deref(),
+            Some("abcdef")
+        );
+        assert_eq!(document.text_input_caret_offset(textarea), Some(5));
+        assert_eq!(document.text_input_selection_range(textarea), Some((2, 5)));
+
+        document
+            .set_element_attribute(textarea, "value", "attribute value")
+            .unwrap();
+        assert_eq!(document.text_input_selection_range(textarea), Some((2, 5)));
+        document
+            .set_element_boolean_attribute(textarea, "value", true)
+            .unwrap();
+        assert_eq!(document.text_input_selection_range(textarea), Some((2, 5)));
+
+        document
+            .set_element_boolean_attribute(textarea, "value", false)
+            .unwrap();
+        assert_eq!(
+            document.text_input_value(textarea).as_deref(),
+            Some("abcdef")
+        );
+        assert_eq!(document.text_input_caret_offset(textarea), Some(5));
+        assert_eq!(document.text_input_selection_range(textarea), Some((2, 5)));
     }
 
     #[test]
