@@ -1409,6 +1409,31 @@ mod tests {
     }
 
     #[test]
+    fn border_shorthand_reaches_solid_box_paint() {
+        let document =
+            parse("<div style='width:40px;height:20px;border:#123456 solid 2px'></div>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        assert!(layout.boxes.iter().any(|fragment| {
+            fragment.border.color == Color::rgb(18, 52, 86)
+                && fragment.border.style == acro_style::BorderStyle::Solid
+                && fragment.border.used_widths() == [2.0; 4]
+        }));
+
+        let display = build_display_list(&layout);
+        assert_eq!(
+            display
+                .commands
+                .iter()
+                .filter(|command| matches!(command,
+                    DisplayCommand::FillRect { color, .. } if *color == Color::rgb(18, 52, 86)))
+                .count(),
+            4
+        );
+    }
+
+    #[test]
     fn visible_rounded_boxes_share_normalized_paint_and_hit_geometry() {
         let background = Color::rgb(12, 34, 56);
         let border = Color::rgb(78, 90, 123);

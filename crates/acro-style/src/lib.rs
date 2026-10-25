@@ -2292,6 +2292,50 @@ mod tests {
     }
 
     #[test]
+    fn border_shorthand_resets_omissions_and_respects_cascade_order_and_importance() {
+        let document = parse(
+            "<style>#longhand-wins { border: 1px solid red; border-width: 2px; border-style: none; border-color: blue; } #shorthand-wins { border-width: 2px; border-color: blue; border-style: none; border: 4px solid green; } #important-shorthand { border: 5px solid red !important; border-width: 2px; } #important-longhand { border: 5px solid red; border-width: 2px !important; }</style><div id='longhand-wins'></div><div id='shorthand-wins'></div><div id='important-shorthand'></div><div id='important-longhand'></div><div id='current' style='color:#123456;border:solid'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        let longhand_wins = style_for("longhand-wins").border;
+        assert_eq!(longhand_wins.widths, [2.0; 4]);
+        assert_eq!(longhand_wins.style, BorderStyle::None);
+        assert_eq!(longhand_wins.color, Color::rgb(0, 0, 255));
+
+        let shorthand_wins = style_for("shorthand-wins").border;
+        assert_eq!(shorthand_wins.widths, [4.0; 4]);
+        assert_eq!(shorthand_wins.style, BorderStyle::Solid);
+        assert_eq!(shorthand_wins.color, Color::rgb(0, 128, 0));
+
+        let important_shorthand = style_for("important-shorthand").border;
+        assert_eq!(important_shorthand.widths, [5.0; 4]);
+        assert_eq!(important_shorthand.style, BorderStyle::Solid);
+        assert_eq!(important_shorthand.color, Color::rgb(255, 0, 0));
+
+        let important_longhand = style_for("important-longhand").border;
+        assert_eq!(important_longhand.widths, [2.0; 4]);
+        assert_eq!(important_longhand.style, BorderStyle::Solid);
+        assert_eq!(important_longhand.color, Color::rgb(255, 0, 0));
+
+        let current = style_for("current");
+        assert_eq!(current.border.widths, [3.0; 4]);
+        assert_eq!(current.border.style, BorderStyle::Solid);
+        assert_eq!(current.border.color, Color::rgb(18, 52, 86));
+    }
+
+    #[test]
     fn vertical_align_defaults_and_does_not_inherit() {
         let document = parse(
             "<img id='top' style='vertical-align:top'><span id='child'>text</span><img id='invalid' style='vertical-align:middle'>",

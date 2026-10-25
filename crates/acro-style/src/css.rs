@@ -2885,6 +2885,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderWidths)
                 .into_iter()
                 .collect(),
+            "border" => parse_border_shorthand(value)
+                .map(|properties| properties.into_iter().collect())
+                .unwrap_or_default(),
             "border-radius" => parse_border_radius(value)
                 .map(Property::BorderRadius)
                 .into_iter()
@@ -3312,6 +3315,98 @@ fn parse_border_color(source: &str) -> Option<Option<Color>> {
     } else {
         parse_color(source).map(Some)
     }
+}
+
+fn parse_border_shorthand(source: &str) -> Option<[Property; 3]> {
+    let mut components = [""; 3];
+    let mut component_count = 0;
+    let mut component_start = None;
+    let mut function_depth = 0_usize;
+
+    for (index, character) in source.char_indices() {
+        if function_depth == 0 && matches!(character, ' ' | '\t' | '\n' | '\u{000c}' | '\r') {
+            if let Some(start) = component_start.take() {
+                push_border_component(
+                    &mut components,
+                    &mut component_count,
+                    source.get(start..index)?,
+                )?;
+            }
+            continue;
+        }
+
+        if component_start.is_none() {
+            component_start = Some(index);
+        }
+        match character {
+            '(' => function_depth = function_depth.checked_add(1)?,
+            ')' => function_depth = function_depth.checked_sub(1)?,
+            _ => {}
+        }
+    }
+
+    if let Some(start) = component_start {
+        push_border_component(
+            &mut components,
+            &mut component_count,
+            source.get(start..source.len())?,
+        )?;
+    }
+    if function_depth != 0 || component_count == 0 {
+        return None;
+    }
+
+    let mut widths = [3.0; 4];
+    let mut style = BorderStyle::None;
+    let mut color = None;
+    let mut saw_width = false;
+    let mut saw_style = false;
+    let mut saw_color = false;
+
+    for component in components.iter().take(component_count).copied() {
+        if let Some(width) = parse_length(component, false) {
+            if saw_width {
+                return None;
+            }
+            widths = [width; 4];
+            saw_width = true;
+        } else if component.eq_ignore_ascii_case("none") || component.eq_ignore_ascii_case("solid")
+        {
+            if saw_style {
+                return None;
+            }
+            style = if component.eq_ignore_ascii_case("none") {
+                BorderStyle::None
+            } else {
+                BorderStyle::Solid
+            };
+            saw_style = true;
+        } else if let Some(parsed_color) = parse_border_color(component) {
+            if saw_color {
+                return None;
+            }
+            color = Some(parsed_color);
+            saw_color = true;
+        } else {
+            return None;
+        }
+    }
+
+    Some([
+        Property::BorderWidths(widths),
+        Property::BorderStyle(style),
+        Property::BorderColor(color.unwrap_or(None)),
+    ])
+}
+
+fn push_border_component<'a>(
+    components: &mut [&'a str; 3],
+    component_count: &mut usize,
+    component: &'a str,
+) -> Option<()> {
+    *components.get_mut(*component_count)? = component;
+    *component_count += 1;
+    Some(())
 }
 
 fn parse_border_widths(source: &str) -> Option<[f32; 4]> {
@@ -4297,6 +4392,37 @@ mod tests {
                 Property::BorderColor(None),
             ]
         );
+    }
+
+    #[test]
+    fn parses_border_shorthand_components_in_any_order_with_initial_resets() {
+        assert_eq!(
+            parse_declarations(
+                "border: rgb(1, 2, 3) solid 2px; border: currentColor 0; border: solid; border: red;"
+            ),
+            [
+                Property::BorderWidths([2.0; 4]),
+                Property::BorderStyle(BorderStyle::Solid),
+                Property::BorderColor(Some(Color::rgb(1, 2, 3))),
+                Property::BorderWidths([0.0; 4]),
+                Property::BorderStyle(BorderStyle::None),
+                Property::BorderColor(None),
+                Property::BorderWidths([3.0; 4]),
+                Property::BorderStyle(BorderStyle::Solid),
+                Property::BorderColor(None),
+                Property::BorderWidths([3.0; 4]),
+                Property::BorderStyle(BorderStyle::None),
+                Property::BorderColor(Some(Color::rgb(255, 0, 0))),
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_or_duplicate_border_shorthand_components_atomically() {
+        assert!(parse_declarations(
+            "border: 1px 2px solid; border: solid none; border: red blue; border: -1px solid; border: thin solid; border: rgb(1, 2, 3;"
+        )
+        .is_empty());
     }
 
     #[test]
