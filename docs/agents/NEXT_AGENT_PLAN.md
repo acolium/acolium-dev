@@ -23,6 +23,8 @@ Date: 2026-10-26
 
 **Bounded-slice stop reason:** DOM-derived sequential focus and semantic event routing are implemented, locally green and reviewed after correcting the explicit-form radio claim. The overall product-readiness goal remains active.
 
+**Handover review and correction:** `35e7cd6e997cebb6aedc59813182c22177a066bc` (`docs: plan radio form-owner support`) received a fresh GPT-6 Luna High review. It found that the handover omitted its own commit and checks, and that the next target did not define duplicate-ID or disconnected-control owner resolution. The reviewer passed `git diff-tree --check` and `./scripts/assert-no-ci.sh`, confirmed `.github/workflows/` is absent and the tree is clean, and ran no tests because the commit was documentation-only. This correction records that review and sharpens the algorithm. As with prior handovers, a later handover must record this correction's hash and review after they resolve.
+
 ## Earlier CSS targets
 
 The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets are complete; their implementation and evidence remain recorded below.
@@ -159,20 +161,20 @@ The DOM-derived focus slice and explicit-form boundary correction are locally gr
 
 ## Next bounded target
 
-Implement explicit form-owner resolution for supported radio inputs and use one group identity across DOM checkedness, pre-activation/cancellation, `:checked` snapshots, Tab candidate grouping and arrow-key navigation. An absent `form` attribute continues to use the nearest ancestor form. A present attribute resolves only to the matching form element in the same document tree; an empty, unresolved or non-form reference has no owner and does not fall back to an ancestor. Keep unnamed radios independent. This closes a concrete behavior gap discovered by the exact review of the focus-traversal commit and advances interactive forms without implementing form submission/reset.
+Implement explicit form-owner resolution for supported radio inputs and use one group identity across DOM checkedness, pre-activation/cancellation, `:checked` snapshots, Tab candidate grouping and arrow-key navigation. Follow the [HTML Standard form-owner reset algorithm](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#association-of-controls-and-forms). Without a `form` attribute, the nearest ancestor form owns the control. For a connected control with the attribute present, find the first element in its tree, in tree order, whose ID exactly matches the attribute value; associate only if that first match is a `form`. A preceding non-form duplicate blocks later matching forms. Empty, unresolved and wrong-kind connected references produce no owner and do not fall back to an ancestor. For a disconnected control, use its nearest ancestor form even when the `form` attribute is present. Keep unnamed radios independent. This closes the concrete behavior gap found in the exact review of the focus-traversal commit without implementing form submission/reset.
 
 ## Plan for the next commit sequence
 
 1. Read the radio-control interaction evidence and the DOM checkedness, attribute mutation, connected-subtree, radio-index, snapshot and activation rollback contracts. Trace owner resolution through mutations of `form`, `id`, `name`, `type` and tree connection/order.
-2. Add a bounded DOM form-owner query for radios. Resolve same-tree IDs deterministically in document order, keep explicit invalid references ownerless, and preserve nearest-ancestor ownership when `form` is absent.
+2. Add a bounded DOM form-owner query for radios. For connected explicit associations, select the first exact-ID match in tree order before checking whether it is a form; preserve nearest-ancestor ownership for absent `form` attributes and for disconnected controls.
 3. Make radio group identity and checked-member indexing use the resolved owner. Normalize checkedness atomically when a radio’s owner changes or when form IDs and tree order change; preserve mutation revisions, document budgets and cancellation rollback. Avoid invalidating unrelated groups or retaining unbounded caches.
 4. Reuse the DOM group contract in fixture focus candidates so explicit and implicit associations produce one checked-or-first eligible Tab stop and arrow keys traverse the same group in DOM order. Keep disabled members skipped and separate navigation generations intact.
-5. Add DOM and runner regressions for external and ancestor form ownership, empty/missing/wrong-kind IDs, duplicate IDs, reassociation through attribute mutation, form-ID mutation, connected insertion/reordering, exclusivity, canceled activation, snapshots, Tab entry and arrow traversal. Benchmark radio-group mutation/selection paths if the existing harness supports a matched baseline.
+5. Add DOM and runner regressions for external and ancestor form ownership, empty/missing/wrong-kind IDs, a non-form first duplicate-ID match, detached explicit controls falling back to an ancestor, reassociation through attribute mutation, form-ID mutation, connected insertion/reordering, exclusivity, canceled activation, snapshots, Tab entry and arrow traversal. Benchmark radio-group mutation/selection paths if the existing harness supports a matched baseline.
 6. Update radio, interaction, architecture, testing, performance and roadmap evidence. Run focused DOM/script/browser/demo tests, the full local gate, formatting, no-CI and diff checks; inspect the full diff and commit only this concern. Wait for a fresh GPT-6 Luna High exact-commit review before any subsequent commit.
 
 ## Scope invariants for the next slice
 
-- Keep radio groups within one document tree, with exact nonempty name matching and one resolved form owner. A present but invalid `form` attribute never falls back to an ancestor form.
+- Keep radio groups within one document tree, with exact nonempty name matching and one resolved form owner. For connected controls, a present invalid `form` attribute never falls back to an ancestor; for disconnected controls, form-owner reset uses the nearest ancestor form.
 - Preserve unnamed-radio independence, current implicit ancestor form behavior, dirty checkedness semantics, checked-attribute independence, mutation-revision accounting, snapshot copies and canceled-click rollback.
 - Keep lookup and checked-group storage bounded by the existing document node/string limits; inspect memory accounting and avoid repeated whole-document work in hot activation paths.
 - Ensure disabled radios are excluded from keyboard grouping while DOM checkedness remains consistent with form ownership. Preserve DOM-order traversal independent of CSS `order`.
