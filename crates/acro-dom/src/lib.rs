@@ -1191,6 +1191,7 @@ impl Document {
         if &**previous_text == text {
             return Ok(());
         }
+        let parent = node.parent;
 
         let next_string_payload_bytes = self
             .string_payload_bytes
@@ -1206,6 +1207,7 @@ impl Document {
         *previous_text = text.into();
         self.string_payload_bytes = next_string_payload_bytes;
         self.mutation_revision = next_revision;
+        self.reset_clean_textarea_carets_for_ancestors(parent);
         Ok(())
     }
 
@@ -3313,6 +3315,31 @@ impl Document {
         }
     }
 
+    fn reset_clean_textarea_carets_for_ancestors(&mut self, mut current: Option<NodeId>) {
+        if self.text_input_caret_states.is_empty() {
+            return;
+        }
+        while let Some(id) = current {
+            let Some(node) = self.nodes.get(id.index()) else {
+                break;
+            };
+            let parent = node.parent;
+            let is_clean_textarea = matches!(&node.kind, NodeKind::Element(element)
+                if is_textarea(element))
+                && self
+                    .text_input_values
+                    .get(id.index())
+                    .is_none_or(Option::is_none);
+            if is_clean_textarea {
+                if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
+                    state.offset = None;
+                }
+                self.store_text_input_selection_anchor_offset(id, None);
+            }
+            current = parent;
+        }
+    }
+
     pub fn append_child(&mut self, parent: NodeId, child: NodeId) -> Result<(), DomError> {
         if parent.index() >= self.nodes.len() || child.index() >= self.nodes.len() {
             return Err(DomError::InvalidNode);
@@ -3337,6 +3364,7 @@ impl Document {
         }
         self.nodes[parent.index()].last_child = Some(child);
         self.mutation_revision = next_revision;
+        self.reset_clean_textarea_carets_for_ancestors(Some(parent));
         self.normalize_radio_subtree_after_tree_change(child);
         Ok(())
     }
@@ -3359,6 +3387,7 @@ impl Document {
         let next_revision = self.next_mutation_revision()?;
         self.link_before(parent, reference, previous, child);
         self.mutation_revision = next_revision;
+        self.reset_clean_textarea_carets_for_ancestors(Some(parent));
         Ok(())
     }
 
@@ -3386,6 +3415,7 @@ impl Document {
         let next_revision = self.next_mutation_revision()?;
         self.link_before(parent, reference, previous, child);
         self.mutation_revision = next_revision;
+        self.reset_clean_textarea_carets_for_ancestors(Some(parent));
         Ok(())
     }
 
@@ -4803,6 +4833,62 @@ mod tests {
             document.memory_stats().text_input_value_payload_bytes,
             "new\nlin\nvalue".len()
         );
+    }
+
+    #[test]
+    fn clean_textarea_default_mutations_reset_stale_caret_and_selection_offsets() {
+        let mut document = Document::new();
+        let textarea = document.create_element("textarea", vec![]).unwrap();
+        let text = document.create_text("ab").unwrap();
+        document.append_child(document.root(), textarea).unwrap();
+        document.append_child(textarea, text).unwrap();
+        assert_eq!(
+            document.set_text_input_selection_offsets(textarea, 0, 1),
+            Ok(true)
+        );
+
+        document.set_text_node_data(text, "🙂").unwrap();
+        assert_eq!(document.text_input_caret_offset(textarea), Some(0));
+        assert_eq!(document.text_input_selection_range(textarea), None);
+        assert_eq!(
+            document.text_input_selection_offsets_utf16(textarea),
+            Some((0, 0))
+        );
+        assert_eq!(
+            document.insert_text_input_value_at_caret(textarea, "x"),
+            Ok(true)
+        );
+        assert_eq!(document.textarea_value(textarea).as_deref(), Some("x🙂"));
+
+        let appended_textarea = document.create_element("textarea", vec![]).unwrap();
+        let appended_default = document.create_text("ab").unwrap();
+        document
+            .append_child(document.root(), appended_textarea)
+            .unwrap();
+        document
+            .append_child(appended_textarea, appended_default)
+            .unwrap();
+        document
+            .set_text_input_caret_offset(appended_textarea, 1)
+            .unwrap();
+        let suffix = document.create_text("cd").unwrap();
+        document.append_child(appended_textarea, suffix).unwrap();
+        assert_eq!(document.text_input_caret_offset(appended_textarea), Some(0));
+
+        let inserted_textarea = document.create_element("textarea", vec![]).unwrap();
+        let reference = document.create_text("ab").unwrap();
+        document
+            .append_child(document.root(), inserted_textarea)
+            .unwrap();
+        document.append_child(inserted_textarea, reference).unwrap();
+        document
+            .set_text_input_caret_offset(inserted_textarea, 1)
+            .unwrap();
+        let inserted = document.create_text("c").unwrap();
+        document
+            .insert_before(inserted_textarea, reference, inserted)
+            .unwrap();
+        assert_eq!(document.text_input_caret_offset(inserted_textarea), Some(0));
     }
 
     #[test]
