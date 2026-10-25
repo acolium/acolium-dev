@@ -2807,6 +2807,15 @@ fn build_flex_context(
             AlignSelf::FlexEnd => AlignItems::FlexEnd,
             AlignSelf::Stretch => AlignItems::Stretch,
         };
+        let align_items = if style.flex_wrap == FlexWrap::WrapReverse {
+            match align_items {
+                AlignItems::FlexStart => AlignItems::FlexEnd,
+                AlignItems::FlexEnd => AlignItems::FlexStart,
+                align_items => align_items,
+            }
+        } else {
+            align_items
+        };
         let stretch_height = if !height_is_auto
             && align_items == AlignItems::Stretch
             && !is_image
@@ -6295,7 +6304,7 @@ mod tests {
     #[test]
     fn flex_wrap_reverse_stacks_lines_at_the_cross_end_without_reordering_items() {
         let document = parse(
-            "<div id='row' style='display:flex;flex-wrap:wrap-reverse;width:110px;column-gap:10px;row-gap:5px;justify-content:space-evenly;align-items:center'><div id='first' style='width:40px;height:10px'></div><div id='hidden' style='display:none;width:1000px;height:1000px'></div><div id='second' style='width:60px;height:20px'></div><div id='third' style='width:50px;height:30px'></div><div id='fourth' style='width:40px;height:10px;align-self:flex-end'></div></div><div id='after' style='height:7px'></div>",
+            "<div id='row' style='display:flex;flex-wrap:wrap-reverse;width:110px;column-gap:10px;row-gap:5px;justify-content:space-evenly;align-items:center'><div id='first' style='width:40px;height:10px;align-self:flex-start'></div><div id='hidden' style='display:none;width:1000px;height:1000px'></div><div id='second' style='width:60px;height:20px'></div><div id='third' style='width:50px;height:30px'></div><div id='fourth' style='width:40px;height:10px;align-self:flex-end'></div></div><div id='after' style='height:7px'></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -6311,12 +6320,12 @@ mod tests {
         };
 
         assert_eq!(rect("row"), Rect::new(0.0, 0.0, 110.0, 55.0));
-        assert_eq!(rect("first"), Rect::new(0.0, 40.0, 40.0, 10.0));
+        assert_eq!(rect("first"), Rect::new(0.0, 45.0, 40.0, 10.0));
         assert_eq!(rect("second"), Rect::new(50.0, 35.0, 60.0, 20.0));
         assert!((rect("third").origin.x - 10.0 / 3.0).abs() < 0.001);
         assert_eq!(rect("third").origin.y, 0.0);
         assert!((rect("fourth").origin.x - 200.0 / 3.0).abs() < 0.001);
-        assert_eq!(rect("fourth").origin.y, 20.0);
+        assert_eq!(rect("fourth").origin.y, 0.0);
         assert_eq!(rect("after").origin.y, 55.0);
         assert!(
             !layout
