@@ -8,7 +8,7 @@ use crate::{
     AlignItems, AlignSelf, BorderStyle, BoxSizing, CaretColor, Color, Display, FlexBasis, FlexWrap,
     JustifyContent, LengthPercentage, LineHeight, MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX,
     MediaViewport, OutlineStyle, Overflow, OverflowWrap, Position, RadiusPair, TabSize, TextAlign,
-    TextDecorationStyle, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    TextDecorationLine, TextDecorationStyle, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -23,7 +23,7 @@ pub(super) enum Property {
     Color(Color),
     CaretColor(CaretColor),
     BackgroundColor(Color),
-    Underline(bool),
+    TextDecorationLine(TextDecorationLine),
     TextDecorationStyle(TextDecorationStyle),
     TextDecorationColor(Option<Color>), // None represents currentColor.
     OutlineColor(Option<Color>),
@@ -3238,7 +3238,7 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             .collect(),
             "text-decoration" => parse_text_decoration_shorthand(value),
             "text-decoration-line" => parse_text_decoration_line(value)
-                .map(Property::Underline)
+                .map(Property::TextDecorationLine)
                 .into_iter()
                 .collect(),
             "text-decoration-style" => parse_text_decoration_style(value)
@@ -3644,10 +3644,11 @@ fn parse_caret_color(source: &str) -> Option<CaretColor> {
     }
 }
 
-fn parse_text_decoration_line(source: &str) -> Option<bool> {
+fn parse_text_decoration_line(source: &str) -> Option<TextDecorationLine> {
     match source.to_ascii_lowercase().as_str() {
-        "none" => Some(false),
-        "underline" => Some(true),
+        "none" => Some(TextDecorationLine::None),
+        "underline" => Some(TextDecorationLine::Underline),
+        "line-through" => Some(TextDecorationLine::LineThrough),
         _ => None,
     }
 }
@@ -3661,11 +3662,11 @@ fn parse_text_decoration_style(source: &str) -> Option<TextDecorationStyle> {
 }
 
 fn parse_text_decoration_shorthand(source: &str) -> Vec<Property> {
-    let mut underline = None;
+    let mut line = None;
     let mut style = None;
     for component in source.split_ascii_whitespace() {
         if let Some(value) = parse_text_decoration_line(component) {
-            if underline.replace(value).is_some() {
+            if line.replace(value).is_some() {
                 return Vec::new();
             }
         } else if let Some(value) = parse_text_decoration_style(component) {
@@ -3676,11 +3677,11 @@ fn parse_text_decoration_shorthand(source: &str) -> Vec<Property> {
             return Vec::new();
         }
     }
-    if underline.is_none() && style.is_none() {
+    if line.is_none() && style.is_none() {
         return Vec::new();
     }
     vec![
-        Property::Underline(underline.unwrap_or(false)),
+        Property::TextDecorationLine(line.unwrap_or_default()),
         Property::TextDecorationColor(None),
         Property::TextDecorationStyle(style.unwrap_or_default()),
     ]
@@ -4505,7 +4506,8 @@ mod tests {
     use crate::{
         BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis, FlexWrap, LengthPercentage,
         LineHeight, MediaViewport, OutlineStyle, Overflow, OverflowWrap, Position, RadiusPair,
-        TabSize, TextAlign, TextDecorationStyle, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+        TabSize, TextAlign, TextDecorationLine, TextDecorationStyle, VerticalAlign, Visibility,
+        WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -5551,21 +5553,25 @@ mod tests {
     fn parses_bounded_text_decoration_values() {
         assert_eq!(
             parse_declarations(
-                "text-decoration: underline; text-decoration-line: NONE; text-decoration-line: overline; text-decoration: underline solid; text-decoration-style: DOUBLE; text-decoration: double underline; text-decoration: double; text-decoration: underline dotted; text-decoration: underline underline; text-decoration-style: dotted; text-decoration: underline red;"
+                "text-decoration: underline; text-decoration-line: NONE; text-decoration-line: overline; text-decoration: underline solid; text-decoration-style: DOUBLE; text-decoration: double underline; text-decoration: double; text-decoration: underline dotted; text-decoration: underline underline; text-decoration-style: dotted; text-decoration: underline red; text-decoration-line: LINE-THROUGH; text-decoration: line-through double; text-decoration-line: underline line-through;"
             ),
             [
-                Property::Underline(true),
+                Property::TextDecorationLine(TextDecorationLine::Underline),
                 Property::TextDecorationColor(None),
                 Property::TextDecorationStyle(TextDecorationStyle::Solid),
-                Property::Underline(false),
-                Property::Underline(true),
+                Property::TextDecorationLine(TextDecorationLine::None),
+                Property::TextDecorationLine(TextDecorationLine::Underline),
                 Property::TextDecorationColor(None),
                 Property::TextDecorationStyle(TextDecorationStyle::Solid),
                 Property::TextDecorationStyle(TextDecorationStyle::Double),
-                Property::Underline(true),
+                Property::TextDecorationLine(TextDecorationLine::Underline),
                 Property::TextDecorationColor(None),
                 Property::TextDecorationStyle(TextDecorationStyle::Double),
-                Property::Underline(false),
+                Property::TextDecorationLine(TextDecorationLine::None),
+                Property::TextDecorationColor(None),
+                Property::TextDecorationStyle(TextDecorationStyle::Double),
+                Property::TextDecorationLine(TextDecorationLine::LineThrough),
+                Property::TextDecorationLine(TextDecorationLine::LineThrough),
                 Property::TextDecorationColor(None),
                 Property::TextDecorationStyle(TextDecorationStyle::Double),
             ]

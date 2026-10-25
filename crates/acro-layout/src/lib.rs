@@ -10,8 +10,8 @@ use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
     FlexBasis, FlexWrap, JustifyContent, LengthPercentage, LineHeight, Outline, Overflow,
-    OverflowWrap, Position, StyleTree, TabSize, TextAlign, TextDecorationStyle, VerticalAlign,
-    Visibility, WhiteSpace, WordBreak,
+    OverflowWrap, Position, StyleTree, TabSize, TextAlign, TextDecorationLine, TextDecorationStyle,
+    VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 use acro_text::{
     LineBreakPlanError, PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId,
@@ -103,9 +103,9 @@ pub struct TextFragment {
     pub font_size: f32,
     pub font_weight: u16,
     pub italic: bool,
-    pub underline: bool,
-    pub underline_style: TextDecorationStyle,
-    pub underline_color: Color,
+    pub text_decoration_line: TextDecorationLine,
+    pub text_decoration_style: TextDecorationStyle,
+    pub text_decoration_color: Color,
     pub link_target: Option<Arc<str>>,
     pub link_node: Option<NodeId>,
 }
@@ -1552,13 +1552,13 @@ fn layout_document_with_tab_refinement_limit(
                                         baseline_follows_line: true,
                                         selectable: true,
                                         color: style.color,
-                                        underline_style: style.underline_style,
-                                        underline_color: style.underline_color,
+                                        text_decoration_line: style.text_decoration_line,
+                                        text_decoration_style: style.text_decoration_style,
+                                        text_decoration_color: style.text_decoration_color,
                                         cursor: style.cursor,
                                         font_size: style.font_size,
                                         font_weight: style.font_weight,
                                         italic: style.italic,
-                                        underline: style.underline,
                                         link_target: link_target
                                             .as_ref()
                                             .map(|link| Arc::clone(&link.target)),
@@ -1633,12 +1633,12 @@ fn layout_document_with_tab_refinement_limit(
                             style.font_size,
                             style.line_height,
                             style.color,
-                            style.underline_style,
-                            style.underline_color,
+                            style.text_decoration_line,
+                            style.text_decoration_style,
+                            style.text_decoration_color,
                             style.cursor,
                             style.font_weight,
                             style.italic,
-                            style.underline,
                             style.white_space,
                             style.tab_size,
                             style.overflow_wrap,
@@ -2523,13 +2523,13 @@ fn append_text_input_fragment(
         baseline_follows_line: false,
         selectable: false,
         color: style.color,
-        underline_style: style.underline_style,
-        underline_color: style.underline_color,
+        text_decoration_line: TextDecorationLine::None,
+        text_decoration_style: style.text_decoration_style,
+        text_decoration_color: style.text_decoration_color,
         cursor: style.cursor,
         font_size: style.font_size,
         font_weight: style.font_weight,
         italic: style.italic,
-        underline: false,
         link_target: None,
         link_node: None,
     });
@@ -3268,13 +3268,13 @@ fn append_image_alt_text(
         baseline_follows_line: false,
         selectable: true,
         color: style.color,
-        underline_style: style.underline_style,
-        underline_color: style.underline_color,
+        text_decoration_line: TextDecorationLine::None,
+        text_decoration_style: style.text_decoration_style,
+        text_decoration_color: style.text_decoration_color,
         cursor: style.cursor,
         font_size: style.font_size,
         font_weight: style.font_weight,
         italic: style.italic,
-        underline: false,
         link_target: None,
         link_node: None,
     });
@@ -3481,12 +3481,12 @@ fn layout_text(
     font_size: f32,
     line_height: LineHeight,
     color: Color,
-    underline_style: TextDecorationStyle,
-    underline_color: Color,
+    text_decoration_line: TextDecorationLine,
+    text_decoration_style: TextDecorationStyle,
+    text_decoration_color: Color,
     cursor: Cursor,
     font_weight: u16,
     italic: bool,
-    underline: bool,
     white_space: WhiteSpace,
     tab_size: TabSize,
     overflow_wrap: OverflowWrap,
@@ -3799,12 +3799,12 @@ fn layout_text(
                 font_size,
                 line_height,
                 color,
-                underline_color,
+                text_decoration_color,
                 cursor,
                 font_weight,
                 italic,
-                underline,
-                underline_style,
+                text_decoration_line,
+                text_decoration_style,
                 wrap_mode,
                 allow_emitted_soft_wraps,
                 !preserves_whitespace
@@ -4602,12 +4602,12 @@ fn emit_directional_word(
     font_size: f32,
     line_height: LineHeight,
     color: Color,
-    underline_color: Color,
+    text_decoration_color: Color,
     cursor: Cursor,
     font_weight: u16,
     italic: bool,
-    underline: bool,
-    underline_style: TextDecorationStyle,
+    text_decoration_line: TextDecorationLine,
+    text_decoration_style: TextDecorationStyle,
     wrap_mode: TextWrapMode,
     allow_soft_wrap: bool,
     wrap_if_overflow: bool,
@@ -4741,13 +4741,13 @@ fn emit_directional_word(
             baseline_follows_line: true,
             selectable: true,
             color,
-            underline_color,
+            text_decoration_color,
             cursor,
             font_size,
             font_weight,
             italic,
-            underline,
-            underline_style,
+            text_decoration_line,
+            text_decoration_style,
             link_target: link_target.map(|link| Arc::clone(&link.target)),
             link_node: link_target.map(|link| link.node),
         });
@@ -6168,7 +6168,7 @@ mod tests {
     use acro_geometry::{CornerMask, CornerRadius, Rect, Size};
     use acro_html::parse;
     use acro_style::{
-        Display, StyleInteractionState, TextAlign, WhiteSpace, compute_styles,
+        Display, StyleInteractionState, TextAlign, TextDecorationLine, WhiteSpace, compute_styles,
         compute_styles_with_interaction_state,
     };
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
@@ -12106,13 +12106,14 @@ mod tests {
 
         assert_eq!(linked.len(), 2);
         assert!(linked.iter().all(|fragment| {
-            fragment.underline && fragment.link_target.as_deref() == Some("/target")
+            fragment.text_decoration_line == TextDecorationLine::Underline
+                && fragment.link_target.as_deref() == Some("/target")
         }));
         assert!(Arc::ptr_eq(
             linked[0].link_target.as_ref().unwrap(),
             linked[1].link_target.as_ref().unwrap()
         ));
-        assert!(!outside.underline);
+        assert_eq!(outside.text_decoration_line, TextDecorationLine::None);
         assert!(outside.link_target.is_none());
     }
 
