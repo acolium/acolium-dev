@@ -244,10 +244,40 @@ pub enum TextDecorationStyle {
 #[repr(u8)]
 pub enum TextDecorationLine {
     #[default]
-    None,
-    Underline,
-    Overline,
-    LineThrough,
+    None = 0,
+    Underline = 0b001,
+    Overline = 0b010,
+    LineThrough = 0b100,
+    UnderlineOverline = 0b011,
+    UnderlineLineThrough = 0b101,
+    OverlineLineThrough = 0b110,
+    UnderlineOverlineLineThrough = 0b111,
+}
+
+impl TextDecorationLine {
+    pub const fn contains(self, line: Self) -> bool {
+        line as u8 != 0 && (self as u8 & line as u8) == line as u8
+    }
+
+    pub const fn line_count(self) -> usize {
+        (self as u8 & Self::Underline as u8 != 0) as usize
+            + (self as u8 & Self::Overline as u8 != 0) as usize
+            + (self as u8 & Self::LineThrough as u8 != 0) as usize
+    }
+
+    pub const fn from_bits(bits: u8) -> Option<Self> {
+        match bits {
+            0 => Some(Self::None),
+            0b001 => Some(Self::Underline),
+            0b010 => Some(Self::Overline),
+            0b011 => Some(Self::UnderlineOverline),
+            0b100 => Some(Self::LineThrough),
+            0b101 => Some(Self::UnderlineLineThrough),
+            0b110 => Some(Self::OverlineLineThrough),
+            0b111 => Some(Self::UnderlineOverlineLineThrough),
+            _ => None,
+        }
+    }
 }
 
 pub const MAX_OUTLINE_WIDTH_PX: f32 = 4_096.0;
@@ -2411,6 +2441,30 @@ mod tests {
 
         assert_eq!(origin.text_decoration_line, TextDecorationLine::Overline);
         assert_eq!(child.text_decoration_line, TextDecorationLine::Overline);
+        assert_eq!(origin.text_decoration_style, TextDecorationStyle::Double);
+        assert_eq!(child.text_decoration_style, TextDecorationStyle::Double);
+        assert_eq!(origin.text_decoration_color, super::Color::rgb(255, 0, 0));
+        assert_eq!(child.text_decoration_color, origin.text_decoration_color);
+    }
+
+    #[test]
+    fn combined_text_decoration_lines_propagate_with_their_origin() {
+        let document = parse(
+            "<span id='origin' style='color:red;text-decoration:underline overline line-through double'><span id='child' style='color:blue;text-decoration-line:none;text-decoration-style:solid;text-decoration-color:green'>all lines</span></span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let origin = styles.get(node_with_id(&document, "origin"));
+        let child = styles.get(node_with_id(&document, "child"));
+
+        assert_eq!(
+            origin.text_decoration_line,
+            TextDecorationLine::UnderlineOverlineLineThrough
+        );
+        assert_eq!(
+            child.text_decoration_line,
+            TextDecorationLine::UnderlineOverlineLineThrough
+        );
         assert_eq!(origin.text_decoration_style, TextDecorationStyle::Double);
         assert_eq!(child.text_decoration_style, TextDecorationStyle::Double);
         assert_eq!(origin.text_decoration_color, super::Color::rgb(255, 0, 0));
