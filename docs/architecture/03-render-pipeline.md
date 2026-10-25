@@ -64,6 +64,8 @@ The inherited CSS Text Level 3 `overflow-wrap` subset accepts `normal`, `anywher
 
 `flex-direction` parses `row`, `row-reverse`, `column` and `column-reverse`; only horizontal `row` and `row-reverse` enter the current layout subset. Column directions keep the existing block-flow fallback. `row-reverse` mirrors each item's physical main-axis position within its line after the existing size and spacing calculations, retaining document order for traversal, painting and hit identity. `justify-content: start|end` remains tied to the supported writing mode's physical left/right edges, while `flex-start|flex-end` follows the flex main-start/main-end. No additional per-item storage is retained.
 
+The `flex-flow` shorthand composes one supported `flex-direction` keyword and one supported `flex-wrap` keyword in either order. A single component resets the omitted longhand to `row` or `nowrap`; duplicate components, unsupported values and CSS-wide keywords reject the declaration atomically. Source/declaration order and `!important` apply to both longhands through one grouped declaration.
+
 - HTML tokenization/tree construction is a growing subset, not yet WHATWG complete.
 - CSS `cursor` supports the CSS UI Level 3 predefined cursors except `none`. The value inherits and `auto` is initial; it resolves to text for selectable text and supported editable text inputs, and default for other boxes/images. Cursor image URLs and hidden-cursor behavior are unsupported.
 - Style combines initial user-agent defaults, basic link color/decoration and the limited embedded author-CSS subset described above.

@@ -6338,7 +6338,7 @@ mod tests {
     #[test]
     fn flex_row_reverse_wraps_in_source_order_and_combines_with_wrap_reverse() {
         let document = parse(
-            "<div id='row' style='display:flex;flex-direction:row-reverse;flex-wrap:wrap-reverse;width:70px;row-gap:5px'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div><div id='third' style='width:30px;height:10px'></div><div id='fourth' style='width:40px;height:10px'></div></div>",
+            "<div id='row' style='display:flex;flex-flow:row-reverse wrap-reverse;width:70px;row-gap:5px'><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div><div id='third' style='width:30px;height:10px'></div><div id='fourth' style='width:40px;height:10px'></div></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);

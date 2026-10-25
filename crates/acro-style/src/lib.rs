@@ -1448,6 +1448,10 @@ fn apply_property(
         Property::Display(value) => style.display = value,
         Property::FlexDirection(value) => style.flex_direction = value,
         Property::FlexWrap(value) => style.flex_wrap = value,
+        Property::FlexFlow { direction, wrap } => {
+            style.flex_direction = direction;
+            style.flex_wrap = wrap;
+        }
         Property::FlexShorthand {
             grow,
             shrink,
@@ -2128,6 +2132,49 @@ mod tests {
             styles.get(node_with_id(&document, "unsupported")).flex_wrap,
             FlexWrap::NoWrap
         );
+    }
+
+    #[test]
+    fn flex_flow_shorthand_cascades_atomically_and_resets_omitted_components() {
+        let document = parse(
+            "<div id='direction-after' style='flex-flow:row-reverse wrap;flex-direction:row'></div><div id='wrap-after' style='flex-flow:row-reverse wrap;flex-wrap:nowrap'></div><div id='shorthand-after' style='flex-direction:column-reverse;flex-wrap:wrap-reverse;flex-flow:wrap'></div><div id='important' style='flex-flow:row-reverse wrap-reverse!important;flex-direction:row;flex-wrap:nowrap'></div><div id='invalid' style='flex-flow:column-reverse wrap-reverse;flex-flow:row row-reverse'></div><div id='parent' style='flex-flow:row-reverse wrap'><div id='child'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |id| styles.get(node_with_id(&document, id));
+
+        assert_eq!(
+            style_for("direction-after").flex_direction,
+            FlexDirection::Row
+        );
+        assert_eq!(style_for("direction-after").flex_wrap, FlexWrap::Wrap);
+        assert_eq!(
+            style_for("wrap-after").flex_direction,
+            FlexDirection::RowReverse
+        );
+        assert_eq!(style_for("wrap-after").flex_wrap, FlexWrap::NoWrap);
+        assert_eq!(
+            style_for("shorthand-after").flex_direction,
+            FlexDirection::Row
+        );
+        assert_eq!(style_for("shorthand-after").flex_wrap, FlexWrap::Wrap);
+        assert_eq!(
+            style_for("important").flex_direction,
+            FlexDirection::RowReverse
+        );
+        assert_eq!(style_for("important").flex_wrap, FlexWrap::WrapReverse);
+        assert_eq!(
+            style_for("invalid").flex_direction,
+            FlexDirection::ColumnReverse
+        );
+        assert_eq!(style_for("invalid").flex_wrap, FlexWrap::WrapReverse);
+        assert_eq!(
+            style_for("parent").flex_direction,
+            FlexDirection::RowReverse
+        );
+        assert_eq!(style_for("parent").flex_wrap, FlexWrap::Wrap);
+        assert_eq!(style_for("child").flex_direction, FlexDirection::Row);
+        assert_eq!(style_for("child").flex_wrap, FlexWrap::NoWrap);
     }
 
     #[test]

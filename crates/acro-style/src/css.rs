@@ -54,6 +54,10 @@ pub(super) enum Property {
     Display(Display),
     FlexDirection(FlexDirection),
     FlexWrap(FlexWrap),
+    FlexFlow {
+        direction: FlexDirection,
+        wrap: FlexWrap,
+    },
     FlexShorthand {
         grow: f32,
         shrink: f32,
@@ -3135,23 +3139,15 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
-            "flex-direction" => match value.to_ascii_lowercase().as_str() {
-                "row" => Some(Property::FlexDirection(FlexDirection::Row)),
-                "row-reverse" => Some(Property::FlexDirection(FlexDirection::RowReverse)),
-                "column" => Some(Property::FlexDirection(FlexDirection::Column)),
-                "column-reverse" => Some(Property::FlexDirection(FlexDirection::ColumnReverse)),
-                _ => None,
-            }
-            .into_iter()
-            .collect(),
-            "flex-wrap" => match value.to_ascii_lowercase().as_str() {
-                "nowrap" => Some(Property::FlexWrap(FlexWrap::NoWrap)),
-                "wrap" => Some(Property::FlexWrap(FlexWrap::Wrap)),
-                "wrap-reverse" => Some(Property::FlexWrap(FlexWrap::WrapReverse)),
-                _ => None,
-            }
-            .into_iter()
-            .collect(),
+            "flex-direction" => parse_flex_direction(value)
+                .map(Property::FlexDirection)
+                .into_iter()
+                .collect(),
+            "flex-wrap" => parse_flex_wrap(value)
+                .map(Property::FlexWrap)
+                .into_iter()
+                .collect(),
+            "flex-flow" => parse_flex_flow_shorthand(value).into_iter().collect(),
             "flex" => parse_flex_shorthand(value).into_iter().collect(),
             "flex-basis" => {
                 if trim_css_whitespace(value).eq_ignore_ascii_case("auto") {
@@ -3509,6 +3505,65 @@ fn parse_flex_shorthand(source: &str) -> Option<Property> {
         shrink: shrink.unwrap_or(1.0),
         basis: basis.unwrap_or(FlexBasis::Length(0.0)),
     })
+}
+
+fn parse_flex_flow_shorthand(source: &str) -> Option<Property> {
+    let mut values = source.split_ascii_whitespace();
+    let first = values.next()?;
+    let second = values.next();
+    if values.next().is_some() {
+        return None;
+    }
+
+    let mut direction = FlexDirection::Row;
+    let mut wrap = FlexWrap::NoWrap;
+    let mut direction_seen = false;
+    let mut wrap_seen = false;
+    for value in [Some(first), second].into_iter().flatten() {
+        if let Some(parsed) = parse_flex_direction(value) {
+            if direction_seen {
+                return None;
+            }
+            direction = parsed;
+            direction_seen = true;
+        } else if let Some(parsed) = parse_flex_wrap(value) {
+            if wrap_seen {
+                return None;
+            }
+            wrap = parsed;
+            wrap_seen = true;
+        } else {
+            return None;
+        }
+    }
+
+    Some(Property::FlexFlow { direction, wrap })
+}
+
+fn parse_flex_direction(source: &str) -> Option<FlexDirection> {
+    if source.eq_ignore_ascii_case("row") {
+        Some(FlexDirection::Row)
+    } else if source.eq_ignore_ascii_case("row-reverse") {
+        Some(FlexDirection::RowReverse)
+    } else if source.eq_ignore_ascii_case("column") {
+        Some(FlexDirection::Column)
+    } else if source.eq_ignore_ascii_case("column-reverse") {
+        Some(FlexDirection::ColumnReverse)
+    } else {
+        None
+    }
+}
+
+fn parse_flex_wrap(source: &str) -> Option<FlexWrap> {
+    if source.eq_ignore_ascii_case("nowrap") {
+        Some(FlexWrap::NoWrap)
+    } else if source.eq_ignore_ascii_case("wrap") {
+        Some(FlexWrap::Wrap)
+    } else if source.eq_ignore_ascii_case("wrap-reverse") {
+        Some(FlexWrap::WrapReverse)
+    } else {
+        None
+    }
 }
 
 fn parse_important_annotation(source: &str) -> (&str, bool) {
@@ -4596,10 +4651,10 @@ mod tests {
         parse_length, parse_selector, parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
-        BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis, FlexWrap, LengthPercentage,
-        LineHeight, MediaViewport, OutlineStyle, Overflow, OverflowWrap, Position, RadiusPair,
-        TabSize, TextAlign, TextDecorationLine, TextDecorationStyle, VerticalAlign, Visibility,
-        WhiteSpace, WordBreak,
+        BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis, FlexDirection, FlexWrap,
+        LengthPercentage, LineHeight, MediaViewport, OutlineStyle, Overflow, OverflowWrap,
+        Position, RadiusPair, TabSize, TextAlign, TextDecorationLine, TextDecorationStyle,
+        VerticalAlign, Visibility, WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -5469,6 +5524,50 @@ mod tests {
                 Property::FlexWrap(FlexWrap::NoWrap),
                 Property::FlexWrap(FlexWrap::WrapReverse),
             ]
+        );
+    }
+
+    #[test]
+    fn parses_flex_flow_components_in_either_order_and_resets_omissions() {
+        assert_eq!(
+            parse_declarations(
+                "flex-flow: row; flex-flow: ROW-REVERSE wrap; flex-flow: wrap-reverse column; flex-flow: WRAP; flex-flow: nowrap row;"
+            ),
+            [
+                Property::FlexFlow {
+                    direction: FlexDirection::Row,
+                    wrap: FlexWrap::NoWrap,
+                },
+                Property::FlexFlow {
+                    direction: FlexDirection::RowReverse,
+                    wrap: FlexWrap::Wrap,
+                },
+                Property::FlexFlow {
+                    direction: FlexDirection::Column,
+                    wrap: FlexWrap::WrapReverse,
+                },
+                Property::FlexFlow {
+                    direction: FlexDirection::Row,
+                    wrap: FlexWrap::Wrap,
+                },
+                Property::FlexFlow {
+                    direction: FlexDirection::Row,
+                    wrap: FlexWrap::NoWrap,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_flex_flow_values_and_duplicate_components_atomically() {
+        assert_eq!(
+            parse_declarations(
+                "flex-flow:; flex-flow: row row-reverse; flex-flow: nowrap wrap; flex-flow: row wrap wrap-reverse; flex-flow: row inherit; flex-flow: initial; flex-flow: row-reverses; flex-flow: wrap-reverses; flex-flow: row-reverse wrap-reverse;"
+            ),
+            [Property::FlexFlow {
+                direction: FlexDirection::RowReverse,
+                wrap: FlexWrap::WrapReverse,
+            }]
         );
     }
 
