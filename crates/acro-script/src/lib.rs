@@ -511,7 +511,7 @@ impl ScriptRuntime {
 
     /// Dispatches one click on an existing element and bubbles through its ancestors.
     ///
-    /// Only registered trusted-fixture click listeners run. Capture, listener options and other
+    /// Only registered trusted-fixture click listeners run. Capture-phase listeners and other
     /// event types are outside this runtime subset. Listener errors remain reported as
     /// [`ScriptError::EvaluationFailed`].
     pub fn dispatch_click(&mut self, target: NodeId) -> Result<bool, ScriptError> {
@@ -4576,6 +4576,147 @@ mod tests {
             runtime.evaluate("clickCount"),
             Ok(ScriptValue::Number(MAX_CLICK_LISTENERS as f64))
         );
+    }
+
+    #[test]
+    fn once_click_listeners_are_removed_before_callback_and_do_not_change_identity() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.calls = []; const action = document.getElementById('action'); const once = () => { calls.push('once'); action.addEventListener('click', once, { once: true }); }; const removable = () => calls.push('removed'); action.addEventListener('click', once, { once: true }); action.addEventListener('click', once); action.addEventListener('click', removable, { once: true }); action.removeEventListener('click', removable, { once: true })"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("calls.join(',')"),
+            Ok(ScriptValue::String("once,once".into()))
+        );
+    }
+
+    #[test]
+    fn once_options_apply_to_all_bounded_event_types() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.calls = []; const action = document.getElementById('action'); const listener = event => calls.push(event.type); for (const type of ['click', 'beforeinput', 'input', 'change', 'select', 'keydown', 'keyup', 'pointermove', 'pointerdown', 'pointerup']) action.addEventListener(type, listener, { once: true }); true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(runtime.dispatch_click(action), Ok(false));
+        assert!(
+            runtime
+                .dispatch_before_input(action, Some("x"), ScriptInputType::InsertText)
+                .unwrap()
+                .listeners_invoked
+        );
+        assert!(
+            !runtime
+                .dispatch_before_input(action, Some("x"), ScriptInputType::InsertText)
+                .unwrap()
+                .listeners_invoked
+        );
+        assert_eq!(runtime.dispatch_input(action), Ok(true));
+        assert_eq!(
+            runtime.dispatch_input_for_text_edit(action, Some("x"), ScriptInputType::InsertText),
+            Ok(false)
+        );
+        assert_eq!(runtime.dispatch_change(action), Ok(true));
+        assert_eq!(runtime.dispatch_change(action), Ok(false));
+        assert_eq!(runtime.dispatch_select_event(action), Ok(true));
+        assert_eq!(runtime.dispatch_select_event(action), Ok(false));
+        assert_eq!(
+            runtime.dispatch_key_down(action, ScriptKey::Enter, false),
+            Ok(true)
+        );
+        assert_eq!(
+            runtime.dispatch_key_down(action, ScriptKey::Enter, false),
+            Ok(false)
+        );
+        assert_eq!(
+            runtime.dispatch_key_up(action, ScriptKey::Enter, false),
+            Ok(true)
+        );
+        assert_eq!(
+            runtime.dispatch_key_up(action, ScriptKey::Enter, false),
+            Ok(false)
+        );
+        assert_eq!(
+            runtime.dispatch_pointer_move(action, 1.0, 2.0, false),
+            Ok(true)
+        );
+        assert_eq!(
+            runtime.dispatch_pointer_move(action, 1.0, 2.0, false),
+            Ok(false)
+        );
+        assert_eq!(runtime.dispatch_pointer_down(action, 1.0, 2.0), Ok(true));
+        assert_eq!(runtime.dispatch_pointer_down(action, 1.0, 2.0), Ok(false));
+        assert_eq!(runtime.dispatch_pointer_up(action, 1.0, 2.0), Ok(true));
+        assert_eq!(runtime.dispatch_pointer_up(action, 1.0, 2.0), Ok(false));
+        assert_eq!(
+            runtime.evaluate("calls.join(',')"),
+            Ok(ScriptValue::String(
+                "click,beforeinput,input,change,select,keydown,keyup,pointermove,pointerdown,pointerup".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn once_click_listener_releases_its_cap_slot_before_invocation() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        let source = format!(
+            "globalThis.clickCount = 0; const action = document.getElementById('action'); const replacement = () => clickCount++; const once = () => {{ clickCount++; action.addEventListener('click', replacement); }}; action.addEventListener('click', once, {{ once: true }}); for (let index = 1; index < {MAX_CLICK_LISTENERS}; index++) action.addEventListener('click', () => clickCount++); true"
+        );
+
+        assert_eq!(runtime.evaluate(&source), Ok(ScriptValue::Boolean(true)));
+        assert_eq!(
+            runtime.dispatch_click_with_outcome(action),
+            Ok(ScriptClickDispatchOutcome {
+                listeners_invoked: true,
+                default_prevented: false,
+                listener_error: false,
+            })
+        );
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate("clickCount"),
+            Ok(ScriptValue::Number((MAX_CLICK_LISTENERS * 2) as f64))
+        );
+        assert_eq!(
+            runtime.evaluate("try { action.addEventListener('click', () => {}); false; } catch (error) { error instanceof RangeError; }"),
+            Ok(ScriptValue::Boolean(true))
+        );
+    }
+
+    #[test]
+    fn event_listener_options_reject_unsupported_capture_passive_and_signal() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate("const action = document.getElementById('action'); const callback = () => {}; action.addEventListener('click', callback, { capture: false, once: false, passive: false, signal: null }); action.removeEventListener('click', callback, false); true"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        for source in [
+            "document.getElementById('action').addEventListener('click', () => {}, true)",
+            "document.getElementById('action').addEventListener('click', () => {}, { capture: true })",
+            "document.getElementById('action').addEventListener('click', () => {}, { passive: true })",
+            "document.getElementById('action').addEventListener('click', () => {}, { signal: {} })",
+            "document.getElementById('action').removeEventListener('click', () => {}, true)",
+        ] {
+            assert_eq!(runtime.evaluate(source), Err(ScriptError::EvaluationFailed));
+        }
     }
 
     #[test]

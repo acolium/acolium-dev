@@ -292,6 +292,31 @@ const DOM_BOOTSTRAP: &str = r#"
     }
     return listeners;
   };
+  const listenerOptionsFor = (options, includeAddOptions) => {
+    let capture = false;
+    let once = false;
+    if (typeof options === "boolean") {
+      capture = options;
+    } else if (options !== undefined && options !== null) {
+      capture = !!options.capture;
+      if (includeAddOptions) {
+        once = !!options.once;
+        if (options.passive) throw new TypeErrorCtor("Passive event listeners are unsupported");
+        if (options.signal != null) throw new TypeErrorCtor("AbortSignal event listeners are unsupported");
+      }
+    }
+    if (capture) throw new TypeErrorCtor("Capture-phase event listeners are unsupported");
+    return once;
+  };
+  const removeListenerAt = (listeners, entry, index, runtime, generation, type, node) => {
+    apply(arraySplice, entry.callbacks, [index, 1]);
+    eventListenerCount--;
+    if (entry.callbacks.length !== 0) return;
+    apply(cacheDelete, listeners, [node]);
+    if (listeners.size === 0) {
+      apply(cacheDelete, eventListeners, [generationKey(runtime, generation, type)]);
+    }
+  };
   const clearDocument = (resetListeners = true) => {
     if (activeDispatch !== null) activeDispatch.currentTarget = null;
     activeDispatch = null;
@@ -410,6 +435,9 @@ const DOM_BOOTSTRAP: &str = r#"
           if (next === -1) break;
           const record = entry.callbacks[next];
           record.dispatchEligible = false;
+          if (record.once) {
+            removeListenerAt(listeners, entry, next, runtime, generation, type, cursor);
+          }
           try {
             apply(record.callback, entry.target, [event]);
           } catch (error) {
@@ -498,13 +526,14 @@ const DOM_BOOTSTRAP: &str = r#"
     nodeName: { get() { return bridge.nodeName(handleFor(this)); } },
     firstChild: { get() { return wrap(bridge.firstChild(handleFor(this))); } },
     nextSibling: { get() { return wrap(bridge.nextSibling(handleFor(this))); } },
-    addEventListener: { value(type, callback) {
+    addEventListener: { value(type, callback, options) {
       if (type !== "click" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup") {
         throw new TypeErrorCtor("Only click, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown and pointerup listeners are supported");
       }
       if (typeof callback !== "function") throw new TypeErrorCtor("Event listener must be a function");
       const handle = handleFor(this);
       if (bridge.nodeType(handle) !== 1) throw new TypeErrorCtor("Event listeners require an element");
+      const once = listenerOptionsFor(options, true);
 
       let listeners = listenersFor(handle.runtime, handle.generation, type, false);
       let entry = listeners === undefined
@@ -525,16 +554,17 @@ const DOM_BOOTSTRAP: &str = r#"
         entry = { target: this, callbacks: [] };
         apply(cacheSet, listeners, [handle.node, entry]);
       }
-      apply(arrayPush, entry.callbacks, [{ callback, dispatchEligible: false }]);
+      apply(arrayPush, entry.callbacks, [{ callback, once, dispatchEligible: false }]);
       eventListenerCount++;
     } },
-    removeEventListener: { value(type, callback) {
+    removeEventListener: { value(type, callback, options) {
       if (type !== "click" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup") {
         throw new TypeErrorCtor("Only click, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown and pointerup listeners are supported");
       }
       if (typeof callback !== "function") throw new TypeErrorCtor("Event listener must be a function");
       const handle = handleFor(this);
       if (bridge.nodeType(handle) !== 1) throw new TypeErrorCtor("Event listeners require an element");
+      listenerOptionsFor(options, false);
 
       const listeners = listenersFor(handle.runtime, handle.generation, type, false);
       if (listeners === undefined) return;
@@ -542,14 +572,15 @@ const DOM_BOOTSTRAP: &str = r#"
       if (entry === undefined) return;
       for (let index = 0; index < entry.callbacks.length; index++) {
         if (entry.callbacks[index].callback !== callback) continue;
-        apply(arraySplice, entry.callbacks, [index, 1]);
-        eventListenerCount--;
-        if (entry.callbacks.length === 0) {
-          apply(cacheDelete, listeners, [handle.node]);
-          if (listeners.size === 0) {
-            apply(cacheDelete, eventListeners, [generationKey(handle.runtime, handle.generation, type)]);
-          }
-        }
+        removeListenerAt(
+          listeners,
+          entry,
+          index,
+          stringify(handle.runtime),
+          stringify(handle.generation),
+          type,
+          handle.node
+        );
         return;
       }
     } },
