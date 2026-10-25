@@ -721,6 +721,7 @@ where
             };
         }
 
+        let mut task = task;
         let mut dispatch_task = true;
         let mut dispatched_outcome = None;
         loop {
@@ -755,7 +756,11 @@ where
                     );
                     continue;
                 }
-                PageTaskRunOutcome::CheckpointComplete { .. } => {
+                PageTaskRunOutcome::CheckpointComplete {
+                    task: completed_task,
+                    ..
+                } => {
+                    task = completed_task;
                     if stop_requested.load(Ordering::Acquire) {
                         return PageWorkerExit::Shutdown {
                             discarded_queued_tasks: 0,
@@ -802,6 +807,11 @@ where
                         &mut callbacks.update_ready,
                         update_ready,
                     );
+                    if runner.has_pending_tasks() {
+                        dispatch_task = true;
+                        dispatched_outcome = None;
+                        continue;
+                    }
                     break;
                 }
                 PageTaskRunOutcome::RuntimeRetired {
@@ -1278,6 +1288,100 @@ mod tests {
     }
 
     #[test]
+    fn worker_drains_queued_select_before_dispatching_the_next_host_task() {
+        let generation = generation();
+        let document = acro_html::parse(
+            "<!doctype html><html><body><input id='input' value='abcd'><button id='run'>Run</button><p id='status'>Ready</p></body></html>",
+        )
+        .expect("trusted fixture parses");
+        let find_by_id = |wanted: &str| {
+            document.node_ids().find(|node_id| {
+                matches!(document.node(*node_id).map(acro_dom::Node::kind),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == wanted))
+            })
+        };
+        let input = find_by_id("input").expect("input has a stable node ID");
+        let button = find_by_id("run").expect("button has a stable node ID");
+        let (selection_observed_sender, selection_observed_receiver) = mpsc::channel();
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let mut click_count = 0;
+        let worker = PageWorker::spawn_with_update_wakeup(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |task, runtime| {
+                let BrowserTaskEvent::Click { target } = task.event() else {
+                    panic!("only host click tasks reach the callback");
+                };
+                click_count += 1;
+                if click_count == 1 {
+                    assert_eq!(
+                        runtime.evaluate(
+                            "document.getElementById('input').addEventListener('select', () => { document.getElementById('status').firstChild.data = 'selected'; })"
+                        ),
+                        Ok(ScriptValue::Undefined)
+                    );
+                } else {
+                    let observed = runtime.evaluate(
+                        "document.getElementById('status').firstChild.data",
+                    );
+                    let _ = selection_observed_sender.send(observed);
+                }
+                PageTaskDispatchOutcome::from(runtime.dispatch_click(target))
+            },
+            move || {
+                let _ = wake_sender.try_send(());
+            },
+        )
+        .expect("worker runtime starts");
+
+        for task in [
+            BrowserTask::new(generation, BrowserTaskEvent::Click { target: button }),
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::SetTextInputSelection {
+                    target: input,
+                    anchor: 1,
+                    focus: 3,
+                },
+            ),
+            BrowserTask::new(generation, BrowserTaskEvent::Click { target: button })
+                .with_dispatch_result_id(55),
+        ] {
+            assert_eq!(
+                submit_after_transient_contention(&worker, task),
+                PageWorkerSubmitOutcome::Queued
+            );
+        }
+
+        assert_eq!(
+            selection_observed_receiver.recv_timeout(Duration::from_secs(5)),
+            Ok(Ok(ScriptValue::String("selected".to_owned()))),
+            "the queued select task runs before the following host click"
+        );
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let mut observed_final_result = false;
+        while !observed_final_result {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            assert!(!remaining.is_zero(), "the final task completes");
+            wake_receiver
+                .recv_timeout(remaining)
+                .expect("worker completion wakes the owner");
+            let _ = worker.take_updates(generation, |result| {
+                observed_final_result |= result.task.dispatch_result_id() == Some(55);
+            });
+        }
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
+    }
+
+    #[test]
     fn shutdown_releases_worker_parked_by_full_dispatch_result_queue() {
         let generation = generation();
         let document = Document::new();
@@ -1384,6 +1488,7 @@ mod tests {
                     BrowserTaskEvent::SetTextInputSelection { .. } => {
                         PageTaskDispatchOutcome::default()
                     }
+                    BrowserTaskEvent::Select { .. } => PageTaskDispatchOutcome::default(),
                 }
             },
             move || {

@@ -3729,6 +3729,7 @@ mod demo {
                     | BrowserTaskEvent::SetTextInputSelection { .. } => {
                         PageTaskDispatchOutcome::default()
                     }
+                    BrowserTaskEvent::Select { .. } => PageTaskDispatchOutcome::default(),
                 }
             },
             move || event_loop_waker(),

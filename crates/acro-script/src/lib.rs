@@ -6,7 +6,7 @@ use dom_binding::PointerEventDispatch;
 
 pub use dom_binding::{
     DocumentBindingError, DocumentGeneration, MAX_CLICK_LISTENERS,
-    MAX_EVENT_LISTENERS_PER_DOCUMENT, NodeHandle,
+    MAX_EVENT_LISTENERS_PER_DOCUMENT, MAX_PENDING_SELECT_EVENTS, NodeHandle,
 };
 
 use std::{cell::Cell, marker::PhantomData, rc::Rc};
@@ -748,6 +748,28 @@ impl ScriptRuntime {
     /// `PageTaskRunner`; this method is a low-level host dispatch hook for deterministic tests.
     pub fn dispatch_change(&mut self, target: NodeId) -> Result<bool, ScriptError> {
         self.dispatch_simple_event(target, "change")
+    }
+
+    /// Dispatches one trusted-fixture `select` event on an existing element.
+    ///
+    /// User selection changes are queued by `PageTaskRunner`; this method is a low-level host
+    /// dispatch hook for deterministic tests and task schedulers.
+    pub fn dispatch_select_event(&mut self, target: NodeId) -> Result<bool, ScriptError> {
+        self.dispatch_simple_event(target, "select")
+    }
+
+    /// Queues a selection event target for delivery by the owning page task scheduler.
+    pub fn queue_select_event(&mut self, target: NodeId) {
+        self.dom_binding.queue_select_event(target);
+    }
+
+    /// Drains queued selection events into the owning page task queue without allocating.
+    ///
+    /// The callback returns `true` when it retained the target. The returned count includes
+    /// targets rejected by the callback and targets discarded after this runtime's fixed-capacity
+    /// pending queue filled.
+    pub fn drain_pending_select_events(&mut self, enqueue: impl FnMut(NodeId) -> bool) -> u64 {
+        self.dom_binding.drain_pending_select_events(enqueue)
     }
 
     fn dispatch_simple_event(
@@ -3355,6 +3377,117 @@ mod tests {
     }
 
     #[test]
+    fn text_input_selection_changes_queue_bubbling_select_events() {
+        let mut document = Document::new();
+        let parent = document
+            .create_element("div", vec![Attribute::new("id", "parent")])
+            .expect("parent fits default document limits");
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "abcd"),
+                ],
+            )
+            .expect("text input fits default document limits");
+        document
+            .append_child(document.root(), parent)
+            .expect("parent is detached");
+        document
+            .append_child(parent, input)
+            .expect("text input is detached");
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.trace = []; globalThis.lastSelect = null; const input = document.getElementById('text-input'); const parent = document.getElementById('parent'); input.addEventListener('select', function(event) { lastSelect = event; event.preventDefault(); trace.push(['target', event.type, event.target === input, event.currentTarget === input, this === input, event.bubbles, event.cancelable, event.composed, event.defaultPrevented].join(':')); }); parent.addEventListener('select', function(event) { trace.push(['parent', event.target === input, event.currentTarget === parent, this === parent, event.bubbles].join(':')); }); input.setSelectionRange(1, 3, 'forward'); input.setSelectionRange(1, 3, 'forward'); input.selectionDirection = 'backward'; input.selectionStart = 2; input.select(); trace.length"
+            ),
+            Ok(ScriptValue::Number(0.0)),
+            "selection setters queue events instead of dispatching inline"
+        );
+
+        let mut targets = Vec::new();
+        assert_eq!(
+            runtime.drain_pending_select_events(|target| {
+                targets.push(target);
+                true
+            }),
+            0
+        );
+        assert_eq!(targets, vec![input; 4]);
+        for target in targets {
+            assert_eq!(runtime.dispatch_select_event(target), Ok(true));
+        }
+        assert_eq!(
+            runtime.evaluate(
+                "trace.join('|') + '|' + (lastSelect.currentTarget === null) + ':' + lastSelect.defaultPrevented"
+            ),
+            Ok(ScriptValue::String(
+                "target:select:true:true:true:true:false:false:false|parent:true:true:true:true|target:select:true:true:true:true:false:false:false|parent:true:true:true:true|target:select:true:true:true:true:false:false:false|parent:true:true:true:true|target:select:true:true:true:true:false:false:false|parent:true:true:true:true|true:false"
+                    .into()
+            ))
+        );
+    }
+
+    #[test]
+    fn pending_select_events_do_not_cross_document_generations() {
+        fn document_with_text_input() -> Document {
+            let mut document = Document::new();
+            let input = document
+                .create_element(
+                    "input",
+                    vec![
+                        Attribute::new("id", "text-input"),
+                        Attribute::new("type", "text"),
+                        Attribute::new("value", "abcd"),
+                    ],
+                )
+                .expect("text input fits default document limits");
+            document
+                .append_child(document.root(), input)
+                .expect("text input is detached");
+            document
+        }
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_text_input())
+            .expect("first document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "document.getElementById('text-input').setSelectionRange(1, 3, 'forward')"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        runtime
+            .bind_document(document_with_text_input())
+            .expect("replacement document binds");
+        assert_eq!(
+            runtime.drain_pending_select_events(|_| false),
+            0,
+            "a queued target from the prior generation is cleared on rebind"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "document.getElementById('text-input').setSelectionRange(1, 3, 'forward')"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+        runtime
+            .take_document()
+            .expect("bound document is extracted");
+        assert_eq!(
+            runtime.drain_pending_select_events(|_| false),
+            0,
+            "extraction clears targets before the document leaves the runtime"
+        );
+    }
+
+    #[test]
     fn pointerdown_and_pointerup_bubble_with_primary_mouse_metadata_before_click() {
         let (document, action) = document_with_nested_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
@@ -3701,8 +3834,8 @@ mod tests {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
         let source = format!(
-            "globalThis.calls = 0; const action = document.getElementById('action'); const duplicate = () => calls++; action.addEventListener('click', duplicate); action.addEventListener('click', duplicate); for (let index = 1; index < {}; index++) action.addEventListener('click', () => calls++); action.addEventListener('keydown', duplicate); action.addEventListener('keyup', duplicate); const keyListener = event => {{ calls++; globalThis.lastKey = event.key; }}; action.addEventListener('keyup', keyListener); action.addEventListener('input', () => calls++); action.addEventListener('beforeinput', () => calls++); action.addEventListener('pointermove', duplicate); action.addEventListener('pointerdown', duplicate); action.addEventListener('pointerup', duplicate); let limited = false; try {{ action.addEventListener('change', () => calls++); }} catch (error) {{ limited = error instanceof RangeError; }} action.removeEventListener('click', duplicate); action.addEventListener('change', () => calls++); limited",
-            MAX_EVENT_LISTENERS_PER_DOCUMENT - 8
+            "globalThis.calls = 0; const action = document.getElementById('action'); const duplicate = () => calls++; action.addEventListener('click', duplicate); action.addEventListener('click', duplicate); for (let index = 1; index < {}; index++) action.addEventListener('click', () => calls++); action.addEventListener('keydown', duplicate); action.addEventListener('keyup', duplicate); const keyListener = event => {{ calls++; globalThis.lastKey = event.key; }}; action.addEventListener('keyup', keyListener); action.addEventListener('input', () => calls++); action.addEventListener('beforeinput', () => calls++); action.addEventListener('pointermove', duplicate); action.addEventListener('pointerdown', duplicate); action.addEventListener('pointerup', duplicate); action.addEventListener('select', duplicate); let limited = false; try {{ action.addEventListener('change', () => calls++); }} catch (error) {{ limited = error instanceof RangeError; }} action.removeEventListener('click', duplicate); action.addEventListener('change', () => calls++); limited",
+            MAX_EVENT_LISTENERS_PER_DOCUMENT - 9
         );
 
         assert_eq!(runtime.evaluate(&source), Ok(ScriptValue::Boolean(true)));
@@ -3715,8 +3848,10 @@ mod tests {
             runtime.evaluate("lastKey === ' '"),
             Ok(ScriptValue::Boolean(true))
         );
-        assert_eq!(runtime.dispatch_change(action), Ok(true));
+        assert_eq!(runtime.dispatch_select_event(action), Ok(true));
         assert_eq!(runtime.evaluate("calls"), Ok(ScriptValue::Number(3.0)));
+        assert_eq!(runtime.dispatch_change(action), Ok(true));
+        assert_eq!(runtime.evaluate("calls"), Ok(ScriptValue::Number(4.0)));
     }
 
     #[test]

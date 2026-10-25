@@ -84,6 +84,8 @@ pub enum BrowserTaskEvent {
     },
     /// A click already resolved to its target in the active scene.
     Click { target: NodeId },
+    /// Dispatches one queued, bubbling text-control selection event.
+    Select { target: NodeId },
     /// Sets a text input caret before dispatching a pointer click to the same input.
     ClickWithTextInputCaret { target: NodeId, offset: u32 },
     /// Dispatches a click produced by a trusted fixture's keyboard activation default.

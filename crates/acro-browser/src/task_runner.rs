@@ -21,7 +21,7 @@ pub const MAX_MICROTASKS_PER_CHECKPOINT: usize = 4_096;
 /// Bounds retained text buffers to 64 KB per page runner.
 const MAX_PENDING_TEXT_INPUT_COMMITS: usize = 8;
 
-/// Fixed-size counts of script dispatch operations that reported an error.
+/// Fixed-size page-task dispatch and selection-event queue diagnostics.
 ///
 /// Click and keyboard counts classify the task that dispatched the failing listener. The
 /// interruption count is a subset of those errors. Counts saturate instead of wrapping, and no
@@ -36,6 +36,8 @@ pub struct PageDispatchDiagnostics {
     pub other_dispatch_errors: u64,
     /// Dispatch operations interrupted by the runtime budget.
     pub interrupted_dispatches: u64,
+    /// Selection events dropped after a fixed-capacity queue filled.
+    pub select_event_queue_overflows: u64,
 }
 
 impl PageDispatchDiagnostics {
@@ -90,12 +92,30 @@ impl PageDispatchDiagnosticsHandle {
             | BrowserTaskEvent::PointerDown { .. }
             | BrowserTaskEvent::PointerUp { .. }
             | BrowserTaskEvent::SetTextInputCaret { .. }
-            | BrowserTaskEvent::SetTextInputSelection { .. } => &mut counters.other_dispatch_errors,
+            | BrowserTaskEvent::SetTextInputSelection { .. }
+            | BrowserTaskEvent::Select { .. } => &mut counters.other_dispatch_errors,
         };
         let category_changed = increment_saturating(category);
         let interruption_changed =
             interrupted && increment_saturating(&mut counters.interrupted_dispatches);
         let changed = category_changed || interruption_changed;
+        if changed {
+            self.state.dirty.store(true, Ordering::Release);
+        }
+    }
+
+    fn record_select_event_queue_overflows(&self, count: u64) {
+        if count == 0 {
+            return;
+        }
+        let mut counters = self
+            .state
+            .counters
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let next = counters.select_event_queue_overflows.saturating_add(count);
+        let changed = next != counters.select_event_queue_overflows;
+        counters.select_event_queue_overflows = next;
         if changed {
             self.state.dirty.store(true, Ordering::Release);
         }
@@ -498,10 +518,11 @@ impl PageTaskRunner {
     /// Advances one synchronous task or one bounded slice of its microtask checkpoint.
     ///
     /// `dispatch` runs once for each dequeued task except user tasks targeting disabled supported
-    /// controls or their descendants, prevented keyboard-activation clicks, text-input tasks and
-    /// text-input position tasks. Complete text commits dispatch `beforeinput` through the runtime,
-    /// then apply the edit and dispatch `input` when the value changes. Both events remain on the
-    /// runner thread; the host callback does not receive text-input tasks. While a checkpoint
+    /// controls or their descendants, prevented keyboard-activation clicks, text-input tasks,
+    /// text-input position tasks and internally dispatched selection tasks. Complete text commits
+    /// dispatch `beforeinput` through the runtime, then apply the edit and dispatch `input` when the
+    /// value changes. Both events remain on the runner thread; the host callback does not receive
+    /// text-input tasks. While a checkpoint
     /// remains pending, later calls pump that checkpoint without dequeuing or dispatching another
     /// task. Its return value may be `()` for legacy dispatch or a
     /// [`PageTaskDispatchOutcome`] for script event results.
@@ -579,6 +600,7 @@ impl PageTaskRunner {
                 | BrowserTaskEvent::SetTextInputCaret { target, .. }
                 | BrowserTaskEvent::SetTextInputSelection { target, .. }
                 | BrowserTaskEvent::TextInput { target, .. } => Some(target),
+                BrowserTaskEvent::Select { .. } => None,
             };
             let disabled_form_control_task = form_control_target.is_some_and(|target| {
                 matches!(
@@ -693,14 +715,28 @@ impl PageTaskRunner {
                 offset,
             } = task.event()
             {
-                let _ = runtime.with_document_mut(|document| {
-                    document.set_text_input_caret_offset(target, offset as usize)
-                });
+                let changed = matches!(
+                    runtime.with_document_mut(|document| {
+                        document.set_text_input_caret_offset(target, offset as usize)
+                    }),
+                    Ok(Ok(true))
+                );
+                if changed {
+                    runtime.queue_select_event(target);
+                }
                 BrowserTask::new(task.generation(), BrowserTaskEvent::Click { target })
             } else {
                 task
             };
-            let dispatch_outcome = if suppress_keyboard_activation
+            let dispatch_outcome = if let BrowserTaskEvent::Select { target } = task.event() {
+                runtime
+                    .dispatch_select_event(target)
+                    .map(|_| PageTaskDispatchOutcome::default())
+                    .unwrap_or_else(|error| PageTaskDispatchOutcome {
+                        script_error: Some(error),
+                        ..PageTaskDispatchOutcome::default()
+                    })
+            } else if suppress_keyboard_activation
                 || is_text_input_task
                 || is_text_input_position_task
             {
@@ -807,9 +843,15 @@ impl PageTaskRunner {
                 }
             }
             if let BrowserTaskEvent::SetTextInputCaret { target, offset } = task.event() {
-                let _ = runtime.with_document_mut(|document| {
-                    document.set_text_input_caret_offset(target, offset as usize)
-                });
+                let changed = matches!(
+                    runtime.with_document_mut(|document| {
+                        document.set_text_input_caret_offset(target, offset as usize)
+                    }),
+                    Ok(Ok(true))
+                );
+                if changed {
+                    runtime.queue_select_event(target);
+                }
             }
             if let BrowserTaskEvent::SetTextInputSelection {
                 target,
@@ -817,13 +859,19 @@ impl PageTaskRunner {
                 focus,
             } = task.event()
             {
-                let _ = runtime.with_document_mut(|document| {
-                    document.set_text_input_selection_offsets(
-                        target,
-                        anchor as usize,
-                        focus as usize,
-                    )
-                });
+                let changed = matches!(
+                    runtime.with_document_mut(|document| {
+                        document.set_text_input_selection_offsets(
+                            target,
+                            anchor as usize,
+                            focus as usize,
+                        )
+                    }),
+                    Ok(Ok(true))
+                );
+                if changed {
+                    runtime.queue_select_event(target);
+                }
             }
             let keydown_default_allowed = !dispatch_outcome
                 .keydown
@@ -868,13 +916,19 @@ impl PageTaskRunner {
                 None
             };
             if let Some((target, movement, extend_selection)) = text_input_caret_move {
-                let _ = runtime.with_document_mut(|document| {
-                    document.move_text_input_caret_with_selection(
-                        target,
-                        movement,
-                        extend_selection,
-                    )
-                });
+                let changed = matches!(
+                    runtime.with_document_mut(|document| {
+                        document.move_text_input_caret_with_selection(
+                            target,
+                            movement,
+                            extend_selection,
+                        )
+                    }),
+                    Ok(Ok(true))
+                );
+                if changed {
+                    runtime.queue_select_event(target);
+                }
             }
             let text_input_select_all = if keydown_default_allowed {
                 match task.event() {
@@ -889,9 +943,15 @@ impl PageTaskRunner {
                 None
             };
             if let Some(target) = text_input_select_all {
-                let _ = runtime.with_document_mut(|document| {
-                    let _ = document.select_all_text_input_value(target);
-                });
+                let changed = matches!(
+                    runtime.with_document_mut(|document| {
+                        document.select_all_text_input_value(target)
+                    }),
+                    Ok(Ok(true))
+                );
+                if changed {
+                    runtime.queue_select_event(target);
+                }
             }
             let text_input_deletion = if keydown_default_allowed {
                 match task.event() {
@@ -1004,6 +1064,7 @@ impl PageTaskRunner {
                     }
                 }
             }
+            self.flush_pending_select_events();
             self.checkpoint = Some(TaskCheckpoint {
                 task,
                 jobs_attempted: 0,
@@ -1059,6 +1120,12 @@ impl PageTaskRunner {
         self.runtime.is_some()
     }
 
+    /// Returns whether the task queue contains work that the owning worker must drain.
+    #[must_use]
+    pub const fn has_pending_tasks(&self) -> bool {
+        !self.queue.is_empty()
+    }
+
     fn pump_checkpoint_slice(&mut self) -> PageTaskRunOutcome {
         let checkpoint = self
             .checkpoint
@@ -1081,6 +1148,13 @@ impl PageTaskRunner {
                 );
             }
         };
+
+        if matches!(
+            result.stop_reason,
+            JobPumpStopReason::QueueEmpty | JobPumpStopReason::BatchLimit
+        ) {
+            self.flush_pending_select_events();
+        }
 
         let jobs_attempted = checkpoint.jobs_attempted + result.jobs_attempted;
         match result.stop_reason {
@@ -1127,6 +1201,28 @@ impl PageTaskRunner {
                 }
             }
         }
+    }
+
+    fn flush_pending_select_events(&mut self) {
+        let generation = self.generation;
+        let queue = &mut self.queue;
+        let queued_overflow_count = self
+            .runtime
+            .as_mut()
+            .map(|runtime| {
+                runtime.drain_pending_select_events(|target| {
+                    matches!(
+                        queue.push(BrowserTask::new(
+                            generation,
+                            BrowserTaskEvent::Select { target },
+                        )),
+                        BrowserTaskPushOutcome::Queued
+                    )
+                })
+            })
+            .unwrap_or(0);
+        self.dispatch_diagnostics
+            .record_select_event_queue_overflows(queued_overflow_count);
     }
 
     fn retire_for_task_failure(
@@ -1195,7 +1291,9 @@ mod tests {
         TextInputSelectionDirection,
     };
     use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, NodeId};
-    use acro_script::{ScriptKey, ScriptLimits, ScriptRuntime, ScriptValue};
+    use acro_script::{
+        MAX_PENDING_SELECT_EVENTS, ScriptKey, ScriptLimits, ScriptRuntime, ScriptValue,
+    };
 
     use crate::{
         BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshotCaptureOutcome,
@@ -1815,7 +1913,7 @@ mod tests {
         );
         enqueue(&mut runner, select_all);
         assert_eq!(
-            runner.run_next(generation, dispatch_keydown),
+            run_next_skipping_select_events(&mut runner, generation, dispatch_keydown),
             PageTaskRunOutcome::CheckpointComplete {
                 task: select_all,
                 jobs_attempted: 0,
@@ -1831,7 +1929,7 @@ mod tests {
         );
         enqueue(&mut runner, delete);
         assert_eq!(
-            runner.run_next(generation, dispatch_keydown),
+            run_next_skipping_select_events(&mut runner, generation, dispatch_keydown),
             PageTaskRunOutcome::CheckpointComplete {
                 task: delete,
                 jobs_attempted: 0,
@@ -2326,7 +2424,7 @@ mod tests {
             );
             enqueue(&mut runner, task);
             assert_eq!(
-                runner.run_next(generation, &mut dispatch),
+                run_next_skipping_select_events(&mut runner, generation, &mut dispatch),
                 PageTaskRunOutcome::CheckpointComplete {
                     task,
                     jobs_attempted: 0,
@@ -2366,7 +2464,7 @@ mod tests {
         );
         enqueue(&mut runner, task);
         assert_eq!(
-            runner.run_next(generation, &mut dispatch),
+            run_next_skipping_select_events(&mut runner, generation, &mut dispatch),
             PageTaskRunOutcome::CheckpointComplete {
                 task,
                 jobs_attempted: 0,
@@ -2400,7 +2498,7 @@ mod tests {
         );
         enqueue(&mut runner, task);
         assert_eq!(
-            runner.run_next(generation, &mut dispatch),
+            run_next_skipping_select_events(&mut runner, generation, &mut dispatch),
             PageTaskRunOutcome::CheckpointComplete {
                 task,
                 jobs_attempted: 0,
@@ -2432,7 +2530,7 @@ mod tests {
         );
         enqueue(&mut runner, task);
         assert_eq!(
-            runner.run_next(generation, &mut dispatch),
+            run_next_skipping_select_events(&mut runner, generation, &mut dispatch),
             PageTaskRunOutcome::CheckpointComplete {
                 task,
                 jobs_attempted: 0,
@@ -2656,7 +2754,7 @@ mod tests {
         );
         enqueue(&mut runner, edit_task);
         assert_eq!(
-            runner.run_next(generation, |_, _| -> () {
+            run_next_skipping_select_events(&mut runner, generation, |_, _| -> () {
                 panic!("text editing events are dispatched by the page task runner")
             }),
             PageTaskRunOutcome::CheckpointComplete {
@@ -2740,7 +2838,7 @@ mod tests {
         );
         enqueue(&mut runner, edit_task);
         assert_eq!(
-            runner.run_next(generation, |_, _| -> () {
+            run_next_skipping_select_events(&mut runner, generation, |_, _| -> () {
                 panic!("text editing events are dispatched by the page task runner")
             }),
             PageTaskRunOutcome::CheckpointComplete {
@@ -3015,7 +3113,7 @@ mod tests {
         );
         enqueue(&mut runner, task);
         assert_eq!(
-            runner.run_next(generation, &mut dispatch),
+            run_next_skipping_select_events(&mut runner, generation, &mut dispatch),
             PageTaskRunOutcome::CheckpointComplete {
                 task,
                 jobs_attempted: 0,
@@ -3049,7 +3147,7 @@ mod tests {
         );
         enqueue(&mut runner, task);
         assert_eq!(
-            runner.run_next(generation, &mut dispatch),
+            run_next_skipping_select_events(&mut runner, generation, &mut dispatch),
             PageTaskRunOutcome::CheckpointComplete {
                 task,
                 jobs_attempted: 0,
@@ -3082,7 +3180,7 @@ mod tests {
         );
         enqueue(&mut runner, task);
         assert_eq!(
-            runner.run_next(generation, &mut dispatch),
+            run_next_skipping_select_events(&mut runner, generation, &mut dispatch),
             PageTaskRunOutcome::CheckpointComplete {
                 task,
                 jobs_attempted: 0,
@@ -3107,7 +3205,7 @@ mod tests {
         );
         enqueue(&mut runner, task);
         assert_eq!(
-            runner.run_next(generation, &mut dispatch),
+            run_next_skipping_select_events(&mut runner, generation, &mut dispatch),
             PageTaskRunOutcome::CheckpointComplete {
                 task,
                 jobs_attempted: 0,
@@ -3141,7 +3239,7 @@ mod tests {
         );
         enqueue(&mut runner, task);
         assert_eq!(
-            runner.run_next(generation, &mut dispatch),
+            run_next_skipping_select_events(&mut runner, generation, &mut dispatch),
             PageTaskRunOutcome::CheckpointComplete {
                 task,
                 jobs_attempted: 0,
@@ -3162,7 +3260,7 @@ mod tests {
         );
         enqueue(&mut runner, task);
         assert_eq!(
-            runner.run_next(generation, &mut dispatch),
+            run_next_skipping_select_events(&mut runner, generation, &mut dispatch),
             PageTaskRunOutcome::CheckpointComplete {
                 task,
                 jobs_attempted: 0,
@@ -3277,7 +3375,7 @@ mod tests {
             );
             enqueue(&mut runner, task);
             assert_eq!(
-                runner.run_next(generation, &mut dispatch),
+                run_next_skipping_select_events(&mut runner, generation, &mut dispatch),
                 PageTaskRunOutcome::CheckpointComplete {
                     task,
                     jobs_attempted: 0,
@@ -3332,7 +3430,7 @@ mod tests {
             );
             enqueue(&mut runner, task);
             assert_eq!(
-                runner.run_next(generation, |_, _| {
+                run_next_skipping_select_events(&mut runner, generation, |_, _| {
                     dispatches += 1;
                     PageTaskDispatchOutcome::default()
                 }),
@@ -3427,7 +3525,7 @@ mod tests {
         );
         enqueue(&mut runner, invalid_task);
         assert_eq!(
-            runner.run_next(generation, |_, _| {
+            run_next_skipping_select_events(&mut runner, generation, |_, _| {
                 dispatches += 1;
                 PageTaskDispatchOutcome::default()
             }),
@@ -3443,6 +3541,347 @@ mod tests {
                 document.mutation_revision(),
             )),
             Ok((Some((family_start, family_end)), initial_revision + 1))
+        );
+    }
+
+    #[test]
+    fn select_event_runs_after_task_and_microtask_checkpoint_and_bubbles() {
+        let generation = generation();
+        let mut document = Document::new();
+        let parent = document
+            .create_element("div", vec![Attribute::new("id", "parent")])
+            .unwrap();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "abcd"),
+                ],
+            )
+            .unwrap();
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .unwrap();
+        let status_text = document.create_text("Ready").unwrap();
+        document.append_child(document.root(), parent).unwrap();
+        document.append_child(parent, input).unwrap();
+        document.append_child(parent, status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut listeners_registered = false;
+        let mut dispatches = 0;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            dispatches += 1;
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('text-input'); const parent = document.getElementById('parent'); const status = document.getElementById('status').firstChild; input.addEventListener('click', () => { input.setSelectionRange(1, 3, 'forward'); status.data = 'task'; Promise.resolve().then(() => { status.data += '|task-microtask'; }); }); input.addEventListener('select', event => { event.preventDefault(); status.data += '|input:' + (event.target === input) + ':' + (event.currentTarget === input) + ':' + event.bubbles + ':' + event.cancelable + ':' + event.composed + ':' + event.defaultPrevented; Promise.resolve().then(() => { status.data += '|select-microtask'; }); }); parent.addEventListener('select', event => { status.data += '|parent:' + (event.target === input) + ':' + (event.currentTarget === parent); });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            match task.event() {
+                BrowserTaskEvent::Click { target } => {
+                    PageTaskDispatchOutcome::from(runtime.dispatch_click(target))
+                }
+                _ => PageTaskDispatchOutcome::default(),
+            }
+        };
+
+        let click_task = click(generation, input.index());
+        enqueue(&mut runner, click_task);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: click_task,
+                jobs_attempted: 1,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| document.node(status_text).map(|node| {
+                match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }
+            })),
+            Ok(Some("task|task-microtask".to_owned()))
+        );
+
+        let select_task = BrowserTask::new(generation, BrowserTaskEvent::Select { target: input });
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: select_task,
+                jobs_attempted: 1,
+            }
+        );
+        assert_eq!(dispatches, 1, "the runner dispatches select internally");
+        assert_eq!(
+            runner.with_document(|document| document.node(status_text).map(|node| match node.kind() {
+                NodeKind::Text(text) => text.to_string(),
+                _ => String::new(),
+            })),
+            Ok(Some(
+                "task|task-microtask|input:true:true:true:false:false:false|parent:true:true|select-microtask"
+                    .to_owned()
+            ))
+        );
+    }
+
+    #[test]
+    fn keyboard_and_pointer_selection_changes_queue_select_events() {
+        let generation = generation();
+        let mut document = Document::new();
+        let parent = document
+            .create_element("div", vec![Attribute::new("id", "parent")])
+            .unwrap();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "abcd"),
+                ],
+            )
+            .unwrap();
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .unwrap();
+        let status_text = document.create_text("Ready").unwrap();
+        document.append_child(document.root(), parent).unwrap();
+        document.append_child(parent, input).unwrap();
+        document.append_child(parent, status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut listeners_registered = false;
+        let mut host_dispatches = 0;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            host_dispatches += 1;
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('text-input'); const parent = document.getElementById('parent'); const status = document.getElementById('status').firstChild; input.addEventListener('select', event => { status.data += '|input:' + input.selectionStart + ',' + input.selectionEnd + ',' + input.selectionDirection + ':' + event.bubbles + ':' + event.cancelable + ':' + event.composed + ':' + (event.target === input) + ':' + (event.currentTarget === input); }); parent.addEventListener('select', event => { status.data += '|parent:' + (event.target === input) + ':' + (event.currentTarget === parent); });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, shift } => PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_down(target, key.script_key(), shift),
+                ),
+                BrowserTaskEvent::Click { target } => {
+                    PageTaskDispatchOutcome::from(runtime.dispatch_click(target))
+                }
+                _ => PageTaskDispatchOutcome::default(),
+            }
+        };
+        let mut expected = String::from("Ready");
+
+        for (event, start, end, direction) in [
+            (
+                BrowserTaskEvent::KeyDown {
+                    target: input,
+                    key: BrowserKey::ArrowRight,
+                    shift: true,
+                },
+                0,
+                1,
+                "forward",
+            ),
+            (
+                BrowserTaskEvent::SetTextInputCaret {
+                    target: input,
+                    offset: 3,
+                },
+                3,
+                3,
+                "none",
+            ),
+            (
+                BrowserTaskEvent::SetTextInputSelection {
+                    target: input,
+                    anchor: 1,
+                    focus: 3,
+                },
+                1,
+                3,
+                "forward",
+            ),
+            (
+                BrowserTaskEvent::ClickWithTextInputCaret {
+                    target: input,
+                    offset: 4,
+                },
+                4,
+                4,
+                "none",
+            ),
+        ] {
+            let task = BrowserTask::new(generation, event);
+            enqueue(&mut runner, task);
+            assert!(matches!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete { task: actual, .. } if actual == task
+            ));
+            assert_eq!(
+                runner.with_document(|document| document.node(status_text).map(|node| match node
+                    .kind()
+                {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })),
+                Ok(Some(expected.clone())),
+                "selection events wait until after the host selection task"
+            );
+
+            let select_task =
+                BrowserTask::new(generation, BrowserTaskEvent::Select { target: input });
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task: select_task,
+                    jobs_attempted: 0,
+                }
+            );
+            expected.push_str(&format!(
+                "|input:{start},{end},{direction}:true:false:false:true:true|parent:true:true"
+            ));
+            assert_eq!(
+                runner.with_document(|document| document.node(status_text).map(|node| match node
+                    .kind()
+                {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })),
+                Ok(Some(expected.clone()))
+            );
+        }
+
+        assert_eq!(
+            host_dispatches, 2,
+            "caret and range tasks bypass host callbacks"
+        );
+    }
+
+    #[test]
+    fn select_listener_selection_change_queues_a_later_event_without_recursion() {
+        let generation = generation();
+        let (document, input, status_text) = document_with_text_input_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut listeners_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; globalThis.selectDepth = 0; globalThis.maxSelectDepth = 0; globalThis.selectCount = 0; input.addEventListener('click', () => { input.setSelectionRange(0, 2, 'forward'); status.data = 'click'; }); input.addEventListener('select', () => { selectDepth++; maxSelectDepth = Math.max(maxSelectDepth, selectDepth); selectCount++; status.data += '|select:' + selectCount + ':' + maxSelectDepth; if (selectCount === 1) input.selectionDirection = 'backward'; selectDepth--; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            match task.event() {
+                BrowserTaskEvent::Click { target } => {
+                    PageTaskDispatchOutcome::from(runtime.dispatch_click(target))
+                }
+                _ => PageTaskDispatchOutcome::default(),
+            }
+        };
+
+        let click_task = click(generation, input.index());
+        enqueue(&mut runner, click_task);
+        assert!(matches!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete { task, .. } if task == click_task
+        ));
+        assert_eq!(
+            runner.with_document(|document| document.node(status_text).map(|node| {
+                match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }
+            })),
+            Ok(Some("click".to_owned()))
+        );
+
+        for (count, expected) in [(1, "click|select:1:1"), (2, "click|select:1:1|select:2:1")] {
+            let select_task =
+                BrowserTask::new(generation, BrowserTaskEvent::Select { target: input });
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task: select_task,
+                    jobs_attempted: 0,
+                }
+            );
+            assert_eq!(
+                runner.with_document(|document| document.node(status_text).map(|node| match node
+                    .kind()
+                {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })),
+                Ok(Some(expected.to_owned()))
+            );
+            assert_eq!(count, if expected.contains("select:2") { 2 } else { 1 });
+        }
+    }
+
+    #[test]
+    fn select_event_queue_overflows_are_bounded_and_observable() {
+        let generation = generation();
+        let (document, input, status_text) = document_with_text_input_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        for _ in 0..MAX_PENDING_SELECT_EVENTS - 1 {
+            enqueue(&mut runner, click(generation, input.index()));
+        }
+        let mut listeners_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; input.addEventListener('click', () => { status.data = 'clicked'; for (let index = 0; index < 65; index++) input.selectionDirection = index % 2 ? 'backward' : 'forward'; }); input.addEventListener('select', () => { status.data += '|select'; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            match task.event() {
+                BrowserTaskEvent::Click { target } => {
+                    PageTaskDispatchOutcome::from(runtime.dispatch_click(target))
+                }
+                _ => PageTaskDispatchOutcome::default(),
+            }
+        };
+        let first = click(generation, input.index());
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: first,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| document.node(status_text).map(|node| {
+                match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }
+            })),
+            Ok(Some("clicked".to_owned()))
+        );
+        assert_eq!(
+            runner.dispatch_diagnostics().select_event_queue_overflows,
+            (MAX_PENDING_SELECT_EVENTS - 1) as u64,
+            "one pending-buffer event and 62 runner-queue events are dropped"
         );
     }
 
@@ -4539,6 +4978,30 @@ mod tests {
             runner.enqueue(task),
             PageTaskEnqueueOutcome::Queued(crate::BrowserTaskPushOutcome::Queued)
         );
+    }
+
+    fn run_next_skipping_select_events<DispatchOutcome>(
+        runner: &mut PageTaskRunner,
+        generation: crate::NavigationGeneration,
+        mut dispatch: impl FnMut(BrowserTask, &mut ScriptRuntime) -> DispatchOutcome,
+    ) -> PageTaskRunOutcome
+    where
+        DispatchOutcome: Into<PageTaskDispatchOutcome>,
+    {
+        loop {
+            let outcome = runner.run_next(generation, &mut dispatch);
+            let task = match outcome {
+                PageTaskRunOutcome::MicrotasksPending { task, .. }
+                | PageTaskRunOutcome::CheckpointComplete { task, .. }
+                | PageTaskRunOutcome::RuntimeRetired { task, .. } => task,
+                PageTaskRunOutcome::Idle
+                | PageTaskRunOutcome::StaleGeneration { .. }
+                | PageTaskRunOutcome::Retired => return outcome,
+            };
+            if !matches!(task.event(), BrowserTaskEvent::Select { .. }) {
+                return outcome;
+            }
+        }
     }
 
     #[test]

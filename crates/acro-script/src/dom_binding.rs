@@ -20,6 +20,8 @@ const BRIDGE_GLOBAL: &str = "__acrolium_dom_bridge";
 static NEXT_RUNTIME_ID: AtomicU64 = AtomicU64::new(1);
 pub const MAX_EVENT_LISTENERS_PER_DOCUMENT: usize = 64;
 pub const MAX_CLICK_LISTENERS: usize = MAX_EVENT_LISTENERS_PER_DOCUMENT;
+/// Maximum selection-change events retained before the page task runner drains them.
+pub const MAX_PENDING_SELECT_EVENTS: usize = 64;
 
 const DOM_BOOTSTRAP: &str = r#"
 (() => {
@@ -368,6 +370,9 @@ const DOM_BOOTSTRAP: &str = r#"
     } else if (type === "input" || type === "change") {
       eventInit.cancelable = false;
       eventInit.composed = type === "input";
+    } else if (type === "select") {
+      eventInit.cancelable = false;
+      eventInit.composed = false;
     }
     if (isPointerEvent) eventInit.composed = true;
     if (type === "keydown" || type === "keyup") {
@@ -494,8 +499,8 @@ const DOM_BOOTSTRAP: &str = r#"
     firstChild: { get() { return wrap(bridge.firstChild(handleFor(this))); } },
     nextSibling: { get() { return wrap(bridge.nextSibling(handleFor(this))); } },
     addEventListener: { value(type, callback) {
-      if (type !== "click" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup") {
-        throw new TypeErrorCtor("Only click, input, beforeinput, change, keydown, keyup, pointermove, pointerdown and pointerup listeners are supported");
+      if (type !== "click" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup") {
+        throw new TypeErrorCtor("Only click, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown and pointerup listeners are supported");
       }
       if (typeof callback !== "function") throw new TypeErrorCtor("Event listener must be a function");
       const handle = handleFor(this);
@@ -524,8 +529,8 @@ const DOM_BOOTSTRAP: &str = r#"
       eventListenerCount++;
     } },
     removeEventListener: { value(type, callback) {
-      if (type !== "click" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup") {
-        throw new TypeErrorCtor("Only click, input, beforeinput, change, keydown, keyup, pointermove, pointerdown and pointerup listeners are supported");
+      if (type !== "click" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup") {
+        throw new TypeErrorCtor("Only click, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown and pointerup listeners are supported");
       }
       if (typeof callback !== "function") throw new TypeErrorCtor("Event listener must be a function");
       const handle = handleFor(this);
@@ -862,6 +867,58 @@ struct BindingState {
     next_generation: u64,
     generation: Option<DocumentGeneration>,
     document: Option<Document>,
+    pending_select_events: PendingSelectEvents,
+}
+
+struct PendingSelectEvents {
+    entries: [Option<NodeId>; MAX_PENDING_SELECT_EVENTS],
+    head: usize,
+    len: usize,
+    overflow_count: u64,
+}
+
+impl PendingSelectEvents {
+    const fn new() -> Self {
+        Self {
+            entries: [None; MAX_PENDING_SELECT_EVENTS],
+            head: 0,
+            len: 0,
+            overflow_count: 0,
+        }
+    }
+
+    fn push(&mut self, target: NodeId) {
+        if self.len == MAX_PENDING_SELECT_EVENTS {
+            self.overflow_count = self.overflow_count.saturating_add(1);
+            return;
+        }
+        let tail = (self.head + self.len) % MAX_PENDING_SELECT_EVENTS;
+        self.entries[tail] = Some(target);
+        self.len += 1;
+    }
+
+    fn drain(&mut self, mut enqueue: impl FnMut(NodeId) -> bool) -> u64 {
+        let mut overflow_count = std::mem::replace(&mut self.overflow_count, 0);
+        while self.len > 0 {
+            let target = self.entries[self.head]
+                .take()
+                .expect("every pending selection slot contains a target");
+            self.head = (self.head + 1) % MAX_PENDING_SELECT_EVENTS;
+            self.len -= 1;
+            if !enqueue(target) {
+                overflow_count = overflow_count.saturating_add(1);
+            }
+        }
+        self.head = 0;
+        overflow_count
+    }
+
+    fn clear(&mut self) {
+        self.entries.fill(None);
+        self.head = 0;
+        self.len = 0;
+        self.overflow_count = 0;
+    }
 }
 
 pub(crate) struct DomBinding {
@@ -881,6 +938,7 @@ impl DomBinding {
                 next_generation: 0,
                 generation: None,
                 document: None,
+                pending_select_events: PendingSelectEvents::new(),
             })),
         })
     }
@@ -894,6 +952,7 @@ impl DomBinding {
         state.next_generation = generation.sequence;
         state.generation = Some(generation);
         state.document = Some(document);
+        state.pending_select_events.clear();
         Ok(generation)
     }
 
@@ -929,10 +988,19 @@ impl DomBinding {
     pub(crate) fn take_document(&mut self) -> Result<Document, DocumentBindingError> {
         let mut state = self.state.borrow_mut();
         state.generation = None;
+        state.pending_select_events.clear();
         state
             .document
             .take()
             .ok_or(DocumentBindingError::NoDocument)
+    }
+
+    pub(crate) fn queue_select_event(&self, target: NodeId) {
+        self.state.borrow_mut().pending_select_events.push(target);
+    }
+
+    pub(crate) fn drain_pending_select_events(&self, enqueue: impl FnMut(NodeId) -> bool) -> u64 {
+        self.state.borrow_mut().pending_select_events.drain(enqueue)
     }
 
     pub(crate) fn lookup_element_by_id(
@@ -1660,10 +1728,13 @@ fn select_text_input_value(
     if !element.tag_name.eq_ignore_ascii_case("input") {
         return Err(DocumentBindingError::WrongNodeKind);
     }
-    document
+    let changed = document
         .select_all_text_input_value(handle.node_id)
-        .map(|_| ())
-        .map_err(DocumentBindingError::Dom)
+        .map_err(DocumentBindingError::Dom)?;
+    if changed {
+        state.pending_select_events.push(handle.node_id);
+    }
+    Ok(())
 }
 
 fn read_text_input_selection_offset(
@@ -1728,13 +1799,16 @@ fn set_text_input_selection_direction(
         "none" => TextInputSelectionDirection::None,
         _ => TextInputSelectionDirection::None,
     };
-    document
+    let changed = document
         .set_text_input_selection_direction(handle.node_id, direction)
-        .map(|_| ())
         .map_err(|error| match error {
             DomError::InvalidNode => DocumentBindingError::WrongNodeKind,
             other => DocumentBindingError::Dom(other),
-        })
+        })?;
+    if changed {
+        state.pending_select_events.push(handle.node_id);
+    }
+    Ok(())
 }
 
 fn set_text_input_selection_offset(
@@ -1751,12 +1825,15 @@ fn set_text_input_selection_offset(
     {
         return Err(DocumentBindingError::WrongNodeKind);
     }
-    if is_end {
+    let changed = if is_end {
         document.set_text_input_selection_end_utf16(handle.node_id, offset)
     } else {
         document.set_text_input_selection_start_utf16(handle.node_id, offset)
     }
     .map_err(DocumentBindingError::Dom)?;
+    if changed {
+        state.pending_select_events.push(handle.node_id);
+    }
     Ok(())
 }
 
@@ -1775,19 +1852,22 @@ fn set_text_input_selection_range(
     {
         return Err(DocumentBindingError::WrongNodeKind);
     }
-    match document.set_text_input_selection_offsets_utf16(
-        handle.node_id,
-        start,
-        end,
-        match direction {
-            "forward" => TextInputSelectionDirection::Forward,
-            "backward" => TextInputSelectionDirection::Backward,
-            _ => TextInputSelectionDirection::None,
-        },
-    ) {
-        Ok(_) => Ok(()),
-        Err(error) => Err(DocumentBindingError::Dom(error)),
+    let changed = document
+        .set_text_input_selection_offsets_utf16(
+            handle.node_id,
+            start,
+            end,
+            match direction {
+                "forward" => TextInputSelectionDirection::Forward,
+                "backward" => TextInputSelectionDirection::Backward,
+                _ => TextInputSelectionDirection::None,
+            },
+        )
+        .map_err(DocumentBindingError::Dom)?;
+    if changed {
+        state.pending_select_events.push(handle.node_id);
     }
+    Ok(())
 }
 
 fn read_disabled_attribute(
