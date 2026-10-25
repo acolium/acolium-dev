@@ -5,44 +5,49 @@ Date: 2026-10-25
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Latest implementation commit: `372bb4c` (`layout: support row-reverse flex direction`), reviewed at its exact commit by GPT-6 Luna High with no actionable findings.
-- The preceding handover commit `bbabec0` documented `row-reverse` as the next target; the implementation now completes it.
+- Current HEAD before this handover: `4f6f08fcf41140eb5d02e49dacb1b4a5bf57e353` (`style: tokenize flex-flow with CSS whitespace`), reviewed at its exact commit by GPT-6 Luna High with no actionable findings.
+- This session completed `row-reverse`, `flex-flow`, and the CSS-whitespace correction. The handover/correction commits and review outcomes are listed below; this handover's own hash and review must be recorded by the next handover.
 - No PR is attached. Do not push or create a PR without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
 
-## Target pursued
+## Targets pursued
 
-Add non-inherited `flex-direction` parsing for all four standard keywords, enable `row-reverse` in eligible horizontal rows, preserve distinct flow-relative `justify-content: start|end` semantics, and retain the existing block-flow fallback for column directions. Reversed placement must preserve source order, line membership, fixed gaps, supported sizing, hit geometry and bounded scratch ownership.
+1. Add non-inherited `flex-direction` parsing for all four standard keywords, enable `row-reverse` in eligible horizontal rows, preserve distinct flow-relative `justify-content: start|end` semantics, and retain the existing block-flow fallback for column directions.
+2. Add the supported `flex-flow` shorthand forms, with atomic parsing, omitted-component resets, and ordinary source-order/importance cascade behavior.
+3. Correct shorthand tokenization to use exactly CSS whitespace (TAB, LF, FF, CR and SPACE).
 
 ## Completed since the preceding handover
 
-- `372bb4c` added `FlexDirection::{Row,RowReverse,Column,ColumnReverse}`, non-inherited parsing/cascade, and physical main-axis mirroring for nowrap and wrapped rows. Columns keep the block-flow fallback. `justify-content:start|end` is now distinct from `flex-start|flex-end`; tests cover reverse placement, negative free space, fixed gaps, wrapping with `wrap-reverse`, column fallback, and clickable links at their visual positions.
-- The slice added a matched nowrap reverse-row benchmark and updated architecture, roadmap, test, performance and Flexbox evidence. `ComputedStyle` remains 284 bytes and flex item storage remains 32 bytes per buffered item; measured timing differences were small and mixed, so no latency improvement is claimed.
-- Earlier work remains complete: text selection direction/events, bounded CSS UI and text-decoration, exception diagnostics, trusted-fixture listener options/capture dispatch, and the bounded flex-wrap subset. See prior completed-target records below.
+- `372bb4cac909417d85b0f8dac1a35ede580a978a` added `FlexDirection::{Row,RowReverse,Column,ColumnReverse}`, non-inherited parsing/cascade, and physical main-axis mirroring for nowrap and wrapped rows. Columns retain the block-flow fallback. Flow-relative `justify-content:start|end` remains distinct from `flex-start|flex-end`. Tests cover reverse placement, negative free space, fixed gaps, `wrap-reverse`, column fallback and links at visual positions.
+- That slice added a matched nowrap reverse-row benchmark and updated architecture, roadmap, test, performance and Flexbox evidence. `ComputedStyle` remained 284 bytes and flex item storage 32 bytes per buffered item on the measured target. Timing differences were small and mixed; no latency improvement is claimed.
+- `2c842f707b518d29133c020ceee58c85eb2c50e5` added atomic grouped `flex-flow` parsing/cascade for the supported direction and wrapping keywords. It resets omitted components, preserves longhand order and `!important`, and rejects duplicates/unsupported values atomically. A layout integration test exercises `row-reverse wrap-reverse`.
+- Its exact-commit review found a P3 tokenizer bug: Rust ASCII whitespace splitting accepts vertical tab, which CSS does not define as whitespace. `4f6f08fcf41140eb5d02e49dacb1b4a5bf57e353` fixed tokenization and trimming with a shared five-character CSS whitespace predicate and added a vertical-tab rejection regression.
 
 ## Commits created since the preceding handover
 
-`372bb4c` (`layout: support row-reverse flex direction`) is the implementation commit. Handover commit `d568f399b66b4ddf75095584818f1a32035855a` recorded it but omitted its own hash; the exact GPT-6 Luna High review reported that omission as one medium finding. This correction records the handover hash and review evidence. Earlier commits and their reviews remain in the history below.
+- `372bb4cac909417d85b0f8dac1a35ede580a978a` — `layout: support row-reverse flex direction`.
+- `d568f399b66b4ddf75095584818f1a32035855a` — `docs: hand over flex direction readiness work`. Its exact review found the missing self-hash; that is recorded below.
+- `67f3ad5c77bb295f1c437138636e663b3513a2d3` — `docs: record handover review identity`, correcting the preceding omission. Its exact review found no actionable findings.
+- `2c842f707b518d29133c020ceee58c85eb2c50e5` — `style: support flex-flow shorthand`; its exact review found the CSS vertical-tab whitespace bug described above.
+- `4f6f08fcf41140eb5d02e49dacb1b4a5bf57e353` — `style: tokenize flex-flow with CSS whitespace`; its exact review found no actionable findings.
 
 ## Verification actually performed
 
-- Focused `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test --locked -p acro-style -p acro-layout -p acro-scene` passed 193 style, 164 layout and 27 scene tests.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0, including workspace/example tests, strict Clippy, formatting and local policy checks.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/render-smoke.sh` matched the refreshed trace fixture. The trace changed only because `ComputedStyle` now prints its default `flex_direction: Row`; render counts and geometry remained unchanged.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/native-render-smoke.sh` passed all nine RGB baselines with tracked render evidence unchanged. The first sandboxed attempt failed at LaunchServices with `-10822`; the same repository script passed with the user's authorized host application access.
-- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. No hosted CI was run or added.
-- Fresh GPT-6 Luna High review of exact commit `372bb4cac909417d85b0f8dac1a35ede580a978a` found no actionable findings. The reviewer confirmed focused suites but did not run the workspace gate or benchmark.
-- The GPT-6 Luna High review of `d568f399b66b4ddf75095584818f1a32035855a` found the missing handover hash above. It reran the focused style/layout/scene suites (193/164/27 passed), render smoke, `git diff --check` and `./scripts/assert-no-ci.sh`; all passed. The current documentation correction also passes `git diff --check` and `./scripts/assert-no-ci.sh`.
+- For `372bb4c`, focused style/layout/scene tests passed 193/164/27; the full local gate, render smoke, native render smoke (all nine RGB baselines), formatting, diff hygiene and the no-CI guard passed. The native smoke first failed under sandboxed LaunchServices (`-10822`) and passed on retry with the user's authorized application access. Its exact GPT-6 Luna High review found no actionable findings; the reviewer confirmed focused tests but did not run the workspace gate or benchmark.
+- For `2c842f7`, focused style/layout tests passed 196/164; the full local gate, render smoke, native render smoke (all nine baselines), formatting, diff hygiene and no-CI guard passed. Its exact GPT-6 Luna High review found the P3 vertical-tab issue and no other actionable findings.
+- For `4f6f08f`, focused shorthand tests passed (3 style, 1 layout); the full local gate, formatting, diff hygiene and no-CI guard passed. No render/native smoke was rerun because this parser-only correction does not change layout or raster output. Its exact GPT-6 Luna High review found no actionable findings and independently passed the three style shorthand tests plus `git diff --check`.
+- Review of `d568f399b66b4ddf75095584818f1a32035855a` found the omitted self-hash and independently reran focused style/layout/scene tests (193/164/27), render smoke, diff check and the no-CI guard; all passed. `67f3ad5c77bb295f1c437138636e663b3513a2d3` corrected the record and its exact review found no actionable findings. That reviewer noted its raw predecessor report was unavailable and used the recorded finding/rerun evidence.
+- The shorthand follows CSS Flexible Box Layout Level 1 section 5.3 grammar (`<'flex-direction'> || <'flex-wrap'>`); the handover evidence links the direct section. No hosted CI was run or added.
 
 ## Verification not performed
 
-- No physical keyboard, pointer, text-entry or IME acceptance, Windows/Linux verification, allocator/RSS measurement, full CSS 3.0 or ECMAScript 2026 conformance run, or broad real-page performance measurement was performed.
+- No physical keyboard, pointer, text-entry or IME acceptance, Windows/Linux verification, allocator/RSS measurement, full CSS 3.0 or ECMAScript 2026 conformance run, or broad real-page performance measurement was performed. The whitespace correction had no separate render/native smoke run.
 
 ## Before/after observations
 
-- Before `372bb4c`, every `flex-direction` value fell through the style parser and horizontal items were laid out in normal row direction. Now `row-reverse` mirrors positions after existing sizing/distribution, including each wrapped line; column values parse but keep block-flow layout.
-- Source order, line membership, item size, fixed gaps, tree-order identity and visual link hits are covered by deterministic tests. No new retained scratch storage was added.
-- Two optimized benchmark runs for matched rows measured normal/reverse medians of 2.235/2.239 and 2.277/2.233 µs at 8 items, 5.833/5.796 and 5.791/5.906 µs at 32 items, and 18.187/18.125 and 18.104/18.021 µs at 128 items. These small mixed differences do not establish a latency change. Allocator metadata and real-page performance remain unmeasured.
+- Before these changes, `flex-direction` values fell through the parser and no `flex-flow` declaration was accepted. Horizontal flex layout now uses row reversal where requested; shorthand direction/wrap pairs reach layout through ordinary cascade precedence, and vertical tab is rejected as a separator.
+- Source order, line membership, item size, fixed gaps, tree-order identity and visual link hits remain covered. The direction slice added no retained scratch; allocator metadata and process/RSS remain unmeasured.
+- Two optimized reverse-row benchmark runs measured normal/reverse medians of 2.235/2.239 and 2.277/2.233 µs at 8 items, 5.833/5.796 and 5.791/5.906 µs at 32 items, and 18.187/18.125 and 18.104/18.021 µs at 128 items. The small mixed differences establish no latency change.
 
 ## Known limitations and risks
 
@@ -50,26 +55,28 @@ Add non-inherited `flex-direction` parsing for all four standard keywords, enabl
 - External-page scripts remain disabled. The JavaScript DOM/WebIDL and interaction surface remains trusted-fixture-only and bounded; external scripts require process isolation, origin/resource policy and adversarial security validation.
 - This work does not establish full CSS 3.0, ECMAScript 2026 or production-browser readiness. Native physical interaction and cross-platform acceptance remain open.
 
-## Why this target stopped
+## Why this handover was prepared
 
-The bounded reverse-row behavior passes the full local gate and native visual baselines, and its exact commit review found no actionable findings. Continue the product-readiness sequence; the overall goal remains active.
+The reverse-row and shorthand slices are locally green, the CSS whitespace review finding is fixed, and every implementation commit has received exact-hash review before the next commit. Continue the broader product-readiness goal; this handover is a required checkpoint, not completion.
 
 ## Next bounded target
 
-Support the CSS `flex-flow` shorthand for the already-supported `flex-direction` and `flex-wrap` keyword subsets. Parse the two components in either order, reset an omitted component to its initial value, reject duplicate/unsupported components atomically, and preserve cascade order and `!important` behavior. Do not widen layout eligibility or add new axes/sizing behavior.
+Support the CSS Flexbox `order` property for direct items of the already-implemented horizontal row and row-reverse flex contexts. Parse a documented bounded signed-integer range, use initial value `0`, keep the property non-inherited, and sort equal values in source order. Make ordering affect line formation, geometry, painting and hit precedence while keeping DOM ancestry, event propagation and keyboard sequential navigation in source order. Preserve the existing fallback for unsupported flex cases; do not add columns, new sizing behavior, `z-index`, or general painting/stacking features. The W3C source describes order-modified document order for flex layout/painting and preserves source order for sequential navigation: [CSS Flexible Box Layout Level 1, section 5.4](https://www.w3.org/TR/css-flexbox-1/#reordering).
 
 ## Plan for the next commit sequence
 
-1. Inspect how CSS shorthands are represented, expanded and ordered with longhands/importance; confirm current `flex-direction` and `flex-wrap` initial values and parsing behavior.
-2. Check the current CSS Flexible Box Layout Level 1 grammar for `flex-flow` and the reset semantics when either component is omitted.
-3. Add an atomic grouped shorthand declaration that composes only the supported direction and wrap keywords, in either order, with initial-value resets. Cover invalid values and duplicate components.
-4. Add style/cascade tests for shorthand before/after each longhand, `!important`, one-component forms and invalid atomic rejection; verify the shorthand itself does not alter layout eligibility.
-5. Update architecture, roadmap, testing and evidence notes; run focused tests, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh`, formatting, diff hygiene, the no-hosted-CI guard and relevant smoke checks. Inspect and commit one concern, then obtain a fresh GPT-6 Luna High review of that exact hash before any later commit.
+1. Read the Flexbox algorithm and supported-layout contracts in `docs/evidence/flex-layout.md`, `docs/testing/00-testing-strategy.md`, `docs/performance/00-performance-charter.md`, `docs/architecture/03-render-pipeline.md` and relevant paint/scene code. Confirm where flex items are collected, wrapped, emitted, painted, hit-tested and keyboard-focused.
+2. Add non-inherited `order` style parsing/cascade with initial zero, signed integer range and invalid-value omission. Cover shorthand/longhand precedence and equal-value ties.
+3. Sort only actual eligible row/row-reverse flex items before line formation. Preserve stable source order for ties and bound/account for any sort scratch; avoid changing unsupported flex fallback behavior.
+4. Carry order-modified item-subtree paint order through scene hit precedence, including overlap coverage. Prove keyboard traversal and event ancestry remain source ordered. Cover row and row-reverse, wrapping, negative/positive values, ties, invalid values, `!important`, overlapping paint/hit behavior and focus traversal.
+5. Update architecture, roadmap, testing and Flexbox evidence. Run focused tests, full local checks, formatting, diff hygiene, the no-hosted-CI guard and relevant trace/native render smokes; benchmark the smallest affected flex path and report no performance claim without comparative evidence.
+6. Inspect the full diff, commit the coherent slice, and obtain a fresh GPT-6 Luna High review of that exact hash before starting another commit. Update this handover and commit it before stopping; record its hash/review in the subsequent handover.
 
 ## Invariants to preserve
 
-- `row-reverse` changes physical main-axis placement while preserving DOM order, listener path order, source ranges, link identity, tree-order paint sequencing and existing line membership.
-- `flex-direction` and `flex-wrap` remain non-inherited; `flex-flow` shorthand resets omitted components to their initial values and participates in ordinary declaration ordering/importance.
+- `order` changes only visual layout/painting within implemented flex contexts. DOM order, listener path, sequential keyboard navigation, source ranges and node identity remain stable; ties preserve source order.
+- Preserve row-reverse physical placement, flex shorthand resets, source-order/`!important` cascade, fixed gaps, sizing constraints, hit geometry and current unsupported-case fallback.
+- Keep paint and hit precedence consistent, use bounded storage/scratch, and add no unsafe Rust.
 - Keep main-size eligibility, known cross sizes, gaps, hidden-item behavior, unsupported-case block fallback and retained-capacity accounting deterministic.
 - Keep external-page scripts disabled, hosted CI absent, and the no-PR/no-push rule in force.
 
