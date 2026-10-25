@@ -56,24 +56,24 @@ Implement and verify complementary CSS `:required` and `:optional` matching for 
 
 ## Next bounded target
 
-Implement CSS `:read-only` and `:read-write` for Acrolium's currently editable input-text state. A supported input is read-write only when its current type permits text editing, it has no `readonly` attribute, and its effective enabled state allows editing; inherit the existing disabled-fieldset rules, including the exemption for descendants of the first `legend` child. All other current HTML elements are read-only in this runtime subset. Preserve case-insensitive parsing, pseudo-class specificity, `:not()`, candidate indexing and dynamic attribute/type/ancestor changes. Add parser, matcher, disabled-ancestor, first-legend, live-mutation, index and paint coverage, plus a narrow synthetic matcher benchmark. Record unsupported `textarea`, editing-host and additional input-type editability explicitly. Do not add constraint validation, form behavior, contenteditable editing or new control types.
+Implement CSS `:read-only` and `:read-write` for Acrolium's currently editable input-text state. A supported input is read-write only when its current type permits text editing, it has no `readonly` attribute, and its effective enabled state allows editing; inherit the existing disabled-fieldset rules, including the exemption for descendants of the first `legend` child. All other current HTML elements are read-only in this runtime subset. Enforce `readonly` for user text commits and deletion defaults without suppressing key events, caret/selection movement, or scripted value writes. Preserve case-insensitive parsing, pseudo-class specificity, `:not()`, candidate indexing and dynamic attribute/type/ancestor changes. Add parser, matcher, disabled-ancestor, first-legend, live-mutation, read-only edit suppression, index and paint coverage, plus a narrow synthetic matcher benchmark. Record unsupported `textarea`, editing-host and additional input-type editability explicitly. Do not add constraint validation, form behavior, contenteditable editing or new control types.
 
 ## Plan for the next commit sequence
 
 1. Commit this updated handover and obtain a fresh GPT-6 Luna High review of that exact commit.
-2. Implement the bounded mutability selectors with tests, evidence, architecture/testing/performance updates and benchmark in one coherent source commit; verify and review that exact commit before making another commit.
+2. Implement the bounded mutability selectors and their matching read-only input behavior with tests, evidence, architecture/testing/performance updates and benchmark in one coherent source commit; verify and review that exact commit before making another commit.
 3. Update this handover with the resulting commit, review and verification; review that documentation commit before proceeding to the next feature.
 
 ## Invariants to preserve
 
-- Derive control state from current DOM attributes and existing disabled-state rules, including the first-legend exemption; add no persistent sidecar state.
+- Derive control state from current DOM attributes and existing disabled-state rules, including the first-legend exemption; add no persistent sidecar state. Read-only user edits are suppressed, while key dispatch, selection/caret navigation and programmatic value assignment remain available.
 - Preserve style matching, specificity, selective candidate indexing and one-simple-selector `:not()` behavior.
 - Treat synthetic timing as characterization, not a speedup or general latency claim.
 - Preserve bounded worker/event ownership and keep external-page scripts disabled.
 
 ## Recommended first actions
 
-1. Inspect `:required`, `:optional`, and `:enabled` matching and their test/benchmark patterns in `crates/acro-style`.
+1. Inspect `:required`, `:optional`, and `:enabled` matching, plus text edit dispatch and deletion defaults, in `crates/acro-style` and `crates/acro-browser`.
 2. Check the mutability definitions in the [Selectors Level 4 specification](https://www.w3.org/TR/selectors/#the-mutability-pseudo-classes-read-only-and-read-write) and the [HTML Standard](https://html.spec.whatwg.org/multipage/semantics-other.html#selector-read-write) against the bounded input-text target.
 3. Implement only the stated subset, run focused and full local gates, inspect the complete diff, commit it atomically, and obtain its exact-commit review before the next commit.
 
