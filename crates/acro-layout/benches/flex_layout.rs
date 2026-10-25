@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use acro_geometry::Size;
 use acro_html::parse;
-use acro_layout::{TextMeasurer, layout_document};
+use acro_layout::{TextFragment, TextMeasurer, layout_document};
 use acro_style::{ComputedStyle, compute_styles};
 
 struct FixedMeasurer;
@@ -118,6 +118,7 @@ fn run_case(case: &str, item_count: usize, options: CaseOptions) {
 
 fn main() {
     println!("# computed_style_bytes={}", size_of::<ComputedStyle>());
+    println!("# text_fragment_bytes={}", size_of::<TextFragment>());
     println!(
         "case,item_count,source_bytes,box_count,flex_item_capacity_bytes,median_microseconds_per_layout"
     );

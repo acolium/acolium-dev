@@ -10,7 +10,7 @@ use acro_layout::{
     ClipContext, ClipContextCursor, CopyTextNode, LayoutOutput, PaintItemKind,
     TextInputHitFragment, TextRange,
 };
-use acro_style::Color;
+use acro_style::{Color, TextDecorationStyle};
 use acro_text::{ShapedTextId, TextResourceId, TextResources};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -322,10 +322,18 @@ pub fn build_display_list_with_images(
     layout: &LayoutOutput,
     image_resources: &ImageResources,
 ) -> DisplayList {
+    let double_underline_command_capacity = layout
+        .text
+        .iter()
+        .filter(|fragment| {
+            fragment.underline && fragment.underline_style == TextDecorationStyle::Double
+        })
+        .count();
     let command_capacity = 1usize
         .saturating_add(layout.boxes.len().saturating_mul(5))
         .saturating_add(layout.images.len())
         .saturating_add(layout.text.len().saturating_mul(2))
+        .saturating_add(double_underline_command_capacity)
         .saturating_add(layout.clip_contexts.len().saturating_mul(2))
         .saturating_add(if layout.text_input_caret.is_some() {
             3
@@ -367,7 +375,8 @@ pub fn build_display_list_with_images(
         color: layout.canvas_background.color,
     });
 
-    let mut underline_command = None;
+    let mut underline_commands = [None; 2];
+    let mut active_underline_style = None;
     let mut link_merge_allowed = false;
     let mut current_clip = None;
     let mut current_clip_context = None;
@@ -376,14 +385,16 @@ pub fn build_display_list_with_images(
         let clip_state = clip_cursor.clip_for_order(item.node_order);
         let clip_rect = clip_state.rect;
         if !item.visible {
-            underline_command = None;
+            underline_commands = [None; 2];
+            active_underline_style = None;
             link_merge_allowed = false;
             continue;
         }
         if clip_rect != current_clip {
             commands.push(DisplayCommand::SetClip { rect: clip_rect });
             current_clip = clip_rect;
-            underline_command = None;
+            underline_commands = [None; 2];
+            active_underline_style = None;
             link_merge_allowed = false;
         }
         if clip_state.context_id != current_clip_context {
@@ -391,7 +402,8 @@ pub fn build_display_list_with_images(
                 context_id: clip_state.context_id,
             });
             current_clip_context = clip_state.context_id;
-            underline_command = None;
+            underline_commands = [None; 2];
+            active_underline_style = None;
             link_merge_allowed = false;
         }
         match item.kind {
@@ -415,7 +427,8 @@ pub fn build_display_list_with_images(
                         cursor: fragment.cursor,
                     });
                 }
-                underline_command = None;
+                underline_commands = [None; 2];
+                active_underline_style = None;
                 link_merge_allowed = false;
             }
             PaintItemKind::Image => {
@@ -473,7 +486,8 @@ pub fn build_display_list_with_images(
                         color: Color::rgb(224, 224, 224),
                     });
                 }
-                underline_command = None;
+                underline_commands = [None; 2];
+                active_underline_style = None;
                 link_merge_allowed = link_region_index.is_some();
             }
             PaintItemKind::Text => {
@@ -532,36 +546,59 @@ pub fn build_display_list_with_images(
                 }
                 let mut underline_merged = false;
                 if fragment.underline && is_hittable_rect(fragment.rect) {
-                    let underline_rect = Rect::new(
+                    if active_underline_style != Some(fragment.underline_style) {
+                        underline_commands = [None; 2];
+                        active_underline_style = Some(fragment.underline_style);
+                    }
+                    let lower_underline_rect = Rect::new(
                         fragment.rect.origin.x,
                         fragment.rect.origin.y + (fragment.rect.size.height - 1.0).max(0.0),
                         fragment.rect.size.width,
                         1.0,
                     );
-                    if let Some(index) = underline_command {
-                        if let Some(DisplayCommand::FillRect { rect, color }) =
-                            commands.get_mut(index)
-                        {
-                            if *color == fragment.underline_color
-                                && rect.origin.y == underline_rect.origin.y
-                                && rect.origin.x + rect.size.width <= underline_rect.origin.x
+                    let underline_rects = match fragment.underline_style {
+                        TextDecorationStyle::Solid => [None, Some(lower_underline_rect)],
+                        TextDecorationStyle::Double => [
+                            Some(Rect::new(
+                                lower_underline_rect.origin.x,
+                                lower_underline_rect.origin.y - 2.0,
+                                lower_underline_rect.size.width,
+                                lower_underline_rect.size.height,
+                            )),
+                            Some(lower_underline_rect),
+                        ],
+                    };
+                    for (line_index, underline_rect) in underline_rects.into_iter().enumerate() {
+                        let Some(underline_rect) = underline_rect else {
+                            continue;
+                        };
+                        if let Some(index) = underline_commands[line_index] {
+                            if let Some(DisplayCommand::FillRect { rect, color }) =
+                                commands.get_mut(index)
                             {
-                                rect.size.width = underline_rect.origin.x
-                                    + underline_rect.size.width
-                                    - rect.origin.x;
-                                underline_merged = true;
+                                if *color == fragment.underline_color
+                                    && rect.origin.y == underline_rect.origin.y
+                                    && rect.origin.x + rect.size.width <= underline_rect.origin.x
+                                {
+                                    rect.size.width = underline_rect.origin.x
+                                        + underline_rect.size.width
+                                        - rect.origin.x;
+                                    underline_merged = true;
+                                }
                             }
                         }
-                    }
-                    if !underline_merged {
-                        commands.push(DisplayCommand::FillRect {
-                            rect: underline_rect,
-                            color: fragment.underline_color,
-                        });
-                        underline_command = Some(commands.len() - 1);
+                        if !underline_merged {
+                            commands.push(DisplayCommand::FillRect {
+                                rect: underline_rect,
+                                color: fragment.underline_color,
+                            });
+                            underline_commands[line_index] = Some(commands.len() - 1);
+                        }
+                        underline_merged = false;
                     }
                 } else {
-                    underline_command = None;
+                    underline_commands = [None; 2];
+                    active_underline_style = None;
                 }
                 let text_clip = fragment.clip_rect.map_or(clip_rect, |local_clip| {
                     match (clip_rect, local_clip) {
@@ -606,7 +643,8 @@ pub fn build_display_list_with_images(
                         commands.push(DisplayCommand::SetClip { rect: clip_rect });
                     }
                 }
-                underline_command = None;
+                underline_commands = [None; 2];
+                active_underline_style = None;
                 link_merge_allowed = false;
             }
             PaintItemKind::TextInputCaret => {
@@ -623,7 +661,8 @@ pub fn build_display_list_with_images(
                         commands.push(DisplayCommand::SetClip { rect: clip_rect });
                     }
                 }
-                underline_command = None;
+                underline_commands = [None; 2];
+                active_underline_style = None;
                 link_merge_allowed = false;
             }
         }
@@ -1192,6 +1231,38 @@ mod tests {
         );
         assert!(display.commands.iter().any(|command| matches!(command,
             DisplayCommand::DrawText { color, .. } if *color == Color::rgb(0, 0, 255))));
+    }
+
+    #[test]
+    fn double_text_decoration_paints_two_parallel_lines_and_keeps_hits() {
+        let document = parse(
+            "<a href='/target'>link</a> <span style='text-decoration:underline double;text-decoration-color:green'>dou</span><span style='text-decoration:double underline;text-decoration-color:green'>ble</span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let double_lines = display
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::FillRect { rect, color }
+                    if rect.size.height == 1.0 && *color == Color::rgb(0, 128, 0) =>
+                {
+                    Some(*rect)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(display.link_hit_regions.len(), 1);
+        assert_eq!(&*display.link_hit_regions[0].target, "/target");
+        assert_eq!(display.text_hit_regions.len(), layout.text.len());
+        assert_eq!(double_lines.len(), 2);
+        assert_eq!(double_lines[0].size.width, 48.0);
+        assert_eq!(double_lines[1].size.width, 48.0);
+        assert_eq!(double_lines[1].origin.y - double_lines[0].origin.y, 2.0);
     }
 
     #[test]

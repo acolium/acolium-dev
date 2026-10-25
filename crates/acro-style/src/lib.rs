@@ -232,6 +232,14 @@ pub enum OutlineStyle {
     Solid,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[repr(u8)]
+pub enum TextDecorationStyle {
+    #[default]
+    Solid,
+    Double,
+}
+
 pub const MAX_OUTLINE_WIDTH_PX: f32 = 4_096.0;
 pub const MAX_OUTLINE_OFFSET_PX: f32 = 4_096.0;
 
@@ -587,6 +595,7 @@ pub struct ComputedStyle {
     pub font_weight: u16,
     pub italic: bool,
     pub underline: bool,
+    pub underline_style: TextDecorationStyle,
     pub underline_color: Color,
     pub width: Option<LengthPercentage>,
     pub width_auto: bool,
@@ -643,6 +652,7 @@ impl Default for ComputedStyle {
             font_weight: 400,
             italic: false,
             underline: false,
+            underline_style: TextDecorationStyle::Solid,
             underline_color: Color::BLACK,
             width: None,
             width_auto: false,
@@ -993,6 +1003,9 @@ fn compute_styles_with_resolver(
                 } else {
                     text_decoration_color.flatten().unwrap_or(computed.color)
                 };
+                if inherited.underline {
+                    computed.underline_style = inherited.underline_style;
+                }
                 computed.underline |= inherited.underline;
                 computed.border.resolve_current_color(computed.color);
                 computed.outline.resolve_current_color(computed.color);
@@ -1349,6 +1362,7 @@ fn apply_property(
         Property::CaretColor(value) => style.caret_color = value,
         Property::BackgroundColor(value) => style.background = value,
         Property::Underline(value) => style.underline = value,
+        Property::TextDecorationStyle(value) => style.underline_style = value,
         Property::TextDecorationColor(value) => *text_decoration_color = Some(value),
         Property::OutlineColor(value) => style.outline.set_color(value),
         Property::OutlineStyle(value) => style.outline.style = value,
@@ -1586,9 +1600,10 @@ mod tests {
         ComputedStyle, Display, FlexBasis, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
         LinkedStylesheetError, LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES,
         MAX_LINKED_STYLESHEET_SOURCES, MediaViewport, OutlineStyle, Overflow, OverflowWrap,
-        Position, RadiusPair, StyleInteractionState, TabSize, TextAlign, VerticalAlign, Visibility,
-        WhiteSpace, WordBreak, author_styles, compute_styles, compute_styles_with_hover_target,
-        compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets,
+        Position, RadiusPair, StyleInteractionState, TabSize, TextAlign, TextDecorationStyle,
+        VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
+        compute_styles_with_hover_target, compute_styles_with_interaction_state,
+        compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
     use acro_foundation::{Cursor, NodeId};
@@ -2352,6 +2367,42 @@ mod tests {
         assert_eq!(cascade.underline_color, super::Color::rgb(0, 128, 0));
         let reset_color = styles.get(node_with_id(&document, "reset-color"));
         assert_eq!(reset_color.underline_color, reset_color.color);
+    }
+
+    #[test]
+    fn text_decoration_style_resets_and_stays_with_its_origin() {
+        let document = parse(
+            "<style>#important-style { text-decoration-style:double !important } #important-style { text-decoration-style:solid }</style><span id='origin' style='color:red;text-decoration:underline double'><span id='descendant' style='color:blue;text-decoration-style:solid'>origin</span></span><span id='reset-style' style='text-decoration-style:double;text-decoration:underline'>reset</span><span id='line-style' style='text-decoration-line:underline;text-decoration-style:double'>line</span><span id='important-style' style='text-decoration-line:underline'>important</span><span id='non-origin' style='text-decoration-style:double'><span id='non-inherited'>plain</span></span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let get = |target: &str| styles.get(node_with_id(&document, target));
+
+        assert_eq!(get("origin").underline_style, TextDecorationStyle::Double);
+        assert_eq!(
+            get("descendant").underline_style,
+            TextDecorationStyle::Double
+        );
+        assert_eq!(
+            get("reset-style").underline_style,
+            TextDecorationStyle::Solid
+        );
+        assert_eq!(
+            get("line-style").underline_style,
+            TextDecorationStyle::Double
+        );
+        assert_eq!(
+            get("important-style").underline_style,
+            TextDecorationStyle::Double
+        );
+        assert_eq!(
+            get("non-origin").underline_style,
+            TextDecorationStyle::Double
+        );
+        assert_eq!(
+            get("non-inherited").underline_style,
+            TextDecorationStyle::Solid
+        );
     }
 
     #[test]
