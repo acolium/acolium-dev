@@ -63,7 +63,7 @@ DOM cases cover clean attribute fallback and updates, case-insensitive `type`/`v
 
 ## Primary mouse pointer event coverage
 
-Script tests cover bubbling `pointerdown`/`pointerup` event objects, target/currentTarget lifetime, finite viewport-relative coordinates, primary mouse metadata, cancellation, listener removal and error handling. The shared listener cap remains 64 registrations per document. Browser queue tests pin finite coordinate validation, stale-generation rejection and FIFO slots. Interactive-demo tests confirm scene-hit target resolution, trusted-Index-only forwarding and down/up/click order through deferred queue pressure; a worker snapshot test checks visible pointer phase/target feedback before the existing button-click status. These CPU tests do not establish native pointer delivery or full Pointer Events conformance.
+Script tests cover bubbling `pointerdown`/`pointerup` event objects, target/currentTarget lifetime, finite viewport-relative coordinates, primary mouse metadata, cancellation, listener removal and error handling. The shared listener cap remains 64 registrations per document. Browser queue tests pin finite coordinate validation, stale-generation rejection and FIFO slots. Interactive-demo tests confirm scene-hit target resolution, trusted-Index-only forwarding and down/up/click order through deferred queue pressure; a worker snapshot test checks visible pointer phase/target feedback before the activation-neutral button status. These CPU tests do not establish native pointer delivery or full Pointer Events conformance.
 
 ## Keyboard activation default cancellation coverage
 

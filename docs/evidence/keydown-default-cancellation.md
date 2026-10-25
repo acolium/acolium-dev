@@ -14,6 +14,8 @@ On 2026-10-24, the packaged macOS preview was launched and exercised with native
 
 On 2026-10-25, `scripts/package-preview-macos.sh` built and validated the updated bundle. LaunchServices failed to open it because its server was unavailable (`-10822`); direct `cargo run` started the demo process but reported invalid HIServices connections, and the native window was not exposed to CUA. No native keyboard interaction was observed for this follow-up.
 
+The shared fixture button status now reads `Fixture button activated.` for pointer, Enter and Space clicks. Deterministic worker-backed tests cover those routes; the packaged app could not be opened for a native rerun in this session.
+
 The focused command `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test -p acro-script -p acro-browser --locked` passed after the keydown-cancellation implementation: 66 script tests, 79 browser unit tests, 10 navigation URL tests and 12 stylesheet-reference tests. The keyboard-activation follow-up passed 83 browser unit tests, 10 navigation URL tests and 12 stylesheet-reference tests. The current interactive-demo suite passed 92 tests for the Tab cancellation change; the full local-gate result is recorded in the current handover.
 
 ## Limits
