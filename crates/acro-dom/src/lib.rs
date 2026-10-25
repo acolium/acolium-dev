@@ -1580,13 +1580,16 @@ impl Document {
     /// an extended-grapheme boundary in the normalized live value.
     #[must_use]
     pub fn text_input_caret_offset(&self, id: NodeId) -> Option<usize> {
-        let value_len = self.text_control_value_len(id)?;
-        Some(
+        let node = self.nodes.get(id.index())?;
+        let NodeKind::Element(element) = &node.kind else {
+            return None;
+        };
+        (is_text_input(element) || is_textarea(element)).then(|| {
             self.text_input_caret_states
                 .get(id.index())
                 .and_then(|state| state.offset)
-                .map_or(0, |offset| (offset as usize).min(value_len)),
-        )
+                .map_or(0, |offset| offset as usize)
+        })
     }
 
     /// Returns the retained horizontal caret position for visual textarea navigation.
@@ -3486,76 +3489,6 @@ impl Document {
         self.radio_index
             .as_deref()
             .map_or(&[], |index| index.node_ids.as_slice())
-    }
-
-    fn text_control_value_len(&self, id: NodeId) -> Option<usize> {
-        let node = self.nodes.get(id.index())?;
-        let NodeKind::Element(element) = &node.kind else {
-            return None;
-        };
-        if let Some(value) = self
-            .text_input_values
-            .get(id.index())
-            .and_then(Option::as_deref)
-        {
-            return Some(value.len());
-        }
-        if is_textarea(element) {
-            if let Some(first_child) = node.first_child {
-                if node.last_child == Some(first_child) {
-                    if let Some(Node {
-                        kind: NodeKind::Text(text),
-                        ..
-                    }) = self.nodes.get(first_child.index())
-                    {
-                        if !text.contains('\r') {
-                            return Some(text.len());
-                        }
-                    }
-                }
-            } else {
-                return Some(0);
-            }
-            let mut byte_len = 0usize;
-            let mut pending_carriage_return = false;
-            let mut current = node.first_child;
-            while let Some(node_id) = current {
-                if let Some(Node {
-                    kind: NodeKind::Text(text),
-                    ..
-                }) = self.nodes.get(node_id.index())
-                {
-                    for character in text.chars() {
-                        if pending_carriage_return {
-                            byte_len += 1;
-                            pending_carriage_return = false;
-                            if character == '\n' {
-                                continue;
-                            }
-                        }
-                        if character == '\r' {
-                            pending_carriage_return = true;
-                        } else {
-                            byte_len += character.len_utf8();
-                        }
-                    }
-                }
-                current = self.next_node_within_subtree(node_id, id);
-            }
-            return Some(byte_len + usize::from(pending_carriage_return));
-        }
-        if !is_text_input(element) {
-            return None;
-        }
-        Some(
-            element
-                .attributes
-                .iter()
-                .find(|attribute| attribute.name.eq_ignore_ascii_case("value"))
-                .map_or(0, |attribute| {
-                    sanitized_text_input_value_bytes(&attribute.value)
-                }),
-        )
     }
 
     fn next_mutation_revision(&self) -> Result<u64, DomError> {
@@ -5514,6 +5447,31 @@ mod tests {
         assert!(
             rendered.capacity() <= 4100,
             "multi-node defaults must stay within the prefix and overflow-byte capacity"
+        );
+    }
+
+    #[test]
+    fn textarea_caret_offsets_follow_clean_default_mutations() {
+        let mut document = Document::new();
+        let textarea = document.create_element("textarea", vec![]).unwrap();
+        let first = document.create_text("prefix\r").unwrap();
+        let second = document.create_text("\nsuffix").unwrap();
+        document.append_child(document.root(), textarea).unwrap();
+        document.append_child(textarea, first).unwrap();
+        document.append_child(textarea, second).unwrap();
+
+        let value_len = document.textarea_value_cow(textarea).unwrap().len();
+        assert_eq!(
+            document.set_text_input_caret_offset(textarea, value_len),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_caret_offset(textarea), Some(value_len));
+
+        document.set_text_node_data(second, "short").unwrap();
+        assert_eq!(document.text_input_caret_offset(textarea), Some(0));
+        assert_eq!(
+            document.textarea_value_cow(textarea).as_deref(),
+            Some("prefix\nshort")
         );
     }
 

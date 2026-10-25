@@ -150,7 +150,7 @@ fn run_textarea_case(target_bytes: usize, focused: bool) {
     );
 }
 
-fn run_normalized_textarea_case(target_bytes: usize) {
+fn run_normalized_textarea_case(target_bytes: usize, focused: bool) {
     let mut document = Document::new();
     let textarea = document.create_element("textarea", vec![]).unwrap();
     let first = document.create_text("short\r").unwrap();
@@ -160,7 +160,19 @@ fn run_normalized_textarea_case(target_bytes: usize) {
     document.append_child(document.root(), textarea).unwrap();
     document.append_child(textarea, first).unwrap();
     document.append_child(textarea, second).unwrap();
-    let styles = compute_styles(&document);
+    if focused {
+        let caret_offset = document.textarea_value_cow(textarea).unwrap().len();
+        document
+            .set_text_input_caret_offset(textarea, caret_offset)
+            .unwrap();
+    }
+    let styles = compute_styles_with_interaction_state(
+        &document,
+        StyleInteractionState {
+            focus_target: focused.then_some(textarea),
+            ..StyleInteractionState::default()
+        },
+    );
     let measurer = FixedMeasurer;
     let iterations = 24;
 
@@ -190,7 +202,8 @@ fn run_normalized_textarea_case(target_bytes: usize) {
         samples.push(started.elapsed() / iterations);
     }
     println!(
-        "textarea-normalized-{target_bytes},{target_bytes},{text_fragment_count},{box_count},0,{:.3},0",
+        "textarea-normalized-{}-{target_bytes},{target_bytes},{text_fragment_count},{box_count},0,{:.3},0",
+        if focused { "focused" } else { "unfocused" },
         median(samples).as_secs_f64() * 1_000_000.0,
     );
 }
@@ -337,7 +350,8 @@ fn main() {
         run_textarea_case(target_bytes, true);
     }
     for target_bytes in [12, 65_536] {
-        run_normalized_textarea_case(target_bytes);
+        run_normalized_textarea_case(target_bytes, false);
+        run_normalized_textarea_case(target_bytes, true);
     }
     for alignment in ["left", "center", "right"] {
         for target_bytes in [4_096, 65_536] {
