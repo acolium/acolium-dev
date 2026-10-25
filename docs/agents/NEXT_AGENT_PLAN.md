@@ -5,79 +5,83 @@ Date: 2026-10-25
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Last implementation commit: `f75dcd8` (`style: support text input mutability`).
+- Last implementation commit: `cdcd3cc` (`script: reflect input readonly property`).
 - This plan must be committed before stopping; identify its own commit with `git log -1 -- docs/agents/NEXT_AGENT_PLAN.md`.
 - No PR is attached. Do not push or create a PR without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
 
 ## Target pursued
 
-Implement CSS `:read-only` and `:read-write` for Acrolium's supported text-input state, and make user text commits and deletion respect that state. Keep DOM attributes as the source of truth and retain the existing disabled-fieldset semantics.
+Expose the bounded `HTMLInputElement.readOnly` property through the trusted-fixture JavaScript DOM binding. Reflect the direct Boolean attribute and use the existing document mutation path so CSS mutability matching and text-edit defaults observe changes immediately.
 
 ## Completed
 
-- `acro-style` parses `:read-only` and `:read-write` case-insensitively, applies pseudo-class specificity, supports the existing one-simple-selector `:not()` form, and checks current DOM state without adding retained selector state.
-- A supported text input is read-write only when its current type permits text editing, it has no `readonly` attribute, and its effective enabled state allows editing. The existing disabled-fieldset rules and first-`legend` exemption apply. Other current document elements are read-only in this bounded runtime subset.
-- User text commits and Backspace/Delete defaults are suppressed for read-only or disabled inputs. Keydown, caret and selection movement remain available, and script `.value` writes remain allowed. Mutability is checked again after `beforeinput`, so a listener that changes `readonly` or `disabled` cannot permit a stale edit.
-- DOM, parser, applicability, first-legend, type/attribute mutation, negation, specificity, selective-index, browser edit and engine paint tests cover the slice. The synthetic `style_matching --mutability-only` benchmark records its narrow scope and measured cost.
-- Architecture, testing, performance and selector evidence document supported behavior, limits and benchmark results.
+- Every supported `input` wrapper now exposes `readOnly`. The getter reflects case-insensitive presence of the element's own `readonly` attribute; it does not include inherited disabled-fieldset state.
+- The setter uses JavaScript Boolean conversion and the DOM boolean-attribute path. True normalizes matching attribute values to empty strings; false removes matching attributes. Effective changes advance the document revision, repeated no-op writes do not.
+- The property is available for all `input` types in the wrapper subset. Existing text-editability remains limited to the supported text input state, and non-input receivers fail through the existing binding error path.
+- Script tests cover case-insensitive reads, value normalization, true/false/truthy/Symbol writes, mutation revision changes/no-ops, checkbox wrappers, non-input rejection and the distinction from effective disabled-fieldset state. The browser beforeinput test uses `readOnly = true` and confirms the pending edit is suppressed.
+- Architecture, testing strategy and DOM binding evidence document the property contract and its limits.
 
 ## Commits created since the preceding handover
 
 - `fab65d6` — `docs: hand over optional selector completion` (review identified a missing first-legend detail, corrected in `109f4c6`).
 - `109f4c6` — `docs: clarify mutability selector eligibility` (fresh exact review found no actionable findings).
 - `cecfb8d` — `docs: include read-only input behavior` (fresh exact review found no actionable findings).
-- `f75dcd8` — `style: support text input mutability` (fresh GPT-6 Luna High review found no actionable findings; reviewer also passed `git diff --check`, but did not run tests).
+- `f75dcd8` — `style: support text input mutability` (fresh GPT-6 Luna High review found no actionable findings).
+- `5d40e3c` — `docs: hand over text mutability completion` (review found the bitset node-count estimate was inaccurate).
+- `a287e33` — `docs: correct mutability scratch estimate` (fresh exact review found no actionable findings; corrected estimate matches the evidence).
+- `cdcd3cc` — `script: reflect input readonly property` (fresh GPT-6 Luna High review found no actionable findings; reviewer passed all 74 script tests, the focused browser integration test, and `git diff --check`).
 
 ## Verification actually performed
 
-- Focused DOM, selector, browser edit, beforeinput mutation and engine paint tests passed.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` passed workspace/example tests, strict Clippy, formatting and local policy checks; the interactive demo passed 121 tests.
-- `./scripts/render-smoke.sh` matched its fixture. `cargo fmt --all --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
-- Three serial optimized `style_matching --mutability-only` runs measured added synthetic full style-pass medians of 15.4%, 12.1%, 12.4% and 12.5% at 128, 512, 2,048 and 4,096 inputs. The benchmark is synthetic; these measurements are characterization, not a general page-performance claim.
-- The three logical bitsets total at most 24 KiB at the 65,536-node limit; the explicit traversal stack is at most 256 KiB on the measured target. Both are pass-local. These figures exclude allocator overhead and process RSS.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-script read_only_property_reflects_boolean_attribute_on_input_elements` passed.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-browser beforeinput_state_changes_suppress_text_mutation_defaults` passed.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` passed with exit code 0, including workspace/example tests, strict Clippy, formatting and local policy checks; the interactive demo passed 121 tests.
+- `cargo fmt --all -- --check` and `git diff --check` passed. The full local gate confirmed no hosted CI configuration is present.
 
 ## Verification not performed
 
-- The current CUA binding attempt for the Acrolium Preview app timed out after 60 seconds. `cua.getState()` showed the preview process running, but no current visible interaction state or screenshot was captured.
-- No physical-device input, Windows/Linux run, allocator/RSS measurement, full CSS or ECMAScript conformance run, or broad real-page performance measurement was performed.
+- The latest CUA binding attempt for the Acrolium Preview app timed out after 60 seconds. The preview process was visible in app inventory, but no current visible interaction state or screenshot was captured.
+- No physical-device input, Windows/Linux run, native text-entry/IME run, allocator/RSS measurement, full CSS or ECMAScript conformance run, broad real-page performance measurement, or render smoke was performed for this binding-only slice.
 
 ## Before/after observations
 
-- Before this slice, the CSS parser rejected both mutability selectors and input editing did not consult readonly state. The selectors now match the documented bounded state, and user text editing respects readonly/disabled changes observed before the edit default.
-- The synthetic benchmark includes stylesheet extraction, selector parsing/indexing, matching and cascade, but excludes DOM parsing, layout/paint, allocator calls, RSS and real-page behavior.
+- Before `cdcd3cc`, the supported input wrapper did not expose `readOnly`; scripts could only mutate the underlying attribute with `setAttribute`/`removeAttribute`. After the commit, JavaScript reads and writes the standard camel-case property and the existing CSS/edit paths see the resulting DOM state.
+- The new property does not change effective disabled state or claim broad `HTMLInputElement`/WebIDL support.
 
 ## Known limitations / risks
 
 - CSS, JavaScript and browser interactivity remain bounded subsets; these slices do not establish broad CSS 3.0 or ES2026 conformance.
-- `textarea`, editing hosts and additional input-type editability remain unsupported by this mutability model. Native text-entry/IME delivery and physical input remain unverified. The trusted-fixture worker is not a general page event system or security boundary.
+- External-page JavaScript stays disabled until the reviewed process-isolation and origin/resource policies exist. Native text-entry/IME delivery and physical input remain unverified.
+- `readOnly` is one reflected property, not complete `HTMLInputElement` support. `textarea`, form processing and general WebIDL behavior remain open.
 
 ## Why this target stopped
 
-- The mutability selector and edit-gating slice is locally green, benchmark-characterized and reviewed. Continue the active product-readiness goal with the adjacent reflected DOM property below.
+- The reflected-property slice is locally green, documented and reviewed. Continue the active product-readiness goal with a small JavaScript selection API that uses the already bounded text-input selection state.
 
 ## Next bounded target
 
-Expose `HTMLInputElement.readOnly` through the existing JavaScript DOM binding. Its getter reflects direct `readonly` attribute presence and its setter uses the existing boolean-attribute conversion and mutation revision path. Verify true/false reads, writes from representative JavaScript values, case-insensitive attribute names, mutation revision updates, and immediate effects on the existing selectors and user-edit gate. Keep effective disabled-fieldset state out of the reflected property, matching the existing `disabled` property contract. Apply the property to the input wrapper subset; actual editability continues to be limited to supported text inputs. Do not add validation, forms, textarea editing, contenteditable or new input types.
+Expose `HTMLInputElement.select()` for Acrolium's supported text-input state. The HTML Standard says it is a no-op when the input type has no selectable text; otherwise it selects the full relevant value. Use the existing grapheme-boundary selection state from offset zero to the UTF-8 byte length, independent of `readOnly`, and add no parallel selection state or focus behavior. The standard queues a bubbling `select` event when selection changes, but the current event surface does not support that event; document this bounded omission. Reject non-input receivers through the existing binding error path. See the [HTML Standard text-control selection methods](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#dom-textarea/input-select).
 
 ## Plan for the next commit sequence
 
 1. Commit this updated handover and obtain a fresh GPT-6 Luna High review of that exact commit.
-2. Inspect the input wrapper getters/setters and mutation revision contract, then implement `input.readOnly` reflection with focused script tests and update the relevant architecture/testing/evidence docs. Run focused and full local gates, inspect the complete diff, and commit that coherent source slice.
-3. Obtain a fresh GPT-6 Luna High review of that exact source commit before any further commit. Address findings in a follow-up commit only after the first review, and review every follow-up commit in turn.
-4. Update this handover with commit hashes, exact review results and performed/not-performed verification; review that documentation commit before starting the next bounded feature.
+2. Inspect the existing DOM selection API and the [HTML Standard `select()` algorithm](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#dom-textarea/input-select); implement the bounded `input.select()` method with script and browser tests, and update architecture/testing/evidence docs.
+3. Run focused and full local gates, inspect the complete diff, and commit the source slice atomically. Obtain a fresh GPT-6 Luna High review of that exact commit before any further commit.
+4. Address findings only in a reviewed follow-up commit. Then update this handover with exact commits, reviews and verification; review that documentation commit before beginning another source slice.
 
 ## Invariants to preserve
 
-- Reflect `readonly` from the live DOM attribute; do not add duplicated property state. Keep direct-attribute reflection distinct from effective disabled state. Existing selector and user-edit behavior must update immediately after property writes.
-- Treat synthetic timing as characterization, not a speedup or general latency claim.
-- Preserve bounded worker/event ownership and keep external-page scripts disabled.
+- Use the current live text-input value and the existing bounded DOM selection state; do not add parallel selection storage.
+- Programmatic selection remains available when `readOnly` is true; user text edits remain gated by the existing live mutability state.
+- Treat absent `select` event dispatch as a documented limit until the event is supported explicitly.
+- Preserve bounded worker/event ownership, synthetic/performance evidence claims and the rule that external-page scripts remain disabled.
 
 ## Recommended first actions
 
-1. Inspect the input wrapper getters/setters and the `disabled` property tests in `crates/acro-script/src/dom_binding.rs` and `crates/acro-script/src/lib.rs`.
-2. Confirm the existing attribute normalization and mutation revision behavior before adding the reflected property.
-3. Implement only the stated property contract, run focused and full local gates, inspect the complete diff, commit atomically, and obtain its exact-commit review before the next commit.
+1. Inspect `text_input_value`, `text_input_selection_range` and `set_text_input_selection_offsets` in `crates/acro-dom/src/lib.rs`, plus existing DOM binding bridge methods and tests.
+2. Verify method semantics against the current HTML Standard and decide the bounded behavior for non-text input types.
+3. Implement only this target, run focused and full local gates, inspect the complete diff, commit atomically and obtain exact-commit review before the next commit.
 
 ## Do not assume
 
