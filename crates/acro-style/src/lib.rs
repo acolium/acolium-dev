@@ -947,6 +947,8 @@ fn compute_styles_with_resolver(
                     apply_text_input_user_agent_style(&mut computed);
                 }
                 let mut position_offsets = PositionOffsetScratch::default();
+                // The outer option marks a winning declaration; inner None means currentColor.
+                let mut text_decoration_color = None;
                 candidates.clear();
                 resolver.append_candidates(
                     resolver_document,
@@ -980,11 +982,16 @@ fn compute_styles_with_resolver(
                             }),
                     );
                 }
-                apply_sorted_candidates(&mut computed, &mut candidates, &mut position_offsets);
+                apply_sorted_candidates(
+                    &mut computed,
+                    &mut candidates,
+                    &mut position_offsets,
+                    &mut text_decoration_color,
+                );
                 computed.underline_color = if inherited.underline {
                     inherited.underline_color
                 } else {
-                    computed.color
+                    text_decoration_color.flatten().unwrap_or(computed.color)
                 };
                 computed.underline |= inherited.underline;
                 computed.border.resolve_current_color(computed.color);
@@ -1281,6 +1288,7 @@ fn apply_sorted_candidates(
     style: &mut ComputedStyle,
     candidates: &mut [CascadeCandidate],
     position_offsets: &mut PositionOffsetScratch,
+    text_decoration_color: &mut Option<Option<Color>>,
 ) {
     candidates.sort_by_key(|candidate| {
         (
@@ -1292,7 +1300,12 @@ fn apply_sorted_candidates(
         )
     });
     for candidate in candidates {
-        apply_property(style, candidate.property, position_offsets);
+        apply_property(
+            style,
+            candidate.property,
+            position_offsets,
+            text_decoration_color,
+        );
     }
 }
 
@@ -1328,6 +1341,7 @@ fn apply_property(
     style: &mut ComputedStyle,
     property: css::Property,
     position_offsets: &mut PositionOffsetScratch,
+    text_decoration_color: &mut Option<Option<Color>>,
 ) {
     use css::Property;
     match property {
@@ -1335,6 +1349,7 @@ fn apply_property(
         Property::CaretColor(value) => style.caret_color = value,
         Property::BackgroundColor(value) => style.background = value,
         Property::Underline(value) => style.underline = value,
+        Property::TextDecorationColor(value) => *text_decoration_color = Some(value),
         Property::OutlineColor(value) => style.outline.set_color(value),
         Property::OutlineStyle(value) => style.outline.style = value,
         Property::OutlineWidth(value) => style.outline.width = value,
@@ -2310,7 +2325,7 @@ mod tests {
     #[test]
     fn text_decoration_cascades_and_propagates_without_clearing_ancestors() {
         let document = parse(
-            "<style>#link { text-decoration-line:none } #decorated { text-decoration:underline } #ancestor { text-decoration:underline } #important { text-decoration:underline !important }</style><a id='link' href='/target'><span id='link-child'>link</span></a><span id='decorated'><b id='decorated-child'>decorated</b></span><a id='ancestor' href='/ancestor'><span id='descendant-none' style='text-decoration:none'>inherited</span></a><span id='important' style='text-decoration:none'>important</span><span id='colored' style='text-decoration:underline;color:red'><span id='colored-child' style='color:blue'>colored</span></span>",
+            "<style>#link { text-decoration-line:none } #decorated { text-decoration:underline } #ancestor { text-decoration:underline } #important { text-decoration:underline !important } #cascade { text-decoration:underline; text-decoration-color:green !important } #cascade { text-decoration-color:blue }</style><a id='link' href='/target'><span id='link-child'>link</span></a><span id='decorated'><b id='decorated-child'>decorated</b></span><a id='ancestor' href='/ancestor'><span id='descendant-none' style='text-decoration:none'>inherited</span></a><span id='important' style='text-decoration:none'>important</span><span id='colored' style='text-decoration:underline;color:red;text-decoration-color:green'><span id='colored-child' style='color:blue'>colored</span></span><span id='current' style='text-decoration:underline;text-decoration-color:red;color:blue;text-decoration-color:currentColor'>current</span><span id='cascade' style='color:blue'>cascade</span>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -2328,7 +2343,13 @@ mod tests {
         assert_eq!(colored.color, super::Color::rgb(255, 0, 0));
         assert_eq!(colored_child.color, super::Color::rgb(0, 0, 255));
         assert!(colored_child.underline);
-        assert_eq!(colored_child.underline_color, colored.color);
+        assert_eq!(colored.underline_color, super::Color::rgb(0, 128, 0));
+        assert_eq!(colored_child.underline_color, colored.underline_color);
+        let current = styles.get(node_with_id(&document, "current"));
+        assert_eq!(current.color, super::Color::rgb(0, 0, 255));
+        assert_eq!(current.underline_color, current.color);
+        let cascade = styles.get(node_with_id(&document, "cascade"));
+        assert_eq!(cascade.underline_color, super::Color::rgb(0, 128, 0));
     }
 
     #[test]

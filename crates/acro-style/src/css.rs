@@ -24,6 +24,7 @@ pub(super) enum Property {
     CaretColor(CaretColor),
     BackgroundColor(Color),
     Underline(bool),
+    TextDecorationColor(Option<Color>), // None represents currentColor.
     OutlineColor(Option<Color>),
     OutlineStyle(OutlineStyle),
     OutlineWidth(f32),
@@ -3242,6 +3243,10 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
+            "text-decoration-color" => parse_color_or_current_color(value)
+                .map(Property::TextDecorationColor)
+                .into_iter()
+                .collect(),
             "text-align" => match value.to_ascii_lowercase().as_str() {
                 "left" => Some(Property::TextAlign(TextAlign::Left)),
                 "center" => Some(Property::TextAlign(TextAlign::Center)),
@@ -3616,6 +3621,10 @@ fn parse_border_corner_radius(source: &str) -> Option<RadiusPair> {
 }
 
 fn parse_border_color(source: &str) -> Option<Option<Color>> {
+    parse_color_or_current_color(source)
+}
+
+fn parse_color_or_current_color(source: &str) -> Option<Option<Color>> {
     if source.eq_ignore_ascii_case("currentcolor") {
         Some(None)
     } else {
@@ -5501,6 +5510,19 @@ mod tests {
                 "text-decoration: underline; text-decoration-line: NONE; text-decoration-line: overline; text-decoration: underline solid;"
             ),
             [Property::Underline(true), Property::Underline(false)]
+        );
+    }
+
+    #[test]
+    fn parses_text_decoration_color_and_currentcolor() {
+        assert_eq!(
+            parse_declarations(
+                "text-decoration-color: #1234; text-decoration-color: CURRENTCOLOR; text-decoration-color:invalid; text-decoration-color:red blue;"
+            ),
+            [
+                Property::TextDecorationColor(Some(Color::rgba(0x11, 0x22, 0x33, 0x44))),
+                Property::TextDecorationColor(None),
+            ]
         );
     }
 

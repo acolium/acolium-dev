@@ -1121,7 +1121,7 @@ mod tests {
     #[test]
     fn text_decoration_changes_keep_link_hit_regions_unchanged() {
         let document = parse(
-            "<style>#link { text-decoration:none } #plain { text-decoration-line:underline }</style><a id='link' href='/target'>Open page</a> <a id='plain'>plain</a> <span style='text-decoration:underline;color:red'><span style='color:blue'>colored</span></span>",
+            "<style>#link { text-decoration:none } #plain { text-decoration-line:underline }</style><a id='link' href='/target'>Open page</a> <a id='plain'>plain</a> <span style='text-decoration:underline;color:red'><span style='color:blue'>colored</span></span> <span style='text-decoration:underline;color:red;text-decoration-color:green'><span style='color:blue'>explicit</span></span>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -1177,6 +1177,16 @@ mod tests {
                 .filter(|command| matches!(command,
                     DisplayCommand::FillRect { rect, color }
                         if rect.size.height == 1.0 && *color == Color::rgb(255, 0, 0)))
+                .count(),
+            1
+        );
+        assert_eq!(
+            display
+                .commands
+                .iter()
+                .filter(|command| matches!(command,
+                    DisplayCommand::FillRect { rect, color }
+                        if rect.size.height == 1.0 && *color == Color::rgb(0, 128, 0)))
                 .count(),
             1
         );
