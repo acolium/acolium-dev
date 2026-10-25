@@ -979,6 +979,7 @@ fn compute_styles_with_resolver(
                     );
                 }
                 apply_sorted_candidates(&mut computed, &mut candidates, &mut position_offsets);
+                computed.underline |= inherited.underline;
                 computed.border.resolve_current_color(computed.color);
                 computed.outline.resolve_current_color(computed.color);
                 computed.resolve_position_offsets(position_offsets);
@@ -1326,6 +1327,7 @@ fn apply_property(
         Property::Color(value) => style.color = value,
         Property::CaretColor(value) => style.caret_color = value,
         Property::BackgroundColor(value) => style.background = value,
+        Property::Underline(value) => style.underline = value,
         Property::OutlineColor(value) => style.outline.set_color(value),
         Property::OutlineStyle(value) => style.outline.style = value,
         Property::OutlineWidth(value) => style.outline.width = value,
@@ -1455,7 +1457,6 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
         line_height: inherited.line_height,
         font_weight: inherited.font_weight,
         italic: inherited.italic,
-        underline: inherited.underline,
         ..ComputedStyle::default()
     };
 
@@ -2269,7 +2270,7 @@ mod tests {
     }
 
     #[test]
-    fn anchors_with_href_get_default_link_style_and_descendants_inherit_it() {
+    fn anchors_with_href_get_default_link_style_and_propagate_decoration() {
         let document =
             parse("<a href=\"/target\"><span>linked</span></a><a id=\"plain\">plain</a>").unwrap();
         let styles = compute_styles(&document);
@@ -2297,6 +2298,24 @@ mod tests {
 
         assert!(linked);
         assert!(plain);
+    }
+
+    #[test]
+    fn text_decoration_cascades_and_propagates_without_clearing_ancestors() {
+        let document = parse(
+            "<style>#link { text-decoration-line:none } #decorated { text-decoration:underline } #ancestor { text-decoration:underline } #important { text-decoration:underline !important }</style><a id='link' href='/target'><span id='link-child'>link</span></a><span id='decorated'><b id='decorated-child'>decorated</b></span><a id='ancestor' href='/ancestor'><span id='descendant-none' style='text-decoration:none'>inherited</span></a><span id='important' style='text-decoration:none'>important</span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let underline = |target: &str| styles.get(node_with_id(&document, target)).underline;
+
+        assert!(!underline("link"));
+        assert!(!underline("link-child"));
+        assert!(underline("decorated"));
+        assert!(underline("decorated-child"));
+        assert!(underline("ancestor"));
+        assert!(underline("descendant-none"));
+        assert!(underline("important"));
     }
 
     #[test]

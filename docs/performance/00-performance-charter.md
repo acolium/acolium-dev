@@ -8,6 +8,8 @@ The supported CSS author cascade stores one importance flag with each parsed dec
 
 Logical `text-align: start|end` values use the existing computed-style enum and line-fragment alignment path; they add no per-node field or scratch buffer. `start` uses the existing left-alignment path, and `end` uses the right-alignment path. No separate performance benchmark is claimed.
 
+The bounded `text-decoration` subset reuses the existing computed underline boolean and text-fragment paint command path. It adds no per-node field, cache or allocation; no parser/style/paint latency benchmark is claimed. See [CSS text-decoration evidence](../evidence/css-text-decoration.md).
+
 CSS color values retain the existing RGBA `Color` representation. Three/four/six/eight-digit hexadecimal decoding uses scalar lookups and adds no scratch buffer or retained data structure; no parser-throughput benchmark is claimed.
 
 The `:read-write` text-input predicate reuses the style pass's lazy disabled-control ancestry bitsets and explicit traversal stack; it adds no retained DOM state or selector-specific buffer. The logical scratch ceiling remains the existing three `u64` bitsets plus one `NodeId` stack entry per document node (24 KiB plus 256 KiB at the 65,536-node limit on the measured 32-bit-ID target). The mutability benchmark compares `input` and `input:read-write` on identical synthetic documents; its results characterize that style-pass path and do not establish real-page latency. See [mutability selector evidence](../evidence/style-selector-combinators.md#text-input-mutability).

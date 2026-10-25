@@ -1119,8 +1119,11 @@ mod tests {
     }
 
     #[test]
-    fn linked_text_emits_underlines_and_compact_targeted_hit_regions() {
-        let document = parse("<a href=\"/target\">Open page</a> <a>plain</a>").unwrap();
+    fn text_decoration_changes_keep_link_hit_regions_unchanged() {
+        let document = parse(
+            "<style>#link { text-decoration:none } #plain { text-decoration-line:underline }</style><a id='link' href='/target'>Open page</a> <a id='plain'>plain</a>",
+        )
+        .unwrap();
         let styles = compute_styles(&document);
         let layout =
             layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
@@ -1163,7 +1166,7 @@ mod tests {
                 .iter()
                 .filter(|command| matches!(command,
                     DisplayCommand::FillRect { rect, color }
-                        if rect.size.height == 1.0 && *color == Color::rgb(0, 0, 238)))
+                        if rect.size.height == 1.0 && *color == Color::BLACK))
                 .count(),
             1
         );

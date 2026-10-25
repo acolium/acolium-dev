@@ -23,6 +23,7 @@ pub(super) enum Property {
     Color(Color),
     CaretColor(CaretColor),
     BackgroundColor(Color),
+    Underline(bool),
     OutlineColor(Option<Color>),
     OutlineStyle(OutlineStyle),
     OutlineWidth(f32),
@@ -3233,6 +3234,14 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
+            "text-decoration" | "text-decoration-line" => match value.to_ascii_lowercase().as_str()
+            {
+                "none" => Some(Property::Underline(false)),
+                "underline" => Some(Property::Underline(true)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
             "text-align" => match value.to_ascii_lowercase().as_str() {
                 "left" => Some(Property::TextAlign(TextAlign::Left)),
                 "center" => Some(Property::TextAlign(TextAlign::Center)),
@@ -5482,6 +5491,16 @@ mod tests {
                 Property::TextAlign(TextAlign::Start),
                 Property::TextAlign(TextAlign::End),
             ]
+        );
+    }
+
+    #[test]
+    fn parses_bounded_text_decoration_values() {
+        assert_eq!(
+            parse_declarations(
+                "text-decoration: underline; text-decoration-line: NONE; text-decoration-line: overline; text-decoration: underline solid;"
+            ),
+            [Property::Underline(true), Property::Underline(false)]
         );
     }
 
