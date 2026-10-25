@@ -649,6 +649,7 @@ impl Document {
         }
         let reset_caret = clear_dirty_value
             || (value_attribute_changed
+                && is_text_input(element)
                 && self
                     .text_input_values
                     .get(id.index())
@@ -5556,6 +5557,10 @@ mod tests {
 
         document
             .set_element_attribute(textarea, "value", "attribute value")
+            .unwrap();
+        assert_eq!(document.text_input_selection_range(textarea), Some((2, 5)));
+        document
+            .set_element_attributes(textarea, vec![Attribute::new("value", "bulk value")])
             .unwrap();
         assert_eq!(document.text_input_selection_range(textarea), Some((2, 5)));
         document
