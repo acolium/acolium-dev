@@ -1901,11 +1901,18 @@ pub fn hit_text_input_caret(
 ) -> Option<(NodeId, usize)> {
     let point = viewport.page_position(window_position)?;
     let region = scene.hit_test_text_input_region(point, Point::default())?;
+    let first_visible_line = region
+        .visible_visual_line_start
+        .saturating_sub(region.first_visual_line_index);
+    let visible_line_end = first_visible_line.saturating_add(region.visible_line_count);
     let line = region
         .lines
         .as_deref()
         .unwrap_or_default()
         .iter()
+        .enumerate()
+        .filter(|(index, _)| *index >= first_visible_line && *index < visible_line_end)
+        .map(|(_, line)| line)
         .min_by(|left, right| {
             let vertical_distance = |line: &acro_layout::TextInputHitLine| {
                 let top = line.rect.origin.y;
@@ -1964,7 +1971,7 @@ pub fn text_input_visual_vertical_target(
     current_offset: usize,
     key: TextNavigationKey,
     preferred_x: Option<f32>,
-) -> Option<(usize, f32)> {
+) -> Option<(usize, f32, usize)> {
     let moving_up = match key {
         TextNavigationKey::ArrowUp => true,
         TextNavigationKey::ArrowDown => false,
@@ -2030,7 +2037,20 @@ pub fn text_input_visual_vertical_target(
             .or_else(|| fallback_caret_offset(text, start, target_line.text_width, local_x))?;
         nearest_grapheme_boundary(source, offset, start, end)?
     };
-    Some((offset, desired_x))
+    let target_visual_line = region.first_visual_line_index.saturating_add(target_index);
+    let mut scroll_top_visual_line = region.visible_visual_line_start;
+    if target_visual_line < scroll_top_visual_line {
+        scroll_top_visual_line = target_visual_line;
+    } else if target_visual_line >= scroll_top_visual_line.saturating_add(region.visible_line_count)
+    {
+        scroll_top_visual_line = target_visual_line
+            .saturating_add(1)
+            .saturating_sub(region.visible_line_count);
+    }
+    let maximum_start = region
+        .total_visual_line_count
+        .saturating_sub(region.visible_line_count);
+    Some((offset, desired_x, scroll_top_visual_line.min(maximum_start)))
 }
 
 fn hit_text_caret(
@@ -3074,6 +3094,10 @@ mod tests {
                 },
                 shaped_text,
                 lines: None,
+                first_visual_line_index: 0,
+                visible_visual_line_start: 0,
+                visible_line_count: 1,
+                total_visual_line_count: 1,
             }),
             hit_test_items: vec![HitTestItem::Box {
                 node,
@@ -3132,6 +3156,10 @@ mod tests {
                     ]
                     .into(),
                 ),
+                first_visual_line_index: 0,
+                visible_visual_line_start: 0,
+                visible_line_count: 2,
+                total_visual_line_count: 2,
             }),
             hit_test_items: vec![HitTestItem::Box {
                 node,
@@ -4146,7 +4174,7 @@ mod tests {
 
         assert_eq!(
             text_input_visual_vertical_target(&scene, node, 1, TextNavigationKey::ArrowDown, None,),
-            Some((4, 20.0)),
+            Some((4, 20.0, 0)),
         );
         assert_eq!(
             text_input_visual_vertical_target(
@@ -4156,12 +4184,75 @@ mod tests {
                 TextNavigationKey::ArrowUp,
                 Some(32.0),
             ),
-            Some((2, 32.0)),
+            Some((2, 32.0, 0)),
         );
         assert_eq!(
             text_input_visual_vertical_target(&scene, node, 1, TextNavigationKey::ArrowUp, None,),
             None,
             "movement beyond the bounded visual rows requests the caller's fallback",
+        );
+    }
+
+    #[test]
+    fn textarea_visual_navigation_scrolls_by_one_row_and_pointer_ignores_overscan() {
+        let mut resources = TextResourcesBuilder::default();
+        let source = resources.push("0\n1\n2\n3\n4\n5").unwrap();
+        let node = NodeId::from_index(1).unwrap();
+        let rect = Rect::new(10.0, 20.0, 40.0, 20.0);
+        let lines = [(4, 10.0), (6, 20.0), (8, 30.0), (10, 40.0)]
+            .into_iter()
+            .map(|(start, y)| TextInputHitLine {
+                rect: Rect::new(10.0, y, 40.0, 10.0),
+                text_origin_x: 12.0,
+                text_width: 8.0,
+                source: Some(source),
+                range: TextRange { start, len: 1 },
+                shaped_text: None,
+            })
+            .collect::<Vec<_>>();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_input_hit_region: Some(TextInputHitFragment {
+                node,
+                rect,
+                caret_rect: Some(Rect::new(12.0, 30.0, 1.0, 10.0)),
+                text_origin_x: 12.0,
+                text_width: 8.0,
+                source: Some(source),
+                range: TextRange { start: 8, len: 1 },
+                shaped_text: None,
+                lines: Some(lines.into()),
+                first_visual_line_index: 2,
+                visible_visual_line_start: 3,
+                visible_line_count: 2,
+                total_visual_line_count: 6,
+            }),
+            hit_test_items: vec![HitTestItem::Box {
+                node,
+                rect,
+                clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                pointer_enabled: true,
+                border_radii: [acro_geometry::CornerRadius::default(); 4],
+                border_radius_corners: CornerMask::ALL,
+                cursor: Cursor::Auto,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+
+        assert_eq!(
+            text_input_visual_vertical_target(&scene, node, 8, TextNavigationKey::ArrowDown, None,),
+            Some((10, 12.0, 4))
+        );
+        assert_eq!(
+            text_input_visual_vertical_target(&scene, node, 6, TextNavigationKey::ArrowUp, None,),
+            Some((4, 12.0, 2))
+        );
+        assert_eq!(
+            hit_text_input_caret(&scene, viewport(), Point::new(12.0, 21.0)),
+            Some((node, 6)),
+            "pointer mapping uses visible rows and ignores the row above the clip"
         );
     }
 

@@ -1029,11 +1029,12 @@ impl PageTaskRunner {
                                     == candidate.expected_document_revision()
                             });
                         if let Some(candidate) = visual_target {
-                            document.set_textarea_visual_caret_with_selection(
+                            document.set_textarea_visual_caret_with_scroll_and_selection(
                                 target,
                                 candidate.focus_offset() as usize,
                                 extend_selection,
                                 candidate.preferred_x(),
+                                Some(candidate.scroll_top_visual_line() as usize),
                             )
                         } else {
                             document.move_text_input_caret_with_selection(
@@ -2994,19 +2995,18 @@ mod tests {
                 _ => PageTaskDispatchOutcome::default(),
             }
         };
-        let task = BrowserTask::new(
-            generation,
-            BrowserTaskEvent::KeyDown {
-                target: textarea,
-                key: BrowserKey::ArrowDown,
-                shift: false,
-            },
-        )
-        .with_textarea_visual_caret_target(TextareaVisualCaretTarget::new(
-            expected_revision,
-            8,
-            22.5,
-        ));
+        let task =
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::KeyDown {
+                    target: textarea,
+                    key: BrowserKey::ArrowDown,
+                    shift: false,
+                },
+            )
+            .with_textarea_visual_caret_target(
+                TextareaVisualCaretTarget::new_with_scroll_top(expected_revision, 8, 22.5, 1),
+            );
         enqueue(&mut runner, task);
 
         assert_eq!(
@@ -3020,12 +3020,13 @@ mod tests {
             runner.with_document(|document| (
                 document.text_input_caret_offset(textarea),
                 document.text_input_preferred_vertical_x(textarea),
+                document.textarea_scroll_top_visual_line(textarea),
                 document.node(status_text).map(|node| match node.kind() {
                     NodeKind::Text(text) => text.to_string(),
                     _ => String::new(),
                 }),
             )),
-            Ok((Some(8), Some(22.5), Some("8".to_owned())))
+            Ok((Some(8), Some(22.5), Some(1), Some("8".to_owned())))
         );
     }
 

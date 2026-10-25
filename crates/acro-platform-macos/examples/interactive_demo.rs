@@ -4969,17 +4969,19 @@ mod demo {
             };
             let current_offset = document.text_input_caret_offset(target)?;
             let preferred_x = document.text_input_preferred_vertical_x(target);
-            let (focus_offset, preferred_x) = text_input_visual_vertical_target(
-                &self.model.scene,
-                target,
-                current_offset,
-                navigation_key,
-                preferred_x,
-            )?;
-            Some(TextareaVisualCaretTarget::new(
+            let (focus_offset, preferred_x, scroll_top_visual_line) =
+                text_input_visual_vertical_target(
+                    &self.model.scene,
+                    target,
+                    current_offset,
+                    navigation_key,
+                    preferred_x,
+                )?;
+            Some(TextareaVisualCaretTarget::new_with_scroll_top(
                 revision,
                 u32::try_from(focus_offset).ok()?,
                 preferred_x,
+                u32::try_from(scroll_top_visual_line).ok()?,
             ))
         }
 

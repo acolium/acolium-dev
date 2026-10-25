@@ -1,10 +1,11 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
+use acro_dom::NodeKind;
 use acro_geometry::Size;
 use acro_html::parse;
 use acro_layout::{TextMeasurer, layout_document};
-use acro_style::compute_styles;
+use acro_style::{StyleInteractionState, compute_styles, compute_styles_with_interaction_state};
 
 struct FixedMeasurer;
 
@@ -77,7 +78,73 @@ fn run_case(name: &str, pattern: &str, target_bytes: usize) {
         samples.push(started.elapsed() / iterations);
     }
     println!(
-        "{name},{},{text_fragment_count},{box_count},{image_count},{:.3}",
+        "{name},{},{text_fragment_count},{box_count},{image_count},{:.3},0",
+        text.len(),
+        median(samples).as_secs_f64() * 1_000_000.0,
+    );
+}
+
+fn run_textarea_case(target_bytes: usize, focused: bool) {
+    let text = source_bytes("x", target_bytes);
+    let source = format!("<textarea id='field' rows='2' cols='40'>{text}</textarea>");
+    let mut document = parse(&source).unwrap();
+    let textarea = document
+        .node_ids()
+        .find(|id| {
+            document.node(*id).is_some_and(|node| {
+                matches!(node.kind(), NodeKind::Element(element) if element.tag_name.eq_ignore_ascii_case("textarea"))
+            })
+        })
+        .unwrap();
+    let caret_offset = document.textarea_value_cow(textarea).unwrap().len();
+    document
+        .set_text_input_caret_offset(textarea, caret_offset)
+        .unwrap();
+    let styles = compute_styles_with_interaction_state(
+        &document,
+        StyleInteractionState {
+            focus_target: focused.then_some(textarea),
+            ..StyleInteractionState::default()
+        },
+    );
+    let measurer = FixedMeasurer;
+    let iterations = 24;
+
+    for _ in 0..2 {
+        black_box(layout_document(&document, &styles, Size::new(320.0, 120.0), &measurer).unwrap());
+    }
+
+    let mut samples = Vec::with_capacity(7);
+    let mut text_fragment_count = 0;
+    let mut box_count = 0;
+    let mut image_count = 0;
+    let mut visual_row_count = 0;
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            let layout =
+                layout_document(&document, &styles, Size::new(320.0, 120.0), &measurer).unwrap();
+            text_fragment_count = layout.text.len();
+            box_count = layout.boxes.len();
+            image_count = layout.images.len();
+            visual_row_count = layout
+                .text_input_hit_fragment
+                .as_ref()
+                .and_then(|fragment| fragment.lines.as_deref())
+                .map_or(0, <[_]>::len);
+            let checksum = layout.text.iter().fold(0_u64, |checksum, fragment| {
+                checksum
+                    .wrapping_add(u64::from(fragment.range.start))
+                    .wrapping_add(u64::from(fragment.range.len))
+                    .wrapping_add(u64::from(fragment.rect.origin.y.to_bits()))
+            });
+            black_box((layout.content_size, checksum, visual_row_count));
+        }
+        samples.push(started.elapsed() / iterations);
+    }
+    println!(
+        "textarea-{}-{target_bytes},{},{text_fragment_count},{box_count},{image_count},{:.3},{visual_row_count}",
+        if focused { "focused" } else { "unfocused" },
         text.len(),
         median(samples).as_secs_f64() * 1_000_000.0,
     );
@@ -130,7 +197,7 @@ fn run_alignment_case(alignment: &str, target_bytes: usize) {
         samples.push(started.elapsed() / iterations);
     }
     println!(
-        "text-align-{alignment}-{target_bytes},{},{text_fragment_count},{box_count},{image_count},{:.3}",
+        "text-align-{alignment}-{target_bytes},{},{text_fragment_count},{box_count},{image_count},{:.3},0",
         text.len(),
         median(samples).as_secs_f64() * 1_000_000.0,
     );
@@ -187,7 +254,7 @@ fn run_relative_position_case(relative: bool, depth: usize) {
         samples.push(started.elapsed() / iterations);
     }
     println!(
-        "relative-position-{position}-{depth},{},{text_fragment_count},{box_count},{image_count},{:.3}",
+        "relative-position-{position}-{depth},{},{text_fragment_count},{box_count},{image_count},{:.3},0",
         source.len(),
         median(samples).as_secs_f64() * 1_000_000.0,
     );
@@ -195,7 +262,7 @@ fn run_relative_position_case(relative: bool, depth: usize) {
 
 fn main() {
     println!(
-        "workload,source_bytes,text_fragments,block_boxes,image_fragments,median_microseconds_per_layout"
+        "workload,source_bytes,text_fragments,block_boxes,image_fragments,median_microseconds_per_layout,textarea_hit_map_rows"
     );
     for (name, pattern) in [
         (
@@ -219,6 +286,10 @@ fn main() {
         for target_bytes in [4_096, 65_536] {
             run_case(name, pattern, target_bytes);
         }
+    }
+    for target_bytes in [4_096, 65_536] {
+        run_textarea_case(target_bytes, false);
+        run_textarea_case(target_bytes, true);
     }
     for alignment in ["left", "center", "right"] {
         for target_bytes in [4_096, 65_536] {

@@ -219,6 +219,12 @@ pub struct TextInputHitFragment {
     pub shaped_text: Option<ShapedTextId>,
     /// Bounded visual rows for a multiline control; empty for a single-line input.
     pub lines: Option<Arc<[TextInputHitLine]>>,
+    /// Absolute visual row represented by the first retained line, including overscan.
+    pub first_visual_line_index: usize,
+    /// First visual row currently shown inside the control's clip.
+    pub visible_visual_line_start: usize,
+    pub visible_line_count: usize,
+    pub total_visual_line_count: usize,
 }
 
 pub struct ClipContextCursor<'a> {
@@ -441,6 +447,8 @@ pub struct LayoutOutput {
     pub peak_flex_order_capacity_bytes: usize,
     /// Peak capacity of the active overflow-clip stack, excluding allocator overhead.
     pub peak_clip_stack_capacity_bytes: usize,
+    /// Peak capacity of bounded textarea visual-row planning scratch, excluding allocator overhead.
+    pub peak_textarea_visual_row_capacity_bytes: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -458,6 +466,7 @@ pub struct LayoutMemoryStats {
     pub copy_text_node_count: usize,
     pub copy_text_node_capacity_bytes: usize,
     pub peak_clip_stack_capacity_bytes: usize,
+    pub peak_textarea_visual_row_capacity_bytes: usize,
     pub peak_pass_scratch_capacity_bytes: usize,
 }
 
@@ -508,6 +517,7 @@ impl LayoutOutput {
                 .capacity()
                 .saturating_mul(std::mem::size_of::<CopyTextNode>()),
             peak_clip_stack_capacity_bytes: self.peak_clip_stack_capacity_bytes,
+            peak_textarea_visual_row_capacity_bytes: self.peak_textarea_visual_row_capacity_bytes,
             peak_pass_scratch_capacity_bytes: self
                 .peak_table_grid_capacity_bytes
                 .saturating_add(self.peak_inline_box_context_capacity_bytes)
@@ -515,7 +525,8 @@ impl LayoutOutput {
                 .saturating_add(self.peak_node_order_capacity_bytes)
                 .saturating_add(self.peak_flex_item_capacity_bytes)
                 .saturating_add(self.peak_flex_order_capacity_bytes)
-                .saturating_add(self.peak_clip_stack_capacity_bytes),
+                .saturating_add(self.peak_clip_stack_capacity_bytes)
+                .saturating_add(self.peak_textarea_visual_row_capacity_bytes),
         }
     }
 }
@@ -733,7 +744,7 @@ fn layout_document_with_tab_refinement_limit(
                     NodeKind::Element(element)
                         if element.tag_name.eq_ignore_ascii_case("textarea") =>
                     {
-                        document.textarea_value_cow(node_id)
+                        document.textarea_render_value_cow(node_id, MAX_TEXT_INPUT_RENDER_BYTES)
                     }
                     _ => None,
                 };
@@ -765,14 +776,45 @@ fn layout_document_with_tab_refinement_limit(
                         let Some(value) = text_control_value.take() else {
                             continue;
                         };
+                        let focused = styles.focus_target() == Some(node_id);
                         let value = value.as_ref();
                         let mut measurement = measure_text_input(
                             element,
                             value,
                             style,
                             containing_block_width(&flow),
+                            focused
+                                || document
+                                    .textarea_scroll_top_visual_line(node_id)
+                                    .is_some_and(|scroll_top| scroll_top > 0),
                             measurer,
                         )?;
+                        let multiline = measurement.multiline;
+                        if multiline {
+                            plan_textarea_visual_rows(
+                                value,
+                                &measurement,
+                                style,
+                                measurer,
+                                &mut text_scratch,
+                            )?;
+                        }
+                        let textarea_caret_offset = focused
+                            .then(|| document.text_input_caret_offset(node_id))
+                            .flatten()
+                            .map(|offset| offset.min(measurement.rendered_value_len));
+                        let visible_line_start = if multiline {
+                            textarea_visible_line_start(
+                                &text_scratch.textarea_visual_rows,
+                                measurement.visible_line_count,
+                                document
+                                    .textarea_scroll_top_visual_line(node_id)
+                                    .unwrap_or_default(),
+                                textarea_caret_offset,
+                            )
+                        } else {
+                            0
+                        };
                         let border_widths = style.border.used_widths();
                         let [border_top, border_right, border_bottom, border_left] = border_widths;
                         let horizontal_edges =
@@ -873,8 +915,6 @@ fn layout_document_with_tab_refinement_limit(
                             measurement.text_size.width,
                             measurement.text_size.height,
                         );
-                        let focused = styles.focus_target() == Some(node_id);
-                        let multiline = measurement.multiline;
                         let caret_advance = if focused && !multiline {
                             document
                                 .text_input_caret_offset(node_id)
@@ -1004,7 +1044,10 @@ fn layout_document_with_tab_refinement_limit(
                             }
                         }
                         let mut text_input_lines = Vec::with_capacity(if focused && multiline {
-                            measurement.visible_line_count.min(8)
+                            measurement
+                                .visible_line_count
+                                .saturating_add(2)
+                                .min(MAX_TEXTAREA_ROWS + 2)
                         } else {
                             0
                         });
@@ -1024,12 +1067,15 @@ fn layout_document_with_tab_refinement_limit(
                                 outer_origin_x,
                                 outer_origin_y,
                             },
-                            &mut text_sources,
-                            &mut output.text,
-                            (focused && multiline).then_some(&mut text_input_lines),
+                            visible_line_start,
+                            TextInputFragmentOutput {
+                                text_resources: &mut text_sources,
+                                fragments: &mut output.text,
+                                hit_lines: (focused && multiline).then_some(&mut text_input_lines),
+                            },
                         )?;
                         if focused && multiline {
-                            if let Some(offset) = document.text_input_caret_offset(node_id) {
+                            if let Some(offset) = textarea_caret_offset {
                                 if let Some((x, y, height)) = text_input_line_caret_position(
                                     value,
                                     offset,
@@ -1102,6 +1148,10 @@ fn layout_document_with_tab_refinement_limit(
                                 range,
                                 shaped_text,
                                 lines: text_input_lines,
+                                first_visual_line_index: visible_line_start.saturating_sub(1),
+                                visible_visual_line_start: visible_line_start,
+                                visible_line_count: measurement.visible_line_count,
+                                total_visual_line_count: text_scratch.textarea_visual_rows.len(),
                             });
                         }
                         flow.inline_image_alignments.push(InlineImageAlignment {
@@ -2003,6 +2053,10 @@ fn layout_document_with_tab_refinement_limit(
             range: seed.range,
             shaped_text: seed.shaped_text,
             lines,
+            first_visual_line_index: seed.first_visual_line_index,
+            visible_visual_line_start: seed.visible_visual_line_start,
+            visible_line_count: seed.visible_line_count,
+            total_visual_line_count: seed.total_visual_line_count,
         };
         (fragment.text_origin_x.is_finite()).then_some(fragment)
     });
@@ -2126,6 +2180,10 @@ fn layout_document_with_tab_refinement_limit(
         .saturating_add(order_scratch_bytes);
     output.peak_clip_stack_capacity_bytes =
         clip_parent_stack_capacity_bytes.max(clip_cursor.capacity_bytes());
+    output.peak_textarea_visual_row_capacity_bytes = text_scratch
+        .textarea_visual_rows
+        .capacity()
+        .saturating_mul(std::mem::size_of::<TextareaVisualRow>());
     output.text_sources = text_sources.finish();
     Ok(output)
 }
@@ -2468,6 +2526,7 @@ struct TextInputMeasurement {
     content_width: f32,
     content_height: f32,
     rendered_value_len: usize,
+    visual_plan_value_len: usize,
     multiline: bool,
     visible_line_count: usize,
 }
@@ -2520,6 +2579,10 @@ struct TextInputHitSeed {
     range: TextRange,
     shaped_text: Option<ShapedTextId>,
     lines: Vec<TextInputHitLineSeed>,
+    first_visual_line_index: usize,
+    visible_visual_line_start: usize,
+    visible_line_count: usize,
+    total_visual_line_count: usize,
 }
 
 struct TextInputHitLineSeed {
@@ -2534,11 +2597,18 @@ struct TextInputHitLineSeed {
     hard_break_after: bool,
 }
 
+#[derive(Clone, Copy)]
+struct TextareaVisualRow {
+    range: TextRange,
+    hard_break_after: bool,
+}
+
 fn measure_text_input(
     element: &acro_dom::ElementData,
     value: &str,
     style: ComputedStyle,
     containing_width: Option<f32>,
+    render_full_textarea_value: bool,
     measurer: &dyn TextMeasurer,
 ) -> Result<TextInputMeasurement, LayoutError> {
     let multiline = element.tag_name.eq_ignore_ascii_case("textarea");
@@ -2587,11 +2657,22 @@ fn measure_text_input(
     );
 
     let estimated_character_width = (intrinsic_char_width * 0.5).max(f32::MIN_POSITIVE);
-    let visible_character_limit = ((content_width / estimated_character_width).ceil() as usize)
+    let initial_window_character_limit = ((content_width / estimated_character_width).ceil()
+        as usize)
         .max(columns)
         .saturating_mul(rows)
         .min(MAX_TEXT_INPUT_RENDER_BYTES);
+    let visible_character_limit = if multiline {
+        MAX_TEXT_INPUT_RENDER_BYTES
+    } else {
+        initial_window_character_limit
+    };
     let rendered_value_len = text_input_rendered_prefix_len(value, visible_character_limit);
+    let visual_plan_value_len = if multiline && !render_full_textarea_value {
+        text_input_rendered_prefix_len(value, initial_window_character_limit)
+    } else {
+        rendered_value_len
+    };
     let rendered_value = &value[..rendered_value_len];
     let shaped = if multiline || rendered_value.is_empty() {
         None
@@ -2676,6 +2757,7 @@ fn measure_text_input(
         content_width,
         content_height,
         rendered_value_len,
+        visual_plan_value_len,
         multiline,
         visible_line_count,
     })
@@ -2899,6 +2981,126 @@ fn text_input_line_selection_rects(
     Ok(rects)
 }
 
+fn plan_textarea_visual_rows(
+    value: &str,
+    measurement: &TextInputMeasurement,
+    style: ComputedStyle,
+    measurer: &dyn TextMeasurer,
+    scratch: &mut LayoutTextScratch,
+) -> Result<(), LayoutError> {
+    let rendered_value = &value[..measurement.visual_plan_value_len];
+    let minimum_capacity = rendered_value.len().saturating_add(1);
+    scratch.textarea_visual_rows.clear();
+    if scratch.textarea_visual_rows.capacity() < minimum_capacity {
+        scratch.textarea_visual_rows.reserve_exact(minimum_capacity);
+    }
+
+    let mut hard_line_start = 0usize;
+    for source_line in rendered_value.split('\n') {
+        if source_line.is_empty() {
+            scratch.textarea_visual_rows.push(TextareaVisualRow {
+                range: TextRange {
+                    start: u32::try_from(hard_line_start)
+                        .map_err(|_| LayoutError::TextNodeTooLarge)?,
+                    len: 0,
+                },
+                hard_break_after: hard_line_start < rendered_value.len(),
+            });
+            hard_line_start = hard_line_start
+                .saturating_add(source_line.len())
+                .saturating_add(1);
+            continue;
+        }
+
+        scratch.cluster_metrics.clear();
+        scratch.prepared_segments.clear();
+        append_segment_cluster_metrics(
+            source_line,
+            0..source_line.len(),
+            TextDirection::LeftToRight,
+            style.font_size,
+            style.font_weight,
+            style.italic,
+            measurer,
+            &mut scratch.cluster_metrics,
+            &mut scratch.prepared_segments,
+        )?;
+        let planned_lines = plan_layout_text_lines(
+            source_line,
+            &scratch.cluster_metrics,
+            None,
+            None,
+            None,
+            measurement.content_width,
+            TextWrapMode::Anywhere,
+            WordBreakMode::Normal,
+            &mut scratch.line_plan,
+        )?;
+        for line in planned_lines {
+            let line_start = line.range.start as usize;
+            let line_end = line_start
+                .checked_add(line.range.len as usize)
+                .ok_or(LayoutError::InvalidTextMetrics)?;
+            scratch.textarea_visual_rows.push(TextareaVisualRow {
+                range: TextRange {
+                    start: u32::try_from(hard_line_start + line_start)
+                        .map_err(|_| LayoutError::TextNodeTooLarge)?,
+                    len: line.range.len,
+                },
+                hard_break_after: line_end == source_line.len()
+                    && hard_line_start + source_line.len() < rendered_value.len(),
+            });
+        }
+        hard_line_start = hard_line_start
+            .saturating_add(source_line.len())
+            .saturating_add(1);
+    }
+    Ok(())
+}
+
+fn textarea_visual_line_for_offset(rows: &[TextareaVisualRow], offset: usize) -> usize {
+    for (index, row) in rows.iter().enumerate() {
+        let start = row.range.start as usize;
+        let Some(end) = start.checked_add(row.range.len as usize) else {
+            continue;
+        };
+        if offset < start || offset > end {
+            continue;
+        }
+        if offset == end
+            && !row.hard_break_after
+            && rows
+                .get(index + 1)
+                .is_some_and(|next| next.range.start as usize == offset)
+        {
+            continue;
+        }
+        return index;
+    }
+    rows.len().saturating_sub(1)
+}
+
+fn textarea_visible_line_start(
+    rows: &[TextareaVisualRow],
+    visible_line_count: usize,
+    scroll_top_visual_line: usize,
+    caret_offset: Option<usize>,
+) -> usize {
+    let maximum_start = rows.len().saturating_sub(visible_line_count);
+    let mut visible_start = scroll_top_visual_line.min(maximum_start);
+    if let Some(caret_offset) = caret_offset {
+        let caret_line = textarea_visual_line_for_offset(rows, caret_offset);
+        if caret_line < visible_start {
+            visible_start = caret_line;
+        } else if caret_line >= visible_start.saturating_add(visible_line_count) {
+            visible_start = caret_line
+                .saturating_add(1)
+                .saturating_sub(visible_line_count);
+        }
+    }
+    visible_start.min(maximum_start)
+}
+
 fn text_input_rendered_prefix_len(value: &str, maximum_characters: usize) -> usize {
     let mut end = 0usize;
     for (character_count, (start, grapheme)) in value.grapheme_indices(true).enumerate() {
@@ -3013,203 +3215,152 @@ struct TextInputFragmentContext<'a> {
     scratch: &'a mut LayoutTextScratch,
 }
 
+struct TextInputFragmentOutput<'a> {
+    text_resources: &'a mut TextResourcesBuilder,
+    fragments: &'a mut Vec<TextFragment>,
+    hit_lines: Option<&'a mut Vec<TextInputHitLineSeed>>,
+}
+
 fn append_text_input_fragment(
     context: TextInputFragmentContext<'_>,
     value: &str,
     measurement: &mut TextInputMeasurement,
     geometry: TextInputFragmentGeometry,
-    text_resources: &mut TextResourcesBuilder,
-    fragments: &mut Vec<TextFragment>,
-    mut hit_lines: Option<&mut Vec<TextInputHitLineSeed>>,
+    visible_line_start: usize,
+    output: TextInputFragmentOutput<'_>,
 ) -> Result<Option<usize>, LayoutError> {
-    if measurement.rendered_value_len == 0 {
-        if measurement.multiline {
+    let TextInputFragmentOutput {
+        text_resources,
+        fragments,
+        mut hit_lines,
+    } = output;
+    if measurement.multiline {
+        let rendered_value = &value[..measurement.rendered_value_len];
+        let source = if rendered_value.is_empty() {
+            None
+        } else {
+            Some(
+                text_resources
+                    .push(rendered_value)
+                    .map_err(|_| LayoutError::TooManyTextResources)?,
+            )
+        };
+        let rows = &context.scratch.textarea_visual_rows;
+        let first_hit_line_index = visible_line_start.saturating_sub(1);
+        let visible_line_end = visible_line_start
+            .saturating_add(measurement.visible_line_count)
+            .min(rows.len());
+        let hit_line_end = visible_line_end.saturating_add(1).min(rows.len());
+        let mut first_fragment = None;
+        for (visual_line_index, row) in rows
+            .iter()
+            .copied()
+            .enumerate()
+            .take(hit_line_end)
+            .skip(first_hit_line_index)
+        {
+            let start = row.range.start as usize;
+            let end = start
+                .checked_add(row.range.len as usize)
+                .ok_or(LayoutError::InvalidTextMetrics)?;
+            let line_text = rendered_value
+                .get(start..end)
+                .ok_or(LayoutError::InvalidTextMetrics)?;
+            let shaped = if line_text.is_empty() {
+                None
+            } else {
+                context.measurer.shape_styled(
+                    line_text,
+                    context.style.font_size,
+                    context.style.font_weight,
+                    context.style.italic,
+                    TextDirection::LeftToRight,
+                )
+            };
+            let size = if line_text.is_empty() {
+                Size::new(0.0, measurement.text_metrics.line_height)
+            } else {
+                shaped.as_ref().map_or_else(
+                    || {
+                        context.measurer.measure_styled(
+                            line_text,
+                            context.style.font_size,
+                            context.style.font_weight,
+                            context.style.italic,
+                        )
+                    },
+                    |shaped| Size::new(shaped.advance, shaped.line_height),
+                )
+            };
+            if !size.width.is_finite()
+                || size.width < 0.0
+                || !size.height.is_finite()
+                || size.height < 0.0
+            {
+                return Err(LayoutError::InvalidTextMetrics);
+            }
+            let shaped_text = shaped
+                .as_ref()
+                .map(Arc::clone)
+                .map(|shaped| text_resources.push_shaped(shaped))
+                .transpose()
+                .map_err(|_| LayoutError::TooManyTextResources)?;
+            let screen_line_index = visual_line_index as isize - visible_line_start as isize;
+            let line_y_offset = screen_line_index as f32 * measurement.text_metrics.line_height;
             if let Some(lines) = hit_lines.as_deref_mut() {
                 lines.push(TextInputHitLineSeed {
                     text_origin_x_from_outer: geometry.rect.origin.x - geometry.outer_origin_x,
-                    y_from_outer: geometry.rect.origin.y - geometry.outer_origin_y,
+                    y_from_outer: geometry.rect.origin.y - geometry.outer_origin_y + line_y_offset,
                     line_height: measurement.text_metrics.line_height,
-                    text_width: 0.0,
-                    source: None,
-                    range: TextRange { start: 0, len: 0 },
-                    shaped_text: None,
-                    shaped: None,
-                    hard_break_after: false,
+                    text_width: size.width,
+                    source,
+                    range: row.range,
+                    shaped_text,
+                    shaped: shaped.clone(),
+                    hard_break_after: row.hard_break_after,
                 });
             }
-        }
-        return Ok(None);
-    }
-    if measurement.multiline {
-        let rendered_value = &value[..measurement.rendered_value_len];
-        let source = text_resources
-            .push(rendered_value)
-            .map_err(|_| LayoutError::TooManyTextResources)?;
-        let mut first_fragment = None;
-        let mut hard_line_start = 0usize;
-        let mut visible_line_index = 0usize;
-        for source_line in rendered_value.split('\n') {
-            if visible_line_index >= measurement.visible_line_count {
-                break;
-            }
-            if source_line.is_empty() {
-                if let Some(lines) = hit_lines.as_deref_mut() {
-                    lines.push(TextInputHitLineSeed {
-                        text_origin_x_from_outer: geometry.rect.origin.x - geometry.outer_origin_x,
-                        y_from_outer: geometry.rect.origin.y - geometry.outer_origin_y
-                            + visible_line_index as f32 * measurement.text_metrics.line_height,
-                        line_height: measurement.text_metrics.line_height,
-                        text_width: 0.0,
-                        source: Some(source),
-                        range: TextRange {
-                            start: u32::try_from(hard_line_start)
-                                .map_err(|_| LayoutError::TextNodeTooLarge)?,
-                            len: 0,
-                        },
-                        shaped_text: None,
-                        shaped: None,
-                        hard_break_after: hard_line_start < rendered_value.len(),
-                    });
-                }
-                visible_line_index += 1;
-                hard_line_start = hard_line_start
-                    .saturating_add(source_line.len())
-                    .saturating_add(1);
+            if visual_line_index < visible_line_start || visual_line_index >= visible_line_end {
                 continue;
             }
-            context.scratch.cluster_metrics.clear();
-            context.scratch.prepared_segments.clear();
-            append_segment_cluster_metrics(
-                source_line,
-                0..source_line.len(),
-                TextDirection::LeftToRight,
-                context.style.font_size,
-                context.style.font_weight,
-                context.style.italic,
-                context.measurer,
-                &mut context.scratch.cluster_metrics,
-                &mut context.scratch.prepared_segments,
-            )?;
-            let planned_lines = plan_layout_text_lines(
-                source_line,
-                &context.scratch.cluster_metrics,
-                None,
-                None,
-                None,
-                measurement.content_width,
-                TextWrapMode::Anywhere,
-                WordBreakMode::Normal,
-                &mut context.scratch.line_plan,
-            )?;
-            for line in planned_lines.iter().take(
-                measurement
-                    .visible_line_count
-                    .saturating_sub(visible_line_index),
-            ) {
-                let line_start = line.range.start as usize;
-                let line_end = line_start + line.range.len as usize;
-                let line_text = source_line
-                    .get(line_start..line_end)
-                    .ok_or(LayoutError::InvalidTextMetrics)?;
-                if !line_text.is_empty() {
-                    let shaped = context.measurer.shape_styled(
-                        line_text,
-                        context.style.font_size,
-                        context.style.font_weight,
-                        context.style.italic,
-                        TextDirection::LeftToRight,
-                    );
-                    let size = shaped.as_ref().map_or_else(
-                        || {
-                            context.measurer.measure_styled(
-                                line_text,
-                                context.style.font_size,
-                                context.style.font_weight,
-                                context.style.italic,
-                            )
-                        },
-                        |shaped| Size::new(shaped.advance, shaped.line_height),
-                    );
-                    if !size.width.is_finite()
-                        || size.width < 0.0
-                        || !size.height.is_finite()
-                        || size.height < 0.0
-                    {
-                        return Err(LayoutError::InvalidTextMetrics);
-                    }
-                    let range_len = u32::try_from(line_text.len())
-                        .map_err(|_| LayoutError::TextNodeTooLarge)?;
-                    let source_start = u32::try_from(hard_line_start + line_start)
-                        .map_err(|_| LayoutError::TextNodeTooLarge)?;
-                    let shaped_text = shaped
-                        .as_ref()
-                        .map(Arc::clone)
-                        .map(|shaped| text_resources.push_shaped(shaped))
-                        .transpose()
-                        .map_err(|_| LayoutError::TooManyTextResources)?;
-                    if let Some(lines) = hit_lines.as_deref_mut() {
-                        lines.push(TextInputHitLineSeed {
-                            text_origin_x_from_outer: geometry.rect.origin.x
-                                - geometry.outer_origin_x,
-                            y_from_outer: geometry.rect.origin.y - geometry.outer_origin_y
-                                + visible_line_index as f32 * measurement.text_metrics.line_height,
-                            line_height: measurement.text_metrics.line_height,
-                            text_width: size.width,
-                            source: Some(source),
-                            range: TextRange {
-                                start: u32::try_from(hard_line_start + line_start)
-                                    .map_err(|_| LayoutError::TextNodeTooLarge)?,
-                                len: range_len,
-                            },
-                            shaped_text,
-                            shaped: shaped.clone(),
-                            hard_break_after: line_end == source_line.len()
-                                && hard_line_start + source_line.len() < rendered_value.len(),
-                        });
-                    }
-                    let index = fragments.len();
-                    fragments.push(TextFragment {
-                        node: context.node,
-                        source,
-                        range: TextRange {
-                            start: source_start,
-                            len: range_len,
-                        },
-                        shaped_text,
-                        rect: Rect::new(
-                            geometry.rect.origin.x,
-                            geometry.rect.origin.y
-                                + visible_line_index as f32 * measurement.text_metrics.line_height,
-                            size.width,
-                            size.height,
-                        ),
-                        clip_rect: Some(geometry.clip_rect),
-                        baseline_y: geometry.baseline_y
-                            + visible_line_index as f32 * measurement.text_metrics.line_height,
-                        baseline_follows_line: false,
-                        selectable: false,
-                        selection_enabled: true,
-                        color: context.style.color,
-                        text_decoration_line: TextDecorationLine::None,
-                        text_decoration_style: context.style.text_decoration_style,
-                        text_decoration_color: context.style.text_decoration_color,
-                        cursor: context.style.cursor,
-                        pointer_events: context.style.pointer_events,
-                        font_size: context.style.font_size,
-                        font_weight: context.style.font_weight,
-                        italic: context.style.italic,
-                        link_target: None,
-                        link_node: None,
-                    });
-                    first_fragment.get_or_insert(index);
-                }
-                visible_line_index += 1;
+            if line_text.is_empty() {
+                continue;
             }
-            hard_line_start = hard_line_start
-                .saturating_add(source_line.len())
-                .saturating_add(1);
+            let index = fragments.len();
+            fragments.push(TextFragment {
+                node: context.node,
+                source: source.expect("non-empty textarea rows have a text resource"),
+                range: row.range,
+                shaped_text,
+                rect: Rect::new(
+                    geometry.rect.origin.x,
+                    geometry.rect.origin.y + line_y_offset,
+                    size.width,
+                    size.height,
+                ),
+                clip_rect: Some(geometry.clip_rect),
+                baseline_y: geometry.baseline_y + line_y_offset,
+                baseline_follows_line: false,
+                selectable: false,
+                selection_enabled: true,
+                color: context.style.color,
+                text_decoration_line: TextDecorationLine::None,
+                text_decoration_style: context.style.text_decoration_style,
+                text_decoration_color: context.style.text_decoration_color,
+                cursor: context.style.cursor,
+                pointer_events: context.style.pointer_events,
+                font_size: context.style.font_size,
+                font_weight: context.style.font_weight,
+                italic: context.style.italic,
+                link_target: None,
+                link_node: None,
+            });
+            first_fragment.get_or_insert(index);
         }
         return Ok(first_fragment);
+    }
+    if measurement.rendered_value_len == 0 {
+        return Ok(None);
     }
     let range_len =
         u32::try_from(measurement.rendered_value_len).map_err(|_| LayoutError::TextNodeTooLarge)?;
@@ -4446,6 +4597,7 @@ struct PreparedTextSegment {
 #[derive(Default)]
 struct LayoutTextScratch {
     line_plan: TextLinePlanScratch,
+    textarea_visual_rows: Vec<TextareaVisualRow>,
     planner_text: String,
     cluster_metrics: Vec<ShapedClusterMetric>,
     prepared_segments: Vec<PreparedTextSegment>,
@@ -11661,6 +11813,177 @@ mod tests {
                 .all(|fragment| { !fragment.selectable && fragment.clip_rect.is_some() })
         );
         assert!(dirty_box.rect.size.height >= 38.0);
+    }
+
+    #[test]
+    fn large_normalized_textarea_defaults_keep_render_sources_bounded() {
+        let value = "x&#13;".repeat(2_500);
+        let document = parse(&format!(
+            "<textarea id='field' cols='4' rows='2'>{value}</textarea>"
+        ))
+        .unwrap();
+        let textarea = node_with_id(&document, "field");
+        let layout = layout_document(
+            &document,
+            &compute_styles(&document),
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let fragments = layout
+            .text
+            .iter()
+            .filter(|fragment| fragment.node == textarea)
+            .collect::<Vec<_>>();
+
+        assert_eq!(fragments.len(), 2);
+        let source = layout.text_sources.source(fragments[0].source).unwrap();
+        assert!(source.len() <= super::MAX_TEXT_INPUT_RENDER_BYTES);
+        assert!(source.starts_with("x\nx\n"));
+    }
+
+    #[test]
+    fn focused_textarea_scrolls_a_bounded_window_to_keep_caret_visible() {
+        let mut document =
+            parse("<textarea id='field' rows='2' cols='2'>abcdefghijkl</textarea>").unwrap();
+        let textarea = node_with_id(&document, "field");
+        assert_eq!(document.set_text_input_caret_offset(textarea, 12), Ok(true));
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(textarea),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let hit = layout.text_input_hit_fragment.as_ref().unwrap();
+        let lines = hit.lines.as_deref().unwrap();
+        let caret = layout.text_input_caret.unwrap();
+        let visible_text = layout
+            .text
+            .iter()
+            .filter(|fragment| fragment.node == textarea)
+            .collect::<Vec<_>>();
+
+        assert_eq!(hit.visible_visual_line_start, 4);
+        assert_eq!(hit.first_visual_line_index, 3);
+        assert_eq!(hit.visible_line_count, 2);
+        assert_eq!(hit.total_visual_line_count, 6);
+        assert_eq!(lines.len(), 3, "the caret map retains one row of overscan");
+        assert_eq!(
+            lines
+                .iter()
+                .map(|line| line.range.start)
+                .collect::<Vec<_>>(),
+            [6, 8, 10]
+        );
+        assert_eq!(
+            visible_text
+                .iter()
+                .map(|fragment| fragment.range.start)
+                .collect::<Vec<_>>(),
+            [8, 10]
+        );
+        assert_eq!(caret.rect.origin.y, lines[2].rect.origin.y);
+        assert!(caret.rect.origin.y >= caret.clip_rect.origin.y);
+        assert!(
+            caret.rect.origin.y + caret.rect.size.height
+                <= caret.clip_rect.origin.y + caret.clip_rect.size.height
+        );
+        assert!(
+            layout
+                .memory_stats()
+                .peak_textarea_visual_row_capacity_bytes
+                <= (super::MAX_TEXT_INPUT_RENDER_BYTES + 1)
+                    * std::mem::size_of::<super::TextareaVisualRow>()
+        );
+    }
+
+    #[test]
+    fn unfocused_textarea_plans_only_the_initial_bounded_window() {
+        let source = format!(
+            "<textarea id='field' rows='2' cols='2'>{}</textarea>",
+            "a".repeat(super::MAX_TEXT_INPUT_RENDER_BYTES)
+        );
+        let document = parse(&source).unwrap();
+        let textarea = node_with_id(&document, "field");
+        let layout = layout_document(
+            &document,
+            &compute_styles(&document),
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+
+        assert!(layout.text_input_hit_fragment.is_none());
+        assert_eq!(
+            layout
+                .text
+                .iter()
+                .filter(|fragment| fragment.node == textarea)
+                .count(),
+            2
+        );
+        assert!(
+            layout
+                .memory_stats()
+                .peak_textarea_visual_row_capacity_bytes
+                < super::MAX_TEXT_INPUT_RENDER_BYTES
+                    * std::mem::size_of::<super::TextareaVisualRow>()
+        );
+    }
+
+    #[test]
+    fn textarea_scroll_window_is_retained_and_clamped_after_value_shrinks() {
+        let mut document =
+            parse("<textarea id='field' rows='2' cols='2'>a\nb\nc\nd\ne</textarea>").unwrap();
+        let textarea = node_with_id(&document, "field");
+        assert_eq!(
+            document.set_textarea_visual_caret_with_scroll_and_selection(
+                textarea,
+                8,
+                false,
+                12.0,
+                Some(3),
+            ),
+            Ok(true)
+        );
+        assert_eq!(document.textarea_scroll_top_visual_line(textarea), Some(3));
+
+        let layout = layout_document(
+            &document,
+            &compute_styles(&document),
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let hit = layout.text_input_hit_fragment;
+        assert!(hit.is_none(), "unfocused controls do not retain a hit map");
+        let visible_text = layout
+            .text
+            .iter()
+            .filter(|fragment| fragment.node == textarea)
+            .map(|fragment| fragment.range.start)
+            .collect::<Vec<_>>();
+        assert_eq!(visible_text, [6, 8]);
+
+        assert!(document.set_textarea_value(textarea, "a\nb\nc").unwrap());
+        assert_eq!(document.textarea_scroll_top_visual_line(textarea), Some(3));
+        let shortened = layout_document(
+            &document,
+            &compute_styles(&document),
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let visible_text = shortened
+            .text
+            .iter()
+            .filter(|fragment| fragment.node == textarea)
+            .map(|fragment| fragment.range.start)
+            .collect::<Vec<_>>();
+        assert_eq!(visible_text, [2, 4]);
     }
 
     #[test]

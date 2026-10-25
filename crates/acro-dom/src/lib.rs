@@ -92,12 +92,13 @@ pub enum TextInputSelectionDirection {
     Backward,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct TextInputCaretState {
     offset: Option<u32>,
     selection_anchor: Option<u32>,
     preferred_vertical_column: Option<u32>,
     preferred_vertical_x_bits: Option<u32>,
+    textarea_scroll_top_visual_line: Option<u32>,
     selection_direction: TextInputSelectionDirection,
 }
 
@@ -244,6 +245,8 @@ pub struct DomMemoryStats {
     pub text_input_selection_state_buffer_capacity_bytes: usize,
     pub text_input_vertical_navigation_state_bytes: usize,
     pub text_input_vertical_navigation_state_buffer_capacity_bytes: usize,
+    pub textarea_scroll_state_bytes: usize,
+    pub textarea_scroll_state_buffer_capacity_bytes: usize,
     /// Dirty text-input string bytes, also included in `string_payload_bytes`.
     pub text_input_value_payload_bytes: usize,
     /// Allocated capacities of dirty input value strings.
@@ -267,6 +270,7 @@ impl DomMemoryStats {
             .saturating_add(self.text_input_caret_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_selection_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_vertical_navigation_state_buffer_capacity_bytes)
+            .saturating_add(self.textarea_scroll_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_value_buffer_capacity_bytes)
             .saturating_add(self.attribute_buffer_capacity_bytes)
             .saturating_add(
@@ -406,20 +410,28 @@ impl Document {
                 .saturating_mul(std::mem::size_of::<Option<u32>>()),
             text_input_selection_state_bytes: self.text_input_caret_states.len().saturating_mul(
                 std::mem::size_of::<TextInputCaretState>()
-                    .saturating_sub(std::mem::size_of::<Option<u32>>() * 2),
+                    .saturating_sub(std::mem::size_of::<Option<u32>>() * 3),
             ),
             text_input_selection_state_buffer_capacity_bytes: self
                 .text_input_caret_states
                 .capacity()
                 .saturating_mul(
                     std::mem::size_of::<TextInputCaretState>()
-                        .saturating_sub(std::mem::size_of::<Option<u32>>() * 2),
+                        .saturating_sub(std::mem::size_of::<Option<u32>>() * 3),
                 ),
             text_input_vertical_navigation_state_bytes: self
                 .text_input_caret_states
                 .len()
                 .saturating_mul(std::mem::size_of::<Option<u32>>()),
             text_input_vertical_navigation_state_buffer_capacity_bytes: self
+                .text_input_caret_states
+                .capacity()
+                .saturating_mul(std::mem::size_of::<Option<u32>>()),
+            textarea_scroll_state_bytes: self
+                .text_input_caret_states
+                .len()
+                .saturating_mul(std::mem::size_of::<Option<u32>>()),
+            textarea_scroll_state_buffer_capacity_bytes: self
                 .text_input_caret_states
                 .capacity()
                 .saturating_mul(std::mem::size_of::<Option<u32>>()),
@@ -1374,6 +1386,104 @@ impl Document {
         Some(Cow::Owned(value))
     }
 
+    /// Returns a textarea value suitable for bounded layout rendering.
+    ///
+    /// Dirty values and simple clean defaults are borrowed. When a clean default needs line-ending
+    /// normalization, only the requested prefix is materialized; a truncated prefix ends at a
+    /// grapheme boundary. Callers must still apply their own prefix limit to borrowed values.
+    #[must_use]
+    pub fn textarea_render_value_cow(
+        &self,
+        id: NodeId,
+        maximum_bytes: usize,
+    ) -> Option<Cow<'_, str>> {
+        let node = self.nodes.get(id.index())?;
+        let NodeKind::Element(element) = &node.kind else {
+            return None;
+        };
+        if !element.tag_name.eq_ignore_ascii_case("textarea") {
+            return None;
+        }
+        if let Some(value) = self
+            .text_input_values
+            .get(id.index())
+            .and_then(Option::as_deref)
+        {
+            return Some(Cow::Borrowed(value));
+        }
+
+        let Some(first_child) = node.first_child else {
+            return Some(Cow::Borrowed(""));
+        };
+        if node.last_child == Some(first_child) {
+            if let Some(Node {
+                kind: NodeKind::Text(text),
+                ..
+            }) = self.nodes.get(first_child.index())
+            {
+                if !text.contains('\r') {
+                    return Some(Cow::Borrowed(text));
+                }
+            }
+        }
+
+        let maximum_bytes = maximum_bytes.min(DEFAULT_MAX_DOCUMENT_STRING_BYTES);
+        let mut value = String::with_capacity(maximum_bytes.saturating_add(4));
+        let mut pending_carriage_return = false;
+        let mut overflow_character = None;
+        let mut current = Some(first_child);
+        'subtree: while let Some(node_id) = current {
+            if let Some(Node {
+                kind: NodeKind::Text(text),
+                ..
+            }) = self.nodes.get(node_id.index())
+            {
+                for character in text.chars() {
+                    if pending_carriage_return {
+                        if value.len() == maximum_bytes {
+                            overflow_character = Some('\n');
+                            break 'subtree;
+                        }
+                        value.push('\n');
+                        pending_carriage_return = false;
+                        if character == '\n' {
+                            continue;
+                        }
+                    }
+                    if character == '\r' {
+                        pending_carriage_return = true;
+                    } else if value.len().saturating_add(character.len_utf8()) > maximum_bytes {
+                        overflow_character = Some(character);
+                        break 'subtree;
+                    } else {
+                        value.push(character);
+                    }
+                }
+            }
+            current = self.next_node_within_subtree(node_id, id);
+        }
+
+        if overflow_character.is_none() && pending_carriage_return {
+            if value.len() == maximum_bytes {
+                overflow_character = Some('\n');
+            } else {
+                value.push('\n');
+            }
+        }
+        if let Some(character) = overflow_character {
+            let prefix_end = value.len();
+            value.push(character);
+            let complete_grapheme_end = value
+                .grapheme_indices(true)
+                .take_while(|(start, grapheme)| start + grapheme.len() <= prefix_end)
+                .map(|(start, grapheme)| start + grapheme.len())
+                .last()
+                .unwrap_or(0);
+            value.truncate(complete_grapheme_end);
+        }
+        Some(Cow::Owned(value))
+    }
+
     /// Sets the live value of a textarea without changing its child text.
     ///
     /// CRLF and lone CR are normalized to LF. The first write marks the value dirty even when it
@@ -1477,6 +1587,22 @@ impl Document {
             .preferred_vertical_x_bits
             .map(f32::from_bits)
             .filter(|x| x.is_finite())
+    }
+
+    /// Returns the retained first visual row for a textarea's bounded scroll window.
+    #[must_use]
+    pub fn textarea_scroll_top_visual_line(&self, id: NodeId) -> Option<usize> {
+        self.nodes
+            .get(id.index())
+            .is_some_and(
+                |node| matches!(&node.kind, NodeKind::Element(element) if is_textarea(element)),
+            )
+            .then(|| {
+                self.text_input_caret_states
+                    .get(id.index())
+                    .and_then(|state| state.textarea_scroll_top_visual_line)
+                    .map_or(0, |line| line as usize)
+            })
     }
 
     /// Returns the ordered selected UTF-8 byte range for a supported text input or textarea.
@@ -1759,12 +1885,42 @@ impl Document {
         extend_selection: bool,
         preferred_x: f32,
     ) -> Result<bool, DomError> {
+        self.set_textarea_visual_caret_with_scroll_and_selection(
+            id,
+            focus,
+            extend_selection,
+            preferred_x,
+            None,
+        )
+    }
+
+    /// Places a textarea caret and applies the scroll window resolved from current layout.
+    pub fn set_textarea_visual_caret_with_scroll_and_selection(
+        &mut self,
+        id: NodeId,
+        focus: usize,
+        extend_selection: bool,
+        preferred_x: f32,
+        scroll_top_visual_line: Option<usize>,
+    ) -> Result<bool, DomError> {
         if !self.nodes.get(id.index()).is_some_and(
             |node| matches!(&node.kind, NodeKind::Element(element) if is_textarea(element)),
         ) || !preferred_x.is_finite()
         {
             return Ok(false);
         }
+        let scroll_top_visual_line = scroll_top_visual_line
+            .map(u32::try_from)
+            .transpose()
+            .map_err(|_| DomError::InvalidTextInputCaretOffset)?;
+        let previous_state = self.text_input_caret_states.get(id.index()).copied();
+        let previous_preferred_x = previous_state
+            .and_then(|state| state.preferred_vertical_x_bits)
+            .map(f32::from_bits);
+        let previous_scroll_top =
+            previous_state.and_then(|state| state.textarea_scroll_top_visual_line);
+        let previous_preferred_column =
+            previous_state.and_then(|state| state.preferred_vertical_column);
         let current = self
             .text_input_caret_offset(id)
             .expect("the textarea value belongs to a supported text input");
@@ -1779,8 +1935,30 @@ impl Document {
             focus
         };
         let changed = self.set_text_input_selection_offsets(id, anchor, focus)?;
+        let desired_preferred_x = Some(preferred_x.to_bits());
+        let metadata_changed = previous_preferred_x.map(f32::to_bits) != desired_preferred_x
+            || scroll_top_visual_line.is_some_and(|line| previous_scroll_top != Some(line))
+            || previous_preferred_column.is_some();
+        if metadata_changed && !changed {
+            let revision = match self.next_mutation_revision() {
+                Ok(revision) => revision,
+                Err(error) => {
+                    if let (Some(previous_state), Some(state)) = (
+                        previous_state,
+                        self.text_input_caret_states.get_mut(id.index()),
+                    ) {
+                        *state = previous_state;
+                    }
+                    return Err(error);
+                }
+            };
+            self.mutation_revision = revision;
+        }
         self.store_text_input_preferred_vertical_x(id, Some(preferred_x));
-        Ok(changed)
+        if let Some(scroll_top_visual_line) = scroll_top_visual_line {
+            self.store_textarea_scroll_top_visual_line(id, Some(scroll_top_visual_line));
+        }
+        Ok(changed || metadata_changed)
     }
 
     /// Places the insertion caret at a UTF-8 byte offset on an extended grapheme boundary.
@@ -3417,6 +3595,14 @@ impl Document {
         state.preferred_vertical_x_bits = x.filter(|x| x.is_finite()).map(f32::to_bits);
     }
 
+    fn store_textarea_scroll_top_visual_line(&mut self, id: NodeId, line: Option<u32>) {
+        if self.text_input_caret_states.len() < self.nodes.len() {
+            self.text_input_caret_states
+                .resize(self.nodes.len(), TextInputCaretState::default());
+        }
+        self.text_input_caret_states[id.index()].textarea_scroll_top_visual_line = line;
+    }
+
     fn store_text_input_selection_anchor_offset(&mut self, id: NodeId, offset: Option<usize>) {
         let Some(offset) = offset else {
             if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
@@ -3458,6 +3644,7 @@ impl Document {
         {
             if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
                 state.offset = None;
+                state.textarea_scroll_top_visual_line = None;
             }
             self.store_text_input_selection_anchor_offset(id, None);
         }
@@ -3491,6 +3678,7 @@ impl Document {
                     state.offset = None;
                     state.preferred_vertical_column = None;
                     state.preferred_vertical_x_bits = None;
+                    state.textarea_scroll_top_visual_line = None;
                 }
                 self.store_text_input_selection_anchor_offset(id, None);
             }
@@ -4857,6 +5045,7 @@ mod tests {
                 + stats.text_input_caret_state_buffer_capacity_bytes
                 + stats.text_input_selection_state_buffer_capacity_bytes
                 + stats.text_input_vertical_navigation_state_buffer_capacity_bytes
+                + stats.textarea_scroll_state_buffer_capacity_bytes
                 + stats.text_input_value_buffer_capacity_bytes
                 + stats.attribute_buffer_capacity_bytes
                 + stats.string_payload_bytes
@@ -5251,6 +5440,38 @@ mod tests {
         assert_eq!(limited.memory_stats(), before_stats);
         assert_eq!(limited.mutation_revision(), before_revision);
         assert_eq!(limited.textarea_value(textarea).as_deref(), Some("base"));
+    }
+
+    #[test]
+    fn textarea_render_values_bound_normalized_defaults_and_preserve_graphemes() {
+        let mut document = Document::new();
+        let textarea = document.create_element("textarea", vec![]).unwrap();
+        let first = document.create_text("ab\r").unwrap();
+        let second = document.create_text("\ncd\refgh").unwrap();
+        document.append_child(textarea, first).unwrap();
+        document.append_child(textarea, second).unwrap();
+
+        assert_eq!(
+            document.textarea_value(textarea).as_deref(),
+            Some("ab\ncd\nefgh")
+        );
+        assert_eq!(
+            document.textarea_render_value_cow(textarea, 7).as_deref(),
+            Some("ab\ncd\ne")
+        );
+
+        let grapheme_textarea = document.create_element("textarea", vec![]).unwrap();
+        let grapheme_text = document.create_text("\re\u{301}x").unwrap();
+        document
+            .append_child(grapheme_textarea, grapheme_text)
+            .unwrap();
+        assert_eq!(
+            document
+                .textarea_render_value_cow(grapheme_textarea, 2)
+                .as_deref(),
+            Some("\n"),
+            "a bounded render prefix must not end inside a grapheme"
+        );
     }
 
     #[test]
@@ -5726,13 +5947,13 @@ mod tests {
             selection_stats.text_input_selection_state_bytes,
             document.text_input_caret_states.len()
                 * (std::mem::size_of::<super::TextInputCaretState>()
-                    - std::mem::size_of::<Option<u32>>() * 2)
+                    - std::mem::size_of::<Option<u32>>() * 3)
         );
         assert_eq!(
             selection_stats.text_input_selection_state_buffer_capacity_bytes,
             document.text_input_caret_states.capacity()
                 * (std::mem::size_of::<super::TextInputCaretState>()
-                    - std::mem::size_of::<Option<u32>>() * 2)
+                    - std::mem::size_of::<Option<u32>>() * 3)
         );
         assert_eq!(
             selection_stats.text_input_vertical_navigation_state_bytes,
@@ -5930,13 +6151,13 @@ mod tests {
             stats.text_input_selection_state_bytes,
             document.text_input_caret_states.len()
                 * (std::mem::size_of::<super::TextInputCaretState>()
-                    - std::mem::size_of::<Option<u32>>() * 2)
+                    - std::mem::size_of::<Option<u32>>() * 3)
         );
         assert_eq!(
             stats.text_input_selection_state_buffer_capacity_bytes,
             document.text_input_caret_states.capacity().saturating_mul(
                 std::mem::size_of::<super::TextInputCaretState>()
-                    .saturating_sub(std::mem::size_of::<Option<u32>>() * 2),
+                    .saturating_sub(std::mem::size_of::<Option<u32>>() * 3),
             )
         );
         assert_eq!(
@@ -5947,6 +6168,7 @@ mod tests {
                 + stats.text_input_caret_state_buffer_capacity_bytes
                 + stats.text_input_selection_state_buffer_capacity_bytes
                 + stats.text_input_vertical_navigation_state_buffer_capacity_bytes
+                + stats.textarea_scroll_state_buffer_capacity_bytes
                 + stats.text_input_value_buffer_capacity_bytes
                 + stats.attribute_buffer_capacity_bytes
                 + stats.string_payload_bytes
@@ -6280,13 +6502,13 @@ mod tests {
             stats.text_input_selection_state_bytes,
             document.len()
                 * (std::mem::size_of::<super::TextInputCaretState>()
-                    - std::mem::size_of::<Option<u32>>() * 2)
+                    - std::mem::size_of::<Option<u32>>() * 3)
         );
         assert_eq!(
             stats.text_input_selection_state_buffer_capacity_bytes,
             document.text_input_caret_states.capacity().saturating_mul(
                 std::mem::size_of::<super::TextInputCaretState>()
-                    .saturating_sub(std::mem::size_of::<Option<u32>>() * 2),
+                    .saturating_sub(std::mem::size_of::<Option<u32>>() * 3),
             )
         );
         assert_eq!(
@@ -6298,16 +6520,26 @@ mod tests {
             document.text_input_caret_states.capacity() * std::mem::size_of::<Option<u32>>()
         );
         assert_eq!(
+            stats.textarea_scroll_state_bytes,
+            document.text_input_caret_states.len() * std::mem::size_of::<Option<u32>>()
+        );
+        assert_eq!(
+            stats.textarea_scroll_state_buffer_capacity_bytes,
+            document.text_input_caret_states.capacity() * std::mem::size_of::<Option<u32>>()
+        );
+        assert_eq!(
             stats.text_input_caret_state_bytes
                 + stats.text_input_selection_state_bytes
-                + stats.text_input_vertical_navigation_state_bytes,
+                + stats.text_input_vertical_navigation_state_bytes
+                + stats.textarea_scroll_state_bytes,
             document.text_input_caret_states.len()
                 * std::mem::size_of::<super::TextInputCaretState>()
         );
         assert_eq!(
             stats.text_input_caret_state_buffer_capacity_bytes
                 + stats.text_input_selection_state_buffer_capacity_bytes
-                + stats.text_input_vertical_navigation_state_buffer_capacity_bytes,
+                + stats.text_input_vertical_navigation_state_buffer_capacity_bytes
+                + stats.textarea_scroll_state_buffer_capacity_bytes,
             document.text_input_caret_states.capacity()
                 * std::mem::size_of::<super::TextInputCaretState>()
         );
@@ -6319,6 +6551,7 @@ mod tests {
                 + stats.text_input_caret_state_buffer_capacity_bytes
                 + stats.text_input_selection_state_buffer_capacity_bytes
                 + stats.text_input_vertical_navigation_state_buffer_capacity_bytes
+                + stats.textarea_scroll_state_buffer_capacity_bytes
                 + stats.text_input_value_buffer_capacity_bytes
                 + stats.attribute_buffer_capacity_bytes
                 + stats.string_payload_bytes
@@ -6358,6 +6591,84 @@ mod tests {
         );
         assert_eq!(exhausted.memory_stats(), before);
         assert_eq!(exhausted.text_input_caret_offset(input), Some(5));
+    }
+
+    #[test]
+    fn textarea_scroll_state_is_revisioned_atomic_and_capacity_accounted() {
+        let mut document = Document::new();
+        let textarea = document.create_element("textarea", vec![]).unwrap();
+        let text = document.create_text("a\nb\nc").unwrap();
+        document.append_child(document.root(), textarea).unwrap();
+        document.append_child(textarea, text).unwrap();
+        assert_eq!(document.textarea_scroll_top_visual_line(textarea), Some(0));
+        let initial_revision = document.mutation_revision();
+
+        assert_eq!(
+            document.set_textarea_visual_caret_with_scroll_and_selection(
+                textarea,
+                0,
+                false,
+                5.0,
+                Some(1),
+            ),
+            Ok(true)
+        );
+        assert_eq!(document.mutation_revision(), initial_revision + 1);
+        assert_eq!(document.textarea_scroll_top_visual_line(textarea), Some(1));
+        assert_eq!(
+            document.text_input_preferred_vertical_x(textarea),
+            Some(5.0)
+        );
+        let revision = document.mutation_revision();
+        assert_eq!(
+            document.set_textarea_visual_caret_with_scroll_and_selection(
+                textarea,
+                0,
+                false,
+                5.0,
+                Some(1),
+            ),
+            Ok(false)
+        );
+        assert_eq!(document.mutation_revision(), revision);
+
+        let previous_state = document.text_input_caret_states[textarea.index()];
+        document.mutation_revision = u64::MAX;
+        let previous_stats = document.memory_stats();
+        assert_eq!(
+            document.set_textarea_visual_caret_with_scroll_and_selection(
+                textarea,
+                0,
+                false,
+                5.0,
+                Some(2),
+            ),
+            Err(DomError::MutationRevisionExhausted)
+        );
+        assert_eq!(
+            document.text_input_caret_states[textarea.index()],
+            previous_state
+        );
+        assert_eq!(document.memory_stats(), previous_stats);
+        assert_eq!(document.textarea_scroll_top_visual_line(textarea), Some(1));
+
+        let stats = document.memory_stats();
+        assert_eq!(
+            stats.text_input_caret_state_bytes
+                + stats.text_input_selection_state_bytes
+                + stats.text_input_vertical_navigation_state_bytes
+                + stats.textarea_scroll_state_bytes,
+            document.text_input_caret_states.len()
+                * std::mem::size_of::<super::TextInputCaretState>()
+        );
+        assert_eq!(
+            stats.text_input_caret_state_buffer_capacity_bytes
+                + stats.text_input_selection_state_buffer_capacity_bytes
+                + stats.text_input_vertical_navigation_state_buffer_capacity_bytes
+                + stats.textarea_scroll_state_buffer_capacity_bytes,
+            document.text_input_caret_states.capacity()
+                * std::mem::size_of::<super::TextInputCaretState>()
+        );
     }
 
     #[test]

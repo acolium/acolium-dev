@@ -150,6 +150,7 @@ pub struct TextareaVisualCaretTarget {
     expected_document_revision: u64,
     focus_offset: u32,
     preferred_x: f32,
+    scroll_top_visual_line: u32,
 }
 
 impl TextareaVisualCaretTarget {
@@ -160,6 +161,23 @@ impl TextareaVisualCaretTarget {
             expected_document_revision,
             focus_offset,
             preferred_x,
+            scroll_top_visual_line: 0,
+        }
+    }
+
+    /// Creates a caret destination with the bounded textarea scroll window from current layout.
+    #[must_use]
+    pub const fn new_with_scroll_top(
+        expected_document_revision: u64,
+        focus_offset: u32,
+        preferred_x: f32,
+        scroll_top_visual_line: u32,
+    ) -> Self {
+        Self {
+            expected_document_revision,
+            focus_offset,
+            preferred_x,
+            scroll_top_visual_line,
         }
     }
 
@@ -179,6 +197,12 @@ impl TextareaVisualCaretTarget {
     #[must_use]
     pub const fn preferred_x(self) -> f32 {
         self.preferred_x
+    }
+
+    /// Returns the first visual row to display after applying the caret destination.
+    #[must_use]
+    pub const fn scroll_top_visual_line(self) -> u32 {
+        self.scroll_top_visual_line
     }
 }
 
@@ -346,6 +370,8 @@ pub enum BrowserTaskPushOutcome {
 
 /// Observable result of dequeuing one page task.
 #[must_use]
+// Tasks stay inline so the fixed-capacity queue never allocates while popping.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum BrowserTaskPopOutcome {
     Task(BrowserTask),
