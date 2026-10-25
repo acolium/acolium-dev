@@ -2,7 +2,7 @@ use acro_foundation::{
     INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, MAX_TEXT_INPUT_COMMIT_CHUNKS, NodeId,
 };
 use acro_geometry::Point;
-use acro_script::ScriptKey;
+use acro_script::{ClickEventDetail, ScriptKey};
 
 use crate::NavigationGeneration;
 
@@ -82,7 +82,7 @@ pub enum BrowserTaskEvent {
         target: NodeId,
         client_position: Point,
     },
-    /// A click already resolved to its target in the active scene.
+    /// A primary-pointer click already resolved to its target in the active scene (`detail: 1`).
     Click { target: NodeId },
     /// Dispatches one queued, bubbling text-control selection event.
     Select { target: NodeId },
@@ -90,13 +90,13 @@ pub enum BrowserTaskEvent {
     ClickWithTextInputCaret { target: NodeId, offset: u32 },
     /// Dispatches a primary click and its qualifying `dblclick` in one browser task.
     ///
-    /// An optional caret is applied before the click. The second click's default actions run
-    /// between click and `dblclick`, before the task's microtask checkpoint.
+    /// An optional caret is applied before the click. The second click and `dblclick` carry
+    /// `detail: 2`; click defaults run between them, before the task's microtask checkpoint.
     ClickAndDoubleClick {
         target: NodeId,
         caret_offset: Option<u32>,
     },
-    /// Dispatches a click produced by a trusted fixture's keyboard activation default.
+    /// Dispatches a click produced by a trusted fixture's keyboard activation default (`detail: 0`).
     KeyboardActivate {
         target: NodeId,
         key: KeyboardActivationKey,
@@ -130,6 +130,21 @@ pub enum BrowserTaskEvent {
         chunk_index: u8,
         chunk_count: u8,
     },
+}
+
+impl BrowserTaskEvent {
+    /// Returns the trusted-fixture click detail for events that dispatch a click.
+    #[must_use]
+    pub const fn click_detail(self) -> Option<ClickEventDetail> {
+        match self {
+            Self::Click { .. } | Self::ClickWithTextInputCaret { .. } => {
+                Some(ClickEventDetail::PrimaryPointerClick)
+            }
+            Self::ClickAndDoubleClick { .. } => Some(ClickEventDetail::PrimaryPointerDoubleClick),
+            Self::KeyboardActivate { .. } => Some(ClickEventDetail::KeyboardActivation),
+            _ => None,
+        }
+    }
 }
 
 /// One input task tied to the page generation that produced it.

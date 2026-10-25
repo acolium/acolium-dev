@@ -288,6 +288,29 @@ pub struct ScriptClickDispatchOutcome {
     pub listener_error: bool,
 }
 
+/// Bounded `UIEvent.detail` values for trusted-fixture click dispatch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClickEventDetail {
+    /// A click synthesized by keyboard activation has no pointer click count.
+    KeyboardActivation,
+    /// The first click from a primary pointer activation.
+    PrimaryPointerClick,
+    /// The second click in a qualifying primary-pointer double-click pair.
+    PrimaryPointerDoubleClick,
+}
+
+impl ClickEventDetail {
+    /// Returns the integer exposed as `UIEvent.detail`.
+    #[must_use]
+    pub const fn value(self) -> i32 {
+        match self {
+            Self::KeyboardActivation => 0,
+            Self::PrimaryPointerClick => 1,
+            Self::PrimaryPointerDoubleClick => 2,
+        }
+    }
+}
+
 /// Result of dispatching one cancelable `dblclick` through trusted-fixture listeners.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ScriptDoubleClickDispatchOutcome {
@@ -533,7 +556,7 @@ impl ScriptRuntime {
         Ok(outcome.listeners_invoked)
     }
 
-    /// Dispatches one cancelable click and returns listener, cancellation and error outcomes.
+    /// Dispatches one cancelable primary-pointer click with `detail: 1` and returns outcomes.
     ///
     /// The runtime runs all listeners allowed by propagation even when one throws, so this
     /// method reports callback errors in the outcome while [`Self::dispatch_click`] preserves
@@ -541,6 +564,16 @@ impl ScriptRuntime {
     pub fn dispatch_click_with_outcome(
         &mut self,
         target: NodeId,
+    ) -> Result<ScriptClickDispatchOutcome, ScriptError> {
+        self.dispatch_click_with_detail_outcome(target, ClickEventDetail::PrimaryPointerClick)
+    }
+
+    /// Dispatches one cancelable click with a bounded trusted-fixture click count and returns
+    /// listener, cancellation and error outcomes.
+    pub fn dispatch_click_with_detail_outcome(
+        &mut self,
+        target: NodeId,
+        detail: ClickEventDetail,
     ) -> Result<ScriptClickDispatchOutcome, ScriptError> {
         let Some((runtime, generation, node)) = self.dom_binding.event_dispatch_target(target)
         else {
@@ -550,9 +583,13 @@ impl ScriptRuntime {
             remaining_checks: self.limits.max_interrupt_checks,
             tripped: false,
         });
-        let result = self
-            .dom_controls
-            .dispatch_click(&self.context, runtime, generation, node);
+        let result = self.dom_controls.dispatch_click(
+            &self.context,
+            runtime,
+            generation,
+            node,
+            detail.value(),
+        );
         let interrupted = self.interrupt_state.get().tripped;
         if result.is_err() {
             self.clear_active_dispatch_after_error();
@@ -574,7 +611,7 @@ impl ScriptRuntime {
         })
     }
 
-    /// Dispatches one cancelable, bubbling `dblclick` and returns listener outcomes.
+    /// Dispatches one cancelable, bubbling `dblclick` with `detail: 2` and returns outcomes.
     pub fn dispatch_double_click_with_outcome(
         &mut self,
         target: NodeId,
@@ -593,6 +630,7 @@ impl ScriptRuntime {
             runtime,
             generation,
             node,
+            ClickEventDetail::PrimaryPointerDoubleClick.value(),
         );
         let interrupted = self.interrupt_state.get().tripped;
         if result.is_err() {
@@ -816,7 +854,7 @@ impl ScriptRuntime {
     /// The event bubbles, is composed and is not cancelable. User activation dispatch is owned by
     /// `PageTaskRunner`; this method is a low-level host dispatch hook for deterministic tests.
     pub fn dispatch_input(&mut self, target: NodeId) -> Result<bool, ScriptError> {
-        self.dispatch_simple_event(target, "input")
+        self.dispatch_simple_event(target, "input", 0)
     }
 
     /// Dispatches one cancelable trusted-fixture `beforeinput` event for a text edit.
@@ -908,7 +946,7 @@ impl ScriptRuntime {
     /// The event bubbles, is not composed or cancelable. User activation dispatch is owned by
     /// `PageTaskRunner`; this method is a low-level host dispatch hook for deterministic tests.
     pub fn dispatch_change(&mut self, target: NodeId) -> Result<bool, ScriptError> {
-        self.dispatch_simple_event(target, "change")
+        self.dispatch_simple_event(target, "change", 0)
     }
 
     /// Dispatches one trusted-fixture `select` event on an existing element.
@@ -916,7 +954,7 @@ impl ScriptRuntime {
     /// User selection changes are queued by `PageTaskRunner`; this method is a low-level host
     /// dispatch hook for deterministic tests and task schedulers.
     pub fn dispatch_select_event(&mut self, target: NodeId) -> Result<bool, ScriptError> {
-        self.dispatch_simple_event(target, "select")
+        self.dispatch_simple_event(target, "select", 0)
     }
 
     /// Queues a selection event target for delivery by the owning page task scheduler.
@@ -937,6 +975,7 @@ impl ScriptRuntime {
         &mut self,
         target: NodeId,
         event_type: &'static str,
+        detail: i32,
     ) -> Result<bool, ScriptError> {
         let Some((runtime, generation, node)) = self.dom_binding.event_dispatch_target(target)
         else {
@@ -952,6 +991,7 @@ impl ScriptRuntime {
             runtime,
             generation,
             node,
+            detail,
         );
         let interrupted = self.interrupt_state.get().tripped;
         if result.is_err() {
@@ -1338,7 +1378,7 @@ fn bounded_js_string(
 #[cfg(test)]
 mod tests {
     use super::{
-        JobPumpStopReason, MAX_CLICK_LISTENERS, MAX_EVENT_LISTENERS_PER_DOCUMENT,
+        ClickEventDetail, JobPumpStopReason, MAX_CLICK_LISTENERS, MAX_EVENT_LISTENERS_PER_DOCUMENT,
         MAX_EXCEPTION_MESSAGE_BYTES, MAX_JOBS_PER_PUMP, ScriptBeforeInputDispatchOutcome,
         ScriptClickDispatchOutcome, ScriptDoubleClickDispatchOutcome, ScriptError, ScriptInputType,
         ScriptKey, ScriptKeyDownDispatchOutcome, ScriptLimits, ScriptRuntime,
@@ -3828,6 +3868,45 @@ mod tests {
         assert_eq!(
             runtime.dispatch_click_with_outcome(NodeId::from_index(3).unwrap()),
             Ok(ScriptClickDispatchOutcome::default())
+        );
+    }
+
+    #[test]
+    fn click_and_double_click_expose_bounded_frozen_detail_values() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "const action = document.getElementById('action'); const status = document.getElementById('status').firstChild; const record = event => { status.data += event.type + ':' + event.detail + ':' + Object.isFrozen(event) + ':' + Reflect.set(event, 'detail', 9) + ':' + event.detail + '|'; }; action.addEventListener('click', record); action.addEventListener('dblclick', record);"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        for detail in [
+            ClickEventDetail::PrimaryPointerClick,
+            ClickEventDetail::PrimaryPointerDoubleClick,
+            ClickEventDetail::KeyboardActivation,
+        ] {
+            assert!(
+                runtime
+                    .dispatch_click_with_detail_outcome(action, detail)
+                    .expect("click dispatch succeeds")
+                    .listeners_invoked
+            );
+        }
+        assert!(
+            runtime
+                .dispatch_double_click_with_outcome(action)
+                .expect("double-click dispatch succeeds")
+                .listeners_invoked
+        );
+
+        assert_eq!(
+            runtime.evaluate("document.getElementById('status').textContent"),
+            Ok(ScriptValue::String(
+                "Readyclick:1:true:false:1|click:2:true:false:2|click:0:true:false:0|dblclick:2:true:false:2|".into()
+            ))
         );
     }
 

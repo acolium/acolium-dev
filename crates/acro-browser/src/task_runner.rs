@@ -750,7 +750,7 @@ impl PageTaskRunner {
                     if let Some(offset) = caret_offset {
                         set_click_caret(runtime, target, offset);
                     }
-                    BrowserTask::new(task.generation(), BrowserTaskEvent::Click { target })
+                    task
                 }
                 _ => task,
             };
@@ -829,14 +829,18 @@ impl PageTaskRunner {
                     };
                     activated_checkable =
                         checkbox_activation.is_some() || radio_activation.is_some();
-                    let control_outcome = dispatch(
-                        BrowserTask::new(
-                            task.generation(),
-                            BrowserTaskEvent::Click { target: control },
-                        ),
-                        runtime,
-                    )
-                    .into();
+                    let control_event = match task.event() {
+                        BrowserTaskEvent::ClickAndDoubleClick { .. } => {
+                            BrowserTaskEvent::ClickAndDoubleClick {
+                                target: control,
+                                caret_offset: None,
+                            }
+                        }
+                        _ => BrowserTaskEvent::Click { target: control },
+                    };
+                    let control_outcome =
+                        dispatch(BrowserTask::new(task.generation(), control_event), runtime)
+                            .into();
                     let control_click_listener_error = control_outcome
                         .click
                         .is_some_and(|click| click.listener_error);
@@ -1405,7 +1409,7 @@ mod tests {
                     },
                 );
                 let source = format!(
-                    "const control = document.getElementById('{control_id}'); const status = document.getElementById('status').firstChild; {keydown_listener} control.addEventListener('click', () => {{ status.data += 'c'; }});"
+                    "const control = document.getElementById('{control_id}'); const status = document.getElementById('status').firstChild; {keydown_listener} control.addEventListener('click', event => {{ status.data += 'c' + event.detail; }});"
                 );
                 assert_eq!(runtime.evaluate(&source), Ok(ScriptValue::Undefined));
                 *listeners_registered = true;
@@ -1418,9 +1422,16 @@ mod tests {
                     runtime.dispatch_key_up(target, key.script_key(), shift),
                 ),
                 BrowserTaskEvent::Click { target }
+                | BrowserTaskEvent::ClickAndDoubleClick { target, .. }
                 | BrowserTaskEvent::KeyboardActivate { target, .. } => {
                     *click_dispatches += 1;
-                    PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(target))
+                    let detail = task
+                        .event()
+                        .click_detail()
+                        .expect("click dispatch tasks carry click detail");
+                    PageTaskDispatchOutcome::from(
+                        runtime.dispatch_click_with_detail_outcome(target, detail),
+                    )
                 }
                 _ => PageTaskDispatchOutcome::default(),
             }
@@ -1501,10 +1512,16 @@ mod tests {
         task: BrowserTask,
         runtime: &mut ScriptRuntime,
     ) -> PageTaskDispatchOutcome {
-        let BrowserTaskEvent::Click { target } = task.event() else {
-            return PageTaskDispatchOutcome::default();
+        let target = match task.event() {
+            BrowserTaskEvent::Click { target }
+            | BrowserTaskEvent::ClickAndDoubleClick { target, .. } => target,
+            _ => return PageTaskDispatchOutcome::default(),
         };
-        PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(target))
+        let detail = task
+            .event()
+            .click_detail()
+            .expect("click dispatch tasks carry click detail");
+        PageTaskDispatchOutcome::from(runtime.dispatch_click_with_detail_outcome(target, detail))
     }
 
     fn document_with_radio_group_and_status() -> (Document, NodeId, NodeId, NodeId) {
@@ -3087,7 +3104,7 @@ mod tests {
                     _ => String::new(),
                 }
             })),
-            Ok(Some("readyccc".to_owned()))
+            Ok(Some("readyc0c1c0".to_owned()))
         );
     }
 
@@ -4471,6 +4488,54 @@ mod tests {
     }
 
     #[test]
+    fn paired_label_click_preserves_second_click_detail_for_forwarded_control() {
+        let generation = generation();
+        let (document, label, checkbox, status_text) =
+            document_with_label_checkbox_and_status(false);
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::ClickAndDoubleClick {
+                target: label,
+                caret_offset: None,
+            },
+        );
+        enqueue(&mut runner, task);
+        let mut listeners_registered = false;
+
+        assert!(matches!(
+            runner.run_next(generation, |dispatch_task, runtime| {
+                if !listeners_registered {
+                    assert_eq!(
+                        runtime.evaluate(
+                            "const label = document.getElementById('label'); const checkbox = document.getElementById('checkbox'); const status = document.getElementById('status').firstChild; label.addEventListener('click', event => { status.data = 'label:' + event.detail; }); checkbox.addEventListener('click', event => { status.data += '|control:' + event.detail; }); checkbox.addEventListener('input', () => { status.data += '|input'; }); checkbox.addEventListener('change', () => { status.data += '|change'; }); label.addEventListener('dblclick', event => { status.data += '|dbl:' + event.detail; });"
+                        ),
+                        Ok(ScriptValue::Undefined)
+                    );
+                    listeners_registered = true;
+                }
+                dispatch_page_click(dispatch_task, runtime)
+            }),
+            PageTaskRunOutcome::CheckpointComplete { task: completed, .. } if completed == task
+        ));
+
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(checkbox),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some(true),
+                Some("label:2|control:2|input|change|dbl:2".to_owned())
+            ))
+        );
+    }
+
+    #[test]
     fn prevented_label_click_suppresses_associated_control_activation() {
         let generation = generation();
         let (document, label, checkbox, status_text) =
@@ -4628,15 +4693,22 @@ mod tests {
             if !listeners_registered {
                 assert_eq!(
                     runtime.evaluate(
-                        "const checkbox = document.getElementById('checkbox'); const status = document.getElementById('status').firstChild; checkbox.addEventListener('click', () => { status.data += '|click'; Promise.resolve().then(() => { status.data += '|micro-click'; }); }); checkbox.addEventListener('input', () => { status.data += '|input'; }); checkbox.addEventListener('change', () => { status.data += '|change'; }); checkbox.addEventListener('dblclick', event => { event.preventDefault(); status.data += '|dbl:' + checkbox.checked + ':' + event.defaultPrevented; Promise.resolve().then(() => { status.data += '|micro-dbl'; }); });"
+                    "const checkbox = document.getElementById('checkbox'); const status = document.getElementById('status').firstChild; checkbox.addEventListener('click', event => { status.data += '|click:' + event.detail; Promise.resolve().then(() => { status.data += '|micro-click'; }); }); checkbox.addEventListener('input', () => { status.data += '|input'; }); checkbox.addEventListener('change', () => { status.data += '|change'; }); checkbox.addEventListener('dblclick', event => { event.preventDefault(); status.data += '|dbl:' + event.detail + ':' + checkbox.checked + ':' + event.defaultPrevented; Promise.resolve().then(() => { status.data += '|micro-dbl'; }); });"
                     ),
                     Ok(ScriptValue::Undefined)
                 );
                 listeners_registered = true;
             }
             match task.event() {
-                BrowserTaskEvent::Click { target } => {
-                    PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(target))
+                BrowserTaskEvent::Click { target }
+                | BrowserTaskEvent::ClickAndDoubleClick { target, .. } => {
+                    let detail = task
+                        .event()
+                        .click_detail()
+                        .expect("click dispatch tasks carry click detail");
+                    PageTaskDispatchOutcome::from(
+                        runtime.dispatch_click_with_detail_outcome(target, detail),
+                    )
                 }
                 _ => PageTaskDispatchOutcome::default(),
             }
@@ -4655,7 +4727,7 @@ mod tests {
                     _ => String::new(),
                 }
             })),
-            Ok(Some("Ready|click|input|change|micro-click".to_owned()))
+            Ok(Some("Ready|click:1|input|change|micro-click".to_owned()))
         );
 
         let paired_click = BrowserTask::new(
@@ -4678,7 +4750,7 @@ mod tests {
                 }
             })),
             Ok(Some(
-                "Ready|click|input|change|micro-click|click|input|change|dbl:false:true|micro-click|micro-dbl"
+                "Ready|click:1|input|change|micro-click|click:2|input|change|dbl:2:false:true|micro-click|micro-dbl"
                     .to_owned()
             ))
         );
@@ -4693,14 +4765,20 @@ mod tests {
         let task = click(generation, second.index());
         enqueue(&mut runner, task);
 
-        let outcome = runner.run_next(generation, |_, runtime| {
+        let outcome = runner.run_next(generation, |dispatch_task, runtime| {
             assert_eq!(
                 runtime.evaluate(
-                    "const first = document.getElementById('first'); const second = document.getElementById('second'); const status = document.getElementById('status'); second.addEventListener('click', () => { status.firstChild.data = `click:${first.checked}:${second.checked}`; }); second.addEventListener('input', () => { status.firstChild.data += '|input'; }); second.addEventListener('change', () => { status.firstChild.data += '|change'; });"
+                    "const first = document.getElementById('first'); const second = document.getElementById('second'); const status = document.getElementById('status'); second.addEventListener('click', event => { status.firstChild.data = `click:${first.checked}:${second.checked}:${event.detail}`; }); second.addEventListener('input', () => { status.firstChild.data += '|input'; }); second.addEventListener('change', () => { status.firstChild.data += '|change'; });"
                 ),
                 Ok(ScriptValue::Undefined)
             );
-            PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(second))
+            let detail = dispatch_task
+                .event()
+                .click_detail()
+                .expect("keyboard activation carries click detail");
+            PageTaskDispatchOutcome::from(
+                runtime.dispatch_click_with_detail_outcome(second, detail),
+            )
         });
 
         assert!(matches!(
@@ -4719,7 +4797,7 @@ mod tests {
             Ok((
                 Some(false),
                 Some(true),
-                Some("click:false:true|input|change".to_owned())
+                Some("click:false:true:1|input|change".to_owned())
             ))
         );
     }
@@ -4739,14 +4817,20 @@ mod tests {
         );
         enqueue(&mut runner, task);
 
-        let outcome = runner.run_next(generation, |_, runtime| {
+        let outcome = runner.run_next(generation, |dispatch_task, runtime| {
             assert_eq!(
                 runtime.evaluate(
-                    "const first = document.getElementById('first'); const second = document.getElementById('second'); const status = document.getElementById('status'); second.addEventListener('click', () => { status.firstChild.data = `click:${first.checked}:${second.checked}`; }); second.addEventListener('input', () => { status.firstChild.data += '|input'; }); second.addEventListener('change', () => { status.firstChild.data += '|change'; });"
+                    "const first = document.getElementById('first'); const second = document.getElementById('second'); const status = document.getElementById('status'); second.addEventListener('click', event => { status.firstChild.data = `click:${first.checked}:${second.checked}:${event.detail}`; }); second.addEventListener('input', () => { status.firstChild.data += '|input'; }); second.addEventListener('change', () => { status.firstChild.data += '|change'; });"
                 ),
                 Ok(ScriptValue::Undefined)
             );
-            PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(second))
+            let detail = dispatch_task
+                .event()
+                .click_detail()
+                .expect("keyboard activation carries click detail");
+            PageTaskDispatchOutcome::from(
+                runtime.dispatch_click_with_detail_outcome(second, detail),
+            )
         });
 
         assert!(matches!(
@@ -4765,7 +4849,7 @@ mod tests {
             Ok((
                 Some(false),
                 Some(true),
-                Some("click:false:true|input|change".to_owned())
+                Some("click:false:true:0|input|change".to_owned())
             ))
         );
     }

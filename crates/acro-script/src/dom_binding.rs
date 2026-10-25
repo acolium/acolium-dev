@@ -343,7 +343,7 @@ const DOM_BOOTSTRAP: &str = r#"
     wrapperRuntime = null;
     wrapperGeneration = null;
   };
-  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null, pointerEvent = null) => {
+  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null, pointerEvent = null, detail = 0) => {
     const isClick = type === "click";
     const isDoubleClick = type === "dblclick";
     const isKeyDown = type === "keydown";
@@ -409,6 +409,7 @@ const DOM_BOOTSTRAP: &str = r#"
     let immediatePropagationStopped = false;
     const eventInit = {
       type,
+      detail,
       target,
       get currentTarget() { return dispatchState.currentTarget; },
       get eventPhase() { return dispatchState.eventPhase; },
@@ -528,10 +529,10 @@ const DOM_BOOTSTRAP: &str = r#"
     }
     return 1;
   };
-  const dispatchClick = (runtimeId, generationId, node) =>
-    dispatchEvent("click", runtimeId, generationId, node, "", false);
-  const dispatchFixtureEvent = (type, runtimeId, generationId, node, key, shiftKey) =>
-    dispatchEvent(type, runtimeId, generationId, node, key, shiftKey);
+  const dispatchClick = (runtimeId, generationId, node, detail) =>
+    dispatchEvent("click", runtimeId, generationId, node, "", false, null, null, detail);
+  const dispatchFixtureEvent = (type, runtimeId, generationId, node, key, shiftKey, detail = 0) =>
+    dispatchEvent(type, runtimeId, generationId, node, key, shiftKey, null, null, detail);
   const dispatchTextEdit = (type, runtimeId, generationId, node, hasData, data, inputType) =>
     dispatchEvent(type, runtimeId, generationId, node, "", false, { hasData, data, inputType });
   const dispatchPointerEvent = (type, runtimeId, generationId, node, clientX, clientY, buttons) =>
@@ -816,12 +817,15 @@ impl DomBindingControls {
         runtime_id: u64,
         generation_id: u64,
         node_id: usize,
+        detail: i32,
     ) -> JsResult<u32> {
         context.with(|ctx| {
-            self.dispatch_click
-                .clone()
-                .restore(&ctx)?
-                .call((runtime_id, generation_id, node_id))
+            self.dispatch_click.clone().restore(&ctx)?.call((
+                runtime_id,
+                generation_id,
+                node_id,
+                detail,
+            ))
         })
     }
 
@@ -832,6 +836,7 @@ impl DomBindingControls {
         runtime_id: u64,
         generation_id: u64,
         node_id: usize,
+        detail: i32,
     ) -> JsResult<u32> {
         context.with(|ctx| {
             self.dispatch_event.clone().restore(&ctx)?.call((
@@ -841,6 +846,7 @@ impl DomBindingControls {
                 node_id,
                 "",
                 false,
+                detail,
             ))
         })
     }

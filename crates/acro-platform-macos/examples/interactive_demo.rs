@@ -3950,7 +3950,13 @@ mod demo {
                     | BrowserTaskEvent::ClickWithTextInputCaret { target, .. }
                     | BrowserTaskEvent::ClickAndDoubleClick { target, .. }
                     | BrowserTaskEvent::KeyboardActivate { target, .. } => {
-                        PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(target))
+                        let detail = task
+                            .event()
+                            .click_detail()
+                            .expect("click dispatch tasks carry click detail");
+                        PageTaskDispatchOutcome::from(
+                            runtime.dispatch_click_with_detail_outcome(target, detail),
+                        )
                     }
                     BrowserTaskEvent::KeyDown { target, key, shift } => {
                         PageTaskDispatchOutcome::from(runtime.dispatch_key_down_with_outcome(
