@@ -987,6 +987,7 @@ fn layout_document_with_tab_refinement_limit(
                                 node: node_id,
                                 style,
                                 measurer,
+                                scratch: &mut text_scratch,
                             },
                             value,
                             &mut measurement,
@@ -2728,6 +2729,7 @@ struct TextInputFragmentContext<'a> {
     node: NodeId,
     style: ComputedStyle,
     measurer: &'a dyn TextMeasurer,
+    scratch: &'a mut LayoutTextScratch,
 }
 
 fn append_text_input_fragment(
@@ -2747,86 +2749,125 @@ fn append_text_input_fragment(
             .push(rendered_value)
             .map_err(|_| LayoutError::TooManyTextResources)?;
         let mut first_fragment = None;
-        let mut line_start = 0usize;
-        for (line_index, line) in rendered_value
-            .split('\n')
-            .take(measurement.visible_line_count)
-            .enumerate()
-        {
-            let source_line = line;
-            let line = &source_line
-                [..text_input_rendered_prefix_len(source_line, MAX_TEXT_INPUT_RENDER_BYTES)];
-            if !line.is_empty() {
-                let shaped = context.measurer.shape_styled(
-                    line,
-                    context.style.font_size,
-                    context.style.font_weight,
-                    context.style.italic,
-                    TextDirection::LeftToRight,
-                );
-                let size = shaped.as_ref().map_or_else(
-                    || {
-                        context.measurer.measure_styled(
-                            line,
-                            context.style.font_size,
-                            context.style.font_weight,
-                            context.style.italic,
-                        )
-                    },
-                    |shaped| Size::new(shaped.advance, shaped.line_height),
-                );
-                if !size.width.is_finite()
-                    || size.width < 0.0
-                    || !size.height.is_finite()
-                    || size.height < 0.0
-                {
-                    return Err(LayoutError::InvalidTextMetrics);
-                }
-                let range_len =
-                    u32::try_from(line.len()).map_err(|_| LayoutError::TextNodeTooLarge)?;
-                let source_start =
-                    u32::try_from(line_start).map_err(|_| LayoutError::TextNodeTooLarge)?;
-                let shaped_text = shaped
-                    .map(|shaped| text_resources.push_shaped(shaped))
-                    .transpose()
-                    .map_err(|_| LayoutError::TooManyTextResources)?;
-                let index = fragments.len();
-                fragments.push(TextFragment {
-                    node: context.node,
-                    source,
-                    range: TextRange {
-                        start: source_start,
-                        len: range_len,
-                    },
-                    shaped_text,
-                    rect: Rect::new(
-                        geometry.rect.origin.x,
-                        geometry.rect.origin.y
-                            + line_index as f32 * measurement.text_metrics.line_height,
-                        size.width,
-                        size.height,
-                    ),
-                    clip_rect: Some(geometry.clip_rect),
-                    baseline_y: geometry.baseline_y
-                        + line_index as f32 * measurement.text_metrics.line_height,
-                    baseline_follows_line: false,
-                    selectable: false,
-                    selection_enabled: true,
-                    color: context.style.color,
-                    text_decoration_line: TextDecorationLine::None,
-                    text_decoration_style: context.style.text_decoration_style,
-                    text_decoration_color: context.style.text_decoration_color,
-                    cursor: context.style.cursor,
-                    pointer_events: context.style.pointer_events,
-                    font_size: context.style.font_size,
-                    font_weight: context.style.font_weight,
-                    italic: context.style.italic,
-                    link_target: None,
-                    link_node: None,
-                });
-                first_fragment.get_or_insert(index);
+        let mut hard_line_start = 0usize;
+        let mut visible_line_index = 0usize;
+        for source_line in rendered_value.split('\n') {
+            if visible_line_index >= measurement.visible_line_count {
+                break;
             }
-            line_start = line_start
+            if source_line.is_empty() {
+                visible_line_index += 1;
+                hard_line_start = hard_line_start
+                    .saturating_add(source_line.len())
+                    .saturating_add(1);
+                continue;
+            }
+            context.scratch.cluster_metrics.clear();
+            context.scratch.prepared_segments.clear();
+            append_segment_cluster_metrics(
+                source_line,
+                0..source_line.len(),
+                TextDirection::LeftToRight,
+                context.style.font_size,
+                context.style.font_weight,
+                context.style.italic,
+                context.measurer,
+                &mut context.scratch.cluster_metrics,
+                &mut context.scratch.prepared_segments,
+            )?;
+            let planned_lines = plan_layout_text_lines(
+                source_line,
+                &context.scratch.cluster_metrics,
+                None,
+                None,
+                None,
+                measurement.content_width,
+                TextWrapMode::Anywhere,
+                WordBreakMode::Normal,
+                &mut context.scratch.line_plan,
+            )?;
+            for line in planned_lines
+                .iter()
+                .take(measurement.visible_line_count - visible_line_index)
+            {
+                let line_start = line.range.start as usize;
+                let line_end = line_start + line.range.len as usize;
+                let line_text = source_line
+                    .get(line_start..line_end)
+                    .ok_or(LayoutError::InvalidTextMetrics)?;
+                if !line_text.is_empty() {
+                    let shaped = context.measurer.shape_styled(
+                        line_text,
+                        context.style.font_size,
+                        context.style.font_weight,
+                        context.style.italic,
+                        TextDirection::LeftToRight,
+                    );
+                    let size = shaped.as_ref().map_or_else(
+                        || {
+                            context.measurer.measure_styled(
+                                line_text,
+                                context.style.font_size,
+                                context.style.font_weight,
+                                context.style.italic,
+                            )
+                        },
+                        |shaped| Size::new(shaped.advance, shaped.line_height),
+                    );
+                    if !size.width.is_finite()
+                        || size.width < 0.0
+                        || !size.height.is_finite()
+                        || size.height < 0.0
+                    {
+                        return Err(LayoutError::InvalidTextMetrics);
+                    }
+                    let range_len = u32::try_from(line_text.len())
+                        .map_err(|_| LayoutError::TextNodeTooLarge)?;
+                    let source_start = u32::try_from(hard_line_start + line_start)
+                        .map_err(|_| LayoutError::TextNodeTooLarge)?;
+                    let shaped_text = shaped
+                        .map(|shaped| text_resources.push_shaped(shaped))
+                        .transpose()
+                        .map_err(|_| LayoutError::TooManyTextResources)?;
+                    let index = fragments.len();
+                    fragments.push(TextFragment {
+                        node: context.node,
+                        source,
+                        range: TextRange {
+                            start: source_start,
+                            len: range_len,
+                        },
+                        shaped_text,
+                        rect: Rect::new(
+                            geometry.rect.origin.x,
+                            geometry.rect.origin.y
+                                + visible_line_index as f32 * measurement.text_metrics.line_height,
+                            size.width,
+                            size.height,
+                        ),
+                        clip_rect: Some(geometry.clip_rect),
+                        baseline_y: geometry.baseline_y
+                            + visible_line_index as f32 * measurement.text_metrics.line_height,
+                        baseline_follows_line: false,
+                        selectable: false,
+                        selection_enabled: true,
+                        color: context.style.color,
+                        text_decoration_line: TextDecorationLine::None,
+                        text_decoration_style: context.style.text_decoration_style,
+                        text_decoration_color: context.style.text_decoration_color,
+                        cursor: context.style.cursor,
+                        pointer_events: context.style.pointer_events,
+                        font_size: context.style.font_size,
+                        font_weight: context.style.font_weight,
+                        italic: context.style.italic,
+                        link_target: None,
+                        link_node: None,
+                    });
+                    first_fragment.get_or_insert(index);
+                }
+                visible_line_index += 1;
+            }
+            hard_line_start = hard_line_start
                 .saturating_add(source_line.len())
                 .saturating_add(1);
         }
@@ -11259,8 +11300,22 @@ mod tests {
                 })
                 .collect::<Vec<_>>()
         };
-        assert_eq!(line_text(&clean_lines), ["one", "two", "three"]);
-        assert_eq!(line_text(&dirty_lines), ["live", "value"]);
+        assert_eq!(line_text(&clean_lines), ["one", "two", "thre"]);
+        assert_eq!(line_text(&dirty_lines), ["live", "valu"]);
+        let ranges_for = |fragments: &[&super::TextFragment]| {
+            fragments
+                .iter()
+                .map(|fragment| (fragment.range.start, fragment.range.len))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ranges_for(&clean_lines), [(0, 3), (4, 3), (8, 4)]);
+        assert_eq!(ranges_for(&dirty_lines), [(0, 4), (5, 4)]);
+        assert!(
+            clean_lines
+                .iter()
+                .chain(&dirty_lines)
+                .all(|fragment| fragment.rect.size.width <= 32.0)
+        );
         assert!(
             clean_lines
                 .iter()
