@@ -5,7 +5,9 @@ Date: 2026-10-26
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Latest commit: `25b553cc17ba11d8cc7f81bfd0ca21f597edc01c` (`test: refresh user-select render snapshots`), after `f8e01e199668ab955b849616123f6760f1c46ecc` (`docs: plan render trace snapshot repair`). The latest production-code commit remains `cc10deca24b2404e88e35926b99586133212cbed` (`dom: resolve explicit radio form owners`), which uses one resolved radio-group key across checkedness, activation rollback, `:checked`, Tab grouping and arrow navigation.
+- Latest production-code commit: `cc10deca24b2404e88e35926b99586133212cbed` (`dom: resolve explicit radio form owners`), which uses one resolved radio-group key across checkedness, activation rollback, `:checked`, Tab grouping and arrow navigation.
+- The trace-repair commits after it are `f8e01e199668ab955b849616123f6760f1c46ecc` (`docs: plan render trace snapshot repair`) and `25b553cc17ba11d8cc7f81bfd0ca21f597edc01c` (`test: refresh user-select render snapshots`); both reviews and the verification are recorded below.
+- The textarea handover commit `dbd9d0c3fc8a3c90667f6178cd20be1979c20438` was reviewed against `25b553cc17ba11d8cc7f81bfd0ca21f597edc01c`. Its exact GPT-6 Luna High review found one medium handover-completeness issue: it omitted its own exact commit identity and review state from repository state and the recent-commits list. The reviewer confirmed the exact HEAD and parent, a clean worktree and clean diff checks, and found the textarea target and sequence coherent against source/docs. No tests were run for this docs-only commit. This correction records that finding before implementation begins.
 - Exact GPT-6 Luna High review of `25b553cc17ba11d8cc7f81bfd0ca21f597edc01c` found no actionable findings, confirmed the requested HEAD and a clean worktree, and verified both traces differ from their parents only by the generated `user_select` and `selection_enabled` fields. It passed `git diff --check` and confirmed `.github/workflows/` is absent; the reviewer did not rerun trace generation or tests.
 - Exact GPT-6 Luna High review of `f8e01e199668ab955b849616123f6760f1c46ecc` found no actionable findings, confirmed its exact commit and clean worktree, and passed `git diff-tree --check` and `./scripts/assert-no-ci.sh`. It ran no tests because it changed only the handover.
 - Exact GPT-6 Luna High review of `cc10deca24b2404e88e35926b99586133212cbed` found no actionable findings and confirmed HEAD/commit identity, a clean worktree and `git diff --check`. The reviewer did not independently run tests or benchmarks; verification below records the coordinator's runs.
@@ -70,6 +72,9 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 ## Commits created since the preceding handover
 
 - `cc10deca24b2404e88e35926b99586133212cbed` — `dom: resolve explicit radio form owners`; the exact GPT-6 Luna High review found no actionable findings, verified the hash and clean tree, and passed `git diff --check`.
+- `f8e01e199668ab955b849616123f6760f1c46ecc` — `docs: plan render trace snapshot repair`; exact GPT-6 Luna High review found no actionable findings and passed `git diff-tree --check` and `./scripts/assert-no-ci.sh`; no tests were run for the docs-only change.
+- `25b553cc17ba11d8cc7f81bfd0ca21f597edc01c` — `test: refresh user-select render snapshots`; exact GPT-6 Luna High review found no actionable findings and confirmed only the generated `user_select` and `selection_enabled` fields differ. The coordinator's render smoke and full local gate passed.
+- `dbd9d0c3fc8a3c90667f6178cd20be1979c20438` — `docs: plan textarea interaction support`; exact GPT-6 Luna High review found one medium omission: the handover lacked its own commit identity/review state in the repository-state and recent-commit sections. The reviewer verified exact HEAD/parent, clean worktree and diff checks, and source/doc alignment for the bounded target; no tests were run.
 
 - `72d0236` — `docs: hand over double-click event support`; fresh GPT-6 Luna High review found no actionable findings and confirmed the proposed detail target against current UI Events/Pointer Events semantics.
 - `7481fbc` — `input: expose bounded click event detail`; fresh GPT-6 Luna High exact-commit review found no actionable findings. It inspected queue, runner, runtime dispatch, label forwarding and ordering; it did not run tests.
@@ -180,7 +185,7 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 
 ## Why this handover was prepared
 
-The render snapshot correction passed render smoke and the full local gate, and its exact GPT-6 Luna High review found no actionable findings. The next bounded step begins the currently missing live multiline text-control behavior for trusted fixtures. Native physical input, full CSS/ECMAScript conformance, form submission and external-page execution remain unverified. This handover must be committed and exact-commit reviewed before any textarea implementation commit.
+The render snapshot correction passed render smoke and the full local gate, and its exact GPT-6 Luna High review found no actionable findings. The `dbd9d0c3` handover commit set the textarea target, but its exact review found that the commit identity and review outcome were missing from the repository-state and recent-commit records. This correction records that evidence before any textarea implementation commit. Native physical input, full CSS/ECMAScript conformance, form submission and external-page execution remain unverified.
 
 ## Next bounded target
 
