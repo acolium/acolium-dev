@@ -582,6 +582,12 @@ const DOM_BOOTSTRAP: &str = r#"
       set(value) { bridge.setInputValue(handleFor(this), toDOMString(value)); }
     },
     select: { value() { bridge.selectTextInput(handleFor(this)); } },
+    selectionStart: {
+      get() { return bridge.inputSelectionOffset(handleFor(this), false) ?? null; }
+    },
+    selectionEnd: {
+      get() { return bridge.inputSelectionOffset(handleFor(this), true) ?? null; }
+    },
     disabled: {
       get() { return bridge.disabled(handleFor(this)); },
       set(value) { bridge.setDisabled(handleFor(this), !!value); }
@@ -1251,6 +1257,20 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "inputSelectionOffset",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, is_end: bool| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    read_text_input_selection_offset(&state, handle, is_end)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "disabled",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -1557,6 +1577,25 @@ fn select_text_input_value(
         .select_all_text_input_value(handle.node_id)
         .map(|_| ())
         .map_err(DocumentBindingError::Dom)
+}
+
+fn read_text_input_selection_offset(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    is_end: bool,
+) -> Result<Option<usize>, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
+        return Err(DocumentBindingError::WrongNodeKind);
+    };
+    if !element.tag_name.eq_ignore_ascii_case("input") {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    let Some((start, end)) = document.text_input_selection_offsets_utf16(handle.node_id) else {
+        return Ok(None);
+    };
+    Ok(Some(if is_end { end } else { start }))
 }
 
 fn read_disabled_attribute(

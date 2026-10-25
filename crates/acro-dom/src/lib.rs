@@ -1108,7 +1108,11 @@ impl Document {
             .iter()
             .find(|attribute| attribute.name.eq_ignore_ascii_case("value"))
             .map_or("", |attribute| attribute.value.as_ref());
-        Some(Cow::Owned(sanitize_text_input_value(value)))
+        Some(if value.bytes().any(|byte| matches!(byte, b'\r' | b'\n')) {
+            Cow::Owned(sanitize_text_input_value(value))
+        } else {
+            Cow::Borrowed(value)
+        })
     }
 
     /// Returns the insertion caret's UTF-8 byte offset in a supported text-state input.
@@ -1159,6 +1163,26 @@ impl Document {
             .and_then(|state| state.selection_anchor)? as usize;
         let focus = self.text_input_caret_offset(id)?;
         (anchor != focus).then_some((anchor.min(focus), anchor.max(focus)))
+    }
+
+    /// Returns selection endpoints as UTF-16 code-unit offsets for a supported text-state input.
+    ///
+    /// A collapsed selection returns the caret offset twice. The conversion reads the existing
+    /// grapheme-safe UTF-8 state and does not retain JavaScript-specific selection data.
+    #[must_use]
+    pub fn text_input_selection_offsets_utf16(&self, id: NodeId) -> Option<(usize, usize)> {
+        let value = self.text_input_value_cow(id)?;
+        let (start, end) = match self.text_input_selection_range(id) {
+            Some(range) => range,
+            None => {
+                let caret = self.text_input_caret_offset(id)?;
+                (caret, caret)
+            }
+        };
+        let prefix = value.get(..start)?;
+        let selected = value.get(start..end)?;
+        let start_utf16 = prefix.encode_utf16().count();
+        Some((start_utf16, start_utf16 + selected.encode_utf16().count()))
     }
 
     /// Moves the insertion caret by grapheme boundaries or to a value endpoint.

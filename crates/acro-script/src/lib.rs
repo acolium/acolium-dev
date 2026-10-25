@@ -2869,6 +2869,144 @@ mod tests {
     }
 
     #[test]
+    fn input_selection_endpoint_properties_report_utf16_offsets() {
+        let mut document = Document::new();
+        let value = "A👨‍👩‍👧‍👦e\u{301}🙂";
+        let value_bytes = value.len();
+        let value_utf16 = value.encode_utf16().count();
+        let after_family_bytes = "A👨‍👩‍👧‍👦".len();
+        let after_family_utf16 = "A👨‍👩‍👧‍👦".encode_utf16().count();
+        let text_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "A\r\n👨‍👩‍👧‍👦e\u{301}🙂"),
+                    Attribute::new("readonly", ""),
+                ],
+            )
+            .expect("text input fits default document limits");
+        let empty_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "empty-input"),
+                    Attribute::new("type", "text"),
+                ],
+            )
+            .expect("empty text input fits default document limits");
+        let search_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "search-input"),
+                    Attribute::new("type", "search"),
+                ],
+            )
+            .expect("search input fits default document limits");
+        let checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "checkbox"),
+                    Attribute::new("type", "checkbox"),
+                ],
+            )
+            .expect("checkbox fits default document limits");
+        let div = document
+            .create_element("div", vec![Attribute::new("id", "div")])
+            .expect("div fits default document limits");
+        for node in [text_input, empty_input, search_input, checkbox, div] {
+            document
+                .append_child(document.root(), node)
+                .expect("element is detached");
+        }
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(&format!(
+                "globalThis.input = document.getElementById('text-input'); \
+                 input.selectionStart === {value_utf16} && \
+                 input.selectionEnd === {value_utf16}"
+            )),
+            Ok(ScriptValue::Boolean(true)),
+            "the unset caret follows the sanitized live value and uses UTF-16 code units"
+        );
+        assert_eq!(
+            runtime.with_document_mut(|document| {
+                document.set_text_input_caret_offset(text_input, after_family_bytes)
+            }),
+            Ok(Ok(true))
+        );
+        assert_eq!(
+            runtime.evaluate(&format!(
+                "input.selectionStart === {after_family_utf16} && \
+                 input.selectionEnd === {after_family_utf16}"
+            )),
+            Ok(ScriptValue::Boolean(true)),
+            "a collapsed caret after an astral grapheme maps to its UTF-16 code-unit offset"
+        );
+        assert_eq!(
+            runtime.with_document_mut(|document| {
+                document.set_text_input_selection_offsets(text_input, value_bytes, 1)
+            }),
+            Ok(Ok(true))
+        );
+        assert_eq!(
+            runtime.evaluate(&format!(
+                "input.selectionStart === 1 && input.selectionEnd === {value_utf16}"
+            )),
+            Ok(ScriptValue::Boolean(true)),
+            "reverse selections expose ordered endpoints"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "input.value = 'é🙂'; \
+                 input.selectionStart === 4 && input.selectionEnd === 4"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "dirty combining and astral values report their current collapsed offset"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "input.select(); \
+                 input.selectionStart === 0 && input.selectionEnd === 4"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "select() updates the same read-only endpoint properties"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "const empty = document.getElementById('empty-input'); \
+                 empty.selectionStart === 0 && empty.selectionEnd === 0 && \
+                 document.getElementById('search-input').selectionStart === null && \
+                 document.getElementById('search-input').selectionEnd === null && \
+                 document.getElementById('checkbox').selectionStart === null && \
+                 document.getElementById('checkbox').selectionEnd === null"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "empty supported inputs return zero and unsupported input types return null"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), \
+                 'selectionStart').set === undefined && \
+                 Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), \
+                 'selectionEnd').set === undefined"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "selection endpoints are read-only properties"
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('div').selectionStart"),
+            Err(ScriptError::EvaluationFailed),
+            "non-input receivers reject selection access through the existing binding error"
+        );
+    }
+
+    #[test]
     fn disabled_property_reports_own_attribute_not_fieldset_inheritance() {
         let mut document = Document::new();
         let fieldset = document
