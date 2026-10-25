@@ -11,7 +11,7 @@ mod demo {
         BrowserTaskQueue, DocumentSnapshot, DocumentSnapshotLimits, DocumentSnapshotTakeOutcome,
         KeyboardActivationKey, NavigationController, NavigationGeneration,
         PAGE_WORKER_DISPATCH_RESULT_CAPACITY, PageDispatchDiagnostics, PageTaskDispatchOutcome,
-        PageWorker, PageWorkerDispatchResult, PageWorkerSubmitOutcome,
+        PageWorker, PageWorkerDispatchResult, PageWorkerSubmitOutcome, TextareaVisualCaretTarget,
     };
     use acro_dom::{Document, ElementData, NodeKind};
     use acro_engine::{
@@ -27,7 +27,7 @@ mod demo {
         ContentViewport, ElementClickController, ElementKeyboardController,
         ImageSelectionController, LinkInteractionController, NavigationRequest, TextNavigationKey,
         TextSelectionController, clipped_outline_rects, hit_text_input_caret,
-        pointer_drag_threshold_exceeded,
+        pointer_drag_threshold_exceeded, text_input_visual_vertical_target,
     };
     use acro_paint::{DisplayCommand, HitTestItem};
     use acro_platform::{
@@ -39,7 +39,7 @@ mod demo {
     use acro_style::{Color, Display, Visibility};
     use unicode_segmentation::UnicodeSegmentation;
 
-    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-radio-one, #fixture-radio-two { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-radio-one:checked, #fixture-radio-two:checked { background-color: #16a34a; } #fixture-radio-one:focus, #fixture-radio-two:focus { background-color: #facc15; } #fixture-radio-one:checked:focus, #fixture-radio-two:checked:focus { background-color: #16a34a; } #fixture-radio-one:active, #fixture-radio-two:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; } label[for] { cursor: pointer; }</style></head><body id=\"fixture-page\">\
+    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-radio-one, #fixture-radio-two { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-radio-one:checked, #fixture-radio-two:checked { background-color: #16a34a; } #fixture-radio-one:focus, #fixture-radio-two:focus { background-color: #facc15; } #fixture-radio-one:checked:focus, #fixture-radio-two:checked:focus { background-color: #16a34a; } #fixture-radio-one:active, #fixture-radio-two:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #fixture-textarea { width: 200px; height: 72px; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; } label[for] { cursor: pointer; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, drag across an image, or drag within the text input to select its value.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
@@ -60,8 +60,8 @@ mod demo {
         <p>The local image selection copies its alt text when bitmap clipboard export is absent.</p>\
         <h2 id=\"picture\">Image selection</h2>\
         <p><img src=\"explicit.png\" width=\"80\" height=\"36\" alt=\"specimen\"> <a href=\"details.html#destination\"><img src=\"explicit.png\" width=\"80\" height=\"36\" alt=\"linked specimen\"></a></p>\
-        <p><a href=\"#top\">Return to the top</a></p>\
-        </body></html>";
+        <p><label id=\"fixture-textarea-label\" for=\"fixture-textarea\">Multiline text area:</label><br><textarea id=\"fixture-textarea\" cols=\"24\" rows=\"3\">First row wraps across the small textarea width.&#10;Short row&#10;Last row.</textarea></p>\
+        <p><a href=\"#top\">Return to the top</a></p></body></html>";
 
     const DETAILS_HTML: &str = "<!doctype html><html><body>\
         <h1 id=\"top\">Local details</h1>\
@@ -94,6 +94,7 @@ mod demo {
     const PENDING_DEFAULT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_TAB_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_RADIO_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
+    const PENDING_TEXTAREA_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_LABEL_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
 
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -829,6 +830,21 @@ mod demo {
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct PendingTextareaNavigation {
+        dispatch_result_id: u64,
+        generation: NavigationGeneration,
+        target: acro_foundation::NodeId,
+        key: BrowserKey,
+        shift: bool,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct CompletedTextareaNavigation {
+        pending: PendingTextareaNavigation,
+        event_matches: bool,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     struct PendingLabelDefault {
         dispatch_result_id: u64,
         generation: NavigationGeneration,
@@ -957,6 +973,32 @@ mod demo {
             pending,
             event_matches,
             allowed,
+        })
+    }
+
+    fn take_completed_textarea_navigation(
+        pending_defaults: &mut VecDeque<PendingTextareaNavigation>,
+        generation: NavigationGeneration,
+        result: PageWorkerDispatchResult,
+    ) -> Option<CompletedTextareaNavigation> {
+        let dispatch_result_id = result.task.dispatch_result_id()?;
+        let index = pending_defaults
+            .iter()
+            .position(|pending| pending.dispatch_result_id == dispatch_result_id)?;
+        let pending = pending_defaults.remove(index)?;
+        let event_matches = pending.generation == generation
+            && result.task.generation() == pending.generation
+            && matches!(
+                result.task.event(),
+                BrowserTaskEvent::KeyDown {
+                    target,
+                    key,
+                    shift,
+                } if target == pending.target && key == pending.key && shift == pending.shift
+            );
+        Some(CompletedTextareaNavigation {
+            pending,
+            event_matches,
         })
     }
 
@@ -2361,6 +2403,25 @@ mod demo {
                 NodeKind::Element(element) if is_text_input_element(element)
             );
             (is_text_input
+                && document.supported_form_control_is_disabled(target) != Some(true)
+                && self.scene_has_element_hit_in_document(target, document))
+            .then_some(target)
+        }
+
+        #[cfg(test)]
+        fn fixture_keyboard_textarea(&self) -> Option<acro_foundation::NodeId> {
+            if self.navigation.location().page != FixturePage::Index
+                || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
+            {
+                return None;
+            }
+            let (_, document) = self.retained_document.as_ref()?;
+            let target = element_with_id(document, "fixture-textarea")?;
+            let is_textarea = matches!(
+                document.node(target)?.kind(),
+                NodeKind::Element(element) if element.tag_name.eq_ignore_ascii_case("textarea")
+            );
+            (is_textarea
                 && document.supported_form_control_is_disabled(target) != Some(true)
                 && self.scene_has_element_hit_in_document(target, document))
             .then_some(target)
@@ -4212,7 +4273,7 @@ mod demo {
                         Ok(ScriptValue::Boolean(false)) => listener_registration_attempted = true,
                         Ok(ScriptValue::Boolean(true)) => {
                             let registration_result = runtime.evaluate(
-                                "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Fixture button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('dblclick', function(event) { if (event.currentTarget !== fixturePage) return; status.firstChild.data = 'Trusted fixture received dblclick.'; }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keyup ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('pointerdown', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerdown on ' + targetName + '.'; }); fixturePage.addEventListener('pointerup', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerup on ' + targetName + '.'; }); fixturePage.addEventListener('pointermove', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointermove on ' + targetName + '.'; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-text-input')) status.firstChild.data = 'Fixture text: ' + event.target.value; });",
+                                "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Fixture button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('dblclick', function(event) { if (event.currentTarget !== fixturePage) return; status.firstChild.data = 'Trusted fixture received dblclick.'; }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-textarea') && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keyup ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('pointerdown', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerdown on ' + targetName + '.'; }); fixturePage.addEventListener('pointerup', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerup on ' + targetName + '.'; }); fixturePage.addEventListener('pointermove', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointermove on ' + targetName + '.'; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-text-input')) status.firstChild.data = 'Fixture text: ' + event.target.value; });",
                             );
                             listener_registration_attempted = registration_result.is_ok();
                         }
@@ -4507,6 +4568,8 @@ mod demo {
         deferred_tab_events: VecDeque<PlatformEvent>,
         pending_radio_defaults: VecDeque<PendingRadioDefault>,
         deferred_radio_events: VecDeque<PlatformEvent>,
+        pending_textarea_navigations: VecDeque<PendingTextareaNavigation>,
+        deferred_textarea_events: VecDeque<PlatformEvent>,
         pending_label_defaults: VecDeque<PendingLabelDefault>,
         deferred_label_activation: Option<DeferredLabelActivation>,
         deferred_label_events: VecDeque<PlatformEvent>,
@@ -4562,6 +4625,19 @@ mod demo {
                     return;
                 }
                 self.deferred_radio_events.clear();
+            }
+            if !self.pending_textarea_navigations.is_empty()
+                && !matches!(
+                    event,
+                    PlatformEvent::CloseRequested { .. } | PlatformEvent::RedrawRequested { .. }
+                )
+            {
+                if self.deferred_textarea_events.len() < PENDING_TEXTAREA_EVENT_CAPACITY {
+                    self.deferred_textarea_events.push_back(event);
+                } else {
+                    eprintln!("interactive demo: dropping excess input during textarea navigation");
+                }
+                return;
             }
             if !self.pending_label_defaults.is_empty() || self.deferred_label_activation.is_some() {
                 if self.deferred_label_events.len() < PENDING_LABEL_EVENT_CAPACITY {
@@ -4771,6 +4847,8 @@ mod demo {
                 self.deferred_tab_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
+                self.pending_textarea_navigations.clear();
+                self.deferred_textarea_events.clear();
                 self.pending_label_defaults.clear();
                 self.deferred_label_activation = None;
                 self.deferred_label_events.clear();
@@ -4791,6 +4869,8 @@ mod demo {
                     self.deferred_tab_events.clear();
                     self.pending_radio_defaults.clear();
                     self.deferred_radio_events.clear();
+                    self.pending_textarea_navigations.clear();
+                    self.deferred_textarea_events.clear();
                     self.pending_label_defaults.clear();
                     self.deferred_label_activation = None;
                     self.deferred_label_events.clear();
@@ -4803,6 +4883,8 @@ mod demo {
             self.deferred_tab_events.clear();
             self.pending_radio_defaults.clear();
             self.deferred_radio_events.clear();
+            self.pending_textarea_navigations.clear();
+            self.deferred_textarea_events.clear();
             self.pending_label_defaults.clear();
             self.deferred_label_activation = None;
             self.deferred_label_events.clear();
@@ -4836,6 +4918,69 @@ mod demo {
             if let (Some(generation), Some(event)) = (input_generation, event) {
                 let _ = self.submit_page_task_for_generation(generation, event);
             }
+        }
+
+        fn focused_textarea_navigation(
+            &self,
+            generation: NavigationGeneration,
+            event: BrowserTaskEvent,
+        ) -> Option<(acro_foundation::NodeId, BrowserKey, bool)> {
+            let BrowserTaskEvent::KeyDown {
+                target,
+                key: key @ (BrowserKey::ArrowUp | BrowserKey::ArrowDown),
+                shift,
+            } = event
+            else {
+                return None;
+            };
+            let (document_generation, document) = self.model.retained_document.as_ref()?;
+            if *document_generation != generation
+                || self.model.document_generation() != Some(generation)
+                || self.model.focus_target() != Some(target)
+                || !matches!(
+                    document.node(target).map(|node| node.kind()),
+                    Some(NodeKind::Element(element))
+                        if element.tag_name.eq_ignore_ascii_case("textarea")
+                )
+            {
+                return None;
+            }
+            Some((target, key, shift))
+        }
+
+        fn textarea_visual_caret_target(
+            &self,
+            generation: NavigationGeneration,
+            target: acro_foundation::NodeId,
+            key: BrowserKey,
+        ) -> Option<TextareaVisualCaretTarget> {
+            let (document_generation, document) = self.model.retained_document.as_ref()?;
+            let revision = document.mutation_revision();
+            if *document_generation != generation
+                || self.model.document_generation() != Some(generation)
+                || self.model.rendered_document_revision != Some((generation, revision))
+            {
+                return None;
+            }
+            let navigation_key = match key {
+                BrowserKey::ArrowUp => TextNavigationKey::ArrowUp,
+                BrowserKey::ArrowDown => TextNavigationKey::ArrowDown,
+                _ => return None,
+            };
+            let current_offset = document.text_input_caret_offset(target)?;
+            let preferred_x = document.text_input_preferred_vertical_x(target);
+            let (focus_offset, preferred_x) = text_input_visual_vertical_target(
+                &self.model.scene,
+                target,
+                current_offset,
+                navigation_key,
+                preferred_x,
+            )?;
+            Some(TextareaVisualCaretTarget::new(
+                revision,
+                u32::try_from(focus_offset).ok()?,
+                preferred_x,
+            ))
         }
 
         fn submit_page_effects(
@@ -4882,26 +5027,42 @@ mod demo {
                     }
                     _ => None,
                 };
+                let matching_textarea = self.focused_textarea_navigation(generation, event);
                 let tracks_tab_default = matching_tab.is_some()
                     && self.pending_tab_defaults.len() < PENDING_TAB_EVENT_CAPACITY;
                 let tracks_radio_default = matching_radio.is_some()
                     && self.pending_radio_defaults.len() < PENDING_DEFAULT_CAPACITY;
+                let tracks_textarea_navigation = matching_textarea.is_some()
+                    && self.pending_textarea_navigations.len() < PENDING_DEFAULT_CAPACITY;
                 let has_pending_capacity = self.pending_link_defaults.len()
                     + self.pending_tab_defaults.len()
                     + self.pending_radio_defaults.len()
+                    + self.pending_textarea_navigations.len()
                     + self.pending_label_defaults.len()
                     < PENDING_DEFAULT_CAPACITY;
-                let result_id = if (is_matching_enter || tracks_tab_default || tracks_radio_default)
+                let result_id = if (is_matching_enter
+                    || tracks_tab_default
+                    || tracks_radio_default
+                    || tracks_textarea_navigation)
                     && has_pending_capacity
                 {
                     self.reserve_dispatch_result_id()
                 } else {
                     None
                 };
-                let task = result_id.map_or_else(
+                let mut task = result_id.map_or_else(
                     || BrowserTask::new(generation, event),
                     |id| BrowserTask::new(generation, event).with_dispatch_result_id(id),
                 );
+                if tracks_textarea_navigation {
+                    if let (Some(_), Some((target, key, _))) = (result_id, matching_textarea) {
+                        if let Some(caret_target) =
+                            self.textarea_visual_caret_target(generation, target, key)
+                        {
+                            task = task.with_textarea_visual_caret_target(caret_target);
+                        }
+                    }
+                }
                 if let Some(submission) = self.submit_browser_task(task) {
                     if submission.accepted {
                         if let (Some(dispatch_result_id), Some(request)) = (
@@ -4934,6 +5095,20 @@ mod demo {
                                 key,
                                 shift,
                             });
+                        }
+                        if let (Some(dispatch_result_id), Some((target, key, shift))) = (
+                            result_id.filter(|_| tracks_textarea_navigation),
+                            matching_textarea,
+                        ) {
+                            self.pending_textarea_navigations.push_back(
+                                PendingTextareaNavigation {
+                                    dispatch_result_id,
+                                    generation,
+                                    target,
+                                    key,
+                                    shift,
+                                },
+                            );
                         }
                     }
                 }
@@ -4994,6 +5169,7 @@ mod demo {
                 || self.pending_link_defaults.len()
                     + self.pending_tab_defaults.len()
                     + self.pending_radio_defaults.len()
+                    + self.pending_textarea_navigations.len()
                     + self.pending_label_defaults.len()
                     >= PENDING_DEFAULT_CAPACITY
             {
@@ -5049,6 +5225,7 @@ mod demo {
                 && self.pending_link_defaults.len()
                     + self.pending_tab_defaults.len()
                     + self.pending_radio_defaults.len()
+                    + self.pending_textarea_navigations.len()
                     + self.pending_label_defaults.len()
                     < PENDING_DEFAULT_CAPACITY
             {
@@ -5203,6 +5380,8 @@ mod demo {
                 self.deferred_tab_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
+                self.pending_textarea_navigations.clear();
+                self.deferred_textarea_events.clear();
                 self.pending_label_defaults.clear();
                 self.deferred_label_activation = None;
                 self.deferred_label_events.clear();
@@ -5218,6 +5397,8 @@ mod demo {
                 self.deferred_tab_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
+                self.pending_textarea_navigations.clear();
+                self.deferred_textarea_events.clear();
                 self.pending_label_defaults.clear();
                 self.deferred_label_activation = None;
                 self.deferred_label_events.clear();
@@ -5227,11 +5408,13 @@ mod demo {
             let mut ready_default = None;
             let mut completed_tab_default = None;
             let mut completed_radio_default = None;
+            let mut completed_textarea_navigation = None;
             let mut completed_label_default = None;
             let model = &self.model;
             let pending_link_defaults = &mut self.pending_link_defaults;
             let pending_tab_defaults = &mut self.pending_tab_defaults;
             let pending_radio_defaults = &mut self.pending_radio_defaults;
+            let pending_textarea_navigations = &mut self.pending_textarea_navigations;
             let pending_label_defaults = &mut self.pending_label_defaults;
             let update = worker.worker.take_updates(generation, |result| {
                 if let Some(pending) =
@@ -5255,6 +5438,15 @@ mod demo {
                         completed_radio_default = Some(completed);
                     }
                 }
+                if let Some(completed) = take_completed_textarea_navigation(
+                    pending_textarea_navigations,
+                    generation,
+                    result,
+                ) {
+                    if completed_textarea_navigation.is_none() {
+                        completed_textarea_navigation = Some(completed);
+                    }
+                }
                 if let Some(completed) =
                     take_completed_label_default(pending_label_defaults, generation, result)
                 {
@@ -5270,12 +5462,15 @@ mod demo {
                 self.deferred_tab_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
+                self.pending_textarea_navigations.clear();
+                self.deferred_textarea_events.clear();
                 self.pending_label_defaults.clear();
                 self.deferred_label_activation = None;
                 self.deferred_label_events.clear();
                 ready_default = None;
                 completed_tab_default = None;
                 completed_radio_default = None;
+                completed_textarea_navigation = None;
                 completed_label_default = None;
             }
 
@@ -5290,6 +5485,7 @@ mod demo {
                     || ready_default.is_some()
                     || completed_tab_default.is_some()
                     || completed_radio_default.is_some()
+                    || completed_textarea_navigation.is_some()
                     || completed_label_default.is_some()
                 {
                     self.error = Some("page update arrived before the demo font was ready".into());
@@ -5367,6 +5563,14 @@ mod demo {
                     self.deferred_radio_events.clear();
                 }
             }
+            let mut replay_textarea_events = false;
+            if let Some(completed) = completed_textarea_navigation {
+                if completed.event_matches {
+                    replay_textarea_events = true;
+                } else {
+                    self.deferred_textarea_events.clear();
+                }
+            }
             let mut replay_label_events = false;
             if let Some(completed) = completed_label_default {
                 let current = self.model.label_click_default_is_current(
@@ -5422,6 +5626,9 @@ mod demo {
             }
             if replay_radio_events {
                 self.replay_deferred_radio_events(font);
+            }
+            if replay_textarea_events {
+                self.replay_deferred_textarea_events(font);
             }
             self.submit_deferred_label_activation_if_ready();
             if replay_label_events {
@@ -5523,6 +5730,47 @@ mod demo {
                     }
                 }
                 if !self.pending_radio_defaults.is_empty() {
+                    return;
+                }
+            }
+        }
+
+        fn replay_deferred_textarea_events(&mut self, font: &dyn TextMeasurer) {
+            while self.pending_textarea_navigations.is_empty() {
+                let Some(event) = self.deferred_textarea_events.pop_front() else {
+                    return;
+                };
+                let input_generation = self.model.document_generation();
+                let effects = match self.model.event(event, font) {
+                    Ok(effects) => effects,
+                    Err(error) => {
+                        self.error = Some(error.to_string());
+                        self.deferred_textarea_events.clear();
+                        return;
+                    }
+                };
+                if let Err(error) = self.sync_page_worker() {
+                    self.error = Some(error.to_string());
+                    self.deferred_textarea_events.clear();
+                    return;
+                }
+                self.submit_page_pointer_effect(input_generation, effects.page_pointer_task);
+                self.submit_page_effects(
+                    input_generation,
+                    effects.page_keydown_task,
+                    effects.page_keyup_task,
+                    effects.page_task,
+                    effects.pending_link_default,
+                );
+                if self.verify_interactions {
+                    self.verification_counters.observe(event);
+                }
+                if effects.redraw {
+                    if let Some(renderer) = self.renderer.as_ref() {
+                        renderer.request_redraw();
+                    }
+                }
+                if !self.pending_textarea_navigations.is_empty() {
                     return;
                 }
             }
@@ -5711,13 +5959,14 @@ mod demo {
             FixtureNavigator, FixturePage, INDEX_HTML, InteractiveDemo, LivePageWorker,
             MAX_ADDRESS_INPUT_BYTES, MacWindowHandler, PRIMARY_DOUBLE_CLICK_THRESHOLDS,
             PageFocusCandidate, PageFocusKind, PendingLabelDefault, PendingLinkDefault,
-            PendingRadioDefault, PendingTabDefault, PrimaryDoubleClickThresholds,
-            RecentPrimaryClick, SnapshotApplyOutcome, VerificationCounters, browser_key,
-            element_with_id, event_kind, fixture_image_resources, hit_text_input_caret,
-            interactive_demo_window_title, primary_double_click_matches, resolve_fixture_href,
-            take_completed_label_default, take_completed_radio_default, take_completed_tab_default,
-            take_ready_link_default, unicode_word_range_at, verification_pointer_details,
-            verification_targets_changed,
+            PendingRadioDefault, PendingTabDefault, PendingTextareaNavigation,
+            PrimaryDoubleClickThresholds, RecentPrimaryClick, SnapshotApplyOutcome,
+            VerificationCounters, browser_key, element_with_id, event_kind,
+            fixture_image_resources, hit_text_input_caret, interactive_demo_window_title,
+            primary_double_click_matches, resolve_fixture_href, take_completed_label_default,
+            take_completed_radio_default, take_completed_tab_default,
+            take_completed_textarea_navigation, take_ready_link_default, unicode_word_range_at,
+            verification_pointer_details, verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -6030,6 +6279,23 @@ mod demo {
                 assert!(model.focus_next_keyboard_target(false));
             }
             assert_eq!(model.keyboard.focused_target(), Some(target));
+            target
+        }
+
+        fn focus_fixture_keyboard_textarea(model: &mut DemoModel) -> NodeId {
+            let target = model
+                .fixture_keyboard_textarea()
+                .expect("the textarea fixture control is visible");
+            for _ in 0..=model.scene.link_hit_regions().len() + CHROME_CONTROLS.len() + 6 {
+                if model.keyboard.focused_target() == Some(target) {
+                    break;
+                }
+                assert!(model.focus_next_keyboard_target(false));
+            }
+            assert_eq!(model.keyboard.focused_target(), Some(target));
+            model
+                .apply_pending_interaction_restyle(&TestMeasurer)
+                .unwrap();
             target
         }
 
@@ -7101,6 +7367,93 @@ mod demo {
         }
 
         #[test]
+        fn textarea_visual_keydown_uses_current_rows_before_replaying_keyup() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let target = focus_fixture_keyboard_textarea(&mut application.model);
+            let generation = application.model.document_generation().unwrap();
+            let lines = application
+                .model
+                .scene
+                .text_input_hit_fragment()
+                .filter(|fragment| fragment.node == target)
+                .and_then(|fragment| fragment.lines.as_deref())
+                .expect("focused textarea layout retains its bounded visual rows");
+            assert!(lines.len() >= 3, "the fixture wraps into visual rows");
+            let candidate = application
+                .textarea_visual_caret_target(generation, target, BrowserKey::ArrowDown)
+                .expect("the first visual row has a following row");
+            assert!(candidate.focus_offset() > 0);
+
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            application.sync_page_worker().unwrap();
+            let down = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::ArrowDown,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            application.submit_page_effects(
+                Some(generation),
+                down.page_keydown_task,
+                down.page_keyup_task,
+                down.page_task,
+                down.pending_link_default,
+            );
+            assert_eq!(application.pending_textarea_navigations.len(), 1);
+
+            ApplicationHandler::event(
+                &mut application,
+                PlatformEvent::KeyUp {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::ArrowDown,
+                    shift: false,
+                },
+            );
+            assert_eq!(application.deferred_textarea_events.len(), 1);
+
+            let expected_status = "Trusted fixture received keyup ArrowDown on another element.";
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while fixture_status_text(&application.model) != expected_status {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("the visual caret default and replayed keyup wake the owner");
+                application.consume_page_updates(Some(&TestMeasurer));
+                assert_eq!(application.error, None);
+            }
+
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(
+                document.text_input_caret_offset(target),
+                Some(candidate.focus_offset() as usize)
+            );
+            assert_eq!(
+                document.text_input_preferred_vertical_x(target),
+                Some(candidate.preferred_x())
+            );
+            assert!(application.pending_textarea_navigations.is_empty());
+            assert!(application.deferred_textarea_events.is_empty());
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
         fn trusted_fixture_worker_reports_pointer_phases_before_button_click_feedback() {
             let mut application = InteractiveDemo {
                 model: rendered_model(800.0),
@@ -7985,6 +8338,55 @@ mod demo {
                 take_completed_radio_default(&mut pending_defaults, generation, wrong_key).unwrap();
             assert!(!completed.event_matches);
             assert!(!completed.allowed);
+        }
+
+        #[test]
+        fn textarea_navigation_completion_correlates_generation_target_and_key() {
+            let generation = FixtureNavigator::new().history.current_generation();
+            let target = NodeId::from_index(1).unwrap();
+            let pending = PendingTextareaNavigation {
+                dispatch_result_id: 51,
+                generation,
+                target,
+                key: BrowserKey::ArrowDown,
+                shift: true,
+            };
+            let matching = PageWorkerDispatchResult {
+                task: BrowserTask::new(
+                    generation,
+                    BrowserTaskEvent::KeyDown {
+                        target,
+                        key: BrowserKey::ArrowDown,
+                        shift: true,
+                    },
+                )
+                .with_dispatch_result_id(pending.dispatch_result_id),
+                outcome: PageTaskDispatchOutcome::default(),
+            };
+            let mut pending_defaults = VecDeque::from([pending]);
+            let completed =
+                take_completed_textarea_navigation(&mut pending_defaults, generation, matching)
+                    .unwrap();
+            assert!(completed.event_matches);
+            assert!(pending_defaults.is_empty());
+
+            let wrong_key = PageWorkerDispatchResult {
+                task: BrowserTask::new(
+                    generation,
+                    BrowserTaskEvent::KeyDown {
+                        target,
+                        key: BrowserKey::ArrowUp,
+                        shift: true,
+                    },
+                )
+                .with_dispatch_result_id(pending.dispatch_result_id),
+                outcome: PageTaskDispatchOutcome::default(),
+            };
+            let mut pending_defaults = VecDeque::from([pending]);
+            let completed =
+                take_completed_textarea_navigation(&mut pending_defaults, generation, wrong_key)
+                    .unwrap();
+            assert!(!completed.event_matches);
         }
 
         #[test]
@@ -9057,6 +9459,7 @@ mod demo {
             let radio_two = model.fixture_keyboard_radio("fixture-radio-two").unwrap();
             let radio_tab_targets = model.fixture_radio_tab_targets();
             let text_input = model.fixture_keyboard_text_input().unwrap();
+            let textarea = model.fixture_keyboard_textarea().unwrap();
             let mut expected = model
                 .scene
                 .link_hit_regions()
@@ -9066,6 +9469,7 @@ mod demo {
                 .chain(Some(checkbox))
                 .chain(radio_tab_targets.iter().flatten().copied())
                 .chain(Some(text_input))
+                .chain(Some(textarea))
                 .collect::<Vec<_>>();
             expected.sort_unstable();
             assert!(expected.contains(&text_input));

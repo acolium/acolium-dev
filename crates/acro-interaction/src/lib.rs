@@ -1956,6 +1956,83 @@ pub fn hit_text_input_caret(
     (source.is_char_boundary(offset)).then_some((region.node, offset))
 }
 
+/// Resolves the nearest caret stop on an adjacent visual row of a focused textarea.
+#[must_use]
+pub fn text_input_visual_vertical_target(
+    scene: &Scene,
+    node: NodeId,
+    current_offset: usize,
+    key: TextNavigationKey,
+    preferred_x: Option<f32>,
+) -> Option<(usize, f32)> {
+    let moving_up = match key {
+        TextNavigationKey::ArrowUp => true,
+        TextNavigationKey::ArrowDown => false,
+        _ => return None,
+    };
+    let region = scene.text_input_hit_fragment()?;
+    if region.node != node {
+        return None;
+    }
+    let caret = region.caret_rect?;
+    let lines = region.lines.as_deref()?;
+    if !caret.origin.x.is_finite() || !caret.origin.y.is_finite() || lines.is_empty() {
+        return None;
+    }
+    let caret_center_y = caret.origin.y + caret.size.height * 0.5;
+    if !caret_center_y.is_finite() {
+        return None;
+    }
+    let current_line = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| {
+            let start = line.range.start as usize;
+            start
+                .checked_add(line.range.len as usize)
+                .is_some_and(|end| start <= current_offset && current_offset <= end)
+        })
+        .min_by(|(_, left), (_, right)| {
+            let center_y = |line: &acro_layout::TextInputHitLine| {
+                line.rect.origin.y + line.rect.size.height * 0.5
+            };
+            (center_y(left) - caret_center_y)
+                .abs()
+                .total_cmp(&(center_y(right) - caret_center_y).abs())
+        })
+        .map(|(index, _)| index)?;
+    let target_index = if moving_up {
+        current_line.checked_sub(1)?
+    } else {
+        current_line.checked_add(1)?
+    };
+    let target_line = lines.get(target_index)?;
+    let desired_x = preferred_x.unwrap_or(caret.origin.x);
+    if !desired_x.is_finite()
+        || !target_line.text_origin_x.is_finite()
+        || !target_line.text_width.is_finite()
+    {
+        return None;
+    }
+    let start = target_line.range.start as usize;
+    let end = start.checked_add(target_line.range.len as usize)?;
+    let offset = if start == end {
+        start
+    } else {
+        let source_id = target_line.source?;
+        let source = scene.text_source(source_id)?;
+        let text = source.get(start..end)?;
+        let local_x = desired_x - target_line.text_origin_x;
+        let offset = target_line
+            .shaped_text
+            .and_then(|shaped_id| scene.shaped_text(shaped_id))
+            .and_then(|shaped| shaped_caret_offset(shaped, target_line.range, local_x))
+            .or_else(|| fallback_caret_offset(text, start, target_line.text_width, local_x))?;
+        nearest_grapheme_boundary(source, offset, start, end)?
+    };
+    Some((offset, desired_x))
+}
+
 fn hit_text_caret(
     scene: &Scene,
     viewport: ContentViewport,
@@ -2871,7 +2948,7 @@ mod tests {
         ContentViewport, ImageSelectionController, LinkInteractionController, SemanticRole,
         TextNavigationKey, TextPosition, TextSelection, TextSelectionController,
         build_selection_rects, copy_selected_text, hit_text_input_caret, hit_text_position,
-        interaction_semantics,
+        interaction_semantics, text_input_visual_vertical_target,
     };
 
     fn scene_with_links(links: &[(usize, &str, Rect)]) -> Scene {
@@ -2987,6 +3064,7 @@ mod tests {
             text_input_hit_region: Some(TextInputHitFragment {
                 node,
                 rect,
+                caret_rect: None,
                 text_origin_x: 12.0,
                 text_width,
                 source,
@@ -3013,6 +3091,10 @@ mod tests {
     }
 
     fn scene_with_multiline_input_hit() -> Scene {
+        scene_with_multiline_input_hit_at(Rect::new(20.0, 20.0, 1.0, 10.0))
+    }
+
+    fn scene_with_multiline_input_hit_at(caret_rect: Rect) -> Scene {
         let mut resources = TextResourcesBuilder::default();
         let source = resources.push("ab\ncd").unwrap();
         let node = NodeId::from_index(1).unwrap();
@@ -3023,6 +3105,7 @@ mod tests {
             text_input_hit_region: Some(TextInputHitFragment {
                 node,
                 rect,
+                caret_rect: Some(caret_rect),
                 text_origin_x: 12.0,
                 text_width: 16.0,
                 source: Some(source),
@@ -4053,6 +4136,32 @@ mod tests {
             hit_text_input_caret(&scene, viewport(), Point::new(31.0, 30.0)),
             Some((node, 5)),
             "a pointer exactly at a row boundary chooses the following row"
+        );
+    }
+
+    #[test]
+    fn textarea_vertical_targets_follow_visual_rows_and_keep_preferred_x() {
+        let scene = scene_with_multiline_input_hit();
+        let node = NodeId::from_index(1).unwrap();
+
+        assert_eq!(
+            text_input_visual_vertical_target(&scene, node, 1, TextNavigationKey::ArrowDown, None,),
+            Some((4, 20.0)),
+        );
+        assert_eq!(
+            text_input_visual_vertical_target(
+                &scene_with_multiline_input_hit_at(Rect::new(20.0, 30.0, 1.0, 10.0)),
+                node,
+                4,
+                TextNavigationKey::ArrowUp,
+                Some(32.0),
+            ),
+            Some((2, 32.0)),
+        );
+        assert_eq!(
+            text_input_visual_vertical_target(&scene, node, 1, TextNavigationKey::ArrowUp, None,),
+            None,
+            "movement beyond the bounded visual rows requests the caller's fallback",
         );
     }
 

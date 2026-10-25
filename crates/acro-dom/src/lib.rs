@@ -97,6 +97,7 @@ struct TextInputCaretState {
     offset: Option<u32>,
     selection_anchor: Option<u32>,
     preferred_vertical_column: Option<u32>,
+    preferred_vertical_x_bits: Option<u32>,
     selection_direction: TextInputSelectionDirection,
 }
 
@@ -644,6 +645,7 @@ impl Document {
             if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
                 state.offset = None;
                 state.preferred_vertical_column = None;
+                state.preferred_vertical_x_bits = None;
             }
             self.store_text_input_selection_anchor_offset(id, None);
         }
@@ -1466,6 +1468,17 @@ impl Document {
         )
     }
 
+    /// Returns the retained horizontal caret position for visual textarea navigation.
+    #[must_use]
+    pub fn text_input_preferred_vertical_x(&self, id: NodeId) -> Option<f32> {
+        self.text_input_value_cow(id)?;
+        self.text_input_caret_states
+            .get(id.index())?
+            .preferred_vertical_x_bits
+            .map(f32::from_bits)
+            .filter(|x| x.is_finite())
+    }
+
     /// Returns the ordered selected UTF-8 byte range for a supported text input or textarea.
     ///
     /// Both endpoints are extended grapheme boundaries. Collapsed selections return `None`.
@@ -1736,6 +1749,38 @@ impl Document {
         self.store_text_input_preferred_vertical_column(id, preferred_vertical_column);
         self.mutation_revision = revision;
         Ok(true)
+    }
+
+    /// Places a textarea caret at a layout-resolved visual-row offset and retains its X position.
+    pub fn set_textarea_visual_caret_with_selection(
+        &mut self,
+        id: NodeId,
+        focus: usize,
+        extend_selection: bool,
+        preferred_x: f32,
+    ) -> Result<bool, DomError> {
+        if !self.nodes.get(id.index()).is_some_and(
+            |node| matches!(&node.kind, NodeKind::Element(element) if is_textarea(element)),
+        ) || !preferred_x.is_finite()
+        {
+            return Ok(false);
+        }
+        let current = self
+            .text_input_caret_offset(id)
+            .expect("the textarea value belongs to a supported text input");
+        let selection_anchor = self
+            .text_input_caret_states
+            .get(id.index())
+            .and_then(|state| state.selection_anchor)
+            .map_or(current, |offset| offset as usize);
+        let anchor = if extend_selection {
+            selection_anchor
+        } else {
+            focus
+        };
+        let changed = self.set_text_input_selection_offsets(id, anchor, focus)?;
+        self.store_text_input_preferred_vertical_x(id, Some(preferred_x));
+        Ok(changed)
     }
 
     /// Places the insertion caret at a UTF-8 byte offset on an extended grapheme boundary.
@@ -3339,9 +3384,13 @@ impl Document {
             u32::try_from(offset).expect("text input values are bounded below the u32 byte limit"),
         );
         self.text_input_caret_states[id.index()].preferred_vertical_column = None;
+        self.text_input_caret_states[id.index()].preferred_vertical_x_bits = None;
     }
 
     fn store_text_input_preferred_vertical_column(&mut self, id: NodeId, column: Option<usize>) {
+        if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
+            state.preferred_vertical_x_bits = None;
+        }
         let Some(column) = column else {
             if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
                 state.preferred_vertical_column = None;
@@ -3356,6 +3405,16 @@ impl Document {
             u32::try_from(column)
                 .expect("text control grapheme columns are bounded below the u32 byte limit"),
         );
+    }
+
+    fn store_text_input_preferred_vertical_x(&mut self, id: NodeId, x: Option<f32>) {
+        if self.text_input_caret_states.len() < self.nodes.len() {
+            self.text_input_caret_states
+                .resize(self.nodes.len(), TextInputCaretState::default());
+        }
+        let state = &mut self.text_input_caret_states[id.index()];
+        state.preferred_vertical_column = None;
+        state.preferred_vertical_x_bits = x.filter(|x| x.is_finite()).map(f32::to_bits);
     }
 
     fn store_text_input_selection_anchor_offset(&mut self, id: NodeId, offset: Option<usize>) {
@@ -3431,6 +3490,7 @@ impl Document {
                 if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
                     state.offset = None;
                     state.preferred_vertical_column = None;
+                    state.preferred_vertical_x_bits = None;
                 }
                 self.store_text_input_selection_anchor_offset(id, None);
             }
@@ -5459,6 +5519,43 @@ mod tests {
         assert_eq!(
             document.text_input_selection_direction(textarea),
             Some(TextInputSelectionDirection::Backward)
+        );
+    }
+
+    #[test]
+    fn textarea_visual_caret_retains_preferred_x_and_extends_selection() {
+        let mut document = Document::new();
+        let textarea = document.create_element("textarea", vec![]).unwrap();
+        let text = document.create_text("abcdef").unwrap();
+        document.append_child(textarea, text).unwrap();
+
+        assert_eq!(
+            document.set_textarea_visual_caret_with_selection(textarea, 2, false, 24.5),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_caret_offset(textarea), Some(2));
+        assert_eq!(document.text_input_selection_range(textarea), None);
+        assert_eq!(
+            document.text_input_preferred_vertical_x(textarea),
+            Some(24.5)
+        );
+
+        assert_eq!(
+            document.set_textarea_visual_caret_with_selection(textarea, 4, true, 24.5),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_caret_offset(textarea), Some(4));
+        assert_eq!(document.text_input_selection_range(textarea), Some((2, 4)));
+        assert_eq!(
+            document.text_input_preferred_vertical_x(textarea),
+            Some(24.5)
+        );
+
+        assert_eq!(document.set_text_input_caret_offset(textarea, 1), Ok(true));
+        assert_eq!(document.text_input_preferred_vertical_x(textarea), None);
+        assert_eq!(
+            document.set_textarea_visual_caret_with_selection(textarea, 3, false, f32::NAN),
+            Ok(false)
         );
     }
 

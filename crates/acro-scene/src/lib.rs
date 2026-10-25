@@ -593,6 +593,12 @@ impl Scene {
         }
     }
 
+    /// Returns the focused text input's bounded caret and visual-row map.
+    #[must_use]
+    pub fn text_input_hit_fragment(&self) -> Option<&TextInputHitFragment> {
+        self.text_input_hit_region.as_ref()
+    }
+
     fn topmost_hit_test_item(
         &self,
         document_point: Point,

@@ -144,6 +144,44 @@ pub enum BrowserTaskEvent {
     },
 }
 
+/// A layout-resolved textarea caret destination attached to its key-down default.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextareaVisualCaretTarget {
+    expected_document_revision: u64,
+    focus_offset: u32,
+    preferred_x: f32,
+}
+
+impl TextareaVisualCaretTarget {
+    /// Creates a caret destination that is valid only for the document revision it was measured.
+    #[must_use]
+    pub const fn new(expected_document_revision: u64, focus_offset: u32, preferred_x: f32) -> Self {
+        Self {
+            expected_document_revision,
+            focus_offset,
+            preferred_x,
+        }
+    }
+
+    /// Returns the document revision used to resolve the visual row.
+    #[must_use]
+    pub const fn expected_document_revision(self) -> u64 {
+        self.expected_document_revision
+    }
+
+    /// Returns the grapheme-safe UTF-8 focus offset on the adjacent visual row.
+    #[must_use]
+    pub const fn focus_offset(self) -> u32 {
+        self.focus_offset
+    }
+
+    /// Returns the retained horizontal caret coordinate in CSS pixels.
+    #[must_use]
+    pub const fn preferred_x(self) -> f32 {
+        self.preferred_x
+    }
+}
+
 impl BrowserTaskEvent {
     /// Attaches a viewport-relative pointer position to a click event when it dispatches one.
     #[must_use]
@@ -232,6 +270,7 @@ pub struct BrowserTask {
     generation: NavigationGeneration,
     event: BrowserTaskEvent,
     dispatch_result_id: Option<u64>,
+    textarea_visual_caret_target: Option<TextareaVisualCaretTarget>,
 }
 
 impl BrowserTask {
@@ -242,6 +281,7 @@ impl BrowserTask {
             generation,
             event,
             dispatch_result_id: None,
+            textarea_visual_caret_target: None,
         }
     }
 
@@ -255,10 +295,26 @@ impl BrowserTask {
         self
     }
 
+    /// Attaches a visual textarea destination for the matching vertical key default.
+    #[must_use]
+    pub const fn with_textarea_visual_caret_target(
+        mut self,
+        target: TextareaVisualCaretTarget,
+    ) -> Self {
+        self.textarea_visual_caret_target = Some(target);
+        self
+    }
+
     /// Returns the optional identifier for a requested host dispatch result.
     #[must_use]
     pub const fn dispatch_result_id(self) -> Option<u64> {
         self.dispatch_result_id
+    }
+
+    /// Returns the optional layout-resolved textarea caret destination.
+    #[must_use]
+    pub const fn textarea_visual_caret_target(self) -> Option<TextareaVisualCaretTarget> {
+        self.textarea_visual_caret_target
     }
 
     /// Returns the generation that owns this task.

@@ -35,7 +35,7 @@ pub use stylesheet_response::{
 };
 pub use task_queue::{
     BROWSER_TASK_QUEUE_CAPACITY, BrowserKey, BrowserTask, BrowserTaskEvent, BrowserTaskPopOutcome,
-    BrowserTaskPushOutcome, BrowserTaskQueue, KeyboardActivationKey,
+    BrowserTaskPushOutcome, BrowserTaskQueue, KeyboardActivationKey, TextareaVisualCaretTarget,
 };
 pub use task_runner::{
     MAX_MICROTASKS_PER_CHECKPOINT, PageDispatchDiagnostics, PageTaskDispatchOutcome,

@@ -210,6 +210,8 @@ pub struct TextInputHitLine {
 pub struct TextInputHitFragment {
     pub node: NodeId,
     pub rect: Rect,
+    /// Current caret geometry used to identify a wrapped visual row.
+    pub caret_rect: Option<Rect>,
     pub text_origin_x: f32,
     pub text_width: f32,
     pub source: Option<TextResourceId>,
@@ -1991,6 +1993,10 @@ fn layout_document_with_tab_refinement_limit(
         let fragment = TextInputHitFragment {
             node: seed.node,
             rect: outer_rect,
+            caret_rect: output
+                .text_input_caret
+                .filter(|caret| caret.node == seed.node)
+                .map(|caret| caret.rect),
             text_origin_x: outer_rect.origin.x + seed.text_origin_x_from_outer,
             text_width: seed.text_width,
             source: seed.source,

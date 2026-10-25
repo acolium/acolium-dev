@@ -1016,11 +1016,32 @@ impl PageTaskRunner {
             if let Some((target, movement, extend_selection)) = text_input_caret_move {
                 let changed = matches!(
                     runtime.with_document_mut(|document| {
-                        document.move_text_input_caret_with_selection(
-                            target,
-                            movement,
-                            extend_selection,
-                        )
+                        let visual_target = task
+                            .textarea_visual_caret_target()
+                            .filter(|_| {
+                                matches!(
+                                    movement,
+                                    TextInputCaretMove::Up | TextInputCaretMove::Down
+                                )
+                            })
+                            .filter(|candidate| {
+                                document.mutation_revision()
+                                    == candidate.expected_document_revision()
+                            });
+                        if let Some(candidate) = visual_target {
+                            document.set_textarea_visual_caret_with_selection(
+                                target,
+                                candidate.focus_offset() as usize,
+                                extend_selection,
+                                candidate.preferred_x(),
+                            )
+                        } else {
+                            document.move_text_input_caret_with_selection(
+                                target,
+                                movement,
+                                extend_selection,
+                            )
+                        }
                     }),
                     Ok(Ok(true))
                 );
@@ -1463,7 +1484,7 @@ mod tests {
         DocumentSnapshotLimits, DocumentSnapshotTakeOutcome, KeyboardActivationKey,
         LatestDocumentSnapshot, NavigationController, PageDispatchDiagnostics,
         PageTaskDispatchOutcome, PageTaskEnqueueOutcome, PageTaskRunOutcome, PageTaskRunner,
-        TaskRuntimeRetirementReason,
+        TaskRuntimeRetirementReason, TextareaVisualCaretTarget,
     };
 
     fn generation() -> crate::NavigationGeneration {
@@ -2932,6 +2953,209 @@ mod tests {
                 document.text_input_caret_offset(readonly),
             )),
             Ok((Some("locked".to_owned()), Some("locked".len())))
+        );
+    }
+
+    #[test]
+    fn textarea_visual_default_precedes_keydown_microtasks() {
+        let generation = generation();
+        let mut document = Document::new();
+        let textarea = document
+            .create_element("textarea", vec![Attribute::new("id", "textarea")])
+            .unwrap();
+        let text = document.create_text("first\nsecond\nthird").unwrap();
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .unwrap();
+        let status_text = document.create_text("").unwrap();
+        document.append_child(document.root(), textarea).unwrap();
+        document.append_child(textarea, text).unwrap();
+        document.append_child(document.root(), status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        document.set_text_input_caret_offset(textarea, 5).unwrap();
+        let expected_revision = document.mutation_revision();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut listener_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            if !listener_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const area = document.getElementById('textarea'); const status = document.getElementById('status').firstChild; area.addEventListener('keydown', () => { Promise.resolve().then(() => { status.data = String(area.selectionStart); }); });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listener_registered = true;
+            }
+            match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, shift } => PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_down_with_outcome(target, key.script_key(), shift),
+                ),
+                _ => PageTaskDispatchOutcome::default(),
+            }
+        };
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: textarea,
+                key: BrowserKey::ArrowDown,
+                shift: false,
+            },
+        )
+        .with_textarea_visual_caret_target(TextareaVisualCaretTarget::new(
+            expected_revision,
+            8,
+            22.5,
+        ));
+        enqueue(&mut runner, task);
+
+        assert_eq!(
+            run_next_skipping_select_events(&mut runner, generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 1,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_caret_offset(textarea),
+                document.text_input_preferred_vertical_x(textarea),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((Some(8), Some(22.5), Some("8".to_owned())))
+        );
+    }
+
+    #[test]
+    fn stale_textarea_visual_default_falls_back_to_hard_line_navigation() {
+        let generation = generation();
+        let mut document = Document::new();
+        let textarea = document
+            .create_element("textarea", vec![Attribute::new("id", "textarea")])
+            .unwrap();
+        let text = document.create_text("abc\nxy\n1234").unwrap();
+        document.append_child(document.root(), textarea).unwrap();
+        document.append_child(textarea, text).unwrap();
+        document.set_text_input_caret_offset(textarea, 1).unwrap();
+        let stale_revision = document.mutation_revision().saturating_sub(1);
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: textarea,
+                key: BrowserKey::ArrowDown,
+                shift: false,
+            },
+        )
+        .with_textarea_visual_caret_target(TextareaVisualCaretTarget::new(
+            stale_revision,
+            9,
+            40.0,
+        ));
+        enqueue(&mut runner, task);
+
+        assert_eq!(
+            run_next_skipping_select_events(
+                &mut runner,
+                generation,
+                &mut |task: BrowserTask, runtime: &mut ScriptRuntime| {
+                    match task.event() {
+                        BrowserTaskEvent::KeyDown { target, key, shift } => {
+                            PageTaskDispatchOutcome::from(runtime.dispatch_key_down_with_outcome(
+                                target,
+                                key.script_key(),
+                                shift,
+                            ))
+                        }
+                        _ => PageTaskDispatchOutcome::default(),
+                    }
+                }
+            ),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_caret_offset(textarea),
+                document.text_input_preferred_vertical_x(textarea),
+            )),
+            Ok((Some(5), None))
+        );
+    }
+
+    #[test]
+    fn keydown_document_mutation_invalidates_textarea_visual_default() {
+        let generation = generation();
+        let mut document = Document::new();
+        let textarea = document
+            .create_element("textarea", vec![Attribute::new("id", "textarea")])
+            .unwrap();
+        let text = document.create_text("abc\nxy\n1234").unwrap();
+        document.append_child(document.root(), textarea).unwrap();
+        document.append_child(textarea, text).unwrap();
+        document.set_text_input_caret_offset(textarea, 1).unwrap();
+        let expected_revision = document.mutation_revision();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut listener_registered = false;
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: textarea,
+                key: BrowserKey::ArrowDown,
+                shift: false,
+            },
+        )
+        .with_textarea_visual_caret_target(TextareaVisualCaretTarget::new(
+            expected_revision,
+            9,
+            40.0,
+        ));
+        enqueue(&mut runner, task);
+
+        assert_eq!(
+            run_next_skipping_select_events(
+                &mut runner,
+                generation,
+                &mut |task: BrowserTask, runtime: &mut ScriptRuntime| {
+                    if !listener_registered {
+                        assert_eq!(
+                        runtime.evaluate(
+                            "const area = document.getElementById('textarea'); area.addEventListener('keydown', () => { area.setSelectionRange(0, 0); });"
+                        ),
+                        Ok(ScriptValue::Undefined)
+                    );
+                        listener_registered = true;
+                    }
+                    match task.event() {
+                        BrowserTaskEvent::KeyDown { target, key, shift } => {
+                            PageTaskDispatchOutcome::from(runtime.dispatch_key_down_with_outcome(
+                                target,
+                                key.script_key(),
+                                shift,
+                            ))
+                        }
+                        _ => PageTaskDispatchOutcome::default(),
+                    }
+                }
+            ),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_caret_offset(textarea),
+                document.text_input_preferred_vertical_x(textarea),
+            )),
+            Ok((Some(4), None))
         );
     }
 
