@@ -11925,10 +11925,9 @@ mod tests {
         );
         let end_layout =
             layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
-        assert_eq!(
-            end_layout.text_input_caret.unwrap().rect.origin.y,
-            lines[2].rect.origin.y
-        );
+        let end_caret = end_layout.text_input_caret.unwrap();
+        assert_eq!(end_caret.rect.origin.y, lines[1].rect.origin.y);
+        assert_eq!(end_caret.rect.origin.x, lines[1].text_origin_x + 16.0);
     }
 
     #[test]

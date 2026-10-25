@@ -96,6 +96,7 @@ pub enum TextInputSelectionDirection {
 struct TextInputCaretState {
     offset: Option<u32>,
     selection_anchor: Option<u32>,
+    preferred_vertical_column: Option<u32>,
     selection_direction: TextInputSelectionDirection,
 }
 
@@ -177,11 +178,13 @@ pub enum DomError {
     TextDataTooLarge,
 }
 
-/// Grapheme-aware movement for a text-state input's insertion caret.
+/// Grapheme-aware movement for a supported text control's insertion caret.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextInputCaretMove {
     Left,
     Right,
+    Up,
+    Down,
     Home,
     End,
 }
@@ -238,6 +241,8 @@ pub struct DomMemoryStats {
     pub text_input_caret_state_buffer_capacity_bytes: usize,
     pub text_input_selection_state_bytes: usize,
     pub text_input_selection_state_buffer_capacity_bytes: usize,
+    pub text_input_vertical_navigation_state_bytes: usize,
+    pub text_input_vertical_navigation_state_buffer_capacity_bytes: usize,
     /// Dirty text-input string bytes, also included in `string_payload_bytes`.
     pub text_input_value_payload_bytes: usize,
     /// Allocated capacities of dirty input value strings.
@@ -260,6 +265,7 @@ impl DomMemoryStats {
             .saturating_add(self.text_input_value_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_caret_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_selection_state_buffer_capacity_bytes)
+            .saturating_add(self.text_input_vertical_navigation_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_value_buffer_capacity_bytes)
             .saturating_add(self.attribute_buffer_capacity_bytes)
             .saturating_add(
@@ -399,15 +405,23 @@ impl Document {
                 .saturating_mul(std::mem::size_of::<Option<u32>>()),
             text_input_selection_state_bytes: self.text_input_caret_states.len().saturating_mul(
                 std::mem::size_of::<TextInputCaretState>()
-                    .saturating_sub(std::mem::size_of::<Option<u32>>()),
+                    .saturating_sub(std::mem::size_of::<Option<u32>>() * 2),
             ),
             text_input_selection_state_buffer_capacity_bytes: self
                 .text_input_caret_states
                 .capacity()
                 .saturating_mul(
                     std::mem::size_of::<TextInputCaretState>()
-                        .saturating_sub(std::mem::size_of::<Option<u32>>()),
+                        .saturating_sub(std::mem::size_of::<Option<u32>>() * 2),
                 ),
+            text_input_vertical_navigation_state_bytes: self
+                .text_input_caret_states
+                .len()
+                .saturating_mul(std::mem::size_of::<Option<u32>>()),
+            text_input_vertical_navigation_state_buffer_capacity_bytes: self
+                .text_input_caret_states
+                .capacity()
+                .saturating_mul(std::mem::size_of::<Option<u32>>()),
             ..DomMemoryStats::default()
         };
         for groups in self
@@ -629,6 +643,7 @@ impl Document {
         if reset_caret {
             if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
                 state.offset = None;
+                state.preferred_vertical_column = None;
             }
             self.store_text_input_selection_anchor_offset(id, None);
         }
@@ -1589,10 +1604,11 @@ impl Document {
         self.move_text_input_caret_with_selection(id, movement, false)
     }
 
-    /// Moves a text input caret and optionally extends its selection from the current anchor.
+    /// Moves a text-control caret and optionally extends its selection from the current anchor.
     ///
     /// Without extension, Left and Right collapse a non-empty selection to the corresponding
-    /// edge. Home and End move to a value endpoint and collapse any selection.
+    /// edge. Home and End move to the current line boundary for textareas and to a value endpoint
+    /// for inputs. Up and Down preserve the grapheme column across textarea hard lines.
     pub fn move_text_input_caret_with_selection(
         &mut self,
         id: NodeId,
@@ -1606,11 +1622,27 @@ impl Document {
         let current = self
             .text_input_caret_offset(id)
             .expect("the text input value belongs to a supported input");
+        let is_textarea = self.nodes.get(id.index()).is_some_and(
+            |node| matches!(&node.kind, NodeKind::Element(element) if is_textarea(element)),
+        );
+        if !is_textarea && matches!(movement, TextInputCaretMove::Up | TextInputCaretMove::Down) {
+            return Ok(false);
+        }
         let current_anchor = self
             .text_input_caret_states
             .get(id.index())
             .and_then(|state| state.selection_anchor)
             .map(|offset| offset as usize);
+        let preferred_vertical_column =
+            matches!(movement, TextInputCaretMove::Up | TextInputCaretMove::Down).then(|| {
+                self.text_input_caret_states
+                    .get(id.index())
+                    .and_then(|state| state.preferred_vertical_column)
+                    .map_or_else(
+                        || textarea_grapheme_column(value, current),
+                        |column| column as usize,
+                    )
+            });
         let next = if !extend_selection {
             match (current_anchor, movement) {
                 (Some(anchor), TextInputCaretMove::Left) if anchor != current => {
@@ -1628,6 +1660,24 @@ impl Document {
                         .grapheme_indices(true)
                         .find(|(start, _)| *start >= current)
                         .map_or(value.len(), |(start, grapheme)| start + grapheme.len()),
+                    TextInputCaretMove::Up => move_textarea_caret_vertically(
+                        value,
+                        current,
+                        false,
+                        preferred_vertical_column.unwrap_or_default(),
+                    ),
+                    TextInputCaretMove::Down => move_textarea_caret_vertically(
+                        value,
+                        current,
+                        true,
+                        preferred_vertical_column.unwrap_or_default(),
+                    ),
+                    TextInputCaretMove::Home if is_textarea => {
+                        textarea_line_bounds(value, current).0
+                    }
+                    TextInputCaretMove::End if is_textarea => {
+                        textarea_line_bounds(value, current).1
+                    }
                     TextInputCaretMove::Home => 0,
                     TextInputCaretMove::End => value.len(),
                 },
@@ -1642,6 +1692,20 @@ impl Document {
                     .grapheme_indices(true)
                     .find(|(start, _)| *start >= current)
                     .map_or(value.len(), |(start, grapheme)| start + grapheme.len()),
+                TextInputCaretMove::Up => move_textarea_caret_vertically(
+                    value,
+                    current,
+                    false,
+                    preferred_vertical_column.unwrap_or_default(),
+                ),
+                TextInputCaretMove::Down => move_textarea_caret_vertically(
+                    value,
+                    current,
+                    true,
+                    preferred_vertical_column.unwrap_or_default(),
+                ),
+                TextInputCaretMove::Home if is_textarea => textarea_line_bounds(value, current).0,
+                TextInputCaretMove::End if is_textarea => textarea_line_bounds(value, current).1,
                 TextInputCaretMove::Home => 0,
                 TextInputCaretMove::End => value.len(),
             }
@@ -1662,12 +1726,14 @@ impl Document {
             && next_anchor == current_anchor
             && self.text_input_selection_direction(id) == Some(next_direction)
         {
+            self.store_text_input_preferred_vertical_column(id, preferred_vertical_column);
             return Ok(false);
         }
         let revision = self.next_mutation_revision()?;
         self.store_text_input_caret_offset(id, next);
         self.store_text_input_selection_anchor_offset(id, next_anchor);
         self.store_text_input_selection_direction(id, next_direction);
+        self.store_text_input_preferred_vertical_column(id, preferred_vertical_column);
         self.mutation_revision = revision;
         Ok(true)
     }
@@ -1701,6 +1767,7 @@ impl Document {
                 .is_none_or(|state| state.selection_anchor.is_none())
             && self.text_input_selection_direction(id) == Some(TextInputSelectionDirection::None)
         {
+            self.store_text_input_preferred_vertical_column(id, None);
             return Ok(false);
         }
 
@@ -1768,6 +1835,7 @@ impl Document {
             && current_anchor == next_anchor
             && self.text_input_selection_direction(id) == Some(direction)
         {
+            self.store_text_input_preferred_vertical_column(id, None);
             return Ok(false);
         }
 
@@ -3270,6 +3338,24 @@ impl Document {
         self.text_input_caret_states[id.index()].offset = Some(
             u32::try_from(offset).expect("text input values are bounded below the u32 byte limit"),
         );
+        self.text_input_caret_states[id.index()].preferred_vertical_column = None;
+    }
+
+    fn store_text_input_preferred_vertical_column(&mut self, id: NodeId, column: Option<usize>) {
+        let Some(column) = column else {
+            if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
+                state.preferred_vertical_column = None;
+            }
+            return;
+        };
+        if self.text_input_caret_states.len() < self.nodes.len() {
+            self.text_input_caret_states
+                .resize(self.nodes.len(), TextInputCaretState::default());
+        }
+        self.text_input_caret_states[id.index()].preferred_vertical_column = Some(
+            u32::try_from(column)
+                .expect("text control grapheme columns are bounded below the u32 byte limit"),
+        );
     }
 
     fn store_text_input_selection_anchor_offset(&mut self, id: NodeId, offset: Option<usize>) {
@@ -3344,6 +3430,7 @@ impl Document {
             if is_clean_textarea {
                 if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
                     state.offset = None;
+                    state.preferred_vertical_column = None;
                 }
                 self.store_text_input_selection_anchor_offset(id, None);
             }
@@ -3696,6 +3783,49 @@ fn is_text_input(element: &ElementData) -> bool {
 
 fn is_textarea(element: &ElementData) -> bool {
     element.tag_name.eq_ignore_ascii_case("textarea")
+}
+
+fn textarea_line_bounds(value: &str, offset: usize) -> (usize, usize) {
+    let start = value[..offset].rfind('\n').map_or(0, |newline| newline + 1);
+    let end = value[offset..]
+        .find('\n')
+        .map_or(value.len(), |newline| offset + newline);
+    (start, end)
+}
+
+fn textarea_grapheme_column(value: &str, current: usize) -> usize {
+    let (line_start, _) = textarea_line_bounds(value, current);
+    value[line_start..current].graphemes(true).count()
+}
+
+fn move_textarea_caret_vertically(
+    value: &str,
+    current: usize,
+    down: bool,
+    preferred_column: usize,
+) -> usize {
+    let (current_start, current_end) = textarea_line_bounds(value, current);
+    let Some((target_start, target_end)) = (if down {
+        (current_end < value.len()).then(|| {
+            let start = current_end + 1;
+            let end = value[start..]
+                .find('\n')
+                .map_or(value.len(), |newline| start + newline);
+            (start, end)
+        })
+    } else {
+        (current_start > 0).then(|| {
+            let end = current_start - 1;
+            let start = value[..end].rfind('\n').map_or(0, |newline| newline + 1);
+            (start, end)
+        })
+    }) else {
+        return current;
+    };
+    value[target_start..target_end]
+        .grapheme_indices(true)
+        .nth(preferred_column)
+        .map_or(target_end, |(offset, _)| target_start + offset)
 }
 
 fn input_type(element: &ElementData) -> Option<&str> {
@@ -4666,6 +4796,7 @@ mod tests {
                 + stats.text_input_value_state_buffer_capacity_bytes
                 + stats.text_input_caret_state_buffer_capacity_bytes
                 + stats.text_input_selection_state_buffer_capacity_bytes
+                + stats.text_input_vertical_navigation_state_buffer_capacity_bytes
                 + stats.text_input_value_buffer_capacity_bytes
                 + stats.attribute_buffer_capacity_bytes
                 + stats.string_payload_bytes
@@ -5215,6 +5346,14 @@ mod tests {
         );
         assert_eq!(document.text_input_caret_offset(input), Some(0));
         assert_eq!(
+            document.move_text_input_caret(input, TextInputCaretMove::Up),
+            Ok(false)
+        );
+        assert_eq!(
+            document.move_text_input_caret(input, TextInputCaretMove::Down),
+            Ok(false)
+        );
+        assert_eq!(
             document.delete_text_input_grapheme_backward(input),
             Ok(false),
             "Backspace at the value start does nothing"
@@ -5231,6 +5370,137 @@ mod tests {
             document.text_input_value(input).as_deref(),
             Some("A👨‍👩‍👧‍👦e\u{301}")
         );
+    }
+
+    #[test]
+    fn textarea_caret_navigation_uses_hard_lines_and_grapheme_columns() {
+        let mut document = Document::new();
+        let textarea = document.create_element("textarea", vec![]).unwrap();
+        let value = "first\nA👨‍👩‍👧‍👦B\nxy\n";
+        let default_text = document.create_text(value).unwrap();
+        document.append_child(textarea, default_text).unwrap();
+        let second_line_start = "first\n".len();
+        let after_family = second_line_start + "A👨‍👩‍👧‍👦".len();
+        let second_line_end = second_line_start + "A👨‍👩‍👧‍👦B".len();
+
+        assert_eq!(
+            document.set_text_input_caret_offset(textarea, after_family),
+            Ok(true)
+        );
+        assert_eq!(
+            document.move_text_input_caret(textarea, TextInputCaretMove::Home),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_caret_offset(textarea),
+            Some(second_line_start)
+        );
+        assert_eq!(
+            document.move_text_input_caret(textarea, TextInputCaretMove::End),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_caret_offset(textarea),
+            Some(second_line_end)
+        );
+
+        assert_eq!(
+            document.set_text_input_caret_offset(textarea, after_family),
+            Ok(true)
+        );
+        assert_eq!(
+            document.move_text_input_caret(textarea, TextInputCaretMove::Up),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_caret_offset(textarea), Some(2));
+        assert_eq!(
+            document.move_text_input_caret(textarea, TextInputCaretMove::Down),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_caret_offset(textarea),
+            Some(after_family)
+        );
+
+        assert_eq!(
+            document.set_text_input_caret_offset(textarea, second_line_end),
+            Ok(true)
+        );
+        assert_eq!(
+            document.move_text_input_caret(textarea, TextInputCaretMove::Down),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_caret_offset(textarea),
+            Some(second_line_end + 1 + "xy".len())
+        );
+        assert_eq!(
+            document.move_text_input_caret(textarea, TextInputCaretMove::Down),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_caret_offset(textarea),
+            Some(value.len()),
+            "Down reaches the empty line after a trailing newline"
+        );
+
+        assert_eq!(
+            document.set_text_input_caret_offset(textarea, second_line_end),
+            Ok(true)
+        );
+        assert_eq!(
+            document.move_text_input_caret_with_selection(textarea, TextInputCaretMove::Up, true,),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_selection_range(textarea),
+            Some((3, second_line_end))
+        );
+        assert_eq!(
+            document.text_input_selection_direction(textarea),
+            Some(TextInputSelectionDirection::Backward)
+        );
+    }
+
+    #[test]
+    fn textarea_vertical_navigation_keeps_its_grapheme_column_after_clamping() {
+        let mut document = Document::new();
+        let textarea = document.create_element("textarea", vec![]).unwrap();
+        let value = "abcdef\nxy\n123456";
+        let text = document.create_text(value).unwrap();
+        document.append_child(textarea, text).unwrap();
+
+        assert_eq!(document.set_text_input_caret_offset(textarea, 5), Ok(true));
+        assert_eq!(
+            document.move_text_input_caret(textarea, TextInputCaretMove::Down),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_caret_offset(textarea), Some(9));
+        assert_eq!(
+            document.move_text_input_caret(textarea, TextInputCaretMove::Up),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_caret_offset(textarea),
+            Some(5),
+            "returning from a short line restores the original grapheme column"
+        );
+
+        assert_eq!(
+            document.move_text_input_caret(textarea, TextInputCaretMove::Down),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_caret_offset(textarea), Some(9));
+        assert_eq!(
+            document.set_text_input_caret_offset(textarea, 9),
+            Ok(false),
+            "an explicit caret placement at the same offset resets the preferred column"
+        );
+        assert_eq!(
+            document.move_text_input_caret(textarea, TextInputCaretMove::Up),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_caret_offset(textarea), Some(2));
     }
 
     #[test]
@@ -5359,13 +5629,21 @@ mod tests {
             selection_stats.text_input_selection_state_bytes,
             document.text_input_caret_states.len()
                 * (std::mem::size_of::<super::TextInputCaretState>()
-                    - std::mem::size_of::<Option<u32>>())
+                    - std::mem::size_of::<Option<u32>>() * 2)
         );
         assert_eq!(
             selection_stats.text_input_selection_state_buffer_capacity_bytes,
             document.text_input_caret_states.capacity()
                 * (std::mem::size_of::<super::TextInputCaretState>()
-                    - std::mem::size_of::<Option<u32>>())
+                    - std::mem::size_of::<Option<u32>>() * 2)
+        );
+        assert_eq!(
+            selection_stats.text_input_vertical_navigation_state_bytes,
+            document.text_input_caret_states.len() * std::mem::size_of::<Option<u32>>()
+        );
+        assert_eq!(
+            selection_stats.text_input_vertical_navigation_state_buffer_capacity_bytes,
+            document.text_input_caret_states.capacity() * std::mem::size_of::<Option<u32>>()
         );
         assert!(
             selection_stats.text_input_selection_state_buffer_capacity_bytes
@@ -5555,13 +5833,13 @@ mod tests {
             stats.text_input_selection_state_bytes,
             document.text_input_caret_states.len()
                 * (std::mem::size_of::<super::TextInputCaretState>()
-                    - std::mem::size_of::<Option<u32>>())
+                    - std::mem::size_of::<Option<u32>>() * 2)
         );
         assert_eq!(
             stats.text_input_selection_state_buffer_capacity_bytes,
             document.text_input_caret_states.capacity().saturating_mul(
                 std::mem::size_of::<super::TextInputCaretState>()
-                    .saturating_sub(std::mem::size_of::<Option<u32>>()),
+                    .saturating_sub(std::mem::size_of::<Option<u32>>() * 2),
             )
         );
         assert_eq!(
@@ -5571,6 +5849,7 @@ mod tests {
                 + stats.text_input_value_state_buffer_capacity_bytes
                 + stats.text_input_caret_state_buffer_capacity_bytes
                 + stats.text_input_selection_state_buffer_capacity_bytes
+                + stats.text_input_vertical_navigation_state_buffer_capacity_bytes
                 + stats.text_input_value_buffer_capacity_bytes
                 + stats.attribute_buffer_capacity_bytes
                 + stats.string_payload_bytes
@@ -5904,23 +6183,34 @@ mod tests {
             stats.text_input_selection_state_bytes,
             document.len()
                 * (std::mem::size_of::<super::TextInputCaretState>()
-                    - std::mem::size_of::<Option<u32>>())
+                    - std::mem::size_of::<Option<u32>>() * 2)
         );
         assert_eq!(
             stats.text_input_selection_state_buffer_capacity_bytes,
             document.text_input_caret_states.capacity().saturating_mul(
                 std::mem::size_of::<super::TextInputCaretState>()
-                    .saturating_sub(std::mem::size_of::<Option<u32>>()),
+                    .saturating_sub(std::mem::size_of::<Option<u32>>() * 2),
             )
         );
         assert_eq!(
-            stats.text_input_caret_state_bytes + stats.text_input_selection_state_bytes,
+            stats.text_input_vertical_navigation_state_bytes,
+            document.len() * std::mem::size_of::<Option<u32>>()
+        );
+        assert_eq!(
+            stats.text_input_vertical_navigation_state_buffer_capacity_bytes,
+            document.text_input_caret_states.capacity() * std::mem::size_of::<Option<u32>>()
+        );
+        assert_eq!(
+            stats.text_input_caret_state_bytes
+                + stats.text_input_selection_state_bytes
+                + stats.text_input_vertical_navigation_state_bytes,
             document.text_input_caret_states.len()
                 * std::mem::size_of::<super::TextInputCaretState>()
         );
         assert_eq!(
             stats.text_input_caret_state_buffer_capacity_bytes
-                + stats.text_input_selection_state_buffer_capacity_bytes,
+                + stats.text_input_selection_state_buffer_capacity_bytes
+                + stats.text_input_vertical_navigation_state_buffer_capacity_bytes,
             document.text_input_caret_states.capacity()
                 * std::mem::size_of::<super::TextInputCaretState>()
         );
@@ -5931,6 +6221,7 @@ mod tests {
                 + stats.text_input_value_state_buffer_capacity_bytes
                 + stats.text_input_caret_state_buffer_capacity_bytes
                 + stats.text_input_selection_state_buffer_capacity_bytes
+                + stats.text_input_vertical_navigation_state_buffer_capacity_bytes
                 + stats.text_input_value_buffer_capacity_bytes
                 + stats.attribute_buffer_capacity_bytes
                 + stats.string_payload_bytes

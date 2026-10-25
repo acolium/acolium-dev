@@ -1476,7 +1476,7 @@ fn is_user_editable_text_input(
     element: &ElementData,
     scratch: &mut SelectorMatchScratch,
 ) -> bool {
-    document.text_input_is_read_only(node_id) == Some(false)
+    document.text_control_is_read_only(node_id) == Some(false)
         && scratch.matches_enabled_state(document, node_id, element, true)
 }
 
@@ -6862,7 +6862,7 @@ mod tests {
         }
 
         let mut document = acro_html::parse(
-            "<fieldset id='fieldset-disabled' disabled><legend><span><input id='legend-editable'></span></legend><input id='fieldset-disabled-input'></fieldset><input id='editable'><input id='readonly' readonly='false'><input id='disabled' disabled><input id='unsupported' type='search'><textarea id='textarea'></textarea><div id='plain'></div>",
+            "<fieldset id='fieldset-disabled' disabled><legend><span><input id='legend-editable'><textarea id='legend-textarea'></textarea></span></legend><input id='fieldset-disabled-input'><textarea id='fieldset-disabled-textarea'></textarea></fieldset><input id='editable'><input id='readonly' readonly='false'><input id='disabled' disabled><input id='unsupported' type='search'><textarea id='textarea'></textarea><textarea id='textarea-readonly' readonly='false'></textarea><textarea id='textarea-disabled' disabled></textarea><div id='plain'></div>",
         )
         .unwrap();
         let read_only = parse_selector(":read-only").unwrap();
@@ -6871,7 +6871,7 @@ mod tests {
         let not_read_write = parse_selector(":not(:read-write)").unwrap();
         let mut scratch = SelectorMatchScratch::default();
 
-        for id in ["editable", "legend-editable"] {
+        for id in ["editable", "legend-editable", "legend-textarea", "textarea"] {
             let node_id = find(&document, id);
             assert!(!read_only.matches(&document, node_id, &mut scratch), "{id}");
             assert!(read_write.matches(&document, node_id, &mut scratch), "{id}");
@@ -6887,10 +6887,12 @@ mod tests {
         for id in [
             "fieldset-disabled",
             "fieldset-disabled-input",
+            "fieldset-disabled-textarea",
             "readonly",
             "disabled",
             "unsupported",
-            "textarea",
+            "textarea-readonly",
+            "textarea-disabled",
             "plain",
         ] {
             let node_id = find(&document, id);
@@ -6909,7 +6911,8 @@ mod tests {
             );
         }
 
-        let mut stylesheet = String::from("input:read-write { color: red; }");
+        let mut stylesheet =
+            String::from("input:read-write { color: red; } textarea:read-write { color: green; }");
         for unused in 0..16 {
             stylesheet.push_str(&format!(".unused{unused} {{ color: blue; }}"));
         }
@@ -6924,6 +6927,15 @@ mod tests {
         assert!(index.candidate_rules(element, &mut candidates));
         assert_eq!(candidates, [0]);
         assert!(rules[0].selectors[0].matches(&document, editable, &mut scratch));
+        let textarea = find(&document, "textarea");
+        let Some(NodeKind::Element(element)) = document.node(textarea).map(|node| node.kind())
+        else {
+            unreachable!();
+        };
+        candidates.clear();
+        assert!(index.candidate_rules(element, &mut candidates));
+        assert_eq!(candidates, [1]);
+        assert!(rules[1].selectors[0].matches(&document, textarea, &mut scratch));
 
         let changing_type = find(&document, "unsupported");
         assert!(read_only.matches(&document, changing_type, &mut scratch));

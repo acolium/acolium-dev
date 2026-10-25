@@ -251,8 +251,21 @@ fn is_editable_supported_text_input_target(runtime: &ScriptRuntime, target: Node
     matches!(
         runtime.with_document(|document| {
             document.text_input_caret_offset(target).is_some()
-                && document.text_input_is_read_only(target) == Some(false)
+                && document.text_control_is_read_only(target) == Some(false)
                 && document.supported_form_control_is_disabled(target) == Some(false)
+        }),
+        Ok(true)
+    )
+}
+
+fn is_textarea_target(runtime: &ScriptRuntime, target: NodeId) -> bool {
+    matches!(
+        runtime.with_document(|document| {
+            matches!(
+                document.node(target).map(|node| node.kind()),
+                Some(NodeKind::Element(element))
+                    if element.tag_name.eq_ignore_ascii_case("textarea")
+            )
         }),
         Ok(true)
     )
@@ -282,19 +295,31 @@ fn insert_complete_text(
     target: NodeId,
     text: &str,
 ) -> TextInputCommitOutcome {
+    insert_complete_text_with_input_type(runtime, target, text, ScriptInputType::InsertText)
+}
+
+fn insert_complete_text_with_input_type(
+    runtime: &mut ScriptRuntime,
+    target: NodeId,
+    text: &str,
+    input_type: ScriptInputType,
+) -> TextInputCommitOutcome {
     if !is_editable_supported_text_input_target(runtime, target) {
         return TextInputCommitOutcome::default();
     }
-    let before_input =
-        match runtime.dispatch_before_input(target, Some(text), ScriptInputType::InsertText) {
-            Ok(before_input) => before_input,
-            Err(script_error) => {
-                return TextInputCommitOutcome {
-                    script_error: Some(script_error),
-                    ..TextInputCommitOutcome::default()
-                };
-            }
-        };
+    let event_data = match input_type {
+        ScriptInputType::InsertLineBreak => None,
+        _ => Some(text),
+    };
+    let before_input = match runtime.dispatch_before_input(target, event_data, input_type) {
+        Ok(before_input) => before_input,
+        Err(script_error) => {
+            return TextInputCommitOutcome {
+                script_error: Some(script_error),
+                ..TextInputCommitOutcome::default()
+            };
+        }
+    };
     if before_input.default_prevented || !is_editable_supported_text_input_target(runtime, target) {
         return TextInputCommitOutcome {
             before_input: Some(before_input),
@@ -309,7 +334,7 @@ fn insert_complete_text(
     );
     let input_script_error = if changed {
         runtime
-            .dispatch_input_for_text_edit(target, Some(text), ScriptInputType::InsertText)
+            .dispatch_input_for_text_edit(target, event_data, input_type)
             .err()
     } else {
         None
@@ -972,6 +997,8 @@ impl PageTaskRunner {
                         let movement = match key {
                             BrowserKey::ArrowLeft => Some(TextInputCaretMove::Left),
                             BrowserKey::ArrowRight => Some(TextInputCaretMove::Right),
+                            BrowserKey::ArrowUp => Some(TextInputCaretMove::Up),
+                            BrowserKey::ArrowDown => Some(TextInputCaretMove::Down),
                             BrowserKey::Home => Some(TextInputCaretMove::Home),
                             BrowserKey::End => Some(TextInputCaretMove::End),
                             _ => None,
@@ -1097,6 +1124,54 @@ impl PageTaskRunner {
                                 TaskRuntimeRetirementReason::Interrupted,
                             );
                         }
+                    }
+                }
+            }
+            let textarea_line_break_target = if keydown_default_allowed {
+                match task.event() {
+                    BrowserTaskEvent::KeyDown {
+                        target,
+                        key: BrowserKey::Enter,
+                        ..
+                    } if is_textarea_target(runtime, target) => Some(target),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            if let Some(target) = textarea_line_break_target {
+                let line_break = insert_complete_text_with_input_type(
+                    runtime,
+                    target,
+                    "\n",
+                    ScriptInputType::InsertLineBreak,
+                );
+                if line_break.script_error.is_some()
+                    || line_break
+                        .before_input
+                        .is_some_and(|event| event.listener_error)
+                {
+                    let interrupted = line_break.script_error == Some(ScriptError::Interrupted);
+                    self.dispatch_diagnostics
+                        .record_error(task.event(), interrupted);
+                    if interrupted {
+                        return self.retire_for_task_failure(
+                            task,
+                            0,
+                            TaskRuntimeRetirementReason::Interrupted,
+                        );
+                    }
+                }
+                if let Some(error) = line_break.input_script_error {
+                    let interrupted = error == ScriptError::Interrupted;
+                    self.dispatch_diagnostics
+                        .record_error(task.event(), interrupted);
+                    if interrupted {
+                        return self.retire_for_task_failure(
+                            task,
+                            0,
+                            TaskRuntimeRetirementReason::Interrupted,
+                        );
                     }
                 }
             }
@@ -2660,6 +2735,203 @@ mod tests {
                 Some("A👨‍👩‍👧‍👦".to_owned()),
                 Some(format!("keydown:Delete:{value}:true|input:A👨‍👩‍👧‍👦:true:true")),
             ))
+        );
+    }
+
+    #[test]
+    fn textarea_keyboard_defaults_navigate_hard_lines_insert_line_breaks_and_honor_readonly() {
+        let generation = generation();
+        let mut document = Document::new();
+        let textarea = document
+            .create_element("textarea", vec![Attribute::new("id", "textarea")])
+            .expect("textarea fits default document limits");
+        let value = "first\nA👨‍👩‍👧‍👦B\nxyz";
+        let value_text = document.create_text(value).unwrap();
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .unwrap();
+        let status_text = document.create_text("").unwrap();
+        document.append_child(document.root(), textarea).unwrap();
+        document.append_child(textarea, value_text).unwrap();
+        document.append_child(document.root(), status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        let second_line_start = "first\n".len();
+        let after_family = second_line_start + "A👨‍👩‍👧‍👦".len();
+        document
+            .set_text_input_caret_offset(textarea, after_family)
+            .unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut listeners_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        r#"const area = document.getElementById('textarea'); const status = document.getElementById('status').firstChild; area.addEventListener('keydown', event => { status.data += '|key:' + event.key; if (event.key === 'End') event.preventDefault(); }); area.addEventListener('beforeinput', event => { status.data += '|before:' + event.inputType + ':' + (event.data === null); if (event.inputType === 'insertLineBreak' && status.data.includes('|cancel-next')) event.preventDefault(); }); area.addEventListener('input', event => { status.data += '|input:' + event.inputType + ':' + (event.data === null); }); document.getElementById('status').addEventListener('click', () => { status.data += '|cancel-next'; });"#
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, shift } => PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_down_with_outcome(target, key.script_key(), shift),
+                ),
+                BrowserTaskEvent::Click { target } => {
+                    PageTaskDispatchOutcome::from(runtime.dispatch_click(target))
+                }
+                _ => PageTaskDispatchOutcome::default(),
+            }
+        };
+        let run_key = |key, runner: &mut PageTaskRunner, dispatch: &mut _| {
+            let task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::KeyDown {
+                    target: textarea,
+                    key,
+                    shift: false,
+                },
+            );
+            enqueue(runner, task);
+            assert_eq!(
+                run_next_skipping_select_events(runner, generation, dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task,
+                    jobs_attempted: 0,
+                }
+            );
+        };
+
+        for (key, expected_caret) in [
+            (BrowserKey::ArrowUp, 2),
+            (BrowserKey::ArrowDown, after_family),
+            (BrowserKey::Home, second_line_start),
+            (BrowserKey::End, second_line_start),
+        ] {
+            run_key(key, &mut runner, &mut dispatch);
+            assert_eq!(
+                runner.with_document(|document| document.text_input_caret_offset(textarea)),
+                Ok(Some(expected_caret))
+            );
+        }
+        assert_eq!(
+            runner.with_document(|document| document.node(status_text).map(|node| {
+                match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }
+            })),
+            Ok(Some(
+                "|key:ArrowUp|key:ArrowDown|key:Home|key:End".to_owned()
+            ))
+        );
+
+        run_key(BrowserKey::Enter, &mut runner, &mut dispatch);
+        let inserted_value = "first\n\nA👨‍👩‍👧‍👦B\nxyz";
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(textarea),
+                document.text_input_caret_offset(textarea),
+            )),
+            Ok((Some(inserted_value.to_owned()), Some(second_line_start + 1)))
+        );
+        run_key(BrowserKey::Backspace, &mut runner, &mut dispatch);
+        assert_eq!(
+            runner.with_document(|document| document.text_input_value(textarea)),
+            Ok(Some(value.to_owned()))
+        );
+        assert_eq!(
+            runner.with_document(|document| document.node(status_text).map(|node| match node.kind() {
+                NodeKind::Text(text) => text.to_string(),
+                _ => String::new(),
+            })),
+            Ok(Some(
+                "|key:ArrowUp|key:ArrowDown|key:Home|key:End|key:Enter|before:insertLineBreak:true|input:insertLineBreak:true|key:Backspace|before:deleteContentBackward:true|input:deleteContentBackward:true".to_owned()
+            ))
+        );
+
+        let cancel_next = BrowserTask::new(generation, BrowserTaskEvent::Click { target: status });
+        enqueue(&mut runner, cancel_next);
+        assert_eq!(
+            run_next_skipping_select_events(&mut runner, generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: cancel_next,
+                jobs_attempted: 0,
+            }
+        );
+        let caret_before_canceled_break = second_line_start;
+        run_key(BrowserKey::Enter, &mut runner, &mut dispatch);
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(textarea),
+                document.text_input_caret_offset(textarea),
+            )),
+            Ok((Some(value.to_owned()), Some(caret_before_canceled_break)))
+        );
+        assert_eq!(
+            runner.with_document(|document| document.node(status_text).map(|node| match node.kind() {
+                NodeKind::Text(text) => text.to_string(),
+                _ => String::new(),
+            })),
+            Ok(Some(
+                "|key:ArrowUp|key:ArrowDown|key:Home|key:End|key:Enter|before:insertLineBreak:true|input:insertLineBreak:true|key:Backspace|before:deleteContentBackward:true|input:deleteContentBackward:true|cancel-next|key:Enter|before:insertLineBreak:true".to_owned()
+            ))
+        );
+
+        let readonly = runner
+            .with_document_mut(|document| {
+                document.create_element(
+                    "textarea",
+                    vec![
+                        Attribute::new("id", "readonly-textarea"),
+                        Attribute::new("readonly", "false"),
+                    ],
+                )
+            })
+            .unwrap()
+            .unwrap();
+        runner
+            .with_document_mut(|document| {
+                let text = document.create_text("locked")?;
+                document.append_child(document.root(), readonly)?;
+                document.append_child(readonly, text)?;
+                document.set_text_input_caret_offset(readonly, "locked".len())
+            })
+            .unwrap()
+            .unwrap();
+        let readonly_enter = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: readonly,
+                key: BrowserKey::Enter,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, readonly_enter);
+        assert_eq!(
+            runner.run_next(generation, |task, runtime| {
+                match task.event() {
+                    BrowserTaskEvent::KeyDown { target, key, shift } => {
+                        PageTaskDispatchOutcome::from(runtime.dispatch_key_down(
+                            target,
+                            key.script_key(),
+                            shift,
+                        ))
+                    }
+                    _ => PageTaskDispatchOutcome::default(),
+                }
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: readonly_enter,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(readonly),
+                document.text_input_caret_offset(readonly),
+            )),
+            Ok((Some("locked".to_owned()), Some("locked".len())))
         );
     }
 

@@ -3921,7 +3921,7 @@ mod demo {
         Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("button")
                 || is_checkbox_element(element)
                 || is_radio_element(element)
-                || is_text_input_element(element))
+                || is_text_control_element(element))
             && document.supported_form_control_is_disabled(node_id) != Some(true)
     }
 
@@ -4009,7 +4009,7 @@ mod demo {
         if is_radio_element(element) {
             return Some(PageFocusKind::Radio);
         }
-        is_text_input_element(element).then_some(PageFocusKind::TextInput)
+        is_text_control_element(element).then_some(PageFocusKind::TextInput)
     }
 
     fn page_focus_candidate_is_rendered(
@@ -4142,6 +4142,10 @@ mod demo {
                 .iter()
                 .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
                 .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("text"))
+    }
+
+    fn is_text_control_element(element: &ElementData) -> bool {
+        is_text_input_element(element) || element.tag_name.eq_ignore_ascii_case("textarea")
     }
 
     fn element_with_id(document: &Document, expected_id: &str) -> Option<acro_foundation::NodeId> {
@@ -9114,12 +9118,14 @@ mod demo {
                     <input id="explicit-radio-one" type="radio" name="explicit" form="external-owner">
                     <input id="explicit-radio-two" type="radio" name="explicit" form="external-owner">
                     <input type="text">
+                    <textarea id="readonly-textarea" readonly></textarea>
                     <button id="hidden-display" style="display:none">Hidden display</button>
                     <div style="display:none"><div><button id="hidden-ancestor">Hidden ancestor</button></div></div>
                     <button id="hidden-visibility" style="visibility:hidden">Hidden visibility</button>
                     <fieldset disabled>
                         <legend><button id="legend-exempt">Legend exempt</button></legend>
                         <button id="disabled-control">Disabled</button>
+                        <textarea id="disabled-textarea"></textarea>
                     </fieldset>
                     <a href="#destination" style="pointer-events:none">Link</a><span id="destination"></span>
                 </main>"##,
@@ -9144,6 +9150,7 @@ mod demo {
                     PageFocusKind::Radio,
                     PageFocusKind::Radio,
                     PageFocusKind::Radio,
+                    PageFocusKind::TextInput,
                     PageFocusKind::TextInput,
                     PageFocusKind::Button,
                     PageFocusKind::Link,
@@ -9173,11 +9180,19 @@ mod demo {
             );
             let document = &model.retained_document.as_ref().unwrap().1;
             assert_eq!(document.input_checkedness(radios[1].target), Some(true));
+            assert!(
+                model
+                    .page_focus_candidates
+                    .iter()
+                    .any(|candidate| candidate.target
+                        == element_with_id(document, "readonly-textarea").unwrap())
+            );
             for id in [
                 "hidden-display",
                 "hidden-ancestor",
                 "hidden-visibility",
                 "disabled-control",
+                "disabled-textarea",
             ] {
                 let target = element_with_id(document, id).unwrap();
                 assert!(
