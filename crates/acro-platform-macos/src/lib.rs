@@ -134,6 +134,7 @@ mod macos {
     struct NativeApplication<'a> {
         handler: &'a mut dyn MacWindowHandler,
         window: Option<Arc<Window>>,
+        pending_resize: Option<SurfaceMetrics>,
         pointer_position: NativePointerPosition,
         pressed_modifiers: PressedModifiers,
         cursor_style: CursorStyle,
@@ -188,13 +189,23 @@ mod macos {
                 physical_size.width as f32 / scale_factor as f32,
                 physical_size.height as f32 / scale_factor as f32,
             );
-            self.handler.event(PlatformEvent::Resized {
-                window: WindowId::new(1),
-                metrics: SurfaceMetrics {
-                    logical_size,
-                    scale_factor: scale_factor as f32,
-                },
+            self.queue_resize(SurfaceMetrics {
+                logical_size,
+                scale_factor: scale_factor as f32,
             });
+        }
+
+        fn queue_resize(&mut self, metrics: SurfaceMetrics) {
+            self.pending_resize = Some(metrics);
+        }
+
+        fn dispatch_pending_resize(&mut self) {
+            if let Some(metrics) = self.pending_resize.take() {
+                self.handler.event(PlatformEvent::Resized {
+                    window: WindowId::new(1),
+                    metrics,
+                });
+            }
         }
     }
 
@@ -237,6 +248,13 @@ mod macos {
                 .is_none_or(|window| window.id() != window_id)
             {
                 return;
+            }
+
+            if !matches!(
+                &event,
+                WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }
+            ) {
+                self.dispatch_pending_resize();
             }
 
             let acro_window = WindowId::new(1);
@@ -368,6 +386,7 @@ mod macos {
         }
 
         fn user_event(&mut self, event_loop: &ActiveEventLoop, _event: ()) {
+            self.dispatch_pending_resize();
             self.dispatch_user_wakeup();
             if self.handler.should_exit() {
                 self.window.take();
@@ -648,6 +667,7 @@ mod macos {
             let mut application = NativeApplication {
                 handler,
                 window: None,
+                pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
                 cursor_style: CursorStyle::Default,
@@ -689,10 +709,10 @@ mod macos {
     #[cfg(test)]
     mod tests {
         use acro_foundation::INLINE_TEXT_INPUT_CAPACITY_BYTES;
-        use acro_geometry::Point;
+        use acro_geometry::{Point, Size};
         use acro_platform::{
             ApplicationHandler as AcroApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent,
-            PointerButton, WindowId,
+            PointerButton, SurfaceMetrics, WindowId,
         };
         use std::sync::Arc;
         use winit::event::MouseButton;
@@ -745,11 +765,52 @@ mod macos {
         }
 
         #[test]
+        fn resize_notifications_coalesce_to_the_latest_metrics() {
+            let mut handler = InputRecorder::default();
+            let mut application = NativeApplication {
+                handler: &mut handler,
+                window: None,
+                pending_resize: None,
+                pointer_position: NativePointerPosition::default(),
+                pressed_modifiers: PressedModifiers::default(),
+                cursor_style: CursorStyle::Default,
+                ime_allowed: false,
+                window_error: None,
+                pointer_diagnostics: false,
+                next_text_input_commit_id: 1,
+            };
+            let first = SurfaceMetrics {
+                logical_size: Size::new(400.0, 300.0),
+                scale_factor: 2.0,
+            };
+            let latest = SurfaceMetrics {
+                logical_size: Size::new(401.0, 300.0),
+                scale_factor: 2.0,
+            };
+
+            application.queue_resize(first);
+            application.queue_resize(latest);
+
+            application.dispatch_pending_resize();
+            application.dispatch_pending_resize();
+            drop(application);
+
+            assert_eq!(
+                handler.events,
+                [PlatformEvent::Resized {
+                    window: WindowId::new(1),
+                    metrics: latest,
+                }]
+            );
+        }
+
+        #[test]
         fn native_user_wakeup_reaches_the_application_handler() {
             let mut handler = WakeRecorder::default();
             let mut application = NativeApplication {
                 handler: &mut handler,
                 window: None,
+                pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
                 cursor_style: CursorStyle::Default,
@@ -771,6 +832,7 @@ mod macos {
             let mut application = NativeApplication {
                 handler: &mut handler,
                 window: None,
+                pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
                 cursor_style: CursorStyle::Default,
@@ -853,6 +915,7 @@ mod macos {
             let mut unfocused_application = NativeApplication {
                 handler: &mut unfocused_handler,
                 window: None,
+                pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
                 cursor_style: CursorStyle::Default,
@@ -875,6 +938,7 @@ mod macos {
             let mut focused_application = NativeApplication {
                 handler: &mut focused_handler,
                 window: None,
+                pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
                 cursor_style: CursorStyle::Default,
