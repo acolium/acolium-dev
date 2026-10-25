@@ -1737,6 +1737,18 @@ impl Document {
         Some(false)
     }
 
+    /// Returns whether a supported text input has the boolean `readonly` attribute.
+    ///
+    /// Attribute values are ignored. Returns `None` for other nodes and unsupported inputs.
+    #[must_use]
+    pub fn text_input_is_read_only(&self, id: NodeId) -> Option<bool> {
+        let node = self.node(id)?;
+        let NodeKind::Element(element) = node.kind() else {
+            return None;
+        };
+        is_text_input(element).then(|| has_attribute(element, "readonly"))
+    }
+
     /// Resolves an explicit `<label for>` reference to a supported control in the same tree.
     ///
     /// The first element with the referenced ID in tree order decides the result. This bounded
@@ -4951,6 +4963,37 @@ mod tests {
             document.supported_form_control_is_disabled(other_element),
             None
         );
+    }
+
+    #[test]
+    fn text_input_readonly_state_uses_boolean_attribute_presence() {
+        let mut document = Document::new();
+        let editable = document
+            .create_element("input", vec![Attribute::new("TYPE", "text")])
+            .unwrap();
+        let read_only = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "TEXT"),
+                    Attribute::new("READONLY", "false"),
+                ],
+            )
+            .unwrap();
+        let unsupported_input = document
+            .create_element("input", vec![Attribute::new("type", "search")])
+            .unwrap();
+        let other_element = document.create_element("textarea", vec![]).unwrap();
+
+        for node_id in [editable, read_only, unsupported_input, other_element] {
+            document.append_child(document.root(), node_id).unwrap();
+        }
+
+        assert_eq!(document.text_input_is_read_only(editable), Some(false));
+        assert_eq!(document.text_input_is_read_only(read_only), Some(true));
+        assert_eq!(document.text_input_is_read_only(unsupported_input), None);
+        assert_eq!(document.text_input_is_read_only(other_element), None);
+        assert_eq!(document.text_input_is_read_only(document.root()), None);
     }
 
     #[test]

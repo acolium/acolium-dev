@@ -1193,6 +1193,48 @@ mod tests {
     }
 
     #[test]
+    fn text_input_mutability_selectors_reach_rendered_label_text() {
+        let document = acro_html::parse(
+            "<style>input:read-write + label { color: red; } input:read-only + label { color: blue; }</style><input type='text'><label id='editable-label'>Editable control</label><input type='text' readonly><label id='readonly-label'>Read-only control</label>",
+        )
+        .unwrap();
+        let find = |id: &str| {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(acro_dom::NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == id))
+                })
+                .unwrap()
+        };
+        let editable_label = find("editable-label");
+        let readonly_label = find("readonly-label");
+        let output = render_document_with_linked_stylesheets(
+            document,
+            &[],
+            Size::new(320.0, 200.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let editable_color = acro_style::Color::rgb(255, 0, 0);
+        let readonly_color = acro_style::Color::rgb(0, 0, 255);
+
+        assert_eq!(output.styles.get(editable_label).color, editable_color);
+        assert_eq!(output.styles.get(readonly_label).color, readonly_color);
+        for (text, color) in [
+            ("Editable control", editable_color),
+            ("Read-only control", readonly_color),
+        ] {
+            assert!(output.display_list.commands.iter().any(|command| matches!(
+                command,
+                DisplayCommand::DrawText { source, color: actual_color, .. }
+                    if output.display_list.text_sources.source(*source) == Some(text)
+                        && *actual_color == color
+            )));
+        }
+    }
+
+    #[test]
     fn checked_checkbox_selector_reaches_rendered_adjacent_label_text() {
         let mut document = acro_html::parse(
             "<style>input:checked + label { color: red; }</style><input id='checkbox' type='checkbox'><label id='target'>Checked option</label>",

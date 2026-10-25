@@ -559,6 +559,25 @@ The optimized `style_matching --optional-only` benchmark compares `input` with `
 
 As with the required-selector comparison, each pass includes stylesheet extraction, selector parsing/indexing, matching and cascade, and excludes DOM parsing, layout/paint, allocator calls, RSS and real-page behavior. These values characterize only this synthetic fixture.
 
+## Text-input mutability
+
+Selectors Level 4 [`:read-write`](https://www.w3.org/TR/selectors-4/#rw-pseudos) applies to Acrolium's bounded mutable input state: `<input>` whose effective type is text, with no `readonly` attribute and no direct or disabled-fieldset state. The first `legend` element child and its descendants remain enabled for this predicate. An absent or invalid `type` uses the text state; recognized non-text input states are outside the mutable subset. `:read-only` is the complement for current document elements, including disabled controls and all unsupported editing hosts. Attribute names and type values compare ASCII-case-insensitively, and `readonly` is boolean by presence. The definitions are bounded against the [HTML Standard](https://html.spec.whatwg.org/multipage/semantics-other.html#selector-read-write); textarea and content-editing behavior are not implemented.
+
+The parser accepts both pseudo-classes in compounds and in the existing one-simple-selector `:not()` form. Each occurrence contributes one pseudo-class specificity point. Selective indexing continues to use the rightmost positive tag/class/id. `:read-write` checks effective text-input mutability through the same lazy disabled-fieldset ancestry scratch as `:enabled`; `:read-only` complements that result. The three bitsets have a logical payload of `3 × ceil(document.len()/64) × 8` bytes (at most 24 KiB at 65,536 nodes), and the explicit `NodeId` traversal stack is at most 256 KiB on the measured target. Both are pass-local; the new predicate adds no DOM sidecar or retained cache.
+
+Style tests cover parser case handling, applicability, disabled and read-only inputs, first-legend descendants, non-input elements, `:not()`, specificity, selective candidates and engine paint reaching adjacent label text. Browser tests cover user text commit and Backspace/Delete suppression without edit events, retained keydown/caret/selection behavior, and script `.value` assignment on a read-only input. These tests establish the bounded fixture behavior, not full CSS or HTML editability conformance.
+
+The optimized `style_matching --mutability-only` benchmark compares `input` with `input:read-write` over identical documents in which every input is editable. Each process reports the median of nine samples with 64 style passes per sample; the table records the median of three serial process medians on macOS 14.7.1 arm64, Apple M1 Pro, Rust 1.95.0:
+
+| Inputs | Elements | `input` µs/pass | `input:read-write` µs/pass | Added synthetic time |
+| ---: | ---: | ---: | ---: | ---: |
+| 128 | 133 | 18.134 | 20.924 | 15.4% |
+| 512 | 517 | 70.701 | 79.246 | 12.1% |
+| 2,048 | 2,053 | 276.049 | 310.149 | 12.4% |
+| 4,096 | 4,101 | 548.133 | 616.779 | 12.5% |
+
+Each pass includes stylesheet extraction, selector parsing/indexing, matching and cascade. The benchmark excludes DOM parsing, layout/paint, allocator calls, RSS and real-page behavior; one 2,048-input baseline process had a high outlier, and the reported median uses the three process medians. These results characterize only the synthetic editable-input fixture and do not establish a general page-performance bound.
+
 ## Checked control state
 
 [Selectors Level 3](https://www.w3.org/TR/2011/REC-css3-selectors-20110929/#checked) defines `:checked` for checked checkboxes, checked radio buttons and selected `option` elements. The [HTML Standard](https://html.spec.whatwg.org/multipage/semantics-other.html#selector-checked) defines those matches in terms of checkedness and selectedness state. Checkbox/radio inputs use live DOM checkedness: before interaction it reflects the `checked` boolean attribute when the first `type` attribute identifies `checkbox` or `radio`; attribute values are ignored. Fixture checkbox clicks toggle checkedness; checking a named radio clears its checked peers in the same tree and nearest ancestor form. Both keep the content attribute unchanged. Option selectedness remains derived in lazy style-pass scratch. Every option with a `selected` attribute starts selected. The [HTML select algorithms](https://html.spec.whatwg.org/multipage/form-elements.html#the-select-element) keep only the last explicitly selected option in a single-select; with none explicit, a select whose display size is 1 selects the first enabled option. Multiple selects preserve all explicitly selected options and do not get an implicit default. A present invalid `size` falls back to the default display size; `size=0` and values greater than 1 do not get an implicit default.

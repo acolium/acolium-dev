@@ -223,10 +223,14 @@ struct TextInputCommitOutcome {
     input_script_error: Option<ScriptError>,
 }
 
-fn is_supported_text_input_target(runtime: &ScriptRuntime, target: NodeId) -> bool {
+fn is_editable_supported_text_input_target(runtime: &ScriptRuntime, target: NodeId) -> bool {
     matches!(
-        runtime.with_document(|document| document.text_input_caret_offset(target)),
-        Ok(Some(_))
+        runtime.with_document(|document| {
+            document.text_input_caret_offset(target).is_some()
+                && document.text_input_is_read_only(target) == Some(false)
+                && document.supported_form_control_is_disabled(target) == Some(false)
+        }),
+        Ok(true)
     )
 }
 
@@ -242,7 +246,7 @@ fn insert_complete_text(
     target: NodeId,
     text: &str,
 ) -> TextInputCommitOutcome {
-    if !is_supported_text_input_target(runtime, target) {
+    if !is_editable_supported_text_input_target(runtime, target) {
         return TextInputCommitOutcome::default();
     }
     let before_input =
@@ -255,7 +259,7 @@ fn insert_complete_text(
                 };
             }
         };
-    if before_input.default_prevented {
+    if before_input.default_prevented || !is_editable_supported_text_input_target(runtime, target) {
         return TextInputCommitOutcome {
             before_input: Some(before_input),
             ..TextInputCommitOutcome::default()
@@ -587,7 +591,18 @@ impl PageTaskRunner {
                     Ok(true)
                 )
             });
-            if disabled_form_control_task {
+            let non_editable_text_input_task = match task.event() {
+                BrowserTaskEvent::TextInput { target, .. } => {
+                    !is_editable_supported_text_input_target(
+                        self.runtime
+                            .as_ref()
+                            .expect("an active runner owns a script runtime"),
+                        target,
+                    )
+                }
+                _ => false,
+            };
+            if disabled_form_control_task || non_editable_text_input_task {
                 if let BrowserTaskEvent::TextInput { commit_id, .. } = task.event() {
                     self.pending_text_input.remove(commit_id);
                 }
@@ -903,7 +918,7 @@ impl PageTaskRunner {
                 } else {
                     ScriptInputType::DeleteContentBackward
                 };
-                let before_input = is_supported_text_input_target(runtime, target)
+                let before_input = is_editable_supported_text_input_target(runtime, target)
                     .then(|| runtime.dispatch_before_input(target, None, input_type));
                 let default_allowed = match before_input {
                     Some(Ok(outcome)) => {
@@ -911,6 +926,7 @@ impl PageTaskRunner {
                             self.dispatch_diagnostics.record_error(task.event(), false);
                         }
                         !outcome.default_prevented
+                            && is_editable_supported_text_input_target(runtime, target)
                     }
                     Some(Err(error)) => {
                         let interrupted = error == ScriptError::Interrupted;
@@ -1670,6 +1686,328 @@ mod tests {
                 document.text_input_selection_range(input),
             )),
             Ok((Some("x".to_owned()), Some(0), None))
+        );
+    }
+
+    #[test]
+    fn readonly_text_inputs_keep_keyboard_selection_and_scripted_value_writes() {
+        fn dispatch_keydown(
+            task: BrowserTask,
+            runtime: &mut ScriptRuntime,
+        ) -> PageTaskDispatchOutcome {
+            match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, shift } => PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_down_with_outcome(target, key.script_key(), shift),
+                ),
+                _ => PageTaskDispatchOutcome::default(),
+            }
+        }
+
+        let generation = generation();
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "readonly-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("readonly", "false"),
+                    Attribute::new("value", "ab"),
+                ],
+            )
+            .expect("read-only input fits default document limits");
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("status fits default document limits");
+        let status_text = document
+            .create_text("Ready")
+            .expect("status text fits default document limits");
+        document.append_child(document.root(), input).unwrap();
+        document.append_child(document.root(), status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        document.set_text_input_caret_offset(input, 1).unwrap();
+
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let setup_task = BrowserTask::new(generation, BrowserTaskEvent::Click { target: input });
+        enqueue(&mut runner, setup_task);
+        assert_eq!(
+            runner.run_next(generation, |dispatched_task, runtime| {
+                assert_eq!(dispatched_task, setup_task);
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('readonly-input'); const status = document.getElementById('status').firstChild; input.addEventListener('keydown', event => { status.data += '|key:' + event.key; }); input.addEventListener('beforeinput', event => { status.data += '|beforeinput:' + event.inputType; }); input.addEventListener('input', event => { status.data += '|input:' + event.inputType; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                runtime.dispatch_click(input)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: setup_task,
+                jobs_attempted: 0,
+            }
+        );
+
+        let backspace = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: input,
+                key: BrowserKey::Backspace,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, backspace);
+        assert_eq!(
+            runner.run_next(generation, dispatch_keydown),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: backspace,
+                jobs_attempted: 0,
+            }
+        );
+
+        let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("z")
+            .expect("text commit fits the bounded task payload");
+        let text_input = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::TextInput {
+                target: input,
+                text,
+                commit_id: 1,
+                chunk_index: 0,
+                chunk_count: 1,
+            },
+        );
+        enqueue(&mut runner, text_input);
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> () {
+                panic!("read-only text commits must not dispatch user tasks")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: text_input,
+                jobs_attempted: 0,
+            }
+        );
+
+        let arrow_right = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: input,
+                key: BrowserKey::ArrowRight,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, arrow_right);
+        assert_eq!(
+            runner.run_next(generation, dispatch_keydown),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: arrow_right,
+                jobs_attempted: 0,
+            }
+        );
+        let select_all = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: input,
+                key: BrowserKey::SelectAll,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, select_all);
+        assert_eq!(
+            runner.run_next(generation, dispatch_keydown),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: select_all,
+                jobs_attempted: 0,
+            }
+        );
+        let delete = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: input,
+                key: BrowserKey::Delete,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, delete);
+        assert_eq!(
+            runner.run_next(generation, dispatch_keydown),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: delete,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.text_input_caret_offset(input),
+                document.text_input_selection_range(input),
+            )),
+            Ok((Some("ab".to_owned()), Some(2), Some((0, 2))))
+        );
+
+        let script_write = BrowserTask::new(generation, BrowserTaskEvent::Click { target: input });
+        enqueue(&mut runner, script_write);
+        assert_eq!(
+            runner.run_next(generation, |dispatched_task, runtime| {
+                assert_eq!(dispatched_task, script_write);
+                assert_eq!(
+                    runtime
+                        .evaluate("document.getElementById('readonly-input').value = 'scripted';"),
+                    Ok(ScriptValue::String("scripted".to_owned()))
+                );
+                runtime.dispatch_click(input)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: script_write,
+                jobs_attempted: 0,
+            }
+        );
+
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some("scripted".to_owned()),
+                Some("Ready|key:Backspace|key:ArrowRight|key:a|key:Delete".to_owned()),
+            ))
+        );
+    }
+
+    #[test]
+    fn beforeinput_state_changes_suppress_text_mutation_defaults() {
+        fn dispatch_keydown(
+            task: BrowserTask,
+            runtime: &mut ScriptRuntime,
+        ) -> PageTaskDispatchOutcome {
+            match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, shift } => PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_down_with_outcome(target, key.script_key(), shift),
+                ),
+                _ => PageTaskDispatchOutcome::default(),
+            }
+        }
+
+        let generation = generation();
+        let mut document = Document::new();
+        let changing_readonly = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "changing-readonly"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "ab"),
+                ],
+            )
+            .unwrap();
+        let changing_disabled = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "changing-disabled"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "xy"),
+                ],
+            )
+            .unwrap();
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .unwrap();
+        let status_text = document.create_text("Ready").unwrap();
+        document
+            .append_child(document.root(), changing_readonly)
+            .unwrap();
+        document
+            .append_child(document.root(), changing_disabled)
+            .unwrap();
+        document.append_child(document.root(), status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        document
+            .set_text_input_caret_offset(changing_disabled, 1)
+            .unwrap();
+
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let setup_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::Click {
+                target: changing_readonly,
+            },
+        );
+        enqueue(&mut runner, setup_task);
+        assert_eq!(
+            runner.run_next(generation, |_, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const status = document.getElementById('status').firstChild; const readonlyInput = document.getElementById('changing-readonly'); readonlyInput.addEventListener('beforeinput', () => { status.data += '|readonly-beforeinput'; readonlyInput.setAttribute('readonly', ''); }); readonlyInput.addEventListener('input', () => { status.data += '|readonly-input'; }); const disabledInput = document.getElementById('changing-disabled'); disabledInput.addEventListener('beforeinput', () => { status.data += '|disabled-beforeinput'; disabledInput.setAttribute('disabled', ''); }); disabledInput.addEventListener('input', () => { status.data += '|disabled-input'; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                runtime.dispatch_click(changing_readonly)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: setup_task,
+                jobs_attempted: 0,
+            }
+        );
+
+        let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("z").unwrap();
+        let text_input = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::TextInput {
+                target: changing_readonly,
+                text,
+                commit_id: 1,
+                chunk_index: 0,
+                chunk_count: 1,
+            },
+        );
+        enqueue(&mut runner, text_input);
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> () {
+                panic!("text commits are handled by the page task runner")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: text_input,
+                jobs_attempted: 0,
+            }
+        );
+
+        let backspace = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: changing_disabled,
+                key: BrowserKey::Backspace,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, backspace);
+        assert_eq!(
+            runner.run_next(generation, dispatch_keydown),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: backspace,
+                jobs_attempted: 0,
+            }
+        );
+
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(changing_readonly),
+                document.text_input_value(changing_disabled),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some("ab".to_owned()),
+                Some("xy".to_owned()),
+                Some("Ready|readonly-beforeinput|disabled-beforeinput".to_owned()),
+            ))
         );
     }
 

@@ -125,6 +125,8 @@ struct CompoundSelector {
     checked_count: u16,
     required_count: u16,
     optional_count: u16,
+    read_only_count: u16,
+    read_write_count: u16,
     nth_children: Vec<NthChild>,
     nth_last_children: Vec<NthChild>,
     of_type_selectors: Vec<OfTypeSelector>,
@@ -161,6 +163,8 @@ enum SimpleSelector {
     Checked,
     Required,
     Optional,
+    ReadOnly,
+    ReadWrite,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1284,6 +1288,8 @@ impl CompoundSelector {
                 .saturating_add(self.checked_count)
                 .saturating_add(self.required_count)
                 .saturating_add(self.optional_count)
+                .saturating_add(self.read_only_count)
+                .saturating_add(self.read_write_count)
                 .saturating_add(u16::try_from(self.nth_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.nth_last_children.len()).unwrap_or(u16::MAX))
                 .saturating_add(u16::try_from(self.of_type_selectors.len()).unwrap_or(u16::MAX))
@@ -1322,6 +1328,8 @@ impl CompoundSelector {
             .saturating_add(usize::from(self.checked_count))
             .saturating_add(usize::from(self.required_count))
             .saturating_add(usize::from(self.optional_count))
+            .saturating_add(usize::from(self.read_only_count))
+            .saturating_add(usize::from(self.read_write_count))
             .saturating_add(self.nth_children.len())
             .saturating_add(self.nth_last_children.len())
             .saturating_add(self.of_type_selectors.len())
@@ -1368,6 +1376,8 @@ impl CompoundSelector {
         if !self.matches_element(element) {
             return false;
         }
+        let user_editable_text_input = (self.read_only_count > 0 || self.read_write_count > 0)
+            && is_user_editable_text_input(document, node_id, element, scratch);
         (self.first_child_count == 0
             || scratch
                 .previous_element_sibling(document, node_id)
@@ -1390,6 +1400,8 @@ impl CompoundSelector {
                 || scratch.matches_checked_state(document, node_id, element))
             && (self.required_count == 0 || is_required_control(element))
             && (self.optional_count == 0 || is_optional_control(element))
+            && (self.read_only_count == 0 || !user_editable_text_input)
+            && (self.read_write_count == 0 || user_editable_text_input)
             && (self.empty_count == 0
                 || !document.children(node_id).any(|child_id| {
                     document
@@ -1437,6 +1449,16 @@ fn is_required_control(element: &ElementData) -> bool {
 
 fn is_optional_control(element: &ElementData) -> bool {
     required_attribute_applies(element) && !has_required_attribute(element)
+}
+
+fn is_user_editable_text_input(
+    document: &Document,
+    node_id: NodeId,
+    element: &ElementData,
+    scratch: &mut SelectorMatchScratch,
+) -> bool {
+    document.text_input_is_read_only(node_id) == Some(false)
+        && scratch.matches_enabled_state(document, node_id, element, true)
 }
 
 fn has_required_attribute(element: &ElementData) -> bool {
@@ -1603,7 +1625,9 @@ impl SimpleSelector {
             | Self::Disabled
             | Self::Checked
             | Self::Required
-            | Self::Optional => Specificity(0, 1, 0),
+            | Self::Optional
+            | Self::ReadOnly
+            | Self::ReadWrite => Specificity(0, 1, 0),
             Self::Universal => Specificity::default(),
         }
     }
@@ -1665,6 +1689,8 @@ impl SimpleSelector {
             Self::Checked => scratch.matches_checked_state(document, node_id, element),
             Self::Required => is_required_control(element),
             Self::Optional => is_optional_control(element),
+            Self::ReadOnly => !is_user_editable_text_input(document, node_id, element, scratch),
+            Self::ReadWrite => is_user_editable_text_input(document, node_id, element, scratch),
         }
     }
 }
@@ -2332,6 +2358,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
     let mut checked_count = 0_u16;
     let mut required_count = 0_u16;
     let mut optional_count = 0_u16;
+    let mut read_only_count = 0_u16;
+    let mut read_write_count = 0_u16;
     let mut nth_children = Vec::new();
     let mut nth_last_children = Vec::new();
     let mut of_type_selectors = Vec::new();
@@ -2393,6 +2421,10 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
                 required_count = required_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("optional") {
                 optional_count = optional_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("read-only") {
+                read_only_count = read_only_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("read-write") {
+                read_write_count = read_write_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("nth-child") {
                 if bytes.get(end) != Some(&b'(') {
                     return None;
@@ -2497,6 +2529,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         && checked_count == 0
         && required_count == 0
         && optional_count == 0
+        && read_only_count == 0
+        && read_write_count == 0
         && nth_children.is_empty()
         && nth_last_children.is_empty()
         && of_type_selectors.is_empty()
@@ -2530,6 +2564,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         checked_count,
         required_count,
         optional_count,
+        read_only_count,
+        read_write_count,
         nth_children,
         nth_last_children,
         of_type_selectors,
@@ -2621,6 +2657,12 @@ fn parse_simple_selector(source: &str) -> Option<SimpleSelector> {
     }
     if compound.optional_count == 1 {
         return Some(SimpleSelector::Optional);
+    }
+    if compound.read_only_count == 1 {
+        return Some(SimpleSelector::ReadOnly);
+    }
+    if compound.read_write_count == 1 {
+        return Some(SimpleSelector::ReadWrite);
     }
     None
 }
@@ -6154,6 +6196,113 @@ mod tests {
         assert!(index.candidate_rules(element, &mut candidates));
         assert_eq!(candidates, [0]);
         assert!(rules[0].selectors[0].matches(&document, eligible_input, &mut scratch));
+    }
+
+    #[test]
+    fn read_only_and_read_write_match_mutable_text_inputs_and_their_complement() {
+        fn find(document: &Document, id: &str) -> acro_foundation::NodeId {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.eq_ignore_ascii_case("id") && attribute.value.as_ref() == id))
+                })
+                .unwrap_or_else(|| panic!("missing element #{id}"))
+        }
+
+        for (source, specificity) in [
+            (":read-only", super::Specificity(0, 1, 0)),
+            ("input:READ-WRITE", super::Specificity(0, 1, 1)),
+            (".target:read-only:read-write", super::Specificity(0, 3, 0)),
+            ("input:not(:read-only)", super::Specificity(0, 1, 1)),
+            (":not(:read-write)", super::Specificity(0, 1, 0)),
+        ] {
+            assert_eq!(
+                parse_selector(source).unwrap().specificity(),
+                specificity,
+                "{source}"
+            );
+        }
+        for source in [":read-only()", ":readwrite", ":not(:read-only:read-write)"] {
+            assert!(parse_selector(source).is_none(), "accepted {source:?}");
+        }
+
+        let mut document = acro_html::parse(
+            "<fieldset id='fieldset-disabled' disabled><legend><span><input id='legend-editable'></span></legend><input id='fieldset-disabled-input'></fieldset><input id='editable'><input id='readonly' readonly='false'><input id='disabled' disabled><input id='unsupported' type='search'><textarea id='textarea'></textarea><div id='plain'></div>",
+        )
+        .unwrap();
+        let read_only = parse_selector(":read-only").unwrap();
+        let read_write = parse_selector(":read-write").unwrap();
+        let not_read_only = parse_selector(":not(:read-only)").unwrap();
+        let not_read_write = parse_selector(":not(:read-write)").unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+
+        for id in ["editable", "legend-editable"] {
+            let node_id = find(&document, id);
+            assert!(!read_only.matches(&document, node_id, &mut scratch), "{id}");
+            assert!(read_write.matches(&document, node_id, &mut scratch), "{id}");
+            assert!(
+                not_read_only.matches(&document, node_id, &mut scratch),
+                "{id}"
+            );
+            assert!(
+                !not_read_write.matches(&document, node_id, &mut scratch),
+                "{id}"
+            );
+        }
+        for id in [
+            "fieldset-disabled",
+            "fieldset-disabled-input",
+            "readonly",
+            "disabled",
+            "unsupported",
+            "textarea",
+            "plain",
+        ] {
+            let node_id = find(&document, id);
+            assert!(read_only.matches(&document, node_id, &mut scratch), "{id}");
+            assert!(
+                !read_write.matches(&document, node_id, &mut scratch),
+                "{id}"
+            );
+            assert!(
+                !not_read_only.matches(&document, node_id, &mut scratch),
+                "{id}"
+            );
+            assert!(
+                not_read_write.matches(&document, node_id, &mut scratch),
+                "{id}"
+            );
+        }
+
+        let mut stylesheet = String::from("input:read-write { color: red; }");
+        for unused in 0..16 {
+            stylesheet.push_str(&format!(".unused{unused} {{ color: blue; }}"));
+        }
+        let rules = parse_stylesheet(&stylesheet, 0);
+        let index = RuleIndex::new(&rules);
+        let editable = find(&document, "editable");
+        let Some(NodeKind::Element(element)) = document.node(editable).map(|node| node.kind())
+        else {
+            unreachable!();
+        };
+        let mut candidates = Vec::new();
+        assert!(index.candidate_rules(element, &mut candidates));
+        assert_eq!(candidates, [0]);
+        assert!(rules[0].selectors[0].matches(&document, editable, &mut scratch));
+
+        let changing_type = find(&document, "unsupported");
+        assert!(read_only.matches(&document, changing_type, &mut scratch));
+        document
+            .set_element_attribute_value(changing_type, "type", "text")
+            .unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+        assert!(read_write.matches(&document, changing_type, &mut scratch));
+        document
+            .set_element_attribute_value(changing_type, "readonly", "false")
+            .unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+        assert!(read_only.matches(&document, changing_type, &mut scratch));
     }
 
     #[test]
