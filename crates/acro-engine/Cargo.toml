@@ -20,5 +20,9 @@ acro-interaction = { path = "../acro-interaction" }
 acro-platform = { path = "../acro-platform" }
 acro-scene = { path = "../acro-scene" }
 
+[[bench]]
+name = "display_text_retention"
+harness = false
+
 [lints]
 workspace = true
