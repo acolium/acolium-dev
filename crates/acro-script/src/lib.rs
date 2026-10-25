@@ -2572,6 +2572,166 @@ mod tests {
     }
 
     #[test]
+    fn read_only_property_reflects_boolean_attribute_on_input_elements() {
+        let mut document = Document::new();
+        let text_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("READONLY", "false"),
+                ],
+            )
+            .expect("text input fits default document limits");
+        let checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "checkbox"),
+                    Attribute::new("type", "checkbox"),
+                ],
+            )
+            .expect("checkbox fits default document limits");
+        let fieldset = document
+            .create_element("fieldset", vec![Attribute::new("disabled", "")])
+            .expect("fieldset fits default document limits");
+        let inherited_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "inherited-input"),
+                    Attribute::new("type", "text"),
+                ],
+            )
+            .expect("fieldset input fits default document limits");
+        let div = document
+            .create_element("div", vec![Attribute::new("id", "div")])
+            .expect("div fits default document limits");
+        for node in [text_input, checkbox, fieldset, div] {
+            document
+                .append_child(document.root(), node)
+                .expect("element is detached");
+        }
+        document
+            .append_child(fieldset, inherited_input)
+            .expect("input is detached");
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.input = document.getElementById('text-input'); input.readOnly"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "the getter uses case-insensitive attribute presence"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.inheritedInput = document.getElementById('inherited-input'); inheritedInput.readOnly"
+            ),
+            Ok(ScriptValue::Boolean(false)),
+            "a disabled fieldset does not affect the reflected property"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.text_input_is_read_only(inherited_input)),
+            Ok(Some(false)),
+            "the direct readonly state remains false under a disabled fieldset"
+        );
+        assert_eq!(
+            runtime.with_document(|document| {
+                document.supported_form_control_is_disabled(inherited_input)
+            }),
+            Ok(Some(true)),
+            "effective disabled state remains separate from the reflected property"
+        );
+
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runtime.evaluate("input.readOnly = true; input.readOnly"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let normalized_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(normalized_revision, initial_revision + 1);
+        assert_eq!(
+            runtime.with_document(
+                |document| document.get_element_attribute_value(text_input, "readonly")
+            ),
+            Ok(Ok(Some(String::new()))),
+            "true normalizes the existing boolean attribute value"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.text_input_is_read_only(text_input)),
+            Ok(Some(true)),
+            "the existing mutability state reads the reflected attribute immediately"
+        );
+
+        assert_eq!(
+            runtime.evaluate("input.readOnly = true; input.readOnly"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(normalized_revision),
+            "repeated presence writes are no-ops"
+        );
+        assert_eq!(
+            runtime.evaluate("input.readOnly = 0; input.readOnly"),
+            Ok(ScriptValue::Boolean(false))
+        );
+        let writable_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(writable_revision, normalized_revision + 1);
+        assert_eq!(
+            runtime.with_document(|document| document.text_input_is_read_only(text_input)),
+            Ok(Some(false)),
+            "false removes the attribute and makes the supported text input writable"
+        );
+
+        assert_eq!(
+            runtime.evaluate("input.readOnly = 'false'; input.readOnly"),
+            Ok(ScriptValue::Boolean(true)),
+            "nonempty strings use JavaScript Boolean conversion"
+        );
+        let present_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(present_revision, writable_revision + 1);
+        assert_eq!(
+            runtime.evaluate("input.readOnly = Symbol('readonly'); input.readOnly"),
+            Ok(ScriptValue::Boolean(true)),
+            "Boolean conversion accepts Symbols"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(present_revision),
+            "setting an already-present attribute is a no-op"
+        );
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.checkbox = document.getElementById('checkbox'); checkbox.readOnly = true; checkbox.readOnly"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "the property is exposed on the input wrapper subset"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.has_element_attribute(checkbox, "readonly")),
+            Ok(Ok(true))
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('div').readOnly"),
+            Err(ScriptError::EvaluationFailed),
+            "non-input elements reject the input property"
+        );
+    }
+
+    #[test]
     fn disabled_property_reports_own_attribute_not_fieldset_inheritance() {
         let mut document = Document::new();
         let fieldset = document

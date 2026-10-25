@@ -585,6 +585,10 @@ const DOM_BOOTSTRAP: &str = r#"
       get() { return bridge.disabled(handleFor(this)); },
       set(value) { bridge.setDisabled(handleFor(this), !!value); }
     },
+    readOnly: {
+      get() { return bridge.readOnly(handleFor(this)); },
+      set(value) { bridge.setReadOnly(handleFor(this), !!value); }
+    },
     textContent: {
       get() { return bridge.textContent(handleFor(this)); },
       set(value) { bridge.setData(handleFor(this), String(value)); }
@@ -1260,6 +1264,31 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "readOnly",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                read_readonly_attribute(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "setReadOnly",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, read_only: bool| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    set_readonly_attribute(&state, handle, read_only)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "setClassName",
             Function::new(
                 ctx.clone(),
@@ -1533,6 +1562,42 @@ fn set_disabled_attribute(
     }
     document
         .set_element_boolean_attribute(handle.node_id, "disabled", disabled)
+        .map_err(DocumentBindingError::Dom)
+}
+
+fn read_readonly_attribute(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<bool, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
+        return Err(DocumentBindingError::WrongNodeKind);
+    };
+    if !element.tag_name.eq_ignore_ascii_case("input") {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    Ok(element
+        .attributes
+        .iter()
+        .any(|attribute| attribute.name.eq_ignore_ascii_case("readonly")))
+}
+
+fn set_readonly_attribute(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    read_only: bool,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, handle)?;
+    let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
+        return Err(DocumentBindingError::WrongNodeKind);
+    };
+    if !element.tag_name.eq_ignore_ascii_case("input") {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    document
+        .set_element_boolean_attribute(handle.node_id, "readonly", read_only)
         .map_err(DocumentBindingError::Dom)
 }
 

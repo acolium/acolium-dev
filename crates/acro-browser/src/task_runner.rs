@@ -1943,7 +1943,7 @@ mod tests {
             runner.run_next(generation, |_, runtime| {
                 assert_eq!(
                     runtime.evaluate(
-                        "const status = document.getElementById('status').firstChild; const readonlyInput = document.getElementById('changing-readonly'); readonlyInput.addEventListener('beforeinput', () => { status.data += '|readonly-beforeinput'; readonlyInput.setAttribute('readonly', ''); }); readonlyInput.addEventListener('input', () => { status.data += '|readonly-input'; }); const disabledInput = document.getElementById('changing-disabled'); disabledInput.addEventListener('beforeinput', () => { status.data += '|disabled-beforeinput'; disabledInput.setAttribute('disabled', ''); }); disabledInput.addEventListener('input', () => { status.data += '|disabled-input'; });"
+                        "const status = document.getElementById('status').firstChild; const readonlyInput = document.getElementById('changing-readonly'); readonlyInput.addEventListener('beforeinput', () => { status.data += '|readonly-beforeinput'; readonlyInput.readOnly = true; }); readonlyInput.addEventListener('input', () => { status.data += '|readonly-input'; }); const disabledInput = document.getElementById('changing-disabled'); disabledInput.addEventListener('beforeinput', () => { status.data += '|disabled-beforeinput'; disabledInput.setAttribute('disabled', ''); }); disabledInput.addEventListener('input', () => { status.data += '|disabled-input'; });"
                     ),
                     Ok(ScriptValue::Undefined)
                 );
