@@ -1902,7 +1902,9 @@ fn hit_text_caret(
     window_position: Point,
 ) -> Option<(TextPosition, f32)> {
     let point = viewport.page_position(window_position)?;
-    let region = scene.hit_test_pointer_text_region(point, Point::default())?;
+    // CSS UI keeps text selection available even when pointer-events excludes the box
+    // from event targeting, so caret mapping uses the geometric text query.
+    let region = scene.hit_test_text_region(point, Point::default())?;
     let source = scene.text_source(region.source)?;
     let start = region.range.start as usize;
     let end = start.checked_add(region.range.len as usize)?;
@@ -4128,7 +4130,7 @@ mod tests {
     }
 
     #[test]
-    fn pointer_text_selection_falls_through_pointer_disabled_text() {
+    fn pointer_text_selection_remains_available_over_pointer_disabled_text() {
         let rect = Rect::new(0.0, 0.0, 40.0, 10.0);
         let mut display = text_display_list(&[(1, "under", rect, 0), (2, "overlay", rect, 0)]);
         display.hit_test_items = vec![
@@ -4156,18 +4158,19 @@ mod tests {
             "the geometric query still exposes the overlay text"
         );
         assert_eq!(
-            scene
-                .hit_test_pointer_text_region(point, Point::default())
-                .map(|region| region.node),
-            Some(NodeId::from_index(1).unwrap())
+            scene.hit_test_topmost(point, Point::default()),
+            Some(acro_scene::SceneHit::Text(NodeId::from_index(1).unwrap()))
         );
 
         let mut selection = TextSelectionController::default();
         selection.pointer_down(&scene, viewport(), PointerButton::Primary, point, false);
-        selection.pointer_up(&scene, viewport(), PointerButton::Primary, point, false);
+        let end = Point::new(39.0, 5.0);
+        selection.pointer_moved(&scene, viewport(), end);
+        selection.pointer_up(&scene, viewport(), PointerButton::Primary, end, false);
         let selection = selection.selection().unwrap();
-        assert_eq!(selection.anchor.node, NodeId::from_index(1).unwrap());
-        assert_eq!(selection.focus.node, NodeId::from_index(1).unwrap());
+        assert_eq!(selection.anchor.node, NodeId::from_index(2).unwrap());
+        assert_eq!(selection.focus.node, NodeId::from_index(2).unwrap());
+        assert_ne!(selection.anchor.offset, selection.focus.offset);
     }
 
     #[test]

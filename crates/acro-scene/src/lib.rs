@@ -532,24 +532,6 @@ impl Scene {
         }
     }
 
-    /// Returns text geometry only when it belongs to the topmost pointer-enabled hit record.
-    /// Scenes without explicit hit records retain the geometry-only compatibility path.
-    #[must_use]
-    pub fn hit_test_pointer_text_region(
-        &self,
-        point: Point,
-        scroll_offset: Point,
-    ) -> Option<&TextHitRegion> {
-        if self.hit_test_items.is_empty() {
-            return self.hit_test_text_region(point, scroll_offset);
-        }
-        let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
-        match self.topmost_hit_test_item(document_point, false, true)? {
-            HitTestItem::Text { region_index, .. } => self.text_hit_regions.get(region_index),
-            HitTestItem::Box { .. } | HitTestItem::Image { .. } => None,
-        }
-    }
-
     #[must_use]
     pub fn hit_test_image_region(
         &self,
@@ -1178,13 +1160,6 @@ mod tests {
                 .map(|region| region.node),
             Some(overlay_text.node)
         );
-        assert_eq!(
-            scene
-                .hit_test_pointer_text_region(text_point, Point::default())
-                .map(|region| region.node),
-            Some(under_text.node)
-        );
-
         let child_point = Point::new(
             child_rect.origin.x + child_rect.size.width * 0.5,
             child_rect.origin.y + child_rect.size.height * 0.5,

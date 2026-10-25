@@ -87,7 +87,7 @@ Script tests cover bubbling `pointermove`/`pointerdown`/`pointerup` event object
 
 ## CSS pointer-target filtering
 
-Style tests cover inherited `pointer-events:auto|none`, unsupported values and author cascade precedence. Scene tests cover disabled-box fall-through for target/link/cursor scans, targetable `auto` descendants, pointer-filtered text/image regions, and raw geometric selection/caret queries. Interaction tests ensure pointer-driven text selection follows the underlying enabled text and disabled images do not start image-selection gestures. The interactive-demo regression routes a disabled label through to an underlying link while preserving an `auto` child target. See [CSS pointer-events evidence](../evidence/css-pointer-events.md); no native physical pointer input was observed for this slice.
+Style tests cover inherited `pointer-events:auto|none`, unsupported values and author cascade precedence. Scene tests cover disabled-box fall-through for target/link/cursor scans, targetable `auto` descendants, pointer-filtered image regions, and raw geometric text/image/caret queries. Interaction tests ensure pointer-driven text selection remains available over disabled text and disabled images do not start image-selection gestures. The interactive-demo regression routes a disabled label through to an underlying link while preserving an `auto` child target. See [CSS pointer-events evidence](../evidence/css-pointer-events.md); no native physical pointer input was observed for this slice.
 
 ## Keyboard activation default cancellation coverage
 
