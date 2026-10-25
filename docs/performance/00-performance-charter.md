@@ -10,7 +10,7 @@ Logical `text-align: start|end` values use the existing computed-style enum and 
 
 CSS color values retain the existing RGBA `Color` representation. Three/four/six/eight-digit hexadecimal decoding uses scalar lookups and adds no scratch buffer or retained data structure; no parser-throughput benchmark is claimed.
 
-The bounded `border` shorthand tokenizer scans the value once and stores at most three component slices in a fixed stack array; it adds no parser-owned component collection or computed-style fields. Shorthand parse latency has not been benchmarked. See [CSS border shorthand evidence](../evidence/css-border-shorthand.md).
+The uniform and four physical side `border` shorthands share a tokenizer that scans the value once and stores at most three component slices in a fixed stack array. Side shorthands expand into three existing property entries and add no computed-style fields. Parsing latency has not been benchmarked. See [CSS border shorthand evidence](../evidence/css-border-shorthand.md).
 
 `NavigationUrl` caps its raw input and canonical serialized URL at 8 KiB. With the default 16-entry history, canonical URL payload is bounded to 128 KiB; parsed-object, vector and allocator overhead are not included. `NavigationController<Location>` remains generic, so callers must supply a bounded location type to claim this payload cap. See [bounded HTTPS navigation URL evidence](../evidence/browser-navigation-url.md).
 

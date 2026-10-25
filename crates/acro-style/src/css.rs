@@ -2945,6 +2945,18 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             "border" => parse_border_shorthand(value)
                 .map(|properties| properties.into_iter().collect())
                 .unwrap_or_default(),
+            "border-top" => parse_border_side_shorthand(value, 0)
+                .map(|properties| properties.into_iter().collect())
+                .unwrap_or_default(),
+            "border-right" => parse_border_side_shorthand(value, 1)
+                .map(|properties| properties.into_iter().collect())
+                .unwrap_or_default(),
+            "border-bottom" => parse_border_side_shorthand(value, 2)
+                .map(|properties| properties.into_iter().collect())
+                .unwrap_or_default(),
+            "border-left" => parse_border_side_shorthand(value, 3)
+                .map(|properties| properties.into_iter().collect())
+                .unwrap_or_default(),
             "border-radius" => parse_border_radius(value)
                 .map(Property::BorderRadius)
                 .into_iter()
@@ -3470,13 +3482,49 @@ fn parse_border_width_value(source: &str) -> Option<f32> {
 }
 
 fn parse_border_shorthand(source: &str) -> Option<[Property; 3]> {
+    let (width, style, color) = parse_border_components(source)?;
+    Some([
+        Property::BorderWidths([width; 4]),
+        Property::BorderStyles([style; 4]),
+        Property::BorderColor([color; 4]),
+    ])
+}
+
+fn parse_border_side_shorthand(source: &str, side: usize) -> Option<[Property; 3]> {
+    let (width, style, color) = parse_border_components(source)?;
+    match side {
+        0 => Some([
+            Property::BorderTopWidth(width),
+            Property::BorderTopStyle(style),
+            Property::BorderTopColor(color),
+        ]),
+        1 => Some([
+            Property::BorderRightWidth(width),
+            Property::BorderRightStyle(style),
+            Property::BorderRightColor(color),
+        ]),
+        2 => Some([
+            Property::BorderBottomWidth(width),
+            Property::BorderBottomStyle(style),
+            Property::BorderBottomColor(color),
+        ]),
+        3 => Some([
+            Property::BorderLeftWidth(width),
+            Property::BorderLeftStyle(style),
+            Property::BorderLeftColor(color),
+        ]),
+        _ => None,
+    }
+}
+
+fn parse_border_components(source: &str) -> Option<(f32, BorderStyle, Option<Color>)> {
     let mut components = [""; 3];
     let component_count = split_top_level_components(source, &mut components)?;
     if component_count == 0 {
         return None;
     }
 
-    let mut widths = [3.0; 4];
+    let mut width = 3.0;
     let mut style = BorderStyle::None;
     let mut color = None;
     let mut saw_width = false;
@@ -3484,11 +3532,11 @@ fn parse_border_shorthand(source: &str) -> Option<[Property; 3]> {
     let mut saw_color = false;
 
     for component in components.iter().take(component_count).copied() {
-        if let Some(width) = parse_border_width_value(component) {
+        if let Some(parsed_width) = parse_border_width_value(component) {
             if saw_width {
                 return None;
             }
-            widths = [width; 4];
+            width = parsed_width;
             saw_width = true;
         } else if component.eq_ignore_ascii_case("none")
             || component.eq_ignore_ascii_case("hidden")
@@ -3516,11 +3564,7 @@ fn parse_border_shorthand(source: &str) -> Option<[Property; 3]> {
         }
     }
 
-    Some([
-        Property::BorderWidths(widths),
-        Property::BorderStyles([style; 4]),
-        Property::BorderColor([color.unwrap_or(None); 4]),
-    ])
+    Some((width, style, color.unwrap_or(None)))
 }
 
 fn parse_border_widths(source: &str) -> Option<[f32; 4]> {
@@ -4662,6 +4706,37 @@ mod tests {
                 Property::BorderColor([None; 4]),
             ]
         );
+    }
+
+    #[test]
+    fn parses_each_border_side_shorthand_in_any_order_with_initial_resets() {
+        assert_eq!(
+            parse_declarations(
+                "border-top: rgb(1, 2, 3) solid 2px; border-right: currentColor 0; border-bottom: solid; border-left: red;"
+            ),
+            [
+                Property::BorderTopWidth(2.0),
+                Property::BorderTopStyle(BorderStyle::Solid),
+                Property::BorderTopColor(Some(Color::rgb(1, 2, 3))),
+                Property::BorderRightWidth(0.0),
+                Property::BorderRightStyle(BorderStyle::None),
+                Property::BorderRightColor(None),
+                Property::BorderBottomWidth(3.0),
+                Property::BorderBottomStyle(BorderStyle::Solid),
+                Property::BorderBottomColor(None),
+                Property::BorderLeftWidth(3.0),
+                Property::BorderLeftStyle(BorderStyle::None),
+                Property::BorderLeftColor(Some(Color::rgb(255, 0, 0))),
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_or_duplicate_border_side_shorthand_components_atomically() {
+        assert!(parse_declarations(
+            "border-top:; border-right: 1px 2px solid; border-bottom: solid none; border-left: red blue; border-top: dashed; border-right: -1px solid; border-bottom: rgb(1, 2, 3;"
+        )
+        .is_empty());
     }
 
     #[test]

@@ -2515,6 +2515,69 @@ mod tests {
     }
 
     #[test]
+    fn physical_border_shorthands_reset_one_side_and_respect_cascade_order_and_importance() {
+        let document = parse(
+            "<style>#sides { border:5px solid blue; border-top:rgb(1, 2, 3) solid 2px; border-right:currentColor 0; border-bottom:solid; border-left:red; color:#123456; } #order { border-top:1px solid red; border-top:7px hidden blue; border-top-width:2px; border-top-style:solid; border-top-color:yellow; } #later { border:4px solid green; border-left:1px hidden currentColor; color:#123456; } #important { border-top:5px solid red !important; border-top-width:2px; border-top-color:blue !important; border:8px hidden green; }</style><div id='sides'></div><div id='order'></div><div id='later'></div><div id='important'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node).border
+        };
+
+        let sides = style_for("sides");
+        assert_eq!(sides.widths, [2.0, 0.0, 3.0, 3.0]);
+        assert_eq!(
+            sides.styles,
+            [
+                BorderStyle::Solid,
+                BorderStyle::None,
+                BorderStyle::Solid,
+                BorderStyle::None,
+            ]
+        );
+        assert_eq!(
+            sides.colors,
+            [
+                Color::rgb(1, 2, 3),
+                Color::rgb(18, 52, 86),
+                Color::rgb(18, 52, 86),
+                Color::rgb(255, 0, 0),
+            ]
+        );
+
+        let order = style_for("order");
+        assert_eq!(order.widths[0], 2.0);
+        assert_eq!(order.styles[0], BorderStyle::Solid);
+        assert_eq!(order.colors[0], Color::rgb(255, 255, 0));
+
+        let later = style_for("later");
+        assert_eq!(later.widths, [4.0, 4.0, 4.0, 1.0]);
+        assert_eq!(
+            later.styles,
+            [
+                BorderStyle::Solid,
+                BorderStyle::Solid,
+                BorderStyle::Solid,
+                BorderStyle::Hidden,
+            ]
+        );
+        assert_eq!(later.colors[3], Color::rgb(18, 52, 86));
+
+        let important = style_for("important");
+        assert_eq!(important.widths[0], 5.0);
+        assert_eq!(important.styles[0], BorderStyle::Solid);
+        assert_eq!(important.colors[0], Color::rgb(0, 0, 255));
+    }
+
+    #[test]
     fn per_side_border_widths_cascade_with_shorthands_and_importance() {
         let document = parse(
             "<style>#sides { border-width: 5px; border: 4px solid red; border-top-width: 1px; border-right-width: 2px; border-bottom-width: 0; border-left-width: 3px !important; } #shorthand-later { border-top-width: 1px; border: 4px solid blue; } #important-side { border-left-width: 3px !important; border: 4px solid green; } #keyword { border-width: thin medium thick; border-right-width: thick !important; border: medium solid orange; } #keyword-shorthand { border: thick solid blue; }</style><div id='sides'></div><div id='shorthand-later'></div><div id='important-side'></div><div id='keyword'></div><div id='keyword-shorthand'></div>",
