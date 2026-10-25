@@ -22,7 +22,7 @@ Add non-inherited `flex-direction` parsing for all four standard keywords, enabl
 
 ## Commits created since the preceding handover
 
-`372bb4c` (`layout: support row-reverse flex direction`) is the implementation commit in this handover. Its full commit hash and exact review result are recorded below. Earlier commits and their reviews remain in the history below.
+`372bb4c` (`layout: support row-reverse flex direction`) is the implementation commit. Handover commit `d568f399b66b4ddf75095584818f1a32035855a` recorded it but omitted its own hash; the exact GPT-6 Luna High review reported that omission as one medium finding. This correction records the handover hash and review evidence. Earlier commits and their reviews remain in the history below.
 
 ## Verification actually performed
 
@@ -32,6 +32,7 @@ Add non-inherited `flex-direction` parsing for all four standard keywords, enabl
 - `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/native-render-smoke.sh` passed all nine RGB baselines with tracked render evidence unchanged. The first sandboxed attempt failed at LaunchServices with `-10822`; the same repository script passed with the user's authorized host application access.
 - `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. No hosted CI was run or added.
 - Fresh GPT-6 Luna High review of exact commit `372bb4cac909417d85b0f8dac1a35ede580a978a` found no actionable findings. The reviewer confirmed focused suites but did not run the workspace gate or benchmark.
+- The GPT-6 Luna High review of `d568f399b66b4ddf75095584818f1a32035855a` found the missing handover hash above. It reran the focused style/layout/scene suites (193/164/27 passed), render smoke, `git diff --check` and `./scripts/assert-no-ci.sh`; all passed. The current documentation correction also passes `git diff --check` and `./scripts/assert-no-ci.sh`.
 
 ## Verification not performed
 
