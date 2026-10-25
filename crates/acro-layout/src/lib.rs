@@ -2598,7 +2598,7 @@ fn build_flex_context(
         return None;
     }
     let height_is_auto = definite_content_height.is_none();
-    let wraps = style.flex_wrap == FlexWrap::Wrap;
+    let wraps = style.flex_wrap != FlexWrap::NoWrap;
     if wraps && (!height_is_auto || minimum_content_height > 0.0 || style.max_height.is_some()) {
         return None;
     }
@@ -3092,6 +3092,17 @@ fn build_wrapped_flex_context(
     }
     if !content_height.is_finite() || content_height < 0.0 {
         return None;
+    }
+    if style.flex_wrap == FlexWrap::WrapReverse {
+        for item in &mut items {
+            let line_offset = item.y - content_start.y;
+            let reversed_offset = content_height - line_offset - item.cross_size;
+            let reversed_y = content_start.y + reversed_offset;
+            if !line_offset.is_finite() || !reversed_offset.is_finite() || !reversed_y.is_finite() {
+                return None;
+            }
+            item.y = reversed_y;
+        }
     }
 
     let retained_capacity_bytes = items
@@ -6272,6 +6283,40 @@ mod tests {
         assert_eq!(rect("third").origin.y, 25.0);
         assert!((rect("fourth").origin.x - 200.0 / 3.0).abs() < 0.001);
         assert_eq!(rect("fourth").origin.y, 45.0);
+        assert_eq!(rect("after").origin.y, 55.0);
+        assert!(
+            !layout
+                .boxes
+                .iter()
+                .any(|fragment| fragment.node == node_with_id(&document, "hidden"))
+        );
+    }
+
+    #[test]
+    fn flex_wrap_reverse_stacks_lines_at_the_cross_end_without_reordering_items() {
+        let document = parse(
+            "<div id='row' style='display:flex;flex-wrap:wrap-reverse;width:110px;column-gap:10px;row-gap:5px;justify-content:space-evenly;align-items:center'><div id='first' style='width:40px;height:10px'></div><div id='hidden' style='display:none;width:1000px;height:1000px'></div><div id='second' style='width:60px;height:20px'></div><div id='third' style='width:50px;height:30px'></div><div id='fourth' style='width:40px;height:10px;align-self:flex-end'></div></div><div id='after' style='height:7px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("row"), Rect::new(0.0, 0.0, 110.0, 55.0));
+        assert_eq!(rect("first"), Rect::new(0.0, 40.0, 40.0, 10.0));
+        assert_eq!(rect("second"), Rect::new(50.0, 35.0, 60.0, 20.0));
+        assert!((rect("third").origin.x - 10.0 / 3.0).abs() < 0.001);
+        assert_eq!(rect("third").origin.y, 0.0);
+        assert!((rect("fourth").origin.x - 200.0 / 3.0).abs() < 0.001);
+        assert_eq!(rect("fourth").origin.y, 20.0);
         assert_eq!(rect("after").origin.y, 55.0);
         assert!(
             !layout

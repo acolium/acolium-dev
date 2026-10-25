@@ -3136,6 +3136,7 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             "flex-wrap" => match value.to_ascii_lowercase().as_str() {
                 "nowrap" => Some(Property::FlexWrap(FlexWrap::NoWrap)),
                 "wrap" => Some(Property::FlexWrap(FlexWrap::Wrap)),
+                "wrap-reverse" => Some(Property::FlexWrap(FlexWrap::WrapReverse)),
                 _ => None,
             }
             .into_iter()
@@ -5449,6 +5450,7 @@ mod tests {
             [
                 Property::FlexWrap(FlexWrap::Wrap),
                 Property::FlexWrap(FlexWrap::NoWrap),
+                Property::FlexWrap(FlexWrap::WrapReverse),
             ]
         );
     }

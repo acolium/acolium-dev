@@ -366,6 +366,7 @@ pub enum FlexWrap {
     #[default]
     NoWrap,
     Wrap,
+    WrapReverse,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -2030,7 +2031,7 @@ mod tests {
     #[test]
     fn flex_wrap_is_non_inherited_and_ignores_unsupported_values() {
         let document = parse(
-            "<style>.row{flex-wrap:wrap}</style><div id='row' class='row'><div id='child'></div></div><div id='nowrap' style='flex-wrap:nowrap'></div><div id='unsupported' style='flex-wrap:wrap-reverse'></div>",
+            "<style>.row{flex-wrap:wrap}</style><div id='row' class='row'><div id='child'></div></div><div id='reverse' style='flex-wrap:wrap-reverse'><div id='reverse-child'></div></div><div id='nowrap' style='flex-wrap:nowrap'></div><div id='unsupported' style='flex-wrap:wrap-reverses'></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -2041,6 +2042,16 @@ mod tests {
         );
         assert_eq!(
             styles.get(node_with_id(&document, "child")).flex_wrap,
+            FlexWrap::NoWrap
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "reverse")).flex_wrap,
+            FlexWrap::WrapReverse
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "reverse-child"))
+                .flex_wrap,
             FlexWrap::NoWrap
         );
         assert_eq!(

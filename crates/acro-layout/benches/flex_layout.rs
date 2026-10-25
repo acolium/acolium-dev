@@ -30,6 +30,7 @@ struct CaseOptions {
     shrink: bool,
     overflow: bool,
     wrapped: bool,
+    wrap_reverse: bool,
 }
 
 fn run_case(case: &str, item_count: usize, options: CaseOptions) {
@@ -49,7 +50,11 @@ fn run_case(case: &str, item_count: usize, options: CaseOptions) {
         400
     };
     let wrap = if options.wrapped {
-        "flex-wrap:wrap;"
+        if options.wrap_reverse {
+            "flex-wrap:wrap-reverse;"
+        } else {
+            "flex-wrap:wrap;"
+        }
     } else {
         ""
     };
@@ -134,6 +139,7 @@ fn main() {
                 shrink: false,
                 overflow: false,
                 wrapped: false,
+                wrap_reverse: false,
             },
         ),
         (
@@ -147,6 +153,7 @@ fn main() {
                 shrink: false,
                 overflow: false,
                 wrapped: false,
+                wrap_reverse: false,
             },
         ),
         (
@@ -160,6 +167,7 @@ fn main() {
                 shrink: false,
                 overflow: false,
                 wrapped: false,
+                wrap_reverse: false,
             },
         ),
         (
@@ -173,6 +181,7 @@ fn main() {
                 shrink: false,
                 overflow: false,
                 wrapped: false,
+                wrap_reverse: false,
             },
         ),
         (
@@ -186,6 +195,21 @@ fn main() {
                 shrink: false,
                 overflow: false,
                 wrapped: true,
+                wrap_reverse: false,
+            },
+        ),
+        (
+            "flex-wrap-reverse",
+            CaseOptions {
+                display: "flex",
+                definite_height: false,
+                gap: false,
+                grow: false,
+                basis: false,
+                shrink: false,
+                overflow: false,
+                wrapped: true,
+                wrap_reverse: true,
             },
         ),
         (
@@ -199,6 +223,7 @@ fn main() {
                 shrink: false,
                 overflow: false,
                 wrapped: true,
+                wrap_reverse: false,
             },
         ),
         (
@@ -212,6 +237,7 @@ fn main() {
                 shrink: false,
                 overflow: false,
                 wrapped: false,
+                wrap_reverse: false,
             },
         ),
         (
@@ -225,6 +251,7 @@ fn main() {
                 shrink: false,
                 overflow: false,
                 wrapped: false,
+                wrap_reverse: false,
             },
         ),
         (
@@ -238,6 +265,7 @@ fn main() {
                 shrink: false,
                 overflow: true,
                 wrapped: false,
+                wrap_reverse: false,
             },
         ),
         (
@@ -251,6 +279,7 @@ fn main() {
                 shrink: true,
                 overflow: false,
                 wrapped: false,
+                wrap_reverse: false,
             },
         ),
     ];
