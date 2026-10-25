@@ -5,8 +5,8 @@ Date: 2026-10-25
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Head before this handover: `cf81663` (`script: reject incomplete selection ranges`).
-- Latest source commit: `cf81663`.
+- Latest source commit: `cf81663` (`script: reject incomplete selection ranges`).
+- Previous handover commit: `c547616` (`docs: hand over selection direction target`); this update records its review correction.
 - Previous behavior commit: `fa3a20c` (`dom: add bounded text input selection control`).
 - Commit this plan before stopping; identify its own commit with `git log -1 -- docs/agents/NEXT_AGENT_PLAN.md`.
 - No PR is attached. Do not push or create a PR without explicit human instruction.
@@ -21,11 +21,13 @@ Add bounded script control of the selected range for supported text-state inputs
 - `fa3a20c` added writable `selectionStart`/`selectionEnd` and `setSelectionRange(start, end, direction)`. Script numbers use Web IDL unsigned-long conversion, clamp to the sanitized value, and snap offsets inside an extended grapheme backward to its preceding boundary. Endpoint setters preserve selection orientation. No JavaScript offset sidecar was added. DOM, script and browser-task tests cover Unicode ranges, conversion, clamping, unsupported states and later text replacement.
 - A fresh exact GPT-6 Luna High review of `fa3a20c` found P2: missing required `start` or `end` arguments were converted from `undefined` to zero. The reviewer did not run checks.
 - `cf81663` adds a required-argument check and regression assertions that zero-argument and one-argument calls throw without changing the current selection. A fresh exact GPT-6 Luna High review found no actionable findings; the reviewer ran the focused script test and `git diff --check` on the exact commit.
+- `c547616` committed this handover. Its fresh exact GPT-6 Luna High review found that the handover omitted its own commit and review record; the reviewer ran `git diff --check` and did not run tests. This correction records that result.
 
 ## Commits created
 
 - `fa3a20c` — `dom: add bounded text input selection control`.
 - `cf81663` — `script: reject incomplete selection ranges`.
+- `c547616` — `docs: hand over selection direction target`.
 
 ## Verification actually performed
 
@@ -34,6 +36,7 @@ Add bounded script control of the selected range for supported text-state inputs
 - `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed for `fa3a20c`.
 - The focused script selection API test passed for `cf81663`; the full local check script exited 0, including all 121 interactive-demo tests. Formatting, diff hygiene and the no-hosted-CI check passed.
 - The `cf81663` reviewer independently ran the focused script selection API test and exact-commit diff check.
+- For `c547616`, `git diff --check` passed; its exact reviewer did not run tests.
 
 ## Verification not performed
 
