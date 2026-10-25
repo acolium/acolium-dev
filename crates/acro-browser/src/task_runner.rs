@@ -4568,7 +4568,7 @@ mod tests {
                 if !listeners_registered {
                     assert_eq!(
                         runtime.evaluate(
-                            "const label = document.getElementById('label'); const checkbox = document.getElementById('checkbox'); const status = document.getElementById('status').firstChild; label.addEventListener('click', event => { status.data = 'label:' + event.detail + ':' + event.clientX + ',' + event.clientY; }); checkbox.addEventListener('click', event => { status.data += '|control:' + event.detail + ':' + event.clientX + ',' + event.clientY; }); checkbox.addEventListener('input', () => { status.data += '|input'; }); checkbox.addEventListener('change', () => { status.data += '|change'; }); label.addEventListener('dblclick', event => { status.data += '|dbl:' + event.detail + ':' + event.clientX + ',' + event.clientY; });"
+                            "const label = document.getElementById('label'); const checkbox = document.getElementById('checkbox'); const status = document.getElementById('status').firstChild; const pointerFields = event => [event.pointerId, event.pointerType, event.isPrimary, event.button, event.buttons].join(':'); label.addEventListener('click', event => { status.data = 'label:' + event.detail + ':' + event.clientX + ',' + event.clientY + ':' + pointerFields(event); }); checkbox.addEventListener('click', event => { status.data += '|control:' + event.detail + ':' + event.clientX + ',' + event.clientY + ':' + pointerFields(event); }); checkbox.addEventListener('input', () => { status.data += '|input'; }); checkbox.addEventListener('change', () => { status.data += '|change'; }); label.addEventListener('dblclick', event => { status.data += '|dbl:' + event.detail + ':' + event.clientX + ',' + event.clientY + ':' + (event.pointerId === undefined); });"
                         ),
                         Ok(ScriptValue::Undefined)
                     );
@@ -4590,7 +4590,7 @@ mod tests {
             Ok((
                 Some(true),
                 Some(
-                    "label:2:13.5,5.25|control:2:13.5,5.25|input|change|dbl:2:13.5,5.25".to_owned()
+                    "label:2:13.5,5.25:1:mouse:false:0:0|control:2:13.5,5.25:1:mouse:false:0:0|input|change|dbl:2:13.5,5.25:true".to_owned()
                 )
             ))
         );

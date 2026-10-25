@@ -429,6 +429,13 @@ const DOM_BOOTSTRAP: &str = r#"
       eventInit.clientX = clientX;
       eventInit.clientY = clientY;
     }
+    if (isClick) {
+      eventInit.pointerId = detail === 0 ? -1 : 1;
+      eventInit.pointerType = detail === 0 ? "" : "mouse";
+      eventInit.isPrimary = false;
+      eventInit.button = 0;
+      eventInit.buttons = 0;
+    }
     if (isTextEdit) {
       eventInit.cancelable = isBeforeInput;
       eventInit.composed = true;

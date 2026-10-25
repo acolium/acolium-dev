@@ -61,6 +61,8 @@ The document and trusted-fixture bridge now expose a bounded live `input.value` 
 
 Focused button, checkbox, radio and text-input controls in the fixture demo receive clipped outlines through the retained selection overlay; the scene update composes them with active text/image selections without allocating a temporary combined list. This remains fixture behavior and does not add generalized focusability or an accessibility tree.
 
+Phase 7 interaction follow-up: the bounded trusted-fixture click event now exposes `pointerId`, `pointerType`, `isPrimary`, `button` and `buttons` alongside release coordinates. Keyboard clicks use non-pointing defaults; label forwarding preserves pointer metadata, while paired `dblclick` remains a MouseEvent subset. This is deterministic fixture behavior, not a general PointerEvent or WebIDL implementation.
+
 ## Phase 8 — incremental rendering — planned, with early resource-reuse work already present
 A monotonic document mutation revision now tracks node creation, changed attributes/text and tree insertion; documents enforce maxima of 65,536 nodes, 65,536 attributes and 8 MiB logical string payload, while one text-node replacement remains capped at 1 MiB. Callers can lower these logical limits. Selector dependency maps, mutation-driven style invalidation, incremental layout/paint damage, scene diffs, GPU upload reuse and scroll fast paths remain planned. The current renderer already reuses selected GPU/text resources and supports transform-only scrolling, but document/style/layout invalidation is not incremental.
 

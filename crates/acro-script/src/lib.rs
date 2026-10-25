@@ -3911,7 +3911,7 @@ mod tests {
         runtime.bind_document(document).expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "const action = document.getElementById('action'); const status = document.getElementById('status').firstChild; const record = event => { status.data += event.type + ':' + event.detail + ':' + event.clientX + ',' + event.clientY + ':' + Object.isFrozen(event) + ':' + Reflect.set(event, 'clientX', 9) + ':' + event.clientX + '|'; }; action.addEventListener('click', record); action.addEventListener('dblclick', record);"
+                "const action = document.getElementById('action'); const status = document.getElementById('status').firstChild; const record = event => { status.data += event.type + ':' + event.detail + ':' + event.clientX + ',' + event.clientY + ':' + (event.type === 'click' ? [event.pointerId, event.pointerType, event.isPrimary, event.button, event.buttons].join(',') : event.pointerId === undefined) + ':' + Object.isFrozen(event) + ':' + Reflect.set(event, 'clientX', 9) + ':' + event.clientX + '|'; }; action.addEventListener('click', record); action.addEventListener('dblclick', record);"
             ),
             Ok(ScriptValue::Undefined)
         );
@@ -3948,7 +3948,7 @@ mod tests {
         assert_eq!(
             runtime.evaluate("document.getElementById('status').textContent"),
             Ok(ScriptValue::String(
-                "Readyclick:1:12.5,4.25:true:false:12.5|click:2:12.5,4.25:true:false:12.5|click:0:0,0:true:false:0|dblclick:2:15.25,9.5:true:false:15.25|".into()
+                "Readyclick:1:12.5,4.25:1,mouse,false,0,0:true:false:12.5|click:2:12.5,4.25:1,mouse,false,0,0:true:false:12.5|click:0:0,0:-1,,false,0,0:true:false:0|dblclick:2:15.25,9.5:true:true:false:15.25|".into()
             ))
         );
     }
