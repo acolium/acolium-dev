@@ -3883,13 +3883,13 @@ mod tests {
     }
 
     #[test]
-    fn double_click_bubbles_as_a_cancelable_composed_event() {
+    fn double_click_captures_and_bubbles_as_a_cancelable_composed_event() {
         let (document, action) = document_with_nested_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.trace = []; globalThis.action = document.getElementById('action'); const middle = document.getElementById('middle'); const outer = document.getElementById('outer'); globalThis.lastDoubleClick = null; const removed = () => trace.push('removed'); action.addEventListener('dblclick', removed); action.removeEventListener('dblclick', removed); action.addEventListener('dblclick', function(event) { lastDoubleClick = event; trace.push(['action', event.type, event.target === action, event.currentTarget === action, this === action, event.bubbles, event.cancelable, event.composed, event.defaultPrevented, Object.isFrozen(event)].join(':')); event.preventDefault(); throw new Error('listener failure'); }); middle.addEventListener('dblclick', event => trace.push(['middle', event.defaultPrevented, event.target === action, event.currentTarget === middle].join(':'))); outer.addEventListener('dblclick', event => trace.push(['outer', event.defaultPrevented, event.target === action, event.currentTarget === outer].join(':')));"
+                "globalThis.trace = []; globalThis.action = document.getElementById('action'); const middle = document.getElementById('middle'); const outer = document.getElementById('outer'); globalThis.lastDoubleClick = null; const removed = () => trace.push('removed'); action.addEventListener('dblclick', removed); action.removeEventListener('dblclick', removed); outer.addEventListener('dblclick', event => trace.push(['outer-capture', event.eventPhase, event.currentTarget === outer].join(':')), true); middle.addEventListener('dblclick', event => trace.push(['middle-capture', event.eventPhase, event.currentTarget === middle].join(':')), true); action.addEventListener('dblclick', event => trace.push(['action-capture', event.eventPhase, event.currentTarget === action].join(':')), true); action.addEventListener('dblclick', function(event) { lastDoubleClick = event; trace.push(['action', event.type, event.target === action, event.currentTarget === action, this === action, event.bubbles, event.cancelable, event.composed, event.defaultPrevented, Object.isFrozen(event), event.eventPhase].join(':')); event.preventDefault(); throw new Error('listener failure'); }); middle.addEventListener('dblclick', event => trace.push(['middle', event.defaultPrevented, event.target === action, event.currentTarget === middle].join(':'))); outer.addEventListener('dblclick', event => trace.push(['outer', event.defaultPrevented, event.target === action, event.currentTarget === outer].join(':')));"
             ),
             Ok(ScriptValue::Undefined)
         );
@@ -3905,7 +3905,7 @@ mod tests {
         assert_eq!(
             runtime.evaluate("trace.join('|') + '|' + (lastDoubleClick.currentTarget === null)"),
             Ok(ScriptValue::String(
-                "action:dblclick:true:true:true:true:true:true:false:true|middle:true:true:true|outer:true:true:true|true"
+                "outer-capture:1:true|middle-capture:1:true|action-capture:2:true|action:dblclick:true:true:true:true:true:true:false:true:2|middle:true:true:true|outer:true:true:true|true"
                     .into()
             ))
         );

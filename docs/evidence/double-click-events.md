@@ -16,6 +16,6 @@ Before this slice, the focused text input could select a Unicode default word se
 
 ## Verification
 
-Deterministic coverage includes event type registration/removal and shared listener-cap accounting, frozen event fields, capture/bubble order, cancellation, listener-error continuation, one-slot queue saturation, checkbox `click`/`input`/`change`/`dblclick` ordering before microtasks, same-target non-input event routing, threshold edges, target mismatch, non-finite positions and generation invalidation.
+Deterministic coverage includes event type registration/removal and shared listener-cap accounting, frozen event fields, capture/target/bubble order, cancellation, listener-error continuation, one-slot queue saturation, checkbox `click`/`input`/`change`/`dblclick` ordering before microtasks, same-target non-input event routing, threshold edges, target mismatch, non-finite positions and generation invalidation.
 
 The focused `acro-script` and `acro-browser` suites passed on Rust 1.87: 95 script tests, 113 browser unit tests, 10 navigation URL tests and 12 stylesheet-reference tests. The full `interactive_demo` example suite passed 126 tests. `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` passed the workspace all-target check, workspace tests and example tests, strict Clippy, formatting and the no-hosted-CI guard. Render and native-render smoke were not rerun because this slice changes no rendering code or captures. No physical native double-click was observed; these results establish deterministic host/runtime behavior only.
