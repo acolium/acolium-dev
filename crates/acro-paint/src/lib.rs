@@ -542,7 +542,7 @@ pub fn build_display_list_with_images(
                         if let Some(DisplayCommand::FillRect { rect, color }) =
                             commands.get_mut(index)
                         {
-                            if *color == fragment.color
+                            if *color == fragment.underline_color
                                 && rect.origin.y == underline_rect.origin.y
                                 && rect.origin.x + rect.size.width <= underline_rect.origin.x
                             {
@@ -556,7 +556,7 @@ pub fn build_display_list_with_images(
                     if !underline_merged {
                         commands.push(DisplayCommand::FillRect {
                             rect: underline_rect,
-                            color: fragment.color,
+                            color: fragment.underline_color,
                         });
                         underline_command = Some(commands.len() - 1);
                     }
@@ -1121,7 +1121,7 @@ mod tests {
     #[test]
     fn text_decoration_changes_keep_link_hit_regions_unchanged() {
         let document = parse(
-            "<style>#link { text-decoration:none } #plain { text-decoration-line:underline }</style><a id='link' href='/target'>Open page</a> <a id='plain'>plain</a>",
+            "<style>#link { text-decoration:none } #plain { text-decoration-line:underline }</style><a id='link' href='/target'>Open page</a> <a id='plain'>plain</a> <span style='text-decoration:underline;color:red'><span style='color:blue'>colored</span></span>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -1170,6 +1170,18 @@ mod tests {
                 .count(),
             1
         );
+        assert_eq!(
+            display
+                .commands
+                .iter()
+                .filter(|command| matches!(command,
+                    DisplayCommand::FillRect { rect, color }
+                        if rect.size.height == 1.0 && *color == Color::rgb(255, 0, 0)))
+                .count(),
+            1
+        );
+        assert!(display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::DrawText { color, .. } if *color == Color::rgb(0, 0, 255))));
     }
 
     #[test]

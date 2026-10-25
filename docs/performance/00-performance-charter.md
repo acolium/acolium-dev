@@ -8,7 +8,7 @@ The supported CSS author cascade stores one importance flag with each parsed dec
 
 Logical `text-align: start|end` values use the existing computed-style enum and line-fragment alignment path; they add no per-node field or scratch buffer. `start` uses the existing left-alignment path, and `end` uses the right-alignment path. No separate performance benchmark is claimed.
 
-The bounded `text-decoration` subset reuses the existing computed underline boolean and text-fragment paint command path. It adds no per-node field, cache or allocation; no parser/style/paint latency benchmark is claimed. See [CSS text-decoration evidence](../evidence/css-text-decoration.md).
+The bounded `text-decoration` subset carries its origin color in computed style and each retained text fragment, then uses the existing paint command path. On macOS 14.7.1 arm64 with Rust 1.95.0, `ComputedStyle` grew from 280 to 284 bytes and `TextFragment` from 96 to 104 bytes; the eight-byte fragment delta includes alignment. The style delta adds at most 256 KiB across 65,536 style records, and the fragment delta is eight bytes per retained capacity entry already reported by layout memory accounting. Flex-layout timings moved by small mixed amounts across 8-, 32- and 128-item cases, so no latency claim is made. This synthetic benchmark does not measure RSS, high-fragment documents or allocator overhead. See [CSS text-decoration evidence](../evidence/css-text-decoration.md).
 
 CSS color values retain the existing RGBA `Color` representation. Three/four/six/eight-digit hexadecimal decoding uses scalar lookups and adds no scratch buffer or retained data structure; no parser-throughput benchmark is claimed.
 

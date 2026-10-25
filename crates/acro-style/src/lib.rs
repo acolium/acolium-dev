@@ -587,6 +587,7 @@ pub struct ComputedStyle {
     pub font_weight: u16,
     pub italic: bool,
     pub underline: bool,
+    pub underline_color: Color,
     pub width: Option<LengthPercentage>,
     pub width_auto: bool,
     pub height: Option<f32>,
@@ -642,6 +643,7 @@ impl Default for ComputedStyle {
             font_weight: 400,
             italic: false,
             underline: false,
+            underline_color: Color::BLACK,
             width: None,
             width_auto: false,
             height: None,
@@ -979,6 +981,11 @@ fn compute_styles_with_resolver(
                     );
                 }
                 apply_sorted_candidates(&mut computed, &mut candidates, &mut position_offsets);
+                computed.underline_color = if inherited.underline {
+                    inherited.underline_color
+                } else {
+                    computed.color
+                };
                 computed.underline |= inherited.underline;
                 computed.border.resolve_current_color(computed.color);
                 computed.outline.resolve_current_color(computed.color);
@@ -2303,7 +2310,7 @@ mod tests {
     #[test]
     fn text_decoration_cascades_and_propagates_without_clearing_ancestors() {
         let document = parse(
-            "<style>#link { text-decoration-line:none } #decorated { text-decoration:underline } #ancestor { text-decoration:underline } #important { text-decoration:underline !important }</style><a id='link' href='/target'><span id='link-child'>link</span></a><span id='decorated'><b id='decorated-child'>decorated</b></span><a id='ancestor' href='/ancestor'><span id='descendant-none' style='text-decoration:none'>inherited</span></a><span id='important' style='text-decoration:none'>important</span>",
+            "<style>#link { text-decoration-line:none } #decorated { text-decoration:underline } #ancestor { text-decoration:underline } #important { text-decoration:underline !important }</style><a id='link' href='/target'><span id='link-child'>link</span></a><span id='decorated'><b id='decorated-child'>decorated</b></span><a id='ancestor' href='/ancestor'><span id='descendant-none' style='text-decoration:none'>inherited</span></a><span id='important' style='text-decoration:none'>important</span><span id='colored' style='text-decoration:underline;color:red'><span id='colored-child' style='color:blue'>colored</span></span>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -2316,6 +2323,12 @@ mod tests {
         assert!(underline("ancestor"));
         assert!(underline("descendant-none"));
         assert!(underline("important"));
+        let colored = styles.get(node_with_id(&document, "colored"));
+        let colored_child = styles.get(node_with_id(&document, "colored-child"));
+        assert_eq!(colored.color, super::Color::rgb(255, 0, 0));
+        assert_eq!(colored_child.color, super::Color::rgb(0, 0, 255));
+        assert!(colored_child.underline);
+        assert_eq!(colored_child.underline_color, colored.color);
     }
 
     #[test]
