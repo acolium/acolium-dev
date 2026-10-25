@@ -1434,7 +1434,7 @@ mod tests {
     }
 
     #[test]
-    fn per_side_border_width_longhands_reach_asymmetric_box_geometry() {
+    fn per_side_border_width_longhands_reach_asymmetric_painted_rectangles() {
         let document = parse(
             "<div style='width:40px;height:20px;border:4px solid #123456;border-top-width:1px;border-right-width:2px;border-bottom-width:3px;border-left-width:4px'></div>",
         )
@@ -1443,11 +1443,65 @@ mod tests {
         let layout =
             layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
 
-        assert!(layout.boxes.iter().any(|fragment| {
-            fragment.border.color == Color::rgb(18, 52, 86)
-                && fragment.border.style == acro_style::BorderStyle::Solid
-                && fragment.border.used_widths() == [1.0, 2.0, 3.0, 4.0]
-        }));
+        let box_fragment = layout
+            .boxes
+            .iter()
+            .find(|fragment| {
+                fragment.border.color == Color::rgb(18, 52, 86)
+                    && fragment.border.style == acro_style::BorderStyle::Solid
+                    && fragment.border.used_widths() == [1.0, 2.0, 3.0, 4.0]
+            })
+            .unwrap();
+        let box_rect = box_fragment.rect;
+        let display = build_display_list(&layout);
+        let border_rects = display
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::FillRect { rect, color } if *color == Color::rgb(18, 52, 86) => {
+                    Some(*rect)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(border_rects.len(), 4);
+        assert_eq!(
+            border_rects[0],
+            acro_geometry::Rect::new(
+                box_rect.origin.x,
+                box_rect.origin.y,
+                box_rect.size.width,
+                1.0
+            )
+        );
+        assert_eq!(
+            border_rects[1],
+            acro_geometry::Rect::new(
+                box_rect.origin.x,
+                box_rect.origin.y + box_rect.size.height - 3.0,
+                box_rect.size.width,
+                3.0
+            )
+        );
+        assert_eq!(
+            border_rects[2],
+            acro_geometry::Rect::new(
+                box_rect.origin.x,
+                box_rect.origin.y + 1.0,
+                4.0,
+                box_rect.size.height - 4.0
+            )
+        );
+        assert_eq!(
+            border_rects[3],
+            acro_geometry::Rect::new(
+                box_rect.origin.x + box_rect.size.width - 2.0,
+                box_rect.origin.y + 1.0,
+                2.0,
+                box_rect.size.height - 4.0
+            )
+        );
     }
 
     #[test]
