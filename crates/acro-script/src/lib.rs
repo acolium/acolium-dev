@@ -4714,6 +4714,12 @@ mod tests {
                 "capture,passive,once,signal".into()
             ))
         );
+        assert_eq!(
+            runtime.evaluate("globalThis.optionReadOrder = []; const rejectingOptions = { get capture() { optionReadOrder.push('capture'); return true; }, get passive() { optionReadOrder.push('passive'); return false; }, get once() { optionReadOrder.push('once'); return false; }, get signal() { optionReadOrder.push('signal'); return null; } }; try { document.getElementById('action').addEventListener('click', () => {}, rejectingOptions); 'accepted'; } catch (error) { optionReadOrder.join(','); }"),
+            Ok(ScriptValue::String(
+                "capture,passive,once,signal".into()
+            ))
+        );
         for source in [
             "document.getElementById('action').addEventListener('click', () => {}, true)",
             "document.getElementById('action').addEventListener('click', () => {}, { capture: true })",
