@@ -451,6 +451,7 @@ pub enum LineHeight {
 pub struct ComputedStyle {
     pub display: Display,
     pub flex_wrap: FlexWrap,
+    pub flex_grow: f32,
     pub visibility: Visibility,
     pub overflow: Overflow,
     pub justify_content: JustifyContent,
@@ -501,6 +502,7 @@ impl Default for ComputedStyle {
         Self {
             display: Display::Inline,
             flex_wrap: FlexWrap::NoWrap,
+            flex_grow: 0.0,
             visibility: Visibility::Visible,
             overflow: Overflow::Visible,
             justify_content: JustifyContent::FlexStart,
@@ -1232,6 +1234,7 @@ fn apply_property(
         Property::BorderBottomLeftRadius(value) => style.border_radii[3] = value,
         Property::Display(value) => style.display = value,
         Property::FlexWrap(value) => style.flex_wrap = value,
+        Property::FlexGrow(value) => style.flex_grow = value,
         Property::Visibility(value) => style.visibility = value,
         Property::Overflow(value) => style.overflow = value,
         Property::JustifyContent(value) => style.justify_content = value,
@@ -1837,6 +1840,26 @@ mod tests {
         assert_eq!(
             styles.get(node_with_id(&document, "unsupported")).flex_wrap,
             FlexWrap::NoWrap
+        );
+    }
+
+    #[test]
+    fn flex_grow_cascades_and_is_non_inherited() {
+        let document = parse(
+            "<style>.item{flex-grow:2}</style><div id='parent' style='flex-grow:9'><div id='stylesheet' class='item'></div><div id='inline' class='item' style='flex-grow:.5;flex-grow:-1'></div><div id='default'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(styles.get(node_with_id(&document, "parent")).flex_grow, 9.0);
+        assert_eq!(
+            styles.get(node_with_id(&document, "stylesheet")).flex_grow,
+            2.0
+        );
+        assert_eq!(styles.get(node_with_id(&document, "inline")).flex_grow, 0.5);
+        assert_eq!(
+            styles.get(node_with_id(&document, "default")).flex_grow,
+            0.0
         );
     }
 

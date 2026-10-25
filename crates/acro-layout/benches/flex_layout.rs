@@ -25,18 +25,29 @@ fn run_case(
     display: &str,
     definite_height: bool,
     gap: bool,
+    grow: bool,
     wrapped: bool,
     item_count: usize,
 ) {
     let height = if definite_height { "height:40px;" } else { "" };
     let gap = if gap { "gap:8px;" } else { "" };
-    let width = if wrapped { 120 } else { 400 };
+    let width = if wrapped {
+        120
+    } else if grow {
+        item_count * 16 + 200
+    } else {
+        400
+    };
     let wrap = if wrapped { "flex-wrap:wrap;" } else { "" };
     let mut source = format!(
         "<div style='display:{display};width:{width}px;{height}{wrap}{gap}justify-content:space-between'>"
     );
     for _ in 0..item_count {
-        source.push_str("<div style='width:12px;height:8px'></div>");
+        source.push_str(if grow {
+            "<div style='width:12px;height:8px;flex-grow:1'></div>"
+        } else {
+            "<div style='width:12px;height:8px'></div>"
+        });
     }
     source.push_str("</div>");
     let source_bytes = source.len();
@@ -61,8 +72,13 @@ fn run_case(
     for _ in 0..7 {
         let started = Instant::now();
         for _ in 0..iterations {
-            let layout =
-                layout_document(&document, &styles, Size::new(800.0, 20_000.0), &measurer).unwrap();
+            let layout = layout_document(
+                &document,
+                &styles,
+                Size::new(width.max(800) as f32, 20_000.0),
+                &measurer,
+            )
+            .unwrap();
             box_count = layout.boxes.len();
             flex_item_capacity_bytes = layout.peak_flex_item_capacity_bytes;
             let checksum = layout.boxes.iter().fold(0_u64, |sum, fragment| {
@@ -85,11 +101,28 @@ fn main() {
         "case,item_count,source_bytes,box_count,flex_item_capacity_bytes,median_microseconds_per_layout"
     );
     for item_count in [8, 32, 128] {
-        run_case("block", "block", true, false, false, item_count);
-        run_case("flex-definite", "flex", true, false, false, item_count);
-        run_case("flex-auto", "flex", false, false, false, item_count);
-        run_case("flex-gap", "flex", true, true, false, item_count);
-        run_case("flex-wrap", "flex", false, false, true, item_count);
-        run_case("flex-wrap-gap", "flex", false, true, true, item_count);
+        run_case("block", "block", true, false, false, false, item_count);
+        run_case(
+            "flex-definite",
+            "flex",
+            true,
+            false,
+            false,
+            false,
+            item_count,
+        );
+        run_case("flex-auto", "flex", false, false, false, false, item_count);
+        run_case("flex-gap", "flex", true, true, false, false, item_count);
+        run_case("flex-wrap", "flex", false, false, false, true, item_count);
+        run_case(
+            "flex-wrap-gap",
+            "flex",
+            false,
+            true,
+            false,
+            true,
+            item_count,
+        );
+        run_case("flex-grow", "flex", true, false, true, false, item_count);
     }
 }

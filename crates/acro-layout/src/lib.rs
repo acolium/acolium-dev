@@ -1110,10 +1110,18 @@ fn layout_document_with_tab_refinement_limit(
                             && (style.display == Display::Block || flex_item.is_some()) =>
                     {
                         let border_widths = style.border.used_widths();
+                        let horizontal_edges = style.padding_left
+                            + style.padding_right
+                            + border_widths[1]
+                            + border_widths[3];
                         let image_info = image_info(element, images);
                         let alt_text = image_alt_text_source(element, &mut text_sources)?;
-                        let (width, height) =
+                        let (image_width, height) =
                             image_size(element, style, image_info, containing_block_width(&flow));
+                        let base_outer_width = image_width + horizontal_edges;
+                        let width = flex_item
+                            .filter(|item| item.width > base_outer_width)
+                            .map_or(image_width, |item| (item.width - horizontal_edges).max(0.0));
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
@@ -1358,8 +1366,14 @@ fn layout_document_with_tab_refinement_limit(
                             .map(|width| {
                                 content_box_size(width, style.box_sizing, horizontal_edges)
                             });
-                        let content_width =
+                        let base_content_width =
                             constrain_dimension(tentative_width, min_width, max_width);
+                        let base_box_width = base_content_width + horizontal_edges;
+                        let content_width = flex_item
+                            .filter(|item| item.width > base_box_width)
+                            .map_or(base_content_width, |item| {
+                                (item.width - horizontal_edges).max(0.0)
+                            });
                         let box_width = content_width
                             + style.padding_left
                             + style.padding_right
@@ -2572,6 +2586,7 @@ fn build_flex_context(
 
     let mut items = Vec::new();
     let mut total_width = 0.0_f32;
+    let mut total_grow = 0.0_f64;
     let mut tallest_item_height = 0.0_f32;
     let mut child = document.node(node_id)?.first_child();
     while let Some(child_id) = child {
@@ -2620,6 +2635,29 @@ fn build_flex_context(
             )
         {
             return None;
+        }
+
+        if child_style.flex_grow > 0.0 {
+            if wraps
+                || child_style.min_width != LengthPercentage::Length(0.0)
+                || child_style.max_width.is_some()
+            {
+                return None;
+            }
+            if is_image {
+                let has_fixed_width = !child_style.width_auto
+                    && (child_style.width.is_some() || image_dimension(element, "width").is_some());
+                let has_fixed_height = !child_style.height_auto
+                    && (child_style.height.is_some()
+                        || image_dimension(element, "height").is_some());
+                if !has_fixed_width
+                    || !has_fixed_height
+                    || child_style.min_height != 0.0
+                    || child_style.max_height.is_some()
+                {
+                    return None;
+                }
+            }
         }
 
         let border_widths = child_style.border.used_widths();
@@ -2741,6 +2779,10 @@ fn build_flex_context(
             align_items,
             stretch_height,
         });
+        total_grow += f64::from(child_style.flex_grow);
+        if !total_grow.is_finite() {
+            return None;
+        }
     }
 
     if wraps {
@@ -2767,7 +2809,32 @@ fn build_flex_context(
     if !fixed_gap_space.is_finite() {
         return None;
     }
-    let free_space = content_width - total_width - fixed_gap_space;
+    let initial_free_space = content_width - total_width - fixed_gap_space;
+    if !initial_free_space.is_finite() {
+        return None;
+    }
+    let free_space = if initial_free_space > 0.0 && total_grow > 0.0 {
+        for item in &mut items {
+            let factor = f64::from(styles.get(item.node).flex_grow);
+            let share = if total_grow < 1.0 {
+                factor
+            } else {
+                factor / total_grow
+            };
+            let width = f64::from(item.width) + f64::from(initial_free_space) * share;
+            if !width.is_finite() || width > f64::from(f32::MAX) {
+                return None;
+            }
+            item.width = width as f32;
+        }
+        let total_width = items.iter().map(|item| item.width).sum::<f32>();
+        if !total_width.is_finite() {
+            return None;
+        }
+        (content_width - total_width - fixed_gap_space).max(0.0)
+    } else {
+        initial_free_space.max(0.0)
+    };
     if !free_space.is_finite() {
         return None;
     }
@@ -6393,6 +6460,161 @@ mod tests {
         };
         assert_eq!([x("first"), x("second")], [0.0, 20.0]);
         assert_eq!(layout.content_size.width, 40.0);
+    }
+
+    #[test]
+    fn flex_grow_distributes_space_by_factor_and_reflows_item_contents() {
+        let document = parse(
+            "<div style='display:flex;width:160px;height:30px;justify-content:space-between'><div id='first' style='width:20px;height:20px;flex-grow:1'><div id='inner' style='width:100%;height:5px'></div></div><div id='second' style='width:20px;height:20px;flex-grow:2'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(180.0, 60.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("first"), Rect::new(0.0, 0.0, 60.0, 20.0));
+        assert_eq!(rect("inner").size.width, 60.0);
+        assert_eq!(rect("second"), Rect::new(60.0, 0.0, 100.0, 20.0));
+    }
+
+    #[test]
+    fn flex_items_without_growth_keep_fractional_border_box_sizes() {
+        let document = parse(
+            "<div style='display:flex;width:100px;height:20px'><div id='first' style='width:10.1px;height:10px;padding:.2px;border:.1px solid'></div><div id='second' style='width:10.2px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 40.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        let first = rect("first");
+        let second = rect("second");
+        assert!((first.size.width - 10.7).abs() < 0.001);
+        assert!((second.origin.x - 10.7).abs() < 0.001);
+    }
+
+    #[test]
+    fn flex_grow_partial_fill_leaves_remainder_for_justify_after_fixed_gap() {
+        let document = parse(
+            "<div style='display:flex;width:200px;height:30px;column-gap:10px;justify-content:center'><div id='first' style='width:20px;height:10px;flex-grow:.25'></div><div id='second' style='width:20px;height:10px;flex-grow:.25'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(220.0, 60.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        let first = rect("first");
+        let second = rect("second");
+        assert!((first.origin.x - 37.5).abs() < 0.001);
+        assert!((first.size.width - 57.5).abs() < 0.001);
+        assert!((second.origin.x - 105.0).abs() < 0.001);
+        assert!((second.size.width - 57.5).abs() < 0.001);
+    }
+
+    #[test]
+    fn flex_grow_does_not_shrink_items_when_main_axis_space_is_negative() {
+        let document = parse(
+            "<div style='display:flex;width:30px;height:20px;justify-content:center'><div id='first' style='width:20px;height:10px;flex-grow:1'></div><div id='second' style='width:20px;height:10px;flex-grow:1'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(40.0, 40.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("first"), Rect::new(0.0, 0.0, 20.0, 10.0));
+        assert_eq!(rect("second"), Rect::new(20.0, 0.0, 20.0, 10.0));
+    }
+
+    #[test]
+    fn flex_grow_resizes_fixed_dimension_replaced_items() {
+        let document = parse(
+            "<div style='display:flex;width:100px;height:20px'><img id='image' width='20' height='10' alt='' style='flex-grow:1'><div id='block' style='width:20px;height:10px;flex-grow:1'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 40.0), &FixedMeasurer).unwrap();
+        let image_box = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document, "image"))
+            .unwrap()
+            .rect;
+        let image = layout
+            .images
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document, "image"))
+            .unwrap()
+            .rect;
+        let block = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document, "block"))
+            .unwrap()
+            .rect;
+
+        assert_eq!(image_box, Rect::new(0.0, 0.0, 50.0, 10.0));
+        assert_eq!(image, Rect::new(0.0, 0.0, 50.0, 10.0));
+        assert_eq!(block, Rect::new(50.0, 0.0, 50.0, 10.0));
+    }
+
+    #[test]
+    fn flex_grow_with_wrapping_or_main_size_constraints_uses_block_flow_fallback() {
+        let document = parse(
+            "<div style='display:flex;flex-wrap:wrap;width:100px'><div id='wrapped-first' style='width:20px;height:10px;flex-grow:1'></div><div id='wrapped-second' style='width:20px;height:10px'></div></div><div style='display:flex;width:100px;height:30px'><div id='limited' style='width:20px;height:10px;max-width:30px;flex-grow:1'></div><div id='limited-next' style='width:20px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 100.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("wrapped-first"), Rect::new(0.0, 0.0, 20.0, 10.0));
+        assert_eq!(rect("wrapped-second"), Rect::new(0.0, 10.0, 20.0, 10.0));
+        let limited = rect("limited");
+        let limited_next = rect("limited-next");
+        assert_eq!(limited.size.width, 20.0);
+        assert_eq!(limited_next.origin.x, 0.0);
+        assert_eq!(limited_next.origin.y, limited.origin.y + 10.0);
     }
 
     #[test]
