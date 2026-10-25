@@ -596,6 +596,9 @@ const DOM_BOOTSTRAP: &str = r#"
       }
     },
     setSelectionRange: { value(start, end) {
+      if (arguments.length < 2) {
+        throw new TypeErrorCtor("setSelectionRange requires start and end arguments");
+      }
       const direction = arguments.length > 2 ? toDOMString(arguments[2]) : "none";
       bridge.setTextInputSelectionRange(
         handleFor(this), toUnsignedLong(start), toUnsignedLong(end), direction

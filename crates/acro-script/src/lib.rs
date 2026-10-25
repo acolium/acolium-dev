@@ -3001,6 +3001,30 @@ mod tests {
             Ok(Some(false))
         );
         assert_eq!(
+            runtime.evaluate("input.setSelectionRange()"),
+            Err(ScriptError::EvaluationFailed),
+            "setSelectionRange requires both endpoint arguments"
+        );
+        assert_eq!(
+            runtime.evaluate(&format!(
+                "input.selectionStart === 1 && input.selectionEnd === {after_family_utf16}"
+            )),
+            Ok(ScriptValue::Boolean(true)),
+            "omitted endpoints leave the current selection unchanged"
+        );
+        assert_eq!(
+            runtime.evaluate("input.setSelectionRange(0)"),
+            Err(ScriptError::EvaluationFailed),
+            "setSelectionRange rejects a missing end argument"
+        );
+        assert_eq!(
+            runtime.evaluate(&format!(
+                "input.selectionStart === 1 && input.selectionEnd === {after_family_utf16}"
+            )),
+            Ok(ScriptValue::Boolean(true)),
+            "a missing end argument leaves the current selection unchanged"
+        );
+        assert_eq!(
             runtime.evaluate(&format!(
                 "input.setSelectionRange(-1, -1); \
                  input.selectionStart === {value_utf16} && \
