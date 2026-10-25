@@ -4599,13 +4599,13 @@ mod tests {
     }
 
     #[test]
-    fn once_options_apply_to_all_bounded_event_types() {
+    fn once_and_passive_options_apply_to_all_bounded_event_types() {
         let (document, action) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.calls = []; const action = document.getElementById('action'); const listener = event => calls.push(event.type); for (const type of ['click', 'beforeinput', 'input', 'change', 'select', 'keydown', 'keyup', 'pointermove', 'pointerdown', 'pointerup']) action.addEventListener(type, listener, { once: true }); true"
+                "globalThis.calls = []; const action = document.getElementById('action'); const listener = event => calls.push(event.type); for (const type of ['click', 'beforeinput', 'input', 'change', 'select', 'keydown', 'keyup', 'pointermove', 'pointerdown', 'pointerup']) action.addEventListener(type, listener, { once: true, passive: true }); true"
             ),
             Ok(ScriptValue::Boolean(true))
         );
@@ -4699,7 +4699,7 @@ mod tests {
     }
 
     #[test]
-    fn event_listener_options_reject_unsupported_capture_passive_and_signal() {
+    fn event_listener_options_reject_unsupported_capture_and_signal() {
         let (document, _) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
@@ -4723,12 +4723,39 @@ mod tests {
         for source in [
             "document.getElementById('action').addEventListener('click', () => {}, true)",
             "document.getElementById('action').addEventListener('click', () => {}, { capture: true })",
-            "document.getElementById('action').addEventListener('click', () => {}, { passive: true })",
             "document.getElementById('action').addEventListener('click', () => {}, { signal: {} })",
             "document.getElementById('action').removeEventListener('click', () => {}, true)",
         ] {
             assert_eq!(runtime.evaluate(source), Err(ScriptError::EvaluationFailed));
         }
+    }
+
+    #[test]
+    fn passive_click_listener_cannot_cancel_and_resets_after_exception() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.trace = []; const action = document.getElementById('action'); action.addEventListener('click', event => { event.preventDefault(); trace.push('passive:' + event.defaultPrevented); throw new Error('passive listener failure'); }, { passive: true }); action.addEventListener('click', event => { trace.push('active-before:' + event.defaultPrevented); event.preventDefault(); trace.push('active-after:' + event.defaultPrevented); }); true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        assert_eq!(
+            runtime.dispatch_click_with_outcome(action),
+            Ok(ScriptClickDispatchOutcome {
+                listeners_invoked: true,
+                default_prevented: true,
+                listener_error: true,
+            })
+        );
+        assert_eq!(
+            runtime.evaluate("trace.join(',')"),
+            Ok(ScriptValue::String(
+                "passive:false,active-before:false,active-after:true".into()
+            ))
+        );
     }
 
     #[test]

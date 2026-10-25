@@ -58,6 +58,8 @@ const DOM_BOOTSTRAP: &str = r#"
   const RangeErrorCtor = RangeError;
   const maxClassListArguments = 64;
   const maxClassListTokens = 4096;
+  const listenerOptionOnce = 1;
+  const listenerOptionPassive = 2;
   const toDOMString = value => {
     if (typeof value === "symbol") throw new TypeErrorCtor("Cannot convert a Symbol value to a string");
     return stringify(value);
@@ -308,9 +310,8 @@ const DOM_BOOTSTRAP: &str = r#"
       }
     }
     if (capture) throw new TypeErrorCtor("Capture-phase event listeners are unsupported");
-    if (passive) throw new TypeErrorCtor("Passive event listeners are unsupported");
     if (signal != null) throw new TypeErrorCtor("AbortSignal event listeners are unsupported");
-    return once;
+    return (once ? listenerOptionOnce : 0) | (passive ? listenerOptionPassive : 0);
   };
   const removeListenerAt = (listeners, entry, index, runtime, generation, type, node) => {
     apply(arraySplice, entry.callbacks, [index, 1]);
@@ -369,7 +370,8 @@ const DOM_BOOTSTRAP: &str = r#"
     if (target === null) return 0;
     const dispatchState = {
       currentTarget: target,
-      defaultPrevented: false
+      defaultPrevented: false,
+      inPassiveListener: false
     };
     activeDispatch = dispatchState;
     let propagationStopped = false;
@@ -382,7 +384,7 @@ const DOM_BOOTSTRAP: &str = r#"
       bubbles: true,
       cancelable: isClick || isKeyDown || isBeforeInput || isPointerMove || isPointerDown || isPointerUp,
       preventDefault() {
-        if (eventInit.cancelable) dispatchState.defaultPrevented = true;
+        if (eventInit.cancelable && !dispatchState.inPassiveListener) dispatchState.defaultPrevented = true;
       },
       stopPropagation() { propagationStopped = true; },
       stopImmediatePropagation() {
@@ -442,6 +444,7 @@ const DOM_BOOTSTRAP: &str = r#"
           if (record.once) {
             removeListenerAt(listeners, entry, next, runtime, generation, type, cursor);
           }
+          dispatchState.inPassiveListener = record.passive;
           try {
             apply(record.callback, entry.target, [event]);
           } catch (error) {
@@ -449,6 +452,8 @@ const DOM_BOOTSTRAP: &str = r#"
               failed = true;
               firstError = error;
             }
+          } finally {
+            dispatchState.inPassiveListener = false;
           }
           if (immediatePropagationStopped) break;
         }
@@ -537,7 +542,7 @@ const DOM_BOOTSTRAP: &str = r#"
       if (typeof callback !== "function") throw new TypeErrorCtor("Event listener must be a function");
       const handle = handleFor(this);
       if (bridge.nodeType(handle) !== 1) throw new TypeErrorCtor("Event listeners require an element");
-      const once = listenerOptionsFor(options, true);
+      const listenerOptions = listenerOptionsFor(options, true);
 
       let listeners = listenersFor(handle.runtime, handle.generation, type, false);
       let entry = listeners === undefined
@@ -558,7 +563,12 @@ const DOM_BOOTSTRAP: &str = r#"
         entry = { target: this, callbacks: [] };
         apply(cacheSet, listeners, [handle.node, entry]);
       }
-      apply(arrayPush, entry.callbacks, [{ callback, once, dispatchEligible: false }]);
+      apply(arrayPush, entry.callbacks, [{
+        callback,
+        once: (listenerOptions & listenerOptionOnce) !== 0,
+        passive: (listenerOptions & listenerOptionPassive) !== 0,
+        dispatchEligible: false
+      }]);
       eventListenerCount++;
     } },
     removeEventListener: { value(type, callback, options) {
