@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 //! Compact, document-owned DOM storage.
 
+mod text_input_render;
+
 use acro_foundation::NodeId;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};

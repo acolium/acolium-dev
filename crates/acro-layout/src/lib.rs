@@ -735,18 +735,25 @@ fn layout_document_with_tab_refinement_limit(
                         },
                     });
                 }
-                let mut text_control_value = match node.kind() {
-                    NodeKind::Element(element)
-                        if element.tag_name.eq_ignore_ascii_case("input") =>
-                    {
-                        document.text_input_value_cow(node_id)
+                let mut text_control_value = if style.display == Display::Inline
+                    && flex_item.is_none()
+                {
+                    match node.kind() {
+                        NodeKind::Element(element)
+                            if element.tag_name.eq_ignore_ascii_case("input") =>
+                        {
+                            document
+                                .text_input_render_value_cow(node_id, MAX_TEXT_INPUT_RENDER_BYTES)
+                        }
+                        NodeKind::Element(element)
+                            if element.tag_name.eq_ignore_ascii_case("textarea") =>
+                        {
+                            document.textarea_render_value_cow(node_id, MAX_TEXT_INPUT_RENDER_BYTES)
+                        }
+                        _ => None,
                     }
-                    NodeKind::Element(element)
-                        if element.tag_name.eq_ignore_ascii_case("textarea") =>
-                    {
-                        document.textarea_render_value_cow(node_id, MAX_TEXT_INPUT_RENDER_BYTES)
-                    }
-                    _ => None,
+                } else {
+                    None
                 };
                 let link_target = match node.kind() {
                     NodeKind::Element(element) => {
@@ -11689,6 +11696,17 @@ mod tests {
         .unwrap();
         let dirty = node_with_id(&document, "dirty");
         assert!(document.set_text_input_value(dirty, "live").unwrap());
+        assert!(matches!(
+            document.text_input_render_value_cow(
+                node_with_id(&document, "clean"),
+                super::MAX_TEXT_INPUT_RENDER_BYTES
+            ),
+            Some(std::borrow::Cow::Borrowed("clean"))
+        ));
+        assert!(matches!(
+            document.text_input_render_value_cow(dirty, super::MAX_TEXT_INPUT_RENDER_BYTES),
+            Some(std::borrow::Cow::Borrowed("live"))
+        ));
         let styles = compute_styles(&document);
         let layout =
             layout_document(&document, &styles, Size::new(400.0, 100.0), &FixedMeasurer).unwrap();
@@ -11840,6 +11858,78 @@ mod tests {
         let source = layout.text_sources.source(fragments[0].source).unwrap();
         assert!(source.len() <= super::MAX_TEXT_INPUT_RENDER_BYTES);
         assert!(source.starts_with("x\nx\n"));
+    }
+
+    #[test]
+    fn large_normalized_text_input_defaults_keep_render_sources_bounded() {
+        let value = "x&#13;&#10;".repeat(5_000);
+        let document = parse(&format!("<input id='field' size='4' value='{value}'>")).unwrap();
+        let input = node_with_id(&document, "field");
+        let Some(std::borrow::Cow::Owned(rendered)) =
+            document.text_input_render_value_cow(input, super::MAX_TEXT_INPUT_RENDER_BYTES)
+        else {
+            panic!("line breaks within the render prefix should be normalized");
+        };
+
+        assert_eq!(rendered.len(), super::MAX_TEXT_INPUT_RENDER_BYTES);
+        assert!(rendered.capacity() <= super::MAX_TEXT_INPUT_RENDER_BYTES + 4);
+        assert!(rendered.chars().all(|character| character == 'x'));
+        assert_eq!(document.text_input_value(input).unwrap().len(), 5_000);
+
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let fragment = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == input)
+            .unwrap();
+        let source = layout.text_sources.source(fragment.source).unwrap();
+        assert_eq!(source, "xxxxxxxx");
+        assert!(source.len() <= super::MAX_TEXT_INPUT_RENDER_BYTES);
+    }
+
+    #[test]
+    fn text_input_render_prefix_preserves_grapheme_boundaries() {
+        let value = format!(
+            "{}\r\ne\u{301}",
+            "a".repeat(super::MAX_TEXT_INPUT_RENDER_BYTES - 2)
+        );
+        let document = parse(&format!("<input id='field' value='{value}'>")).unwrap();
+        let input = node_with_id(&document, "field");
+        let Some(std::borrow::Cow::Owned(rendered)) =
+            document.text_input_render_value_cow(input, super::MAX_TEXT_INPUT_RENDER_BYTES)
+        else {
+            panic!("the over-limit grapheme should produce a bounded owned prefix");
+        };
+
+        assert_eq!(rendered.len(), super::MAX_TEXT_INPUT_RENDER_BYTES - 2);
+        assert!(rendered.ends_with('a'));
+        assert_eq!(
+            document.text_input_value(input).unwrap(),
+            format!(
+                "{}e\u{301}",
+                "a".repeat(super::MAX_TEXT_INPUT_RENDER_BYTES - 2)
+            )
+        );
+
+        let boundary_value = format!(
+            "{}\r\n\u{301}",
+            "a".repeat(super::MAX_TEXT_INPUT_RENDER_BYTES)
+        );
+        let boundary_document =
+            parse(&format!("<input id='field' value='{boundary_value}'>")).unwrap();
+        let boundary_input = node_with_id(&boundary_document, "field");
+        let Some(std::borrow::Cow::Owned(boundary_rendered)) = boundary_document
+            .text_input_render_value_cow(boundary_input, super::MAX_TEXT_INPUT_RENDER_BYTES)
+        else {
+            panic!("a removed line break before a combining mark needs a normalized prefix");
+        };
+        assert_eq!(
+            boundary_rendered.len(),
+            super::MAX_TEXT_INPUT_RENDER_BYTES - 1
+        );
+        assert!(boundary_rendered.chars().all(|character| character == 'a'));
     }
 
     #[test]

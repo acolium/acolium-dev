@@ -1,7 +1,7 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
-use acro_dom::{Document, NodeKind};
+use acro_dom::{Attribute, Document, NodeKind};
 use acro_geometry::Size;
 use acro_html::parse;
 use acro_layout::{TextMeasurer, layout_document};
@@ -190,7 +190,7 @@ fn run_normalized_textarea_case(target_bytes: usize, focused: bool) {
                 layout_document(&document, &styles, Size::new(320.0, 120.0), &measurer).unwrap();
             text_fragment_count = layout.text.len();
             box_count = layout.boxes.len();
-            let source_bytes = layout
+            let source_bytes: usize = layout
                 .text
                 .iter()
                 .filter(|fragment| fragment.node == textarea)
@@ -204,6 +204,48 @@ fn run_normalized_textarea_case(target_bytes: usize, focused: bool) {
     println!(
         "textarea-normalized-{}-{target_bytes},{target_bytes},{text_fragment_count},{box_count},0,{:.3},0",
         if focused { "focused" } else { "unfocused" },
+        median(samples).as_secs_f64() * 1_000_000.0,
+    );
+}
+
+fn run_normalized_text_input_case(target_bytes: usize) {
+    let value = source_bytes("x\r\n", target_bytes);
+    let mut document = Document::new();
+    let input = document
+        .create_element("input", vec![Attribute::new("value", value)])
+        .unwrap();
+    document.append_child(document.root(), input).unwrap();
+    let styles = compute_styles(&document);
+    let measurer = FixedMeasurer;
+    let iterations = 24;
+
+    for _ in 0..2 {
+        black_box(layout_document(&document, &styles, Size::new(320.0, 120.0), &measurer).unwrap());
+    }
+
+    let mut samples = Vec::with_capacity(7);
+    let mut text_fragment_count = 0;
+    let mut box_count = 0;
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            let layout =
+                layout_document(&document, &styles, Size::new(320.0, 120.0), &measurer).unwrap();
+            text_fragment_count = layout.text.len();
+            box_count = layout.boxes.len();
+            let source_bytes = layout
+                .text
+                .iter()
+                .filter(|fragment| fragment.node == input)
+                .filter_map(|fragment| layout.text_sources.source(fragment.source))
+                .map(str::len)
+                .sum::<usize>();
+            black_box((layout.content_size, source_bytes));
+        }
+        samples.push(started.elapsed() / iterations);
+    }
+    println!(
+        "input-normalized-{target_bytes},{target_bytes},{text_fragment_count},{box_count},0,{:.3},0",
         median(samples).as_secs_f64() * 1_000_000.0,
     );
 }
@@ -352,6 +394,7 @@ fn main() {
     for target_bytes in [12, 65_536] {
         run_normalized_textarea_case(target_bytes, false);
         run_normalized_textarea_case(target_bytes, true);
+        run_normalized_text_input_case(target_bytes);
     }
     for alignment in ["left", "center", "right"] {
         for target_bytes in [4_096, 65_536] {
