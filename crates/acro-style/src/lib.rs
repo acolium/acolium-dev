@@ -1059,7 +1059,9 @@ fn compute_styles_with_resolver(
                             .iter()
                             .any(|attribute| &*attribute.name == "href"),
                 );
-                if is_text_input_element(element) {
+                if is_text_input_element(element)
+                    || element.tag_name.eq_ignore_ascii_case("textarea")
+                {
                     apply_text_input_user_agent_style(&mut computed);
                 }
                 let mut position_offsets = PositionOffsetScratch::default();
@@ -2949,15 +2951,15 @@ mod tests {
     }
 
     #[test]
-    fn text_input_user_agent_style_is_limited_and_author_overridable() {
+    fn text_control_user_agent_style_is_limited_and_author_overridable() {
         let document = parse(
-            "<input id='default'><input id='invalid' type='unknown'><input id='search' type='SEARCH'><input id='styled' style='background-color:transparent;border-style:none;padding:0;cursor:default'>",
+            "<input id='default'><input id='invalid' type='unknown'><input id='search' type='SEARCH'><input id='styled' style='background-color:transparent;border-style:none;padding:0;cursor:default'><textarea id='textarea-default'></textarea><textarea id='textarea-styled' style='background-color:transparent;border-style:none;padding:0;cursor:default'></textarea>",
         )
         .unwrap();
         let styles = compute_styles(&document);
         let style_for = |target: &str| styles.get(node_with_id(&document, target));
 
-        for id in ["default", "invalid"] {
+        for id in ["default", "invalid", "textarea-default"] {
             let style = style_for(id);
             assert_eq!(style.background, Color::rgb(255, 255, 255));
             assert_eq!(style.border.styles, [BorderStyle::Solid; 4]);
@@ -2975,6 +2977,12 @@ mod tests {
         assert_eq!(styled.border.styles, [BorderStyle::None; 4]);
         assert_eq!(styled.padding_left, 0.0);
         assert_eq!(styled.cursor, Cursor::Default);
+
+        let textarea_styled = style_for("textarea-styled");
+        assert_eq!(textarea_styled.background, Color::TRANSPARENT);
+        assert_eq!(textarea_styled.border.styles, [BorderStyle::None; 4]);
+        assert_eq!(textarea_styled.padding_left, 0.0);
+        assert_eq!(textarea_styled.cursor, Cursor::Default);
     }
 
     #[test]

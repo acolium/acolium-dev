@@ -1287,6 +1287,140 @@ impl Document {
         })
     }
 
+    /// Returns the live value of a textarea, or `None` for other nodes.
+    ///
+    /// A clean value follows the element's descendant text and normalizes CRLF and lone CR to
+    /// LF. A dirty value is stored independently of its children. The common parsed shape—a
+    /// single text child without carriage returns—can be borrowed without allocating.
+    #[must_use]
+    pub fn textarea_value(&self, id: NodeId) -> Option<String> {
+        self.textarea_value_cow(id).map(Cow::into_owned)
+    }
+
+    /// Returns the live textarea value, borrowing the clean default when it is one text child.
+    #[must_use]
+    pub fn textarea_value_cow(&self, id: NodeId) -> Option<Cow<'_, str>> {
+        let node = self.nodes.get(id.index())?;
+        let NodeKind::Element(element) = &node.kind else {
+            return None;
+        };
+        if !element.tag_name.eq_ignore_ascii_case("textarea") {
+            return None;
+        }
+        if let Some(value) = self
+            .text_input_values
+            .get(id.index())
+            .and_then(Option::as_deref)
+        {
+            return Some(Cow::Borrowed(value));
+        }
+
+        let Some(first_child) = node.first_child else {
+            return Some(Cow::Borrowed(""));
+        };
+        if node.last_child == Some(first_child) {
+            if let Some(Node {
+                kind: NodeKind::Text(text),
+                ..
+            }) = self.nodes.get(first_child.index())
+            {
+                if !text.contains('\r') {
+                    return Some(Cow::Borrowed(text));
+                }
+            }
+        }
+
+        let mut value = String::new();
+        let mut pending_carriage_return = false;
+        let mut current = Some(first_child);
+        while let Some(node_id) = current {
+            if let Some(Node {
+                kind: NodeKind::Text(text),
+                ..
+            }) = self.nodes.get(node_id.index())
+            {
+                append_normalized_textarea_chunk(text, &mut value, &mut pending_carriage_return);
+            }
+            current = self.next_node_within_subtree(node_id, id);
+        }
+        if pending_carriage_return {
+            value.push('\n');
+        }
+        Some(Cow::Owned(value))
+    }
+
+    /// Sets the live value of a textarea without changing its child text.
+    ///
+    /// CRLF and lone CR are normalized to LF. The first write marks the value dirty even when it
+    /// equals the current default; dirty bytes and retained capacity use the document's existing
+    /// text-input budgets.
+    pub fn set_textarea_value(&mut self, id: NodeId, value: &str) -> Result<bool, DomError> {
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
+            return Ok(false);
+        };
+        if !element.tag_name.eq_ignore_ascii_case("textarea") {
+            return Ok(false);
+        }
+
+        let current_dirty_value = self
+            .text_input_values
+            .get(id.index())
+            .and_then(Option::as_deref);
+        if current_dirty_value.is_some_and(|current| textarea_value_matches(current, value)) {
+            return Ok(true);
+        }
+        let next_value_bytes = normalized_textarea_value_bytes(value);
+        let previous_value_bytes = current_dirty_value.map_or(0, str::len);
+        let next_string_payload_bytes = self
+            .string_payload_bytes
+            .checked_sub(previous_value_bytes)
+            .and_then(|bytes| bytes.checked_add(next_value_bytes))
+            .filter(|&bytes| bytes <= self.limits.max_string_payload_bytes)
+            .ok_or(DomError::StringPayloadLimitExceeded)?;
+        let current_value_capacity = self
+            .text_input_values
+            .get(id.index())
+            .and_then(Option::as_ref)
+            .map_or(0, String::capacity);
+        let reuse_value_buffer =
+            current_dirty_value.is_some() && current_value_capacity >= next_value_bytes;
+        let replacement_value = if reuse_value_buffer {
+            None
+        } else {
+            let mut normalized = String::with_capacity(next_value_bytes);
+            append_normalized_textarea_text(value, &mut normalized);
+            Some(normalized)
+        };
+        let next_value_buffer_capacity_bytes = if let Some(replacement) = &replacement_value {
+            self.text_input_value_buffer_capacity_bytes
+                .checked_sub(current_value_capacity)
+                .and_then(|bytes| bytes.checked_add(replacement.capacity()))
+                .filter(|&bytes| bytes <= self.limits.max_string_payload_bytes)
+                .ok_or(DomError::TextInputValueCapacityLimitExceeded)?
+        } else {
+            self.text_input_value_buffer_capacity_bytes
+        };
+        let next_revision = self.next_mutation_revision()?;
+        if self.text_input_values.len() < self.nodes.len() {
+            self.text_input_values.resize(self.nodes.len(), None);
+        }
+        let slot = &mut self.text_input_values[id.index()];
+        if reuse_value_buffer {
+            let current = slot
+                .as_mut()
+                .expect("a reusable value buffer has a dirty slot");
+            current.clear();
+            append_normalized_textarea_text(value, current);
+        } else {
+            *slot = replacement_value;
+        }
+        self.string_payload_bytes = next_string_payload_bytes;
+        self.text_input_value_buffer_capacity_bytes = next_value_buffer_capacity_bytes;
+        self.mutation_revision = next_revision;
+        Ok(true)
+    }
+
     /// Returns the insertion caret's UTF-8 byte offset in a supported text-state input.
     ///
     /// An input without an explicitly moved caret reports its value start. The offset is always a
@@ -3519,6 +3653,52 @@ fn text_input_value_matches(current: &str, next: &str) -> bool {
         .filter(|character| !matches!(*character, '\r' | '\n')))
 }
 
+fn normalized_textarea_chars(value: &str) -> impl Iterator<Item = char> + '_ {
+    let mut characters = value.chars().peekable();
+    std::iter::from_fn(move || match characters.next()? {
+        '\r' => {
+            if characters.peek() == Some(&'\n') {
+                characters.next();
+            }
+            Some('\n')
+        }
+        character => Some(character),
+    })
+}
+
+fn textarea_value_matches(current: &str, next: &str) -> bool {
+    current.chars().eq(normalized_textarea_chars(next))
+}
+
+fn normalized_textarea_value_bytes(value: &str) -> usize {
+    normalized_textarea_chars(value).map(char::len_utf8).sum()
+}
+
+fn append_normalized_textarea_text(value: &str, destination: &mut String) {
+    destination.extend(normalized_textarea_chars(value));
+}
+
+fn append_normalized_textarea_chunk(
+    value: &str,
+    destination: &mut String,
+    pending_carriage_return: &mut bool,
+) {
+    for character in value.chars() {
+        if *pending_carriage_return {
+            destination.push('\n');
+            *pending_carriage_return = false;
+            if character == '\n' {
+                continue;
+            }
+        }
+        if character == '\r' {
+            *pending_carriage_return = true;
+        } else {
+            destination.push(character);
+        }
+    }
+}
+
 fn sanitize_text_input_value(value: &str) -> String {
     let mut sanitized = String::with_capacity(sanitized_text_input_value_bytes(value));
     sanitized.extend(
@@ -4418,6 +4598,97 @@ mod tests {
             document.memory_stats().text_input_value_state_bytes,
             document.len() * std::mem::size_of::<Option<String>>()
         );
+    }
+
+    #[test]
+    fn textarea_values_follow_descendant_text_then_keep_dirty_values_separate() {
+        let mut document = Document::new();
+        let textarea = document.create_element("textarea", vec![]).unwrap();
+        let first = document.create_text("first\r").unwrap();
+        let wrapper = document.create_element("span", vec![]).unwrap();
+        let second = document.create_text("\nsecond\rthird").unwrap();
+        document.append_child(document.root(), textarea).unwrap();
+        document.append_child(textarea, first).unwrap();
+        document.append_child(textarea, wrapper).unwrap();
+        document.append_child(wrapper, second).unwrap();
+
+        assert_eq!(
+            document.textarea_value(textarea).as_deref(),
+            Some("first\nsecond\nthird")
+        );
+        assert!(matches!(
+            document.textarea_value_cow(textarea),
+            Some(Cow::Owned(value)) if value == "first\nsecond\nthird"
+        ));
+        assert_eq!(document.text_input_value(textarea), None);
+        document.set_text_node_data(first, "changed\r").unwrap();
+        assert_eq!(
+            document.textarea_value(textarea).as_deref(),
+            Some("changed\nsecond\nthird"),
+            "a clean textarea value follows descendant text updates"
+        );
+
+        let before_default_payload = document.memory_stats().string_payload_bytes;
+        assert_eq!(
+            document.set_textarea_value(textarea, "live\r\nvalue\rlast"),
+            Ok(true)
+        );
+        assert_eq!(
+            document.textarea_value(textarea).as_deref(),
+            Some("live\nvalue\nlast")
+        );
+        assert_eq!(
+            document.memory_stats().text_input_value_payload_bytes,
+            "live\nvalue\nlast".len()
+        );
+        assert_eq!(
+            document.memory_stats().string_payload_bytes,
+            before_default_payload + "live\nvalue\nlast".len()
+        );
+        assert!(document.node(first).is_some_and(|node| {
+            matches!(node.kind(), NodeKind::Text(text) if text.as_ref() == "changed\r")
+        }));
+        assert_eq!(
+            document.set_textarea_value(textarea, "live\nvalue\nlast"),
+            Ok(true)
+        );
+
+        let snapshot = document.clone();
+        document.set_text_node_data(first, "changed").unwrap();
+        assert_eq!(
+            document.textarea_value(textarea).as_deref(),
+            Some("live\nvalue\nlast")
+        );
+        assert_eq!(
+            snapshot.textarea_value(textarea).as_deref(),
+            Some("live\nvalue\nlast")
+        );
+    }
+
+    #[test]
+    fn textarea_values_borrow_simple_defaults_and_enforce_payload_limits_atomically() {
+        let mut document = Document::new();
+        let textarea = document.create_element("textarea", vec![]).unwrap();
+        let text = document.create_text("one\ntwo").unwrap();
+        document.append_child(textarea, text).unwrap();
+        assert!(matches!(
+            document.textarea_value_cow(textarea),
+            Some(Cow::Borrowed("one\ntwo"))
+        ));
+
+        let mut limited = Document::with_limits(limits(4, 0, 16)).unwrap();
+        let textarea = limited.create_element("textarea", vec![]).unwrap();
+        let text = limited.create_text("base").unwrap();
+        limited.append_child(textarea, text).unwrap();
+        let before_stats = limited.memory_stats();
+        let before_revision = limited.mutation_revision();
+        assert_eq!(
+            limited.set_textarea_value(textarea, "more than sixteen bytes"),
+            Err(DomError::StringPayloadLimitExceeded)
+        );
+        assert_eq!(limited.memory_stats(), before_stats);
+        assert_eq!(limited.mutation_revision(), before_revision);
+        assert_eq!(limited.textarea_value(textarea).as_deref(), Some("base"));
     }
 
     #[test]

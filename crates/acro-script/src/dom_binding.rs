@@ -1839,8 +1839,10 @@ fn read_text_input_value(
     handle: NodeHandle,
 ) -> Result<String, DocumentBindingError> {
     let state = state.borrow();
-    checked_document(&state, handle)?
+    let document = checked_document(&state, handle)?;
+    document
         .text_input_value(handle.node_id)
+        .or_else(|| document.textarea_value(handle.node_id))
         .ok_or(DocumentBindingError::WrongNodeKind)
 }
 
@@ -1850,7 +1852,16 @@ fn set_text_input_value(
     value: &str,
 ) -> Result<(), DocumentBindingError> {
     let mut state = state.borrow_mut();
-    match checked_document_mut(&mut state, handle)?.set_text_input_value(handle.node_id, value) {
+    let document = checked_document_mut(&mut state, handle)?;
+    let result = if matches!(
+        document.node(handle.node_id).map(Node::kind),
+        Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("textarea")
+    ) {
+        document.set_textarea_value(handle.node_id, value)
+    } else {
+        document.set_text_input_value(handle.node_id, value)
+    };
+    match result {
         Ok(true) => Ok(()),
         Ok(false) => Err(DocumentBindingError::WrongNodeKind),
         Err(error) => Err(DocumentBindingError::Dom(error)),

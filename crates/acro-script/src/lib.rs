@@ -1417,7 +1417,7 @@ mod tests {
         ScriptKey, ScriptKeyDownDispatchOutcome, ScriptLimits, ScriptRuntime,
         ScriptThrownValueKind, ScriptValue,
     };
-    use acro_dom::{Attribute, Document, DocumentLimits};
+    use acro_dom::{Attribute, Document, DocumentLimits, NodeKind};
     use acro_foundation::NodeId;
     use rquickjs::Function;
 
@@ -3025,6 +3025,59 @@ mod tests {
                 .evaluate("globalThis.String = () => 'overridden'; input.value = 42; input.value"),
             Ok(ScriptValue::String("42".into())),
             "DOMString conversion uses the captured String intrinsic"
+        );
+    }
+
+    #[test]
+    fn textarea_value_property_normalizes_line_endings_without_changing_children() {
+        let mut document = Document::new();
+        let textarea = document
+            .create_element("textarea", vec![Attribute::new("id", "message")])
+            .expect("textarea fits document limits");
+        let child = document
+            .create_text("default\r\ntext")
+            .expect("default text fits document limits");
+        document
+            .append_child(document.root(), textarea)
+            .expect("textarea is detached");
+        document
+            .append_child(textarea, child)
+            .expect("default text is detached");
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime
+                .evaluate("globalThis.message = document.getElementById('message'); message.value"),
+            Ok(ScriptValue::String("default\ntext".into()))
+        );
+        assert_eq!(
+            runtime.evaluate("message.value = 'live\\r\\ntext\\rlast'; message.value"),
+            Ok(ScriptValue::String("live\ntext\nlast".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.textarea_value(textarea)),
+            Ok(Some("live\ntext\nlast".into()))
+        );
+        assert!(matches!(
+            runtime.with_document(|document| {
+                document.node(child).is_some_and(|node| {
+                    matches!(node.kind(), NodeKind::Text(text) if &**text == "default\r\ntext")
+                })
+            }),
+            Ok(true)
+        ));
+        let dirty_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(
+            runtime.evaluate("message.value = 'live\\ntext\\nlast'; message.value"),
+            Ok(ScriptValue::String("live\ntext\nlast".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(dirty_revision),
+            "reassigning the same normalized dirty value is a no-op"
         );
     }
 

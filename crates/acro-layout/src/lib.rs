@@ -708,11 +708,16 @@ fn layout_document_with_tab_refinement_limit(
                         },
                     });
                 }
-                let mut text_input_value = match node.kind() {
+                let mut text_control_value = match node.kind() {
                     NodeKind::Element(element)
                         if element.tag_name.eq_ignore_ascii_case("input") =>
                     {
-                        document.text_input_value(node_id)
+                        document.text_input_value_cow(node_id)
+                    }
+                    NodeKind::Element(element)
+                        if element.tag_name.eq_ignore_ascii_case("textarea") =>
+                    {
+                        document.textarea_value_cow(node_id)
                     }
                     _ => None,
                 };
@@ -734,18 +739,20 @@ fn layout_document_with_tab_refinement_limit(
                         }
                     }
                     NodeKind::Element(element)
-                        if element.tag_name.eq_ignore_ascii_case("input")
+                        if (element.tag_name.eq_ignore_ascii_case("input")
+                            || element.tag_name.eq_ignore_ascii_case("textarea"))
                             && style.display == Display::Inline
                             && flex_item.is_none()
-                            && text_input_value.is_some() =>
+                            && text_control_value.is_some() =>
                     {
                         flow.flush_pending_margin();
-                        let Some(value) = text_input_value.take() else {
+                        let Some(value) = text_control_value.take() else {
                             continue;
                         };
+                        let value = value.as_ref();
                         let mut measurement = measure_text_input(
                             element,
-                            &value,
+                            value,
                             style,
                             containing_block_width(&flow),
                             measurer,
@@ -855,7 +862,7 @@ fn layout_document_with_tab_refinement_limit(
                                 .text_input_caret_offset(node_id)
                                 .map(|offset| {
                                     text_input_caret_advance(
-                                        &value,
+                                        value,
                                         offset,
                                         &measurement,
                                         style,
@@ -874,14 +881,14 @@ fn layout_document_with_tab_refinement_limit(
                                 let end = end.min(measurement.rendered_value_len);
                                 if start < end {
                                     let start_advance = text_input_caret_advance(
-                                        &value,
+                                        value,
                                         start,
                                         &measurement,
                                         style,
                                         measurer,
                                     )?;
                                     let end_advance = text_input_caret_advance(
-                                        &value,
+                                        value,
                                         end,
                                         &measurement,
                                         style,
@@ -976,9 +983,12 @@ fn layout_document_with_tab_refinement_limit(
                             }
                         }
                         let text_index = append_text_input_fragment(
-                            node_id,
+                            TextInputFragmentContext {
+                                node: node_id,
+                                style,
+                                measurer,
+                            },
                             value,
-                            style,
                             &mut measurement,
                             TextInputFragmentGeometry {
                                 rect: text_rect,
@@ -2316,6 +2326,8 @@ fn image_size(
 const DEFAULT_TEXT_INPUT_COLUMNS: usize = 20;
 const MAX_TEXT_INPUT_COLUMNS: usize = 256;
 const MAX_TEXT_INPUT_RENDER_BYTES: usize = 4096;
+const DEFAULT_TEXTAREA_ROWS: usize = 2;
+const MAX_TEXTAREA_ROWS: usize = 256;
 
 struct TextInputMeasurement {
     shaped: Option<Arc<ShapedText>>,
@@ -2324,6 +2336,8 @@ struct TextInputMeasurement {
     content_width: f32,
     content_height: f32,
     rendered_value_len: usize,
+    multiline: bool,
+    visible_line_count: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -2376,6 +2390,7 @@ fn measure_text_input(
     containing_width: Option<f32>,
     measurer: &dyn TextMeasurer,
 ) -> Result<TextInputMeasurement, LayoutError> {
+    let multiline = element.tag_name.eq_ignore_ascii_case("textarea");
     let border_widths = style.border.used_widths();
     let horizontal_edges =
         style.padding_left + style.padding_right + border_widths[1] + border_widths[3];
@@ -2390,7 +2405,13 @@ fn measure_text_input(
     if !intrinsic_char_width.is_finite() || intrinsic_char_width < 0.0 {
         return Err(LayoutError::InvalidTextMetrics);
     }
-    let intrinsic_width = intrinsic_char_width * text_input_columns(element) as f32;
+    let columns = if multiline {
+        textarea_columns(element)
+    } else {
+        text_input_columns(element)
+    };
+    let rows = if multiline { textarea_rows(element) } else { 1 };
+    let intrinsic_width = intrinsic_char_width * columns as f32;
     let specified_width = if style.width_auto {
         None
     } else {
@@ -2416,11 +2437,12 @@ fn measure_text_input(
 
     let estimated_character_width = (intrinsic_char_width * 0.5).max(f32::MIN_POSITIVE);
     let visible_character_limit = ((content_width / estimated_character_width).ceil() as usize)
-        .max(text_input_columns(element))
+        .max(columns)
+        .saturating_mul(rows)
         .min(MAX_TEXT_INPUT_RENDER_BYTES);
     let rendered_value_len = text_input_rendered_prefix_len(value, visible_character_limit);
     let rendered_value = &value[..rendered_value_len];
-    let shaped = if rendered_value.is_empty() {
+    let shaped = if multiline || rendered_value.is_empty() {
         None
     } else {
         measurer.shape_styled(
@@ -2435,7 +2457,7 @@ fn measure_text_input(
         Size::new(shaped.advance, shaped.line_height)
     } else {
         measurer.measure_styled(
-            if rendered_value.is_empty() {
+            if multiline || rendered_value.is_empty() {
                 "M"
             } else {
                 rendered_value
@@ -2461,15 +2483,6 @@ fn measure_text_input(
     if text_metrics.layout_ascent().is_none() || text_metrics.layout_descent().is_none() {
         return Err(LayoutError::InvalidTextMetrics);
     }
-    let text_size = Size::new(
-        if rendered_value.is_empty() {
-            0.0
-        } else {
-            measured.width
-        },
-        text_metrics.line_height,
-    );
-
     let specified_height = (!style.height_auto)
         .then_some(style.height)
         .flatten()
@@ -2479,10 +2492,28 @@ fn measure_text_input(
         .max_height
         .map(|height| content_box_size(height, style.box_sizing, vertical_edges));
     let content_height = constrain_dimension(
-        specified_height.unwrap_or(text_metrics.line_height),
+        specified_height.unwrap_or(text_metrics.line_height * rows as f32),
         min_height,
         max_height,
     );
+    let visible_line_count = if multiline {
+        ((content_height / text_metrics.line_height.max(f32::MIN_POSITIVE)).ceil() as usize)
+            .clamp(1, MAX_TEXTAREA_ROWS)
+    } else {
+        1
+    };
+    let text_size = if multiline {
+        Size::new(content_width, content_height)
+    } else {
+        Size::new(
+            if rendered_value.is_empty() {
+                0.0
+            } else {
+                measured.width
+            },
+            text_metrics.line_height,
+        )
+    };
     if !intrinsic_width.is_finite() || !content_width.is_finite() || !content_height.is_finite() {
         return Err(LayoutError::InvalidTextMetrics);
     }
@@ -2494,6 +2525,8 @@ fn measure_text_input(
         content_width,
         content_height,
         rendered_value_len,
+        multiline,
+        visible_line_count,
     })
 }
 
@@ -2604,6 +2637,51 @@ fn text_input_columns(element: &acro_dom::ElementData) -> usize {
         .unwrap_or(DEFAULT_TEXT_INPUT_COLUMNS)
 }
 
+fn textarea_columns(element: &acro_dom::ElementData) -> usize {
+    image_attribute(element, "cols")
+        .and_then(parse_text_input_columns)
+        .unwrap_or(DEFAULT_TEXT_INPUT_COLUMNS)
+}
+
+fn textarea_rows(element: &acro_dom::ElementData) -> usize {
+    image_attribute(element, "rows")
+        .and_then(|source| parse_bounded_positive_integer(source, MAX_TEXTAREA_ROWS))
+        .unwrap_or(DEFAULT_TEXTAREA_ROWS)
+}
+
+fn parse_bounded_positive_integer(source: &str, maximum: usize) -> Option<usize> {
+    let bytes = source.as_bytes();
+    let mut cursor = 0;
+    while bytes
+        .get(cursor)
+        .is_some_and(|byte| matches!(byte, b'\t' | b'\n' | b'\x0c' | b'\r' | b' '))
+    {
+        cursor += 1;
+    }
+    if bytes.get(cursor) == Some(&b'+') {
+        cursor += 1;
+    }
+    let digit_start = cursor;
+    let mut value = 0usize;
+    while let Some(byte @ b'0'..=b'9') = bytes.get(cursor).copied() {
+        value = value
+            .saturating_mul(10)
+            .saturating_add(usize::from(byte - b'0'))
+            .min(maximum.saturating_add(1));
+        cursor += 1;
+    }
+    if cursor == digit_start {
+        return None;
+    }
+    while bytes
+        .get(cursor)
+        .is_some_and(|byte| matches!(byte, b'\t' | b'\n' | b'\x0c' | b'\r' | b' '))
+    {
+        cursor += 1;
+    }
+    (cursor == bytes.len() && value > 0).then_some(value.min(maximum))
+}
+
 fn parse_text_input_columns(source: &str) -> Option<usize> {
     let bytes = source.as_bytes();
     let mut cursor = 0;
@@ -2646,10 +2724,15 @@ struct TextInputFragmentGeometry {
     baseline_y: f32,
 }
 
-fn append_text_input_fragment(
+struct TextInputFragmentContext<'a> {
     node: NodeId,
-    value: String,
     style: ComputedStyle,
+    measurer: &'a dyn TextMeasurer,
+}
+
+fn append_text_input_fragment(
+    context: TextInputFragmentContext<'_>,
+    value: &str,
     measurement: &mut TextInputMeasurement,
     geometry: TextInputFragmentGeometry,
     text_resources: &mut TextResourcesBuilder,
@@ -2658,10 +2741,101 @@ fn append_text_input_fragment(
     if measurement.rendered_value_len == 0 {
         return Ok(None);
     }
+    if measurement.multiline {
+        let rendered_value = &value[..measurement.rendered_value_len];
+        let source = text_resources
+            .push(rendered_value)
+            .map_err(|_| LayoutError::TooManyTextResources)?;
+        let mut first_fragment = None;
+        let mut line_start = 0usize;
+        for (line_index, line) in rendered_value
+            .split('\n')
+            .take(measurement.visible_line_count)
+            .enumerate()
+        {
+            let source_line = line;
+            let line = &source_line
+                [..text_input_rendered_prefix_len(source_line, MAX_TEXT_INPUT_RENDER_BYTES)];
+            if !line.is_empty() {
+                let shaped = context.measurer.shape_styled(
+                    line,
+                    context.style.font_size,
+                    context.style.font_weight,
+                    context.style.italic,
+                    TextDirection::LeftToRight,
+                );
+                let size = shaped.as_ref().map_or_else(
+                    || {
+                        context.measurer.measure_styled(
+                            line,
+                            context.style.font_size,
+                            context.style.font_weight,
+                            context.style.italic,
+                        )
+                    },
+                    |shaped| Size::new(shaped.advance, shaped.line_height),
+                );
+                if !size.width.is_finite()
+                    || size.width < 0.0
+                    || !size.height.is_finite()
+                    || size.height < 0.0
+                {
+                    return Err(LayoutError::InvalidTextMetrics);
+                }
+                let range_len =
+                    u32::try_from(line.len()).map_err(|_| LayoutError::TextNodeTooLarge)?;
+                let source_start =
+                    u32::try_from(line_start).map_err(|_| LayoutError::TextNodeTooLarge)?;
+                let shaped_text = shaped
+                    .map(|shaped| text_resources.push_shaped(shaped))
+                    .transpose()
+                    .map_err(|_| LayoutError::TooManyTextResources)?;
+                let index = fragments.len();
+                fragments.push(TextFragment {
+                    node: context.node,
+                    source,
+                    range: TextRange {
+                        start: source_start,
+                        len: range_len,
+                    },
+                    shaped_text,
+                    rect: Rect::new(
+                        geometry.rect.origin.x,
+                        geometry.rect.origin.y
+                            + line_index as f32 * measurement.text_metrics.line_height,
+                        size.width,
+                        size.height,
+                    ),
+                    clip_rect: Some(geometry.clip_rect),
+                    baseline_y: geometry.baseline_y
+                        + line_index as f32 * measurement.text_metrics.line_height,
+                    baseline_follows_line: false,
+                    selectable: false,
+                    selection_enabled: true,
+                    color: context.style.color,
+                    text_decoration_line: TextDecorationLine::None,
+                    text_decoration_style: context.style.text_decoration_style,
+                    text_decoration_color: context.style.text_decoration_color,
+                    cursor: context.style.cursor,
+                    pointer_events: context.style.pointer_events,
+                    font_size: context.style.font_size,
+                    font_weight: context.style.font_weight,
+                    italic: context.style.italic,
+                    link_target: None,
+                    link_node: None,
+                });
+                first_fragment.get_or_insert(index);
+            }
+            line_start = line_start
+                .saturating_add(source_line.len())
+                .saturating_add(1);
+        }
+        return Ok(first_fragment);
+    }
     let range_len =
         u32::try_from(measurement.rendered_value_len).map_err(|_| LayoutError::TextNodeTooLarge)?;
     let source_text = if measurement.rendered_value_len == value.len() {
-        value
+        value.to_owned()
     } else {
         value[..measurement.rendered_value_len].to_owned()
     };
@@ -2676,7 +2850,7 @@ fn append_text_input_fragment(
         .map_err(|_| LayoutError::TooManyTextResources)?;
     let index = fragments.len();
     fragments.push(TextFragment {
-        node,
+        node: context.node,
         source,
         range: TextRange {
             start: 0,
@@ -2689,15 +2863,15 @@ fn append_text_input_fragment(
         baseline_follows_line: false,
         selectable: false,
         selection_enabled: true,
-        color: style.color,
+        color: context.style.color,
         text_decoration_line: TextDecorationLine::None,
-        text_decoration_style: style.text_decoration_style,
-        text_decoration_color: style.text_decoration_color,
-        cursor: style.cursor,
-        pointer_events: style.pointer_events,
-        font_size: style.font_size,
-        font_weight: style.font_weight,
-        italic: style.italic,
+        text_decoration_style: context.style.text_decoration_style,
+        text_decoration_color: context.style.text_decoration_color,
+        cursor: context.style.cursor,
+        pointer_events: context.style.pointer_events,
+        font_size: context.style.font_size,
+        font_weight: context.style.font_weight,
+        italic: context.style.italic,
         link_target: None,
         link_node: None,
     });
@@ -11028,6 +11202,72 @@ mod tests {
                 Some("clean" | "live" | "wide" | "x")
             )
         }));
+    }
+
+    #[test]
+    fn inline_textareas_render_live_multiline_values_inside_row_and_column_bounds() {
+        let mut document = parse(
+            "<textarea id='clean' cols='4' rows='3'>one\ntwo\nthree\nfour</textarea><textarea id='dirty' cols='4' rows='2'>default</textarea>",
+        )
+        .unwrap();
+        let clean = node_with_id(&document, "clean");
+        let dirty = node_with_id(&document, "dirty");
+        assert!(
+            document
+                .set_textarea_value(dirty, "live\nvalue\nlast")
+                .unwrap()
+        );
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(400.0, 200.0), &FixedMeasurer).unwrap();
+        let box_for = |node| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+        let lines_for = |node| {
+            layout
+                .text
+                .iter()
+                .filter(|fragment| fragment.node == node)
+                .collect::<Vec<_>>()
+        };
+
+        let clean_box = box_for(clean);
+        let dirty_box = box_for(dirty);
+        assert_eq!(clean_box.rect.size.width, 38.0);
+        assert_eq!(dirty_box.rect.size.width, 38.0);
+        assert!(clean_box.rect.size.height > dirty_box.rect.size.height);
+        let clean_lines = lines_for(clean);
+        let dirty_lines = lines_for(dirty);
+        assert_eq!(
+            clean_lines.len(),
+            3,
+            "rows clip additional default-value lines"
+        );
+        assert_eq!(dirty_lines.len(), 2, "rows bound live-value rendering");
+        let line_text = |fragments: &[&super::TextFragment]| {
+            fragments
+                .iter()
+                .map(|fragment| {
+                    let source = layout.text_sources.source(fragment.source).unwrap();
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    &source[start..end]
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(line_text(&clean_lines), ["one", "two", "three"]);
+        assert_eq!(line_text(&dirty_lines), ["live", "value"]);
+        assert!(
+            clean_lines
+                .iter()
+                .chain(&dirty_lines)
+                .all(|fragment| { !fragment.selectable && fragment.clip_rect.is_some() })
+        );
+        assert!(dirty_box.rect.size.height >= 38.0);
     }
 
     #[test]
