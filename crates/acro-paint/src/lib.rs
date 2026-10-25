@@ -1458,7 +1458,10 @@ mod tests {
 
     #[test]
     fn focused_text_input_paints_a_clipped_caret_without_text_hit_regions() {
-        let document = parse("<input id='field' value='ab' style='color:red'>").unwrap();
+        let document = parse(
+            "<style>#field:focus { caret-color:blue }</style><input id='field' value='ab' style='color:red'>",
+        )
+        .unwrap();
         let input = document
             .node_ids()
             .find(|&node| document.text_input_caret_offset(node).is_some())
@@ -1480,7 +1483,7 @@ mod tests {
             .position(|command| {
                 matches!(command,
                 DisplayCommand::FillRect { rect, color }
-                    if *rect == caret.rect && *color == Color::rgb(255, 0, 0))
+                    if *rect == caret.rect && *color == Color::rgb(0, 0, 255))
             })
             .unwrap();
 

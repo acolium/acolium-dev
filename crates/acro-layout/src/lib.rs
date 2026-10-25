@@ -906,7 +906,7 @@ fn layout_document_with_tab_refinement_limit(
                                     measurement.content_width,
                                     measurement.content_height,
                                 ),
-                                color: style.color,
+                                color: style.caret_color.used_color(style.color),
                             });
                         }
                         if let Some((selection_start, selection_end)) = selection_advances {

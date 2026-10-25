@@ -5,7 +5,7 @@ use acro_dom::{Attribute, Document, ElementData, NodeKind};
 use acro_foundation::{Cursor, NodeId};
 
 use crate::{
-    AlignItems, AlignSelf, BorderStyle, BoxSizing, Color, Display, FlexBasis, FlexWrap,
+    AlignItems, AlignSelf, BorderStyle, BoxSizing, CaretColor, Color, Display, FlexBasis, FlexWrap,
     JustifyContent, LengthPercentage, LineHeight, MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX,
     MediaViewport, OutlineStyle, Overflow, OverflowWrap, Position, RadiusPair, TabSize, TextAlign,
     VerticalAlign, Visibility, WhiteSpace, WordBreak,
@@ -21,6 +21,7 @@ const HOVERED_NODE_BITS: usize = 64;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Property {
     Color(Color),
+    CaretColor(CaretColor),
     BackgroundColor(Color),
     OutlineColor(Option<Color>),
     OutlineStyle(OutlineStyle),
@@ -2998,6 +2999,10 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::Color)
                 .into_iter()
                 .collect(),
+            "caret-color" => parse_caret_color(value)
+                .map(Property::CaretColor)
+                .into_iter()
+                .collect(),
             "background-color" => parse_color(value)
                 .map(Property::BackgroundColor)
                 .into_iter()
@@ -3606,6 +3611,16 @@ fn parse_border_color(source: &str) -> Option<Option<Color>> {
         Some(None)
     } else {
         parse_color(source).map(Some)
+    }
+}
+
+fn parse_caret_color(source: &str) -> Option<CaretColor> {
+    if source.eq_ignore_ascii_case("auto") {
+        Some(CaretColor::Auto)
+    } else if source.eq_ignore_ascii_case("currentcolor") {
+        Some(CaretColor::CurrentColor)
+    } else {
+        parse_color(source).map(CaretColor::Specified)
     }
 }
 
@@ -4426,9 +4441,9 @@ mod tests {
         parse_length, parse_selector, parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
-        BorderStyle, BoxSizing, Color, Cursor, FlexBasis, FlexWrap, LengthPercentage, LineHeight,
-        MediaViewport, OutlineStyle, Overflow, OverflowWrap, Position, RadiusPair, TabSize,
-        TextAlign, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+        BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis, FlexWrap, LengthPercentage,
+        LineHeight, MediaViewport, OutlineStyle, Overflow, OverflowWrap, Position, RadiusPair,
+        TabSize, TextAlign, VerticalAlign, Visibility, WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -5024,6 +5039,22 @@ mod tests {
                 Property::OutlineStyle(OutlineStyle::Solid),
             ]
         );
+    }
+
+    #[test]
+    fn parses_css_ui_caret_color_values_and_rejects_unsupported_values() {
+        assert_eq!(
+            parse_declarations(
+                "caret-color:auto; caret-color:currentColor; caret-color:RED; caret-color:#123456"
+            ),
+            [
+                Property::CaretColor(CaretColor::Auto),
+                Property::CaretColor(CaretColor::CurrentColor),
+                Property::CaretColor(CaretColor::Specified(Color::rgb(255, 0, 0))),
+                Property::CaretColor(CaretColor::Specified(Color::rgb(18, 52, 86))),
+            ]
+        );
+        assert!(parse_declarations("caret-color:blink; caret-color:2px").is_empty());
     }
 
     #[test]
