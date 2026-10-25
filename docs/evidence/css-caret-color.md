@@ -12,6 +12,6 @@ Acrolium implements a bounded subset of CSS Basic User Interface Module Level 3 
 
 ## Limits and evidence
 
-This does not implement automatic contrast adjustment, caret blinking, caret shape, textareas, general editing hosts, or other input types. The property does not establish full CSS UI Level 3 conformance or native caret presentation.
+This does not implement automatic contrast adjustment, caret blinking, caret shape, general editing hosts, or other input types. Textarea caret geometry is covered by the separate [textarea keyboard editing evidence](textarea-keyboard-editing.md); this input-focused property evidence does not establish full CSS UI Level 3 conformance or native caret presentation.
 
 Deterministic parser tests cover `auto`, case-insensitive `currentColor`, named and hex colors, and invalid values. Style tests cover inherited `auto`, explicit color inheritance, and inherited `currentColor`. Paint tests verify authored focused color and inherited `currentColor` reach the clipped caret display command using the focused element's text color. The tests do not measure native pixel output.
