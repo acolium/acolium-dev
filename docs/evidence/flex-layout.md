@@ -50,7 +50,7 @@ The `flex-grow` field raises `ComputedStyle` from 244 to 248 bytes in the curren
 | 32 | 5.458 | 5.458 | 0.0% |
 | 128 | 16.854 | 17.187 | 2.0% |
 
-These are seven-sample medians after two warmups on the same optimized build and target. The grow rows use wider containers to ensure positive free space and are not otherwise identical to the fixed flex rows; this is not a broad latency or real-page performance claim. The grow case distributes positive free space among fixed-size block items; it does not cover wrapping, constraints, images, or page-level workload costs.
+These are seven-sample medians after two warmups on the same optimized build and target. The grow rows use item-count-scaled container widths of 328, 712 and 2,248 CSS px for 8, 32 and 128 items, respectively, to ensure positive free space; they are not otherwise identical to the fixed flex rows. This is not a broad latency or real-page performance claim. The grow case distributes positive free space among fixed-size block items; it does not cover wrapping, constraints, images, or page-level workload costs.
 
 The `align-self` field raises the current `ComputedStyle` size from the previously recorded 152 bytes to 160 bytes in this arm64 build, or eight more inline bytes per styled node. `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 bench --locked -p acro-layout --bench flex_layout` reported that size and median block/definite-flex/auto-flex/gap-flex times of 1.512/1.895/1.920/1.914 µs for 8 items, 3.458/4.770/4.890/4.838 µs for 32, and 10.271/15.000/16.895/15.812 µs for 128 on macOS 14.7.1 (23H222), arm64, Rust 1.87.0. These fixtures do not set `align-self`, so their timings do not isolate the per-item alignment resolution; they support no speedup claim.
 
