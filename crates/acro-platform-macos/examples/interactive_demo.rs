@@ -36,7 +36,7 @@ mod demo {
     use acro_platform_macos::{MacApplication, MacPointerSample, MacWindow, MacWindowHandler};
     use acro_scene::{OverlayRect, Scene, SceneHit};
     use acro_script::{ScriptLimits, ScriptRuntime, ScriptValue};
-    use acro_style::Color;
+    use acro_style::{Color, Display, Visibility};
     use unicode_segmentation::UnicodeSegmentation;
 
     const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-radio-one, #fixture-radio-two { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-radio-one:checked, #fixture-radio-two:checked { background-color: #16a34a; } #fixture-radio-one:focus, #fixture-radio-two:focus { background-color: #facc15; } #fixture-radio-one:checked:focus, #fixture-radio-two:checked:focus { background-color: #16a34a; } #fixture-radio-one:active, #fixture-radio-two:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; } label[for] { cursor: pointer; }</style></head><body id=\"fixture-page\">\
@@ -1021,6 +1021,27 @@ mod demo {
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum PageFocusKind {
+        Link,
+        Button,
+        Checkbox,
+        Radio,
+        TextInput,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct PageFocusCandidate {
+        target: acro_foundation::NodeId,
+        radio_group_scope: u32,
+        kind: PageFocusKind,
+        radio_tab_stop: bool,
+    }
+
+    const UNGROUPED_RADIO_SCOPE: u32 = u32::MAX;
+    const PAGE_FOCUS_LINK_BIT: u32 = 1 << 31;
+    const PAGE_FOCUS_FORM_SCOPE_MASK: u32 = PAGE_FOCUS_LINK_BIT - 1;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     enum SnapshotApplyOutcome {
         Applied,
         StaleGeneration,
@@ -1058,6 +1079,9 @@ mod demo {
         chrome_pressed_space: Option<ChromeControl>,
         chrome_pointer_over: bool,
         anchor_offsets: HashMap<String, f32>,
+        page_focus_candidates: Vec<PageFocusCandidate>,
+        page_focus_node_flags: Vec<u32>,
+        page_focus_radio_indices: Vec<u32>,
         rendered_page: Option<FixturePage>,
         rendered_document_revision: Option<(NavigationGeneration, u64)>,
         retained_document: Option<(NavigationGeneration, Document)>,
@@ -1100,6 +1124,9 @@ mod demo {
                 chrome_pressed_space: None,
                 chrome_pointer_over: false,
                 anchor_offsets: HashMap::new(),
+                page_focus_candidates: Vec::new(),
+                page_focus_node_flags: Vec::new(),
+                page_focus_radio_indices: Vec::new(),
                 rendered_page: None,
                 rendered_document_revision: None,
                 retained_document: None,
@@ -1136,12 +1163,9 @@ mod demo {
             }
             let focused_text_input = matches!(event, PlatformEvent::KeyDown { .. })
                 && self.chrome_focus.is_none()
-                && self
-                    .fixture_keyboard_text_input()
-                    .is_some_and(|target| self.focus_target() == Some(target));
+                && self.focused_text_input_target().is_some();
             let focused_radio = self.focus_target().is_some_and(|target| {
-                self.fixture_radio_element("fixture-radio-one") == Some(target)
-                    || self.fixture_radio_element("fixture-radio-two") == Some(target)
+                self.focusable_control_kind(target) == Some(PageFocusKind::Radio)
             });
             let focused_address = matches!(event, PlatformEvent::KeyDown { .. })
                 && self.chrome_focus == Some(ChromeControl::Address);
@@ -1167,16 +1191,15 @@ mod demo {
                             effects.redraw = self.refresh_address_chrome(font)?;
                         }
                     } else if self.chrome_focus.is_none() {
-                        effects.page_task = self
-                            .fixture_keyboard_text_input()
-                            .filter(|target| self.focus_target() == Some(*target))
-                            .map(|target| BrowserTaskEvent::TextInput {
+                        effects.page_task = self.focused_text_input_target().map(|target| {
+                            BrowserTaskEvent::TextInput {
                                 target,
                                 text,
                                 commit_id,
                                 chunk_index,
                                 chunk_count,
-                            });
+                            }
+                        });
                     }
                 }
                 PlatformEvent::RedrawRequested { .. } | PlatformEvent::CloseRequested { .. } => {}
@@ -1277,8 +1300,10 @@ mod demo {
                         let viewport = self.content_viewport(metrics);
                         let click_target = self.element_click_target(position);
                         let text_input_target = if button == PointerButton::Primary {
-                            self.fixture_keyboard_text_input()
-                                .filter(|target| click_target == Some(*target))
+                            click_target.filter(|target| {
+                                self.focusable_control_kind(*target)
+                                    == Some(PageFocusKind::TextInput)
+                            })
                         } else {
                             None
                         };
@@ -1509,13 +1534,8 @@ mod demo {
                                 .map(|request| request.source_node)
                         });
                         if button == PointerButton::Primary
-                            && (clicked_element == self.fixture_keyboard_button()
-                                || clicked_element == self.fixture_keyboard_checkbox()
-                                || clicked_element
-                                    == self.fixture_keyboard_radio("fixture-radio-one")
-                                || clicked_element
-                                    == self.fixture_keyboard_radio("fixture-radio-two")
-                                || clicked_element == self.fixture_keyboard_text_input())
+                            && clicked_element
+                                .is_some_and(|target| self.focusable_control_kind(target).is_some())
                         {
                             self.keyboard
                                 .set_focused_target(&self.scene, clicked_element);
@@ -1543,8 +1563,10 @@ mod demo {
                         let text_input_caret_offset = if button == PointerButton::Primary
                             && !text_input_selection_dragged
                             && !text_input_word_selected
-                            && clicked_element == self.fixture_keyboard_text_input()
-                        {
+                            && clicked_element.is_some_and(|target| {
+                                self.focusable_control_kind(target)
+                                    == Some(PageFocusKind::TextInput)
+                            }) {
                             hit_text_input_caret(&self.scene, viewport, position)
                                 .filter(|(target, _)| Some(*target) == clicked_element)
                                 .and_then(|(_, offset)| u32::try_from(offset).ok())
@@ -1729,7 +1751,7 @@ mod demo {
                                 effects.redraw = self.navigate_request(request, font)?;
                             }
                         } else if let Some(target) = self.keyboard.activate_enter(&self.scene) {
-                            if Some(target) == self.fixture_keyboard_button() {
+                            if self.focusable_control_kind(target) == Some(PageFocusKind::Button) {
                                 effects.page_task = self.fixture_keyboard_activation_task(
                                     target,
                                     KeyboardActivationKey::Enter,
@@ -1977,11 +1999,207 @@ mod demo {
                 .or_else(|| self.links.focused_link())
         }
 
+        fn refresh_page_focus_candidates(&mut self) {
+            self.page_focus_candidates.clear();
+            self.page_focus_node_flags.clear();
+            self.page_focus_radio_indices.clear();
+
+            let Some((generation, document)) = self.retained_document.as_ref() else {
+                return;
+            };
+            let page = self.navigation.location().page;
+            if self.document_generation != Some(*generation) || self.rendered_page != Some(page) {
+                return;
+            }
+            let Some(styles) = self.styles.as_ref() else {
+                return;
+            };
+
+            if let Some(max_node_index) = document.node_ids().map(|node| node.index()).max() {
+                self.page_focus_node_flags.resize(max_node_index + 1, 0);
+            }
+            for region in self.scene.link_hit_regions() {
+                self.page_focus_node_flags[region.target_node.index()] |= PAGE_FOCUS_LINK_BIT;
+            }
+
+            for (target, hidden_by_display_ancestor) in tree_ordered_focus_nodes(document, styles) {
+                let node = document
+                    .node(target)
+                    .expect("tree traversal yields existing document nodes");
+                let inherited_form_scope = node
+                    .parent()
+                    .map(|parent| {
+                        self.page_focus_node_flags[parent.index()] & PAGE_FOCUS_FORM_SCOPE_MASK
+                    })
+                    .unwrap_or(0);
+                let current_form_scope = if matches!(
+                    node.kind(),
+                    NodeKind::Element(element) if element.tag_name.eq_ignore_ascii_case("form")
+                ) {
+                    u32::try_from(target.index() + 1)
+                        .expect("focus form scopes are bounded by document nodes")
+                } else {
+                    inherited_form_scope
+                };
+                let link_marker = self.page_focus_node_flags[target.index()] & PAGE_FOCUS_LINK_BIT;
+                self.page_focus_node_flags[target.index()] = link_marker | current_form_scope;
+
+                let Some(kind) = page_focus_kind_for_node(document, target) else {
+                    continue;
+                };
+                if kind == PageFocusKind::Link && link_marker == 0 {
+                    continue;
+                }
+                let style = styles.get(target);
+                if document.is_within_disabled_supported_form_control(target)
+                    || hidden_by_display_ancestor
+                    || style.display == Display::None
+                    || style.visibility != Visibility::Visible
+                {
+                    continue;
+                }
+                let index = self.page_focus_candidates.len();
+                self.page_focus_candidates.push(PageFocusCandidate {
+                    target,
+                    kind,
+                    radio_group_scope: if kind == PageFocusKind::Radio
+                        && radio_group_name(document, target).is_some()
+                    {
+                        current_form_scope
+                    } else {
+                        UNGROUPED_RADIO_SCOPE
+                    },
+                    radio_tab_stop: true,
+                });
+                if kind == PageFocusKind::Radio {
+                    self.page_focus_radio_indices.push(
+                        u32::try_from(index).expect("focus candidates are bounded by DOM nodes"),
+                    );
+                }
+            }
+
+            let candidates = &mut self.page_focus_candidates;
+            self.page_focus_radio_indices
+                .sort_unstable_by(|left, right| {
+                    let left_candidate = candidates[*left as usize];
+                    let right_candidate = candidates[*right as usize];
+                    let left_group = radio_candidate_group_key(document, left_candidate);
+                    let right_group = radio_candidate_group_key(document, right_candidate);
+                    match (left_group, right_group) {
+                        (Some(left_group), Some(right_group)) => left_group
+                            .0
+                            .cmp(&right_group.0)
+                            .then_with(|| left_group.1.cmp(right_group.1))
+                            .then_with(|| left.cmp(right)),
+                        (Some(_), None) => std::cmp::Ordering::Less,
+                        (None, Some(_)) => std::cmp::Ordering::Greater,
+                        (None, None) => left.cmp(right),
+                    }
+                });
+
+            let mut group_start = 0;
+            while group_start < self.page_focus_radio_indices.len() {
+                let first_index = self.page_focus_radio_indices[group_start] as usize;
+                let first = candidates[first_index];
+                let Some(group) = radio_candidate_group_key(document, first) else {
+                    group_start += 1;
+                    continue;
+                };
+                let mut group_end = group_start + 1;
+                while group_end < self.page_focus_radio_indices.len() {
+                    let next_index = self.page_focus_radio_indices[group_end] as usize;
+                    let next = candidates[next_index];
+                    if radio_candidate_group_key(document, next) != Some(group) {
+                        break;
+                    }
+                    group_end += 1;
+                }
+                let selected = (group_start..group_end)
+                    .find(|position| {
+                        let index = self.page_focus_radio_indices[*position] as usize;
+                        document.input_checkedness(candidates[index].target) == Some(true)
+                    })
+                    .unwrap_or(group_start);
+                for position in group_start..group_end {
+                    let index = self.page_focus_radio_indices[position] as usize;
+                    candidates[index].radio_tab_stop = position == selected;
+                }
+                group_start = group_end;
+            }
+        }
+
+        fn page_focus_candidate_index_for(&self, target: acro_foundation::NodeId) -> Option<usize> {
+            if !self
+                .page_focus_candidates
+                .iter()
+                .any(|candidate| candidate.target == target)
+            {
+                return None;
+            }
+            if let Some(index) = self
+                .page_focus_candidates
+                .iter()
+                .position(|candidate| candidate.target == target && candidate.radio_tab_stop)
+            {
+                return Some(index);
+            }
+            let (_, document) = self.retained_document.as_ref()?;
+            let current = self
+                .page_focus_candidates
+                .iter()
+                .find(|candidate| candidate.target == target)?;
+            let group = radio_candidate_group_key(document, *current)?;
+            self.page_focus_candidates.iter().position(|candidate| {
+                candidate.kind == PageFocusKind::Radio
+                    && candidate.radio_tab_stop
+                    && radio_candidate_group_key(document, *candidate) == Some(group)
+            })
+        }
+
+        fn page_focus_kind_for_target(
+            &self,
+            target: acro_foundation::NodeId,
+        ) -> Option<PageFocusKind> {
+            let (generation, document) = self.retained_document.as_ref()?;
+            let page = self.navigation.location().page;
+            if self.document_generation != Some(*generation) || self.rendered_page != Some(page) {
+                return None;
+            }
+            let kind = page_focus_kind_for_node(document, target)?;
+            if document.is_within_disabled_supported_form_control(target)
+                || !page_focus_candidate_is_rendered(document, self.styles.as_ref()?, target)
+            {
+                return None;
+            }
+            if kind == PageFocusKind::Link
+                && !self
+                    .scene
+                    .link_hit_regions()
+                    .iter()
+                    .any(|region| region.target_node == target)
+            {
+                return None;
+            }
+            Some(kind)
+        }
+
+        fn focused_text_input_target(&self) -> Option<acro_foundation::NodeId> {
+            self.keyboard.focused_target().filter(|target| {
+                self.page_focus_kind_for_target(*target) == Some(PageFocusKind::TextInput)
+            })
+        }
+
+        fn focusable_control_kind(&self, target: acro_foundation::NodeId) -> Option<PageFocusKind> {
+            self.page_focus_kind_for_target(target)
+                .filter(|kind| *kind != PageFocusKind::Link)
+        }
+
         fn active_style_target(&self) -> Option<acro_foundation::NodeId> {
             self.active_target
                 .or_else(|| self.keyboard.space_pressed_target())
         }
 
+        #[cfg(test)]
         fn fixture_keyboard_button(&self) -> Option<acro_foundation::NodeId> {
             if self.navigation.location().page != FixturePage::Index
                 || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
@@ -2000,6 +2218,7 @@ mod demo {
             .then_some(target)
         }
 
+        #[cfg(test)]
         fn fixture_keyboard_checkbox(&self) -> Option<acro_foundation::NodeId> {
             if self.navigation.location().page != FixturePage::Index
                 || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
@@ -2018,6 +2237,7 @@ mod demo {
             .then_some(target)
         }
 
+        #[cfg(test)]
         fn fixture_keyboard_radio(&self, id: &str) -> Option<acro_foundation::NodeId> {
             let target = self.fixture_radio_element(id)?;
             let (_, document) = self.retained_document.as_ref()?;
@@ -2026,6 +2246,7 @@ mod demo {
             .then_some(target)
         }
 
+        #[cfg(test)]
         fn fixture_radio_element(&self, id: &str) -> Option<acro_foundation::NodeId> {
             if self.navigation.location().page != FixturePage::Index
                 || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
@@ -2041,6 +2262,7 @@ mod demo {
             is_radio.then_some(target)
         }
 
+        #[cfg(test)]
         fn fixture_radio_nodes(&self) -> [Option<acro_foundation::NodeId>; 2] {
             [
                 self.fixture_radio_element("fixture-radio-one"),
@@ -2048,6 +2270,7 @@ mod demo {
             ]
         }
 
+        #[cfg(test)]
         fn fixture_radio_tab_targets(&self) -> [Option<acro_foundation::NodeId>; 2] {
             let [first, second] = self.fixture_radio_nodes();
             let first_focusable = first
@@ -2073,6 +2296,7 @@ mod demo {
             }
         }
 
+        #[cfg(test)]
         fn fixture_radios_share_group(
             &self,
             first: acro_foundation::NodeId,
@@ -2083,56 +2307,48 @@ mod demo {
                 .is_some_and(|(_, document)| radio_nodes_share_group(document, first, second))
         }
 
-        fn fixture_radio_neighbor(
-            &self,
+        fn radio_group_neighbor(
+            &mut self,
             target: acro_foundation::NodeId,
             key: BrowserKey,
         ) -> Option<acro_foundation::NodeId> {
-            let [first, second] = self.fixture_radio_nodes();
-            let (first, second) = first.zip(second)?;
-            if !self.fixture_radios_share_group(first, second) {
+            self.refresh_page_focus_candidates();
+            let (_, document) = self.retained_document.as_ref()?;
+            let current = self
+                .page_focus_candidates
+                .iter()
+                .find(|candidate| candidate.target == target)?;
+            let group = radio_candidate_group_key(document, *current)?;
+            let same_group = |candidate: &&PageFocusCandidate| {
+                candidate.kind == PageFocusKind::Radio
+                    && radio_candidate_group_key(document, **candidate) == Some(group)
+            };
+            let group_count = self.page_focus_candidates.iter().filter(same_group).count();
+            if group_count < 2 {
                 return None;
             }
-            let neighbor = if target == first {
-                second
-            } else if target == second {
-                first
-            } else {
-                return None;
+            let current_position = self
+                .page_focus_candidates
+                .iter()
+                .filter(same_group)
+                .position(|candidate| candidate.target == target)?;
+            let next_position = match key {
+                BrowserKey::ArrowLeft | BrowserKey::ArrowUp => {
+                    (current_position + group_count - 1) % group_count
+                }
+                BrowserKey::ArrowRight | BrowserKey::ArrowDown => {
+                    (current_position + 1) % group_count
+                }
+                _ => return None,
             };
-            let id = if neighbor == first {
-                "fixture-radio-one"
-            } else {
-                "fixture-radio-two"
-            };
-            let neighbor = self.fixture_keyboard_radio(id)?;
-            matches!(
-                key,
-                BrowserKey::ArrowLeft
-                    | BrowserKey::ArrowRight
-                    | BrowserKey::ArrowUp
-                    | BrowserKey::ArrowDown
-            )
-            .then_some(neighbor)
+            self.page_focus_candidates
+                .iter()
+                .filter(same_group)
+                .nth(next_position)
+                .map(|candidate| candidate.target)
         }
 
-        fn fixture_radio_tab_target_for(
-            &self,
-            target: acro_foundation::NodeId,
-        ) -> Option<acro_foundation::NodeId> {
-            let [first, second] = self.fixture_radio_nodes();
-            let (first, second) = first.zip(second)?;
-            if target != first && target != second {
-                return None;
-            }
-            let radio_tab_targets = self.fixture_radio_tab_targets();
-            if self.fixture_radios_share_group(first, second) || target == first {
-                radio_tab_targets[0]
-            } else {
-                radio_tab_targets[1]
-            }
-        }
-
+        #[cfg(test)]
         fn fixture_keyboard_text_input(&self) -> Option<acro_foundation::NodeId> {
             if self.navigation.location().page != FixturePage::Index
                 || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
@@ -2155,10 +2371,7 @@ mod demo {
             if self.chrome_focus.is_some() {
                 return None;
             }
-            let target = self.fixture_keyboard_text_input()?;
-            if self.focus_target() != Some(target) {
-                return None;
-            }
+            let target = self.focused_text_input_target()?;
             let (generation, document) = self.retained_document.as_ref()?;
             if self.document_generation != Some(*generation) {
                 return None;
@@ -2173,7 +2386,7 @@ mod demo {
         fn text_input_pointer_gesture_is_valid(&self, gesture: TextInputPointerGesture) -> bool {
             self.document_generation() == Some(gesture.generation)
                 && self.keyboard.focused_target() == Some(gesture.target)
-                && self.fixture_keyboard_text_input() == Some(gesture.target)
+                && self.page_focus_kind_for_target(gesture.target) == Some(PageFocusKind::TextInput)
         }
 
         fn text_input_word_range(
@@ -2230,37 +2443,31 @@ mod demo {
         }
 
         fn fixture_keyboard_space_target(&self, target: acro_foundation::NodeId) -> bool {
-            Some(target) == self.fixture_keyboard_button()
-                || Some(target) == self.fixture_keyboard_checkbox()
-                || Some(target) == self.fixture_keyboard_radio("fixture-radio-one")
-                || Some(target) == self.fixture_keyboard_radio("fixture-radio-two")
+            matches!(
+                self.focusable_control_kind(target),
+                Some(PageFocusKind::Button | PageFocusKind::Checkbox | PageFocusKind::Radio)
+            )
         }
 
         fn focus_next_keyboard_target(&mut self, backwards: bool) -> bool {
-            let button = self.fixture_keyboard_button();
-            let checkbox = self.fixture_keyboard_checkbox();
-            let radio_tab_targets = self.fixture_radio_tab_targets();
-            let text_input = self.fixture_keyboard_text_input();
-            let current_page_target = self.focus_target().map(|current| {
-                self.fixture_radio_tab_target_for(current)
-                    .unwrap_or(current)
-            });
-            let page_candidates = || {
-                self.scene
-                    .link_hit_regions()
-                    .iter()
-                    .map(|region| region.target_node)
-                    .chain(button)
-                    .chain(checkbox)
-                    .chain(radio_tab_targets.iter().flatten().copied())
-                    .chain(text_input)
-            };
+            self.refresh_page_focus_candidates();
+            let first_page_candidate = self
+                .page_focus_candidates
+                .iter()
+                .position(|candidate| candidate.radio_tab_stop);
+            let last_page_candidate = self
+                .page_focus_candidates
+                .iter()
+                .rposition(|candidate| candidate.radio_tab_stop);
+            let current_page_candidate = self
+                .focus_target()
+                .and_then(|target| self.page_focus_candidate_index_for(target));
             let enabled_controls = || {
                 CHROME_CONTROLS
                     .into_iter()
                     .filter(|control| self.chrome_control_enabled(*control))
             };
-            let (chrome_target, target) = if let Some(current) = self.chrome_focus {
+            let (chrome_target, page_candidate_index) = if let Some(current) = self.chrome_focus {
                 if backwards {
                     (
                         enabled_controls()
@@ -2276,32 +2483,36 @@ mod demo {
                         next_control,
                         next_control
                             .is_none()
-                            .then(|| page_candidates().min())
+                            .then_some(first_page_candidate)
                             .flatten(),
                     )
                 }
-            } else if let Some(current) = current_page_target {
+            } else if let Some(current) = current_page_candidate {
                 if backwards {
-                    let previous_page_target =
-                        page_candidates().filter(|node| *node < current).max();
+                    let previous_page_candidate = (0..current)
+                        .rev()
+                        .find(|index| self.page_focus_candidates[*index].radio_tab_stop);
                     (
-                        previous_page_target
+                        previous_page_candidate
                             .is_none()
                             .then(|| enabled_controls().max())
                             .flatten(),
-                        previous_page_target,
+                        previous_page_candidate,
                     )
                 } else {
-                    (None, page_candidates().filter(|node| *node > current).min())
+                    (
+                        None,
+                        (current + 1..self.page_focus_candidates.len())
+                            .find(|index| self.page_focus_candidates[*index].radio_tab_stop),
+                    )
                 }
             } else if backwards {
-                let last_page_target = page_candidates().max();
                 (
-                    last_page_target
+                    last_page_candidate
                         .is_none()
                         .then(|| enabled_controls().max())
                         .flatten(),
-                    last_page_target,
+                    last_page_candidate,
                 )
             } else {
                 let first_control = enabled_controls().min();
@@ -2309,22 +2520,19 @@ mod demo {
                     first_control,
                     first_control
                         .is_none()
-                        .then(|| page_candidates().min())
+                        .then_some(first_page_candidate)
                         .flatten(),
                 )
             };
-            let link_target = target.filter(|node| {
-                self.scene
-                    .link_hit_regions()
-                    .iter()
-                    .any(|region| region.target_node == *node)
-            });
-            let keyboard_target = target.filter(|node| {
-                Some(*node) == button
-                    || Some(*node) == checkbox
-                    || radio_tab_targets.contains(&Some(*node))
-                    || Some(*node) == text_input
-            });
+            let candidate = page_candidate_index
+                .and_then(|index| self.page_focus_candidates.get(index))
+                .copied();
+            let link_target = candidate
+                .filter(|candidate| candidate.kind == PageFocusKind::Link)
+                .map(|candidate| candidate.target);
+            let keyboard_target = candidate
+                .filter(|candidate| candidate.kind != PageFocusKind::Link)
+                .map(|candidate| candidate.target);
             let previous_chrome = self.chrome_focus;
             let previous_page = self.focus_target();
             self.chrome_focus = chrome_target;
@@ -2409,8 +2617,7 @@ mod demo {
         ) -> bool {
             self.document_generation() == Some(generation)
                 && self.focus_target() == Some(target)
-                && (self.fixture_keyboard_radio("fixture-radio-one") == Some(target)
-                    || self.fixture_keyboard_radio("fixture-radio-two") == Some(target))
+                && self.page_focus_kind_for_target(target) == Some(PageFocusKind::Radio)
         }
 
         fn apply_radio_arrow_default(
@@ -2423,7 +2630,7 @@ mod demo {
             if !self.radio_arrow_default_is_current(generation, target) {
                 return Ok((false, None));
             }
-            let Some(neighbor) = self.fixture_radio_neighbor(target, key) else {
+            let Some(neighbor) = self.radio_group_neighbor(target, key) else {
                 return Ok((false, None));
             };
             let focus_changed = self
@@ -2821,17 +3028,8 @@ mod demo {
             {
                 return None;
             }
-            [
-                self.fixture_keyboard_button(),
-                self.fixture_keyboard_checkbox(),
-                self.fixture_keyboard_radio("fixture-radio-one"),
-                self.fixture_keyboard_radio("fixture-radio-two"),
-                self.fixture_keyboard_text_input(),
-            ]
-            .into_iter()
-            .flatten()
-            .any(|supported| supported == control)
-            .then_some(control)
+            self.focusable_control_kind(control)?;
+            Some(control)
         }
 
         fn label_click_default_is_current(
@@ -2884,9 +3082,18 @@ mod demo {
             if self.navigation.location().page != FixturePage::Index
                 || self.rendered_page != Some(FixturePage::Index)
                 || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
-                || !(Some(target) == self.fixture_keyboard_button()
-                    || (key == KeyboardActivationKey::Space
-                        && self.fixture_keyboard_space_target(target)))
+                || !matches!(
+                    (self.focusable_control_kind(target), key),
+                    (Some(PageFocusKind::Button), KeyboardActivationKey::Enter)
+                        | (
+                            Some(
+                                PageFocusKind::Button
+                                    | PageFocusKind::Checkbox
+                                    | PageFocusKind::Radio
+                            ),
+                            KeyboardActivationKey::Space
+                        )
+                )
             {
                 return None;
             }
@@ -2908,13 +3115,7 @@ mod demo {
             {
                 return None;
             }
-            let (_, document) = self.retained_document.as_ref()?;
-            if !matches!(document.node(target)?.kind(), NodeKind::Element(_))
-                || document.is_within_disabled_supported_form_control(target)
-                || !self.scene_has_element_hit_in_document(target, document)
-            {
-                return None;
-            }
+            self.page_focus_kind_for_target(target)?;
             Some(BrowserTaskEvent::KeyDown {
                 target,
                 key: browser_key(key)?,
@@ -2935,13 +3136,7 @@ mod demo {
             {
                 return None;
             }
-            let (_, document) = self.retained_document.as_ref()?;
-            if !matches!(document.node(target)?.kind(), NodeKind::Element(_))
-                || document.is_within_disabled_supported_form_control(target)
-                || !self.scene_has_element_hit_in_document(target, document)
-            {
-                return None;
-            }
+            self.page_focus_kind_for_target(target)?;
             Some(BrowserTaskEvent::KeyUp {
                 target,
                 key: browser_key(key)?,
@@ -3791,61 +3986,155 @@ mod demo {
                 .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("radio"))
     }
 
+    fn page_focus_kind_for_node(
+        document: &Document,
+        target: acro_foundation::NodeId,
+    ) -> Option<PageFocusKind> {
+        let NodeKind::Element(element) = document.node(target)?.kind() else {
+            return None;
+        };
+        if element.tag_name.eq_ignore_ascii_case("a")
+            && element
+                .attributes
+                .iter()
+                .any(|attribute| attribute.name.eq_ignore_ascii_case("href"))
+        {
+            return Some(PageFocusKind::Link);
+        }
+        if element.tag_name.eq_ignore_ascii_case("button") {
+            return Some(PageFocusKind::Button);
+        }
+        if is_checkbox_element(element) {
+            return Some(PageFocusKind::Checkbox);
+        }
+        if is_radio_element(element) {
+            return Some(PageFocusKind::Radio);
+        }
+        is_text_input_element(element).then_some(PageFocusKind::TextInput)
+    }
+
+    fn page_focus_candidate_is_rendered(
+        document: &Document,
+        styles: &acro_style::StyleTree,
+        target: acro_foundation::NodeId,
+    ) -> bool {
+        if styles.get(target).visibility != Visibility::Visible {
+            return false;
+        }
+        let mut current = Some(target);
+        while let Some(node_id) = current {
+            if styles.get(node_id).display == Display::None {
+                return false;
+            }
+            current = document.node(node_id).and_then(|node| node.parent());
+        }
+        true
+    }
+
+    fn tree_ordered_focus_nodes<'a>(
+        document: &'a Document,
+        styles: &'a acro_style::StyleTree,
+    ) -> impl Iterator<Item = (acro_foundation::NodeId, bool)> + 'a {
+        let root = document.root();
+        std::iter::successors(Some((root, 0usize)), move |(current, hidden_ancestors)| {
+            let mut current = *current;
+            let mut hidden_ancestors = *hidden_ancestors;
+            if let Some(child) = document.node(current)?.first_child() {
+                let hidden_ancestors =
+                    hidden_ancestors + usize::from(styles.get(current).display == Display::None);
+                return Some((child, hidden_ancestors));
+            }
+            loop {
+                let node = document.node(current)?;
+                if let Some(next_sibling) = node.next_sibling() {
+                    return Some((next_sibling, hidden_ancestors));
+                }
+                if current == root {
+                    return None;
+                }
+                let parent = node.parent()?;
+                hidden_ancestors = hidden_ancestors
+                    .saturating_sub(usize::from(styles.get(parent).display == Display::None));
+                current = parent;
+            }
+        })
+        .map(|(node, hidden_ancestor_count)| (node, hidden_ancestor_count > 0))
+    }
+
+    fn radio_group_name(document: &Document, target: acro_foundation::NodeId) -> Option<&str> {
+        let NodeKind::Element(element) = document.node(target)?.kind() else {
+            return None;
+        };
+        if !is_radio_element(element)
+            || element
+                .attributes
+                .iter()
+                .any(|attribute| attribute.name.eq_ignore_ascii_case("form"))
+        {
+            return None;
+        }
+        let name = element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("name"))?
+            .value
+            .as_ref();
+        (!name.is_empty()).then_some(name)
+    }
+
+    fn radio_candidate_group_key(
+        document: &Document,
+        candidate: PageFocusCandidate,
+    ) -> Option<(u32, &str)> {
+        if candidate.kind != PageFocusKind::Radio
+            || candidate.radio_group_scope == UNGROUPED_RADIO_SCOPE
+        {
+            return None;
+        }
+        Some((
+            candidate.radio_group_scope,
+            radio_group_name(document, candidate.target)?,
+        ))
+    }
+
+    #[cfg(test)]
+    fn radio_group_key(
+        document: &Document,
+        target: acro_foundation::NodeId,
+    ) -> Option<(
+        acro_foundation::NodeId,
+        Option<acro_foundation::NodeId>,
+        &str,
+    )> {
+        let name = radio_group_name(document, target)?;
+
+        let mut tree_root = target;
+        let mut form_owner = None;
+        let mut current = target;
+        while let Some(parent) = document.node(current)?.parent() {
+            tree_root = parent;
+            if form_owner.is_none()
+                && matches!(
+                    document.node(parent)?.kind(),
+                    NodeKind::Element(parent_element)
+                        if parent_element.tag_name.eq_ignore_ascii_case("form")
+                )
+            {
+                form_owner = Some(parent);
+            }
+            current = parent;
+        }
+        Some((tree_root, form_owner, name))
+    }
+
+    #[cfg(test)]
     fn radio_nodes_share_group(
         document: &Document,
         first: acro_foundation::NodeId,
         second: acro_foundation::NodeId,
     ) -> bool {
-        fn group_key(
-            document: &Document,
-            target: acro_foundation::NodeId,
-        ) -> Option<(
-            acro_foundation::NodeId,
-            Option<acro_foundation::NodeId>,
-            &str,
-        )> {
-            let NodeKind::Element(element) = document.node(target)?.kind() else {
-                return None;
-            };
-            if !is_radio_element(element)
-                || element
-                    .attributes
-                    .iter()
-                    .any(|attribute| attribute.name.eq_ignore_ascii_case("form"))
-            {
-                return None;
-            }
-            let name = element
-                .attributes
-                .iter()
-                .find(|attribute| attribute.name.eq_ignore_ascii_case("name"))?
-                .value
-                .as_ref();
-            if name.is_empty() {
-                return None;
-            }
-
-            let mut tree_root = target;
-            let mut form_owner = None;
-            let mut current = target;
-            while let Some(parent) = document.node(current)?.parent() {
-                tree_root = parent;
-                if form_owner.is_none()
-                    && matches!(
-                        document.node(parent)?.kind(),
-                        NodeKind::Element(parent_element)
-                            if parent_element.tag_name.eq_ignore_ascii_case("form")
-                    )
-                {
-                    form_owner = Some(parent);
-                }
-                current = parent;
-            }
-            Some((tree_root, form_owner, name))
-        }
-
-        group_key(document, first)
-            .zip(group_key(document, second))
+        radio_group_key(document, first)
+            .zip(radio_group_key(document, second))
             .is_some_and(|(first, second)| first == second)
     }
 
@@ -4447,10 +4736,7 @@ mod demo {
         fn text_input_allowed(&self) -> bool {
             self.model.chrome_focus == Some(ChromeControl::Address)
                 || (self.model.chrome_focus.is_none()
-                    && self
-                        .model
-                        .fixture_keyboard_text_input()
-                        .is_some_and(|target| self.model.focus_target() == Some(target)))
+                    && self.model.focused_text_input_target().is_some())
         }
 
         fn window_created(&mut self, window: Arc<MacWindow>) {
@@ -4588,10 +4874,8 @@ mod demo {
                             | BrowserKey::ArrowDown),
                         shift,
                     } if self.model.focus_target() == Some(target)
-                        && (self.model.fixture_keyboard_radio("fixture-radio-one")
-                            == Some(target)
-                            || self.model.fixture_keyboard_radio("fixture-radio-two")
-                                == Some(target)) =>
+                        && self.model.focusable_control_kind(target)
+                            == Some(PageFocusKind::Radio) =>
                     {
                         Some((target, key, shift))
                     }
@@ -5425,13 +5709,14 @@ mod demo {
             DemoModel, Document, FixtureAddressEditor, FixtureLocation, FixtureNavigationError,
             FixtureNavigator, FixturePage, INDEX_HTML, InteractiveDemo, LivePageWorker,
             MAX_ADDRESS_INPUT_BYTES, MacWindowHandler, PRIMARY_DOUBLE_CLICK_THRESHOLDS,
-            PendingLabelDefault, PendingLinkDefault, PendingRadioDefault, PendingTabDefault,
-            PrimaryDoubleClickThresholds, RecentPrimaryClick, SnapshotApplyOutcome,
-            VerificationCounters, browser_key, element_with_id, event_kind,
-            fixture_image_resources, hit_text_input_caret, interactive_demo_window_title,
-            primary_double_click_matches, resolve_fixture_href, take_completed_label_default,
-            take_completed_radio_default, take_completed_tab_default, take_ready_link_default,
-            unicode_word_range_at, verification_pointer_details, verification_targets_changed,
+            PageFocusCandidate, PageFocusKind, PendingLabelDefault, PendingLinkDefault,
+            PendingRadioDefault, PendingTabDefault, PrimaryDoubleClickThresholds,
+            RecentPrimaryClick, SnapshotApplyOutcome, VerificationCounters, browser_key,
+            element_with_id, event_kind, fixture_image_resources, hit_text_input_caret,
+            interactive_demo_window_title, primary_double_click_matches, resolve_fixture_href,
+            take_completed_label_default, take_completed_radio_default, take_completed_tab_default,
+            take_ready_link_default, unicode_word_range_at, verification_pointer_details,
+            verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -8811,6 +9096,374 @@ mod demo {
                 assert_eq!(model.chrome_focus, expected_chrome_focus);
                 assert_eq!(model.rendered_focus_target, expected_focus);
             }
+        }
+
+        #[test]
+        fn supported_focus_candidates_follow_dom_order_and_filter_hidden_disabled_nodes() {
+            let mut model = rendered_model_with_html(
+                r##"<main>
+                    <div style="display:flex">
+                        <button id="dom-first" style="order:3">First</button>
+                        <button id="dom-second" style="order:-3">Second</button>
+                    </div>
+                    <input type="checkbox">
+                    <form>
+                        <input type="radio" name="choice">
+                        <input type="radio" name="choice" checked>
+                        <input type="radio" name="choice">
+                    </form>
+                    <form><input type="radio" name="choice"></form>
+                    <input type="text">
+                    <button id="hidden-display" style="display:none">Hidden display</button>
+                    <div style="display:none"><div><button id="hidden-ancestor">Hidden ancestor</button></div></div>
+                    <button id="hidden-visibility" style="visibility:hidden">Hidden visibility</button>
+                    <fieldset disabled>
+                        <legend><button id="legend-exempt">Legend exempt</button></legend>
+                        <button id="disabled-control">Disabled</button>
+                    </fieldset>
+                    <a href="#destination" style="pointer-events:none">Link</a><span id="destination"></span>
+                </main>"##,
+                800.0,
+            );
+            model.refresh_page_focus_candidates();
+
+            let kinds = model
+                .page_focus_candidates
+                .iter()
+                .map(|candidate| candidate.kind)
+                .collect::<Vec<_>>();
+            assert_eq!(
+                kinds,
+                [
+                    PageFocusKind::Button,
+                    PageFocusKind::Button,
+                    PageFocusKind::Checkbox,
+                    PageFocusKind::Radio,
+                    PageFocusKind::Radio,
+                    PageFocusKind::Radio,
+                    PageFocusKind::Radio,
+                    PageFocusKind::TextInput,
+                    PageFocusKind::Button,
+                    PageFocusKind::Link,
+                ]
+            );
+            let first_button =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "dom-first").unwrap();
+            let second_button =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "dom-second")
+                    .unwrap();
+            assert_eq!(model.page_focus_candidates[0].target, first_button);
+            assert_eq!(model.page_focus_candidates[1].target, second_button);
+
+            let radios = model
+                .page_focus_candidates
+                .iter()
+                .filter(|candidate| candidate.kind == PageFocusKind::Radio)
+                .copied()
+                .collect::<Vec<_>>();
+            assert_eq!(radios.len(), 4);
+            assert_eq!(
+                radios
+                    .iter()
+                    .map(|candidate| candidate.radio_tab_stop)
+                    .collect::<Vec<_>>(),
+                [false, true, false, true]
+            );
+            let document = &model.retained_document.as_ref().unwrap().1;
+            assert_eq!(document.input_checkedness(radios[1].target), Some(true));
+            for id in [
+                "hidden-display",
+                "hidden-ancestor",
+                "hidden-visibility",
+                "disabled-control",
+            ] {
+                let target = element_with_id(document, id).unwrap();
+                assert!(
+                    !model
+                        .page_focus_candidates
+                        .iter()
+                        .any(|candidate| candidate.target == target)
+                );
+            }
+
+            let expected_tab_targets = model
+                .page_focus_candidates
+                .iter()
+                .filter(|candidate| candidate.radio_tab_stop)
+                .map(|candidate| candidate.target)
+                .collect::<Vec<_>>();
+            model.chrome_focus = Some(ChromeControl::Address);
+            for target in &expected_tab_targets {
+                assert!(model.focus_next_keyboard_target(false));
+                assert_eq!(model.focus_target(), Some(*target));
+            }
+            assert!(model.focus_next_keyboard_target(false));
+            assert_eq!(model.focus_target(), None);
+
+            model
+                .links
+                .set_focused_link(&model.scene, expected_tab_targets.last().copied());
+            for target in expected_tab_targets.iter().rev().skip(1) {
+                assert!(model.focus_next_keyboard_target(true));
+                assert_eq!(model.focus_target(), Some(*target));
+            }
+            assert!(model.focus_next_keyboard_target(true));
+            assert_eq!(model.focus_target(), None);
+            assert_eq!(model.chrome_focus, Some(ChromeControl::Address));
+        }
+
+        #[test]
+        fn focus_candidate_scratch_has_a_bounded_logical_payload() {
+            let max_nodes = acro_dom::DEFAULT_MAX_DOCUMENT_NODES;
+            let candidate_bytes = std::mem::size_of::<PageFocusCandidate>() * max_nodes;
+            let radio_index_bytes = std::mem::size_of::<u32>() * max_nodes;
+            let node_flag_bytes = std::mem::size_of::<u32>() * max_nodes;
+
+            assert_eq!(std::mem::size_of::<PageFocusCandidate>(), 12);
+            assert_eq!(
+                candidate_bytes + radio_index_bytes + node_flag_bytes,
+                1_310_720
+            );
+        }
+
+        #[test]
+        fn semantic_control_kinds_route_activation_and_radio_arrow_defaults() {
+            let mut model = rendered_model_with_html(
+                r#"<button>Action</button>
+                    <input type="checkbox">
+                    <form>
+                        <input type="radio" name="choices">
+                        <input type="radio" name="choices" checked>
+                        <input type="radio" name="choices">
+                    </form>
+                    <input type="text">"#,
+                800.0,
+            );
+            model.refresh_page_focus_candidates();
+            let button = model
+                .page_focus_candidates
+                .iter()
+                .find(|candidate| candidate.kind == PageFocusKind::Button)
+                .unwrap()
+                .target;
+            let checkbox = model
+                .page_focus_candidates
+                .iter()
+                .find(|candidate| candidate.kind == PageFocusKind::Checkbox)
+                .unwrap()
+                .target;
+            let input = model
+                .page_focus_candidates
+                .iter()
+                .find(|candidate| candidate.kind == PageFocusKind::TextInput)
+                .unwrap()
+                .target;
+            assert_eq!(
+                model.fixture_keyboard_activation_task(button, KeyboardActivationKey::Enter),
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target: button,
+                    key: KeyboardActivationKey::Enter,
+                })
+            );
+            assert_eq!(
+                model.fixture_keyboard_activation_task(checkbox, KeyboardActivationKey::Enter),
+                None
+            );
+            assert_eq!(
+                model.fixture_keyboard_activation_task(checkbox, KeyboardActivationKey::Space),
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target: checkbox,
+                    key: KeyboardActivationKey::Space,
+                })
+            );
+            assert_eq!(
+                model.fixture_keyboard_activation_task(input, KeyboardActivationKey::Space),
+                None
+            );
+
+            model
+                .keyboard
+                .set_focused_target(&model.scene, Some(button));
+            let enter = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                enter.page_task,
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target: button,
+                    key: KeyboardActivationKey::Enter,
+                })
+            );
+
+            model
+                .keyboard
+                .set_focused_target(&model.scene, Some(checkbox));
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let space_release = model
+                .event(
+                    PlatformEvent::KeyUp {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                space_release.page_task,
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target: checkbox,
+                    key: KeyboardActivationKey::Space,
+                })
+            );
+
+            let radios = model
+                .page_focus_candidates
+                .iter()
+                .filter(|candidate| candidate.kind == PageFocusKind::Radio)
+                .map(|candidate| candidate.target)
+                .collect::<Vec<_>>();
+            assert_eq!(radios.len(), 3);
+            let generation = model.document_generation().unwrap();
+            model
+                .keyboard
+                .set_focused_target(&model.scene, Some(radios[0]));
+            for (target, key, expected) in [
+                (radios[0], KeyboardKey::ArrowRight, radios[1]),
+                (radios[1], KeyboardKey::ArrowRight, radios[2]),
+                (radios[2], KeyboardKey::ArrowRight, radios[0]),
+                (radios[0], KeyboardKey::ArrowLeft, radios[2]),
+            ] {
+                if model.focus_target() != Some(target) {
+                    model
+                        .keyboard
+                        .set_focused_target(&model.scene, Some(target));
+                }
+                let effects = model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window: WindowId::new(1),
+                            key,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert_eq!(
+                    effects.page_keydown_task,
+                    Some(BrowserTaskEvent::KeyDown {
+                        target,
+                        key: browser_key(key).unwrap(),
+                        shift: false,
+                    })
+                );
+                let (changed, click) = model
+                    .apply_radio_arrow_default(
+                        generation,
+                        target,
+                        browser_key(key).unwrap(),
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert!(changed);
+                assert_eq!(model.focus_target(), Some(expected));
+                assert_eq!(click, Some(BrowserTaskEvent::Click { target: expected }));
+            }
+        }
+
+        #[test]
+        fn pointer_click_focuses_id_independent_text_input() {
+            let mut model = rendered_model_with_html(r#"<main><input type="text"></main>"#, 800.0);
+            model.refresh_page_focus_candidates();
+            let target = model
+                .page_focus_candidates
+                .iter()
+                .find(|candidate| candidate.kind == PageFocusKind::TextInput)
+                .unwrap()
+                .target;
+            let rect = model
+                .scene
+                .hit_test_items()
+                .iter()
+                .find_map(|item| match item {
+                    HitTestItem::Box { node, rect, .. } if *node == target => Some(*rect),
+                    _ => None,
+                })
+                .unwrap();
+            let position = Point::new(
+                rect.origin.x + rect.size.width * 0.5,
+                rect.origin.y + rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.focus_target(), Some(target));
+            assert_eq!(model.focused_text_input_target(), Some(target));
+
+            let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("typed")
+                .expect("committed text fits the platform payload");
+            let input = model
+                .event(
+                    PlatformEvent::TextInput {
+                        window,
+                        text,
+                        commit_id: 1,
+                        chunk_index: 0,
+                        chunk_count: 1,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                input.page_task,
+                Some(BrowserTaskEvent::TextInput {
+                    target,
+                    text,
+                    commit_id: 1,
+                    chunk_index: 0,
+                    chunk_count: 1,
+                })
+            );
+            let application = InteractiveDemo {
+                model,
+                ..InteractiveDemo::default()
+            };
+            assert!(MacWindowHandler::text_input_allowed(&application));
         }
 
         #[test]
