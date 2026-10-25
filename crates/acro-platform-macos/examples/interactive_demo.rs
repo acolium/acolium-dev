@@ -78,8 +78,8 @@ mod demo {
     const MAX_FRAGMENT_BYTES: usize = 128;
     const MAX_ADDRESS_INPUT_BYTES: usize = 256;
     const CHROME_HEIGHT: f32 = 48.0;
-    const TEXT_INPUT_DOUBLE_CLICK_THRESHOLDS: TextInputDoubleClickThresholds =
-        TextInputDoubleClickThresholds {
+    const PRIMARY_DOUBLE_CLICK_THRESHOLDS: PrimaryDoubleClickThresholds =
+        PrimaryDoubleClickThresholds {
             max_interval: Duration::from_millis(500),
             max_distance: 4.0,
         };
@@ -97,31 +97,37 @@ mod demo {
     const PENDING_LABEL_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
 
     #[derive(Clone, Copy, Debug, PartialEq)]
-    struct TextInputDoubleClickThresholds {
+    struct PrimaryDoubleClickThresholds {
         max_interval: Duration,
         max_distance: f32,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq)]
-    struct RecentTextInputClick {
+    struct RecentPrimaryClick {
         generation: NavigationGeneration,
         target: acro_foundation::NodeId,
         release_position: Point,
         pressed_at: Instant,
     }
 
-    fn text_input_double_click_matches(
-        previous: RecentTextInputClick,
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct PrimaryClickCandidate {
+        generation: NavigationGeneration,
+        target: acro_foundation::NodeId,
+        pressed_at: Instant,
+        completes_double_click: bool,
+    }
+
+    fn primary_double_click_matches(
+        previous: RecentPrimaryClick,
         target: acro_foundation::NodeId,
         generation: NavigationGeneration,
-        focused_target: Option<acro_foundation::NodeId>,
         position: Point,
         now: Instant,
-        thresholds: TextInputDoubleClickThresholds,
+        thresholds: PrimaryDoubleClickThresholds,
     ) -> bool {
         previous.target == target
             && previous.generation == generation
-            && focused_target == Some(target)
             && now
                 .checked_duration_since(previous.pressed_at)
                 .is_some_and(|elapsed| elapsed <= thresholds.max_interval)
@@ -834,6 +840,7 @@ mod demo {
     struct DeferredLabelActivation {
         generation: NavigationGeneration,
         label: acro_foundation::NodeId,
+        double_click: bool,
         focused_before: Option<acro_foundation::NodeId>,
     }
 
@@ -1023,7 +1030,8 @@ mod demo {
         text: TextSelectionController,
         images: ImageSelectionController,
         text_input_pointer_gesture: Option<TextInputPointerGesture>,
-        recent_text_input_click: Option<RecentTextInputClick>,
+        recent_primary_click: Option<RecentPrimaryClick>,
+        primary_click_candidate: Option<PrimaryClickCandidate>,
         primary_pointer_pressed: bool,
         hover_target: Option<acro_foundation::NodeId>,
         rendered_hover_target: Option<acro_foundation::NodeId>,
@@ -1064,7 +1072,8 @@ mod demo {
                 text: TextSelectionController::default(),
                 images: ImageSelectionController::default(),
                 text_input_pointer_gesture: None,
-                recent_text_input_click: None,
+                recent_primary_click: None,
+                primary_click_candidate: None,
                 primary_pointer_pressed: false,
                 hover_target: None,
                 rendered_hover_target: None,
@@ -1237,7 +1246,8 @@ mod demo {
                         self.primary_pointer_pressed = true;
                     }
                     if is_chrome_position(position) {
-                        self.recent_text_input_click = None;
+                        self.recent_primary_click = None;
+                        self.primary_click_candidate = None;
                         effects.redraw = self.chrome_pointer_down(button, position, font)?;
                         return Ok(effects);
                     }
@@ -1267,28 +1277,63 @@ mod demo {
                         } else {
                             None
                         };
-                        let double_click_target = text_input_target.and_then(|target| {
-                            let generation = self.document_generation()?;
-                            let previous = self.recent_text_input_click?;
-                            text_input_double_click_matches(
-                                previous,
-                                target,
-                                generation,
-                                self.keyboard.focused_target(),
-                                position,
-                                click_time,
-                                TEXT_INPUT_DOUBLE_CLICK_THRESHOLDS,
+                        let primary_click_target = if button == PointerButton::Primary {
+                            click_target.or_else(|| {
+                                self.content_pointer_position(metrics, position)
+                                    .and_then(|page_position| {
+                                        self.scene
+                                            .hit_test_link_region(page_position, self.scroll_offset)
+                                    })
+                                    .map(|region| region.target_node)
+                            })
+                        } else {
+                            None
+                        };
+                        let double_click_target = (button == PointerButton::Primary)
+                            .then_some(primary_click_target)
+                            .flatten()
+                            .and_then(|target| {
+                                let generation = self.document_generation()?;
+                                let previous = self.recent_primary_click?;
+                                primary_double_click_matches(
+                                    previous,
+                                    target,
+                                    generation,
+                                    position,
+                                    click_time,
+                                    PRIMARY_DOUBLE_CLICK_THRESHOLDS,
+                                )
+                                .then_some((target, generation))
+                            });
+                        let click_candidate = if button == PointerButton::Primary {
+                            primary_click_target.zip(self.document_generation()).map(
+                                |(target, generation)| PrimaryClickCandidate {
+                                    generation,
+                                    target,
+                                    pressed_at: click_time,
+                                    completes_double_click: double_click_target.is_some_and(
+                                        |(double_target, double_generation)| {
+                                            double_target == target
+                                                && double_generation == generation
+                                        },
+                                    ),
+                                },
                             )
-                            .then_some((target, generation))
-                        });
+                        } else {
+                            None
+                        };
                         if button == PointerButton::Primary {
-                            self.recent_text_input_click = None;
+                            self.recent_primary_click = None;
+                            self.primary_click_candidate = click_candidate;
                             self.text_input_pointer_gesture = None;
                             self.keyboard.set_focused_target(&self.scene, None);
                             if let Some(target) = text_input_target {
                                 self.keyboard.set_focused_target(&self.scene, Some(target));
                                 self.links.set_focused_link(&self.scene, None);
                             }
+                        } else {
+                            self.recent_primary_click = None;
+                            self.primary_click_candidate = None;
                         }
                         if button == PointerButton::Primary && text_input_target.is_some() {
                             self.active_target = self.fixture_active_target();
@@ -1450,6 +1495,12 @@ mod demo {
                             position,
                             self.element_click_target(position),
                         );
+                        let released_click_target = clicked_element.or_else(|| {
+                            outcome
+                                .activated_link
+                                .as_ref()
+                                .map(|request| request.source_node)
+                        });
                         if button == PointerButton::Primary
                             && (clicked_element == self.fixture_keyboard_button()
                                 || clicked_element == self.fixture_keyboard_checkbox()
@@ -1463,22 +1514,24 @@ mod demo {
                                 .set_focused_target(&self.scene, clicked_element);
                             self.links.set_focused_link(&self.scene, None);
                         }
-                        let completed_text_input_click = if button == PointerButton::Primary {
-                            self.text_input_pointer_gesture.filter(|gesture| {
-                                !gesture.dragging
-                                    && !gesture.word_selected
-                                    && clicked_element == Some(gesture.target)
-                                    && self.text_input_pointer_gesture_is_valid(*gesture)
+                        let completed_primary_click = if button == PointerButton::Primary {
+                            self.primary_click_candidate.take().filter(|candidate| {
+                                released_click_target == Some(candidate.target)
+                                    && self.document_generation() == Some(candidate.generation)
                             })
                         } else {
                             None
                         };
-                        self.recent_text_input_click =
-                            completed_text_input_click.map(|gesture| RecentTextInputClick {
-                                generation: gesture.generation,
-                                target: gesture.target,
+                        let double_click_target = completed_primary_click
+                            .filter(|candidate| candidate.completes_double_click)
+                            .map(|candidate| candidate.target);
+                        self.recent_primary_click = completed_primary_click
+                            .filter(|candidate| !candidate.completes_double_click)
+                            .map(|candidate| RecentPrimaryClick {
+                                generation: candidate.generation,
+                                target: candidate.target,
                                 release_position: position,
-                                pressed_at: gesture.pressed_at,
+                                pressed_at: candidate.pressed_at,
                             });
                         let text_input_caret_offset = if button == PointerButton::Primary
                             && !text_input_selection_dragged
@@ -1533,7 +1586,23 @@ mod demo {
                             self.text_input_pointer_gesture = None;
                         }
                         if let Some(request) = outcome.activated_link {
-                            effects.page_task = self.fixture_script_task(&request);
+                            let click_task = self.fixture_script_task(&request);
+                            effects.page_task = if double_click_target == Some(request.source_node)
+                            {
+                                match click_task {
+                                    Some(BrowserTaskEvent::Click { target })
+                                        if target == request.source_node =>
+                                    {
+                                        Some(BrowserTaskEvent::ClickAndDoubleClick {
+                                            target,
+                                            caret_offset: None,
+                                        })
+                                    }
+                                    event => event,
+                                }
+                            } else {
+                                click_task
+                            };
                             if self.navigate_request(request, font)? {
                                 effects.redraw = true;
                                 return Ok(effects);
@@ -1541,7 +1610,16 @@ mod demo {
                         } else if text_input_selection_dragged {
                             effects.page_task = text_input_selection_task;
                         } else if let Some(target) = clicked_element {
-                            effects.page_task = self.fixture_element_click_task(target);
+                            effects.page_task = if double_click_target == Some(target) {
+                                self.fixture_element_click_task(target).map(|_| {
+                                    BrowserTaskEvent::ClickAndDoubleClick {
+                                        target,
+                                        caret_offset: text_input_caret_offset,
+                                    }
+                                })
+                            } else {
+                                self.fixture_element_click_task(target)
+                            };
                             if let (Some(offset), Some(BrowserTaskEvent::Click { target })) =
                                 (text_input_caret_offset, effects.page_task)
                             {
@@ -1568,7 +1646,8 @@ mod demo {
                     self.chrome_pointer_over = false;
                     self.chrome_hover = None;
                     self.chrome_pressed_pointer = None;
-                    self.recent_text_input_click = None;
+                    self.recent_primary_click = None;
+                    self.primary_click_candidate = None;
                     let changed = self.links.pointer_left().hover_changed;
                     self.element_clicks.pointer_left();
                     self.images.pointer_left();
@@ -1592,7 +1671,8 @@ mod demo {
                     if !focused {
                         self.primary_pointer_pressed = false;
                         self.text_input_pointer_gesture = None;
-                        self.recent_text_input_click = None;
+                        self.recent_primary_click = None;
+                        self.primary_click_candidate = None;
                         self.chrome_pointer_over = false;
                         self.chrome_hover = None;
                         self.chrome_focus = None;
@@ -2258,7 +2338,8 @@ mod demo {
             let link_changed = self.links.set_focused_link(&self.scene, link_target);
             let page_changed = previous_page != self.focus_target();
             if page_changed || chrome_target != previous_chrome {
-                self.recent_text_input_click = None;
+                self.recent_primary_click = None;
+                self.primary_click_candidate = None;
             }
             if self
                 .text_input_pointer_gesture
@@ -2493,7 +2574,8 @@ mod demo {
             self.images.pointer_left();
             self.text.pointer_left();
             self.text_input_pointer_gesture = None;
-            self.recent_text_input_click = None;
+            self.recent_primary_click = None;
+            self.primary_click_candidate = None;
             self.hover_position = None;
             self.hover_target = None;
             self.active_target = None;
@@ -3108,7 +3190,8 @@ mod demo {
 
         fn reload(&mut self, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
             self.navigation.reload();
-            self.recent_text_input_click = None;
+            self.recent_primary_click = None;
+            self.primary_click_candidate = None;
             self.address.sync_location(self.navigation.location());
             self.document_generation = Some(self.navigation.generation());
             let viewport = self
@@ -3124,7 +3207,8 @@ mod demo {
             previous_page: FixturePage,
             font: &dyn TextMeasurer,
         ) -> Result<bool, DemoError> {
-            self.recent_text_input_click = None;
+            self.recent_primary_click = None;
+            self.primary_click_candidate = None;
             self.address.sync_location(self.navigation.location());
             let current = self.navigation.location();
             if self.rendered_page != Some(current.page) || previous_page != current.page {
@@ -3354,15 +3438,14 @@ mod demo {
             preserve_interactions: bool,
             preserve_pressed_gesture: bool,
         ) {
-            if self.recent_text_input_click.is_some_and(|click| {
+            if self.recent_primary_click.is_some_and(|click| {
                 click.generation != generation
-                    || self.keyboard.focused_target() != Some(click.target)
-                    || output
-                        .document
-                        .text_input_caret_offset(click.target)
-                        .is_none()
+                    || !matches!(
+                        output.document.node(click.target).map(|node| node.kind()),
+                        Some(NodeKind::Element(_))
+                    )
             }) {
-                self.recent_text_input_click = None;
+                self.recent_primary_click = None;
             }
             let revision = output.document.mutation_revision();
             let keyboard_focus_target = self.keyboard.focused_target();
@@ -3409,15 +3492,11 @@ mod demo {
                 }) {
                     self.text_input_pointer_gesture = None;
                 }
-                if self.recent_text_input_click.is_some_and(|click| {
+                if self.recent_primary_click.is_some_and(|click| {
                     click.generation != generation
-                        || self.keyboard.focused_target() != Some(click.target)
-                        || output
-                            .document
-                            .text_input_caret_offset(click.target)
-                            .is_none()
+                        || !self.scene_has_element_hit_in_document(click.target, &output.document)
                 }) {
-                    self.recent_text_input_click = None;
+                    self.recent_primary_click = None;
                 }
                 self.rendered_hover_target = self.hover_target;
                 self.rendered_active_target = self.active_style_target();
@@ -3435,7 +3514,8 @@ mod demo {
                 self.element_clicks.scene_changed(&self.scene);
                 self.text.scene_changed(&self.scene);
                 self.text_input_pointer_gesture = None;
-                self.recent_text_input_click = None;
+                self.recent_primary_click = None;
+                self.primary_click_candidate = None;
             }
             self.rendered_page = Some(self.navigation.location().page);
             self.rendered_document_revision = Some((generation, revision));
@@ -3858,7 +3938,7 @@ mod demo {
                         Ok(ScriptValue::Boolean(false)) => listener_registration_attempted = true,
                         Ok(ScriptValue::Boolean(true)) => {
                             let registration_result = runtime.evaluate(
-                                "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Fixture button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keyup ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('pointerdown', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerdown on ' + targetName + '.'; }); fixturePage.addEventListener('pointerup', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerup on ' + targetName + '.'; }); fixturePage.addEventListener('pointermove', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointermove on ' + targetName + '.'; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-text-input')) status.firstChild.data = 'Fixture text: ' + event.target.value; });",
+                                "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Fixture button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('dblclick', function(event) { if (event.currentTarget !== fixturePage) return; status.firstChild.data = 'Trusted fixture received dblclick.'; }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keyup ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('pointerdown', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerdown on ' + targetName + '.'; }); fixturePage.addEventListener('pointerup', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerup on ' + targetName + '.'; }); fixturePage.addEventListener('pointermove', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointermove on ' + targetName + '.'; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-text-input')) status.firstChild.data = 'Fixture text: ' + event.target.value; });",
                             );
                             listener_registration_attempted = registration_result.is_ok();
                         }
@@ -3868,6 +3948,7 @@ mod demo {
                 match task.event() {
                     BrowserTaskEvent::Click { target }
                     | BrowserTaskEvent::ClickWithTextInputCaret { target, .. }
+                    | BrowserTaskEvent::ClickAndDoubleClick { target, .. }
                     | BrowserTaskEvent::KeyboardActivate { target, .. } => {
                         PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(target))
                     }
@@ -4577,14 +4658,12 @@ mod demo {
             }
             if let Some(event) = page_task {
                 let label = match event {
-                    BrowserTaskEvent::Click { target }
-                        if self.model.fixture_label_element(target) =>
-                    {
-                        Some(target)
-                    }
+                    BrowserTaskEvent::Click { target } => Some((target, false)),
+                    BrowserTaskEvent::ClickAndDoubleClick { target, .. } => Some((target, true)),
                     _ => None,
-                };
-                if let Some(label) = label {
+                }
+                .filter(|(target, _)| self.model.fixture_label_element(*target));
+                if let Some((label, double_click)) = label {
                     let Some(generation) =
                         input_generation.or_else(|| self.model.document_generation())
                     else {
@@ -4593,6 +4672,7 @@ mod demo {
                     let deferred = DeferredLabelActivation {
                         generation,
                         label,
+                        double_click,
                         focused_before: self.model.focus_target(),
                     };
                     self.submit_label_activation(deferred);
@@ -4632,13 +4712,18 @@ mod demo {
                 self.deferred_label_activation = Some(activation);
                 return;
             };
-            let task = BrowserTask::new(
-                activation.generation,
+            let event = if activation.double_click {
+                BrowserTaskEvent::ClickAndDoubleClick {
+                    target: activation.label,
+                    caret_offset: None,
+                }
+            } else {
                 BrowserTaskEvent::Click {
                     target: activation.label,
-                },
-            )
-            .with_dispatch_result_id(dispatch_result_id);
+                }
+            };
+            let task = BrowserTask::new(activation.generation, event)
+                .with_dispatch_result_id(dispatch_result_id);
             let Some(submission) = self.submit_browser_task(task) else {
                 self.deferred_label_activation = Some(activation);
                 return;
@@ -5329,13 +5414,13 @@ mod demo {
             ADDRESS_CARET_WIDTH, CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl, DemoInputOutcome,
             DemoModel, Document, FixtureAddressEditor, FixtureLocation, FixtureNavigationError,
             FixtureNavigator, FixturePage, INDEX_HTML, InteractiveDemo, LivePageWorker,
-            MAX_ADDRESS_INPUT_BYTES, MacWindowHandler, PendingLabelDefault, PendingLinkDefault,
-            PendingRadioDefault, PendingTabDefault, RecentTextInputClick, SnapshotApplyOutcome,
-            TEXT_INPUT_DOUBLE_CLICK_THRESHOLDS, TextInputDoubleClickThresholds,
+            MAX_ADDRESS_INPUT_BYTES, MacWindowHandler, PRIMARY_DOUBLE_CLICK_THRESHOLDS,
+            PendingLabelDefault, PendingLinkDefault, PendingRadioDefault, PendingTabDefault,
+            PrimaryDoubleClickThresholds, RecentPrimaryClick, SnapshotApplyOutcome,
             VerificationCounters, browser_key, element_with_id, event_kind,
             fixture_image_resources, hit_text_input_caret, interactive_demo_window_title,
-            resolve_fixture_href, take_completed_label_default, take_completed_radio_default,
-            take_completed_tab_default, take_ready_link_default, text_input_double_click_matches,
+            primary_double_click_matches, resolve_fixture_href, take_completed_label_default,
+            take_completed_radio_default, take_completed_tab_default, take_ready_link_default,
             unicode_word_range_at, verification_pointer_details, verification_targets_changed,
         };
 
@@ -5459,8 +5544,8 @@ mod demo {
             model
         }
 
-        fn seed_recent_text_input_click(model: &mut DemoModel, target: NodeId, position: Point) {
-            model.recent_text_input_click = Some(RecentTextInputClick {
+        fn seed_recent_primary_click(model: &mut DemoModel, target: NodeId, position: Point) {
+            model.recent_primary_click = Some(RecentPrimaryClick {
                 generation: model.document_generation().unwrap(),
                 target,
                 release_position: position,
@@ -5524,81 +5609,75 @@ mod demo {
         }
 
         #[test]
-        fn text_input_double_click_thresholds_are_injected_and_target_scoped() {
+        fn primary_double_click_thresholds_are_injected_and_target_scoped() {
             let mut model = rendered_model(800.0);
             let target = model.fixture_keyboard_text_input().unwrap();
             let other_target = model.fixture_keyboard_button().unwrap();
             let generation = model.document_generation().unwrap();
             assert_eq!(
-                TEXT_INPUT_DOUBLE_CLICK_THRESHOLDS,
-                TextInputDoubleClickThresholds {
+                PRIMARY_DOUBLE_CLICK_THRESHOLDS,
+                PrimaryDoubleClickThresholds {
                     max_interval: Duration::from_millis(500),
                     max_distance: 4.0,
                 }
             );
-            let thresholds = TextInputDoubleClickThresholds {
+            let thresholds = PrimaryDoubleClickThresholds {
                 max_interval: Duration::from_millis(250),
                 max_distance: 3.0,
             };
             let pressed_at = std::time::Instant::now();
-            let previous = RecentTextInputClick {
+            let previous = RecentPrimaryClick {
                 generation,
                 target,
                 release_position: Point::new(10.0, 20.0),
                 pressed_at,
             };
             let time_boundary = pressed_at.checked_add(thresholds.max_interval).unwrap();
-            assert!(text_input_double_click_matches(
+            assert!(primary_double_click_matches(
                 previous,
                 target,
                 generation,
-                Some(target),
                 Point::new(13.0, 20.0),
                 time_boundary,
                 thresholds,
             ));
-            assert!(!text_input_double_click_matches(
+            assert!(!primary_double_click_matches(
                 previous,
                 target,
                 generation,
-                Some(target),
                 Point::new(13.01, 20.0),
                 time_boundary,
                 thresholds,
             ));
-            assert!(!text_input_double_click_matches(
+            assert!(!primary_double_click_matches(
                 previous,
                 target,
                 generation,
-                Some(target),
                 Point::new(10.0, 20.0),
                 time_boundary + Duration::from_nanos(1),
                 thresholds,
             ));
-            assert!(!text_input_double_click_matches(
+            assert!(!primary_double_click_matches(
                 previous,
                 other_target,
                 generation,
-                Some(target),
                 Point::new(10.0, 20.0),
                 time_boundary,
                 thresholds,
             ));
-            assert!(!text_input_double_click_matches(
+            assert!(!primary_double_click_matches(
                 previous,
                 target,
                 generation,
-                None,
-                Point::new(10.0, 20.0),
+                Point::new(f32::NAN, 20.0),
                 time_boundary,
                 thresholds,
             ));
             model.navigation.reload();
-            assert!(!text_input_double_click_matches(
+            assert!(!primary_double_click_matches(
                 previous,
                 target,
                 model.navigation.generation(),
-                Some(target),
                 Point::new(10.0, 20.0),
                 time_boundary,
                 thresholds,
@@ -6522,6 +6601,87 @@ mod demo {
                 })
                 .expect("the delegated click updates the visible status after navigation");
             assert_eq!(status_text, "Trusted fixture received click 1.");
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn trusted_fixture_worker_reports_double_click_to_status() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            application.sync_page_worker().unwrap();
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            let target = element_with_id(document, "selection").unwrap();
+            let region = application
+                .model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| application.model.element_ancestor(region.node) == Some(target))
+                .copied()
+                .expect("selection paragraph has a text hit region");
+            let position = Point::new(
+                region.rect.origin.x + region.rect.size.width * 0.5,
+                region.rect.origin.y + region.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            let generation = application.model.document_generation().unwrap();
+
+            for click_index in 0..2 {
+                application
+                    .model
+                    .event(
+                        PlatformEvent::PointerDown {
+                            window,
+                            button: PointerButton::Primary,
+                            position,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                let release = application
+                    .model
+                    .event(
+                        PlatformEvent::PointerUp {
+                            window,
+                            button: PointerButton::Primary,
+                            position,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert_eq!(
+                    release.page_task,
+                    Some(if click_index == 0 {
+                        BrowserTaskEvent::Click { target }
+                    } else {
+                        BrowserTaskEvent::ClickAndDoubleClick {
+                            target,
+                            caret_offset: None,
+                        }
+                    })
+                );
+                application.submit_page_task(release.page_task.unwrap());
+                apply_next_worker_snapshot(&mut application, &wake_receiver);
+                assert_eq!(application.model.document_generation(), Some(generation));
+            }
+
+            assert_eq!(
+                fixture_status_text(&application.model),
+                "Trusted fixture received dblclick."
+            );
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
                 Ok(PageWorkerExit::Shutdown {
@@ -8903,7 +9063,7 @@ mod demo {
             );
             assert!(model.text_input_pointer_gesture.is_none());
             assert!(model.text.selection().is_none());
-            assert!(model.recent_text_input_click.is_none());
+            assert!(model.recent_primary_click.is_none());
         }
 
         #[test]
@@ -8967,7 +9127,7 @@ mod demo {
                     ..
                 }) if click_target == target
             ));
-            assert!(model.recent_text_input_click.is_some());
+            assert!(model.recent_primary_click.is_some());
 
             let second_press = pointer_down(&mut model);
             assert_eq!(
@@ -8987,10 +9147,89 @@ mod demo {
             let second_release = pointer_up(&mut model);
             assert_eq!(
                 second_release.page_task,
-                Some(BrowserTaskEvent::Click { target })
+                Some(BrowserTaskEvent::ClickAndDoubleClick {
+                    target,
+                    caret_offset: None,
+                })
             );
             assert!(model.text_input_pointer_gesture.is_none());
-            assert!(model.recent_text_input_click.is_none());
+            assert!(model.recent_primary_click.is_none());
+        }
+
+        #[test]
+        fn primary_double_click_dispatches_for_a_non_input_fixture_element() {
+            let mut model = rendered_model(800.0);
+            let region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| {
+                    model
+                        .scene
+                        .text_source(region.source)
+                        .is_some_and(|source| source.contains("Drag across this sentence"))
+                })
+                .copied()
+                .expect("selection fixture text has a visible hit region");
+            let position = Point::new(
+                region.rect.origin.x + region.rect.size.width * 0.5,
+                region.rect.origin.y + region.rect.size.height * 0.5 + CHROME_HEIGHT,
+            );
+            let hit_target_before_press = model
+                .element_click_target(position)
+                .expect("fixture text resolves to its paragraph");
+            assert_ne!(
+                Some(hit_target_before_press),
+                model.fixture_keyboard_text_input()
+            );
+            let window = WindowId::new(1);
+            let mut target = None;
+
+            for click_index in 0..2 {
+                let press = model
+                    .event(
+                        PlatformEvent::PointerDown {
+                            window,
+                            button: PointerButton::Primary,
+                            position,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                let candidate = model
+                    .primary_click_candidate
+                    .expect("primary press retains a click candidate");
+                if click_index == 0 {
+                    target = Some(candidate.target);
+                } else {
+                    assert_eq!(Some(candidate.target), target);
+                    assert!(candidate.completes_double_click);
+                }
+                assert!(press.page_task.is_none());
+                let target = target.unwrap();
+                let release = model
+                    .event(
+                        PlatformEvent::PointerUp {
+                            window,
+                            button: PointerButton::Primary,
+                            position,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                if click_index == 0 {
+                    assert_eq!(release.page_task, Some(BrowserTaskEvent::Click { target }));
+                } else {
+                    assert_eq!(
+                        release.page_task,
+                        Some(BrowserTaskEvent::ClickAndDoubleClick {
+                            target,
+                            caret_offset: None,
+                        })
+                    );
+                }
+            }
         }
 
         #[test]
@@ -9126,7 +9365,7 @@ mod demo {
                 )
                 .unwrap();
             assert!(model.text_input_pointer_gesture.is_some());
-            seed_recent_text_input_click(&mut model, target, position);
+            seed_recent_primary_click(&mut model, target, position);
             model
                 .event(
                     PlatformEvent::FocusChanged {
@@ -9137,7 +9376,7 @@ mod demo {
                 )
                 .unwrap();
             assert!(model.text_input_pointer_gesture.is_none());
-            assert!(model.recent_text_input_click.is_none());
+            assert!(model.recent_primary_click.is_none());
 
             let mut model = rendered_model(800.0);
             let target = model.fixture_keyboard_text_input().unwrap();
@@ -9157,11 +9396,11 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            seed_recent_text_input_click(&mut model, target, position);
+            seed_recent_primary_click(&mut model, target, position);
             press_tab(&mut model, false);
             assert_ne!(model.focus_target(), Some(target));
             assert!(model.text_input_pointer_gesture.is_none());
-            assert!(model.recent_text_input_click.is_none());
+            assert!(model.recent_primary_click.is_none());
 
             let mut model = rendered_model(800.0);
             let target = model.fixture_keyboard_text_input().unwrap();
@@ -9182,12 +9421,12 @@ mod demo {
                 )
                 .unwrap();
             assert!(model.text_input_pointer_gesture.is_some());
-            seed_recent_text_input_click(&mut model, target, position);
+            seed_recent_primary_click(&mut model, target, position);
             model
                 .event(PlatformEvent::PointerLeft { window }, &TestMeasurer)
                 .unwrap();
             assert!(model.text_input_pointer_gesture.is_none());
-            assert!(model.recent_text_input_click.is_none());
+            assert!(model.recent_primary_click.is_none());
 
             let mut model = rendered_model(800.0);
             let target = model.fixture_keyboard_text_input().unwrap();
@@ -9208,11 +9447,11 @@ mod demo {
                 )
                 .unwrap();
             assert!(model.text_input_pointer_gesture.is_some());
-            seed_recent_text_input_click(&mut model, target, position);
+            seed_recent_primary_click(&mut model, target, position);
             let generation = model.document_generation().unwrap();
             model.reload(&TestMeasurer).unwrap();
             assert!(model.text_input_pointer_gesture.is_none());
-            assert!(model.recent_text_input_click.is_none());
+            assert!(model.recent_primary_click.is_none());
             assert_ne!(model.document_generation(), Some(generation));
             assert_eq!(model.keyboard.focused_target(), None);
         }

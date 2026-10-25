@@ -28,7 +28,7 @@ const MAX_PENDING_TEXT_INPUT_COMMITS: usize = 8;
 /// exception text or stack is retained.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PageDispatchDiagnostics {
-    /// Click dispatch operations that reported a listener or runtime error.
+    /// Click or double-click dispatch operations that reported a listener or runtime error.
     pub click_dispatch_errors: u64,
     /// Key-down or key-up dispatch operations that reported a listener or runtime error.
     pub keyboard_dispatch_errors: u64,
@@ -81,9 +81,9 @@ impl PageDispatchDiagnosticsHandle {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let category = match event {
-            BrowserTaskEvent::Click { .. } | BrowserTaskEvent::ClickWithTextInputCaret { .. } => {
-                &mut counters.click_dispatch_errors
-            }
+            BrowserTaskEvent::Click { .. }
+            | BrowserTaskEvent::ClickWithTextInputCaret { .. }
+            | BrowserTaskEvent::ClickAndDoubleClick { .. } => &mut counters.click_dispatch_errors,
             BrowserTaskEvent::KeyboardActivate { .. } => &mut counters.click_dispatch_errors,
             BrowserTaskEvent::KeyDown { .. }
             | BrowserTaskEvent::KeyUp { .. }
@@ -252,6 +252,18 @@ fn is_editable_supported_text_input_target(runtime: &ScriptRuntime, target: Node
         }),
         Ok(true)
     )
+}
+
+fn set_click_caret(runtime: &mut ScriptRuntime, target: NodeId, offset: u32) {
+    let changed = matches!(
+        runtime.with_document_mut(|document| {
+            document.set_text_input_caret_offset(target, offset as usize)
+        }),
+        Ok(Ok(true))
+    );
+    if changed {
+        runtime.queue_select_event(target);
+    }
 }
 
 fn is_label_element(document: &Document, target: NodeId) -> bool {
@@ -576,7 +588,8 @@ impl PageTaskRunner {
             }
             let click_target = match task.event() {
                 BrowserTaskEvent::Click { target }
-                | BrowserTaskEvent::ClickWithTextInputCaret { target, .. } => Some(target),
+                | BrowserTaskEvent::ClickWithTextInputCaret { target, .. }
+                | BrowserTaskEvent::ClickAndDoubleClick { target, .. } => Some(target),
                 BrowserTaskEvent::KeyboardActivate { target, .. }
                     if !suppress_keyboard_activation =>
                 {
@@ -586,6 +599,7 @@ impl PageTaskRunner {
             };
             let label_click_target = match task.event() {
                 BrowserTaskEvent::Click { target }
+                | BrowserTaskEvent::ClickAndDoubleClick { target, .. }
                     if self
                         .runtime
                         .as_ref()
@@ -600,6 +614,7 @@ impl PageTaskRunner {
             let form_control_target = match task.event() {
                 BrowserTaskEvent::Click { target }
                 | BrowserTaskEvent::ClickWithTextInputCaret { target, .. }
+                | BrowserTaskEvent::ClickAndDoubleClick { target, .. }
                 | BrowserTaskEvent::KeyboardActivate { target, .. }
                 | BrowserTaskEvent::KeyDown { target, .. }
                 | BrowserTaskEvent::KeyUp { target, .. }
@@ -719,23 +734,25 @@ impl PageTaskRunner {
                 BrowserTaskEvent::SetTextInputCaret { .. }
                     | BrowserTaskEvent::SetTextInputSelection { .. }
             );
-            let dispatch_task = if let BrowserTaskEvent::ClickWithTextInputCaret {
-                target,
-                offset,
-            } = task.event()
-            {
-                let changed = matches!(
-                    runtime.with_document_mut(|document| {
-                        document.set_text_input_caret_offset(target, offset as usize)
-                    }),
-                    Ok(Ok(true))
-                );
-                if changed {
-                    runtime.queue_select_event(target);
+            let double_click_target = match task.event() {
+                BrowserTaskEvent::ClickAndDoubleClick { target, .. } => Some(target),
+                _ => None,
+            };
+            let dispatch_task = match task.event() {
+                BrowserTaskEvent::ClickWithTextInputCaret { target, offset } => {
+                    set_click_caret(runtime, target, offset);
+                    BrowserTask::new(task.generation(), BrowserTaskEvent::Click { target })
                 }
-                BrowserTask::new(task.generation(), BrowserTaskEvent::Click { target })
-            } else {
-                task
+                BrowserTaskEvent::ClickAndDoubleClick {
+                    target,
+                    caret_offset,
+                } => {
+                    if let Some(offset) = caret_offset {
+                        set_click_caret(runtime, target, offset);
+                    }
+                    BrowserTask::new(task.generation(), BrowserTaskEvent::Click { target })
+                }
+                _ => task,
             };
             let dispatch_outcome = if let BrowserTaskEvent::Select { target } = task.event() {
                 runtime
@@ -1065,6 +1082,24 @@ impl PageTaskRunner {
                     self.dispatch_diagnostics
                         .record_error(task.event(), error == ScriptError::Interrupted);
                     if error == ScriptError::Interrupted {
+                        return self.retire_for_task_failure(
+                            task,
+                            0,
+                            TaskRuntimeRetirementReason::Interrupted,
+                        );
+                    }
+                }
+            }
+            if let Some(target) = double_click_target {
+                let (listener_error, dispatch_error, interrupted) =
+                    match runtime.dispatch_double_click_with_outcome(target) {
+                        Ok(double_click) => (double_click.listener_error, false, false),
+                        Err(error) => (false, true, error == ScriptError::Interrupted),
+                    };
+                if listener_error || dispatch_error {
+                    self.dispatch_diagnostics
+                        .record_error(task.event(), interrupted);
+                    if interrupted {
                         return self.retire_for_task_failure(
                             task,
                             0,
@@ -4579,6 +4614,73 @@ mod tests {
                 })
             }),
             Ok(Some("Ready".to_owned()))
+        );
+    }
+
+    #[test]
+    fn paired_double_click_follows_click_defaults_before_the_microtask_checkpoint() {
+        let generation = generation();
+        let (document, target, status_text) = document_with_checkbox_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut listeners_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const checkbox = document.getElementById('checkbox'); const status = document.getElementById('status').firstChild; checkbox.addEventListener('click', () => { status.data += '|click'; Promise.resolve().then(() => { status.data += '|micro-click'; }); }); checkbox.addEventListener('input', () => { status.data += '|input'; }); checkbox.addEventListener('change', () => { status.data += '|change'; }); checkbox.addEventListener('dblclick', event => { event.preventDefault(); status.data += '|dbl:' + checkbox.checked + ':' + event.defaultPrevented; Promise.resolve().then(() => { status.data += '|micro-dbl'; }); });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            match task.event() {
+                BrowserTaskEvent::Click { target } => {
+                    PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(target))
+                }
+                _ => PageTaskDispatchOutcome::default(),
+            }
+        };
+
+        let first_click = click(generation, target.index());
+        enqueue(&mut runner, first_click);
+        assert!(matches!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete { task, .. } if task == first_click
+        ));
+        assert_eq!(
+            runner.with_document(|document| document.node(status_text).map(|node| {
+                match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }
+            })),
+            Ok(Some("Ready|click|input|change|micro-click".to_owned()))
+        );
+
+        let paired_click = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::ClickAndDoubleClick {
+                target,
+                caret_offset: None,
+            },
+        );
+        enqueue(&mut runner, paired_click);
+        assert!(matches!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete { task, .. } if task == paired_click
+        ));
+        assert_eq!(
+            runner.with_document(|document| document.node(status_text).map(|node| {
+                match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }
+            })),
+            Ok(Some(
+                "Ready|click|input|change|micro-click|click|input|change|dbl:false:true|micro-click|micro-dbl"
+                    .to_owned()
+            ))
         );
     }
 

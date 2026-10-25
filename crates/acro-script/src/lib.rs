@@ -288,6 +288,17 @@ pub struct ScriptClickDispatchOutcome {
     pub listener_error: bool,
 }
 
+/// Result of dispatching one cancelable `dblclick` through trusted-fixture listeners.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScriptDoubleClickDispatchOutcome {
+    /// Whether any registered listener on the target's ancestor path was invoked.
+    pub listeners_invoked: bool,
+    /// Whether a `dblclick` listener called `preventDefault()`.
+    pub default_prevented: bool,
+    /// Whether one or more listeners threw while dispatching.
+    pub listener_error: bool,
+}
+
 /// Result of dispatching one cancelable keydown through the trusted-fixture listeners.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ScriptKeyDownDispatchOutcome {
@@ -557,6 +568,47 @@ impl ScriptRuntime {
             return Err(ScriptError::Interrupted);
         }
         Ok(ScriptClickDispatchOutcome {
+            listeners_invoked: outcome & CLICK_DISPATCH_LISTENERS_INVOKED != 0,
+            default_prevented: outcome & CLICK_DISPATCH_DEFAULT_PREVENTED != 0,
+            listener_error: outcome & CLICK_DISPATCH_LISTENER_ERROR != 0,
+        })
+    }
+
+    /// Dispatches one cancelable, bubbling `dblclick` and returns listener outcomes.
+    pub fn dispatch_double_click_with_outcome(
+        &mut self,
+        target: NodeId,
+    ) -> Result<ScriptDoubleClickDispatchOutcome, ScriptError> {
+        let Some((runtime, generation, node)) = self.dom_binding.event_dispatch_target(target)
+        else {
+            return Ok(ScriptDoubleClickDispatchOutcome::default());
+        };
+        self.interrupt_state.set(InterruptState {
+            remaining_checks: self.limits.max_interrupt_checks,
+            tripped: false,
+        });
+        let result = self.dom_controls.dispatch_simple_event(
+            &self.context,
+            "dblclick",
+            runtime,
+            generation,
+            node,
+        );
+        let interrupted = self.interrupt_state.get().tripped;
+        if result.is_err() {
+            self.clear_active_dispatch_after_error();
+        }
+        let outcome = result.map_err(|_| {
+            if interrupted {
+                ScriptError::Interrupted
+            } else {
+                ScriptError::EvaluationFailed
+            }
+        })?;
+        if interrupted {
+            return Err(ScriptError::Interrupted);
+        }
+        Ok(ScriptDoubleClickDispatchOutcome {
             listeners_invoked: outcome & CLICK_DISPATCH_LISTENERS_INVOKED != 0,
             default_prevented: outcome & CLICK_DISPATCH_DEFAULT_PREVENTED != 0,
             listener_error: outcome & CLICK_DISPATCH_LISTENER_ERROR != 0,
@@ -1288,9 +1340,9 @@ mod tests {
     use super::{
         JobPumpStopReason, MAX_CLICK_LISTENERS, MAX_EVENT_LISTENERS_PER_DOCUMENT,
         MAX_EXCEPTION_MESSAGE_BYTES, MAX_JOBS_PER_PUMP, ScriptBeforeInputDispatchOutcome,
-        ScriptClickDispatchOutcome, ScriptError, ScriptInputType, ScriptKey,
-        ScriptKeyDownDispatchOutcome, ScriptLimits, ScriptRuntime, ScriptThrownValueKind,
-        ScriptValue,
+        ScriptClickDispatchOutcome, ScriptDoubleClickDispatchOutcome, ScriptError, ScriptInputType,
+        ScriptKey, ScriptKeyDownDispatchOutcome, ScriptLimits, ScriptRuntime,
+        ScriptThrownValueKind, ScriptValue,
     };
     use acro_dom::{Attribute, Document, DocumentLimits};
     use acro_foundation::NodeId;
@@ -3831,6 +3883,35 @@ mod tests {
     }
 
     #[test]
+    fn double_click_bubbles_as_a_cancelable_composed_event() {
+        let (document, action) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.trace = []; globalThis.action = document.getElementById('action'); const middle = document.getElementById('middle'); const outer = document.getElementById('outer'); globalThis.lastDoubleClick = null; const removed = () => trace.push('removed'); action.addEventListener('dblclick', removed); action.removeEventListener('dblclick', removed); action.addEventListener('dblclick', function(event) { lastDoubleClick = event; trace.push(['action', event.type, event.target === action, event.currentTarget === action, this === action, event.bubbles, event.cancelable, event.composed, event.defaultPrevented, Object.isFrozen(event)].join(':')); event.preventDefault(); throw new Error('listener failure'); }); middle.addEventListener('dblclick', event => trace.push(['middle', event.defaultPrevented, event.target === action, event.currentTarget === middle].join(':'))); outer.addEventListener('dblclick', event => trace.push(['outer', event.defaultPrevented, event.target === action, event.currentTarget === outer].join(':')));"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(
+            runtime.dispatch_double_click_with_outcome(action),
+            Ok(ScriptDoubleClickDispatchOutcome {
+                listeners_invoked: true,
+                default_prevented: true,
+                listener_error: true,
+            })
+        );
+        assert_eq!(
+            runtime.evaluate("trace.join('|') + '|' + (lastDoubleClick.currentTarget === null)"),
+            Ok(ScriptValue::String(
+                "action:dblclick:true:true:true:true:true:true:false:true|middle:true:true:true|outer:true:true:true|true"
+                    .into()
+            ))
+        );
+    }
+
+    #[test]
     fn capture_listeners_follow_tree_order_and_report_event_phases() {
         let (document, action) = document_with_nested_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
@@ -4406,8 +4487,8 @@ mod tests {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
         let source = format!(
-            "globalThis.calls = 0; const action = document.getElementById('action'); const duplicate = () => calls++; action.addEventListener('click', duplicate); action.addEventListener('click', duplicate); for (let index = 1; index < {}; index++) action.addEventListener('click', () => calls++); action.addEventListener('keydown', duplicate); action.addEventListener('keyup', duplicate); const keyListener = event => {{ calls++; globalThis.lastKey = event.key; }}; action.addEventListener('keyup', keyListener); action.addEventListener('input', () => calls++); action.addEventListener('beforeinput', () => calls++); action.addEventListener('pointermove', duplicate); action.addEventListener('pointerdown', duplicate); action.addEventListener('pointerup', duplicate); action.addEventListener('select', duplicate); let limited = false; try {{ action.addEventListener('change', () => calls++); }} catch (error) {{ limited = error instanceof RangeError; }} action.removeEventListener('click', duplicate); action.addEventListener('change', () => calls++); limited",
-            MAX_EVENT_LISTENERS_PER_DOCUMENT - 9
+            "globalThis.calls = 0; const action = document.getElementById('action'); const duplicate = () => calls++; action.addEventListener('click', duplicate); action.addEventListener('click', duplicate); for (let index = 1; index < {}; index++) action.addEventListener('click', () => calls++); action.addEventListener('dblclick', duplicate); action.addEventListener('keydown', duplicate); action.addEventListener('keyup', duplicate); const keyListener = event => {{ calls++; globalThis.lastKey = event.key; }}; action.addEventListener('keyup', keyListener); action.addEventListener('input', () => calls++); action.addEventListener('beforeinput', () => calls++); action.addEventListener('pointermove', duplicate); action.addEventListener('pointerdown', duplicate); action.addEventListener('pointerup', duplicate); action.addEventListener('select', duplicate); let limited = false; try {{ action.addEventListener('change', () => calls++); }} catch (error) {{ limited = error instanceof RangeError; }} action.removeEventListener('click', duplicate); action.addEventListener('change', () => calls++); limited",
+            MAX_EVENT_LISTENERS_PER_DOCUMENT - 10
         );
 
         assert_eq!(runtime.evaluate(&source), Ok(ScriptValue::Boolean(true)));

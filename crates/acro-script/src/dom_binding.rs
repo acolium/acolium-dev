@@ -345,6 +345,7 @@ const DOM_BOOTSTRAP: &str = r#"
   };
   const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null, pointerEvent = null) => {
     const isClick = type === "click";
+    const isDoubleClick = type === "dblclick";
     const isKeyDown = type === "keydown";
     const isBeforeInput = type === "beforeinput";
     const isPointerMove = type === "pointermove";
@@ -413,7 +414,7 @@ const DOM_BOOTSTRAP: &str = r#"
       get eventPhase() { return dispatchState.eventPhase; },
       get defaultPrevented() { return dispatchState.defaultPrevented; },
       bubbles: true,
-      cancelable: isClick || isKeyDown || isBeforeInput || isPointerMove || isPointerDown || isPointerUp,
+      cancelable: isClick || isDoubleClick || isKeyDown || isBeforeInput || isPointerMove || isPointerDown || isPointerUp,
       preventDefault() {
         if (eventInit.cancelable && !dispatchState.inPassiveListener) dispatchState.defaultPrevented = true;
       },
@@ -436,7 +437,7 @@ const DOM_BOOTSTRAP: &str = r#"
       eventInit.cancelable = false;
       eventInit.composed = false;
     }
-    if (isPointerEvent) eventInit.composed = true;
+    if (isPointerEvent || isDoubleClick) eventInit.composed = true;
     if (type === "keydown" || type === "keyup") {
       eventInit.key = key;
       eventInit.shiftKey = shiftKey;
@@ -519,8 +520,8 @@ const DOM_BOOTSTRAP: &str = r#"
     dispatchState.currentTarget = null;
     dispatchState.eventPhase = 0;
     activeDispatch = null;
-    if (failed && !isClick && !isKeyDown && !isBeforeInput && !isPointerMove && !isPointerDown && !isPointerUp) throw firstError;
-    if (isClick || isKeyDown || isBeforeInput || isPointerMove || isPointerDown || isPointerUp) {
+    if (failed && !isClick && !isDoubleClick && !isKeyDown && !isBeforeInput && !isPointerMove && !isPointerDown && !isPointerUp) throw firstError;
+    if (isClick || isDoubleClick || isKeyDown || isBeforeInput || isPointerMove || isPointerDown || isPointerUp) {
       return 1
         | (dispatchState.defaultPrevented ? 2 : 0)
         | (failed ? 4 : 0);
@@ -575,8 +576,8 @@ const DOM_BOOTSTRAP: &str = r#"
     firstChild: { get() { return wrap(bridge.firstChild(handleFor(this))); } },
     nextSibling: { get() { return wrap(bridge.nextSibling(handleFor(this))); } },
     addEventListener: { value(type, callback, options) {
-      if (type !== "click" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup") {
-        throw new TypeErrorCtor("Only click, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown and pointerup listeners are supported");
+      if (type !== "click" && type !== "dblclick" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup") {
+        throw new TypeErrorCtor("Only click, dblclick, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown and pointerup listeners are supported");
       }
       const nullCallback = callback === null || callback === undefined;
       if (!nullCallback && typeof callback !== "function" && typeof callback !== "object") {
@@ -617,8 +618,8 @@ const DOM_BOOTSTRAP: &str = r#"
       eventListenerCount++;
     } },
     removeEventListener: { value(type, callback, options) {
-      if (type !== "click" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup") {
-        throw new TypeErrorCtor("Only click, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown and pointerup listeners are supported");
+      if (type !== "click" && type !== "dblclick" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup") {
+        throw new TypeErrorCtor("Only click, dblclick, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown and pointerup listeners are supported");
       }
       const nullCallback = callback === null || callback === undefined;
       if (!nullCallback && typeof callback !== "function" && typeof callback !== "object") {

@@ -88,6 +88,14 @@ pub enum BrowserTaskEvent {
     Select { target: NodeId },
     /// Sets a text input caret before dispatching a pointer click to the same input.
     ClickWithTextInputCaret { target: NodeId, offset: u32 },
+    /// Dispatches a primary click and its qualifying `dblclick` in one browser task.
+    ///
+    /// An optional caret is applied before the click. The second click's default actions run
+    /// between click and `dblclick`, before the task's microtask checkpoint.
+    ClickAndDoubleClick {
+        target: NodeId,
+        caret_offset: Option<u32>,
+    },
     /// Dispatches a click produced by a trusted fixture's keyboard activation default.
     KeyboardActivate {
         target: NodeId,
@@ -568,6 +576,38 @@ mod tests {
             );
         }
         assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(task));
+    }
+
+    #[test]
+    fn paired_double_click_uses_one_fixed_queue_slot() {
+        let generation = generation();
+        let target = NodeId::from_index(9).unwrap();
+        let mut queue = BrowserTaskQueue::new(generation);
+        for index in 0..BROWSER_TASK_QUEUE_CAPACITY - 1 {
+            assert_eq!(
+                queue.push(click(generation, index)),
+                BrowserTaskPushOutcome::Queued
+            );
+        }
+        let paired = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::ClickAndDoubleClick {
+                target,
+                caret_offset: None,
+            },
+        );
+        assert_eq!(queue.push(paired), BrowserTaskPushOutcome::Queued);
+        assert_eq!(
+            queue.push(click(generation, 99)),
+            BrowserTaskPushOutcome::QueueFull
+        );
+        for index in 0..BROWSER_TASK_QUEUE_CAPACITY - 1 {
+            assert_eq!(
+                queue.pop(generation),
+                BrowserTaskPopOutcome::Task(click(generation, index))
+            );
+        }
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(paired));
     }
 
     #[test]
