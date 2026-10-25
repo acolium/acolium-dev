@@ -5,93 +5,79 @@ Date: 2026-10-25
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Latest source commit: `cf81663` (`script: reject incomplete selection ranges`).
-- Previous handover commit: `c547616` (`docs: hand over selection direction target`); this update records its review correction.
-- Previous behavior commit: `fa3a20c` (`dom: add bounded text input selection control`).
-- Commit this plan before stopping; identify its own commit with `git log -1 -- docs/agents/NEXT_AGENT_PLAN.md`.
+- Latest source commit before this handover correction: `721aad5` (`script: support capture-phase event listeners`).
+- Previous handover commit: `c547616`; its selection-range target and subsequent direction/event work are complete.
+- This documentation correction is the next commit; record its exact hash and exact-commit review in the next handover update.
 - No PR is attached. Do not push or create a PR without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
 
 ## Target pursued
 
-Add bounded script control of the selected range for supported text-state inputs, using the existing DOM-owned UTF-8 grapheme-safe anchor/focus representation.
+Continue bounded, standards-grounded CSS and trusted-fixture JavaScript improvements while preserving runtime ownership, queue, memory and security boundaries. This range completed text selection direction/events, CSS UI and text-decoration coverage, exception diagnostics, and event-listener options through capture dispatch.
 
 ## Completed since the preceding handover
 
-- `fa3a20c` added writable `selectionStart`/`selectionEnd` and `setSelectionRange(start, end, direction)`. Script numbers use Web IDL unsigned-long conversion, clamp to the sanitized value, and snap offsets inside an extended grapheme backward to its preceding boundary. Endpoint setters preserve selection orientation. No JavaScript offset sidecar was added. DOM, script and browser-task tests cover Unicode ranges, conversion, clamping, unsupported states and later text replacement.
-- A fresh exact GPT-6 Luna High review of `fa3a20c` found P2: missing required `start` or `end` arguments were converted from `undefined` to zero. The reviewer did not run checks.
-- `cf81663` adds a required-argument check and regression assertions that zero-argument and one-argument calls throw without changing the current selection. A fresh exact GPT-6 Luna High review found no actionable findings; the reviewer ran the focused script test and `git diff --check` on the exact commit.
-- `c547616` committed this handover. Its fresh exact GPT-6 Luna High review found that the handover omitted its own commit and review record; the reviewer ran `git diff --check` and did not run tests. This correction records that result.
+- Text selection: `f9db38f`, `a96fc4d`, `98a04a0`, `4b84271`, `70d7b1a`, `348dc9d`. This added DOM-owned `none|forward|backward` direction, script `selectionDirection`, range defaults, and bounded FIFO delivery of bubbling `select` tasks after each task's microtask checkpoint.
+- CSS UI and decoration: `3fd81ae`, `ec2501e`, `8af21d2`, `a39d64e`, `1101d2e`, `5acf3d3`, `23da377`, `c58542c`, `b42d938`, `d435de1`, `5e70f2e`, `764b910`, `18ad031`, `86a4abd`. This added bounded outlines and offsets, caret color, text-decoration lines/color/style/shorthand, and predefined cursor keywords; individual boundaries and verification remain in their completed-target records below.
+- Runtime diagnostics: `3dd5505`, `eadb9ac` added bounded exception details and avoided invoking error accessors while inspecting them.
+- Event listener behavior: `366a896`, `ec6b811`, `7d15751`, `2b29f8f`, `0b93ccf`, `721aad5` added once, passive and capture options, option-getter-order coverage, object callbacks and capture/bubble dispatch with phases. The listener cap remains shared across ten event types; non-null `signal` remains rejected.
+- Fresh GPT-6 Luna High exact-commit reviews were completed before subsequent commits. Findings and corrections are recorded in the corresponding completed-target entries below. The `721aad5` reviewer found no capture-dispatch defect and flagged this stale handover as P2.
 
-## Commits created
+## Commits created since the preceding handover
 
-- `fa3a20c` — `dom: add bounded text input selection control`.
-- `cf81663` — `script: reject incomplete selection ranges`.
-- `c547616` — `docs: hand over selection direction target`.
+`f9db38f`, `a96fc4d`, `98a04a0`, `4b84271`, `70d7b1a`, `348dc9d`, `3fd81ae`, `ec2501e`, `8af21d2`, `a39d64e`, `3dd5505`, `eadb9ac`, `1101d2e`, `5acf3d3`, `23da377`, `c58542c`, `b42d938`, `d435de1`, `5e70f2e`, `764b910`, `18ad031`, `86a4abd`, `366a896`, `ec6b811`, `7d15751`, `2b29f8f`, `0b93ccf`, `721aad5`.
 
 ## Verification actually performed
 
-- The focused DOM grapheme-offset test, script selection API test, and browser-task selection-replacement test passed for `fa3a20c`.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0 for `fa3a20c`, including workspace/example tests, strict Clippy, formatting and local policy checks; all 121 interactive-demo tests passed.
-- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed for `fa3a20c`.
-- The focused script selection API test passed for `cf81663`; the full local check script exited 0, including all 121 interactive-demo tests. Formatting, diff hygiene and the no-hosted-CI check passed.
-- The `cf81663` reviewer independently ran the focused script selection API test and exact-commit diff check.
-- For `c547616`, `git diff --check` passed; its exact reviewer did not run tests.
+- For `721aad5`, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0, including workspace/example tests, all 94 `acro-script` tests, all 121 interactive-demo tests, strict Clippy and local policy checks. The six focused capture-dispatch tests passed.
+- For `721aad5`, `cargo fmt --all -- --check`, `./scripts/assert-no-ci.sh` and `git diff --check` passed. Its fresh exact-commit reviewer confirmed the diff check and reported no actionable code findings; it did not run tests.
+- Verification for earlier commits in this range is recorded in their corresponding completed-target entries below. No hosted CI was run or added.
 
 ## Verification not performed
 
-- No render smoke, visual selection check or native CUA run was performed for this slice.
-- No physical-device keyboard, pointer, text-entry or IME acceptance, Windows/Linux run, allocator/RSS measurement, full CSS 3.0 or ECMAScript 2026 conformance run, or broad real-page performance measurement was performed.
+- The packaged Preview CUA binding timed out in this session. No visual capture, native app interaction, physical keyboard/pointer/text-entry/IME acceptance, Windows/Linux verification, allocator/RSS measurement, full CSS 3.0 or ECMAScript 2026 conformance run, or broad real-page performance measurement was performed for the latest listener change.
 
 ## Before/after observations
 
-- Before `fa3a20c`, scripts could read ordered UTF-16 selection endpoints but could not set them. They can now set endpoints directly or through `setSelectionRange`; later committed text replaces the selected range.
-- Offsets clamp to the sanitized live value and floor-snap to grapheme boundaries. Required arguments are checked before conversion, so omitted endpoints no longer collapse the selection at zero.
-- The range remains stored in existing UTF-8 anchor/focus state; no code-unit offsets are retained.
+- Supported text-state inputs expose writable selection endpoints and direction; changed selections enqueue bounded `select` tasks. Direction remains in DOM-owned UTF-8 grapheme-safe state without a JavaScript offset sidecar.
+- The supported CSS UI/text-decoration subset now includes outlines, caret color, predefined cursors and bounded decoration line/color/style behavior documented below.
+- Event listeners support function and object callbacks plus `once`, `passive` and `capture`. Capture listeners run root-to-target, target capture precedes target non-capture listeners, and ancestor bubbling runs target-to-root. Events expose phases 1/2/3 during dispatch and 0 afterward. Callback-plus-capture identity controls duplicate registration and removal.
 
 ## Known limitations and risks
 
-- The implementation floor-snaps inside-grapheme offsets, which is an explicit bounded policy rather than exact platform selection behavior.
-- The model stores anchor/focus orientation only. At present, `setSelectionRange()` maps only the exact `backward` token to a backward range; omitted `none`, `forward`, and other direction strings map forward. The `selectionDirection` property and queued bubbling `select` event remain unsupported.
-- Only the supported text-state input exposes selection APIs. Textareas, forms, general WebIDL behavior and native IME delivery remain open.
-- CSS, JavaScript and browser interactivity remain bounded subsets; these commits do not establish full CSS 3.0, ECMAScript 2026 or product readiness. External-page JavaScript remains disabled pending process isolation, origin/resource policy and adversarial security validation.
+- JavaScript integration remains trusted-fixture-only. The DOM/WebIDL surface, event types and event targets are bounded; non-null listener `signal`, parser-discovered scripts and external-page JavaScript are unsupported. External scripts require process isolation, origin/resource policy and adversarial security validation.
+- Text selection uses the documented grapheme snapping policy and supported text-state input subset; native IME delivery, textareas, forms and broad platform input remain open.
+- CSS, JavaScript and application behavior remain subsets. This work does not establish full CSS 3.0, ECMAScript 2026 or production-browser readiness.
 
 ## Why this target stopped
 
-The bounded range-control API and its exact-review correction are locally green. The next useful selection slice is to represent the three script-visible selection directions correctly without retaining JavaScript code-unit offsets; event-task delivery remains a separate documented gap.
+The capture-phase implementation passed the full local gate and exact review found no code defects. The reviewer identified the stale mandatory handover, and Phase 7 omitted capture semantics; this correction resolves both before the next code target.
 
 ## Next bounded target
 
-Implement `selectionDirection` getter/setter state for supported text-state inputs and align `setSelectionRange()` with the HTML Standard's `none`, `forward` and `backward` semantics, including its omitted/invalid direction behavior. Preserve direction when endpoint properties change and keep the state DOM-owned, bounded and accurately accounted; do not add a JavaScript offset sidecar. Keep the queued bubbling `select` event explicit as a separate event-loop target until element-task scheduling is bounded. Test collapsed and non-collapsed selections, direction-only changes, endpoint writes, default direction and supported/unsupported input states against the [HTML text-control selection algorithms](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#textFieldSelection).
+Support `flex-wrap: wrap-reverse` for the existing horizontal row Flexbox subset. Preserve source order and each line's main-axis item order; reverse only the cross-axis stacking of the already-formed lines. Keep current fixed-main-size items, auto-height containers, fixed row/column gaps, per-line alignment and unsupported-case fallbacks. Do not add columns, definite-height wrapping, `align-content`, flexible sizing in wrapped rows or broader Flexbox behavior in this target. See the [CSS Flexible Box Layout Module Level 1 `flex-wrap` definition](https://www.w3.org/TR/css-flexbox-1/#flex-wrap-property).
 
 ## Plan for the next commit sequence
 
-1. Inspect the current DOM anchor/focus representation, wrapper descriptors, selection mutation paths and memory accounting; check the current HTML selection-direction algorithms.
-2. Choose a compact DOM-owned representation for `none`/`forward`/`backward`, preserving the existing grapheme-safe UTF-8 offsets and accounting for any retained capacity. Define how pointer, keyboard and script range mutations update direction.
-3. Implement the `selectionDirection` getter/setter and correct `setSelectionRange()` direction conversion/defaults. Add deterministic DOM, script and browser-task tests for range extent, direction changes, collapsed ranges, endpoint writes, keyboard changes and unsupported input states. Update architecture, performance, test and evidence docs; keep the queued `select` event limitation explicit.
-4. Run focused tests, the full local gate, formatting and local policy checks; inspect the complete diff and commit one coherent concern. Obtain a fresh GPT-6 Luna High review of that exact commit before any subsequent commit.
-5. Fix actionable review findings in their own commits, each followed by a fresh exact-commit review. Update and commit this handover before stopping.
+1. Re-read the `FlexWrap` style/cascade path, `build_flex_context` and `build_wrapped_flex_context`, the Flexbox architecture/evidence/testing/performance notes, and the current W3C `flex-wrap` definition. Confirm that the branch still has only the documented horizontal row subset.
+2. Add the `wrap-reverse` computed value and parser/cascade tests. Extend wrapped-line positioning to mirror line placement inside the auto-height content box without changing line formation, main-axis order or per-line alignment. Reuse the existing flex-item buffer and update retained-capacity accounting only if storage changes.
+3. Add layout/scene tests for multiple lines with unequal heights, fixed gaps, width boundaries, an oversized first item, hidden children, downstream block placement and link/hit geometry. Pin block-flow fallback for unsupported wrapped sizing and child cases.
+4. Update Flexbox architecture, roadmap, evidence, testing and performance notes with the exact subset and storage observations. Run focused style/layout/scene tests, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh`, formatting, diff hygiene and the no-hosted-CI guard; inspect available render smoke output for comparability.
+5. Commit this concern as one reviewable change, then obtain a fresh GPT-6 Luna High review of that exact commit before creating another commit. Address actionable findings separately and review each correction commit before proceeding.
 
 ## Invariants to preserve
 
-- Selection endpoints remain DOM-owned UTF-8 grapheme-safe offsets; do not retain JavaScript code-unit offsets.
-- Value writes/edit defaults, pointer and keyboard selection, `input.select()`, endpoint setters, mutation revisions, memory accounting and snapshot ownership remain coherent.
-- Keep event-task scheduling bounded; do not imply that the standard queued `select` event is implemented.
-- Preserve fixed queue capacities, owner-thread event dispatch, the disabled external-page script policy, absent hosted CI, and the no-PR/no-push rule.
-
-## Recommended first actions
-
-1. Read the official HTML text-control selection algorithms and inspect all `set_text_input_selection_offsets` call sites.
-2. Trace current selection orientation across API, keyboard, pointer and committed-text paths; identify the smallest state representation and exact memory-stat updates it needs.
-3. Add the DOM and binding tests with the state change, then run the full local gate and exact-diff review before committing.
+- Reversing cross-axis line placement must not reorder DOM children, line contents, horizontal item order, event targets, link identity or tree order.
+- Keep main-size eligibility, auto-height/known-cross-size constraints, row/column gap behavior, hidden-item handling and block-flow fallback deterministic.
+- Preserve bounded `FlexItem` ownership and retained-capacity accounting; do not add per-frame heap churn or unreported retained storage.
+- Keep external-page scripts disabled, hosted CI absent, and the no-PR/no-push rule in force.
 
 ## Do not assume
 
-- Do not infer physical keyboard, pointer or text-entry acceptance from native render captures.
+- Do not infer native keyboard, pointer, text-entry or IME acceptance from render captures or synthetic tasks.
 - Do not infer broad CSS 3.0 or ECMAScript 2026 conformance from selected features.
-- Do not claim full product readiness from this selection slice; the engine and native interaction roadmap remains broader.
-- Do not treat older render captures as verification of a later interaction change.
-- Do not treat UTF-8 byte offsets as UTF-16 code-unit offsets.
+- Do not claim production browsing readiness from the trusted-fixture runtime.
+- Do not treat older render captures as verification of a later behavior change.
 
 ## PR / CI constraints
 
