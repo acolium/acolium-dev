@@ -1901,19 +1901,57 @@ pub fn hit_text_input_caret(
 ) -> Option<(NodeId, usize)> {
     let point = viewport.page_position(window_position)?;
     let region = scene.hit_test_text_input_region(point, Point::default())?;
-    let Some(source_id) = region.source else {
-        return (region.range.len == 0).then_some((region.node, 0));
+    let line = region
+        .lines
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .min_by(|left, right| {
+            let vertical_distance = |line: &acro_layout::TextInputHitLine| {
+                let top = line.rect.origin.y;
+                let bottom = top + line.rect.size.height;
+                if point.y < top {
+                    top - point.y
+                } else if point.y > bottom {
+                    point.y - bottom
+                } else {
+                    0.0
+                }
+            };
+            vertical_distance(left)
+                .total_cmp(&vertical_distance(right))
+                .then_with(|| right.rect.origin.y.total_cmp(&left.rect.origin.y))
+        });
+    let (source_id, range, shaped_text, text_origin_x, text_width) = line.map_or(
+        (
+            region.source,
+            region.range,
+            region.shaped_text,
+            region.text_origin_x,
+            region.text_width,
+        ),
+        |line| {
+            (
+                line.source,
+                line.range,
+                line.shaped_text,
+                line.text_origin_x,
+                line.text_width,
+            )
+        },
+    );
+    let Some(source_id) = source_id else {
+        return (range.len == 0).then_some((region.node, range.start as usize));
     };
     let source = scene.text_source(source_id)?;
-    let start = region.range.start as usize;
-    let end = start.checked_add(region.range.len as usize)?;
+    let start = range.start as usize;
+    let end = start.checked_add(range.len as usize)?;
     let text = source.get(start..end)?;
-    let local_x = point.x - region.text_origin_x;
-    let offset = region
-        .shaped_text
+    let local_x = point.x - text_origin_x;
+    let offset = shaped_text
         .and_then(|shaped_id| scene.shaped_text(shaped_id))
-        .and_then(|shaped| shaped_caret_offset(shaped, region.range, local_x))
-        .or_else(|| fallback_caret_offset(text, start, region.text_width, local_x))?;
+        .and_then(|shaped| shaped_caret_offset(shaped, range, local_x))
+        .or_else(|| fallback_caret_offset(text, start, text_width, local_x))?;
     let offset = nearest_grapheme_boundary(source, offset, start, end)?;
     (source.is_char_boundary(offset)).then_some((region.node, offset))
 }
@@ -2820,7 +2858,7 @@ mod tests {
     use super::{ElementClickController, ElementKeyboardController};
     use acro_foundation::{Cursor, NodeId};
     use acro_geometry::{CornerMask, Point, Rect};
-    use acro_layout::{CopyTextNode, TextInputHitFragment};
+    use acro_layout::{CopyTextNode, TextInputHitFragment, TextInputHitLine};
     use acro_paint::{HitTestItem, ImageHitRegion, LinkHitRegion, TextHitRegion};
     use acro_platform::{CursorStyle, PointerButton};
     use acro_scene::{OverlayRect, Scene};
@@ -2957,6 +2995,60 @@ mod tests {
                     len: text.map_or(0, |text| u32::try_from(text.len()).unwrap()),
                 },
                 shaped_text,
+                lines: None,
+            }),
+            hit_test_items: vec![HitTestItem::Box {
+                node,
+                rect,
+                clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                pointer_enabled: true,
+                border_radii: [acro_geometry::CornerRadius::default(); 4],
+                border_radius_corners: CornerMask::ALL,
+                cursor: Cursor::Auto,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+        scene
+    }
+
+    fn scene_with_multiline_input_hit() -> Scene {
+        let mut resources = TextResourcesBuilder::default();
+        let source = resources.push("ab\ncd").unwrap();
+        let node = NodeId::from_index(1).unwrap();
+        let rect = Rect::new(10.0, 20.0, 40.0, 20.0);
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_input_hit_region: Some(TextInputHitFragment {
+                node,
+                rect,
+                text_origin_x: 12.0,
+                text_width: 16.0,
+                source: Some(source),
+                range: TextRange { start: 0, len: 2 },
+                shaped_text: None,
+                lines: Some(
+                    vec![
+                        TextInputHitLine {
+                            rect: Rect::new(10.0, 20.0, 40.0, 10.0),
+                            text_origin_x: 12.0,
+                            text_width: 16.0,
+                            source: Some(source),
+                            range: TextRange { start: 0, len: 2 },
+                            shaped_text: None,
+                        },
+                        TextInputHitLine {
+                            rect: Rect::new(10.0, 30.0, 40.0, 10.0),
+                            text_origin_x: 12.0,
+                            text_width: 16.0,
+                            source: Some(source),
+                            range: TextRange { start: 3, len: 2 },
+                            shaped_text: None,
+                        },
+                    ]
+                    .into(),
+                ),
             }),
             hit_test_items: vec![HitTestItem::Box {
                 node,
@@ -3939,6 +4031,28 @@ mod tests {
         assert_eq!(
             hit_text_input_caret(&empty, viewport, Point::new(20.0, 25.0)),
             Some((node, 0))
+        );
+    }
+
+    #[test]
+    fn textarea_pointer_hits_use_the_nearest_visual_row() {
+        let scene = scene_with_multiline_input_hit();
+        let node = NodeId::from_index(1).unwrap();
+
+        assert_eq!(
+            hit_text_input_caret(&scene, viewport(), Point::new(31.0, 25.0)),
+            Some((node, 2)),
+            "a click in the first row resolves against its hard-line range"
+        );
+        assert_eq!(
+            hit_text_input_caret(&scene, viewport(), Point::new(31.0, 35.0)),
+            Some((node, 5)),
+            "a click in the second row resolves after the newline"
+        );
+        assert_eq!(
+            hit_text_input_caret(&scene, viewport(), Point::new(31.0, 30.0)),
+            Some((node, 5)),
+            "a pointer exactly at a row boundary chooses the following row"
         );
     }
 

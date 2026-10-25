@@ -353,12 +353,15 @@ pub fn build_display_list_with_images(
         } else {
             0
         });
-    let command_capacity =
-        command_capacity.saturating_add(if layout.text_input_selection.is_some() {
-            3
-        } else {
-            0
-        });
+    let command_capacity = command_capacity.saturating_add(
+        layout.text_input_selection.as_ref().map_or(0, |selection| {
+            selection
+                .additional_rects
+                .len()
+                .saturating_add(1)
+                .saturating_mul(3)
+        }),
+    );
     let (outline_command_capacity, outlined_fragment_count) =
         layout
             .boxes
@@ -799,16 +802,21 @@ pub fn build_display_list_with_images(
                     &mut pending_line_through_color,
                     &mut pending_line_through_style,
                 );
-                if let Some(selection) = layout.text_input_selection {
+                if let Some(selection) = layout.text_input_selection.as_ref() {
                     let selection_clip = clip_rect.map_or(Some(selection.clip_rect), |parent| {
                         parent.intersection(selection.clip_rect)
                     });
-                    if is_visible_rect(selection.rect, selection_clip) {
+                    for rect in
+                        std::iter::once(&selection.rect).chain(selection.additional_rects.iter())
+                    {
+                        if !is_visible_rect(*rect, selection_clip) {
+                            continue;
+                        }
                         commands.push(DisplayCommand::SetClip {
                             rect: selection_clip,
                         });
                         commands.push(DisplayCommand::FillRect {
-                            rect: selection.rect,
+                            rect: *rect,
                             color: Color::rgb(173, 216, 255),
                         });
                         commands.push(DisplayCommand::SetClip { rect: clip_rect });
@@ -909,7 +917,7 @@ pub fn build_display_list_with_images(
         link_hit_regions,
         image_hit_regions,
         text_hit_regions,
-        text_input_hit_region: layout.text_input_hit_fragment,
+        text_input_hit_region: layout.text_input_hit_fragment.clone(),
         hit_test_items,
         copy_text_nodes: layout.copy_text_nodes.clone(),
         canvas_cursor: layout.canvas_cursor,
@@ -2041,7 +2049,7 @@ mod tests {
         );
         let layout =
             layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
-        let selection = layout.text_input_selection.unwrap();
+        let selection = layout.text_input_selection.as_ref().unwrap();
         let display = build_display_list(&layout);
         let fill_index = display
             .commands
@@ -2072,6 +2080,66 @@ mod tests {
                 .iter()
                 .all(|region| region.node != input)
         );
+    }
+
+    #[test]
+    fn focused_textarea_paints_each_selected_visual_row_before_text() {
+        let mut document =
+            parse("<textarea id='field' rows='3' cols='4'>ab\ncd\n</textarea>").unwrap();
+        let input = document
+            .node_ids()
+            .find(|&node| document.text_input_caret_offset(node).is_some())
+            .unwrap();
+        for _ in 0..4 {
+            assert_eq!(
+                document.move_text_input_caret_with_selection(
+                    input,
+                    TextInputCaretMove::Right,
+                    true,
+                ),
+                Ok(true)
+            );
+        }
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let selection = layout.text_input_selection.as_ref().unwrap();
+        assert_eq!(selection.additional_rects.len(), 1);
+        let display = build_display_list(&layout);
+        let selected_rects = display
+            .commands
+            .iter()
+            .enumerate()
+            .filter_map(|(index, command)| match command {
+                DisplayCommand::FillRect { rect, color } if *color == Color::rgb(173, 216, 255) => {
+                    Some((index, *rect))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let text_index = display
+            .commands
+            .iter()
+            .position(|command| matches!(command, DisplayCommand::DrawText { .. }))
+            .unwrap();
+
+        assert_eq!(
+            selected_rects
+                .iter()
+                .map(|(_, rect)| *rect)
+                .collect::<Vec<_>>(),
+            std::iter::once(&selection.rect)
+                .chain(selection.additional_rects.iter())
+                .copied()
+                .collect::<Vec<_>>()
+        );
+        assert!(selected_rects.iter().all(|(index, _)| *index < text_index));
     }
 
     #[test]

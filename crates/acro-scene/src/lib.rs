@@ -812,7 +812,7 @@ impl Scene {
         self.text_hit_regions.clear();
         self.text_hit_regions
             .extend_from_slice(&display_list.text_hit_regions);
-        self.text_input_hit_region = display_list.text_input_hit_region;
+        self.text_input_hit_region = display_list.text_input_hit_region.clone();
         self.hit_test_items.clear();
         self.hit_test_items
             .extend_from_slice(&display_list.hit_test_items);
@@ -1006,7 +1006,7 @@ mod tests {
         );
         let layout =
             layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
-        let region = layout.text_input_hit_fragment.unwrap();
+        let region = layout.text_input_hit_fragment.as_ref().unwrap();
         let point = Point::new(
             region.rect.origin.x + region.rect.size.width * 0.5,
             region.rect.origin.y + region.rect.size.height * 0.5,

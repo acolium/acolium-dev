@@ -187,14 +187,26 @@ pub struct TextInputCaretFragment {
     pub color: Color,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TextInputSelectionFragment {
     pub node: NodeId,
     pub rect: Rect,
+    pub additional_rects: Vec<Rect>,
     pub clip_rect: Rect,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextInputHitLine {
+    /// The visual row used to choose a caret line from a pointer's vertical position.
+    pub rect: Rect,
+    pub text_origin_x: f32,
+    pub text_width: f32,
+    pub source: Option<TextResourceId>,
+    pub range: TextRange,
+    pub shaped_text: Option<ShapedTextId>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct TextInputHitFragment {
     pub node: NodeId,
     pub rect: Rect,
@@ -203,6 +215,8 @@ pub struct TextInputHitFragment {
     pub source: Option<TextResourceId>,
     pub range: TextRange,
     pub shaped_text: Option<ShapedTextId>,
+    /// Bounded visual rows for a multiline control; empty for a single-line input.
+    pub lines: Option<Arc<[TextInputHitLine]>>,
 }
 
 pub struct ClipContextCursor<'a> {
@@ -857,7 +871,9 @@ fn layout_document_with_tab_refinement_limit(
                             measurement.text_size.width,
                             measurement.text_size.height,
                         );
-                        let caret_advance = if styles.focus_target() == Some(node_id) {
+                        let focused = styles.focus_target() == Some(node_id);
+                        let multiline = measurement.multiline;
+                        let caret_advance = if focused && !multiline {
                             document
                                 .text_input_caret_offset(node_id)
                                 .map(|offset| {
@@ -874,7 +890,7 @@ fn layout_document_with_tab_refinement_limit(
                         } else {
                             None
                         };
-                        let selection_advances = if styles.focus_target() == Some(node_id) {
+                        let selection_advances = if focused && !multiline {
                             if let Some((start, end)) = document.text_input_selection_range(node_id)
                             {
                                 let start = start.min(measurement.rendered_value_len);
@@ -966,13 +982,16 @@ fn layout_document_with_tab_refinement_limit(
                                 text_input_selection_seed = Some(TextInputSelectionSeed {
                                     node: node_id,
                                     box_index,
-                                    x_from_outer: border_left
-                                        + style.padding_left
-                                        + text_alignment_offset
-                                        + selection_start,
-                                    y_from_outer: text_top_from_outer_top,
-                                    width: selection_width,
-                                    height: measurement.text_size.height,
+                                    rect: TextInputSelectionRectSeed {
+                                        x_from_outer: border_left
+                                            + style.padding_left
+                                            + text_alignment_offset
+                                            + selection_start,
+                                        y_from_outer: text_top_from_outer_top,
+                                        width: selection_width,
+                                        height: measurement.text_size.height,
+                                    },
+                                    additional_rects: Vec::new(),
                                     content_left_from_outer: border_left + style.padding_left,
                                     content_top_from_outer: content_top_inset,
                                     content_size: Size::new(
@@ -982,6 +1001,11 @@ fn layout_document_with_tab_refinement_limit(
                                 });
                             }
                         }
+                        let mut text_input_lines = Vec::with_capacity(if focused && multiline {
+                            measurement.visible_line_count.min(8)
+                        } else {
+                            0
+                        });
                         let text_index = append_text_input_fragment(
                             TextInputFragmentContext {
                                 node: node_id,
@@ -995,11 +1019,68 @@ fn layout_document_with_tab_refinement_limit(
                                 rect: text_rect,
                                 clip_rect: content_rect,
                                 baseline_y: text_baseline_y,
+                                outer_origin_x,
+                                outer_origin_y,
                             },
                             &mut text_sources,
                             &mut output.text,
+                            (focused && multiline).then_some(&mut text_input_lines),
                         )?;
-                        if styles.focus_target() == Some(node_id) {
+                        if focused && multiline {
+                            if let Some(offset) = document.text_input_caret_offset(node_id) {
+                                if let Some((x, y, height)) = text_input_line_caret_position(
+                                    value,
+                                    offset,
+                                    &text_input_lines,
+                                    style,
+                                    measurer,
+                                )? {
+                                    text_input_caret_seed = Some(TextInputCaretSeed {
+                                        node: node_id,
+                                        box_index,
+                                        caret_x_from_outer: x,
+                                        caret_y_from_outer: y,
+                                        caret_height: height,
+                                        content_left_from_outer: border_left + style.padding_left,
+                                        content_top_from_outer: content_top_inset,
+                                        content_size: Size::new(
+                                            measurement.content_width,
+                                            measurement.content_height,
+                                        ),
+                                        color: style.caret_color.used_color(style.color),
+                                    });
+                                }
+                            }
+                            if let Some((start, end)) = document.text_input_selection_range(node_id)
+                            {
+                                let start = start.min(measurement.rendered_value_len);
+                                let end = end.min(measurement.rendered_value_len);
+                                let rects = text_input_line_selection_rects(
+                                    value,
+                                    start.min(end),
+                                    start.max(end),
+                                    &text_input_lines,
+                                    style,
+                                    measurer,
+                                )?;
+                                let mut rects = rects.into_iter();
+                                if let Some(rect) = rects.next() {
+                                    text_input_selection_seed = Some(TextInputSelectionSeed {
+                                        node: node_id,
+                                        box_index,
+                                        rect,
+                                        additional_rects: rects.collect(),
+                                        content_left_from_outer: border_left + style.padding_left,
+                                        content_top_from_outer: content_top_inset,
+                                        content_size: Size::new(
+                                            measurement.content_width,
+                                            measurement.content_height,
+                                        ),
+                                    });
+                                }
+                            }
+                        }
+                        if focused {
                             let (source, range, shaped_text) = text_index
                                 .and_then(|index| output.text.get(index))
                                 .map_or((None, TextRange { start: 0, len: 0 }, None), |fragment| {
@@ -1010,9 +1091,15 @@ fn layout_document_with_tab_refinement_limit(
                                 box_index,
                                 text_origin_x_from_outer: text_rect.origin.x - outer_origin_x,
                                 text_width: text_rect.size.width,
+                                content_left_from_outer: border_left + style.padding_left,
+                                content_size: Size::new(
+                                    measurement.content_width,
+                                    measurement.content_height,
+                                ),
                                 source,
                                 range,
                                 shaped_text,
+                                lines: text_input_lines,
                             });
                         }
                         flow.inline_image_alignments.push(InlineImageAlignment {
@@ -1838,14 +1925,31 @@ fn layout_document_with_tab_refinement_limit(
     });
     output.text_input_selection = text_input_selection_seed.and_then(|seed| {
         let outer_rect = output.boxes.get(seed.box_index)?.rect;
+        let make_rect = |rect: TextInputSelectionRectSeed| {
+            Rect::new(
+                outer_rect.origin.x + rect.x_from_outer,
+                outer_rect.origin.y + rect.y_from_outer,
+                rect.width,
+                rect.height,
+            )
+        };
+        let valid_rect = |rect: &Rect| {
+            rect.origin.x.is_finite()
+                && rect.origin.y.is_finite()
+                && rect.size.width.is_finite()
+                && rect.size.width > 0.0
+                && rect.size.height.is_finite()
+                && rect.size.height > 0.0
+        };
+        let mut rects = std::iter::once(seed.rect).chain(seed.additional_rects);
+        let rect = make_rect(rects.next()?);
+        if !valid_rect(&rect) {
+            return None;
+        }
         let selection = TextInputSelectionFragment {
             node: seed.node,
-            rect: Rect::new(
-                outer_rect.origin.x + seed.x_from_outer,
-                outer_rect.origin.y + seed.y_from_outer,
-                seed.width,
-                seed.height,
-            ),
+            rect,
+            additional_rects: rects.map(make_rect).filter(valid_rect).collect(),
             clip_rect: Rect::new(
                 outer_rect.origin.x + seed.content_left_from_outer,
                 outer_rect.origin.y + seed.content_top_from_outer,
@@ -1853,13 +1957,7 @@ fn layout_document_with_tab_refinement_limit(
                 seed.content_size.height,
             ),
         };
-        (selection.rect.origin.x.is_finite()
-            && selection.rect.origin.y.is_finite()
-            && selection.rect.size.width.is_finite()
-            && selection.rect.size.width > 0.0
-            && selection.rect.size.height.is_finite()
-            && selection.rect.size.height > 0.0
-            && selection.clip_rect.origin.x.is_finite()
+        (selection.clip_rect.origin.x.is_finite()
             && selection.clip_rect.origin.y.is_finite()
             && selection.clip_rect.size.width.is_finite()
             && selection.clip_rect.size.height.is_finite())
@@ -1867,6 +1965,29 @@ fn layout_document_with_tab_refinement_limit(
     });
     output.text_input_hit_fragment = text_input_hit_seed.and_then(|seed| {
         let outer_rect = output.boxes.get(seed.box_index)?.rect;
+        let lines = if seed.lines.is_empty() {
+            None
+        } else {
+            Some(
+                seed.lines
+                    .into_iter()
+                    .map(|line| TextInputHitLine {
+                        rect: Rect::new(
+                            outer_rect.origin.x + seed.content_left_from_outer,
+                            outer_rect.origin.y + line.y_from_outer,
+                            seed.content_size.width,
+                            line.line_height,
+                        ),
+                        text_origin_x: outer_rect.origin.x + line.text_origin_x_from_outer,
+                        text_width: line.text_width,
+                        source: line.source,
+                        range: line.range,
+                        shaped_text: line.shaped_text,
+                    })
+                    .collect::<Vec<_>>()
+                    .into(),
+            )
+        };
         let fragment = TextInputHitFragment {
             node: seed.node,
             rect: outer_rect,
@@ -1875,6 +1996,7 @@ fn layout_document_with_tab_refinement_limit(
             source: seed.source,
             range: seed.range,
             shaped_text: seed.shaped_text,
+            lines,
         };
         (fragment.text_origin_x.is_finite()).then_some(fragment)
     });
@@ -1922,7 +2044,10 @@ fn layout_document_with_tab_refinement_limit(
         &output.images,
         &output.text,
         TextInputPaintNodes {
-            selection: output.text_input_selection.map(|selection| selection.node),
+            selection: output
+                .text_input_selection
+                .as_ref()
+                .map(|selection| selection.node),
             caret: output.text_input_caret.map(|caret| caret.node),
         },
         &node_order,
@@ -2360,28 +2485,47 @@ struct TextInputCaretSeed {
     color: Color,
 }
 
-#[derive(Clone, Copy)]
 struct TextInputSelectionSeed {
     node: NodeId,
     box_index: usize,
-    x_from_outer: f32,
-    y_from_outer: f32,
-    width: f32,
-    height: f32,
+    rect: TextInputSelectionRectSeed,
+    additional_rects: Vec<TextInputSelectionRectSeed>,
     content_left_from_outer: f32,
     content_top_from_outer: f32,
     content_size: Size,
 }
 
 #[derive(Clone, Copy)]
+struct TextInputSelectionRectSeed {
+    x_from_outer: f32,
+    y_from_outer: f32,
+    width: f32,
+    height: f32,
+}
+
 struct TextInputHitSeed {
     node: NodeId,
     box_index: usize,
     text_origin_x_from_outer: f32,
     text_width: f32,
+    content_left_from_outer: f32,
+    content_size: Size,
     source: Option<TextResourceId>,
     range: TextRange,
     shaped_text: Option<ShapedTextId>,
+    lines: Vec<TextInputHitLineSeed>,
+}
+
+struct TextInputHitLineSeed {
+    text_origin_x_from_outer: f32,
+    y_from_outer: f32,
+    line_height: f32,
+    text_width: f32,
+    source: Option<TextResourceId>,
+    range: TextRange,
+    shaped_text: Option<ShapedTextId>,
+    shaped: Option<Arc<ShapedText>>,
+    hard_break_after: bool,
 }
 
 fn measure_text_input(
@@ -2538,14 +2682,32 @@ fn text_input_caret_advance(
     style: ComputedStyle,
     measurer: &dyn TextMeasurer,
 ) -> Result<Option<f32>, LayoutError> {
-    if offset > measurement.rendered_value_len || !value.is_char_boundary(offset) {
+    text_input_caret_advance_for_shape(
+        value,
+        offset,
+        measurement.rendered_value_len,
+        measurement.shaped.as_deref(),
+        style,
+        measurer,
+    )
+}
+
+fn text_input_caret_advance_for_shape(
+    value: &str,
+    offset: usize,
+    rendered_value_len: usize,
+    shaped: Option<&ShapedText>,
+    style: ComputedStyle,
+    measurer: &dyn TextMeasurer,
+) -> Result<Option<f32>, LayoutError> {
+    if offset > rendered_value_len || !value.is_char_boundary(offset) {
         return Ok(None);
     }
     if offset == 0 {
         return Ok(Some(0.0));
     }
 
-    if let Some(shaped) = measurement.shaped.as_deref() {
+    if let Some(shaped) = shaped {
         let mut advance = 0.0_f32;
         for run in &shaped.runs {
             if run.direction != TextDirection::LeftToRight {
@@ -2556,7 +2718,7 @@ fn text_input_caret_advance(
                 let end = start
                     .checked_add(glyph.cluster.len as usize)
                     .ok_or(LayoutError::InvalidTextMetrics)?;
-                if end > measurement.rendered_value_len
+                if end > rendered_value_len
                     || !value.is_char_boundary(start)
                     || !value.is_char_boundary(end)
                 {
@@ -2618,6 +2780,117 @@ fn text_input_caret_advance(
         return Err(LayoutError::InvalidTextMetrics);
     }
     Ok(Some(measured.width))
+}
+
+fn text_input_line_caret_position(
+    value: &str,
+    offset: usize,
+    lines: &[TextInputHitLineSeed],
+    style: ComputedStyle,
+    measurer: &dyn TextMeasurer,
+) -> Result<Option<(f32, f32, f32)>, LayoutError> {
+    for (index, line) in lines.iter().enumerate() {
+        let start = line.range.start as usize;
+        let end = start
+            .checked_add(line.range.len as usize)
+            .ok_or(LayoutError::InvalidTextMetrics)?;
+        if offset < start || offset > end {
+            continue;
+        }
+        if offset == end
+            && !line.hard_break_after
+            && lines
+                .get(index + 1)
+                .is_some_and(|next| next.range.start as usize == offset)
+        {
+            continue;
+        }
+        let Some(text) = value.get(start..end) else {
+            return Err(LayoutError::InvalidTextMetrics);
+        };
+        let Some(advance) = text_input_caret_advance_for_shape(
+            text,
+            offset - start,
+            text.len(),
+            line.shaped.as_deref(),
+            style,
+            measurer,
+        )?
+        else {
+            return Ok(None);
+        };
+        return Ok(Some((
+            line.text_origin_x_from_outer + advance,
+            line.y_from_outer,
+            line.line_height,
+        )));
+    }
+    Ok(None)
+}
+
+fn text_input_line_selection_rects(
+    value: &str,
+    selection_start: usize,
+    selection_end: usize,
+    lines: &[TextInputHitLineSeed],
+    style: ComputedStyle,
+    measurer: &dyn TextMeasurer,
+) -> Result<Vec<TextInputSelectionRectSeed>, LayoutError> {
+    if selection_start >= selection_end {
+        return Ok(Vec::new());
+    }
+    let mut rects = Vec::with_capacity(lines.len().min(8));
+    for line in lines {
+        let start = line.range.start as usize;
+        let end = start
+            .checked_add(line.range.len as usize)
+            .ok_or(LayoutError::InvalidTextMetrics)?;
+        let selected_start = selection_start.max(start).min(end);
+        let selected_end = selection_end.min(end);
+        let break_selected = line.hard_break_after
+            && selection_start <= end
+            && selection_end > end
+            && value.as_bytes().get(end) == Some(&b'\n');
+        if selected_start >= selected_end && !break_selected {
+            continue;
+        }
+        let Some(text) = value.get(start..end) else {
+            return Err(LayoutError::InvalidTextMetrics);
+        };
+        let Some(start_advance) = text_input_caret_advance_for_shape(
+            text,
+            selected_start - start,
+            text.len(),
+            line.shaped.as_deref(),
+            style,
+            measurer,
+        )?
+        else {
+            continue;
+        };
+        let Some(end_advance) = text_input_caret_advance_for_shape(
+            text,
+            selected_end - start,
+            text.len(),
+            line.shaped.as_deref(),
+            style,
+            measurer,
+        )?
+        else {
+            continue;
+        };
+        let left = start_advance.min(end_advance);
+        let width = (start_advance - end_advance).abs() + if break_selected { 1.0 } else { 0.0 };
+        if width > 0.0 {
+            rects.push(TextInputSelectionRectSeed {
+                x_from_outer: line.text_origin_x_from_outer + left,
+                y_from_outer: line.y_from_outer,
+                width,
+                height: line.line_height,
+            });
+        }
+    }
+    Ok(rects)
 }
 
 fn text_input_rendered_prefix_len(value: &str, maximum_characters: usize) -> usize {
@@ -2723,6 +2996,8 @@ struct TextInputFragmentGeometry {
     rect: Rect,
     clip_rect: Rect,
     baseline_y: f32,
+    outer_origin_x: f32,
+    outer_origin_y: f32,
 }
 
 struct TextInputFragmentContext<'a> {
@@ -2739,8 +3014,24 @@ fn append_text_input_fragment(
     geometry: TextInputFragmentGeometry,
     text_resources: &mut TextResourcesBuilder,
     fragments: &mut Vec<TextFragment>,
+    mut hit_lines: Option<&mut Vec<TextInputHitLineSeed>>,
 ) -> Result<Option<usize>, LayoutError> {
     if measurement.rendered_value_len == 0 {
+        if measurement.multiline {
+            if let Some(lines) = hit_lines.as_deref_mut() {
+                lines.push(TextInputHitLineSeed {
+                    text_origin_x_from_outer: geometry.rect.origin.x - geometry.outer_origin_x,
+                    y_from_outer: geometry.rect.origin.y - geometry.outer_origin_y,
+                    line_height: measurement.text_metrics.line_height,
+                    text_width: 0.0,
+                    source: None,
+                    range: TextRange { start: 0, len: 0 },
+                    shaped_text: None,
+                    shaped: None,
+                    hard_break_after: false,
+                });
+            }
+        }
         return Ok(None);
     }
     if measurement.multiline {
@@ -2756,6 +3047,24 @@ fn append_text_input_fragment(
                 break;
             }
             if source_line.is_empty() {
+                if let Some(lines) = hit_lines.as_deref_mut() {
+                    lines.push(TextInputHitLineSeed {
+                        text_origin_x_from_outer: geometry.rect.origin.x - geometry.outer_origin_x,
+                        y_from_outer: geometry.rect.origin.y - geometry.outer_origin_y
+                            + visible_line_index as f32 * measurement.text_metrics.line_height,
+                        line_height: measurement.text_metrics.line_height,
+                        text_width: 0.0,
+                        source: Some(source),
+                        range: TextRange {
+                            start: u32::try_from(hard_line_start)
+                                .map_err(|_| LayoutError::TextNodeTooLarge)?,
+                            len: 0,
+                        },
+                        shaped_text: None,
+                        shaped: None,
+                        hard_break_after: hard_line_start < rendered_value.len(),
+                    });
+                }
                 visible_line_index += 1;
                 hard_line_start = hard_line_start
                     .saturating_add(source_line.len())
@@ -2786,10 +3095,11 @@ fn append_text_input_fragment(
                 WordBreakMode::Normal,
                 &mut context.scratch.line_plan,
             )?;
-            for line in planned_lines
-                .iter()
-                .take(measurement.visible_line_count - visible_line_index)
-            {
+            for line in planned_lines.iter().take(
+                measurement
+                    .visible_line_count
+                    .saturating_sub(visible_line_index),
+            ) {
                 let line_start = line.range.start as usize;
                 let line_end = line_start + line.range.len as usize;
                 let line_text = source_line
@@ -2826,9 +3136,31 @@ fn append_text_input_fragment(
                     let source_start = u32::try_from(hard_line_start + line_start)
                         .map_err(|_| LayoutError::TextNodeTooLarge)?;
                     let shaped_text = shaped
+                        .as_ref()
+                        .map(Arc::clone)
                         .map(|shaped| text_resources.push_shaped(shaped))
                         .transpose()
                         .map_err(|_| LayoutError::TooManyTextResources)?;
+                    if let Some(lines) = hit_lines.as_deref_mut() {
+                        lines.push(TextInputHitLineSeed {
+                            text_origin_x_from_outer: geometry.rect.origin.x
+                                - geometry.outer_origin_x,
+                            y_from_outer: geometry.rect.origin.y - geometry.outer_origin_y
+                                + visible_line_index as f32 * measurement.text_metrics.line_height,
+                            line_height: measurement.text_metrics.line_height,
+                            text_width: size.width,
+                            source: Some(source),
+                            range: TextRange {
+                                start: u32::try_from(hard_line_start + line_start)
+                                    .map_err(|_| LayoutError::TextNodeTooLarge)?,
+                                len: range_len,
+                            },
+                            shaped_text,
+                            shaped: shaped.clone(),
+                            hard_break_after: line_end == source_line.len()
+                                && hard_line_start + source_line.len() < rendered_value.len(),
+                        });
+                    }
                     let index = fragments.len();
                     fragments.push(TextFragment {
                         node: context.node,
@@ -11538,6 +11870,98 @@ mod tests {
                 <= selection.clip_rect.origin.x + selection.clip_rect.size.width
         );
         assert!(selection_index < text_index && text_index < caret_index);
+    }
+
+    #[test]
+    fn focused_textarea_caret_and_selection_follow_hard_line_rows() {
+        let mut document =
+            parse("<textarea id='field' rows='3' cols='4'>ab\ncd\n</textarea>").unwrap();
+        let textarea = node_with_id(&document, "field");
+        for _ in 0..4 {
+            assert_eq!(
+                document.move_text_input_caret_with_selection(
+                    textarea,
+                    TextInputCaretMove::Right,
+                    true,
+                ),
+                Ok(true)
+            );
+        }
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(textarea),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let hit = layout.text_input_hit_fragment.as_ref().unwrap();
+        let lines = hit.lines.as_deref().unwrap();
+        let caret = layout.text_input_caret.unwrap();
+        let selection = layout.text_input_selection.as_ref().unwrap();
+
+        assert_eq!(lines.len(), 3);
+        assert_eq!(
+            lines
+                .iter()
+                .map(|line| (line.range.start, line.range.len))
+                .collect::<Vec<_>>(),
+            [(0, 2), (3, 2), (6, 0)]
+        );
+        assert_eq!(caret.rect.origin.y, lines[1].rect.origin.y);
+        assert_eq!(caret.rect.origin.x, lines[1].text_origin_x + 8.0);
+        assert_eq!(selection.additional_rects.len(), 1);
+        assert_eq!(selection.rect.origin.y, lines[0].rect.origin.y);
+        assert_eq!(
+            selection.additional_rects[0].origin.y,
+            lines[1].rect.origin.y
+        );
+        assert_eq!(selection.rect.size.width, 17.0);
+
+        assert_eq!(
+            document.move_text_input_caret(textarea, TextInputCaretMove::End),
+            Ok(true)
+        );
+        let end_layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        assert_eq!(
+            end_layout.text_input_caret.unwrap().rect.origin.y,
+            lines[2].rect.origin.y
+        );
+    }
+
+    #[test]
+    fn focused_textarea_soft_wrap_boundary_places_caret_on_following_row() {
+        let mut document = parse("<textarea id='field' rows='2' cols='2'>abcd</textarea>").unwrap();
+        let textarea = node_with_id(&document, "field");
+        for _ in 0..2 {
+            assert_eq!(
+                document.move_text_input_caret(textarea, TextInputCaretMove::Right),
+                Ok(true)
+            );
+        }
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(textarea),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let hit = layout.text_input_hit_fragment.as_ref().unwrap();
+        let lines = hit.lines.as_deref().unwrap();
+        let caret = layout.text_input_caret.unwrap();
+
+        assert_eq!(
+            lines
+                .iter()
+                .map(|line| (line.range.start, line.range.len))
+                .collect::<Vec<_>>(),
+            [(0, 2), (2, 2)]
+        );
+        assert_eq!(caret.rect.origin.y, lines[1].rect.origin.y);
     }
 
     #[test]
