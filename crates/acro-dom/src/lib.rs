@@ -1389,6 +1389,12 @@ impl Document {
         if current_dirty_value.is_some_and(|current| text_input_value_matches(current, value)) {
             return Ok(true);
         }
+        let value_changed = {
+            let current_value = self
+                .text_input_value_cow(id)
+                .expect("the element is a supported text input");
+            !text_input_value_matches(&current_value, value)
+        };
 
         let next_value_bytes = sanitized_text_input_value_bytes(value);
         let previous_value_bytes = current_dirty_value.map_or(0, str::len);
@@ -1433,8 +1439,10 @@ impl Document {
         } else {
             *slot = replacement_value;
         }
-        self.store_text_input_caret_offset(id, next_value_bytes);
-        self.store_text_input_selection_anchor_offset(id, None);
+        if value_changed {
+            self.store_text_input_caret_offset(id, next_value_bytes);
+            self.store_text_input_selection_anchor_offset(id, None);
+        }
         self.string_payload_bytes = next_string_payload_bytes;
         self.text_input_value_buffer_capacity_bytes = next_value_buffer_capacity_bytes;
         self.mutation_revision = next_revision;
@@ -4003,9 +4011,37 @@ mod tests {
         let empty = document
             .create_element("input", vec![Attribute::new("type", "text")])
             .unwrap();
+        let selected_clean = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "AB"),
+                ],
+            )
+            .unwrap();
 
         assert_eq!(document.text_input_caret_offset(input), Some(0));
         assert_eq!(document.text_input_caret_offset(empty), Some(0));
+        assert_eq!(document.set_text_input_value(input, "AB"), Ok(true));
+        assert_eq!(
+            document.text_input_caret_offset(input),
+            Some(0),
+            "assigning the unchanged clean value preserves its initial caret"
+        );
+        assert_eq!(
+            document.set_text_input_selection_offsets(selected_clean, 0, 1),
+            Ok(true)
+        );
+        assert_eq!(
+            document.set_text_input_value(selected_clean, "AB"),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_selection_range(selected_clean),
+            Some((0, 1)),
+            "assigning the unchanged clean value preserves its selection"
+        );
         assert_eq!(
             document.insert_text_input_value_at_caret(input, "x"),
             Ok(true)
