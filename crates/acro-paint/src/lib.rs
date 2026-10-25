@@ -338,6 +338,26 @@ pub fn build_display_list_with_images(
         } else {
             0
         });
+    let (outline_command_capacity, outlined_fragment_count) =
+        layout
+            .boxes
+            .iter()
+            .fold((0usize, 0usize), |(capacity, count), fragment| {
+                let fragment_capacity = outline_command_capacity(fragment);
+                (
+                    capacity.saturating_add(fragment_capacity),
+                    count.saturating_add(usize::from(fragment_capacity != 0)),
+                )
+            });
+    let outline_clip_command_capacity = if outlined_fragment_count == 0 {
+        0
+    } else {
+        outlined_fragment_count.saturating_mul(2).saturating_add(2)
+    };
+    let command_capacity = command_capacity
+        .saturating_add(outline_command_capacity)
+        .saturating_add(outline_clip_command_capacity);
+    let reserved_command_capacity = command_capacity;
     let mut commands = Vec::with_capacity(command_capacity);
     let mut link_hit_regions: Vec<LinkHitRegion> = Vec::new();
     let mut image_hit_regions = Vec::with_capacity(layout.images.len());
@@ -609,6 +629,55 @@ pub fn build_display_list_with_images(
         }
     }
 
+    let mut peak_clip_stack_capacity_bytes = clip_cursor.capacity_bytes();
+    drop(clip_cursor);
+    if outlined_fragment_count != 0 {
+        let mut outline_clip_cursor = ClipContextCursor::new(&layout.clip_contexts);
+        let mut outline_clip = current_clip;
+        let mut outline_clip_context = current_clip_context;
+        for item in &layout.paint_order {
+            if !item.visible || item.kind != PaintItemKind::Box {
+                continue;
+            }
+            let Some(fragment) = layout.boxes.get(item.fragment_index) else {
+                continue;
+            };
+            if !fragment.outline.is_painted() {
+                continue;
+            }
+
+            let clip_state = outline_clip_cursor.clip_for_order(item.node_order);
+            if clip_state.rect != outline_clip {
+                commands.push(DisplayCommand::SetClip {
+                    rect: clip_state.rect,
+                });
+                outline_clip = clip_state.rect;
+            }
+            if clip_state.context_id != outline_clip_context {
+                commands.push(DisplayCommand::SetClipContext {
+                    context_id: clip_state.context_id,
+                });
+                outline_clip_context = clip_state.context_id;
+            }
+            push_outline_commands(&mut commands, fragment);
+        }
+        if outline_clip != current_clip {
+            commands.push(DisplayCommand::SetClip { rect: current_clip });
+        }
+        if outline_clip_context != current_clip_context {
+            commands.push(DisplayCommand::SetClipContext {
+                context_id: current_clip_context,
+            });
+        }
+        peak_clip_stack_capacity_bytes =
+            peak_clip_stack_capacity_bytes.max(outline_clip_cursor.capacity_bytes());
+    }
+
+    debug_assert!(
+        commands.len() <= reserved_command_capacity,
+        "display-list command reservation underestimated output"
+    );
+
     DisplayList {
         commands,
         clip_contexts: layout.clip_contexts.clone(),
@@ -620,7 +689,7 @@ pub fn build_display_list_with_images(
         text_input_hit_region: layout.text_input_hit_fragment,
         hit_test_items,
         copy_text_nodes: layout.copy_text_nodes.clone(),
-        peak_clip_stack_capacity_bytes: clip_cursor.capacity_bytes(),
+        peak_clip_stack_capacity_bytes,
     }
 }
 
@@ -780,6 +849,122 @@ fn push_link_hit_region(
         target: Arc::clone(target),
     });
     Some(regions.len() - 1)
+}
+
+fn outline_command_capacity(fragment: &acro_layout::BoxFragment) -> usize {
+    if !fragment.outline.is_painted() {
+        return 0;
+    }
+    if fragment.border_radii.iter().any(|radius| {
+        radius.x.is_finite() && radius.x > 0.0 || radius.y.is_finite() && radius.y > 0.0
+    }) {
+        1
+    } else {
+        4
+    }
+}
+
+fn push_outline_commands(commands: &mut Vec<DisplayCommand>, fragment: &acro_layout::BoxFragment) {
+    let outline = fragment.outline;
+    let width = outline.used_width();
+    let rect = fragment.rect;
+    if !outline.is_painted()
+        || !width.is_finite()
+        || !rect.origin.x.is_finite()
+        || !rect.origin.y.is_finite()
+        || !rect.size.width.is_finite()
+        || !rect.size.height.is_finite()
+        || rect.size.width < 0.0
+        || rect.size.height < 0.0
+    {
+        return;
+    }
+
+    let rounded = fragment.border_radii.iter().any(|radius| {
+        radius.x.is_finite() && radius.x > 0.0 || radius.y.is_finite() && radius.y > 0.0
+    });
+    if rounded {
+        let double_width = width * 2.0;
+        if !double_width.is_finite() {
+            return;
+        }
+        let outer_rect = Rect::new(
+            rect.origin.x - width,
+            rect.origin.y - width,
+            rect.size.width + double_width,
+            rect.size.height + double_width,
+        );
+        if !is_hittable_rect(outer_rect) {
+            return;
+        }
+        let outer_radii = fragment
+            .border_radii
+            .map(|radius| CornerRadius::new(radius.x.max(0.0) + width, radius.y.max(0.0) + width));
+        if outer_radii
+            .iter()
+            .any(|radius| !radius.x.is_finite() || !radius.y.is_finite())
+        {
+            return;
+        }
+        commands.push(DisplayCommand::FillRoundedBorder {
+            outer: RoundedRect::masked(outer_rect, outer_radii, fragment.border_radius_corners),
+            inner: RoundedRect::masked(rect, fragment.border_radii, fragment.border_radius_corners),
+            solid_sides: [true; 4],
+            colors: [outline.color; 4],
+        });
+        return;
+    }
+
+    let double_width = width * 2.0;
+    if !double_width.is_finite() {
+        return;
+    }
+    push_outline_rect(
+        commands,
+        Rect::new(
+            rect.origin.x - width,
+            rect.origin.y - width,
+            rect.size.width + double_width,
+            width,
+        ),
+        outline.color,
+    );
+    push_outline_rect(
+        commands,
+        Rect::new(
+            rect.origin.x + rect.size.width,
+            rect.origin.y,
+            width,
+            rect.size.height,
+        ),
+        outline.color,
+    );
+    push_outline_rect(
+        commands,
+        Rect::new(
+            rect.origin.x - width,
+            rect.origin.y + rect.size.height,
+            rect.size.width + double_width,
+            width,
+        ),
+        outline.color,
+    );
+    push_outline_rect(
+        commands,
+        Rect::new(
+            rect.origin.x - width,
+            rect.origin.y,
+            width,
+            rect.size.height,
+        ),
+        outline.color,
+    );
+}
+
+fn push_outline_rect(commands: &mut Vec<DisplayCommand>, rect: Rect, color: Color) {
+    if is_hittable_rect(rect) {
+        push_border_rect(commands, rect, color);
+    }
 }
 
 fn push_border_rect(commands: &mut Vec<DisplayCommand>, rect: Rect, color: Color) {
@@ -1448,6 +1633,255 @@ mod tests {
                     DisplayCommand::FillRect { color, .. } if *color == Color::rgb(18, 52, 86)))
                 .count(),
             4
+        );
+    }
+
+    #[test]
+    fn css_ui_outline_paints_rectangular_strips_and_rounded_ring_after_content() {
+        let rectangular_color = Color::rgb(18, 52, 86);
+        let rounded_color = Color::rgb(101, 67, 33);
+        let focused_color = Color::rgb(170, 187, 204);
+        let document = parse(
+            "<style>#focused:focus{outline:2px solid #aabbcc}</style><div style='width:40px;height:20px;outline:2px solid #123456'>rect</div><div style='width:40px;height:20px;outline:2px solid #654321;border-radius:8px'>round</div><a id='focused' href='/focus' style='display:block;width:40px;height:20px'>focus</a>",
+        )
+        .unwrap();
+        let focused_node = document
+            .node_ids()
+            .find(|&node| matches!(document.node(node).map(|node| node.kind()), Some(acro_dom::NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "focused")))
+            .unwrap();
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(focused_node),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let rectangular = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.outline.color == rectangular_color)
+            .unwrap();
+        let rounded = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.outline.color == rounded_color)
+            .unwrap();
+        let display = build_display_list(&layout);
+        let rectangular_strips = display
+            .commands
+            .iter()
+            .enumerate()
+            .filter_map(|(index, command)| match command {
+                DisplayCommand::FillRect { rect, color } if *color == rectangular_color => {
+                    Some((index, *rect))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let rounded_outer = acro_geometry::Rect::new(
+            rounded.rect.origin.x - 2.0,
+            rounded.rect.origin.y - 2.0,
+            rounded.rect.size.width + 4.0,
+            rounded.rect.size.height + 4.0,
+        );
+
+        assert_eq!(rectangular_strips.len(), 4);
+        assert_eq!(
+            rectangular_strips
+                .iter()
+                .map(|(_, rect)| *rect)
+                .collect::<Vec<_>>(),
+            [
+                acro_geometry::Rect::new(
+                    rectangular.rect.origin.x - 2.0,
+                    rectangular.rect.origin.y - 2.0,
+                    rectangular.rect.size.width + 4.0,
+                    2.0,
+                ),
+                acro_geometry::Rect::new(
+                    rectangular.rect.origin.x + rectangular.rect.size.width,
+                    rectangular.rect.origin.y,
+                    2.0,
+                    rectangular.rect.size.height,
+                ),
+                acro_geometry::Rect::new(
+                    rectangular.rect.origin.x - 2.0,
+                    rectangular.rect.origin.y + rectangular.rect.size.height,
+                    rectangular.rect.size.width + 4.0,
+                    2.0,
+                ),
+                acro_geometry::Rect::new(
+                    rectangular.rect.origin.x - 2.0,
+                    rectangular.rect.origin.y,
+                    2.0,
+                    rectangular.rect.size.height,
+                ),
+            ]
+        );
+        assert!(display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::FillRoundedBorder { outer, inner, solid_sides, colors }
+                if outer.rect == rounded_outer
+                    && inner.rect == rounded.rect
+                    && *solid_sides == [true; 4]
+                    && *colors == [rounded_color; 4])));
+        let last_text = display
+            .commands
+            .iter()
+            .rposition(|command| matches!(command, DisplayCommand::DrawText { .. }))
+            .unwrap();
+        assert!(
+            rectangular_strips
+                .iter()
+                .all(|(index, _)| *index > last_text)
+        );
+        assert!(display.commands.iter().enumerate().any(|(index, command)| {
+            index > last_text
+                && matches!(command,
+                    DisplayCommand::FillRoundedBorder { colors, .. }
+                        if *colors == [rounded_color; 4])
+        }));
+        assert_eq!(
+            display
+                .commands
+                .iter()
+                .filter(|command| matches!(command,
+                    DisplayCommand::FillRect { color, .. } if *color == focused_color))
+                .count(),
+            4
+        );
+    }
+
+    #[test]
+    fn css_ui_outline_paints_zero_width_and_zero_height_boxes() {
+        let zero_width_color = Color::rgb(119, 136, 153);
+        let zero_height_color = Color::rgb(153, 136, 119);
+        let document = parse(
+            "<div style='width:0;height:20px;outline:2px solid #778899'></div><div style='width:40px;height:0;outline:2px solid #998877'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let zero_width = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.outline.color == zero_width_color)
+            .unwrap();
+        let zero_height = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.outline.color == zero_height_color)
+            .unwrap();
+        assert_eq!(zero_width.rect.size.width, 0.0);
+        assert_eq!(zero_height.rect.size.height, 0.0);
+
+        let display = build_display_list(&layout);
+        let zero_width_rects = display
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::FillRect { rect, color } if *color == zero_width_color => {
+                    Some(*rect)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let zero_height_rects = display
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::FillRect { rect, color } if *color == zero_height_color => {
+                    Some(*rect)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(zero_width_rects.len(), 4);
+        assert_eq!(
+            zero_width_rects[0],
+            acro_geometry::Rect::new(
+                zero_width.rect.origin.x - 2.0,
+                zero_width.rect.origin.y - 2.0,
+                4.0,
+                2.0,
+            )
+        );
+        assert_eq!(
+            zero_width_rects[1],
+            acro_geometry::Rect::new(
+                zero_width.rect.origin.x,
+                zero_width.rect.origin.y,
+                2.0,
+                zero_width.rect.size.height,
+            )
+        );
+        assert_eq!(
+            zero_width_rects[2],
+            acro_geometry::Rect::new(
+                zero_width.rect.origin.x - 2.0,
+                zero_width.rect.origin.y + zero_width.rect.size.height,
+                4.0,
+                2.0,
+            )
+        );
+        assert_eq!(
+            zero_width_rects[3],
+            acro_geometry::Rect::new(
+                zero_width.rect.origin.x - 2.0,
+                zero_width.rect.origin.y,
+                2.0,
+                zero_width.rect.size.height,
+            )
+        );
+        assert_eq!(zero_height_rects.len(), 2);
+        assert_eq!(
+            zero_height_rects[0],
+            acro_geometry::Rect::new(
+                zero_height.rect.origin.x - 2.0,
+                zero_height.rect.origin.y - 2.0,
+                zero_height.rect.size.width + 4.0,
+                2.0,
+            )
+        );
+        assert_eq!(
+            zero_height_rects[1],
+            acro_geometry::Rect::new(
+                zero_height.rect.origin.x - 2.0,
+                zero_height.rect.origin.y,
+                zero_height.rect.size.width + 4.0,
+                2.0,
+            )
+        );
+    }
+
+    #[test]
+    fn css_ui_outline_reserves_nested_clip_transitions() {
+        let document = parse(
+            "<div style='overflow:hidden;width:120px;height:120px'><div style='width:100px;height:100px;background-color:#eeeeee;border:1px solid #111111;outline:2px solid red'><div style='overflow:hidden;width:80px;height:80px'><div style='width:60px;height:60px;background-color:#dddddd;border:1px solid #222222;outline:2px solid green'><div style='overflow:hidden;width:40px;height:40px'><div style='width:20px;height:20px;background-color:#cccccc;border:1px solid #333333;outline:2px solid blue'></div></div></div></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 200.0), &FixedMeasurer).unwrap();
+
+        let display = build_display_list(&layout);
+
+        assert!(display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::FillRect { color, .. } if *color == Color::rgb(255, 0, 0))));
+        assert!(display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::FillRect { color, .. } if *color == Color::rgb(0, 128, 0))));
+        assert!(display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::FillRect { color, .. } if *color == Color::rgb(0, 0, 255))));
+        assert!(
+            display
+                .commands
+                .iter()
+                .filter(|command| matches!(command, DisplayCommand::SetClipContext { .. }))
+                .count()
+                >= 4
         );
     }
 

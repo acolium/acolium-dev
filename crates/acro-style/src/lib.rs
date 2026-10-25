@@ -207,6 +207,81 @@ impl Border {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum OutlineStyle {
+    #[default]
+    None,
+    Solid,
+}
+
+pub const MAX_OUTLINE_WIDTH_PX: f32 = 4_096.0;
+
+#[derive(Clone, Copy, PartialEq)]
+pub struct Outline {
+    pub width: f32,
+    pub color: Color,
+    pub style: OutlineStyle,
+    color_is_current: bool,
+}
+
+impl fmt::Debug for Outline {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Outline")
+            .field("width", &self.width)
+            .field("color", &self.color)
+            .field("style", &self.style)
+            .finish()
+    }
+}
+
+impl Default for Outline {
+    fn default() -> Self {
+        Self {
+            width: 3.0,
+            color: Color::BLACK,
+            style: OutlineStyle::None,
+            color_is_current: true,
+        }
+    }
+}
+
+impl Outline {
+    fn set_color(&mut self, color: Option<Color>) {
+        if let Some(color) = color {
+            self.color = color;
+            self.color_is_current = false;
+        } else {
+            self.color_is_current = true;
+        }
+    }
+
+    fn resolve_current_color(&mut self, current_color: Color) {
+        if self.color_is_current {
+            self.color = current_color;
+            self.color_is_current = false;
+        }
+    }
+
+    #[must_use]
+    pub const fn used_width(self) -> f32 {
+        if matches!(self.style, OutlineStyle::Solid) {
+            self.width
+        } else {
+            0.0
+        }
+    }
+
+    #[must_use]
+    pub fn is_painted(self) -> bool {
+        matches!(self.style, OutlineStyle::Solid)
+            && self.width.is_finite()
+            && self.width > 0.0
+            && self.width <= MAX_OUTLINE_WIDTH_PX
+            && self.color.a > 0
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Display {
     None,
@@ -482,6 +557,7 @@ pub struct ComputedStyle {
     pub color: Color,
     pub background: Color,
     pub border: Border,
+    pub outline: Outline,
     pub border_radii: [RadiusPair; 4],
     pub font_size: f32,
     pub line_height: LineHeight,
@@ -535,6 +611,7 @@ impl Default for ComputedStyle {
             color: Color::BLACK,
             background: Color::TRANSPARENT,
             border: Border::default(),
+            outline: Outline::default(),
             border_radii: [RadiusPair::ZERO; 4],
             font_size: 16.0,
             line_height: LineHeight::Normal,
@@ -879,6 +956,7 @@ fn compute_styles_with_resolver(
                 }
                 apply_sorted_candidates(&mut computed, &mut candidates, &mut position_offsets);
                 computed.border.resolve_current_color(computed.color);
+                computed.outline.resolve_current_color(computed.color);
                 computed.resolve_position_offsets(position_offsets);
                 computed
             }
@@ -1223,6 +1301,9 @@ fn apply_property(
     match property {
         Property::Color(value) => style.color = value,
         Property::BackgroundColor(value) => style.background = value,
+        Property::OutlineColor(value) => style.outline.set_color(value),
+        Property::OutlineStyle(value) => style.outline.style = value,
+        Property::OutlineWidth(value) => style.outline.width = value,
         Property::BorderColor(values) => style.border.set_colors(values),
         Property::BorderTopColor(value) => style.border.set_color(0, value),
         Property::BorderRightColor(value) => style.border.set_color(1, value),
@@ -1454,9 +1535,9 @@ mod tests {
         AlignItems, AlignSelf, BorderStyle, BoxSizing, CanvasBackground, Color, ComputedStyle,
         Display, FlexBasis, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
         LinkedStylesheetError, LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES,
-        MAX_LINKED_STYLESHEET_SOURCES, MediaViewport, Overflow, OverflowWrap, Position, RadiusPair,
-        StyleInteractionState, TabSize, TextAlign, VerticalAlign, Visibility, WhiteSpace,
-        WordBreak, author_styles, compute_styles, compute_styles_with_hover_target,
+        MAX_LINKED_STYLESHEET_SOURCES, MediaViewport, OutlineStyle, Overflow, OverflowWrap,
+        Position, RadiusPair, StyleInteractionState, TabSize, TextAlign, VerticalAlign, Visibility,
+        WhiteSpace, WordBreak, author_styles, compute_styles, compute_styles_with_hover_target,
         compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
@@ -2416,6 +2497,27 @@ mod tests {
             [Color::rgba(0xaa, 0xbb, 0xcc, 0xdd); 4]
         );
         assert_eq!(style.border.styles, [BorderStyle::Solid; 4]);
+    }
+
+    #[test]
+    fn css_ui_outline_shorthand_cascades_current_color_without_inheriting() {
+        let document = parse(
+            "<style>#target { color:#123456; outline: 2px solid currentColor } #reset { color:red; outline:5px solid blue; outline:none }</style><div id='target'><span id='child'>text</span></div><div id='reset'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let target = styles.get(node_with_id(&document, "target"));
+        let child = styles.get(node_with_id(&document, "child"));
+        let reset = styles.get(node_with_id(&document, "reset"));
+
+        assert_eq!(target.outline.width, 2.0);
+        assert_eq!(target.outline.style, OutlineStyle::Solid);
+        assert_eq!(target.outline.color, Color::rgb(18, 52, 86));
+        assert!(target.outline.is_painted());
+        assert_eq!(child.outline.style, OutlineStyle::None);
+        assert_eq!(reset.outline.width, 3.0);
+        assert_eq!(reset.outline.style, OutlineStyle::None);
+        assert_eq!(reset.outline.color, Color::rgb(255, 0, 0));
     }
 
     #[test]

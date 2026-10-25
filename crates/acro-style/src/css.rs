@@ -6,8 +6,9 @@ use acro_foundation::{Cursor, NodeId};
 
 use crate::{
     AlignItems, AlignSelf, BorderStyle, BoxSizing, Color, Display, FlexBasis, FlexWrap,
-    JustifyContent, LengthPercentage, LineHeight, MediaViewport, Overflow, OverflowWrap, Position,
-    RadiusPair, TabSize, TextAlign, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    JustifyContent, LengthPercentage, LineHeight, MAX_OUTLINE_WIDTH_PX, MediaViewport,
+    OutlineStyle, Overflow, OverflowWrap, Position, RadiusPair, TabSize, TextAlign, VerticalAlign,
+    Visibility, WhiteSpace, WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -21,6 +22,9 @@ const HOVERED_NODE_BITS: usize = 64;
 pub(super) enum Property {
     Color(Color),
     BackgroundColor(Color),
+    OutlineColor(Option<Color>),
+    OutlineStyle(OutlineStyle),
+    OutlineWidth(f32),
     BorderColor([Option<Color>; 4]),
     BorderTopColor(Option<Color>),
     BorderRightColor(Option<Color>),
@@ -2997,6 +3001,21 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BackgroundColor)
                 .into_iter()
                 .collect(),
+            "outline-color" => parse_border_color(value)
+                .map(Property::OutlineColor)
+                .into_iter()
+                .collect(),
+            "outline-style" => parse_outline_style_value(value)
+                .map(Property::OutlineStyle)
+                .into_iter()
+                .collect(),
+            "outline-width" => parse_outline_width_value(value)
+                .map(Property::OutlineWidth)
+                .into_iter()
+                .collect(),
+            "outline" => parse_outline_shorthand(value)
+                .map(|properties| properties.into_iter().collect())
+                .unwrap_or_default(),
             "border-color" => parse_border_colors(value)
                 .map(Property::BorderColor)
                 .into_iter()
@@ -3651,6 +3670,16 @@ fn parse_border_style_value(source: &str) -> Option<BorderStyle> {
     }
 }
 
+fn parse_outline_style_value(source: &str) -> Option<OutlineStyle> {
+    if source.eq_ignore_ascii_case("none") {
+        Some(OutlineStyle::None)
+    } else if source.eq_ignore_ascii_case("solid") {
+        Some(OutlineStyle::Solid)
+    } else {
+        None
+    }
+}
+
 fn parse_border_styles(source: &str) -> Option<[BorderStyle; 4]> {
     let mut values = [BorderStyle::None; 4];
     let mut count = 0;
@@ -3678,6 +3707,60 @@ fn parse_border_width_value(source: &str) -> Option<f32> {
     } else {
         parse_length(source, false)
     }
+}
+
+fn parse_outline_width_value(source: &str) -> Option<f32> {
+    parse_border_width_value(source).filter(|width| *width <= MAX_OUTLINE_WIDTH_PX)
+}
+
+fn parse_outline_shorthand(source: &str) -> Option<[Property; 3]> {
+    let (width, style, color) = parse_outline_components(source)?;
+    Some([
+        Property::OutlineWidth(width),
+        Property::OutlineStyle(style),
+        Property::OutlineColor(color),
+    ])
+}
+
+fn parse_outline_components(source: &str) -> Option<(f32, OutlineStyle, Option<Color>)> {
+    let mut components = [""; 3];
+    let component_count = split_top_level_components(source, &mut components)?;
+    if component_count == 0 {
+        return None;
+    }
+
+    let mut width = 3.0;
+    let mut style = OutlineStyle::None;
+    let mut color = None;
+    let mut saw_width = false;
+    let mut saw_style = false;
+    let mut saw_color = false;
+
+    for component in components.iter().take(component_count).copied() {
+        if let Some(parsed_width) = parse_outline_width_value(component) {
+            if saw_width {
+                return None;
+            }
+            width = parsed_width;
+            saw_width = true;
+        } else if let Some(parsed_style) = parse_outline_style_value(component) {
+            if saw_style {
+                return None;
+            }
+            style = parsed_style;
+            saw_style = true;
+        } else if let Some(parsed_color) = parse_border_color(component) {
+            if saw_color {
+                return None;
+            }
+            color = parsed_color;
+            saw_color = true;
+        } else {
+            return None;
+        }
+    }
+
+    Some((width, style, color))
 }
 
 fn parse_border_shorthand(source: &str) -> Option<[Property; 3]> {
@@ -4335,8 +4418,8 @@ mod tests {
     };
     use crate::{
         BorderStyle, BoxSizing, Color, Cursor, FlexBasis, FlexWrap, LengthPercentage, LineHeight,
-        MediaViewport, Overflow, OverflowWrap, Position, RadiusPair, TabSize, TextAlign,
-        VerticalAlign, Visibility, WhiteSpace, WordBreak,
+        MediaViewport, OutlineStyle, Overflow, OverflowWrap, Position, RadiusPair, TabSize,
+        TextAlign, VerticalAlign, Visibility, WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -4905,6 +4988,41 @@ mod tests {
                 Property::BorderColor([None; 4]),
             ]
         );
+    }
+
+    #[test]
+    fn parses_css_ui_outline_subset_and_resets_shorthand_components() {
+        assert_eq!(
+            parse_declarations(
+                "outline: red; outline: solid; outline: 2px solid currentColor; outline-width: thin; outline-width: medium; outline-width: thick; outline-width: 0; outline-color: currentColor; outline-style: none; outline-style: solid;"
+            ),
+            [
+                Property::OutlineWidth(3.0),
+                Property::OutlineStyle(OutlineStyle::None),
+                Property::OutlineColor(Some(Color::rgb(255, 0, 0))),
+                Property::OutlineWidth(3.0),
+                Property::OutlineStyle(OutlineStyle::Solid),
+                Property::OutlineColor(None),
+                Property::OutlineWidth(2.0),
+                Property::OutlineStyle(OutlineStyle::Solid),
+                Property::OutlineColor(None),
+                Property::OutlineWidth(1.0),
+                Property::OutlineWidth(3.0),
+                Property::OutlineWidth(5.0),
+                Property::OutlineWidth(0.0),
+                Property::OutlineColor(None),
+                Property::OutlineStyle(OutlineStyle::None),
+                Property::OutlineStyle(OutlineStyle::Solid),
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_unsupported_or_unbounded_outline_components_atomically() {
+        assert!(parse_declarations(
+            "outline: hidden; outline: dashed; outline-style: dotted; outline-width: -1px; outline-width: 4097px; outline-offset: 2px;"
+        )
+        .is_empty());
     }
 
     #[test]

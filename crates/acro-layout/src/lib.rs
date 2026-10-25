@@ -9,8 +9,9 @@ use acro_geometry::{CornerMask, CornerRadius, Point, Rect, RoundedRect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
-    FlexBasis, FlexWrap, JustifyContent, LengthPercentage, LineHeight, Overflow, OverflowWrap,
-    Position, StyleTree, TabSize, TextAlign, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    FlexBasis, FlexWrap, JustifyContent, LengthPercentage, LineHeight, Outline, Overflow,
+    OverflowWrap, Position, StyleTree, TabSize, TextAlign, VerticalAlign, Visibility, WhiteSpace,
+    WordBreak,
 };
 use acro_text::{
     LineBreakPlanError, PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId,
@@ -78,6 +79,7 @@ pub struct BoxFragment {
     pub rect: Rect,
     pub background: Color,
     pub border: Border,
+    pub outline: Outline,
     pub border_radii: [CornerRadius; 4],
     pub border_radius_corners: CornerMask,
     pub cursor: Cursor,
@@ -883,6 +885,7 @@ fn layout_document_with_tab_refinement_limit(
                             rect: outer_rect,
                             background: style.background,
                             border: style.border,
+                            outline: style.outline,
                             border_radii: used_border_radii(style, outer_rect),
                             border_radius_corners: CornerMask::ALL,
                             cursor: style.cursor,
@@ -1031,6 +1034,7 @@ fn layout_document_with_tab_refinement_limit(
                             rect,
                             background: style.background,
                             border: style.border,
+                            outline: style.outline,
                             border_radii: used_border_radii(style, rect),
                             border_radius_corners: CornerMask::ALL,
                             cursor: style.cursor,
@@ -1168,6 +1172,7 @@ fn layout_document_with_tab_refinement_limit(
                             rect: box_rect,
                             background: style.background,
                             border: style.border,
+                            outline: style.outline,
                             border_radii: [CornerRadius::default(); 4],
                             border_radius_corners: CornerMask::NONE,
                             cursor: style.cursor,
@@ -1392,6 +1397,7 @@ fn layout_document_with_tab_refinement_limit(
                             rect: box_rect,
                             background: style.background,
                             border: style.border,
+                            outline: style.outline,
                             border_radii: used_border_radii(style, box_rect),
                             border_radius_corners: CornerMask::ALL,
                             cursor: style.cursor,
@@ -1569,7 +1575,8 @@ fn layout_document_with_tab_refinement_limit(
                         }
                     }
                     NodeKind::Element(element) => {
-                        let tracks_inline_box = inline_style_affects_layout(style);
+                        let tracks_inline_box =
+                            inline_style_affects_layout(style) || style.outline.is_painted();
                         if tracks_inline_box {
                             flow.begin_inline(
                                 node_id,
@@ -3321,7 +3328,7 @@ fn place_inline_image(
     let has_border = [border_top, border_right, border_bottom, border_left]
         .into_iter()
         .any(|border| border > 0.0);
-    let box_index = if style.background.a != 0 || has_border {
+    let box_index = if style.background.a != 0 || has_border || style.outline.is_painted() {
         let mut box_rect = Rect::new(outer_origin_x, outer_origin_y, outer_width, outer_height);
         offset_rect(&mut box_rect, flow.output_offset_x, flow.output_offset_y);
         let box_index = boxes.len();
@@ -3331,6 +3338,7 @@ fn place_inline_image(
             rect: box_rect,
             background: style.background,
             border: style.border,
+            outline: style.outline,
             border_radii: [CornerRadius::default(); 4],
             border_radius_corners: CornerMask::NONE,
             cursor: style.cursor,
@@ -4901,6 +4909,7 @@ struct InlineBoxContext {
     node: NodeId,
     background: Color,
     border: Border,
+    outline: Outline,
     cursor: Cursor,
     padding_top: f32,
     padding_right: f32,
@@ -5723,6 +5732,7 @@ impl Flow {
             node,
             background: style.background,
             border: style.border,
+            outline: style.outline,
             cursor: style.cursor,
             padding_top: style.padding_top,
             padding_right: style.padding_right,
@@ -5770,6 +5780,7 @@ impl Flow {
             0.0
         };
         if context.background.a == 0
+            && !context.outline.is_painted()
             && border_top == 0.0
             && border_right == 0.0
             && border_bottom == 0.0
@@ -5793,6 +5804,7 @@ impl Flow {
             rect,
             background: context.background,
             border,
+            outline: context.outline,
             border_radii: [CornerRadius::default(); 4],
             border_radius_corners: inline_fragment_corner_mask(context.first_fragment, false),
             cursor: context.cursor,
@@ -10642,6 +10654,91 @@ mod tests {
         assert_eq!(layout.text[0].rect.origin.x, 8.0);
         assert_eq!(layout.text[1].rect.origin.x, 0.0);
         assert!(layout.peak_inline_box_context_capacity_bytes > 0);
+    }
+
+    #[test]
+    fn outline_does_not_change_inline_text_or_box_geometry() {
+        let render = |outline: &str| {
+            let document = parse(&format!(
+                "<div id='parent' style='width:24px'><span id='target' style='background-color:#eeeeee;{outline}'>ab cd</span></div>"
+            ))
+            .unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(24.0, 100.0), &FixedMeasurer)
+                    .unwrap();
+            let target = node_with_id(&document, "target");
+            let parent = node_with_id(&document, "parent");
+            let target_boxes = layout
+                .boxes
+                .iter()
+                .filter(|fragment| fragment.node == target)
+                .map(|fragment| fragment.rect)
+                .collect::<Vec<_>>();
+            let parent_box = layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == parent)
+                .unwrap()
+                .rect;
+            let text_rects = layout
+                .text
+                .iter()
+                .map(|fragment| fragment.rect)
+                .collect::<Vec<_>>();
+            let target_outlines = layout
+                .boxes
+                .iter()
+                .filter(|fragment| fragment.node == target)
+                .map(|fragment| fragment.outline.is_painted())
+                .collect::<Vec<_>>();
+            (
+                layout,
+                target_boxes,
+                parent_box,
+                text_rects,
+                target_outlines,
+            )
+        };
+
+        let (plain, plain_boxes, plain_parent, plain_text, _) = render("");
+        let (outlined, outlined_boxes, outlined_parent, outlined_text, outlined_states) =
+            render("outline:2px solid red;");
+
+        assert_eq!(logical_lines(&plain), logical_lines(&outlined));
+        assert_eq!(plain_boxes, outlined_boxes);
+        assert_eq!(plain_parent, outlined_parent);
+        assert_eq!(plain_text, outlined_text);
+        assert_eq!(outlined_boxes.len(), 2);
+        assert_eq!(outlined_states, [true, true]);
+
+        let document = parse(
+            "<div id='parent' style='width:24px'><span id='target' style='outline:2px solid red'>ab cd</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(24.0, 100.0), &FixedMeasurer).unwrap();
+        let target = node_with_id(&document, "target");
+        let outline_only_boxes = layout
+            .boxes
+            .iter()
+            .filter(|fragment| fragment.node == target)
+            .collect::<Vec<_>>();
+        assert_eq!(outline_only_boxes.len(), 2);
+        assert!(
+            outline_only_boxes
+                .iter()
+                .all(|fragment| fragment.outline.is_painted())
+        );
+        assert_eq!(
+            plain_text,
+            layout
+                .text
+                .iter()
+                .map(|fragment| fragment.rect)
+                .collect::<Vec<_>>()
+        );
     }
 
     #[test]
