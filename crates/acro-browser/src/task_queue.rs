@@ -70,6 +70,16 @@ pub enum BrowserTaskEvent {
     PointerMove {
         position: Point,
     },
+    /// Dispatches a primary mouse `pointerdown` resolved from the active scene.
+    PointerDown {
+        target: NodeId,
+        client_position: Point,
+    },
+    /// Dispatches a primary mouse `pointerup` resolved from the active scene.
+    PointerUp {
+        target: NodeId,
+        client_position: Point,
+    },
     /// A click already resolved to its target in the active scene.
     Click {
         target: NodeId,
@@ -219,6 +229,7 @@ impl BrowserTaskQueue {
             return BrowserTaskPushOutcome::StaleGeneration;
         }
         if matches!(task.event, BrowserTaskEvent::PointerMove { position } if !position.x.is_finite() || !position.y.is_finite())
+            || matches!(task.event, BrowserTaskEvent::PointerDown { client_position, .. } | BrowserTaskEvent::PointerUp { client_position, .. } if !client_position.x.is_finite() || !client_position.y.is_finite())
         {
             return BrowserTaskPushOutcome::InvalidPointerPosition;
         }
@@ -921,7 +932,57 @@ mod tests {
             )),
             BrowserTaskPushOutcome::InvalidPointerPosition
         );
+        for event in [
+            BrowserTaskEvent::PointerDown {
+                target: NodeId::from_index(1).unwrap(),
+                client_position: Point::new(1.0, f32::INFINITY),
+            },
+            BrowserTaskEvent::PointerUp {
+                target: NodeId::from_index(1).unwrap(),
+                client_position: Point::new(f32::NAN, 2.0),
+            },
+        ] {
+            assert_eq!(
+                queue.push(BrowserTask::new(generation, event)),
+                BrowserTaskPushOutcome::InvalidPointerPosition
+            );
+        }
         assert!(queue.is_empty());
+    }
+
+    #[test]
+    fn pointer_events_keep_fifo_slots_and_reject_stale_generations() {
+        let generation = generation();
+        let stale_generation =
+            NavigationController::new("fixture://worker/stale").current_generation();
+        let target = NodeId::from_index(7).unwrap();
+        let down = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::PointerDown {
+                target,
+                client_position: Point::new(12.5, 4.25),
+            },
+        );
+        let up = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::PointerUp {
+                target,
+                client_position: Point::new(15.0, 9.0),
+            },
+        );
+        let click = BrowserTask::new(generation, BrowserTaskEvent::Click { target });
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        assert_eq!(queue.push(down), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.push(up), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.push(click), BrowserTaskPushOutcome::Queued);
+        assert_eq!(
+            queue.push(BrowserTask::new(stale_generation, down.event())),
+            BrowserTaskPushOutcome::StaleGeneration
+        );
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(down));
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(up));
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(click));
     }
 
     #[test]

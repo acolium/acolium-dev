@@ -1359,7 +1359,9 @@ mod tests {
                     BrowserTaskEvent::KeyDown { target, .. } => PageTaskDispatchOutcome::from(
                         runtime.dispatch_key_down(target, ScriptKey::Enter, false),
                     ),
-                    BrowserTaskEvent::PointerMove { .. } => PageTaskDispatchOutcome {
+                    BrowserTaskEvent::PointerMove { .. }
+                    | BrowserTaskEvent::PointerDown { .. }
+                    | BrowserTaskEvent::PointerUp { .. } => PageTaskDispatchOutcome {
                         script_error: Some(ScriptError::EvaluationFailed),
                         ..PageTaskDispatchOutcome::default()
                     },

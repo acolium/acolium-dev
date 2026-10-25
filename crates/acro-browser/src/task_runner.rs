@@ -87,6 +87,8 @@ impl PageDispatchDiagnosticsHandle {
             | BrowserTaskEvent::KeyUp { .. }
             | BrowserTaskEvent::TextInput { .. } => &mut counters.keyboard_dispatch_errors,
             BrowserTaskEvent::PointerMove { .. }
+            | BrowserTaskEvent::PointerDown { .. }
+            | BrowserTaskEvent::PointerUp { .. }
             | BrowserTaskEvent::SetTextInputCaret { .. }
             | BrowserTaskEvent::SetTextInputSelection { .. } => &mut counters.other_dispatch_errors,
         };
@@ -567,6 +569,8 @@ impl PageTaskRunner {
                 | BrowserTaskEvent::KeyboardActivate { target, .. }
                 | BrowserTaskEvent::KeyDown { target, .. }
                 | BrowserTaskEvent::KeyUp { target, .. }
+                | BrowserTaskEvent::PointerDown { target, .. }
+                | BrowserTaskEvent::PointerUp { target, .. }
                 | BrowserTaskEvent::SetTextInputCaret { target, .. }
                 | BrowserTaskEvent::SetTextInputSelection { target, .. }
                 | BrowserTaskEvent::TextInput { target, .. } => Some(target),
@@ -1579,6 +1583,20 @@ mod tests {
                     target: button,
                     key: BrowserKey::Escape,
                     shift: false,
+                },
+            ),
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::PointerDown {
+                    target: button,
+                    client_position: acro_geometry::Point::new(1.0, 2.0),
+                },
+            ),
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::PointerUp {
+                    target: input,
+                    client_position: acro_geometry::Point::new(3.0, 4.0),
                 },
             ),
             BrowserTask::new(

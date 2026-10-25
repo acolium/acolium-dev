@@ -692,6 +692,7 @@ mod demo {
         input_outcome: Option<DemoInputOutcome>,
         page_keydown_task: Option<BrowserTaskEvent>,
         page_keyup_task: Option<BrowserTaskEvent>,
+        page_pointer_task: Option<BrowserTaskEvent>,
         page_task: Option<BrowserTaskEvent>,
         pending_link_default: Option<NavigationRequest>,
     }
@@ -1208,6 +1209,11 @@ mod demo {
                         } else {
                             None
                         };
+                        effects.page_pointer_task = if button == PointerButton::Primary {
+                            self.fixture_pointer_task(position, true)
+                        } else {
+                            None
+                        };
                         effects.page_task = text_input_pointer_down;
                         let hover =
                             self.links
@@ -1276,6 +1282,11 @@ mod demo {
                     }
                     let chrome_changed = self.update_chrome_feedback();
                     if let Some(metrics) = self.metrics {
+                        effects.page_pointer_task = if button == PointerButton::Primary {
+                            self.fixture_pointer_task(position, false)
+                        } else {
+                            None
+                        };
                         let mut style_changed = self.update_hover_at(position, font)?;
                         let focused_before = self.focus_target();
                         let viewport = self.content_viewport(metrics);
@@ -2469,6 +2480,34 @@ mod demo {
                 .map(|target| BrowserTaskEvent::Click { target })
         }
 
+        fn fixture_pointer_task(&self, position: Point, is_down: bool) -> Option<BrowserTaskEvent> {
+            if self.navigation.location().page != FixturePage::Index
+                || self.rendered_page != Some(FixturePage::Index)
+                || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
+            {
+                return None;
+            }
+            let client_position = self.content_pointer_position(self.metrics?, position)?;
+            let target = self.element_hover_target(position)?;
+            let (_, document) = self.retained_document.as_ref()?;
+            matches!(document.node(target)?.kind(), NodeKind::Element(_))
+                .then_some(target)
+                .filter(|target| !document.is_within_disabled_supported_form_control(*target))
+                .map(|target| {
+                    if is_down {
+                        BrowserTaskEvent::PointerDown {
+                            target,
+                            client_position,
+                        }
+                    } else {
+                        BrowserTaskEvent::PointerUp {
+                            target,
+                            client_position,
+                        }
+                    }
+                })
+        }
+
         fn fixture_label_element(&self, label: acro_foundation::NodeId) -> bool {
             if self.navigation.location().page != FixturePage::Index
                 || self.rendered_page != Some(FixturePage::Index)
@@ -3629,6 +3668,22 @@ mod demo {
                             shift,
                         ))
                     }
+                    BrowserTaskEvent::PointerDown {
+                        target,
+                        client_position,
+                    } => PageTaskDispatchOutcome::from(runtime.dispatch_pointer_down(
+                        target,
+                        client_position.x,
+                        client_position.y,
+                    )),
+                    BrowserTaskEvent::PointerUp {
+                        target,
+                        client_position,
+                    } => PageTaskDispatchOutcome::from(runtime.dispatch_pointer_up(
+                        target,
+                        client_position.x,
+                        client_position.y,
+                    )),
                     BrowserTaskEvent::TextInput { .. } => PageTaskDispatchOutcome::default(),
                     BrowserTaskEvent::PointerMove { .. } => PageTaskDispatchOutcome::default(),
                     BrowserTaskEvent::SetTextInputCaret { .. }
@@ -3958,6 +4013,7 @@ mod demo {
                 self.error = Some(error.to_string());
                 return;
             }
+            self.submit_page_pointer_effect(input_generation, effects.page_pointer_task);
             self.submit_page_effects(
                 input_generation,
                 effects.page_keydown_task,
@@ -4175,6 +4231,16 @@ mod demo {
                 return;
             };
             let _ = self.submit_page_task_for_generation(generation, event);
+        }
+
+        fn submit_page_pointer_effect(
+            &mut self,
+            input_generation: Option<NavigationGeneration>,
+            event: Option<BrowserTaskEvent>,
+        ) {
+            if let (Some(generation), Some(event)) = (input_generation, event) {
+                let _ = self.submit_page_task_for_generation(generation, event);
+            }
         }
 
         fn submit_page_effects(
@@ -4784,6 +4850,7 @@ mod demo {
                     self.deferred_tab_events.clear();
                     return;
                 }
+                self.submit_page_pointer_effect(input_generation, effects.page_pointer_task);
                 self.submit_page_effects(
                     input_generation,
                     effects.page_keydown_task,
@@ -4832,6 +4899,7 @@ mod demo {
                     self.deferred_radio_events.clear();
                     return;
                 }
+                self.submit_page_pointer_effect(input_generation, effects.page_pointer_task);
                 self.submit_page_effects(
                     input_generation,
                     effects.page_keydown_task,
@@ -4873,6 +4941,7 @@ mod demo {
                     self.deferred_label_events.clear();
                     return;
                 }
+                self.submit_page_pointer_effect(input_generation, effects.page_pointer_task);
                 self.submit_page_effects(
                     input_generation,
                     effects.page_keydown_task,
@@ -5373,11 +5442,20 @@ mod demo {
             let blocking_event = BrowserTaskEvent::Click {
                 target: NodeId::from_index(90).unwrap(),
             };
+            let pointer_down = BrowserTaskEvent::PointerDown {
+                target: text_input,
+                client_position: Point::new(12.5, 4.25),
+            };
+            let pointer_up = BrowserTaskEvent::PointerUp {
+                target: text_input,
+                client_position: Point::new(15.0, 9.0),
+            };
             let later_click = BrowserTaskEvent::Click { target: text_input };
             let (dispatch_started_sender, dispatch_started_receiver) =
                 std::sync::mpsc::sync_channel(1);
             let (release_sender, release_receiver) = std::sync::mpsc::sync_channel(1);
             let (click_sender, click_receiver) = std::sync::mpsc::sync_channel(1);
+            let (order_sender, order_receiver) = std::sync::mpsc::sync_channel(3);
             let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
             let worker = PageWorker::spawn_with_update_wakeup(
                 generation,
@@ -5396,6 +5474,12 @@ mod demo {
                             })
                             .expect("the worker remains bound to the fixture document");
                         let _ = click_sender.send(selection);
+                    }
+                    if matches!(task.event(), BrowserTaskEvent::PointerDown { .. })
+                        || matches!(task.event(), BrowserTaskEvent::PointerUp { .. })
+                        || task.event() == later_click
+                    {
+                        let _ = order_sender.send(task.event());
                     }
                     PageTaskDispatchOutcome::default()
                 },
@@ -5436,6 +5520,8 @@ mod demo {
                 );
             }
 
+            application.submit_page_pointer_effect(Some(generation), Some(pointer_down));
+            application.submit_page_pointer_effect(Some(generation), Some(pointer_up));
             assert_eq!(
                 application.submit_page_task_for_generation(
                     generation,
@@ -5456,7 +5542,7 @@ mod demo {
                     .pending_page_tasks
                     .as_ref()
                     .map(|queue| queue.len()),
-                Some(2)
+                Some(4)
             );
 
             release_sender.send(()).expect("worker remains active");
@@ -5473,6 +5559,14 @@ mod demo {
                 .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
                 .expect("the later click observes the earlier deferred selection");
             assert_eq!(observed_selection, Some((0, 7)));
+            assert_eq!(
+                [
+                    order_receiver.recv_timeout(Duration::from_secs(5)).unwrap(),
+                    order_receiver.recv_timeout(Duration::from_secs(5)).unwrap(),
+                    order_receiver.recv_timeout(Duration::from_secs(5)).unwrap(),
+                ],
+                [pointer_down, pointer_up, later_click]
+            );
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
                 Ok(PageWorkerExit::Shutdown { .. })
@@ -9985,6 +10079,97 @@ mod demo {
                     discarded_active_task: false,
                 })
             ));
+        }
+
+        #[test]
+        fn fixture_pointer_events_use_scene_targets_and_viewport_coordinates() {
+            let mut model = rendered_model(800.0);
+            let target = model.fixture_keyboard_button().unwrap();
+            let region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| model.element_ancestor(region.node) == Some(target))
+                .copied()
+                .expect("the button label has a text hit region");
+            let client_position = Point::new(
+                region.rect.origin.x + region.rect.size.width * 0.5,
+                region.rect.origin.y + region.rect.size.height * 0.5 - model.scroll_offset.y,
+            );
+            let position = client_position;
+            let window = WindowId::new(1);
+
+            let down = model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let up = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(
+                down.page_pointer_task,
+                Some(BrowserTaskEvent::PointerDown {
+                    target,
+                    client_position,
+                })
+            );
+            assert_eq!(
+                up.page_pointer_task,
+                Some(BrowserTaskEvent::PointerUp {
+                    target,
+                    client_position,
+                })
+            );
+            assert_eq!(up.page_task, Some(BrowserTaskEvent::Click { target }));
+        }
+
+        #[test]
+        fn fixture_pointer_events_are_not_forwarded_for_other_pages() {
+            let mut model = rendered_model_at(
+                FixtureLocation {
+                    page: FixturePage::Details,
+                    fragment: None,
+                },
+                800.0,
+            );
+            let region = model
+                .scene
+                .text_hit_regions()
+                .first()
+                .copied()
+                .expect("the details fixture has rendered text");
+            let position = Point::new(
+                region.rect.origin.x + region.rect.size.width * 0.5,
+                region.rect.origin.y + region.rect.size.height * 0.5,
+            );
+            let effects = model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(effects.page_pointer_task, None);
         }
 
         #[test]

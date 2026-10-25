@@ -2,6 +2,8 @@
 
 mod dom_binding;
 
+use dom_binding::PointerEventDispatch;
+
 pub use dom_binding::{
     DocumentBindingError, DocumentGeneration, MAX_CLICK_LISTENERS,
     MAX_EVENT_LISTENERS_PER_DOCUMENT, NodeHandle,
@@ -182,6 +184,7 @@ pub enum ScriptError {
     UnsupportedResult,
     Interrupted,
     EvaluationFailed,
+    InvalidPointerCoordinates,
 }
 
 /// Result of dispatching one cancelable click through the trusted-fixture listeners.
@@ -554,6 +557,78 @@ impl ScriptRuntime {
                 ScriptError::EvaluationFailed
             }
         })
+    }
+
+    /// Dispatches one cancelable primary-mouse `pointerdown` with finite client coordinates.
+    ///
+    /// The bounded event object bubbles through fixture elements and exposes the primary mouse
+    /// metadata supported by this runtime. It is not a general `PointerEvent` implementation.
+    pub fn dispatch_pointer_down(
+        &mut self,
+        target: NodeId,
+        client_x: f32,
+        client_y: f32,
+    ) -> Result<bool, ScriptError> {
+        self.dispatch_pointer_event(target, client_x, client_y, true)
+    }
+
+    /// Dispatches one cancelable primary-mouse `pointerup` with finite client coordinates.
+    pub fn dispatch_pointer_up(
+        &mut self,
+        target: NodeId,
+        client_x: f32,
+        client_y: f32,
+    ) -> Result<bool, ScriptError> {
+        self.dispatch_pointer_event(target, client_x, client_y, false)
+    }
+
+    fn dispatch_pointer_event(
+        &mut self,
+        target: NodeId,
+        client_x: f32,
+        client_y: f32,
+        is_down: bool,
+    ) -> Result<bool, ScriptError> {
+        if !client_x.is_finite() || !client_y.is_finite() {
+            return Err(ScriptError::InvalidPointerCoordinates);
+        }
+        let Some((runtime, generation, node)) = self.dom_binding.event_dispatch_target(target)
+        else {
+            return Ok(false);
+        };
+        self.interrupt_state.set(InterruptState {
+            remaining_checks: self.limits.max_interrupt_checks,
+            tripped: false,
+        });
+        let result = self.dom_controls.dispatch_pointer_event(
+            &self.context,
+            PointerEventDispatch {
+                runtime_id: runtime,
+                generation_id: generation,
+                node_id: node,
+                client_x,
+                client_y,
+                is_down,
+            },
+        );
+        let interrupted = self.interrupt_state.get().tripped;
+        if result.is_err() {
+            self.clear_active_dispatch_after_error();
+        }
+        let outcome = result.map_err(|_| {
+            if interrupted {
+                ScriptError::Interrupted
+            } else {
+                ScriptError::EvaluationFailed
+            }
+        })?;
+        if interrupted {
+            return Err(ScriptError::Interrupted);
+        }
+        if outcome & CLICK_DISPATCH_LISTENER_ERROR != 0 {
+            return Err(ScriptError::EvaluationFailed);
+        }
+        Ok(outcome & CLICK_DISPATCH_LISTENERS_INVOKED != 0)
     }
 
     /// Dispatches one trusted-fixture `input` event synchronously on an existing element.
@@ -2631,6 +2706,63 @@ mod tests {
     }
 
     #[test]
+    fn pointerdown_and_pointerup_bubble_with_primary_mouse_metadata_before_click() {
+        let (document, action) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.trace = []; globalThis.action = document.getElementById('action'); const middle = document.getElementById('middle'); const outer = document.getElementById('outer'); globalThis.lastPointerEvent = null; action.addEventListener('pointerdown', function(event) { lastPointerEvent = event; event.preventDefault(); trace.push(['action', event.type, event.pointerId, event.pointerType, event.isPrimary, event.button, event.buttons, event.clientX, event.clientY, event.width, event.height, event.pressure, event.target === action, event.currentTarget === action, this === action, event.bubbles, event.cancelable, event.defaultPrevented, Object.isFrozen(event)].join(':')); }); middle.addEventListener('pointerdown', function(event) { trace.push(['middle', event.target === action, event.currentTarget === middle, this === middle].join(':')); }); outer.addEventListener('pointerdown', function(event) { trace.push(['outer', event.target === action, event.currentTarget === outer, this === outer].join(':')); }); action.addEventListener('pointerup', function(event) { lastPointerEvent = event; trace.push(['up', event.type, event.pointerId, event.pointerType, event.isPrimary, event.button, event.buttons, event.clientX, event.clientY, event.pressure, event.cancelable].join(':')); }); action.addEventListener('click', () => trace.push('click'))"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(runtime.dispatch_pointer_down(action, 12.5, 4.25), Ok(true));
+        assert_eq!(runtime.dispatch_pointer_up(action, 15.0, 9.0), Ok(true));
+        assert_eq!(runtime.dispatch_click(action), Ok(true));
+        assert_eq!(
+            runtime.evaluate(
+                "trace.join('|') + '|' + (lastPointerEvent.currentTarget === null)"
+            ),
+            Ok(ScriptValue::String(
+                "action:pointerdown:1:mouse:true:0:1:12.5:4.25:1:1:0.5:true:true:true:true:true:true:true|middle:true:true:true|outer:true:true:true|up:pointerup:1:mouse:true:0:0:15:9:0:true|click|true".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn pointer_listener_removal_errors_and_coordinates_are_bounded() {
+        let (document, action) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.calls = []; const action = document.getElementById('action'); const removed = () => calls.push('removed'); action.addEventListener('pointerdown', removed); action.removeEventListener('pointerdown', removed); action.addEventListener('pointerdown', event => { calls.push(event.defaultPrevented); event.preventDefault(); calls.push(event.defaultPrevented); throw new Error('pointer listener failure'); }); action.addEventListener('pointerdown', () => calls.push('later'))"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(
+            runtime.dispatch_pointer_down(action, 1.0, 2.0),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate("calls.join(',')"),
+            Ok(ScriptValue::String("false,true,later".into()))
+        );
+        assert_eq!(
+            runtime.dispatch_pointer_up(action, f32::NAN, 0.0),
+            Err(ScriptError::InvalidPointerCoordinates)
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "document.getElementById('action').addEventListener('pointerover', () => {})"
+            ),
+            Err(ScriptError::EvaluationFailed)
+        );
+    }
+
+    #[test]
     fn input_and_change_bubble_with_html_event_fields() {
         let mut document = Document::new();
         let parent = document
@@ -2880,13 +3012,13 @@ mod tests {
     }
 
     #[test]
-    fn click_beforeinput_input_change_keydown_and_keyup_share_listener_cap_and_removal_slots() {
+    fn pointer_and_existing_events_share_listener_cap_and_removal_slots() {
         let (document, action) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
         let source = format!(
-            "globalThis.calls = 0; const action = document.getElementById('action'); const duplicate = () => calls++; action.addEventListener('click', duplicate); action.addEventListener('click', duplicate); for (let index = 1; index < {}; index++) action.addEventListener('click', () => calls++); action.addEventListener('keydown', duplicate); action.addEventListener('keyup', duplicate); const keyListener = event => {{ calls++; globalThis.lastKey = event.key; }}; action.addEventListener('keyup', keyListener); action.addEventListener('input', () => calls++); action.addEventListener('beforeinput', () => calls++); let limited = false; try {{ action.addEventListener('change', () => calls++); }} catch (error) {{ limited = error instanceof RangeError; }} action.removeEventListener('click', duplicate); action.addEventListener('change', () => calls++); limited",
-            MAX_EVENT_LISTENERS_PER_DOCUMENT - 5
+            "globalThis.calls = 0; const action = document.getElementById('action'); const duplicate = () => calls++; action.addEventListener('click', duplicate); action.addEventListener('click', duplicate); for (let index = 1; index < {}; index++) action.addEventListener('click', () => calls++); action.addEventListener('keydown', duplicate); action.addEventListener('keyup', duplicate); const keyListener = event => {{ calls++; globalThis.lastKey = event.key; }}; action.addEventListener('keyup', keyListener); action.addEventListener('input', () => calls++); action.addEventListener('beforeinput', () => calls++); action.addEventListener('pointerdown', duplicate); action.addEventListener('pointerup', duplicate); let limited = false; try {{ action.addEventListener('change', () => calls++); }} catch (error) {{ limited = error instanceof RangeError; }} action.removeEventListener('click', duplicate); action.addEventListener('change', () => calls++); limited",
+            MAX_EVENT_LISTENERS_PER_DOCUMENT - 7
         );
 
         assert_eq!(runtime.evaluate(&source), Ok(ScriptValue::Boolean(true)));
