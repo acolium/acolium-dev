@@ -12,7 +12,7 @@ The bounded `text-decoration` subset carries its origin color in computed style 
 
 The `text-decoration-color` longhand reuses the existing computed-style and text-fragment color fields. A winning value is carried in local per-element cascade scratch until the final text color is known, so `currentColor` is order-independent and no retained per-node field is added. The style record remains 284 bytes on the measured macOS arm64/Rust 1.95.0 target. Parser/cascade timing and allocator/RSS costs for this declaration were not measured.
 
-The supported line-only `text-decoration` shorthand contributes a line candidate and an omitted-color reset candidate to the existing cascade vectors. It adds no per-node computed-style field; the temporary declaration-vector cost was not measured.
+The supported line-only `text-decoration` shorthand expands to line and omitted-color reset declarations. Each stylesheet occurrence adds one retained `Declaration` to its rule; a matching rule also adds one extra candidate to the per-element cascade vector during the style pass. Inline declarations use the same two candidates in that pass. No per-node computed-style field is added, and declaration storage/cascade cost was not benchmarked.
 
 CSS color values retain the existing RGBA `Color` representation. Three/four/six/eight-digit hexadecimal decoding uses scalar lookups and adds no scratch buffer or retained data structure; no parser-throughput benchmark is claimed.
 
