@@ -2,14 +2,15 @@
 
 ## Supported contract
 
-- The CSS subset accepts non-negative pixel and zero values for `min-width`, `max-width`, `min-height` and `max-height`; only the max properties accept `none`. Unsupported or negative values are ignored.
+- `width`, `min-width` and `max-width` accept non-negative pixel and unitless-zero values; width constraints also accept percentages resolved against the containing block's content width. `width:auto` uses the supported block auto-width calculation. `height`, `min-height` and `max-height` accept non-negative pixel and unitless-zero values; `height:auto` remains content-based, and percentage heights are unsupported. Only the max properties accept `none`. Unsupported or negative values are ignored.
 - Non-replaced block content dimensions are clamped after their tentative used size is calculated. A minimum larger than a maximum wins.
+- `box-sizing: content-box|border-box` applies to supported block and replaced-image dimensions and min/max constraints. For `border-box`, layout subtracts the used padding and border edges from the specified size and floors the inner size at zero; `box-sizing` does not alter automatic sizing.
 - Replaced images use the CSS 2.2 intrinsic-ratio constraint table when both dimensions are automatic and a positive intrinsic size is available. When one dimension is explicit, the dimension and its ratio-derived counterpart are constrained independently; when both are explicit, each is constrained independently.
 - A nonzero `min-height` prevents the supported parent/last-child bottom margin-collapse edge; parent/first-child top margins may still collapse. A max-height constraint does not change the computed `height:auto` collapse condition.
 - With default `overflow:visible`, descendants remain paintable beyond a max-constrained block. `overflow:hidden` on block and flex containers clips descendants to the padding box, while normal-flow sizing and following-block placement continue to use the container's used dimensions. The [CSS overflow clipping evidence](css-overflow-clipping.md) covers how clipped extents, painting and interaction share those bounds. Nested scroll containers and scroll ranges are not implemented.
-- Min/max sizing is not applied to non-replaced inline boxes. Percentages, `auto`, borders, writing modes and general box-sizing are outside this subset.
+- Min/max sizing is not applied to non-replaced inline boxes. Percentage heights, writing modes, intrinsic auto sizing for blocks and replaced-image cropping are outside this subset. Table-cell widths still use the equal-column table subset.
 
-The sizing rules are based on [CSS 2.2, sections 10.4 and 10.7](https://www.w3.org/TR/CSS22/visudet.html#min-max-widths). Its replaced-element constraint table preserves intrinsic ratios in the both-dimensions-automatic case and gives minimum values precedence when a maximum is smaller. Margin-collapse boundaries follow [CSS 2.2, section 8.3.1](https://www.w3.org/TR/CSS22/box.html#collapsing-margins).
+The sizing rules are based on [CSS 2.2, sections 10.4 and 10.7](https://www.w3.org/TR/CSS22/visudet.html#min-max-widths). Its replaced-element constraint table preserves intrinsic ratios in the both-dimensions-automatic case and gives minimum values precedence when a maximum is smaller. Box conversions follow the [CSS Basic User Interface Module Level 3 `box-sizing` definition](https://www.w3.org/TR/css-ui-3/#box-sizing). Margin-collapse boundaries follow [CSS 2.2, section 8.3.1](https://www.w3.org/TR/CSS22/box.html#collapsing-margins).
 
 ## Before and after
 
