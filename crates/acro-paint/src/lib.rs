@@ -1436,7 +1436,7 @@ mod tests {
     #[test]
     fn per_side_border_width_longhands_reach_asymmetric_painted_rectangles() {
         let document = parse(
-            "<div style='width:40px;height:20px;border:4px solid #123456;border-top-width:1px;border-right-width:2px;border-bottom-width:3px;border-left-width:4px'></div>",
+            "<div style='width:40px;height:20px;border:4px solid #123456;border-top-width:thin;border-right-width:medium;border-bottom-width:thick;border-left-width:4px'></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -1449,7 +1449,7 @@ mod tests {
             .find(|fragment| {
                 fragment.border.color == Color::rgb(18, 52, 86)
                     && fragment.border.style == acro_style::BorderStyle::Solid
-                    && fragment.border.used_widths() == [1.0, 2.0, 3.0, 4.0]
+                    && fragment.border.used_widths() == [1.0, 3.0, 5.0, 4.0]
             })
             .unwrap();
         let box_rect = box_fragment.rect;
@@ -1479,9 +1479,9 @@ mod tests {
             border_rects[1],
             acro_geometry::Rect::new(
                 box_rect.origin.x,
-                box_rect.origin.y + box_rect.size.height - 3.0,
+                box_rect.origin.y + box_rect.size.height - 5.0,
                 box_rect.size.width,
-                3.0
+                5.0
             )
         );
         assert_eq!(
@@ -1490,16 +1490,16 @@ mod tests {
                 box_rect.origin.x,
                 box_rect.origin.y + 1.0,
                 4.0,
-                box_rect.size.height - 4.0
+                box_rect.size.height - 6.0
             )
         );
         assert_eq!(
             border_rects[3],
             acro_geometry::Rect::new(
-                box_rect.origin.x + box_rect.size.width - 2.0,
+                box_rect.origin.x + box_rect.size.width - 3.0,
                 box_rect.origin.y + 1.0,
-                2.0,
-                box_rect.size.height - 4.0
+                3.0,
+                box_rect.size.height - 6.0
             )
         );
     }

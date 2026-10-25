@@ -2342,7 +2342,7 @@ mod tests {
     #[test]
     fn per_side_border_widths_cascade_with_shorthands_and_importance() {
         let document = parse(
-            "<style>#sides { border-width: 5px; border: 4px solid red; border-top-width: 1px; border-right-width: 2px; border-bottom-width: 0; border-left-width: 3px !important; } #shorthand-later { border-top-width: 1px; border: 4px solid blue; } #important-side { border-left-width: 3px !important; border: 4px solid green; }</style><div id='sides'></div><div id='shorthand-later'></div><div id='important-side'></div>",
+            "<style>#sides { border-width: 5px; border: 4px solid red; border-top-width: 1px; border-right-width: 2px; border-bottom-width: 0; border-left-width: 3px !important; } #shorthand-later { border-top-width: 1px; border: 4px solid blue; } #important-side { border-left-width: 3px !important; border: 4px solid green; } #keyword { border-width: thin medium thick; border-right-width: thick !important; border: medium solid orange; } #keyword-shorthand { border: thick solid blue; }</style><div id='sides'></div><div id='shorthand-later'></div><div id='important-side'></div><div id='keyword'></div><div id='keyword-shorthand'></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -2367,6 +2367,9 @@ mod tests {
             style_for("important-side").border.widths,
             [4.0, 4.0, 4.0, 3.0]
         );
+        assert_eq!(style_for("keyword").border.widths, [3.0, 5.0, 3.0, 3.0]);
+        assert_eq!(style_for("keyword").border.color, Color::rgb(255, 165, 0));
+        assert_eq!(style_for("keyword-shorthand").border.widths, [5.0; 4]);
     }
 
     #[test]

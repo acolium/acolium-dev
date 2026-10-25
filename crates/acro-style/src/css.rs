@@ -2889,19 +2889,19 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderWidths)
                 .into_iter()
                 .collect(),
-            "border-top-width" => parse_length(value, false)
+            "border-top-width" => parse_border_width_value(value)
                 .map(Property::BorderTopWidth)
                 .into_iter()
                 .collect(),
-            "border-right-width" => parse_length(value, false)
+            "border-right-width" => parse_border_width_value(value)
                 .map(Property::BorderRightWidth)
                 .into_iter()
                 .collect(),
-            "border-bottom-width" => parse_length(value, false)
+            "border-bottom-width" => parse_border_width_value(value)
                 .map(Property::BorderBottomWidth)
                 .into_iter()
                 .collect(),
-            "border-left-width" => parse_length(value, false)
+            "border-left-width" => parse_border_width_value(value)
                 .map(Property::BorderLeftWidth)
                 .into_iter()
                 .collect(),
@@ -3337,6 +3337,19 @@ fn parse_border_color(source: &str) -> Option<Option<Color>> {
     }
 }
 
+fn parse_border_width_value(source: &str) -> Option<f32> {
+    let source = trim_css_whitespace(source);
+    if source.eq_ignore_ascii_case("thin") {
+        Some(1.0)
+    } else if source.eq_ignore_ascii_case("medium") {
+        Some(3.0)
+    } else if source.eq_ignore_ascii_case("thick") {
+        Some(5.0)
+    } else {
+        parse_length(source, false)
+    }
+}
+
 fn parse_border_shorthand(source: &str) -> Option<[Property; 3]> {
     let mut components = [""; 3];
     let mut component_count = 0;
@@ -3384,7 +3397,7 @@ fn parse_border_shorthand(source: &str) -> Option<[Property; 3]> {
     let mut saw_color = false;
 
     for component in components.iter().take(component_count).copied() {
-        if let Some(width) = parse_length(component, false) {
+        if let Some(width) = parse_border_width_value(component) {
             if saw_width {
                 return None;
             }
@@ -3434,7 +3447,7 @@ fn parse_border_widths(source: &str) -> Option<[f32; 4]> {
     let mut count = 0;
     for value in source.split_ascii_whitespace() {
         let slot = values.get_mut(count)?;
-        *slot = parse_length(value, false)?;
+        *slot = parse_border_width_value(value)?;
         count += 1;
     }
     match count {
@@ -4415,10 +4428,25 @@ mod tests {
     }
 
     #[test]
+    fn parses_standard_border_width_keywords_and_four_side_expansion() {
+        assert_eq!(
+            parse_declarations(
+                "border-width: thin medium thick 0; border-top-width: THIN; border-right-width: MEDIUM; border-bottom-width: ThIcK; border-left-width: hairline;"
+            ),
+            [
+                Property::BorderWidths([1.0, 3.0, 5.0, 0.0]),
+                Property::BorderTopWidth(1.0),
+                Property::BorderRightWidth(3.0),
+                Property::BorderBottomWidth(5.0),
+            ]
+        );
+    }
+
+    #[test]
     fn parses_supported_per_side_border_widths_and_ignores_invalid_values() {
         assert_eq!(
             parse_declarations(
-                "border-top-width: 1px; border-right-width: 2PX; border-bottom-width: 0; border-left-width: -1px; border-top-width: thin; border-right-width: 4%;"
+                "border-top-width: 1px; border-right-width: 2PX; border-bottom-width: 0; border-left-width: -1px; border-top-width: hairline; border-right-width: 4%;"
             ),
             [
                 Property::BorderTopWidth(1.0),
@@ -4432,7 +4460,7 @@ mod tests {
     fn parses_border_shorthand_components_in_any_order_with_initial_resets() {
         assert_eq!(
             parse_declarations(
-                "border: rgb(1, 2, 3) solid 2px; border: currentColor 0; border: solid; border: red;"
+                "border: rgb(1, 2, 3) solid 2px; border: currentColor 0; border: solid; border: red; border: THIN solid red; border: medium solid blue; border: thick solid currentColor;"
             ),
             [
                 Property::BorderWidths([2.0; 4]),
@@ -4447,6 +4475,15 @@ mod tests {
                 Property::BorderWidths([3.0; 4]),
                 Property::BorderStyle(BorderStyle::None),
                 Property::BorderColor(Some(Color::rgb(255, 0, 0))),
+                Property::BorderWidths([1.0; 4]),
+                Property::BorderStyle(BorderStyle::Solid),
+                Property::BorderColor(Some(Color::rgb(255, 0, 0))),
+                Property::BorderWidths([3.0; 4]),
+                Property::BorderStyle(BorderStyle::Solid),
+                Property::BorderColor(Some(Color::rgb(0, 0, 255))),
+                Property::BorderWidths([5.0; 4]),
+                Property::BorderStyle(BorderStyle::Solid),
+                Property::BorderColor(None),
             ]
         );
     }
@@ -4454,7 +4491,7 @@ mod tests {
     #[test]
     fn rejects_invalid_or_duplicate_border_shorthand_components_atomically() {
         assert!(parse_declarations(
-            "border: 1px 2px solid; border: solid none; border: red blue; border: -1px solid; border: thin solid; border: rgb(1, 2, 3;"
+            "border: 1px 2px solid; border: solid none; border: red blue; border: -1px solid; border: hairline solid; border: rgb(1, 2, 3;"
         )
         .is_empty());
     }
