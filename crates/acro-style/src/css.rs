@@ -43,6 +43,11 @@ pub(super) enum Property {
     BorderBottomLeftRadius(RadiusPair),
     Display(Display),
     FlexWrap(FlexWrap),
+    FlexShorthand {
+        grow: f32,
+        shrink: f32,
+        basis: FlexBasis,
+    },
     FlexBasis(FlexBasis),
     FlexGrow(f32),
     FlexShrink(f32),
@@ -2996,6 +3001,7 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
+            "flex" => parse_flex_shorthand(value).into_iter().collect(),
             "flex-basis" => {
                 if trim_css_whitespace(value).eq_ignore_ascii_case("auto") {
                     Some(Property::FlexBasis(FlexBasis::Auto))
@@ -3244,6 +3250,64 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
         }));
     }
     declarations
+}
+
+fn parse_flex_shorthand(source: &str) -> Option<Property> {
+    let source = trim_css_whitespace(source);
+    let keywords = if source.eq_ignore_ascii_case("initial") {
+        Some((0.0, 1.0, FlexBasis::Auto))
+    } else if source.eq_ignore_ascii_case("none") {
+        Some((0.0, 0.0, FlexBasis::Auto))
+    } else if source.eq_ignore_ascii_case("auto") {
+        Some((1.0, 1.0, FlexBasis::Auto))
+    } else {
+        None
+    };
+    if let Some((grow, shrink, basis)) = keywords {
+        return Some(Property::FlexShorthand {
+            grow,
+            shrink,
+            basis,
+        });
+    }
+
+    let values = source.split_ascii_whitespace().collect::<Vec<_>>();
+    if !(1..=3).contains(&values.len()) {
+        return None;
+    }
+
+    let mut grow = None;
+    let mut shrink = None;
+    let mut basis = None;
+    for value in values.iter().copied() {
+        if let Some(factor) = parse_css_number(value)
+            .filter(|factor| factor.is_finite() && *factor >= 0.0 && *factor <= f64::from(f32::MAX))
+        {
+            if grow.is_none() {
+                grow = Some(factor as f32);
+            } else if shrink.is_none() {
+                shrink = Some(factor as f32);
+            } else if values.len() == 3 && basis.is_none() && factor == 0.0 {
+                basis = Some(FlexBasis::Length(0.0));
+            } else {
+                return None;
+            }
+        } else if basis.is_none() {
+            basis = Some(if value.eq_ignore_ascii_case("auto") {
+                FlexBasis::Auto
+            } else {
+                FlexBasis::Length(parse_length(value, false)?)
+            });
+        } else {
+            return None;
+        }
+    }
+
+    Some(Property::FlexShorthand {
+        grow: grow.unwrap_or(1.0),
+        shrink: shrink.unwrap_or(1.0),
+        basis: basis.unwrap_or(FlexBasis::Length(0.0)),
+    })
 }
 
 fn parse_important_annotation(source: &str) -> (&str, bool) {
@@ -4937,6 +5001,98 @@ mod tests {
                 Property::FlexBasis(FlexBasis::Length(0.0)),
                 Property::FlexBasis(FlexBasis::Length(0.0)),
                 Property::FlexBasis(FlexBasis::Length(24.0)),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_flex_shorthand_keywords_and_components() {
+        assert_eq!(
+            parse_declarations(
+                "flex: initial; flex: none; flex: auto; flex: 1; flex: 2 3; flex: 4 20px; flex: 5 0 16px; flex: 24px; flex: 16px 2; flex: 30px 2 0; flex: 1 2 0; flex: 1 10px 2;"
+            ),
+            [
+                Property::FlexShorthand {
+                    grow: 0.0,
+                    shrink: 1.0,
+                    basis: FlexBasis::Auto,
+                },
+                Property::FlexShorthand {
+                    grow: 0.0,
+                    shrink: 0.0,
+                    basis: FlexBasis::Auto,
+                },
+                Property::FlexShorthand {
+                    grow: 1.0,
+                    shrink: 1.0,
+                    basis: FlexBasis::Auto,
+                },
+                Property::FlexShorthand {
+                    grow: 1.0,
+                    shrink: 1.0,
+                    basis: FlexBasis::Length(0.0),
+                },
+                Property::FlexShorthand {
+                    grow: 2.0,
+                    shrink: 3.0,
+                    basis: FlexBasis::Length(0.0),
+                },
+                Property::FlexShorthand {
+                    grow: 4.0,
+                    shrink: 1.0,
+                    basis: FlexBasis::Length(20.0),
+                },
+                Property::FlexShorthand {
+                    grow: 5.0,
+                    shrink: 0.0,
+                    basis: FlexBasis::Length(16.0),
+                },
+                Property::FlexShorthand {
+                    grow: 1.0,
+                    shrink: 1.0,
+                    basis: FlexBasis::Length(24.0),
+                },
+                Property::FlexShorthand {
+                    grow: 2.0,
+                    shrink: 1.0,
+                    basis: FlexBasis::Length(16.0),
+                },
+                Property::FlexShorthand {
+                    grow: 2.0,
+                    shrink: 0.0,
+                    basis: FlexBasis::Length(30.0),
+                },
+                Property::FlexShorthand {
+                    grow: 1.0,
+                    shrink: 2.0,
+                    basis: FlexBasis::Length(0.0),
+                },
+                Property::FlexShorthand {
+                    grow: 1.0,
+                    shrink: 2.0,
+                    basis: FlexBasis::Length(10.0),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_flex_shorthands_atomically() {
+        assert_eq!(
+            parse_declarations(
+                "flex: 2 3 10px; flex: -1; flex: 1 2 10%; flex: 1 2 3 4; flex: 1px 2px; flex: 1 1 content; flex: 1e999; flex: 1 -2; flex: initial 0; flex: 0 0 -1px; flex: 1 2 0;"
+            ),
+            [
+                Property::FlexShorthand {
+                    grow: 2.0,
+                    shrink: 3.0,
+                    basis: FlexBasis::Length(10.0),
+                },
+                Property::FlexShorthand {
+                    grow: 1.0,
+                    shrink: 2.0,
+                    basis: FlexBasis::Length(0.0),
+                },
             ]
         );
     }

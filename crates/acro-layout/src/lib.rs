@@ -6923,9 +6923,35 @@ mod tests {
     }
 
     #[test]
+    fn flex_shorthand_drives_zero_basis_growth_auto_basis_and_scaled_shrink() {
+        let document = parse(
+            "<div style='display:flex;width:120px;height:20px'><div id='grow-first' style='width:50px;height:10px;flex:1'></div><div id='grow-second' style='width:30px;height:10px;flex:1'></div></div><div style='display:flex;width:90px;height:20px;column-gap:10px'><div id='shrink-large' style='width:20px;height:10px;flex:0 1 60px'></div><div id='shrink-small' style='width:20px;height:10px;flex:0 1 40px'></div></div><div style='display:flex;width:80px;height:20px'><div id='auto-first' style='width:20px;height:10px;flex:auto'></div><div id='auto-second' style='width:20px;height:10px;flex:auto'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(140.0, 80.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("grow-first"), Rect::new(0.0, 0.0, 60.0, 10.0));
+        assert_eq!(rect("grow-second"), Rect::new(60.0, 0.0, 60.0, 10.0));
+        assert_eq!(rect("shrink-large"), Rect::new(0.0, 20.0, 48.0, 10.0));
+        assert_eq!(rect("shrink-small"), Rect::new(58.0, 20.0, 32.0, 10.0));
+        assert_eq!(rect("auto-first"), Rect::new(0.0, 40.0, 40.0, 10.0));
+        assert_eq!(rect("auto-second"), Rect::new(40.0, 40.0, 40.0, 10.0));
+    }
+
+    #[test]
     fn flex_basis_with_wrapping_or_min_width_constraints_falls_back() {
         let document = parse(
-            "<div style='display:flex;width:50px;flex-wrap:wrap'><div id='wrapped-first' style='width:20px;height:10px;flex-basis:30px'></div><div id='wrapped-next' style='width:20px;height:10px'></div></div><div style='display:flex;width:50px;height:30px'><div id='limited' style='width:20px;height:10px;flex-basis:30px;min-width:10px'></div><div id='limited-next' style='width:20px;height:10px'></div></div><div style='display:flex;width:100px;height:30px'><img id='implicit' style='flex-basis:20px' src='missing.jpg' alt=''><div id='implicit-next' style='width:20px;height:10px'></div></div>",
+            "<div style='display:flex;width:50px;flex-wrap:wrap'><div id='wrapped-first' style='width:20px;height:10px;flex-basis:30px'></div><div id='wrapped-next' style='width:20px;height:10px'></div></div><div style='display:flex;width:50px;flex-wrap:wrap'><div id='wrapped-shorthand-first' style='width:20px;height:10px;flex:1'></div><div id='wrapped-shorthand-next' style='width:20px;height:10px'></div></div><div style='display:flex;width:50px;height:30px'><div id='limited' style='width:20px;height:10px;flex-basis:30px;min-width:10px'></div><div id='limited-next' style='width:20px;height:10px'></div></div><div style='display:flex;width:100px;height:30px'><img id='implicit' style='flex-basis:20px' src='missing.jpg' alt=''><div id='implicit-next' style='width:20px;height:10px'></div></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -6943,6 +6969,10 @@ mod tests {
         assert_eq!(
             rect("wrapped-next").origin.y,
             rect("wrapped-first").origin.y + 10.0
+        );
+        assert_eq!(
+            rect("wrapped-shorthand-next").origin.y,
+            rect("wrapped-shorthand-first").origin.y + 10.0
         );
         assert_eq!(
             rect("limited-next").origin.y,

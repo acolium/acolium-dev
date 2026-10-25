@@ -1245,6 +1245,15 @@ fn apply_property(
         Property::BorderBottomLeftRadius(value) => style.border_radii[3] = value,
         Property::Display(value) => style.display = value,
         Property::FlexWrap(value) => style.flex_wrap = value,
+        Property::FlexShorthand {
+            grow,
+            shrink,
+            basis,
+        } => {
+            style.flex_grow = grow;
+            style.flex_shrink = shrink;
+            style.flex_basis = basis;
+        }
         Property::FlexBasis(value) => style.flex_basis = value,
         Property::FlexGrow(value) => style.flex_grow = value,
         Property::FlexShrink(value) => style.flex_shrink = value,
@@ -1908,6 +1917,32 @@ mod tests {
             styles.get(node_with_id(&document, "default")).flex_shrink,
             1.0
         );
+    }
+
+    #[test]
+    fn flex_shorthand_resets_longhands_and_preserves_cascade_order() {
+        let document = parse(
+            "<style>.before{flex-grow:7;flex:2 3 40px}.after{flex:2 3 40px;flex-grow:7}.reset{flex:5 4 30px;flex:none}.important{flex:1 2 25px!important;flex-grow:0}</style><div id='parent' style='flex:9 8 7px'><div id='before' class='before'></div><div id='after' class='after'></div><div id='reset' class='reset'></div><div id='important' class='important'></div><div id='default'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style = |id| styles.get(node_with_id(&document, id));
+
+        assert_eq!(style("before").flex_grow, 2.0);
+        assert_eq!(style("before").flex_shrink, 3.0);
+        assert_eq!(style("before").flex_basis, FlexBasis::Length(40.0));
+        assert_eq!(style("after").flex_grow, 7.0);
+        assert_eq!(style("after").flex_shrink, 3.0);
+        assert_eq!(style("after").flex_basis, FlexBasis::Length(40.0));
+        assert_eq!(style("reset").flex_grow, 0.0);
+        assert_eq!(style("reset").flex_shrink, 0.0);
+        assert_eq!(style("reset").flex_basis, FlexBasis::Auto);
+        assert_eq!(style("important").flex_grow, 1.0);
+        assert_eq!(style("important").flex_shrink, 2.0);
+        assert_eq!(style("important").flex_basis, FlexBasis::Length(25.0));
+        assert_eq!(style("default").flex_grow, 0.0);
+        assert_eq!(style("default").flex_shrink, 1.0);
+        assert_eq!(style("default").flex_basis, FlexBasis::Auto);
     }
 
     #[test]
