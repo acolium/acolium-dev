@@ -139,9 +139,12 @@ for key in (
     "trim_frame_target_bytes",
 ):
     assert status[key] == 0, (key, status)
-assert status["trim_gpu_capacity_bytes"] == (
+# The captured page can retain fewer buffers than the warmed reload renderer;
+# both observations must still show that every measured releasable buffer was dropped.
+assert status["trim_gpu_capacity_bytes"] <= (
     status["reload_gpu_capacity_before"]
     - author_css_metadata["renderer_vertex_buffer_capacity_bytes"]
+    - author_css_metadata["renderer_viewport_overlay_vertex_buffer_capacity_bytes"]
     - (author_css_metadata["renderer_clip_context_buffer_bytes"] - 64)
 ), status
 assert status["trim_idempotent"] is True, status
@@ -235,6 +238,7 @@ for name in names:
         + 32
         + status["reload_blit_buffer_bytes"]
         + metadata["renderer_vertex_buffer_capacity_bytes"]
+        + metadata["renderer_viewport_overlay_vertex_buffer_capacity_bytes"]
         + metadata["renderer_selection_vertex_buffer_capacity_bytes"]
         + metadata["renderer_viewport_feedback_vertex_buffer_capacity_bytes"]
         + metadata["renderer_clip_context_buffer_bytes"]

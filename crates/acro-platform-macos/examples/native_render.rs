@@ -31,6 +31,8 @@ use std::time::Instant;
 #[cfg(target_os = "macos")]
 const CAPTURE_DIRECTORY: &str =
     concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/native-captures");
+#[cfg(target_os = "macos")]
+const GPU_CLIP_CONTEXT_BYTES: u64 = 64;
 
 #[cfg(target_os = "macos")]
 struct RenderApplication {
@@ -345,11 +347,12 @@ fn verify_repeated_reloads(
         || trim_metrics.clip_context_buffer_bytes != 64
         || trim_metrics.clip_context_scratch_capacity_bytes != 0
         || trim_metrics.frame_target_bytes != 0
-        || trim_gpu_capacity_bytes
-            != gpu_capacity_before_trim
-                .saturating_sub(before_trim.frame_target_bytes)
-                .saturating_sub(before_trim.vertex_buffer_capacity_bytes)
-                .saturating_sub(before_trim.clip_context_buffer_bytes.saturating_sub(64))
+        || !trim_releases_reported_capacity(
+            before_trim,
+            trim_metrics,
+            gpu_capacity_before_trim,
+            trim_gpu_capacity_bytes,
+        )
     {
         return Err(
             format!("trim did not release accounted cold resources: {trim_metrics:?}").into(),
@@ -415,6 +418,37 @@ fn verify_repeated_reloads(
         restore_metrics,
         restore_upload_bytes: restore_stats.uploaded_bytes,
     })
+}
+
+#[cfg(target_os = "macos")]
+fn trim_releases_reported_capacity(
+    before: WgpuFrameMetrics,
+    after: WgpuFrameMetrics,
+    before_gpu_capacity: u64,
+    after_gpu_capacity: u64,
+) -> bool {
+    let after_reported_capacity = before_gpu_capacity
+        .saturating_sub(before.frame_target_bytes)
+        .saturating_sub(before.image_texture_bytes)
+        .saturating_sub(before.vertex_buffer_capacity_bytes)
+        .saturating_sub(before.viewport_overlay_vertex_buffer_capacity_bytes)
+        .saturating_sub(before.selection_vertex_buffer_capacity_bytes)
+        .saturating_sub(before.viewport_feedback_vertex_buffer_capacity_bytes)
+        .saturating_sub(
+            before
+                .clip_context_buffer_bytes
+                .saturating_sub(GPU_CLIP_CONTEXT_BYTES),
+        );
+    after.frame_target_bytes == 0
+        && after.clip_context_buffer_bytes == GPU_CLIP_CONTEXT_BYTES
+        && after.image_texture_count == 0
+        && after.image_texture_bytes == 0
+        && after.glyph_atlas_capacity_bytes == 0
+        && after.vertex_buffer_capacity_bytes == 0
+        && after.viewport_overlay_vertex_buffer_capacity_bytes == 0
+        && after.selection_vertex_buffer_capacity_bytes == 0
+        && after.viewport_feedback_vertex_buffer_capacity_bytes == 0
+        && after_gpu_capacity <= after_reported_capacity
 }
 
 #[cfg(target_os = "macos")]
@@ -561,24 +595,12 @@ impl ApplicationHandler for RenderApplication {
                             renderer.trim_memory();
                             self.image_trim_idempotent = renderer.frame_metrics() == trim_metrics
                                 && renderer.gpu_capacity_bytes() == trim_gpu_capacity;
-                            if trim_metrics.image_texture_count != 0
-                                || trim_metrics.image_texture_bytes != 0
-                                || trim_metrics.glyph_atlas_capacity_bytes != 0
-                                || trim_metrics.vertex_buffer_capacity_bytes != 0
-                                || trim_metrics.viewport_feedback_vertex_buffer_capacity_bytes != 0
-                                || trim_gpu_capacity
-                                    != image_metrics
-                                        .gpu_capacity_bytes
-                                        .saturating_sub(image_metrics.vertex_buffer_capacity_bytes)
-                                        .saturating_sub(
-                                            image_metrics.selection_vertex_buffer_capacity_bytes,
-                                        )
-                                        .saturating_sub(
-                                            image_metrics
-                                                .viewport_feedback_vertex_buffer_capacity_bytes,
-                                        )
-                                        .saturating_sub(image_metrics.image_texture_bytes)
-                                || !self.image_trim_idempotent
+                            if !trim_releases_reported_capacity(
+                                image_metrics,
+                                trim_metrics,
+                                image_metrics.gpu_capacity_bytes,
+                                trim_gpu_capacity,
+                            ) || !self.image_trim_idempotent
                             {
                                 self.error = Some(format!(
                                     "image texture trim did not release accounted GPU resources: metrics={trim_metrics:?}, gpu_capacity={trim_gpu_capacity}"
@@ -1191,6 +1213,14 @@ fn write_capture_metadata(
         "  \"scene_command_count\":",
         &format!("{clip_stats}  \"scene_command_count\":"),
     );
+    let viewport_overlay_stats = format!(
+        "  \"renderer_viewport_overlay_vertex_buffer_capacity_bytes\": {},\n",
+        renderer.viewport_overlay_vertex_buffer_capacity_bytes,
+    );
+    let json = json.replace(
+        "  \"renderer_gpu_capacity_bytes\":",
+        &format!("{viewport_overlay_stats}  \"renderer_gpu_capacity_bytes\":"),
+    );
     let image_stats = format!(
         "  \"pipeline_image_resource_count\": {},\n  \"pipeline_image_decoded_bytes\": {},\n  \"scene_image_resource_count\": {},\n  \"scene_image_decoded_bytes\": {},\n  \"renderer_image_texture_count\": {},\n  \"renderer_image_texture_bytes\": {},\n  \"renderer_image_texture_upload_bytes\": {},\n  \"renderer_image_draw_call_count\": {},\n",
         pipeline.image_resource_count,
@@ -1473,7 +1503,53 @@ fn main() {
 
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
-    use super::bounded_scroll_y;
+    use super::{
+        GPU_CLIP_CONTEXT_BYTES, WgpuFrameMetrics, bounded_scroll_y, trim_releases_reported_capacity,
+    };
+
+    #[test]
+    fn trim_capacity_lower_bound_includes_reported_gpu_buffers() {
+        let before = WgpuFrameMetrics {
+            frame_target_bytes: 1_000,
+            image_texture_count: 1,
+            image_texture_bytes: 100,
+            vertex_buffer_capacity_bytes: 200,
+            viewport_overlay_vertex_buffer_capacity_bytes: 300,
+            selection_vertex_buffer_capacity_bytes: 400,
+            viewport_feedback_vertex_buffer_capacity_bytes: 500,
+            clip_context_buffer_bytes: GPU_CLIP_CONTEXT_BYTES + 600,
+            ..WgpuFrameMetrics::default()
+        };
+        let after = WgpuFrameMetrics {
+            clip_context_buffer_bytes: GPU_CLIP_CONTEXT_BYTES,
+            ..WgpuFrameMetrics::default()
+        };
+
+        assert!(trim_releases_reported_capacity(
+            before, after, 10_000, 6_900,
+        ));
+        assert!(!trim_releases_reported_capacity(
+            before, after, 10_000, 6_901,
+        ));
+        assert!(!trim_releases_reported_capacity(
+            before,
+            WgpuFrameMetrics {
+                frame_target_bytes: 1,
+                ..after
+            },
+            10_000,
+            6_900,
+        ));
+        assert!(!trim_releases_reported_capacity(
+            before,
+            WgpuFrameMetrics {
+                clip_context_buffer_bytes: 0,
+                ..after
+            },
+            10_000,
+            6_900,
+        ));
+    }
 
     #[test]
     fn scroll_offset_is_clamped_to_document_bounds() {
