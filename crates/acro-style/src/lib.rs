@@ -114,14 +114,6 @@ pub enum CaretColor {
 
 impl CaretColor {
     #[must_use]
-    pub const fn resolve_current_color(self, current_color: Color) -> Self {
-        match self {
-            Self::CurrentColor => Self::Specified(current_color),
-            value => value,
-        }
-    }
-
-    #[must_use]
     pub const fn used_color(self, current_color: Color) -> Color {
         match self {
             Self::Auto | Self::CurrentColor => current_color,
@@ -989,7 +981,6 @@ fn compute_styles_with_resolver(
                 apply_sorted_candidates(&mut computed, &mut candidates, &mut position_offsets);
                 computed.border.resolve_current_color(computed.color);
                 computed.outline.resolve_current_color(computed.color);
-                computed.caret_color = computed.caret_color.resolve_current_color(computed.color);
                 computed.resolve_position_offsets(position_offsets);
                 computed
             }
@@ -2561,7 +2552,7 @@ mod tests {
     }
 
     #[test]
-    fn css_ui_caret_color_inherits_and_resolves_current_color_before_inheritance() {
+    fn css_ui_caret_color_inherits_current_color_and_resolves_it_at_use() {
         let document = parse(
             "<style>#auto { color:red } #specified { color:red; caret-color:blue } #current { caret-color:currentColor; color:#123456 } #focused:focus { caret-color:green }</style><div id='auto'><span id='auto-child' style='color:blue'></span></div><div id='specified'><span id='specified-child' style='color:red'></span></div><div id='current'><span id='current-child' style='color:green'></span></div><input id='focused' style='color:red'>",
         )
@@ -2590,9 +2581,11 @@ mod tests {
         );
 
         let current_child = style_for("current-child");
+        assert_eq!(style_for("current").caret_color, CaretColor::CurrentColor);
+        assert_eq!(current_child.caret_color, CaretColor::CurrentColor);
         assert_eq!(
-            current_child.caret_color,
-            CaretColor::Specified(Color::rgb(18, 52, 86))
+            current_child.caret_color.used_color(current_child.color),
+            Color::rgb(0, 128, 0)
         );
         assert_eq!(
             style_for("focused").caret_color,

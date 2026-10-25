@@ -1573,6 +1573,35 @@ mod tests {
     }
 
     #[test]
+    fn inherited_current_color_uses_focused_input_text_color_for_caret() {
+        let document = parse(
+            "<div style='color:red; caret-color:currentColor'><input id='field' value='ab' style='color:blue'></div>",
+        )
+        .unwrap();
+        let input = document
+            .node_ids()
+            .find(|&node| document.text_input_caret_offset(node).is_some())
+            .unwrap();
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let caret = layout.text_input_caret.unwrap();
+        let display = build_display_list(&layout);
+
+        assert!(display.commands.iter().any(|command| {
+            matches!(command,
+            DisplayCommand::FillRect { rect, color }
+                if *rect == caret.rect && *color == Color::rgb(0, 0, 255))
+        }));
+    }
+
+    #[test]
     fn solid_box_borders_emit_non_overlapping_fill_rectangles() {
         let document = parse(
             "<div style='width:40px;height:20px;border-style:solid;border-width:1px 2px 3px 4px;border-color:#123456'></div>",
