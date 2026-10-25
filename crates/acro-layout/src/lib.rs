@@ -802,7 +802,7 @@ fn layout_document_with_tab_refinement_limit(
                         let textarea_caret_offset = focused
                             .then(|| document.text_input_caret_offset(node_id))
                             .flatten()
-                            .map(|offset| offset.min(measurement.rendered_value_len));
+                            .filter(|offset| *offset <= measurement.rendered_value_len);
                         let visible_line_start = if multiline {
                             textarea_visible_line_start(
                                 &text_scratch.textarea_visual_rows,
@@ -12048,6 +12048,39 @@ mod tests {
         assert_eq!(hit.node, input);
         assert_eq!(hit.source, Some(fragment.source));
         assert_eq!(hit.range.len, 4096);
+    }
+
+    #[test]
+    fn focused_textarea_does_not_draw_a_caret_outside_rendered_prefix() {
+        let value = "x".repeat(super::MAX_TEXT_INPUT_RENDER_BYTES + 128);
+        let mut document = parse(&format!("<textarea id='field'>{value}</textarea>")).unwrap();
+        let textarea = node_with_id(&document, "field");
+        assert_eq!(
+            document.set_text_input_caret_offset(textarea, value.len()),
+            Ok(true)
+        );
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(textarea),
+                ..StyleInteractionState::default()
+            },
+        );
+
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+
+        assert!(layout.text_input_caret.is_none());
+        let hit = layout.text_input_hit_fragment.unwrap();
+        assert_eq!(hit.node, textarea);
+        assert!(hit.caret_rect.is_none());
+        let source = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == textarea)
+            .and_then(|fragment| layout.text_sources.source(fragment.source))
+            .unwrap();
+        assert_eq!(source.len(), super::MAX_TEXT_INPUT_RENDER_BYTES);
     }
 
     #[test]
