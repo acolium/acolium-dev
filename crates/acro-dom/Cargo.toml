@@ -13,5 +13,9 @@ unicode-segmentation = "1.13.3"
 name = "radio_groups"
 harness = false
 
+[[bench]]
+name = "document_snapshots"
+harness = false
+
 [lints]
 workspace = true

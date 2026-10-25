@@ -1005,14 +1005,43 @@ impl ShapedTextId {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextResources {
-    sources: Arc<[String]>,
+    sources: Arc<[TextSource]>,
     shaped_text: Arc<[Arc<ShapedText>]>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum TextSource {
+    Owned(String),
+    Shared(Arc<str>),
+}
+
+impl TextSource {
+    fn as_str(&self) -> &str {
+        match self {
+            Self::Owned(source) => source,
+            Self::Shared(source) => source,
+        }
+    }
+
+    fn capacity_bytes(&self) -> usize {
+        match self {
+            Self::Owned(source) => source.capacity(),
+            Self::Shared(source) => source.len(),
+        }
+    }
+
+    fn shared_bytes(&self) -> usize {
+        match self {
+            Self::Owned(_) => 0,
+            Self::Shared(source) => source.len(),
+        }
+    }
 }
 
 impl TextResources {
     #[must_use]
     pub fn source(&self, id: TextResourceId) -> Option<&str> {
-        self.sources.get(id.index()).map(String::as_str)
+        self.sources.get(id.index()).map(TextSource::as_str)
     }
 
     #[must_use]
@@ -1027,12 +1056,12 @@ impl TextResources {
             source_bytes: self
                 .sources
                 .iter()
-                .map(String::len)
+                .map(|source| source.as_str().len())
                 .fold(0usize, usize::saturating_add),
             source_capacity_bytes: self
                 .sources
                 .iter()
-                .map(String::capacity)
+                .map(TextSource::capacity_bytes)
                 .fold(0usize, usize::saturating_add),
             shaped_text_count: self.shaped_text.len(),
             shaped_glyph_count: self
@@ -1047,18 +1076,25 @@ impl TextResources {
     /// Reports retained source and shaping allocation capacities.
     ///
     /// This diagnostic may allocate a temporary pointer set to avoid counting a shared shaped
-    /// allocation more than once. It is intended for explicit accounting, not a render hot path.
+    /// allocation more than once. Shared source bytes are reported here and counted at their
+    /// owning resource in aggregate accounting. It is intended for explicit accounting, not a
+    /// render hot path.
     #[must_use]
     pub fn memory_stats(&self) -> TextResourceMemoryStats {
         let mut stats = TextResourceMemoryStats {
             source_table_capacity_bytes: self
                 .sources
                 .len()
-                .saturating_mul(std::mem::size_of::<String>()),
+                .saturating_mul(std::mem::size_of::<TextSource>()),
             source_string_capacity_bytes: self
                 .sources
                 .iter()
-                .map(String::capacity)
+                .map(TextSource::capacity_bytes)
+                .fold(0usize, usize::saturating_add),
+            shared_source_bytes: self
+                .sources
+                .iter()
+                .map(TextSource::shared_bytes)
                 .fold(0usize, usize::saturating_add),
             shaped_text_table_capacity_bytes: self
                 .shaped_text
@@ -1106,6 +1142,8 @@ pub struct TextResourceStats {
 pub struct TextResourceMemoryStats {
     pub source_table_capacity_bytes: usize,
     pub source_string_capacity_bytes: usize,
+    /// Source payload bytes shared with another owner such as the DOM document.
+    pub shared_source_bytes: usize,
     pub shaped_text_table_capacity_bytes: usize,
     pub shaped_text_allocation_bytes: usize,
     pub shaped_run_capacity_bytes: usize,
@@ -1129,7 +1167,7 @@ pub struct TextResourceError;
 
 #[derive(Debug, Default)]
 pub struct TextResourcesBuilder {
-    sources: Vec<String>,
+    sources: Vec<TextSource>,
     shaped_text: Vec<Arc<ShapedText>>,
 }
 
@@ -1140,7 +1178,13 @@ impl TextResourcesBuilder {
 
     pub fn push_owned(&mut self, source: String) -> Result<TextResourceId, TextResourceError> {
         let id = TextResourceId::from_index(self.sources.len()).ok_or(TextResourceError)?;
-        self.sources.push(source);
+        self.sources.push(TextSource::Owned(source));
+        Ok(id)
+    }
+
+    pub fn push_shared(&mut self, source: Arc<str>) -> Result<TextResourceId, TextResourceError> {
+        let id = TextResourceId::from_index(self.sources.len()).ok_or(TextResourceError)?;
+        self.sources.push(TextSource::Shared(source));
         Ok(id)
     }
 
@@ -1167,11 +1211,13 @@ mod tests {
     use super::{
         FontFaceId, LineBreakKind, LineBreakPlanError, PlannedTextLine, ShapedClusterMetric,
         ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextLinePlanScratch, TextRange,
-        TextResourcesBuilder, TextWrapMode, WordBreakMode, is_break_spaces_separator,
-        line_break_opportunities, plan_text_lines, plan_text_lines_with_edge_widths,
-        plan_text_lines_with_edge_widths_and_modes, plan_text_lines_with_edge_widths_and_wrap_mode,
-        plan_text_lines_with_first_line_width, plan_text_lines_with_scratch,
+        TextResourceMemoryStats, TextResourcesBuilder, TextSource, TextWrapMode, WordBreakMode,
+        is_break_spaces_separator, line_break_opportunities, plan_text_lines,
+        plan_text_lines_with_edge_widths, plan_text_lines_with_edge_widths_and_modes,
+        plan_text_lines_with_edge_widths_and_wrap_mode, plan_text_lines_with_first_line_width,
+        plan_text_lines_with_scratch,
     };
+    use std::sync::Arc;
     use unicode_segmentation::UnicodeSegmentation;
 
     fn one_cluster_per_character(text: &str) -> Vec<ShapedClusterMetric> {
@@ -1223,10 +1269,30 @@ mod tests {
         let memory = resources.memory_stats();
         assert_eq!(
             memory.source_table_capacity_bytes,
-            2 * std::mem::size_of::<String>()
+            2 * std::mem::size_of::<TextSource>()
         );
         assert!(memory.source_string_capacity_bytes >= stats.source_bytes);
         assert_eq!(memory.shaped_text_table_capacity_bytes, 0);
+    }
+
+    #[test]
+    fn shared_text_sources_retain_their_external_owner() {
+        let owner: Arc<str> = Arc::from("complete display source");
+        let mut builder = TextResourcesBuilder::default();
+        let source = builder.push_shared(Arc::clone(&owner)).unwrap();
+        let resources = builder.finish();
+
+        assert_eq!(Arc::strong_count(&owner), 2);
+        assert_eq!(resources.source(source), Some("complete display source"));
+        assert_eq!(
+            resources.memory_stats(),
+            TextResourceMemoryStats {
+                source_table_capacity_bytes: std::mem::size_of::<TextSource>(),
+                source_string_capacity_bytes: "complete display source".len(),
+                shared_source_bytes: "complete display source".len(),
+                ..TextResourceMemoryStats::default()
+            }
+        );
     }
 
     #[test]

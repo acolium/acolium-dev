@@ -6,6 +6,7 @@ mod text_input_render;
 use acro_foundation::NodeId;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Maximum UTF-8 payload accepted by one text-node replacement.
@@ -49,12 +50,12 @@ impl Default for DocumentLimits {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Attribute {
     pub name: Box<str>,
-    pub value: Box<str>,
+    pub value: Arc<str>,
 }
 
 impl Attribute {
     #[must_use]
-    pub fn new(name: impl Into<Box<str>>, value: impl Into<Box<str>>) -> Self {
+    pub fn new(name: impl Into<Box<str>>, value: impl Into<Arc<str>>) -> Self {
         Self {
             name: name.into(),
             value: value.into(),
@@ -72,7 +73,7 @@ pub struct ElementData {
 pub enum NodeKind {
     Document,
     Element(ElementData),
-    Text(Box<str>),
+    Text(Arc<str>),
 }
 
 #[derive(Clone, Debug)]
@@ -542,7 +543,7 @@ impl Document {
         }))
     }
 
-    pub fn create_text(&mut self, text: impl Into<Box<str>>) -> Result<NodeId, DomError> {
+    pub fn create_text(&mut self, text: impl Into<Arc<str>>) -> Result<NodeId, DomError> {
         self.push_node(NodeKind::Text(text.into()))
     }
 
@@ -1159,7 +1160,7 @@ impl Document {
                 };
                 for attribute in &mut element.attributes {
                     if attribute.name.eq_ignore_ascii_case(name) {
-                        attribute.value = String::new().into_boxed_str();
+                        attribute.value = Arc::from("");
                     }
                 }
                 self.string_payload_bytes = next_string_payload_bytes;
@@ -1271,7 +1272,7 @@ impl Document {
         let NodeKind::Text(previous_text) = &mut node.kind else {
             unreachable!("text kind was checked before mutation");
         };
-        *previous_text = text.into();
+        *previous_text = Arc::from(text);
         self.string_payload_bytes = next_string_payload_bytes;
         self.mutation_revision = next_revision;
         self.invalidate_textarea_value_revisions_for_ancestors(parent, next_revision);
@@ -4275,6 +4276,7 @@ mod tests {
         MAX_TEXT_NODE_DATA_BYTES, NodeKind, TextInputCaretMove, TextInputSelectionDirection,
     };
     use std::borrow::Cow;
+    use std::sync::Arc;
 
     fn limits(nodes: usize, attributes: usize, strings: usize) -> DocumentLimits {
         DocumentLimits {
@@ -4297,6 +4299,58 @@ mod tests {
             vec![a, b]
         );
         assert!(matches!(document.node(b).unwrap().kind(), NodeKind::Text(text) if &**text == "b"));
+    }
+
+    #[test]
+    fn document_snapshots_share_immutable_text_and_attribute_values() {
+        let mut document = Document::new();
+        let image = document
+            .create_element(
+                "img",
+                vec![Attribute::new("alt", "a detailed image description")],
+            )
+            .unwrap();
+        let text = document.create_text("a long paragraph source").unwrap();
+        document.append_child(document.root(), image).unwrap();
+        document.append_child(document.root(), text).unwrap();
+        let snapshot = document.clone();
+
+        let NodeKind::Text(source) = document.node(text).unwrap().kind() else {
+            panic!("expected a text node");
+        };
+        let NodeKind::Text(snapshot_source) = snapshot.node(text).unwrap().kind() else {
+            panic!("expected a text snapshot");
+        };
+        assert!(Arc::ptr_eq(source, snapshot_source));
+
+        let NodeKind::Element(element) = document.node(image).unwrap().kind() else {
+            panic!("expected an image element");
+        };
+        let NodeKind::Element(snapshot_element) = snapshot.node(image).unwrap().kind() else {
+            panic!("expected an image snapshot");
+        };
+        assert!(Arc::ptr_eq(
+            &element.attributes[0].value,
+            &snapshot_element.attributes[0].value
+        ));
+
+        document
+            .set_text_node_data(text, "updated paragraph")
+            .unwrap();
+        document
+            .set_element_attribute_value(image, "alt", "updated description")
+            .unwrap();
+        assert!(matches!(
+            snapshot.node(text).unwrap().kind(),
+            NodeKind::Text(source) if source.as_ref() == "a long paragraph source"
+        ));
+        assert_eq!(
+            snapshot
+                .get_element_attribute_value(image, "alt")
+                .unwrap()
+                .as_deref(),
+            Some("a detailed image description")
+        );
     }
 
     #[test]

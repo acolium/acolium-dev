@@ -1826,7 +1826,7 @@ fn layout_document_with_tab_refinement_limit(
                             flow.mark_block_content();
                         }
                         let source = text_sources
-                            .push(text)
+                            .push_shared(Arc::clone(text))
                             .map_err(|_| LayoutError::TooManyTextResources)?;
                         if style.visibility == Visibility::Visible {
                             output.copy_text_nodes.push(CopyTextNode {
@@ -2384,14 +2384,22 @@ fn image_attribute<'a>(element: &'a acro_dom::ElementData, name: &str) -> Option
         .map(|attribute| attribute.value.as_ref())
 }
 
+fn image_attribute_source(element: &acro_dom::ElementData, name: &str) -> Option<Arc<str>> {
+    element
+        .attributes
+        .iter()
+        .find(|attribute| attribute.name.eq_ignore_ascii_case(name))
+        .map(|attribute| Arc::clone(&attribute.value))
+}
+
 fn image_alt_text_source(
     element: &acro_dom::ElementData,
     text_resources: &mut TextResourcesBuilder,
 ) -> Result<Option<TextResourceId>, LayoutError> {
-    image_attribute(element, "alt")
+    image_attribute_source(element, "alt")
         .map(|alt| {
             text_resources
-                .push(alt)
+                .push_shared(alt)
                 .map_err(|_| LayoutError::TooManyTextResources)
         })
         .transpose()
@@ -11861,6 +11869,45 @@ mod tests {
     }
 
     #[test]
+    fn large_dom_text_layout_shares_the_complete_document_source() {
+        let value = "ordinary page text ".repeat(3_500);
+        let document = parse(&format!("<p id='large'>{value}</p>")).unwrap();
+        let parent = node_with_id(&document, "large");
+        let text_node = document.node(parent).unwrap().first_child().unwrap();
+        let NodeKind::Text(source_owner) = document.node(text_node).unwrap().kind() else {
+            panic!("expected a text node");
+        };
+        let source_owner = Arc::clone(source_owner);
+        let original_source_owners = Arc::strong_count(&source_owner);
+        let layout = layout_document(
+            &document,
+            &compute_styles(&document),
+            Size::new(320.0, 20_000.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+
+        assert_eq!(Arc::strong_count(&source_owner), original_source_owners + 1);
+        assert!(
+            layout
+                .text
+                .iter()
+                .any(|fragment| fragment.node == text_node)
+        );
+        let source = layout
+            .copy_text_nodes
+            .iter()
+            .find(|copy_node| copy_node.node == text_node)
+            .and_then(|copy_node| layout.text_sources.source(copy_node.source))
+            .unwrap();
+        assert_eq!(source, value);
+        assert_eq!(
+            layout.text_sources.memory_stats().shared_source_bytes,
+            value.len()
+        );
+    }
+
+    #[test]
     fn large_normalized_text_input_defaults_keep_render_sources_bounded() {
         let value = "x&#13;&#10;".repeat(5_000);
         let document = parse(&format!("<input id='field' size='4' value='{value}'>")).unwrap();
@@ -14127,7 +14174,21 @@ mod tests {
 
     #[test]
     fn failed_image_keeps_placeholder_geometry_and_emits_alt_text() {
-        let document = parse("<img src='memory:missing' alt='unavailable image'>").unwrap();
+        let document =
+            parse("<img id='picture' src='memory:missing' alt='unavailable image'>").unwrap();
+        let image = node_with_id(&document, "picture");
+        let NodeKind::Element(element) = document.node(image).unwrap().kind() else {
+            panic!("expected an image element");
+        };
+        let alt_owner = Arc::clone(
+            &element
+                .attributes
+                .iter()
+                .find(|attribute| attribute.name.as_ref() == "alt")
+                .unwrap()
+                .value,
+        );
+        let original_alt_owners = Arc::strong_count(&alt_owner);
         let styles = compute_styles(&document);
         let layout = layout_document_with_images(
             &document,
@@ -14157,6 +14218,11 @@ mod tests {
         assert!(layout.copy_text_nodes.iter().any(|copy_node| {
             copy_node.node == alt_text.node && copy_node.source == alt_text.source
         }));
+        assert_eq!(Arc::strong_count(&alt_owner), original_alt_owners + 1);
+        assert_eq!(
+            layout.text_sources.memory_stats().shared_source_bytes,
+            "unavailable image".len()
+        );
     }
 
     #[test]

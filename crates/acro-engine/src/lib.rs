@@ -71,11 +71,16 @@ impl RenderOutput {
     #[must_use]
     pub fn memory_stats(&self) -> RenderOutputMemoryStats {
         let layout = self.layout.memory_stats();
+        let text_resources = self.layout.text_sources.memory_stats();
         RenderOutputMemoryStats {
-            dom_bytes: self.document.memory_stats().accounted_bytes(),
+            dom_bytes: self
+                .document
+                .memory_stats()
+                .accounted_bytes()
+                .saturating_sub(text_resources.shared_source_bytes),
             style_bytes: self.styles.memory_stats().record_buffer_capacity_bytes,
             layout_fragment_bytes: layout.retained_bytes(),
-            text_resource_bytes: self.layout.text_sources.memory_stats().accounted_bytes(),
+            text_resource_bytes: text_resources.accounted_bytes(),
             display_list_buffer_bytes: self.display_list.memory_stats().accounted_bytes(),
             image_resource_bytes: self
                 .display_list
@@ -468,6 +473,31 @@ mod tests {
                 + memory.display_list_buffer_bytes
                 + memory.image_resource_bytes
         );
+    }
+
+    #[test]
+    fn shared_display_text_is_counted_once_in_render_memory_stats() {
+        let text = "large ordinary text ".repeat(1_600);
+        let alt = "a long alternative description ".repeat(40);
+        let html = format!("<p>{text}</p><img src='memory:missing' alt='{alt}'>");
+        let output = render_html(&html, Size::new(320.0, 20_000.0), &FixedMeasurer).unwrap();
+        let shared_source_bytes = output
+            .layout
+            .text_sources
+            .memory_stats()
+            .shared_source_bytes;
+        let memory = output.memory_stats();
+
+        assert_eq!(shared_source_bytes, text.len() + alt.len());
+        assert_eq!(
+            memory.dom_bytes,
+            output
+                .document
+                .memory_stats()
+                .accounted_bytes()
+                .saturating_sub(shared_source_bytes)
+        );
+        assert!(memory.text_resource_bytes > shared_source_bytes);
     }
 
     #[test]
