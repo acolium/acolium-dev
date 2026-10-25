@@ -1665,6 +1665,13 @@ mod demo {
                     self.keyboard.set_active(focused);
                     self.images.set_active(focused);
                     self.text.set_active(focused);
+                    if focused {
+                        if let (Some(position), Some(metrics)) = (self.hover_position, self.metrics)
+                        {
+                            let viewport = self.content_viewport(metrics);
+                            self.links.pointer_moved(&self.scene, viewport, position);
+                        }
+                    }
                     if !focused {
                         self.primary_pointer_pressed = false;
                         self.text_input_pointer_gesture = None;
@@ -13217,6 +13224,50 @@ mod demo {
         }
 
         #[test]
+        fn refocus_restores_the_cursor_at_the_last_page_pointer_position() {
+            let mut model = rendered_model(800.0);
+            let window = WindowId::new(1);
+            let link = &model.scene.link_hit_regions()[0];
+            let position = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+
+            model
+                .event(
+                    PlatformEvent::PointerMoved { window, position },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.links.cursor_style(), acro_platform::CursorStyle::Link);
+
+            model
+                .event(
+                    PlatformEvent::FocusChanged {
+                        window,
+                        focused: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                model.links.cursor_style(),
+                acro_platform::CursorStyle::Default
+            );
+
+            model
+                .event(
+                    PlatformEvent::FocusChanged {
+                        window,
+                        focused: true,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.links.cursor_style(), acro_platform::CursorStyle::Link);
+        }
+
+        #[test]
         fn focused_fixture_controls_show_clipped_outlines_on_the_selection_overlay() {
             let mut button_model = rendered_model(800.0);
             let button = button_model.fixture_keyboard_button().unwrap();
@@ -13547,6 +13598,7 @@ mod demo {
                 );
                 let expected_cursor = match cursor {
                     acro_foundation::Cursor::Pointer => super::CursorStyle::Link,
+                    acro_foundation::Cursor::None => super::CursorStyle::None,
                     acro_foundation::Cursor::Auto | acro_foundation::Cursor::Default => {
                         super::CursorStyle::Default
                     }

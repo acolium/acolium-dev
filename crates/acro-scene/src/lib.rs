@@ -86,6 +86,7 @@ pub struct Scene {
     text_hit_regions: Vec<TextHitRegion>,
     text_input_hit_region: Option<TextInputHitFragment>,
     hit_test_items: Vec<HitTestItem>,
+    canvas_cursor: Option<Cursor>,
     copy_text_nodes: Vec<CopyTextNode>,
     selection_rects: Vec<acro_geometry::Rect>,
     selection_clip_context_ids: Vec<u32>,
@@ -430,7 +431,7 @@ impl Scene {
             {
                 Cursor::Text
             } else {
-                Cursor::Default
+                resolve_cursor(self.canvas_cursor.unwrap_or(Cursor::Default), false)
             };
             return (link, cursor);
         }
@@ -509,7 +510,10 @@ impl Scene {
                 HitTestItem::Image { .. } => {}
             }
         }
-        (None, Cursor::Default)
+        (
+            None,
+            resolve_cursor(self.canvas_cursor.unwrap_or(Cursor::Default), false),
+        )
     }
 
     #[must_use]
@@ -812,6 +816,7 @@ impl Scene {
         self.hit_test_items.clear();
         self.hit_test_items
             .extend_from_slice(&display_list.hit_test_items);
+        self.canvas_cursor = display_list.canvas_cursor;
         self.copy_text_nodes.clear();
         self.copy_text_nodes
             .extend_from_slice(&display_list.copy_text_nodes);
@@ -2089,6 +2094,45 @@ mod tests {
         assert_eq!(
             scene.hit_test_cursor(input_point, Point::default()),
             Cursor::Text
+        );
+    }
+
+    #[test]
+    fn canvas_cursor_applies_to_misses_and_defaults_when_root_has_no_box() {
+        let document = parse("<html style='cursor:none'><body></body></html>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        assert_eq!(display.canvas_cursor, Some(Cursor::None));
+
+        let mut scene = Scene::default();
+        scene.replace(&display);
+        let canvas_miss = Point::new(99.0, 99.0);
+        assert_eq!(scene.hit_test_topmost(canvas_miss, Point::default()), None);
+        assert_eq!(
+            scene.hit_test_cursor(canvas_miss, Point::default()),
+            Cursor::None
+        );
+
+        let hidden_document =
+            parse("<html style='display:none;cursor:none'><body>hidden</body></html>").unwrap();
+        let hidden_styles = compute_styles(&hidden_document);
+        let hidden_layout = layout_document(
+            &hidden_document,
+            &hidden_styles,
+            Size::new(100.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let hidden_display = build_display_list(&hidden_layout);
+        assert_eq!(hidden_display.canvas_cursor, None);
+
+        scene.replace(&hidden_display);
+        assert_eq!(scene.hit_test_topmost(canvas_miss, Point::default()), None);
+        assert_eq!(
+            scene.hit_test_cursor(canvas_miss, Point::default()),
+            Cursor::Default
         );
     }
 

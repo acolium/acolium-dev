@@ -405,6 +405,7 @@ pub struct LayoutOutput {
     pub copy_text_nodes: Vec<CopyTextNode>,
     pub text_sources: TextResources,
     pub canvas_background: CanvasBackground,
+    pub canvas_cursor: Option<Cursor>,
     pub content_size: Size,
     /// Peak capacity of active table-grid row and cell buffers, excluding allocator overhead.
     pub peak_table_grid_capacity_bytes: usize,
@@ -630,6 +631,7 @@ fn layout_document_with_tab_refinement_limit(
 ) -> Result<LayoutOutput, LayoutError> {
     let mut output = LayoutOutput {
         canvas_background: styles.canvas_background(document),
+        canvas_cursor: styles.canvas_cursor(document),
         ..LayoutOutput::default()
     };
     let mut text_input_caret_seed = None;

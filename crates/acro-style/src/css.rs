@@ -3255,6 +3255,7 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             "gap" => parse_gap_shorthand(value),
             "cursor" => match value.to_ascii_lowercase().as_str() {
                 "auto" => Some(Property::Cursor(Cursor::Auto)),
+                "none" => Some(Property::Cursor(Cursor::None)),
                 "default" => Some(Property::Cursor(Cursor::Default)),
                 "context-menu" => Some(Property::Cursor(Cursor::ContextMenu)),
                 "help" => Some(Property::Cursor(Cursor::Help)),
@@ -5488,6 +5489,7 @@ mod tests {
     fn parses_predefined_cursor_keywords_and_ignores_unsupported_values() {
         let keywords = [
             ("auto", Cursor::Auto),
+            ("none", Cursor::None),
             ("default", Cursor::Default),
             ("context-menu", Cursor::ContextMenu),
             ("help", Cursor::Help),
@@ -5536,7 +5538,10 @@ mod tests {
             parse_declarations(
                 "cursor: POINTER; cursor: none; cursor: url(cursor.png), pointer; cursor: zoom-in, wait; cursor: unknown;"
             ),
-            [Property::Cursor(Cursor::Pointer)]
+            [
+                Property::Cursor(Cursor::Pointer),
+                Property::Cursor(Cursor::None)
+            ]
         );
     }
 

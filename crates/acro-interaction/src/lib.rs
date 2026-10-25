@@ -385,6 +385,7 @@ impl LinkInteractionController {
         match self.cursor {
             Cursor::Pointer => CursorStyle::Link,
             Cursor::Auto | Cursor::Default => CursorStyle::Default,
+            Cursor::None => CursorStyle::None,
             Cursor::ContextMenu => CursorStyle::ContextMenu,
             Cursor::Help => CursorStyle::Help,
             Cursor::Progress => CursorStyle::Progress,
@@ -3218,10 +3219,54 @@ mod tests {
     }
 
     #[test]
+    fn cursor_none_keeps_pointer_activation_and_resets_on_leave() {
+        let node = NodeId::from_index(1).unwrap();
+        let rect = Rect::new(10.0, 10.0, 30.0, 16.0);
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            link_hit_regions: vec![LinkHitRegion {
+                target_node: node,
+                rect,
+                clip_rect: None,
+                target: Arc::from("/target"),
+            }],
+            hit_test_items: vec![HitTestItem::Box {
+                node,
+                rect,
+                clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                border_radii: [acro_geometry::CornerRadius::default(); 4],
+                border_radius_corners: CornerMask::ALL,
+                cursor: Cursor::None,
+                pointer_enabled: true,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 100.0, 100.0), Point::default());
+        let point = Point::new(20.0, 15.0);
+        let mut controller = LinkInteractionController::default();
+
+        controller.pointer_moved(&scene, viewport, point);
+        assert_eq!(controller.cursor_style(), CursorStyle::None);
+        controller.pointer_down(&scene, viewport, PointerButton::Primary, point);
+        let activation = controller
+            .pointer_up(&scene, viewport, PointerButton::Primary, point)
+            .activated_link;
+        assert_eq!(
+            activation.map(|request| request.href),
+            Some(Arc::from("/target"))
+        );
+
+        controller.pointer_left();
+        assert_eq!(controller.cursor_style(), CursorStyle::Default);
+    }
+
+    #[test]
     fn predefined_cursors_survive_scene_hit_testing_and_controller_mapping() {
         let cursors = [
             (Cursor::Auto, CursorStyle::Text),
             (Cursor::Default, CursorStyle::Default),
+            (Cursor::None, CursorStyle::None),
             (Cursor::ContextMenu, CursorStyle::ContextMenu),
             (Cursor::Help, CursorStyle::Help),
             (Cursor::Pointer, CursorStyle::Link),

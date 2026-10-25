@@ -824,10 +824,7 @@ impl StyleTree {
 
     #[must_use]
     pub fn canvas_background(&self, document: &Document) -> CanvasBackground {
-        let Some(root) = document.children(document.root()).find(|id| {
-            matches!(document.node(*id).map(|node| node.kind()),
-                Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("html"))
-        }) else {
+        let Some(root) = root_element(document) else {
             return CanvasBackground::default();
         };
         let root_style = self.get(root);
@@ -856,6 +853,20 @@ impl StyleTree {
             source: Some(body),
         }
     }
+
+    #[must_use]
+    pub fn canvas_cursor(&self, document: &Document) -> Option<Cursor> {
+        let root = root_element(document)?;
+        let style = self.get(root);
+        (style.display != Display::None).then_some(style.cursor)
+    }
+}
+
+fn root_element(document: &Document) -> Option<NodeId> {
+    document.children(document.root()).find(|id| {
+        matches!(document.node(*id).map(|node| node.kind()),
+            Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("html"))
+    })
 }
 
 #[must_use]
@@ -2848,6 +2859,35 @@ mod tests {
         assert_eq!(
             styles.get(node_with_id(&document, "zoom")).cursor,
             Cursor::ZoomIn
+        );
+    }
+
+    #[test]
+    fn canvas_cursor_uses_root_value_only_when_root_generates_boxes() {
+        let visible_root = parse("<html style='cursor:none'><body></body></html>").unwrap();
+        let visible_styles = compute_styles(&visible_root);
+        assert_eq!(
+            visible_styles.canvas_cursor(&visible_root),
+            Some(Cursor::None)
+        );
+        let root = super::root_element(&visible_root).unwrap();
+        let body = visible_root.children(root).next().unwrap();
+        assert_eq!(visible_styles.get(body).cursor, Cursor::None);
+
+        let hidden_root =
+            parse("<html style='visibility:hidden;cursor:none'><body></body></html>").unwrap();
+        let hidden_styles = compute_styles(&hidden_root);
+        assert_eq!(
+            hidden_styles.canvas_cursor(&hidden_root),
+            Some(Cursor::None)
+        );
+
+        let root_without_box =
+            parse("<html style='display:none;cursor:none'><body></body></html>").unwrap();
+        let root_without_box_styles = compute_styles(&root_without_box);
+        assert_eq!(
+            root_without_box_styles.canvas_cursor(&root_without_box),
+            None
         );
     }
 

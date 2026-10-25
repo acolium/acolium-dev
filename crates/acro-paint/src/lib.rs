@@ -212,6 +212,7 @@ pub struct DisplayList {
     pub text_input_hit_region: Option<TextInputHitFragment>,
     pub hit_test_items: Vec<HitTestItem>,
     pub copy_text_nodes: Vec<CopyTextNode>,
+    pub canvas_cursor: Option<Cursor>,
     /// Peak temporary capacity used to combine nested overflow clips during paint-list creation.
     pub peak_clip_stack_capacity_bytes: usize,
 }
@@ -909,6 +910,7 @@ pub fn build_display_list_with_images(
         text_input_hit_region: layout.text_input_hit_fragment,
         hit_test_items,
         copy_text_nodes: layout.copy_text_nodes.clone(),
+        canvas_cursor: layout.canvas_cursor,
         peak_clip_stack_capacity_bytes,
     }
 }

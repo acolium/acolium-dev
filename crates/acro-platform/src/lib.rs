@@ -158,6 +158,7 @@ pub enum KeyboardKey {
 pub enum CursorStyle {
     #[default]
     Default,
+    None,
     ContextMenu,
     Help,
     Link,

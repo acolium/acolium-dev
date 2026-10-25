@@ -394,7 +394,11 @@ mod macos {
             if next == self.cursor_style {
                 return;
             }
-            window.set_cursor(cursor_icon(next));
+            let visible = cursor_is_visible(next);
+            if visible {
+                window.set_cursor(cursor_icon(next));
+            }
+            window.set_cursor_visible(visible);
             self.cursor_style = next;
         }
 
@@ -564,7 +568,7 @@ mod macos {
 
     fn cursor_icon(style: CursorStyle) -> CursorIcon {
         match style {
-            CursorStyle::Default => CursorIcon::Default,
+            CursorStyle::Default | CursorStyle::None => CursorIcon::Default,
             CursorStyle::ContextMenu => CursorIcon::ContextMenu,
             CursorStyle::Help => CursorIcon::Help,
             CursorStyle::Link => CursorIcon::Pointer,
@@ -599,6 +603,10 @@ mod macos {
             CursorStyle::ZoomIn => CursorIcon::ZoomIn,
             CursorStyle::ZoomOut => CursorIcon::ZoomOut,
         }
+    }
+
+    const fn cursor_is_visible(style: CursorStyle) -> bool {
+        !matches!(style, CursorStyle::None)
     }
 
     impl PlatformApplication for MacApplication {
@@ -695,8 +703,8 @@ mod macos {
         use super::{
             MAX_PLATFORM_TEXT_COMMIT_BYTES, MacWindowHandler, NativeApplication,
             NativePointerPosition, PressedModifiers, committed_text_chunks, cursor_icon,
-            key_up_event, logical_pointer_position, map_button, map_key, map_scroll_delta,
-            repeats_when_held,
+            cursor_is_visible, key_up_event, logical_pointer_position, map_button, map_key,
+            map_scroll_delta, repeats_when_held,
         };
 
         #[derive(Default)]
@@ -1041,6 +1049,7 @@ mod macos {
         fn predefined_cursors_and_keyboard_inputs_have_platform_contract_values() {
             let cursor_cases = [
                 (CursorStyle::Default, CursorIcon::Default),
+                (CursorStyle::None, CursorIcon::Default),
                 (CursorStyle::ContextMenu, CursorIcon::ContextMenu),
                 (CursorStyle::Help, CursorIcon::Help),
                 (CursorStyle::Link, CursorIcon::Pointer),
@@ -1078,6 +1087,9 @@ mod macos {
             for (style, expected_icon) in cursor_cases {
                 assert_eq!(cursor_icon(style), expected_icon, "{style:?}");
             }
+            assert!(!cursor_is_visible(CursorStyle::None));
+            assert!(cursor_is_visible(CursorStyle::Default));
+            assert!(cursor_is_visible(CursorStyle::Link));
             assert_eq!(
                 map_key(PhysicalKey::Code(KeyCode::Tab), false, false),
                 Some(KeyboardKey::Tab)

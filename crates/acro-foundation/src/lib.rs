@@ -57,6 +57,7 @@ impl<const CAPACITY: usize> InlineUtf8<CAPACITY> {
 pub enum Cursor {
     #[default]
     Auto,
+    None,
     Default,
     ContextMenu,
     Help,
