@@ -1050,6 +1050,56 @@ impl TextSelectionController {
         copy_selected_text(scene, selection)
     }
 
+    /// Selects the rendered text in logical copy order without rebuilding the scene.
+    ///
+    /// The selection endpoints are the start of the first non-empty copy source and the end of
+    /// the last. Empty scenes and scenes without selectable text return false.
+    pub fn select_all(&mut self, scene: &Scene) -> bool {
+        self.sync_scene(scene);
+        if !self.active || scene.text_hit_regions().is_empty() {
+            return false;
+        }
+        let nodes = scene.copy_text_nodes();
+        let Some(first) = nodes.iter().find(|node| {
+            scene
+                .text_source(node.source)
+                .is_some_and(|source| !source.is_empty())
+        }) else {
+            return false;
+        };
+        let Some(last) = nodes.iter().rev().find(|node| {
+            scene
+                .text_source(node.source)
+                .is_some_and(|source| !source.is_empty())
+        }) else {
+            return false;
+        };
+        let Some(end_offset) = scene
+            .text_source(last.source)
+            .and_then(|source| u32::try_from(source.len()).ok())
+        else {
+            return false;
+        };
+        let selection = TextSelection {
+            anchor: TextPosition {
+                node: first.node,
+                source: first.source,
+                offset: 0,
+                scene_generation: scene.generation(),
+            },
+            focus: TextPosition {
+                node: last.node,
+                source: last.source,
+                offset: end_offset,
+                scene_generation: scene.generation(),
+            },
+        };
+        if selection.is_collapsed() {
+            return false;
+        }
+        self.replace_selection(scene, Some(selection)).changed
+    }
+
     fn replace_selection(
         &mut self,
         scene: &Scene,
@@ -4002,6 +4052,87 @@ mod tests {
             Some("first\nsecond")
         );
         assert!(controller.selection_rects().len() >= 2);
+    }
+
+    #[test]
+    fn select_all_copies_a_complete_utf8_text_source() {
+        let scene = scene_with_text(&[(0, "Aé👩‍💻B", Rect::new(0.0, 0.0, 80.0, 10.0), 0)]);
+        let source = scene.copy_text_nodes()[0];
+        let mut controller = TextSelectionController::default();
+
+        assert!(controller.select_all(&scene));
+        let selection = controller.selection().expect("text is selected");
+        assert_eq!(selection.anchor.node, source.node);
+        assert_eq!(selection.anchor.source, source.source);
+        assert_eq!(selection.anchor.offset, 0);
+        assert_eq!(selection.focus.node, source.node);
+        assert_eq!(selection.focus.source, source.source);
+        assert_eq!(selection.focus.offset, "Aé👩‍💻B".len() as u32);
+        assert_eq!(controller.copy_selection(&scene).as_deref(), Some("Aé👩‍💻B"));
+    }
+
+    #[test]
+    fn select_all_uses_copy_order_and_preserves_hard_breaks() {
+        let scene = scene_with_text(&[
+            (0, "  Alpha   ", Rect::new(0.0, 0.0, 90.0, 10.0), 0),
+            (1, "  Beta  ", Rect::new(0.0, 10.0, 70.0, 10.0), 0),
+            (2, "  Gamma", Rect::new(0.0, 20.0, 70.0, 10.0), 2),
+        ]);
+        let mut controller = TextSelectionController::default();
+
+        assert!(controller.select_all(&scene));
+        assert_eq!(
+            controller.copy_selection(&scene).as_deref(),
+            Some("Alpha Beta\n\nGamma")
+        );
+        assert_eq!(controller.selection_rects().len(), 3);
+    }
+
+    #[test]
+    fn select_all_keeps_the_overlay_clipped_and_clears_old_generation() {
+        let mut display = text_display_list(&[(0, "abcdefgh", Rect::new(0.0, 0.0, 80.0, 10.0), 0)]);
+        let visible_clip = Rect::new(20.0, 0.0, 30.0, 10.0);
+        display.text_hit_regions[0].clip_rect = Some(visible_clip);
+        display.text_hit_regions[0].clip_context_id = 7;
+        let mut scene = Scene::default();
+        scene.replace(&display);
+        let mut controller = TextSelectionController::default();
+
+        assert!(controller.select_all(&scene));
+        assert_eq!(controller.selection_rects(), [visible_clip]);
+        assert_eq!(
+            controller.selection_overlays().collect::<Vec<_>>(),
+            [OverlayRect {
+                rect: visible_clip,
+                clip_context_id: 7,
+            }]
+        );
+
+        scene.replace(&text_display_list(&[(
+            0,
+            "",
+            Rect::new(0.0, 0.0, 10.0, 10.0),
+            0,
+        )]));
+        assert!(!controller.select_all(&scene));
+        assert_eq!(controller.selection(), None);
+        assert!(controller.selection_rects().is_empty());
+        assert_eq!(controller.copy_selection(&scene), None);
+    }
+
+    #[test]
+    fn select_all_returns_false_when_there_is_no_nonempty_text() {
+        let empty_scene = Scene::default();
+        let textless_scene = scene_with_text(&[(0, "", Rect::new(0.0, 0.0, 10.0, 10.0), 0)]);
+        let unpainted_text_scene =
+            scene_with_text(&[(0, "unpainted", Rect::new(0.0, 0.0, 0.0, 10.0), 0)]);
+        let mut controller = TextSelectionController::default();
+
+        assert!(!controller.select_all(&empty_scene));
+        assert!(!controller.select_all(&textless_scene));
+        assert!(!controller.select_all(&unpainted_text_scene));
+        assert_eq!(controller.selection(), None);
+        assert!(controller.selection_rects().is_empty());
     }
 
     #[test]

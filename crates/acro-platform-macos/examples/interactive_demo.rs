@@ -1538,6 +1538,12 @@ mod demo {
                         self.address.select_all();
                         effects.redraw = self.refresh_address_chrome(font)?;
                     }
+                    KeyboardKey::SelectAll
+                        if self.chrome_focus.is_none() && self.focus_target().is_none() =>
+                    {
+                        let changed = self.text.select_all(&self.scene);
+                        effects.redraw = changed && self.update_selection_overlay();
+                    }
                     KeyboardKey::SelectAll => {}
                     KeyboardKey::ArrowLeft if focused_address => {
                         effects.redraw = self.address.move_horizontal(true, shift)
@@ -9514,6 +9520,61 @@ mod demo {
             );
             assert!(effects.redraw);
             assert_eq!(effects.page_keydown_task, None);
+        }
+
+        #[test]
+        fn select_all_key_selects_rendered_page_text_without_keyboard_focus() {
+            let mut model = rendered_model_with_html(
+                "<!doctype html><html><body><div>first</div><div>second</div></body></html>",
+                800.0,
+            );
+            let scene_generation = model.scene.generation();
+            let rebuild_count = model.pipeline_rebuild_count;
+            assert_eq!(model.chrome_focus, None);
+            assert_eq!(model.focus_target(), None);
+
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::SelectAll,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(effects.redraw);
+            assert_eq!(effects.page_keydown_task, None);
+            assert_eq!(
+                model.text.copy_selection(&model.scene).as_deref(),
+                Some("first\nsecond")
+            );
+            assert!(!model.scene.selection_rects().is_empty());
+            assert_eq!(model.scene.generation(), scene_generation);
+            assert_eq!(model.pipeline_rebuild_count, rebuild_count);
+        }
+
+        #[test]
+        fn select_all_key_does_not_select_page_text_while_a_page_control_is_focused() {
+            let mut model = rendered_model(800.0);
+            let target = focus_fixture_keyboard_button(&mut model);
+            assert_eq!(model.focus_target(), Some(target));
+
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::SelectAll,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(model.text.selection(), None);
+            assert_eq!(model.text.copy_selection(&model.scene), None);
+            assert!(effects.page_keydown_task.is_some());
         }
 
         #[test]
