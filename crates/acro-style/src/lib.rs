@@ -620,6 +620,7 @@ pub struct ComputedStyle {
     pub display: Display,
     pub flex_direction: FlexDirection,
     pub flex_wrap: FlexWrap,
+    pub order: i32,
     pub flex_basis: FlexBasis,
     pub flex_grow: f32,
     pub flex_shrink: f32,
@@ -678,6 +679,7 @@ impl Default for ComputedStyle {
             display: Display::Inline,
             flex_direction: FlexDirection::Row,
             flex_wrap: FlexWrap::NoWrap,
+            order: 0,
             flex_basis: FlexBasis::Auto,
             flex_grow: 0.0,
             flex_shrink: 1.0,
@@ -1448,6 +1450,7 @@ fn apply_property(
         Property::Display(value) => style.display = value,
         Property::FlexDirection(value) => style.flex_direction = value,
         Property::FlexWrap(value) => style.flex_wrap = value,
+        Property::Order(value) => style.order = value,
         Property::FlexFlow { direction, wrap } => {
             style.flex_direction = direction;
             style.flex_wrap = wrap;
@@ -2132,6 +2135,23 @@ mod tests {
             styles.get(node_with_id(&document, "unsupported")).flex_wrap,
             FlexWrap::NoWrap
         );
+    }
+
+    #[test]
+    fn order_is_non_inherited_and_obeys_source_and_importance_cascade() {
+        let document = parse(
+            "<div id='parent' style='order:7'><div id='child'></div></div><div id='source' style='order:2;order:-3'></div><div id='important' style='order:4!important;order:-1'></div><div id='stylesheet' class='item'></div><style>.item{order:8}</style><div id='invalid' style='order:5;order:2147483648'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |id| styles.get(node_with_id(&document, id));
+
+        assert_eq!(style_for("parent").order, 7);
+        assert_eq!(style_for("child").order, 0);
+        assert_eq!(style_for("source").order, -3);
+        assert_eq!(style_for("important").order, 4);
+        assert_eq!(style_for("stylesheet").order, 8);
+        assert_eq!(style_for("invalid").order, 5);
     }
 
     #[test]

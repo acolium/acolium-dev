@@ -54,6 +54,7 @@ pub(super) enum Property {
     Display(Display),
     FlexDirection(FlexDirection),
     FlexWrap(FlexWrap),
+    Order(i32),
     FlexFlow {
         direction: FlexDirection,
         wrap: FlexWrap,
@@ -3147,6 +3148,11 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::FlexWrap)
                 .into_iter()
                 .collect(),
+            "order" => parse_nth_integer(trim_css_whitespace(value))
+                .and_then(|value| i32::try_from(value).ok())
+                .map(Property::Order)
+                .into_iter()
+                .collect(),
             "flex-flow" => parse_flex_flow_shorthand(value).into_iter().collect(),
             "flex" => parse_flex_shorthand(value).into_iter().collect(),
             "flex-basis" => {
@@ -5529,6 +5535,22 @@ mod tests {
                 Property::FlexWrap(FlexWrap::Wrap),
                 Property::FlexWrap(FlexWrap::NoWrap),
                 Property::FlexWrap(FlexWrap::WrapReverse),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_signed_bounded_order_values_and_ignores_invalid_values() {
+        assert_eq!(
+            parse_declarations(
+                "order: 0; order:+2; order:-7; order:2147483647; order:-2147483648; order:2147483648; order:-2147483649; order:1.0; order:1px; order:inherit; order:1 2;"
+            ),
+            [
+                Property::Order(0),
+                Property::Order(2),
+                Property::Order(-7),
+                Property::Order(i32::MAX),
+                Property::Order(i32::MIN),
             ]
         );
     }

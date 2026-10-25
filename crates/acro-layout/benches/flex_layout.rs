@@ -34,7 +34,7 @@ struct CaseOptions {
     row_reverse: bool,
 }
 
-fn run_case(case: &str, item_count: usize, options: CaseOptions) {
+fn run_case(case: &str, item_count: usize, options: CaseOptions, order_items: bool) {
     let height = if options.definite_height {
         "height:40px;"
     } else {
@@ -68,8 +68,8 @@ fn run_case(case: &str, item_count: usize, options: CaseOptions) {
         "<div style='display:{};width:{width}px;{height}{direction}{wrap}{gap}justify-content:space-between'>",
         options.display,
     );
-    for _ in 0..item_count {
-        source.push_str(if options.basis {
+    for index in 0..item_count {
+        let item_style = if options.basis {
             "<div style='width:12px;height:8px;flex-basis:16px;flex-grow:1;flex-shrink:0'></div>"
         } else if options.grow {
             "<div style='width:12px;height:8px;flex-grow:1;flex-shrink:0'></div>"
@@ -79,7 +79,15 @@ fn run_case(case: &str, item_count: usize, options: CaseOptions) {
             "<div style='width:12px;height:8px;flex-shrink:0'></div>"
         } else {
             "<div style='width:12px;height:8px'></div>"
-        });
+        };
+        if order_items {
+            source.push_str(&format!(
+                "<div style='width:12px;height:8px;flex-shrink:0;order:{}'></div>",
+                item_count - index
+            ));
+        } else {
+            source.push_str(item_style);
+        }
     }
     source.push_str("</div>");
     let source_bytes = source.len();
@@ -101,6 +109,8 @@ fn run_case(case: &str, item_count: usize, options: CaseOptions) {
     let mut samples = Vec::with_capacity(7);
     let mut box_count = 0;
     let mut flex_item_capacity_bytes = 0;
+    let mut flex_order_capacity_bytes = 0;
+    let mut node_order_capacity_bytes = 0;
     for _ in 0..7 {
         let started = Instant::now();
         for _ in 0..iterations {
@@ -113,6 +123,8 @@ fn run_case(case: &str, item_count: usize, options: CaseOptions) {
             .unwrap();
             box_count = layout.boxes.len();
             flex_item_capacity_bytes = layout.peak_flex_item_capacity_bytes;
+            flex_order_capacity_bytes = layout.peak_flex_order_capacity_bytes;
+            node_order_capacity_bytes = layout.peak_node_order_capacity_bytes;
             let checksum = layout.boxes.iter().fold(0_u64, |sum, fragment| {
                 sum.wrapping_add(u64::from(fragment.rect.origin.x.to_bits()))
                     .wrapping_add(u64::from(fragment.rect.origin.y.to_bits()))
@@ -122,7 +134,7 @@ fn run_case(case: &str, item_count: usize, options: CaseOptions) {
         samples.push(started.elapsed() / iterations);
     }
     println!(
-        "{case},{item_count},{source_bytes},{box_count},{flex_item_capacity_bytes},{:.3}",
+        "{case},{item_count},{source_bytes},{box_count},{flex_item_capacity_bytes},{flex_order_capacity_bytes},{node_order_capacity_bytes},{:.3}",
         median(samples).as_secs_f64() * 1_000_000.0,
     );
 }
@@ -131,7 +143,7 @@ fn main() {
     println!("# computed_style_bytes={}", size_of::<ComputedStyle>());
     println!("# text_fragment_bytes={}", size_of::<TextFragment>());
     println!(
-        "case,item_count,source_bytes,box_count,flex_item_capacity_bytes,median_microseconds_per_layout"
+        "case,item_count,source_bytes,box_count,flex_item_capacity_bytes,flex_order_capacity_bytes,node_order_capacity_bytes,median_microseconds_per_layout"
     );
     let cases = [
         (
@@ -317,7 +329,24 @@ fn main() {
     ];
     for item_count in [8, 32, 128] {
         for (case, options) in cases {
-            run_case(case, item_count, options);
+            run_case(case, item_count, options, false);
         }
+        run_case(
+            "flex-order",
+            item_count,
+            CaseOptions {
+                display: "flex",
+                definite_height: true,
+                gap: false,
+                grow: false,
+                basis: false,
+                shrink: false,
+                overflow: false,
+                wrapped: false,
+                wrap_reverse: false,
+                row_reverse: false,
+            },
+            true,
+        );
     }
 }

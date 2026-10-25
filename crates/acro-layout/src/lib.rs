@@ -409,10 +409,12 @@ pub struct LayoutOutput {
     pub peak_inline_box_context_capacity_bytes: usize,
     /// Peak capacity of inline-image alignment records, excluding allocator overhead.
     pub peak_inline_image_alignment_capacity_bytes: usize,
-    /// Capacity of temporary preorder and paint-order buffers, excluding allocator overhead.
+    /// Capacity of source/visual preorder and paint-order buffers, excluding allocator overhead.
     pub peak_node_order_capacity_bytes: usize,
     /// Peak capacity of active flex-item lists, excluding allocator overhead.
     pub peak_flex_item_capacity_bytes: usize,
+    /// Peak capacity of temporary flex-item ordering indices, excluding allocator overhead.
+    pub peak_flex_order_capacity_bytes: usize,
     /// Peak capacity of the active overflow-clip stack, excluding allocator overhead.
     pub peak_clip_stack_capacity_bytes: usize,
 }
@@ -488,6 +490,7 @@ impl LayoutOutput {
                 .saturating_add(self.peak_inline_image_alignment_capacity_bytes)
                 .saturating_add(self.peak_node_order_capacity_bytes)
                 .saturating_add(self.peak_flex_item_capacity_bytes)
+                .saturating_add(self.peak_flex_order_capacity_bytes)
                 .saturating_add(self.peak_clip_stack_capacity_bytes),
         }
     }
@@ -550,6 +553,23 @@ struct FlexContext {
     items: Vec<FlexItem>,
     next_item: usize,
     retained_capacity_bytes: usize,
+    order_capacity_bytes: usize,
+    paint_order_changed: bool,
+}
+
+#[derive(Clone, Copy)]
+struct FlexOrdering<'a> {
+    indices: &'a [usize],
+    capacity_bytes: usize,
+    changed: bool,
+}
+
+#[derive(Clone, Copy)]
+struct FlexLine {
+    start: usize,
+    end: usize,
+    origin: Point,
+    size: Size,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -610,6 +630,7 @@ fn layout_document_with_tab_refinement_limit(
     let mut text_scratch = LayoutTextScratch::default();
     let mut copy_hard_breaks_before_next_text = 0_u32;
     let mut node_order = vec![u32::MAX; document.len()];
+    let mut flex_paint_parents = Vec::new();
     let mut next_node_order = 0_u32;
     let mut events = vec![Event::Visit {
         node_id: document.root(),
@@ -1471,6 +1492,16 @@ fn layout_document_with_tab_refinement_limit(
                                 content_width,
                                 style,
                             ) {
+                                if flex_context.paint_order_changed {
+                                    if flex_paint_parents.is_empty() {
+                                        flex_paint_parents.resize(document.len(), false);
+                                    }
+                                    if let Some(is_flex_parent) =
+                                        flex_paint_parents.get_mut(node_id.index())
+                                    {
+                                        *is_flex_parent = true;
+                                    }
+                                }
                                 flow.begin_flex_container(flex_context);
                                 events.push(Event::ExitFlexContainer);
                             }
@@ -1812,6 +1843,36 @@ fn layout_document_with_tab_refinement_limit(
     output.peak_inline_image_alignment_capacity_bytes =
         flow.peak_inline_image_alignment_capacity_bytes;
     output.peak_flex_item_capacity_bytes = flow.peak_flex_item_capacity_bytes;
+    output.peak_flex_order_capacity_bytes = flow.peak_flex_order_capacity_bytes;
+    let mut clip_subtree_lengths = Vec::new();
+    let visual_order_scratch_bytes = if flex_paint_parents.is_empty() {
+        0
+    } else {
+        clip_subtree_lengths.reserve(output.clip_contexts.len());
+        clip_subtree_lengths.extend(
+            output
+                .clip_contexts
+                .iter()
+                .map(|context| context.end_order.saturating_sub(context.start_order)),
+        );
+        let scratch_bytes = build_visual_node_order(
+            document,
+            styles,
+            &flex_paint_parents,
+            &mut node_order,
+            next_node_order as usize,
+        );
+        for (context, subtree_len) in output.clip_contexts.iter_mut().zip(&clip_subtree_lengths) {
+            if let Some(fragment) = usize::try_from(context.source_box_index)
+                .ok()
+                .and_then(|box_index| output.boxes.get(box_index))
+            {
+                context.start_order = node_order[fragment.node.index()].saturating_add(1);
+                context.end_order = context.start_order.saturating_add(*subtree_len);
+            }
+        }
+        scratch_bytes
+    };
     output
         .clip_contexts
         .sort_unstable_by_key(|context| context.start_order);
@@ -1880,6 +1941,13 @@ fn layout_document_with_tab_refinement_limit(
     output.peak_node_order_capacity_bytes = node_order
         .capacity()
         .saturating_mul(std::mem::size_of::<u32>())
+        .saturating_add(flex_paint_parents.capacity().div_ceil(u8::BITS as usize))
+        .saturating_add(
+            clip_subtree_lengths
+                .capacity()
+                .saturating_mul(std::mem::size_of::<u32>()),
+        )
+        .saturating_add(visual_order_scratch_bytes)
         .saturating_add(order_scratch_bytes);
     output.peak_clip_stack_capacity_bytes =
         clip_parent_stack_capacity_bytes.max(clip_cursor.capacity_bytes());
@@ -1985,6 +2053,67 @@ fn build_paint_order(
         };
     }
     (paint_order, scratch_bytes)
+}
+
+fn build_visual_node_order(
+    document: &Document,
+    styles: &StyleTree,
+    flex_paint_parents: &[bool],
+    node_order: &mut [u32],
+    expected_node_count: usize,
+) -> usize {
+    let mut pending = Vec::new();
+    let mut children = Vec::new();
+    let mut next_order = 0_u32;
+    pending.push(document.root());
+
+    while let Some(node_id) = pending.pop() {
+        let Some(node) = document.node(node_id) else {
+            continue;
+        };
+        if let Some(order) = node_order.get_mut(node_id.index()) {
+            *order = next_order;
+            next_order = next_order.saturating_add(1);
+        }
+        if styles.get(node_id).display == Display::None {
+            continue;
+        }
+
+        children.clear();
+        let mut child = node.first_child();
+        while let Some(child_id) = child {
+            children.push(child_id);
+            child = document
+                .node(child_id)
+                .and_then(|child_node| child_node.next_sibling());
+        }
+        if flex_paint_parents
+            .get(node_id.index())
+            .copied()
+            .unwrap_or(false)
+        {
+            children.sort_unstable_by_key(|child_id| {
+                (
+                    styles.get(*child_id).order,
+                    node_order
+                        .get(child_id.index())
+                        .copied()
+                        .unwrap_or(u32::MAX),
+                )
+            });
+        }
+        pending.extend(children.iter().rev().copied());
+    }
+
+    debug_assert_eq!(next_order as usize, expected_node_count);
+    pending
+        .capacity()
+        .saturating_mul(std::mem::size_of::<NodeId>())
+        .saturating_add(
+            children
+                .capacity()
+                .saturating_mul(std::mem::size_of::<NodeId>()),
+        )
 }
 
 fn link_target_for(
@@ -2615,6 +2744,8 @@ fn build_flex_context(
     let mut total_shrink = 0.0_f64;
     let mut shrink_unsupported = false;
     let mut tallest_item_height = 0.0_f32;
+    let mut previous_order = None;
+    let mut paint_order_changed = false;
     let mut child = document.node(node_id)?.first_child();
     while let Some(child_id) = child {
         let child_node = document.node(child_id)?;
@@ -2862,6 +2993,8 @@ fn build_flex_context(
             align_items,
             stretch_height,
         });
+        paint_order_changed |= previous_order.is_some_and(|previous| child_style.order < previous);
+        previous_order = Some(child_style.order);
         total_grow += f64::from(child_style.flex_grow);
         total_shrink += f64::from(child_style.flex_shrink);
         if !total_grow.is_finite() || !total_shrink.is_finite() {
@@ -2869,8 +3002,27 @@ fn build_flex_context(
         }
     }
 
+    let mut ordered_items = Vec::new();
+    if paint_order_changed {
+        ordered_items.extend(0..items.len());
+        ordered_items.sort_unstable_by_key(|index| (styles.get(items[*index].node).order, *index));
+    }
+    let order_capacity_bytes = ordered_items
+        .capacity()
+        .saturating_mul(std::mem::size_of::<usize>());
     if wraps {
-        return build_wrapped_flex_context(node_id, content_start, content_width, style, items);
+        return build_wrapped_flex_context(
+            node_id,
+            content_start,
+            content_width,
+            style,
+            items,
+            FlexOrdering {
+                indices: &ordered_items,
+                capacity_bytes: order_capacity_bytes,
+                changed: paint_order_changed,
+            },
+        );
     }
 
     let content_height = definite_content_height.unwrap_or_else(|| {
@@ -3001,7 +3153,9 @@ fn build_flex_context(
     if !cursor_x.is_finite() {
         return None;
     }
-    for (index, item) in items.iter_mut().enumerate() {
+    for position in 0..item_count {
+        let item_index = flex_item_index(&ordered_items, position);
+        let item = &mut items[item_index];
         item.x = if style.flex_direction == FlexDirection::RowReverse {
             content_start.x + content_width - (cursor_x - content_start.x) - item.width
         } else {
@@ -3010,7 +3164,7 @@ fn build_flex_context(
         if !item.x.is_finite() || !(item.x + item.width).is_finite() {
             return None;
         }
-        if index < item_count.saturating_sub(1) {
+        if position < item_count.saturating_sub(1) {
             cursor_x += item.width + style.column_gap + between_space;
             if !cursor_x.is_finite() {
                 return None;
@@ -3030,6 +3184,8 @@ fn build_flex_context(
         items,
         next_item: 0,
         retained_capacity_bytes,
+        order_capacity_bytes,
+        paint_order_changed,
     })
 }
 
@@ -3039,6 +3195,7 @@ fn build_wrapped_flex_context(
     content_width: f32,
     style: ComputedStyle,
     mut items: Vec<FlexItem>,
+    ordering: FlexOrdering<'_>,
 ) -> Option<FlexContext> {
     if !style.row_gap.is_finite()
         || style.row_gap < 0.0
@@ -3055,7 +3212,7 @@ fn build_wrapped_flex_context(
     let mut line_height = 0.0_f32;
 
     for index in 0..items.len() {
-        let item = items[index];
+        let item = items[flex_item_index(ordering.indices, index)];
         let next_width = if index == line_start {
             item.width
         } else {
@@ -3067,10 +3224,15 @@ fn build_wrapped_flex_context(
 
         if index > line_start && next_width > content_width {
             position_wrapped_flex_line(
-                &mut items[line_start..index],
-                Point::new(content_start.x, line_y),
+                &mut items,
+                ordering.indices,
+                FlexLine {
+                    start: line_start,
+                    end: index,
+                    origin: Point::new(content_start.x, line_y),
+                    size: Size::new(line_width, line_height),
+                },
                 content_width,
-                Size::new(line_width, line_height),
                 style,
             )?;
             let line_advance = line_height + style.row_gap;
@@ -3089,11 +3251,17 @@ fn build_wrapped_flex_context(
     }
 
     if line_start < items.len() {
+        let line_end = items.len();
         position_wrapped_flex_line(
-            &mut items[line_start..],
-            Point::new(content_start.x, line_y),
+            &mut items,
+            ordering.indices,
+            FlexLine {
+                start: line_start,
+                end: line_end,
+                origin: Point::new(content_start.x, line_y),
+                size: Size::new(line_width, line_height),
+            },
             content_width,
-            Size::new(line_width, line_height),
             style,
         )?;
         content_height += line_height;
@@ -3125,7 +3293,13 @@ fn build_wrapped_flex_context(
         items,
         next_item: 0,
         retained_capacity_bytes,
+        order_capacity_bytes: ordering.capacity_bytes,
+        paint_order_changed: ordering.changed,
     })
+}
+
+fn flex_item_index(ordered_items: &[usize], position: usize) -> usize {
+    ordered_items.get(position).copied().unwrap_or(position)
 }
 
 fn justify_content_offsets(
@@ -3170,16 +3344,16 @@ fn justify_content_offsets(
 
 fn position_wrapped_flex_line(
     items: &mut [FlexItem],
-    line_origin: Point,
+    ordered_items: &[usize],
+    line: FlexLine,
     content_width: f32,
-    line_size: Size,
     style: ComputedStyle,
 ) -> Option<()> {
-    if items.is_empty() {
+    if line.start >= line.end {
         return Some(());
     }
-    let item_count = items.len();
-    let free_space = content_width - line_size.width;
+    let item_count = line.end - line.start;
+    let free_space = content_width - line.size.width;
     if !free_space.is_finite() {
         return None;
     }
@@ -3190,18 +3364,20 @@ fn position_wrapped_flex_line(
         style.flex_direction,
     );
 
-    let mut cursor_x = line_origin.x + initial_offset;
+    let mut cursor_x = line.origin.x + initial_offset;
     if !cursor_x.is_finite() {
         return None;
     }
-    for (index, item) in items.iter_mut().enumerate() {
+    for index in 0..item_count {
+        let item_index = flex_item_index(ordered_items, line.start + index);
+        let item = &mut items[item_index];
         item.x = if style.flex_direction == FlexDirection::RowReverse {
-            line_origin.x + content_width - (cursor_x - line_origin.x) - item.width
+            line.origin.x + content_width - (cursor_x - line.origin.x) - item.width
         } else {
             cursor_x
         };
-        item.y = line_origin.y;
-        item.cross_size = line_size.height;
+        item.y = line.origin.y;
+        item.cross_size = line.size.height;
         if !item.x.is_finite() || !(item.x + item.width).is_finite() {
             return None;
         }
@@ -5046,6 +5222,7 @@ struct Flow {
     flex_containers: Vec<FlexContext>,
     active_flex_item_capacity_bytes: usize,
     peak_flex_item_capacity_bytes: usize,
+    peak_flex_order_capacity_bytes: usize,
 }
 
 fn inline_style_affects_layout(style: ComputedStyle) -> bool {
@@ -5248,6 +5425,7 @@ impl Flow {
             flex_containers: Vec::new(),
             active_flex_item_capacity_bytes: 0,
             peak_flex_item_capacity_bytes: 0,
+            peak_flex_order_capacity_bytes: 0,
         }
     }
 
@@ -5256,6 +5434,9 @@ impl Flow {
     }
 
     fn begin_flex_container(&mut self, context: FlexContext) {
+        self.peak_flex_order_capacity_bytes = self
+            .peak_flex_order_capacity_bytes
+            .max(context.order_capacity_bytes);
         self.active_flex_item_capacity_bytes = self
             .active_flex_item_capacity_bytes
             .saturating_add(context.retained_capacity_bytes);
@@ -6217,7 +6398,7 @@ mod tests {
     use super::MarginStrut;
     use acro_dom::{NodeKind, TextInputCaretMove};
     use acro_foundation::NodeId;
-    use acro_geometry::{CornerMask, CornerRadius, Rect, Size};
+    use acro_geometry::{CornerMask, CornerRadius, Point, Rect, Size};
     use acro_html::parse;
     use acro_style::{
         Display, StyleInteractionState, TextAlign, TextDecorationLine, WhiteSpace, compute_styles,
@@ -6283,6 +6464,7 @@ mod tests {
         assert_eq!(rect("second"), Rect::new(70.0, 10.0, 30.0, 20.0));
         assert_eq!(rect("after"), Rect::new(0.0, 40.0, 200.0, 5.0));
         assert!(layout.peak_flex_item_capacity_bytes >= 2 * std::mem::size_of::<super::FlexItem>());
+        assert_eq!(layout.peak_flex_order_capacity_bytes, 0);
         assert_eq!(
             layout.memory_stats().peak_pass_scratch_capacity_bytes,
             layout
@@ -6291,8 +6473,72 @@ mod tests {
                 .saturating_add(layout.peak_inline_image_alignment_capacity_bytes)
                 .saturating_add(layout.peak_node_order_capacity_bytes)
                 .saturating_add(layout.peak_flex_item_capacity_bytes)
+                .saturating_add(layout.peak_flex_order_capacity_bytes)
                 .saturating_add(layout.peak_clip_stack_capacity_bytes)
         );
+    }
+
+    #[test]
+    fn flex_order_changes_row_positions_and_keeps_copy_sources_in_source_order() {
+        let document = parse(
+            "<div id='row' style='display:flex;width:100px;height:20px;column-gap:4px'><div id='first' style='width:20px;height:10px;order:2'>A</div><div id='second' style='width:20px;height:10px;order:-1'>B</div><div id='third' style='width:20px;height:10px;order:0'>C</div><div id='fourth' style='width:20px;height:10px;order:0'>D</div></div><div id='reverse' style='display:flex;flex-direction:row-reverse;width:100px;height:20px;column-gap:4px'><div id='reverse-first' style='width:20px;height:10px;order:2'></div><div id='reverse-second' style='width:20px;height:10px;order:-1'></div><div id='reverse-third' style='width:20px;height:10px;order:0'></div><div id='reverse-fourth' style='width:20px;height:10px;order:0'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 100.0), &FixedMeasurer).unwrap();
+        let x = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+                .origin
+                .x
+        };
+
+        assert_eq!(x("second"), 0.0);
+        assert_eq!(x("third"), 24.0);
+        assert_eq!(x("fourth"), 48.0);
+        assert_eq!(x("first"), 72.0);
+        assert_eq!(x("reverse-second"), 80.0);
+        assert_eq!(x("reverse-third"), 56.0);
+        assert_eq!(x("reverse-fourth"), 32.0);
+        assert_eq!(x("reverse-first"), 8.0);
+        assert_eq!(
+            layout
+                .copy_text_nodes
+                .iter()
+                .map(|node| layout.text_sources.source(node.source).unwrap())
+                .collect::<Vec<_>>(),
+            ["A", "B", "C", "D"]
+        );
+    }
+
+    #[test]
+    fn flex_order_forms_wrapped_lines_in_sorted_order_and_preserves_fallback() {
+        let document = parse(
+            "<div id='wrapped' style='display:flex;flex-wrap:wrap;width:65px;column-gap:4px;row-gap:3px'><div id='first' style='width:30px;height:10px;order:2'></div><div id='second' style='width:30px;height:10px;order:-1'></div><div id='third' style='width:30px;height:10px;order:0'></div><div id='fourth' style='width:30px;height:10px;order:1'></div></div><div id='fallback' style='display:flex;flex-direction:column;width:80px'><div id='fallback-first' style='width:20px;height:10px;order:2'></div><div id='fallback-second' style='width:20px;height:10px;order:-1'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("second").origin, Point::new(0.0, 0.0));
+        assert_eq!(rect("third").origin, Point::new(34.0, 0.0));
+        assert_eq!(rect("fourth").origin, Point::new(0.0, 13.0));
+        assert_eq!(rect("first").origin, Point::new(34.0, 13.0));
+        assert!(rect("fallback-first").origin.y < rect("fallback-second").origin.y);
     }
 
     #[test]

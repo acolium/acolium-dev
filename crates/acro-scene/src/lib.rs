@@ -2052,6 +2052,135 @@ mod tests {
     }
 
     #[test]
+    fn flex_order_controls_overlapping_link_paint_and_hit_precedence() {
+        let document = parse(
+            "<nav style='display:flex;width:40px;height:20px'><div style='width:20px;height:20px;flex-shrink:0;order:1'><a href='/first' style='display:block;position:relative;width:20px;height:20px'>A</a></div><div style='width:20px;height:20px;flex-shrink:0;order:-1'><a href='/second' style='display:block;position:relative;left:20px;width:20px;height:20px'>B</a></div></nav>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 60.0), &FixedMeasurer).unwrap();
+        let first = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.link_target.as_deref() == Some("/first"))
+            .unwrap();
+        let second = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.link_target.as_deref() == Some("/second"))
+            .unwrap();
+        assert_eq!(first.rect.origin, second.rect.origin);
+
+        let display = build_display_list(&layout);
+        assert_eq!(
+            display
+                .commands
+                .iter()
+                .filter_map(|command| match command {
+                    DisplayCommand::DrawText { source, .. } => display.text_sources.source(*source),
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+            ["B", "A"]
+        );
+        let mut scene = Scene::default();
+        scene.replace(&display);
+        let point = Point::new(first.rect.origin.x + 1.0, first.rect.origin.y + 1.0);
+        assert_eq!(
+            scene
+                .hit_test_link_region(point, Point::default())
+                .map(|region| region.target.as_ref()),
+            Some("/first")
+        );
+    }
+
+    #[test]
+    fn nested_flex_order_composes_visual_item_subtrees() {
+        let document = parse(
+            "<div style='display:flex;width:60px;height:20px'><div style='width:30px;height:20px;flex-shrink:0;order:1'><div style='display:flex;width:30px;height:10px'><div style='width:10px;height:10px;order:1'>A</div><div style='width:10px;height:10px;order:-1'>B</div></div></div><div style='width:30px;height:20px;flex-shrink:0;order:-1'><div>O</div></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 60.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+
+        assert_eq!(
+            display
+                .commands
+                .iter()
+                .filter_map(|command| match command {
+                    DisplayCommand::DrawText { source, .. } => display.text_sources.source(*source),
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+            ["O", "B", "A"]
+        );
+    }
+
+    #[test]
+    fn flex_order_rebases_overflow_clip_ranges_with_visual_item_subtrees() {
+        let document = parse(
+            "<nav style='display:flex;width:40px;height:20px'><div style='width:20px;height:20px;overflow:hidden;order:1'><a href='/clip' style='display:block;position:relative;left:15px;width:20px;height:20px'>C</a></div><a href='/outside' style='width:20px;height:20px;order:-1'>O</a></nav>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 60.0), &FixedMeasurer).unwrap();
+        let clipped = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.link_target.as_deref() == Some("/clip"))
+            .unwrap();
+        let outside = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.link_target.as_deref() == Some("/outside"))
+            .unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&build_display_list(&layout));
+
+        let visible_point = Point::new(clipped.rect.origin.x + 1.0, clipped.rect.origin.y + 1.0);
+        assert_eq!(
+            scene
+                .hit_test_link_region(visible_point, Point::default())
+                .map(|region| region.target.as_ref()),
+            Some("/clip")
+        );
+        let outside_clip_point =
+            Point::new(outside.rect.origin.x + 1.0, outside.rect.origin.y + 1.0);
+        assert_eq!(
+            scene
+                .hit_test_link_region(outside_clip_point, Point::default())
+                .map(|region| region.target.as_ref()),
+            Some("/outside")
+        );
+        let clipped_point = Point::new(
+            clipped.rect.origin.x + clipped.rect.size.width - 1.0,
+            clipped.rect.origin.y + 1.0,
+        );
+        assert_eq!(
+            scene.hit_test_link_region(clipped_point, Point::default()),
+            None
+        );
+        let clip = layout.clip_contexts.first().unwrap();
+        let clipped_order = layout
+            .paint_order
+            .iter()
+            .find(|item| {
+                item.kind == acro_layout::PaintItemKind::Text
+                    && layout
+                        .text
+                        .get(item.fragment_index)
+                        .is_some_and(|fragment| fragment.node == clipped.node)
+            })
+            .unwrap()
+            .node_order;
+        assert!(clip.start_order <= clipped_order && clipped_order < clip.end_order);
+    }
+
+    #[test]
     fn later_overlapping_image_paints_and_hits_above_linked_text() {
         let document = parse(
             "<div><a href='/under'>abc</a></div><img style='display:block;position:relative;top:-16px' width='24' height='16'>",
