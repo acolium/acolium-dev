@@ -33,6 +33,8 @@ const CAPTURE_DIRECTORY: &str =
     concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/native-captures");
 #[cfg(target_os = "macos")]
 const GPU_CLIP_CONTEXT_BYTES: u64 = 64;
+#[cfg(target_os = "macos")]
+const GPU_RETAINED_BASE_BYTES: u64 = 2048 * 2048 + 2 * 16;
 
 #[cfg(target_os = "macos")]
 struct RenderApplication {
@@ -439,6 +441,9 @@ fn trim_releases_reported_capacity(
                 .clip_context_buffer_bytes
                 .saturating_sub(GPU_CLIP_CONTEXT_BYTES),
         );
+    let after_retained_capacity_floor = GPU_RETAINED_BASE_BYTES
+        .saturating_add(after.clip_context_buffer_bytes)
+        .saturating_add(after.blit_buffer_bytes);
     after.frame_target_bytes == 0
         && after.clip_context_buffer_bytes == GPU_CLIP_CONTEXT_BYTES
         && after.image_texture_count == 0
@@ -448,6 +453,7 @@ fn trim_releases_reported_capacity(
         && after.viewport_overlay_vertex_buffer_capacity_bytes == 0
         && after.selection_vertex_buffer_capacity_bytes == 0
         && after.viewport_feedback_vertex_buffer_capacity_bytes == 0
+        && after_gpu_capacity >= after_retained_capacity_floor
         && after_gpu_capacity <= after_reported_capacity
 }
 
@@ -1504,7 +1510,8 @@ fn main() {
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::{
-        GPU_CLIP_CONTEXT_BYTES, WgpuFrameMetrics, bounded_scroll_y, trim_releases_reported_capacity,
+        GPU_CLIP_CONTEXT_BYTES, GPU_RETAINED_BASE_BYTES, WgpuFrameMetrics, bounded_scroll_y,
+        trim_releases_reported_capacity,
     };
 
     #[test]
@@ -1522,14 +1529,27 @@ mod tests {
         };
         let after = WgpuFrameMetrics {
             clip_context_buffer_bytes: GPU_CLIP_CONTEXT_BYTES,
+            blit_buffer_bytes: 96,
             ..WgpuFrameMetrics::default()
         };
 
         assert!(trim_releases_reported_capacity(
-            before, after, 10_000, 6_900,
+            before,
+            after,
+            GPU_RETAINED_BASE_BYTES + 3_260,
+            GPU_RETAINED_BASE_BYTES + GPU_CLIP_CONTEXT_BYTES + after.blit_buffer_bytes,
         ));
         assert!(!trim_releases_reported_capacity(
-            before, after, 10_000, 6_901,
+            before,
+            after,
+            GPU_RETAINED_BASE_BYTES + 3_260,
+            GPU_RETAINED_BASE_BYTES + GPU_CLIP_CONTEXT_BYTES + after.blit_buffer_bytes + 1,
+        ));
+        assert!(!trim_releases_reported_capacity(
+            before,
+            after,
+            GPU_RETAINED_BASE_BYTES + 3_260,
+            0,
         ));
         assert!(!trim_releases_reported_capacity(
             before,
@@ -1537,8 +1557,8 @@ mod tests {
                 frame_target_bytes: 1,
                 ..after
             },
-            10_000,
-            6_900,
+            GPU_RETAINED_BASE_BYTES + 3_260,
+            GPU_RETAINED_BASE_BYTES + GPU_CLIP_CONTEXT_BYTES + after.blit_buffer_bytes,
         ));
         assert!(!trim_releases_reported_capacity(
             before,
@@ -1546,8 +1566,8 @@ mod tests {
                 clip_context_buffer_bytes: 0,
                 ..after
             },
-            10_000,
-            6_900,
+            GPU_RETAINED_BASE_BYTES + 3_100,
+            GPU_RETAINED_BASE_BYTES + GPU_CLIP_CONTEXT_BYTES + after.blit_buffer_bytes,
         ));
     }
 
