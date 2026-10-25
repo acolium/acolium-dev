@@ -1534,6 +1534,11 @@ mod demo {
                                     .or_else(|| self.images.copy_alt_text(&self.scene))
                             };
                     }
+                    KeyboardKey::SelectAll if focused_address => {
+                        self.address.select_all();
+                        effects.redraw = self.refresh_address_chrome(font)?;
+                    }
+                    KeyboardKey::SelectAll => {}
                     KeyboardKey::ArrowLeft if focused_address => {
                         effects.redraw = self.address.move_horizontal(true, shift)
                             && self.refresh_address_chrome(font)?;
@@ -3699,6 +3704,7 @@ mod demo {
             KeyboardKey::Delete => Some(BrowserKey::Delete),
             KeyboardKey::Space => Some(BrowserKey::Space),
             KeyboardKey::Escape => Some(BrowserKey::Escape),
+            KeyboardKey::SelectAll => Some(BrowserKey::SelectAll),
             KeyboardKey::ArrowLeft => Some(BrowserKey::ArrowLeft),
             KeyboardKey::ArrowRight => Some(BrowserKey::ArrowRight),
             KeyboardKey::ArrowUp => Some(BrowserKey::ArrowUp),
@@ -8801,6 +8807,7 @@ mod demo {
                 .selection()
                 .expect("page text selection survives focusing the input");
             for key in [
+                KeyboardKey::SelectAll,
                 KeyboardKey::ArrowLeft,
                 KeyboardKey::ArrowRight,
                 KeyboardKey::ArrowUp,
@@ -9483,6 +9490,30 @@ mod demo {
                 .unwrap();
             assert_eq!(model.navigation.generation(), generation);
             assert_eq!(model.chrome_focus, Some(ChromeControl::Address));
+        }
+
+        #[test]
+        fn select_all_key_selects_the_focused_address_text() {
+            let mut model = rendered_model(800.0);
+            model.chrome_focus = Some(ChromeControl::Address);
+            model.address.move_horizontal(true, false);
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::SelectAll,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(
+                model.address.selected_text(),
+                Some("fixture://local/index.html")
+            );
+            assert!(effects.redraw);
+            assert_eq!(effects.page_keydown_task, None);
         }
 
         #[test]

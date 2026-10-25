@@ -138,6 +138,7 @@ pub enum KeyboardKey {
     Space,
     Escape,
     Copy,
+    SelectAll,
     Back,
     Forward,
     Reload,

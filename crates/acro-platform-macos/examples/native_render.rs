@@ -1016,7 +1016,10 @@ impl ApplicationHandler for RenderApplication {
                     }
                 }
                 KeyboardKey::Backspace | KeyboardKey::Delete => {}
-                KeyboardKey::Back | KeyboardKey::Forward | KeyboardKey::Reload => {}
+                KeyboardKey::Back
+                | KeyboardKey::Forward
+                | KeyboardKey::Reload
+                | KeyboardKey::SelectAll => {}
                 KeyboardKey::Other => {}
             },
             PlatformEvent::KeyUp { .. } => {}

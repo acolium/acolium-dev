@@ -18,6 +18,7 @@ pub enum BrowserKey {
     Delete,
     Space,
     Escape,
+    SelectAll,
     ArrowLeft,
     ArrowRight,
     ArrowUp,
@@ -40,6 +41,7 @@ impl BrowserKey {
             Self::Delete => ScriptKey::Delete,
             Self::Space => ScriptKey::Space,
             Self::Escape => ScriptKey::Escape,
+            Self::SelectAll => ScriptKey::A,
             Self::ArrowLeft => ScriptKey::ArrowLeft,
             Self::ArrowRight => ScriptKey::ArrowRight,
             Self::ArrowUp => ScriptKey::ArrowUp,
@@ -351,6 +353,7 @@ mod tests {
         assert_eq!(BrowserKey::Delete.script_key(), ScriptKey::Delete);
         assert_eq!(BrowserKey::Space.script_key(), ScriptKey::Space);
         assert_eq!(BrowserKey::Escape.script_key(), ScriptKey::Escape);
+        assert_eq!(BrowserKey::SelectAll.script_key(), ScriptKey::A);
         assert_eq!(BrowserKey::ArrowLeft.script_key(), ScriptKey::ArrowLeft);
         assert_eq!(BrowserKey::ArrowRight.script_key(), ScriptKey::ArrowRight);
         assert_eq!(BrowserKey::ArrowUp.script_key(), ScriptKey::ArrowUp);

@@ -514,6 +514,7 @@ mod macos {
             PhysicalKey::Code(KeyCode::Space) => Some(KeyboardKey::Space),
             PhysicalKey::Code(KeyCode::Escape) => Some(KeyboardKey::Escape),
             PhysicalKey::Code(KeyCode::KeyC) if command_or_control => Some(KeyboardKey::Copy),
+            PhysicalKey::Code(KeyCode::KeyA) if command_or_control => Some(KeyboardKey::SelectAll),
             PhysicalKey::Code(KeyCode::KeyR) if command_or_control => Some(KeyboardKey::Reload),
             PhysicalKey::Code(KeyCode::BracketLeft) if command_or_control => {
                 Some(KeyboardKey::Back)
@@ -1057,6 +1058,10 @@ mod macos {
                 Some(KeyboardKey::Copy)
             );
             assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::KeyA), true, false),
+                Some(KeyboardKey::SelectAll)
+            );
+            assert_eq!(
                 map_key(PhysicalKey::Code(KeyCode::KeyR), true, false),
                 Some(KeyboardKey::Reload)
             );
@@ -1094,6 +1099,10 @@ mod macos {
             );
             assert_eq!(
                 map_key(PhysicalKey::Code(KeyCode::KeyC), false, false),
+                None
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::KeyA), false, false),
                 None
             );
             assert!(repeats_when_held(KeyboardKey::ArrowRight));

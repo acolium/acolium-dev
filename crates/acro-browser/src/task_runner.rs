@@ -857,6 +857,25 @@ impl PageTaskRunner {
                     )
                 });
             }
+            let text_input_select_all = if keydown_default_allowed {
+                match task.event() {
+                    BrowserTaskEvent::KeyDown {
+                        target,
+                        key: BrowserKey::SelectAll,
+                        ..
+                    } => Some(target),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            if let Some(target) = text_input_select_all {
+                let _ = runtime.with_document_mut(|document| {
+                    if let Some(value_length) = document.text_input_value(target).map(|v| v.len()) {
+                        let _ = document.set_text_input_selection_offsets(target, 0, value_length);
+                    }
+                });
+            }
             let text_input_deletion = if keydown_default_allowed {
                 match task.event() {
                     BrowserTaskEvent::KeyDown {
@@ -2100,6 +2119,8 @@ mod tests {
             (BrowserKey::ArrowRight, "ArrowRight", false),
             (BrowserKey::Backspace, "Backspace", false),
             (BrowserKey::Delete, "Delete", false),
+            (BrowserKey::SelectAll, "a", false),
+            (BrowserKey::SelectAll, "A", true),
             (BrowserKey::Home, "Home", true),
             (BrowserKey::End, "End", true),
         ] {
@@ -2137,6 +2158,61 @@ mod tests {
                 ))
             );
         }
+    }
+
+    #[test]
+    fn select_all_keydown_selects_the_entire_text_input_value() {
+        let generation = generation();
+        let mut document = Document::new();
+        let value = "A👨‍👩‍👧‍👦B";
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", value),
+                ],
+            )
+            .expect("text input fits default document limits");
+        document.append_child(document.root(), input).unwrap();
+        document
+            .set_text_input_caret_offset(input, "A".len())
+            .expect("caret offset is a grapheme boundary");
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: input,
+                key: BrowserKey::SelectAll,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, task);
+        assert_eq!(
+            runner.run_next(generation, |task, runtime| match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, shift } => {
+                    PageTaskDispatchOutcome::from(runtime.dispatch_key_down(
+                        target,
+                        key.script_key(),
+                        shift,
+                    ))
+                }
+                _ => PageTaskDispatchOutcome::default(),
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.text_input_selection_range(input),
+            )),
+            Ok((Some(value.to_owned()), Some((0, value.len()))))
+        );
     }
 
     #[test]

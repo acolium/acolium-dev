@@ -117,6 +117,7 @@ pub enum ScriptKey {
     Delete,
     Space,
     Escape,
+    A,
     ArrowLeft,
     ArrowRight,
     ArrowUp,
@@ -147,7 +148,7 @@ impl ScriptInputType {
 }
 
 impl ScriptKey {
-    const fn as_str(self) -> &'static str {
+    const fn as_str(self, shift_key: bool) -> &'static str {
         match self {
             Self::Tab => "Tab",
             Self::Enter => "Enter",
@@ -155,6 +156,8 @@ impl ScriptKey {
             Self::Delete => "Delete",
             Self::Space => " ",
             Self::Escape => "Escape",
+            Self::A if shift_key => "A",
+            Self::A => "a",
             Self::ArrowLeft => "ArrowLeft",
             Self::ArrowRight => "ArrowRight",
             Self::ArrowUp => "ArrowUp",
@@ -489,7 +492,7 @@ impl ScriptRuntime {
             runtime,
             generation,
             node,
-            key.as_str(),
+            key.as_str(shift_key),
             shift_key,
         );
         let interrupted = self.interrupt_state.get().tripped;
@@ -537,7 +540,7 @@ impl ScriptRuntime {
             runtime,
             generation,
             node,
-            key.as_str(),
+            key.as_str(shift_key),
             shift_key,
         );
         let interrupted = self.interrupt_state.get().tripped;
