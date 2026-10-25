@@ -223,6 +223,13 @@ pub enum FlexWrap {
     Wrap,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum FlexBasis {
+    #[default]
+    Auto,
+    Length(f32),
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Visibility {
     #[default]
@@ -451,6 +458,7 @@ pub enum LineHeight {
 pub struct ComputedStyle {
     pub display: Display,
     pub flex_wrap: FlexWrap,
+    pub flex_basis: FlexBasis,
     pub flex_grow: f32,
     pub flex_shrink: f32,
     pub visibility: Visibility,
@@ -503,6 +511,7 @@ impl Default for ComputedStyle {
         Self {
             display: Display::Inline,
             flex_wrap: FlexWrap::NoWrap,
+            flex_basis: FlexBasis::Auto,
             flex_grow: 0.0,
             flex_shrink: 1.0,
             visibility: Visibility::Visible,
@@ -1236,6 +1245,7 @@ fn apply_property(
         Property::BorderBottomLeftRadius(value) => style.border_radii[3] = value,
         Property::Display(value) => style.display = value,
         Property::FlexWrap(value) => style.flex_wrap = value,
+        Property::FlexBasis(value) => style.flex_basis = value,
         Property::FlexGrow(value) => style.flex_grow = value,
         Property::FlexShrink(value) => style.flex_shrink = value,
         Property::Visibility(value) => style.visibility = value,
@@ -1433,12 +1443,12 @@ mod tests {
     use super::css;
     use super::{
         AlignItems, AlignSelf, BorderStyle, BoxSizing, CanvasBackground, Color, ComputedStyle,
-        Display, FlexWrap, JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
-        LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
-        MediaViewport, Overflow, OverflowWrap, Position, RadiusPair, StyleInteractionState,
-        TabSize, TextAlign, VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles,
-        compute_styles, compute_styles_with_hover_target, compute_styles_with_interaction_state,
-        compute_styles_with_linked_stylesheets,
+        Display, FlexBasis, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
+        LinkedStylesheetError, LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES,
+        MAX_LINKED_STYLESHEET_SOURCES, MediaViewport, Overflow, OverflowWrap, Position, RadiusPair,
+        StyleInteractionState, TabSize, TextAlign, VerticalAlign, Visibility, WhiteSpace,
+        WordBreak, author_styles, compute_styles, compute_styles_with_hover_target,
+        compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
     use acro_foundation::{Cursor, NodeId};
@@ -1847,13 +1857,17 @@ mod tests {
     }
 
     #[test]
-    fn flex_grow_and_shrink_cascade_without_inheritance() {
+    fn flex_basis_grow_and_shrink_cascade_without_inheritance() {
         let document = parse(
-            "<style>.item{flex-grow:2;flex-shrink:.75}</style><div id='parent' style='flex-grow:9;flex-shrink:9'><div id='stylesheet' class='item'></div><div id='inline' class='item' style='flex-grow:.5;flex-grow:-1;flex-shrink:.5;flex-shrink:-1'></div><div id='default'></div></div>",
+            "<style>.item{flex-basis:30px;flex-grow:2;flex-shrink:.75}</style><div id='parent' style='flex-basis:9px;flex-grow:9;flex-shrink:9'><div id='stylesheet' class='item'></div><div id='inline' class='item' style='flex-basis:10px;flex-basis:-1px;flex-grow:.5;flex-grow:-1;flex-shrink:.5;flex-shrink:-1'></div><div id='default'></div></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
 
+        assert_eq!(
+            styles.get(node_with_id(&document, "parent")).flex_basis,
+            FlexBasis::Length(9.0)
+        );
         assert_eq!(styles.get(node_with_id(&document, "parent")).flex_grow, 9.0);
         assert_eq!(
             styles.get(node_with_id(&document, "parent")).flex_shrink,
@@ -1864,6 +1878,10 @@ mod tests {
             2.0
         );
         assert_eq!(
+            styles.get(node_with_id(&document, "stylesheet")).flex_basis,
+            FlexBasis::Length(30.0)
+        );
+        assert_eq!(
             styles
                 .get(node_with_id(&document, "stylesheet"))
                 .flex_shrink,
@@ -1871,12 +1889,20 @@ mod tests {
         );
         assert_eq!(styles.get(node_with_id(&document, "inline")).flex_grow, 0.5);
         assert_eq!(
+            styles.get(node_with_id(&document, "inline")).flex_basis,
+            FlexBasis::Length(10.0)
+        );
+        assert_eq!(
             styles.get(node_with_id(&document, "inline")).flex_shrink,
             0.5
         );
         assert_eq!(
             styles.get(node_with_id(&document, "default")).flex_grow,
             0.0
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "default")).flex_basis,
+            FlexBasis::Auto
         );
         assert_eq!(
             styles.get(node_with_id(&document, "default")).flex_shrink,

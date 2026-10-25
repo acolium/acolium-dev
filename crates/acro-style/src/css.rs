@@ -5,9 +5,9 @@ use acro_dom::{Attribute, Document, ElementData, NodeKind};
 use acro_foundation::{Cursor, NodeId};
 
 use crate::{
-    AlignItems, AlignSelf, BorderStyle, BoxSizing, Color, Display, FlexWrap, JustifyContent,
-    LengthPercentage, LineHeight, MediaViewport, Overflow, OverflowWrap, Position, RadiusPair,
-    TabSize, TextAlign, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    AlignItems, AlignSelf, BorderStyle, BoxSizing, Color, Display, FlexBasis, FlexWrap,
+    JustifyContent, LengthPercentage, LineHeight, MediaViewport, Overflow, OverflowWrap, Position,
+    RadiusPair, TabSize, TextAlign, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -43,6 +43,7 @@ pub(super) enum Property {
     BorderBottomLeftRadius(RadiusPair),
     Display(Display),
     FlexWrap(FlexWrap),
+    FlexBasis(FlexBasis),
     FlexGrow(f32),
     FlexShrink(f32),
     Visibility(Visibility),
@@ -2995,6 +2996,17 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
+            "flex-basis" => {
+                if trim_css_whitespace(value).eq_ignore_ascii_case("auto") {
+                    Some(Property::FlexBasis(FlexBasis::Auto))
+                } else {
+                    parse_length(value, false)
+                        .map(FlexBasis::Length)
+                        .map(Property::FlexBasis)
+                }
+            }
+            .into_iter()
+            .collect(),
             "flex-grow" => parse_css_number(trim_css_whitespace(value))
                 .filter(|factor| {
                     factor.is_finite() && *factor >= 0.0 && *factor <= f64::from(f32::MAX)
@@ -4151,7 +4163,7 @@ mod tests {
         parse_length, parse_selector, parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
-        BorderStyle, BoxSizing, Color, Cursor, FlexWrap, LengthPercentage, LineHeight,
+        BorderStyle, BoxSizing, Color, Cursor, FlexBasis, FlexWrap, LengthPercentage, LineHeight,
         MediaViewport, Overflow, OverflowWrap, Position, RadiusPair, TabSize, TextAlign,
         VerticalAlign, Visibility, WhiteSpace, WordBreak,
     };
@@ -4910,6 +4922,21 @@ mod tests {
             [
                 Property::FlexWrap(FlexWrap::Wrap),
                 Property::FlexWrap(FlexWrap::NoWrap),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_flex_basis_auto_and_pixel_lengths_only() {
+        assert_eq!(
+            parse_declarations(
+                "flex-basis: auto; flex-basis: 0; flex-basis: 0px; flex-basis: 24px; flex-basis: 10%; flex-basis: content; flex-basis: -1px; flex-basis: 1em; flex-basis: inherit;"
+            ),
+            [
+                Property::FlexBasis(FlexBasis::Auto),
+                Property::FlexBasis(FlexBasis::Length(0.0)),
+                Property::FlexBasis(FlexBasis::Length(0.0)),
+                Property::FlexBasis(FlexBasis::Length(24.0)),
             ]
         );
     }

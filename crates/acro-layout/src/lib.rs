@@ -9,8 +9,8 @@ use acro_geometry::{CornerMask, CornerRadius, Point, Rect, RoundedRect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
-    FlexWrap, JustifyContent, LengthPercentage, LineHeight, Overflow, OverflowWrap, Position,
-    StyleTree, TabSize, TextAlign, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    FlexBasis, FlexWrap, JustifyContent, LengthPercentage, LineHeight, Overflow, OverflowWrap,
+    Position, StyleTree, TabSize, TextAlign, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 use acro_text::{
     LineBreakPlanError, PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId,
@@ -2620,6 +2620,27 @@ fn build_flex_context(
         }
 
         let is_image = element.tag_name.as_ref() == "img";
+        let flex_basis = match child_style.flex_basis {
+            FlexBasis::Auto => None,
+            FlexBasis::Length(value) if value.is_finite() && value >= 0.0 => Some(value),
+            FlexBasis::Length(_) => return None,
+        };
+        if flex_basis.is_some()
+            && (wraps
+                || child_style.min_width != LengthPercentage::Length(0.0)
+                || child_style.max_width.is_some())
+        {
+            return None;
+        }
+        if flex_basis.is_some() && is_image {
+            let has_fixed_width = !child_style.width_auto
+                && (child_style.width.is_some() || image_dimension(element, "width").is_some());
+            let has_fixed_height = !child_style.height_auto
+                && (child_style.height.is_some() || image_dimension(element, "height").is_some());
+            if !has_fixed_width || !has_fixed_height {
+                return None;
+            }
+        }
         if !is_image
             && matches!(
                 element.tag_name.as_ref(),
@@ -2710,7 +2731,7 @@ fn build_flex_context(
         } else {
             None
         };
-        let width = if let Some((image_width, _)) = image_dimensions {
+        let base_width = if let Some((image_width, _)) = image_dimensions {
             image_width + horizontal_edges
         } else {
             let width = child_style
@@ -2730,6 +2751,9 @@ fn build_flex_context(
             }
             constrain_dimension(tentative, min_width, max_width) + horizontal_edges
         };
+        let width = flex_basis.map_or(base_width, |basis| {
+            content_box_size(basis, child_style.box_sizing, horizontal_edges) + horizontal_edges
+        });
         if !width.is_finite() || width < 0.0 {
             return None;
         }
@@ -6791,6 +6815,150 @@ mod tests {
         assert_eq!(image_box, Rect::new(0.0, 0.0, 30.0, 12.0));
         assert_eq!(image, Rect::new(0.0, 0.0, 30.0, 12.0));
         assert_eq!(block, Rect::new(30.0, 0.0, 30.0, 10.0));
+    }
+
+    #[test]
+    fn flex_basis_overrides_width_before_growth_and_reflows_descendants() {
+        let document = parse(
+            "<div style='display:flex;width:120px;height:40px'><div id='first' style='width:20px;height:20px;box-sizing:border-box;padding:4px;border:1px solid;flex-basis:40px;flex-grow:1'><div id='inner' style='width:100%;height:5px'></div></div><div id='second' style='width:20px;height:20px;flex-grow:1'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(140.0, 60.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("first"), Rect::new(0.0, 0.0, 70.0, 20.0));
+        assert_eq!(rect("inner").size.width, 60.0);
+        assert_eq!(rect("second"), Rect::new(70.0, 0.0, 50.0, 20.0));
+    }
+
+    #[test]
+    fn flex_basis_controls_scaled_shrink_and_explicit_zero_growth() {
+        let shrink_document = parse(
+            "<div style='display:flex;width:90px;height:20px;column-gap:10px'><div id='large' style='width:20px;height:10px;flex-basis:60px'></div><div id='small' style='width:20px;height:10px;flex-basis:40px'></div></div>",
+        )
+        .unwrap();
+        let shrink_styles = compute_styles(&shrink_document);
+        let shrink_layout = layout_document(
+            &shrink_document,
+            &shrink_styles,
+            Size::new(110.0, 40.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let shrink_rect = |id| {
+            shrink_layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&shrink_document, id))
+                .unwrap()
+                .rect
+        };
+        assert_eq!(shrink_rect("large"), Rect::new(0.0, 0.0, 48.0, 10.0));
+        assert_eq!(shrink_rect("small"), Rect::new(58.0, 0.0, 32.0, 10.0));
+
+        let grow_document = parse(
+            "<div style='display:flex;width:80px;height:20px'><div id='first' style='width:20px;height:10px;flex-basis:0;flex-grow:1;flex-shrink:0'></div><div id='second' style='width:20px;height:10px;flex-basis:0px;flex-grow:1;flex-shrink:0'></div></div>",
+        )
+        .unwrap();
+        let grow_styles = compute_styles(&grow_document);
+        let grow_layout = layout_document(
+            &grow_document,
+            &grow_styles,
+            Size::new(100.0, 40.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let grow_rect = |id| {
+            grow_layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&grow_document, id))
+                .unwrap()
+                .rect
+        };
+        assert_eq!(grow_rect("first"), Rect::new(0.0, 0.0, 40.0, 10.0));
+        assert_eq!(grow_rect("second"), Rect::new(40.0, 0.0, 40.0, 10.0));
+    }
+
+    #[test]
+    fn flex_basis_preserves_explicit_image_height() {
+        let document = parse(
+            "<div style='display:flex;width:80px;height:20px'><img id='image' width='50' height='12' style='flex-basis:30px;flex-shrink:0' alt=''><div id='block' style='width:30px;height:10px;flex-shrink:0'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 40.0), &FixedMeasurer).unwrap();
+        let image_box = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document, "image"))
+            .unwrap()
+            .rect;
+        let image = layout
+            .images
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document, "image"))
+            .unwrap()
+            .rect;
+        let block = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document, "block"))
+            .unwrap()
+            .rect;
+
+        assert_eq!(image_box, Rect::new(0.0, 0.0, 30.0, 12.0));
+        assert_eq!(image, Rect::new(0.0, 0.0, 30.0, 12.0));
+        assert_eq!(block, Rect::new(30.0, 0.0, 30.0, 10.0));
+    }
+
+    #[test]
+    fn flex_basis_with_wrapping_or_min_width_constraints_falls_back() {
+        let document = parse(
+            "<div style='display:flex;width:50px;flex-wrap:wrap'><div id='wrapped-first' style='width:20px;height:10px;flex-basis:30px'></div><div id='wrapped-next' style='width:20px;height:10px'></div></div><div style='display:flex;width:50px;height:30px'><div id='limited' style='width:20px;height:10px;flex-basis:30px;min-width:10px'></div><div id='limited-next' style='width:20px;height:10px'></div></div><div style='display:flex;width:100px;height:30px'><img id='implicit' style='flex-basis:20px' src='missing.jpg' alt=''><div id='implicit-next' style='width:20px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(70.0, 100.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(
+            rect("wrapped-next").origin.y,
+            rect("wrapped-first").origin.y + 10.0
+        );
+        assert_eq!(
+            rect("limited-next").origin.y,
+            rect("limited").origin.y + 10.0
+        );
+        let implicit = layout
+            .images
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document, "implicit"))
+            .unwrap()
+            .rect;
+        assert_eq!(implicit.size, Size::new(300.0, 150.0));
+        assert_eq!(
+            rect("implicit-next").origin.y,
+            implicit.origin.y + implicit.size.height
+        );
     }
 
     #[test]

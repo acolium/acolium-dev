@@ -26,6 +26,7 @@ struct CaseOptions {
     definite_height: bool,
     gap: bool,
     grow: bool,
+    basis: bool,
     shrink: bool,
     overflow: bool,
     wrapped: bool,
@@ -57,7 +58,9 @@ fn run_case(case: &str, item_count: usize, options: CaseOptions) {
         options.display
     );
     for _ in 0..item_count {
-        source.push_str(if options.grow {
+        source.push_str(if options.basis {
+            "<div style='width:12px;height:8px;flex-basis:16px;flex-grow:1;flex-shrink:0'></div>"
+        } else if options.grow {
             "<div style='width:12px;height:8px;flex-grow:1;flex-shrink:0'></div>"
         } else if options.shrink {
             "<div style='width:12px;height:8px;flex-shrink:1'></div>"
@@ -126,6 +129,7 @@ fn main() {
                 definite_height: true,
                 gap: false,
                 grow: false,
+                basis: false,
                 shrink: false,
                 overflow: false,
                 wrapped: false,
@@ -138,6 +142,7 @@ fn main() {
                 definite_height: true,
                 gap: false,
                 grow: false,
+                basis: false,
                 shrink: false,
                 overflow: false,
                 wrapped: false,
@@ -150,6 +155,7 @@ fn main() {
                 definite_height: false,
                 gap: false,
                 grow: false,
+                basis: false,
                 shrink: false,
                 overflow: false,
                 wrapped: false,
@@ -162,6 +168,7 @@ fn main() {
                 definite_height: true,
                 gap: true,
                 grow: false,
+                basis: false,
                 shrink: false,
                 overflow: false,
                 wrapped: false,
@@ -174,6 +181,7 @@ fn main() {
                 definite_height: false,
                 gap: false,
                 grow: false,
+                basis: false,
                 shrink: false,
                 overflow: false,
                 wrapped: true,
@@ -186,6 +194,7 @@ fn main() {
                 definite_height: false,
                 gap: true,
                 grow: false,
+                basis: false,
                 shrink: false,
                 overflow: false,
                 wrapped: true,
@@ -198,6 +207,20 @@ fn main() {
                 definite_height: true,
                 gap: false,
                 grow: true,
+                basis: false,
+                shrink: false,
+                overflow: false,
+                wrapped: false,
+            },
+        ),
+        (
+            "flex-basis",
+            CaseOptions {
+                display: "flex",
+                definite_height: true,
+                gap: false,
+                grow: true,
+                basis: true,
                 shrink: false,
                 overflow: false,
                 wrapped: false,
@@ -210,6 +233,7 @@ fn main() {
                 definite_height: true,
                 gap: false,
                 grow: false,
+                basis: false,
                 shrink: false,
                 overflow: true,
                 wrapped: false,
@@ -222,6 +246,7 @@ fn main() {
                 definite_height: true,
                 gap: false,
                 grow: false,
+                basis: false,
                 shrink: true,
                 overflow: false,
                 wrapped: false,
