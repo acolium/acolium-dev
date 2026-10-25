@@ -2677,6 +2677,85 @@ mod tests {
     }
 
     #[test]
+    fn script_set_selection_range_in_click_listener_is_replaced_by_text_commit() {
+        let generation = generation();
+        let mut document = Document::new();
+        let value = "A🙂B";
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", value),
+                ],
+            )
+            .expect("text input fits default document limits");
+        document.append_child(document.root(), input).unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+
+        let click_task = BrowserTask::new(generation, BrowserTaskEvent::Click { target: input });
+        enqueue(&mut runner, click_task);
+        assert_eq!(
+            runner.run_next(generation, |task, runtime| {
+                assert_eq!(task, click_task);
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('text-input'); \
+                         input.addEventListener('click', () => \
+                           input.setSelectionRange(1, 3, 'backward'));"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                runtime.dispatch_click(input)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: click_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_selection_range(input),
+                document.text_input_selection_is_backward(input),
+            )),
+            Ok((Some((1, "A🙂".len())), Some(true)))
+        );
+
+        let replacement = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("X")
+            .expect("replacement fits the bounded task payload");
+        let edit_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::TextInput {
+                target: input,
+                text: replacement,
+                commit_id: 1,
+                chunk_index: 0,
+                chunk_count: 1,
+            },
+        );
+        enqueue(&mut runner, edit_task);
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> () {
+                panic!("text editing events are dispatched by the page task runner")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: edit_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.text_input_caret_offset(input),
+                document.text_input_selection_range(input),
+            )),
+            Ok((Some("AXB".to_owned()), Some(2), None))
+        );
+    }
+
+    #[test]
     fn prevented_enter_suppresses_only_its_keyboard_activation_click() {
         let generation = generation();
         let (document, button, status_text) = document_with_keyboard_button();

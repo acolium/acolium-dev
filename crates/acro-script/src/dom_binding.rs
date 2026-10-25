@@ -60,6 +60,7 @@ const DOM_BOOTSTRAP: &str = r#"
     if (typeof value === "symbol") throw new TypeErrorCtor("Cannot convert a Symbol value to a string");
     return stringify(value);
   };
+  const toUnsignedLong = value => value >>> 0;
   const maxEventListeners = bridge.maxEventListeners;
   const eventTarget = bridge.eventTarget;
   const parentNodeId = bridge.parentNodeId;
@@ -583,11 +584,23 @@ const DOM_BOOTSTRAP: &str = r#"
     },
     select: { value() { bridge.selectTextInput(handleFor(this)); } },
     selectionStart: {
-      get() { return bridge.inputSelectionOffset(handleFor(this), false) ?? null; }
+      get() { return bridge.inputSelectionOffset(handleFor(this), false) ?? null; },
+      set(value) {
+        bridge.setInputSelectionOffset(handleFor(this), false, toUnsignedLong(value));
+      }
     },
     selectionEnd: {
-      get() { return bridge.inputSelectionOffset(handleFor(this), true) ?? null; }
+      get() { return bridge.inputSelectionOffset(handleFor(this), true) ?? null; },
+      set(value) {
+        bridge.setInputSelectionOffset(handleFor(this), true, toUnsignedLong(value));
+      }
     },
+    setSelectionRange: { value(start, end) {
+      const direction = arguments.length > 2 ? toDOMString(arguments[2]) : "none";
+      bridge.setTextInputSelectionRange(
+        handleFor(this), toUnsignedLong(start), toUnsignedLong(end), direction
+      );
+    } },
     disabled: {
       get() { return bridge.disabled(handleFor(this)); },
       set(value) { bridge.setDisabled(handleFor(this), !!value); }
@@ -1271,6 +1284,45 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "setInputSelectionOffset",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, is_end: bool, offset: u32| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    set_text_input_selection_offset(&state, handle, is_end, offset as usize)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "setTextInputSelectionRange",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>,
+                      token: Object<'js>,
+                      start: u32,
+                      end: u32,
+                      direction: JsString<'js>| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let direction = direction.to_string()?;
+                    set_text_input_selection_range(
+                        &state,
+                        handle,
+                        start as usize,
+                        end as usize,
+                        &direction,
+                    )
+                    .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "disabled",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -1596,6 +1648,55 @@ fn read_text_input_selection_offset(
         return Ok(None);
     };
     Ok(Some(if is_end { end } else { start }))
+}
+
+fn set_text_input_selection_offset(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    is_end: bool,
+    offset: usize,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, handle)?;
+    if document
+        .text_input_selection_is_backward(handle.node_id)
+        .is_none()
+    {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    if is_end {
+        document.set_text_input_selection_end_utf16(handle.node_id, offset)
+    } else {
+        document.set_text_input_selection_start_utf16(handle.node_id, offset)
+    }
+    .map_err(DocumentBindingError::Dom)?;
+    Ok(())
+}
+
+fn set_text_input_selection_range(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    start: usize,
+    end: usize,
+    direction: &str,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, handle)?;
+    if document
+        .text_input_selection_is_backward(handle.node_id)
+        .is_none()
+    {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    match document.set_text_input_selection_offsets_utf16(
+        handle.node_id,
+        start,
+        end,
+        direction == "backward",
+    ) {
+        Ok(_) => Ok(()),
+        Err(error) => Err(DocumentBindingError::Dom(error)),
+    }
 }
 
 fn read_disabled_attribute(

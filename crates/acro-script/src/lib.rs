@@ -2948,6 +2948,78 @@ mod tests {
             "a collapsed caret after an astral grapheme maps to its UTF-16 code-unit offset"
         );
         assert_eq!(
+            runtime.evaluate(&format!(
+                "input.setSelectionRange(2, {}, 'backward'); \
+                 input.selectionStart === 1 && input.selectionEnd === {after_family_utf16}",
+                after_family_utf16 + 1
+            )),
+            Ok(ScriptValue::Boolean(true)),
+            "UTF-16 offsets inside graphemes snap backward to their preceding boundaries"
+        );
+        assert_eq!(
+            runtime.with_document(|document| {
+                document.text_input_selection_is_backward(text_input)
+            }),
+            Ok(Some(true)),
+            "setSelectionRange preserves backward anchor/focus orientation"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "input.selectionStart = 0; \
+                 input.selectionStart === 0 && input.selectionEnd > 1"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "the selectionStart setter preserves the existing range orientation"
+        );
+        assert_eq!(
+            runtime.with_document(|document| {
+                document.text_input_selection_is_backward(text_input)
+            }),
+            Ok(Some(true))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "input.selectionEnd = 0; \
+                 input.selectionStart === 0 && input.selectionEnd === 0"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "selectionEnd below selectionStart collapses at the new end"
+        );
+        assert_eq!(
+            runtime.evaluate(&format!(
+                "input.setSelectionRange(1, {after_family_utf16}); \
+                 input.selectionStart === 1 && \
+                 input.selectionEnd === {after_family_utf16}"
+            )),
+            Ok(ScriptValue::Boolean(true)),
+            "the default none direction uses the model's forward orientation"
+        );
+        assert_eq!(
+            runtime.with_document(|document| {
+                document.text_input_selection_is_backward(text_input)
+            }),
+            Ok(Some(false))
+        );
+        assert_eq!(
+            runtime.evaluate(&format!(
+                "input.setSelectionRange(-1, -1); \
+                 input.selectionStart === {value_utf16} && \
+                 input.selectionEnd === {value_utf16}"
+            )),
+            Ok(ScriptValue::Boolean(true)),
+            "Web IDL unsigned-long conversion and range clamping reach the value end"
+        );
+        assert_eq!(
+            runtime.evaluate("input.setSelectionRange(Symbol(), 0)"),
+            Err(ScriptError::EvaluationFailed),
+            "offset conversion rejects Symbols through ToNumber"
+        );
+        assert_eq!(
+            runtime.evaluate("input.setSelectionRange(0n, 1)"),
+            Err(ScriptError::EvaluationFailed),
+            "unsigned-long conversion rejects BigInts through ToNumber"
+        );
+        assert_eq!(
             runtime.with_document_mut(|document| {
                 document.set_text_input_selection_offsets(text_input, value_bytes, 1)
             }),
@@ -2974,7 +3046,25 @@ mod tests {
                  input.selectionStart === 0 && input.selectionEnd === 4"
             ),
             Ok(ScriptValue::Boolean(true)),
-            "select() updates the same read-only endpoint properties"
+            "select() updates the same endpoint properties"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "input.value = 'abcdef'; \
+                 input.setSelectionRange(3, 5, 'backward'); \
+                 input.selectionEnd = 2; \
+                 input.selectionStart === 2 && input.selectionEnd === 2"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "selectionEnd below the current start collapses at the new end"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "input.selectionStart = 9; \
+                 input.selectionStart === 6 && input.selectionEnd === 6"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "selectionStart beyond the current end collapses at its clamped offset"
         );
         assert_eq!(
             runtime.evaluate(
@@ -2991,12 +3081,24 @@ mod tests {
         assert_eq!(
             runtime.evaluate(
                 "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), \
-                 'selectionStart').set === undefined && \
+                 'selectionStart').set instanceof Function && \
                  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), \
-                 'selectionEnd').set === undefined"
+                 'selectionEnd').set instanceof Function && \
+                 Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), \
+                 'setSelectionRange').value.length === 2"
             ),
             Ok(ScriptValue::Boolean(true)),
-            "selection endpoints are read-only properties"
+            "selection endpoints are writable and setSelectionRange has two required arguments"
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('search-input').selectionStart = 1"),
+            Err(ScriptError::EvaluationFailed),
+            "unsupported input states reject selection mutation"
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('div').setSelectionRange(0, 0)"),
+            Err(ScriptError::EvaluationFailed),
+            "non-input receivers reject setSelectionRange through the binding error"
         );
         assert_eq!(
             runtime.evaluate("document.getElementById('div').selectionStart"),

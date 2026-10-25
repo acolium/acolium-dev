@@ -1185,6 +1185,73 @@ impl Document {
         Some((start_utf16, start_utf16 + selected.encode_utf16().count()))
     }
 
+    /// Returns whether a non-collapsed text-input selection has its anchor after its focus.
+    #[must_use]
+    pub fn text_input_selection_is_backward(&self, id: NodeId) -> Option<bool> {
+        let focus = self.text_input_caret_offset(id)?;
+        let anchor = self
+            .text_input_caret_states
+            .get(id.index())
+            .and_then(|state| state.selection_anchor)
+            .map_or(focus, |offset| offset as usize);
+        Some(anchor > focus)
+    }
+
+    /// Sets selection endpoints from UTF-16 code-unit offsets for a supported text input.
+    ///
+    /// Offsets are clamped to the sanitized live value and snap to the preceding extended
+    /// grapheme boundary. Collapsed ranges use the end offset. The DOM retains only UTF-8 anchor
+    /// and focus offsets.
+    pub fn set_text_input_selection_offsets_utf16(
+        &mut self,
+        id: NodeId,
+        start: usize,
+        end: usize,
+        backward: bool,
+    ) -> Result<bool, DomError> {
+        let Some(value) = self.text_input_value_cow(id) else {
+            return Ok(false);
+        };
+        let value = value.as_ref();
+        let value_length = value.encode_utf16().count();
+        let start = text_input_grapheme_byte_offset_for_utf16(value, start.min(value_length));
+        let end = text_input_grapheme_byte_offset_for_utf16(value, end.min(value_length));
+        let (anchor, focus) = if end <= start {
+            (end, end)
+        } else if backward {
+            (end, start)
+        } else {
+            (start, end)
+        };
+        self.set_text_input_selection_offsets(id, anchor, focus)
+    }
+
+    /// Updates `selectionStart` while preserving the current ordered end and orientation.
+    pub fn set_text_input_selection_start_utf16(
+        &mut self,
+        id: NodeId,
+        start: usize,
+    ) -> Result<bool, DomError> {
+        let Some((_, current_end)) = self.text_input_selection_offsets_utf16(id) else {
+            return Ok(false);
+        };
+        let backward = self.text_input_selection_is_backward(id).unwrap_or(false);
+        self.set_text_input_selection_offsets_utf16(id, start, start.max(current_end), backward)
+    }
+
+    /// Updates `selectionEnd` while preserving the current ordered start and orientation.
+    pub fn set_text_input_selection_end_utf16(
+        &mut self,
+        id: NodeId,
+        end: usize,
+    ) -> Result<bool, DomError> {
+        let Some((current_start, _)) = self.text_input_selection_offsets_utf16(id) else {
+            return Ok(false);
+        };
+        let backward = self.text_input_selection_is_backward(id).unwrap_or(false);
+        self.set_text_input_selection_offsets_utf16(id, current_start, end, backward)
+    }
+
     /// Moves the insertion caret by grapheme boundaries or to a value endpoint.
     ///
     /// Returns `false` for unsupported inputs and when the caret does not move.
@@ -2931,6 +2998,21 @@ fn sanitized_text_input_value_bytes(value: &str) -> usize {
         .count()
 }
 
+fn text_input_grapheme_byte_offset_for_utf16(value: &str, offset: usize) -> usize {
+    let mut utf16_offset = 0;
+    for (byte_offset, grapheme) in value.grapheme_indices(true) {
+        if offset <= utf16_offset {
+            return byte_offset;
+        }
+        let next_utf16_offset = utf16_offset + grapheme.encode_utf16().count();
+        if offset < next_utf16_offset {
+            return byte_offset;
+        }
+        utf16_offset = next_utf16_offset;
+    }
+    value.len()
+}
+
 fn text_input_value_matches(current: &str, next: &str) -> bool {
     current.chars().eq(next
         .chars()
@@ -4239,6 +4321,110 @@ mod tests {
         assert_eq!(
             document.set_text_input_selection_offsets(input, value.len(), value.len()),
             Ok(false)
+        );
+    }
+
+    #[test]
+    fn text_input_utf16_selection_offsets_clamp_and_snap_to_graphemes() {
+        let family = "👨‍👩‍👧‍👦";
+        let combining = "e\u{301}";
+        let value = format!("A{family}{combining}Z");
+        let family_start_utf16 = 1;
+        let family_end_utf16 = family_start_utf16 + family.encode_utf16().count();
+        let combining_end_utf16 = family_end_utf16 + combining.encode_utf16().count();
+        let family_start_bytes = 1;
+        let family_end_bytes = family_start_bytes + family.len();
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", value.as_str()),
+                ],
+            )
+            .unwrap();
+
+        assert_eq!(
+            document.set_text_input_selection_offsets_utf16(
+                input,
+                family_start_utf16 + 1,
+                family_end_utf16 + 1,
+                false,
+            ),
+            Ok(true),
+            "offsets inside graphemes snap to their preceding grapheme boundaries"
+        );
+        assert_eq!(
+            document.text_input_selection_range(input),
+            Some((family_start_bytes, family_end_bytes))
+        );
+        assert_eq!(
+            document.text_input_selection_is_backward(input),
+            Some(false)
+        );
+
+        assert_eq!(
+            document.set_text_input_selection_offsets_utf16(
+                input,
+                family_start_utf16,
+                family_end_utf16,
+                true,
+            ),
+            Ok(true),
+            "changing only the anchor/focus orientation is observable"
+        );
+        assert_eq!(document.text_input_selection_is_backward(input), Some(true));
+        assert_eq!(
+            document.text_input_selection_offsets_utf16(input),
+            Some((family_start_utf16, family_end_utf16))
+        );
+
+        assert_eq!(
+            document.set_text_input_selection_start_utf16(input, family_start_utf16 + 1),
+            Ok(false),
+            "the existing backward orientation and snapped endpoints are retained"
+        );
+        assert_eq!(document.text_input_selection_is_backward(input), Some(true));
+        assert_eq!(
+            document.set_text_input_selection_end_utf16(input, combining_end_utf16),
+            Ok(true)
+        );
+        assert_eq!(document.text_input_selection_is_backward(input), Some(true));
+        assert_eq!(
+            document.text_input_selection_offsets_utf16(input),
+            Some((family_start_utf16, combining_end_utf16))
+        );
+
+        let utf16_length = value.encode_utf16().count();
+        assert_eq!(
+            document.set_text_input_selection_offsets_utf16(input, usize::MAX, usize::MAX, false),
+            Ok(true),
+            "offsets past the sanitized value clamp to its end"
+        );
+        assert_eq!(document.text_input_caret_offset(input), Some(value.len()));
+        assert_eq!(
+            document.text_input_selection_offsets_utf16(input),
+            Some((utf16_length, utf16_length))
+        );
+
+        let sanitized = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "A\r\nB"),
+                ],
+            )
+            .unwrap();
+        assert_eq!(
+            document.set_text_input_selection_offsets_utf16(sanitized, 1, usize::MAX, false),
+            Ok(true)
+        );
+        assert_eq!(
+            document.text_input_selection_offsets_utf16(sanitized),
+            Some((1, 2)),
+            "offsets apply to the sanitized live value"
         );
     }
 
