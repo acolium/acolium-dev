@@ -1553,6 +1553,43 @@ mod tests {
     }
 
     #[test]
+    fn physical_border_side_shorthands_reach_asymmetric_painted_ring() {
+        let colors = [
+            Color::rgb(255, 0, 0),
+            Color::rgb(0, 128, 0),
+            Color::rgb(0, 0, 255),
+            Color::rgb(255, 255, 0),
+        ];
+        let widths = [1.0, 2.0, 3.0, 4.0];
+        let document = parse(
+            "<div style='width:40px;height:20px;border-top:thin solid red;border-right:2px solid green;border-bottom:3px solid blue;border-left:4px solid yellow'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let fragment = layout
+            .boxes
+            .iter()
+            .find(|fragment| {
+                fragment.border.colors == colors
+                    && fragment.border.styles == [acro_style::BorderStyle::Solid; 4]
+                    && fragment.border.used_widths() == widths
+            })
+            .unwrap();
+        let outer = acro_geometry::RoundedRect::uniform(fragment.rect, 0.0);
+        let inner = outer.inset(widths);
+        let display = build_display_list(&layout);
+
+        assert!(display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::FillRoundedBorder { outer: command_outer, inner: command_inner, solid_sides, colors: command_colors }
+                if *command_outer == outer
+                    && *command_inner == inner
+                    && *solid_sides == [true; 4]
+                    && *command_colors == colors)));
+    }
+
+    #[test]
     fn per_side_border_styles_reach_rectangular_and_rounded_paint() {
         let color = Color::rgb(18, 52, 86);
         let document = parse(
