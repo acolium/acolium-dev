@@ -1081,6 +1081,26 @@ mod tests {
         }
     }
 
+    fn wait_for_diagnostic_update_without_snapshot(
+        worker: &PageWorker,
+        generation: crate::NavigationGeneration,
+        wake_receiver: &mpsc::Receiver<()>,
+        expected: PageDispatchDiagnostics,
+    ) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while worker.dispatch_diagnostics() != expected {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            assert!(!remaining.is_zero(), "the worker publishes diagnostics");
+            wake_receiver
+                .recv_timeout(remaining)
+                .expect("a diagnostic update wakes the owner");
+            assert!(matches!(
+                worker.take_snapshot(generation),
+                crate::DocumentSnapshotTakeOutcome::Empty
+            ));
+        }
+    }
+
     #[test]
     fn worker_publishes_the_final_dom_revision_after_its_microtask_checkpoint() {
         let generation = generation();
@@ -1736,15 +1756,14 @@ mod tests {
             ),
             PageWorkerSubmitOutcome::Queued
         );
-        wake_receiver
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .expect("a click listener error wakes the owner");
-        assert!(
-            matches!(
-                worker.take_snapshot(generation),
-                crate::DocumentSnapshotTakeOutcome::Empty
-            ),
-            "the error did not mutate the document or publish a snapshot"
+        wait_for_diagnostic_update_without_snapshot(
+            &worker,
+            generation,
+            &wake_receiver,
+            PageDispatchDiagnostics {
+                click_dispatch_errors: 1,
+                ..PageDispatchDiagnostics::default()
+            },
         );
         assert_eq!(
             worker.dispatch_diagnostics(),
@@ -1768,13 +1787,16 @@ mod tests {
             ),
             PageWorkerSubmitOutcome::Queued
         );
-        wake_receiver
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .expect("a keyboard listener error wakes the owner");
-        assert!(matches!(
-            worker.take_snapshot(generation),
-            crate::DocumentSnapshotTakeOutcome::Empty
-        ));
+        wait_for_diagnostic_update_without_snapshot(
+            &worker,
+            generation,
+            &wake_receiver,
+            PageDispatchDiagnostics {
+                click_dispatch_errors: 1,
+                keyboard_dispatch_errors: 1,
+                ..PageDispatchDiagnostics::default()
+            },
+        );
         assert_eq!(
             worker.dispatch_diagnostics(),
             PageDispatchDiagnostics {
@@ -1788,9 +1810,17 @@ mod tests {
             submit_after_transient_contention(&worker, pointer_move(generation, 4.0, 8.0)),
             PageWorkerSubmitOutcome::Queued
         );
-        wake_receiver
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .expect("another dispatch error wakes the owner");
+        wait_for_diagnostic_update_without_snapshot(
+            &worker,
+            generation,
+            &wake_receiver,
+            PageDispatchDiagnostics {
+                click_dispatch_errors: 1,
+                keyboard_dispatch_errors: 1,
+                other_dispatch_errors: 1,
+                ..PageDispatchDiagnostics::default()
+            },
+        );
         assert_eq!(
             worker.dispatch_diagnostics(),
             PageDispatchDiagnostics {
