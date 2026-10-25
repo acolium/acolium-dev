@@ -44,6 +44,7 @@ struct PageWorkerIngress {
 
 struct PageWorkerIngressState {
     queue: BrowserTaskQueue,
+    pending_select_events: BrowserTaskQueue,
     stopped: bool,
 }
 
@@ -52,6 +53,7 @@ impl PageWorkerIngress {
         Self {
             state: Mutex::new(PageWorkerIngressState {
                 queue: BrowserTaskQueue::new(generation),
+                pending_select_events: BrowserTaskQueue::new(generation),
                 stopped: false,
             }),
             worker_thread: OnceLock::new(),
@@ -69,6 +71,33 @@ impl PageWorkerIngress {
     fn request_capacity_retry(&self) {
         self.retry_requested.store(true, Ordering::Release);
         self.wake_worker();
+    }
+}
+
+fn promote_pending_select_events(
+    state: &mut PageWorkerIngressState,
+    generation: NavigationGeneration,
+) {
+    while let Some(task) = state.pending_select_events.front() {
+        if !matches!(state.queue.push(task), BrowserTaskPushOutcome::Queued) {
+            break;
+        }
+        match state.pending_select_events.pop(generation) {
+            BrowserTaskPopOutcome::Task(promoted) => debug_assert_eq!(promoted, task),
+            outcome => unreachable!("pending selection task cannot be stale: {outcome:?}"),
+        }
+    }
+}
+
+fn enqueue_select_event(state: &mut PageWorkerIngressState, task: BrowserTask) -> bool {
+    promote_pending_select_events(state, task.generation());
+    match state.queue.push(task) {
+        BrowserTaskPushOutcome::Queued => true,
+        BrowserTaskPushOutcome::QueueFull => matches!(
+            state.pending_select_events.push(task),
+            BrowserTaskPushOutcome::Queued
+        ),
+        _ => false,
     }
 }
 
@@ -328,8 +357,7 @@ impl PageWorker {
                         .state
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner);
-                    !state.stopped
-                        && matches!(state.queue.push(task), BrowserTaskPushOutcome::Queued)
+                    !state.stopped && enqueue_select_event(&mut state, task)
                 });
                 if startup_sender.send(Ok(())).is_err() {
                     return PageWorkerExit::Shutdown {
@@ -441,6 +469,7 @@ impl PageWorker {
         if state.stopped || self.stop_requested.load(Ordering::Acquire) {
             return PageWorkerSubmitOutcome::WorkerStopped;
         }
+        promote_pending_select_events(&mut state, self.generation);
         let outcome = state.queue.push(task);
         drop(state);
         match outcome {
@@ -694,6 +723,7 @@ where
             }
             match state.queue.pop(generation) {
                 BrowserTaskPopOutcome::Task(task) => {
+                    promote_pending_select_events(&mut state, generation);
                     drop(state);
                     notify_capacity_available(ingress, callbacks);
                     break task;
@@ -949,7 +979,7 @@ fn finish_worker(ingress: &PageWorkerIngress, mut exit: PageWorkerExit) -> PageW
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     state.stopped = true;
-    let discarded_queued_tasks = state.queue.retire();
+    let discarded_queued_tasks = state.queue.retire() + state.pending_select_events.retire();
     match &mut exit {
         PageWorkerExit::Shutdown {
             discarded_queued_tasks: discarded,
@@ -1409,6 +1439,145 @@ mod tests {
                 match result.task.dispatch_result_id() {
                     Some(55) => observed_final_results[0] = true,
                     Some(56) => observed_final_results[1] = true,
+                    _ => {}
+                }
+            });
+        }
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
+    }
+
+    #[test]
+    fn worker_retains_select_when_ingress_is_full() {
+        let generation = generation();
+        let document = acro_html::parse(
+            "<!doctype html><html><body><input id='input' value='abcd'><button id='run'>Run</button><p id='status'>Ready</p></body></html>",
+        )
+        .expect("trusted fixture parses");
+        let find_by_id = |wanted: &str| {
+            document.node_ids().find(|node_id| {
+                matches!(document.node(*node_id).map(acro_dom::Node::kind),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == wanted))
+            })
+        };
+        let button = find_by_id("run").expect("button has a stable node ID");
+        let (first_dispatch_started_sender, first_dispatch_started_receiver) = mpsc::channel();
+        let (resume_first_dispatch_sender, resume_first_dispatch_receiver) = mpsc::channel();
+        let (observed_status_sender, observed_status_receiver) = mpsc::channel();
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let mut click_count = 0;
+        let worker = PageWorker::spawn_with_update_wakeup(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |task, runtime| {
+                let BrowserTaskEvent::Click { target } = task.event() else {
+                    panic!("only host click tasks reach the callback");
+                };
+                click_count += 1;
+                if click_count == 1 {
+                    assert_eq!(
+                        runtime.evaluate(
+                            "globalThis.hostClickCount = 1; const input = document.getElementById('input'); input.addEventListener('select', () => { document.getElementById('status').firstChild.data = String(hostClickCount); }); input.setSelectionRange(1, 3)"
+                        ),
+                        Ok(ScriptValue::Undefined)
+                    );
+                    first_dispatch_started_sender
+                        .send(())
+                        .expect("test owner is waiting for the first dispatch");
+                    resume_first_dispatch_receiver
+                        .recv()
+                        .expect("test owner releases the first dispatch");
+                } else if click_count <= PAGE_WORKER_QUEUE_CAPACITY + 1 {
+                    assert_eq!(
+                        runtime.evaluate("globalThis.hostClickCount++"),
+                        Ok(ScriptValue::Number((click_count - 1) as f64))
+                    );
+                } else {
+                    let status = runtime.evaluate(
+                        "document.getElementById('status').firstChild.data",
+                    );
+                    let _ = observed_status_sender.send(status);
+                }
+                PageTaskDispatchOutcome::from(runtime.dispatch_click(target))
+            },
+            move || {
+                let _ = wake_sender.try_send(());
+            },
+        )
+        .expect("worker runtime starts");
+
+        assert_eq!(
+            submit_after_transient_contention(
+                &worker,
+                BrowserTask::new(generation, BrowserTaskEvent::Click { target: button })
+            ),
+            PageWorkerSubmitOutcome::Queued
+        );
+        first_dispatch_started_receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("first host task pauses after changing selection");
+        for index in 0..PAGE_WORKER_QUEUE_CAPACITY {
+            let task = BrowserTask::new(generation, BrowserTaskEvent::Click { target: button });
+            let task = if index + 1 == PAGE_WORKER_QUEUE_CAPACITY {
+                task.with_dispatch_result_id(77)
+            } else {
+                task
+            };
+            assert_eq!(
+                submit_after_transient_contention(&worker, task),
+                PageWorkerSubmitOutcome::Queued
+            );
+        }
+        resume_first_dispatch_sender
+            .send(())
+            .expect("worker is waiting for the first host task to finish");
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let mut observed_final_results = [false; 2];
+        while !observed_final_results[0] {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            assert!(!remaining.is_zero(), "the queued host tasks complete");
+            wake_receiver
+                .recv_timeout(remaining)
+                .expect("worker completion wakes the owner");
+            let _ = worker.take_updates(generation, |result| {
+                if result.task.dispatch_result_id() == Some(77) {
+                    observed_final_results[0] = true;
+                }
+            });
+        }
+        assert_eq!(
+            submit_after_transient_contention(
+                &worker,
+                BrowserTask::new(generation, BrowserTaskEvent::Click { target: button })
+                    .with_dispatch_result_id(78),
+            ),
+            PageWorkerSubmitOutcome::Queued
+        );
+        assert_eq!(
+            observed_status_receiver.recv_timeout(Duration::from_secs(5)),
+            Ok(Ok(ScriptValue::String(
+                (PAGE_WORKER_QUEUE_CAPACITY + 1).to_string()
+            ))),
+            "the retained select event runs after accepted host tasks and before a later submission"
+        );
+
+        while !observed_final_results.iter().all(|observed| *observed) {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            assert!(!remaining.is_zero(), "the ordered host tasks complete");
+            wake_receiver
+                .recv_timeout(remaining)
+                .expect("worker completion wakes the owner");
+            let _ = worker.take_updates(generation, |result| {
+                match result.task.dispatch_result_id() {
+                    Some(77) => observed_final_results[0] = true,
+                    Some(78) => observed_final_results[1] = true,
                     _ => {}
                 }
             });
