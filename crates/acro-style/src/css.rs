@@ -3508,7 +3508,9 @@ fn parse_flex_shorthand(source: &str) -> Option<Property> {
 }
 
 fn parse_flex_flow_shorthand(source: &str) -> Option<Property> {
-    let mut values = source.split_ascii_whitespace();
+    let mut values = source
+        .split(is_css_whitespace)
+        .filter(|value| !value.is_empty());
     let first = values.next()?;
     let second = values.next();
     if values.next().is_some() {
@@ -4582,7 +4584,11 @@ fn parse_rgb_component(source: &str) -> Option<(u8, bool)> {
 }
 
 fn trim_css_whitespace(source: &str) -> &str {
-    source.trim_matches(|character| matches!(character, ' ' | '\t' | '\n' | '\r' | '\x0c'))
+    source.trim_matches(is_css_whitespace)
+}
+
+fn is_css_whitespace(character: char) -> bool {
+    matches!(character, ' ' | '\t' | '\n' | '\r' | '\x0c')
 }
 
 fn parse_css_number(source: &str) -> Option<f64> {
@@ -5562,7 +5568,7 @@ mod tests {
     fn rejects_invalid_flex_flow_values_and_duplicate_components_atomically() {
         assert_eq!(
             parse_declarations(
-                "flex-flow:; flex-flow: row row-reverse; flex-flow: nowrap wrap; flex-flow: row wrap wrap-reverse; flex-flow: row inherit; flex-flow: initial; flex-flow: row-reverses; flex-flow: wrap-reverses; flex-flow: row-reverse wrap-reverse;"
+                "flex-flow:; flex-flow: row row-reverse; flex-flow: nowrap wrap; flex-flow: row wrap wrap-reverse; flex-flow: row inherit; flex-flow: initial; flex-flow: row-reverses; flex-flow: wrap-reverses; flex-flow: row\u{000b}wrap; flex-flow: row-reverse wrap-reverse;"
             ),
             [Property::FlexFlow {
                 direction: FlexDirection::RowReverse,
