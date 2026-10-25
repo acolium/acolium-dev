@@ -890,9 +890,7 @@ impl PageTaskRunner {
             };
             if let Some(target) = text_input_select_all {
                 let _ = runtime.with_document_mut(|document| {
-                    if let Some(value_length) = document.text_input_value(target).map(|v| v.len()) {
-                        let _ = document.set_text_input_selection_offsets(target, 0, value_length);
-                    }
+                    let _ = document.select_all_text_input_value(target);
                 });
             }
             let text_input_deletion = if keydown_default_allowed {
@@ -2576,6 +2574,87 @@ mod tests {
                 document.text_input_selection_range(input),
             )),
             Ok((Some(value.to_owned()), Some((0, value.len()))))
+        );
+    }
+
+    #[test]
+    fn script_select_method_selection_is_replaced_by_a_later_text_commit() {
+        let generation = generation();
+        let mut document = Document::new();
+        let value = "A👨‍👩‍👧‍👦B";
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", value),
+                ],
+            )
+            .expect("text input fits default document limits");
+        document.append_child(document.root(), input).unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+
+        let select_task = BrowserTask::new(generation, BrowserTaskEvent::Click { target: input });
+        enqueue(&mut runner, select_task);
+        assert_eq!(
+            runner.run_next(generation, |task, runtime| {
+                assert_eq!(task, select_task);
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('text-input'); input.addEventListener('click', () => input.select());"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                runtime.dispatch_click(input)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: select_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| document.text_input_selection_range(input)),
+            Ok(Some((0, value.len()))),
+            "the script method updates the worker-owned selection state"
+        );
+
+        let replacement =
+            InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("replacement")
+                .expect("replacement fits the bounded task payload");
+        let edit_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::TextInput {
+                target: input,
+                text: replacement,
+                commit_id: 1,
+                chunk_index: 0,
+                chunk_count: 1,
+            },
+        );
+        enqueue(&mut runner, edit_task);
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> () {
+                panic!("text editing events are dispatched by the page task runner")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: edit_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.text_input_caret_offset(input),
+                document.text_input_selection_range(input),
+            )),
+            Ok((
+                Some("replacement".to_owned()),
+                Some("replacement".len()),
+                None
+            )),
+            "the next user text commit replaces the range selected by script"
         );
     }
 

@@ -581,6 +581,7 @@ const DOM_BOOTSTRAP: &str = r#"
       get() { return bridge.inputValue(handleFor(this)); },
       set(value) { bridge.setInputValue(handleFor(this), toDOMString(value)); }
     },
+    select: { value() { bridge.selectTextInput(handleFor(this)); } },
     disabled: {
       get() { return bridge.disabled(handleFor(this)); },
       set(value) { bridge.setDisabled(handleFor(this), !!value); }
@@ -1239,6 +1240,17 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "selectTextInput",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                select_text_input_value(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "disabled",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -1527,6 +1539,24 @@ fn set_text_input_value(
         Ok(false) => Err(DocumentBindingError::WrongNodeKind),
         Err(error) => Err(DocumentBindingError::Dom(error)),
     }
+}
+
+fn select_text_input_value(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, handle)?;
+    let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
+        return Err(DocumentBindingError::WrongNodeKind);
+    };
+    if !element.tag_name.eq_ignore_ascii_case("input") {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    document
+        .select_all_text_input_value(handle.node_id)
+        .map(|_| ())
+        .map_err(DocumentBindingError::Dom)
 }
 
 fn read_disabled_attribute(

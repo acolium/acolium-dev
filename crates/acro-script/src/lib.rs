@@ -2732,6 +2732,143 @@ mod tests {
     }
 
     #[test]
+    fn input_select_method_selects_supported_live_value_without_focus_or_editing() {
+        let mut document = Document::new();
+        let value = "A👨‍👩‍👧‍👦B";
+        let text_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", value),
+                    Attribute::new("readonly", ""),
+                ],
+            )
+            .expect("text input fits default document limits");
+        let empty_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "empty-input"),
+                    Attribute::new("type", "text"),
+                ],
+            )
+            .expect("empty text input fits default document limits");
+        let search_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "search-input"),
+                    Attribute::new("type", "search"),
+                    Attribute::new("value", "query"),
+                ],
+            )
+            .expect("search input fits default document limits");
+        let checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "checkbox"),
+                    Attribute::new("type", "checkbox"),
+                ],
+            )
+            .expect("checkbox fits default document limits");
+        let div = document
+            .create_element("div", vec![Attribute::new("id", "div")])
+            .expect("div fits default document limits");
+        for node in [text_input, empty_input, search_input, checkbox, div] {
+            document
+                .append_child(document.root(), node)
+                .expect("element is detached");
+        }
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.input = document.getElementById('text-input'); input.select()"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+        let selected_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(selected_revision, initial_revision + 1);
+        assert_eq!(
+            runtime.with_document(|document| (
+                document.text_input_value(text_input),
+                document.text_input_selection_range(text_input),
+                document.text_input_caret_offset(text_input),
+                document.text_input_is_read_only(text_input),
+            )),
+            Ok((
+                Some(value.to_owned()),
+                Some((0, value.len())),
+                Some(value.len()),
+                Some(true),
+            )),
+            "selection uses the live UTF-8 value boundaries and works for read-only inputs"
+        );
+        assert_eq!(
+            runtime.evaluate("input.select()"),
+            Ok(ScriptValue::Undefined)
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(selected_revision),
+            "reselecting the existing range is a no-op"
+        );
+
+        let new_value = "e\u{301}🙂";
+        assert_eq!(
+            runtime.evaluate(&format!("input.value = '{new_value}'; input.select()")),
+            Ok(ScriptValue::Undefined)
+        );
+        assert_eq!(
+            runtime.with_document(|document| (
+                document.text_input_value(text_input),
+                document.text_input_selection_range(text_input),
+            )),
+            Ok((Some(new_value.to_owned()), Some((0, new_value.len())),)),
+            "selection follows the current dirty value and ends on a grapheme boundary"
+        );
+
+        let before_empty = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(
+            runtime.evaluate("document.getElementById('empty-input').select()"),
+            Ok(ScriptValue::Undefined)
+        );
+        assert_eq!(
+            runtime.with_document(|document| (
+                document.text_input_selection_range(empty_input),
+                document.text_input_caret_offset(empty_input),
+                document.mutation_revision(),
+            )),
+            Ok((None, Some(0), before_empty)),
+            "selecting an empty value is a no-op"
+        );
+
+        for id in ["search-input", "checkbox"] {
+            assert_eq!(
+                runtime.evaluate(&format!("document.getElementById('{id}').select()")),
+                Ok(ScriptValue::Undefined),
+                "input types outside the text-value subset are harmless no-ops"
+            );
+        }
+        assert_eq!(
+            runtime.evaluate("document.getElementById('div').select()"),
+            Err(ScriptError::EvaluationFailed),
+            "non-input receivers reject select through the existing binding error"
+        );
+    }
+
+    #[test]
     fn disabled_property_reports_own_attribute_not_fieldset_inheritance() {
         let mut document = Document::new();
         let fieldset = document

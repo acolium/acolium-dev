@@ -1333,6 +1333,17 @@ impl Document {
         Ok(true)
     }
 
+    /// Selects the full live value of a supported text-state input.
+    ///
+    /// Returns `false` for nodes and input types outside this bounded text-input subset, or when
+    /// the full value is already selected.
+    pub fn select_all_text_input_value(&mut self, id: NodeId) -> Result<bool, DomError> {
+        let Some(value_length) = self.text_input_value_cow(id).map(|value| value.len()) else {
+            return Ok(false);
+        };
+        self.set_text_input_selection_offsets(id, 0, value_length)
+    }
+
     /// Sets the live value of a supported HTML text-state input without changing its attribute.
     ///
     /// CR and LF are stripped. The first write marks the value dirty even when it equals the
