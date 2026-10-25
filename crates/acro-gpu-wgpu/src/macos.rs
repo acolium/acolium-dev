@@ -2766,7 +2766,7 @@ fn scene_transform(frame: FrameDescriptor) -> SceneTransform {
 mod tests {
     use std::collections::HashMap;
 
-    use acro_geometry::{Point, Rect, RoundedRect, Size};
+    use acro_geometry::{CornerRadius, Point, Rect, RoundedRect, Size};
     use acro_gpu::{FrameDescriptor, ScissorRect};
     use acro_image::{ImageResourceId, ImageResources, ImageResourcesBuilder};
     use acro_paint::{DisplayCommand, DisplayList};
@@ -2882,6 +2882,27 @@ mod tests {
                 .all(|point| *point == Point::new(50.0, 20.0))
         );
         assert_eq!(points[segments + 2], Point::new(50.0, 36.0));
+        assert_eq!(point_count, 4 * segments + 4);
+    }
+
+    #[test]
+    fn rounded_mesh_preserves_elliptical_corner_extents() {
+        let rounded = RoundedRect::masked(
+            Rect::new(10.0, 20.0, 40.0, 20.0),
+            [
+                CornerRadius::new(20.0, 5.0),
+                CornerRadius::default(),
+                CornerRadius::default(),
+                CornerRadius::default(),
+            ],
+            acro_geometry::CornerMask::ALL,
+        );
+        let segments = rounded_segments(rounded, 2.0);
+        let mut points = [Point::default(); MAX_ROUNDED_OUTLINE_POINTS];
+        let point_count = rounded_outline(rounded, segments, &mut points);
+
+        assert_eq!(points[0], Point::new(30.0, 20.0));
+        assert!(points[..point_count].contains(&Point::new(10.0, 25.0)));
         assert_eq!(point_count, 4 * segments + 4);
     }
 

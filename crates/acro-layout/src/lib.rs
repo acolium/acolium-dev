@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use acro_dom::{Document, NodeKind};
 use acro_foundation::{Cursor, NodeId};
-use acro_geometry::{CornerMask, Point, Rect, RoundedRect, Size};
+use acro_geometry::{CornerMask, CornerRadius, Point, Rect, RoundedRect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle, Display,
@@ -48,7 +48,7 @@ pub struct BoxFragment {
     pub rect: Rect,
     pub background: Color,
     pub border: Border,
-    pub border_radii: [f32; 4],
+    pub border_radii: [CornerRadius; 4],
     pub border_radius_corners: CornerMask,
     pub cursor: Cursor,
 }
@@ -117,12 +117,14 @@ pub struct ClipContext {
     pub start_order: u32,
     /// Exclusive end of the block's descendant subtree.
     pub end_order: u32,
+    /// Box fragment used to refresh the clip after deferred flex/table sizing completes.
+    pub source_box_index: u32,
+    /// Number of nested rounded clips ending at this context, including itself.
+    pub depth: u32,
     /// The block's rounded padding edge in document coordinates.
     pub shape: RoundedRect,
     /// Parent clip index, or `None` for the outermost clip.
     pub parent_clip: Option<usize>,
-    /// Number of nested rounded clips ending at this context, including itself.
-    pub depth: u32,
 }
 
 pub const MAX_CLIP_CONTEXT_DEPTH: u32 = 64;
@@ -461,6 +463,7 @@ impl LayoutOutput {
 pub enum LayoutError {
     TextNodeTooLarge,
     TooManyTextResources,
+    TooManyBoxFragments,
     TooManyClipContexts,
     ClipContextDepthExceeded,
     InvalidTextMetrics,
@@ -850,7 +853,7 @@ fn layout_document_with_tab_refinement_limit(
                             rect: outer_rect,
                             background: style.background,
                             border: style.border,
-                            border_radii: used_border_radii(style),
+                            border_radii: used_border_radii(style, outer_rect),
                             border_radius_corners: CornerMask::ALL,
                             cursor: style.cursor,
                         });
@@ -998,7 +1001,7 @@ fn layout_document_with_tab_refinement_limit(
                             rect,
                             background: style.background,
                             border: style.border,
-                            border_radii: used_border_radii(style),
+                            border_radii: used_border_radii(style, rect),
                             border_radius_corners: CornerMask::ALL,
                             cursor: style.cursor,
                         });
@@ -1127,7 +1130,7 @@ fn layout_document_with_tab_refinement_limit(
                             rect: box_rect,
                             background: style.background,
                             border: style.border,
-                            border_radii: [0.0; 4],
+                            border_radii: [CornerRadius::default(); 4],
                             border_radius_corners: CornerMask::NONE,
                             cursor: style.cursor,
                         });
@@ -1345,7 +1348,7 @@ fn layout_document_with_tab_refinement_limit(
                             rect: box_rect,
                             background: style.background,
                             border: style.border,
-                            border_radii: used_border_radii(style),
+                            border_radii: used_border_radii(style, box_rect),
                             border_radius_corners: CornerMask::ALL,
                             cursor: style.cursor,
                         });
@@ -1611,14 +1614,16 @@ fn layout_document_with_tab_refinement_limit(
                         output.clip_contexts.push(ClipContext {
                             start_order: block_order.saturating_add(1),
                             end_order: next_node_order,
-                            shape: RoundedRect::circular_masked(
+                            source_box_index: u32::try_from(box_index)
+                                .map_err(|_| LayoutError::TooManyBoxFragments)?,
+                            depth: 0,
+                            shape: RoundedRect::masked(
                                 rect,
-                                used_border_radii(style),
+                                used_border_radii(style, rect),
                                 CornerMask::ALL,
                             )
                             .inset(border),
                             parent_clip: None,
-                            depth: 0,
                         });
                     }
                 }
@@ -1648,6 +1653,27 @@ fn layout_document_with_tab_refinement_limit(
     flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
     if flow.invalid_text_metrics {
         return Err(LayoutError::InvalidTextMetrics);
+    }
+    for fragment in &mut output.boxes {
+        let is_replaced_image = matches!(
+            document.node(fragment.node).map(|node| node.kind()),
+            Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("img")
+        );
+        fragment.border_radii = if is_replaced_image {
+            [CornerRadius::default(); 4]
+        } else {
+            used_border_radii(styles.get(fragment.node), fragment.rect)
+        };
+    }
+    for context in &mut output.clip_contexts {
+        if let Some(fragment) = usize::try_from(context.source_box_index)
+            .ok()
+            .and_then(|box_index| output.boxes.get(box_index))
+        {
+            context.shape =
+                RoundedRect::masked(fragment.rect, fragment.border_radii, CornerMask::ALL)
+                    .inset(fragment.border.used_widths());
+        }
     }
     output.text_input_caret = text_input_caret_seed.and_then(|seed| {
         let outer_rect = output.boxes.get(seed.box_index)?.rect;
@@ -3097,7 +3123,7 @@ fn place_inline_image(
             rect: box_rect,
             background: style.background,
             border: style.border,
-            border_radii: [0.0; 4],
+            border_radii: [CornerRadius::default(); 4],
             border_radius_corners: CornerMask::NONE,
             cursor: style.cursor,
         });
@@ -4667,7 +4693,6 @@ struct InlineBoxContext {
     node: NodeId,
     background: Color,
     border: Border,
-    border_radii: [f32; 4],
     cursor: Cursor,
     padding_top: f32,
     padding_right: f32,
@@ -4748,13 +4773,18 @@ fn inline_style_affects_layout(style: ComputedStyle) -> bool {
         || style.padding_left != 0.0
 }
 
-fn used_border_radii(style: ComputedStyle) -> [f32; 4] {
+fn used_border_radii(style: ComputedStyle, rect: Rect) -> [CornerRadius; 4] {
     style.border_radii.map(|radius| {
-        if radius.is_finite() {
-            radius.max(0.0)
-        } else {
-            0.0
-        }
+        CornerRadius::new(
+            radius
+                .horizontal
+                .resolve(rect.size.width)
+                .unwrap_or_default(),
+            radius
+                .vertical
+                .resolve(rect.size.height)
+                .unwrap_or_default(),
+        )
     })
 }
 
@@ -5485,7 +5515,6 @@ impl Flow {
             node,
             background: style.background,
             border: style.border,
-            border_radii: used_border_radii(style),
             cursor: style.cursor,
             padding_top: style.padding_top,
             padding_right: style.padding_right,
@@ -5556,7 +5585,7 @@ impl Flow {
             rect,
             background: context.background,
             border,
-            border_radii: context.border_radii,
+            border_radii: [CornerRadius::default(); 4],
             border_radius_corners: inline_fragment_corner_mask(context.first_fragment, false),
             cursor: context.cursor,
         });
@@ -5898,7 +5927,7 @@ mod tests {
     use super::MarginStrut;
     use acro_dom::{NodeKind, TextInputCaretMove};
     use acro_foundation::NodeId;
-    use acro_geometry::{CornerMask, Rect, Size};
+    use acro_geometry::{CornerMask, CornerRadius, Rect, Size};
     use acro_html::parse;
     use acro_style::{
         Display, StyleInteractionState, TextAlign, WhiteSpace, compute_styles,
@@ -5925,6 +5954,13 @@ mod tests {
                     Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == id))
             })
             .unwrap_or_else(|| panic!("missing node id {id}"))
+    }
+
+    fn circular_radii(
+        [top_left, top_right, bottom_right, bottom_left]: [f32; 4],
+    ) -> [CornerRadius; 4] {
+        [top_left, top_right, bottom_right, bottom_left]
+            .map(|radius| CornerRadius::new(radius, radius))
     }
 
     #[test]
@@ -10216,9 +10252,9 @@ mod tests {
                 .border_radii
         };
 
-        assert_eq!(radius_for("visible"), [8.0, 4.0, 6.0, 2.0]);
-        assert_eq!(radius_for("clip"), [8.0, 4.0, 6.0, 2.0]);
-        assert_eq!(radius_for("image"), [0.0; 4]);
+        assert_eq!(radius_for("visible"), circular_radii([8.0, 4.0, 6.0, 2.0]));
+        assert_eq!(radius_for("clip"), circular_radii([8.0, 4.0, 6.0, 2.0]));
+        assert_eq!(radius_for("image"), circular_radii([0.0; 4]));
 
         let clip_context = layout.clip_contexts.first().unwrap();
         assert_eq!(clip_context.shape.top_left.x, 8.0);
@@ -10226,6 +10262,61 @@ mod tests {
         assert_eq!(clip_context.shape.top_right.x, 4.0);
         assert_eq!(clip_context.shape.bottom_right.x, 6.0);
         assert_eq!(clip_context.shape.bottom_left.x, 2.0);
+    }
+
+    #[test]
+    fn elliptical_percentage_radii_use_the_final_border_box_axes() {
+        let document = parse(
+            "<div id='clip' style='box-sizing:border-box;width:100px;height:40px;border-style:solid;border-width:2px;overflow:hidden;border-radius:50% 25% / 25% 50%'><span>content</span></div><div id='single' style='width:100px;height:40px;border-radius:50%'></div><div id='longhand' style='width:100px;height:40px;border-top-left-radius:25% 50%;border-bottom-right-radius:25%'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let node = node_with_id(&document, "clip");
+        let (box_index, fragment) = layout
+            .boxes
+            .iter()
+            .enumerate()
+            .find(|(_, fragment)| fragment.node == node)
+            .unwrap();
+        let expected = [
+            CornerRadius::new(50.0, 10.0),
+            CornerRadius::new(25.0, 20.0),
+            CornerRadius::new(50.0, 10.0),
+            CornerRadius::new(25.0, 20.0),
+        ];
+
+        assert_eq!(fragment.rect.size, Size::new(100.0, 40.0));
+        assert_eq!(fragment.border_radii, expected);
+        let clip = layout
+            .clip_contexts
+            .iter()
+            .find(|context| context.source_box_index == u32::try_from(box_index).unwrap())
+            .unwrap();
+        assert_eq!(clip.shape.top_left, CornerRadius::new(48.0, 8.0));
+        assert_eq!(clip.shape.top_right, CornerRadius::new(23.0, 18.0));
+        assert_eq!(clip.shape.bottom_right, CornerRadius::new(48.0, 8.0));
+        assert_eq!(clip.shape.bottom_left, CornerRadius::new(23.0, 18.0));
+
+        let radii_for = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .border_radii
+        };
+        assert_eq!(radii_for("single"), [CornerRadius::new(50.0, 20.0); 4]);
+        assert_eq!(
+            radii_for("longhand"),
+            [
+                CornerRadius::new(25.0, 20.0),
+                CornerRadius::default(),
+                CornerRadius::new(25.0, 10.0),
+                CornerRadius::default(),
+            ]
+        );
     }
 
     #[test]
@@ -10309,7 +10400,7 @@ mod tests {
         assert!(
             fragments
                 .iter()
-                .all(|fragment| fragment.border_radii == [6.0; 4])
+                .all(|fragment| fragment.border_radii == circular_radii([6.0; 4]))
         );
     }
 

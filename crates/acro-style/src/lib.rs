@@ -368,6 +368,33 @@ impl LengthPercentage {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RadiusPair {
+    pub horizontal: LengthPercentage,
+    pub vertical: LengthPercentage,
+}
+
+impl RadiusPair {
+    pub const ZERO: Self = Self {
+        horizontal: LengthPercentage::Length(0.0),
+        vertical: LengthPercentage::Length(0.0),
+    };
+
+    #[must_use]
+    pub const fn new(horizontal: LengthPercentage, vertical: LengthPercentage) -> Self {
+        Self {
+            horizontal,
+            vertical,
+        }
+    }
+}
+
+impl Default for RadiusPair {
+    fn default() -> Self {
+        Self::ZERO
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Position {
     #[default]
@@ -408,7 +435,7 @@ pub struct ComputedStyle {
     pub color: Color,
     pub background: Color,
     pub border: Border,
-    pub border_radii: [f32; 4],
+    pub border_radii: [RadiusPair; 4],
     pub font_size: f32,
     pub line_height: LineHeight,
     pub font_weight: u16,
@@ -458,7 +485,7 @@ impl Default for ComputedStyle {
             color: Color::BLACK,
             background: Color::TRANSPARENT,
             border: Border::default(),
-            border_radii: [0.0; 4],
+            border_radii: [RadiusPair::ZERO; 4],
             font_size: 16.0,
             line_height: LineHeight::Normal,
             font_weight: 400,
@@ -1351,9 +1378,9 @@ mod tests {
         AlignItems, AlignSelf, BorderStyle, BoxSizing, CanvasBackground, Color, ComputedStyle,
         Display, FlexWrap, JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
         LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
-        MediaViewport, Overflow, OverflowWrap, Position, StyleInteractionState, TabSize, TextAlign,
-        VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
-        compute_styles_with_hover_target, compute_styles_with_interaction_state,
+        MediaViewport, Overflow, OverflowWrap, Position, RadiusPair, StyleInteractionState,
+        TabSize, TextAlign, VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles,
+        compute_styles, compute_styles_with_hover_target, compute_styles_with_interaction_state,
         compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
@@ -2342,7 +2369,7 @@ mod tests {
     #[test]
     fn border_radii_cascade_per_corner_without_inheriting() {
         let document = parse(
-            "<style>div { border-radius: 1px 2px 3px 4px; } #target { border-top-left-radius: 5px; } div { border-radius: 6px 7px; border-top-right-radius: 8px !important; }</style><div id='target' style='border-bottom-left-radius: 9px !important'><span id='child' style='border-bottom-right-radius: 10px'></span></div><section id='invalid' style='border-radius: 50%'></section>",
+            "<style>div { border-radius: 1px 2px 3px 4px; } #target { border-top-left-radius: 5px 10%; } div { border-radius: 6px 7px; border-top-right-radius: 8px 9% !important; }</style><div id='target' style='border-bottom-left-radius: 9% 2px'><span id='child' style='border-bottom-right-radius: 10px'></span></div><section id='invalid' style='border-radius: 50% / 10% 20% 30% 40% 50%'></section>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -2357,9 +2384,32 @@ mod tests {
             styles.get(node)
         };
 
-        assert_eq!(style_for("target").border_radii, [5.0, 8.0, 6.0, 9.0]);
-        assert_eq!(style_for("child").border_radii, [0.0, 0.0, 10.0, 0.0]);
-        assert_eq!(style_for("invalid").border_radii, [0.0; 4]);
+        assert_eq!(
+            style_for("target").border_radii,
+            [
+                RadiusPair::new(
+                    LengthPercentage::Length(5.0),
+                    LengthPercentage::Percentage(10.0)
+                ),
+                RadiusPair::new(
+                    LengthPercentage::Length(8.0),
+                    LengthPercentage::Percentage(9.0)
+                ),
+                RadiusPair::new(LengthPercentage::Length(6.0), LengthPercentage::Length(6.0)),
+                RadiusPair::new(
+                    LengthPercentage::Percentage(9.0),
+                    LengthPercentage::Length(2.0)
+                ),
+            ]
+        );
+        assert_eq!(
+            style_for("child").border_radii[2],
+            RadiusPair::new(
+                LengthPercentage::Length(10.0),
+                LengthPercentage::Length(10.0)
+            )
+        );
+        assert_eq!(style_for("invalid").border_radii, [RadiusPair::ZERO; 4]);
     }
 
     #[test]

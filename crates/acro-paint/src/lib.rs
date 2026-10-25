@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use acro_foundation::{Cursor, NodeId};
-use acro_geometry::{CornerMask, Point, Rect, RoundedRect};
+use acro_geometry::{CornerMask, CornerRadius, Point, Rect, RoundedRect};
 use acro_image::{ImageResourceId, ImageResources};
 use acro_layout::{
     ClipContext, ClipContextCursor, CopyTextNode, LayoutOutput, PaintItemKind,
@@ -174,7 +174,7 @@ pub enum HitTestItem {
         rect: Rect,
         clip_rect: Option<Rect>,
         clip_context_id: u32,
-        border_radii: [f32; 4],
+        border_radii: [CornerRadius; 4],
         border_radius_corners: CornerMask,
         cursor: Cursor,
     },
@@ -636,9 +636,11 @@ fn push_box_commands(
     let rounded_rect = fragment
         .border_radii
         .iter()
-        .any(|radius| radius.is_finite() && *radius > 0.0)
+        .any(|radius| {
+            radius.x.is_finite() && radius.x > 0.0 || radius.y.is_finite() && radius.y > 0.0
+        })
         .then(|| {
-            RoundedRect::circular_masked(
+            RoundedRect::masked(
                 fragment.rect,
                 fragment.border_radii,
                 fragment.border_radius_corners,
@@ -784,6 +786,13 @@ mod tests {
     use super::{DisplayCommand, HitTestItem, build_display_list, build_display_list_with_images};
 
     struct FixedMeasurer;
+
+    fn circular_radii(
+        [top_left, top_right, bottom_right, bottom_left]: [f32; 4],
+    ) -> [acro_geometry::CornerRadius; 4] {
+        [top_left, top_right, bottom_right, bottom_left]
+            .map(|radius| acro_geometry::CornerRadius::new(radius, radius))
+    }
 
     #[test]
     fn viewport_overlay_is_terminal_and_bounded() {
@@ -1411,10 +1420,11 @@ mod tests {
             .boxes
             .iter()
             .find(|fragment| {
-                fragment.background == background && fragment.border_radii == [12.0, 6.0, 4.0, 2.0]
+                fragment.background == background
+                    && fragment.border_radii == circular_radii([12.0, 6.0, 4.0, 2.0])
             })
             .unwrap();
-        let rounded = acro_geometry::RoundedRect::circular_masked(
+        let rounded = acro_geometry::RoundedRect::masked(
             fragment.rect,
             fragment.border_radii,
             fragment.border_radius_corners,
@@ -1430,7 +1440,8 @@ mod tests {
                 if *outer == rounded && *inner == expected_inner && *color == border)));
         assert!(display.hit_test_items.iter().any(|item| matches!(item,
             HitTestItem::Box { node, border_radii, .. }
-                if *node == fragment.node && *border_radii == [12.0, 6.0, 4.0, 2.0])));
+                if *node == fragment.node
+                    && *border_radii == circular_radii([12.0, 6.0, 4.0, 2.0]))));
         assert_eq!(
             display
                 .commands
@@ -1446,6 +1457,38 @@ mod tests {
     }
 
     #[test]
+    fn elliptical_percentage_radii_reach_paint_and_hit_geometry() {
+        let background = Color::rgb(12, 34, 56);
+        let document = parse(
+            "<div style='width:100px;height:40px;background-color:#0c2238;border-radius:50% / 25%'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let fragment = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.background == background)
+            .unwrap();
+        let expected_radii = [acro_geometry::CornerRadius::new(50.0, 10.0); 4];
+        let expected_shape = acro_geometry::RoundedRect::masked(
+            fragment.rect,
+            expected_radii,
+            fragment.border_radius_corners,
+        );
+        let display = build_display_list(&layout);
+
+        assert_eq!(fragment.border_radii, expected_radii);
+        assert!(display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::FillRoundedRect { rounded_rect, color }
+                if *rounded_rect == expected_shape && *color == background)));
+        assert!(display.hit_test_items.iter().any(|item| matches!(item,
+            HitTestItem::Box { node, border_radii, .. }
+                if *node == fragment.node && *border_radii == expected_radii)));
+    }
+
+    #[test]
     fn wrapped_inline_radius_masks_match_paint_and_hit_shapes() {
         let document = parse(
             "<div style='width:40px'><span style='background-color:red;border-radius:6px'>alpha beta gamma</span></div>",
@@ -1457,7 +1500,7 @@ mod tests {
         let fragments: Vec<_> = layout
             .boxes
             .iter()
-            .filter(|fragment| fragment.border_radii == [6.0; 4])
+            .filter(|fragment| fragment.border_radii == circular_radii([6.0; 4]))
             .collect();
         assert_eq!(fragments.len(), 3);
 
@@ -1469,7 +1512,7 @@ mod tests {
         let display = build_display_list(&layout);
         for (fragment, expected_mask) in fragments.into_iter().zip(expected_masks) {
             assert_eq!(fragment.border_radius_corners, expected_mask);
-            let expected_shape = acro_geometry::RoundedRect::circular_masked(
+            let expected_shape = acro_geometry::RoundedRect::masked(
                 fragment.rect,
                 fragment.border_radii,
                 expected_mask,
@@ -1479,7 +1522,7 @@ mod tests {
                     if *rounded_rect == expected_shape)));
             assert!(display.hit_test_items.iter().any(|item| matches!(item,
                 HitTestItem::Box { rect, border_radii, border_radius_corners, .. }
-                    if acro_geometry::RoundedRect::circular_masked(
+                    if acro_geometry::RoundedRect::masked(
                         *rect,
                         *border_radii,
                         *border_radius_corners,

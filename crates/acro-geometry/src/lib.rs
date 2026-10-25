@@ -155,13 +155,29 @@ impl RoundedRect {
 
     #[must_use]
     pub fn circular_masked(rect: Rect, radii: [f32; 4], corners: CornerMask) -> Self {
-        Self::normalized(
+        Self::masked(
             rect,
             [
                 masked_radius(radii[0], corners.contains(CornerMask::TOP_LEFT)),
                 masked_radius(radii[1], corners.contains(CornerMask::TOP_RIGHT)),
                 masked_radius(radii[2], corners.contains(CornerMask::BOTTOM_RIGHT)),
                 masked_radius(radii[3], corners.contains(CornerMask::BOTTOM_LEFT)),
+            ],
+            CornerMask::ALL,
+        )
+    }
+
+    /// Creates a rounded rectangle after disabling selected corners and proportionally reducing
+    /// any remaining overlapping corner radii.
+    #[must_use]
+    pub fn masked(rect: Rect, radii: [CornerRadius; 4], corners: CornerMask) -> Self {
+        Self::normalized(
+            rect,
+            [
+                masked_ellipse(radii[0], corners.contains(CornerMask::TOP_LEFT)),
+                masked_ellipse(radii[1], corners.contains(CornerMask::TOP_RIGHT)),
+                masked_ellipse(radii[2], corners.contains(CornerMask::BOTTOM_RIGHT)),
+                masked_ellipse(radii[3], corners.contains(CornerMask::BOTTOM_LEFT)),
             ],
         )
     }
@@ -315,6 +331,14 @@ fn masked_radius(radius: f32, enabled: bool) -> CornerRadius {
     CornerRadius::new(radius, radius)
 }
 
+fn masked_ellipse(radius: CornerRadius, enabled: bool) -> CornerRadius {
+    if enabled {
+        radius
+    } else {
+        CornerRadius::default()
+    }
+}
+
 fn normalization_factor(edge: f64, sum: f64) -> f64 {
     if sum > 0.0 {
         (edge / sum).min(1.0)
@@ -379,6 +403,24 @@ mod tests {
         assert_eq!(rounded.top_right, CornerRadius::new(16.5, 9.0));
         assert_eq!(rounded.bottom_left, CornerRadius::new(13.5, 6.0));
         assert_eq!(rounded.bottom_right, CornerRadius::new(16.5, 6.0));
+    }
+
+    #[test]
+    fn elliptical_corner_contains_points_against_both_radius_axes() {
+        let rounded = RoundedRect::masked(
+            Rect::new(0.0, 0.0, 100.0, 50.0),
+            [
+                CornerRadius::new(20.0, 10.0),
+                CornerRadius::new(0.0, 0.0),
+                CornerRadius::new(0.0, 0.0),
+                CornerRadius::new(0.0, 0.0),
+            ],
+            CornerMask::ALL,
+        );
+
+        assert!(rounded.contains(Point::new(5.0, 5.0)));
+        assert!(!rounded.contains(Point::new(1.0, 1.0)));
+        assert!(rounded.contains(Point::new(21.0, 1.0)));
     }
 
     #[test]

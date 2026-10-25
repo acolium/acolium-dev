@@ -6,8 +6,8 @@ use acro_foundation::{Cursor, NodeId};
 
 use crate::{
     AlignItems, AlignSelf, BorderStyle, BoxSizing, Color, Display, FlexWrap, JustifyContent,
-    LengthPercentage, LineHeight, MediaViewport, Overflow, OverflowWrap, Position, TabSize,
-    TextAlign, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    LengthPercentage, LineHeight, MediaViewport, Overflow, OverflowWrap, Position, RadiusPair,
+    TabSize, TextAlign, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -24,11 +24,11 @@ pub(super) enum Property {
     BorderColor(Option<Color>),
     BorderStyle(BorderStyle),
     BorderWidths([f32; 4]),
-    BorderRadius([f32; 4]),
-    BorderTopLeftRadius(f32),
-    BorderTopRightRadius(f32),
-    BorderBottomRightRadius(f32),
-    BorderBottomLeftRadius(f32),
+    BorderRadius([RadiusPair; 4]),
+    BorderTopLeftRadius(RadiusPair),
+    BorderTopRightRadius(RadiusPair),
+    BorderBottomRightRadius(RadiusPair),
+    BorderBottomLeftRadius(RadiusPair),
     Display(Display),
     FlexWrap(FlexWrap),
     Visibility(Visibility),
@@ -2889,19 +2889,19 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderRadius)
                 .into_iter()
                 .collect(),
-            "border-top-left-radius" => parse_length(value, false)
+            "border-top-left-radius" => parse_border_corner_radius(value)
                 .map(Property::BorderTopLeftRadius)
                 .into_iter()
                 .collect(),
-            "border-top-right-radius" => parse_length(value, false)
+            "border-top-right-radius" => parse_border_corner_radius(value)
                 .map(Property::BorderTopRightRadius)
                 .into_iter()
                 .collect(),
-            "border-bottom-right-radius" => parse_length(value, false)
+            "border-bottom-right-radius" => parse_border_corner_radius(value)
                 .map(Property::BorderBottomRightRadius)
                 .into_iter()
                 .collect(),
-            "border-bottom-left-radius" => parse_length(value, false)
+            "border-bottom-left-radius" => parse_border_corner_radius(value)
                 .map(Property::BorderBottomLeftRadius)
                 .into_iter()
                 .collect(),
@@ -3261,20 +3261,47 @@ fn parse_box_shorthand(source: &str, margin: bool) -> Vec<Property> {
     }
 }
 
-fn parse_border_radius(source: &str) -> Option<[f32; 4]> {
-    let values = source
-        .split_ascii_whitespace()
-        .map(|value| parse_length(value, false))
-        .collect::<Option<Vec<_>>>()?;
-    match values.as_slice() {
-        [all] => Some([*all; 4]),
-        [top_left, top_right] => Some([*top_left, *top_right, *top_left, *top_right]),
-        [top_left, top_right, bottom_right] => {
-            Some([*top_left, *top_right, *bottom_right, *top_right])
-        }
-        [top_left, top_right, bottom_right, bottom_left] => {
-            Some([*top_left, *top_right, *bottom_right, *bottom_left])
-        }
+fn parse_border_radius(source: &str) -> Option<[RadiusPair; 4]> {
+    let mut axes = source.split('/');
+    let horizontal = parse_border_radius_axis(axes.next()?)?;
+    let vertical = match axes.next() {
+        Some(source) => parse_border_radius_axis(source)?,
+        None => horizontal,
+    };
+    if axes.next().is_some() {
+        return None;
+    }
+    Some(std::array::from_fn(|index| {
+        RadiusPair::new(horizontal[index], vertical[index])
+    }))
+}
+
+fn parse_border_radius_axis(source: &str) -> Option<[LengthPercentage; 4]> {
+    let mut values = [LengthPercentage::Length(0.0); 4];
+    let mut count = 0;
+    for value in source.split_ascii_whitespace() {
+        *values.get_mut(count)? = parse_length_percentage(value, false)?;
+        count += 1;
+    }
+    Some(match count {
+        1 => [values[0]; 4],
+        2 => [values[0], values[1], values[0], values[1]],
+        3 => [values[0], values[1], values[2], values[1]],
+        4 => values,
+        _ => return None,
+    })
+}
+
+fn parse_border_corner_radius(source: &str) -> Option<RadiusPair> {
+    let mut values = [LengthPercentage::Length(0.0); 2];
+    let mut count = 0;
+    for value in source.split_ascii_whitespace() {
+        *values.get_mut(count)? = parse_length_percentage(value, false)?;
+        count += 1;
+    }
+    match count {
+        1 => Some(RadiusPair::new(values[0], values[0])),
+        2 => Some(RadiusPair::new(values[0], values[1])),
         _ => None,
     }
 }
@@ -3856,8 +3883,8 @@ mod tests {
     };
     use crate::{
         BorderStyle, BoxSizing, Color, Cursor, FlexWrap, LengthPercentage, LineHeight,
-        MediaViewport, Overflow, OverflowWrap, Position, TabSize, TextAlign, VerticalAlign,
-        Visibility, WhiteSpace, WordBreak,
+        MediaViewport, Overflow, OverflowWrap, Position, RadiusPair, TabSize, TextAlign,
+        VerticalAlign, Visibility, WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -4273,23 +4300,58 @@ mod tests {
     }
 
     #[test]
-    fn parses_one_to_four_nonnegative_pixel_border_radii() {
+    fn parses_circular_elliptical_and_percentage_border_radii() {
         assert_eq!(
             parse_declarations(
-                "border-radius: 0; border-radius: 12PX; border-radius: 1px 2px; border-radius: 1px 2px 3px; border-radius: 1px 2px 3px 4px; border-radius: 1px 2px 3px 4px 5px; border-radius: 8px / 4px; border-radius: 50%; border-radius: -1px; border-radius: infinitypx; border-top-left-radius: 5px; border-top-right-radius: 6px; border-bottom-right-radius: 7px; border-bottom-left-radius: 8px; border-top-left-radius: 1px 2px;"
+                "border-radius: 0; border-radius: 12PX; border-radius: 1px 2px; border-radius: 1px 2px 3px; border-radius: 1px 2px 3px 4px; border-radius: 1px 2px 3px 4px 5px; border-radius: 8px / 4px; border-radius: 50%; border-radius: -1px; border-radius: infinitypx; border-radius: 1px / 2px / 3px; border-radius: 1px 2px 3px 4px / 5px 6px 7px 8px; border-top-left-radius: 5px; border-top-right-radius: 6px 7%; border-bottom-right-radius: 8%; border-bottom-left-radius: 9px 10px; border-top-left-radius: 1px 2px 3px;"
             ),
             [
-                Property::BorderRadius([0.0; 4]),
-                Property::BorderRadius([12.0; 4]),
-                Property::BorderRadius([1.0, 2.0, 1.0, 2.0]),
-                Property::BorderRadius([1.0, 2.0, 3.0, 2.0]),
-                Property::BorderRadius([1.0, 2.0, 3.0, 4.0]),
-                Property::BorderTopLeftRadius(5.0),
-                Property::BorderTopRightRadius(6.0),
-                Property::BorderBottomRightRadius(7.0),
-                Property::BorderBottomLeftRadius(8.0),
+                Property::BorderRadius([px(0.0); 4]),
+                Property::BorderRadius([px(12.0); 4]),
+                Property::BorderRadius([px(1.0), px(2.0), px(1.0), px(2.0)]),
+                Property::BorderRadius([px(1.0), px(2.0), px(3.0), px(2.0)]),
+                Property::BorderRadius([px(1.0), px(2.0), px(3.0), px(4.0)]),
+                Property::BorderRadius(
+                    [pair(LengthPercentage::Length(8.0), LengthPercentage::Length(4.0)); 4]
+                ),
+                Property::BorderRadius(
+                    [pair(
+                        LengthPercentage::Percentage(50.0),
+                        LengthPercentage::Percentage(50.0)
+                    ); 4]
+                ),
+                Property::BorderRadius([
+                    pair(LengthPercentage::Length(1.0), LengthPercentage::Length(5.0)),
+                    pair(LengthPercentage::Length(2.0), LengthPercentage::Length(6.0)),
+                    pair(LengthPercentage::Length(3.0), LengthPercentage::Length(7.0)),
+                    pair(LengthPercentage::Length(4.0), LengthPercentage::Length(8.0)),
+                ]),
+                Property::BorderTopLeftRadius(px(5.0)),
+                Property::BorderTopRightRadius(pair(
+                    LengthPercentage::Length(6.0),
+                    LengthPercentage::Percentage(7.0),
+                )),
+                Property::BorderBottomRightRadius(pair(
+                    LengthPercentage::Percentage(8.0),
+                    LengthPercentage::Percentage(8.0),
+                )),
+                Property::BorderBottomLeftRadius(pair(
+                    LengthPercentage::Length(9.0),
+                    LengthPercentage::Length(10.0),
+                )),
             ]
         );
+    }
+
+    fn pair(horizontal: LengthPercentage, vertical: LengthPercentage) -> RadiusPair {
+        RadiusPair::new(horizontal, vertical)
+    }
+
+    fn px(value: f32) -> RadiusPair {
+        pair(
+            LengthPercentage::Length(value),
+            LengthPercentage::Length(value),
+        )
     }
 
     #[test]

@@ -2,7 +2,7 @@
 //! Retained-scene boundary between document paint and GPU backends.
 
 use acro_foundation::{Cursor, NodeId};
-use acro_geometry::{CornerMask, Point, Rect, RoundedRect};
+use acro_geometry::{CornerMask, CornerRadius, Point, Rect, RoundedRect};
 use acro_image::{DecodedImage, ImageResourceId, ImageResourceStats, ImageResources};
 use acro_layout::{ClipContext, CopyTextNode, MAX_CLIP_CONTEXT_DEPTH, TextInputHitFragment};
 use acro_paint::{
@@ -781,18 +781,17 @@ fn contains_with_clip(
 
 fn contains_box(
     rect: Rect,
-    border_radii: [f32; 4],
+    border_radii: [CornerRadius; 4],
     border_radius_corners: CornerMask,
     clip_rect: Option<Rect>,
     clip_context_id: u32,
     point: Point,
     clip_contexts: &[ClipContext],
 ) -> bool {
-    let inside_shape = if border_radii
-        .iter()
-        .any(|radius| radius.is_finite() && *radius > 0.0)
-    {
-        RoundedRect::circular_masked(rect, border_radii, border_radius_corners).contains(point)
+    let inside_shape = if border_radii.iter().any(|radius| {
+        radius.x.is_finite() && radius.x > 0.0 || radius.y.is_finite() && radius.y > 0.0
+    }) {
+        RoundedRect::masked(rect, border_radii, border_radius_corners).contains(point)
     } else {
         rect.contains(point)
     };
@@ -840,7 +839,7 @@ mod tests {
     use std::sync::Arc;
 
     use acro_foundation::{Cursor, NodeId};
-    use acro_geometry::{CornerMask, Point, Rect, RoundedRect, Size};
+    use acro_geometry::{CornerMask, CornerRadius, Point, Rect, RoundedRect, Size};
     use acro_html::parse;
     use acro_layout::{ClipContext, TextMeasurer, layout_document};
     use acro_paint::{
@@ -928,7 +927,7 @@ mod tests {
             rect: region.rect,
             clip_rect: None,
             clip_context_id: NO_CLIP_CONTEXT_ID,
-            border_radii: [0.0; 4],
+            border_radii: [CornerRadius::default(); 4],
             border_radius_corners: CornerMask::ALL,
             cursor: Cursor::Default,
         });
@@ -1000,7 +999,7 @@ mod tests {
                 rect: Rect::new(1.0, 1.0, 4.0, 4.0),
                 clip_rect: None,
                 clip_context_id: NO_CLIP_CONTEXT_ID,
-                border_radii: [0.0; 4],
+                border_radii: [CornerRadius::default(); 4],
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Auto,
             }],
@@ -1065,7 +1064,7 @@ mod tests {
                 rect: link_rect,
                 clip_rect: None,
                 clip_context_id: NO_CLIP_CONTEXT_ID,
-                border_radii: [0.0; 4],
+                border_radii: [CornerRadius::default(); 4],
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Pointer,
             }],
@@ -1093,7 +1092,7 @@ mod tests {
                 rect,
                 clip_rect: None,
                 clip_context_id: NO_CLIP_CONTEXT_ID,
-                border_radii: [10.0; 4],
+                border_radii: [CornerRadius::new(10.0, 10.0); 4],
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Pointer,
             }],
@@ -1124,7 +1123,12 @@ mod tests {
                 rect: Rect::new(10.0, 20.0, 40.0, 20.0),
                 clip_rect: None,
                 clip_context_id: NO_CLIP_CONTEXT_ID,
-                border_radii: [10.0, 0.0, 4.0, 6.0],
+                border_radii: [
+                    CornerRadius::new(10.0, 10.0),
+                    CornerRadius::default(),
+                    CornerRadius::new(4.0, 4.0),
+                    CornerRadius::new(6.0, 6.0),
+                ],
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Pointer,
             }],
@@ -1162,6 +1166,7 @@ mod tests {
                 ClipContext {
                     start_order: 0,
                     end_order: 2,
+                    source_box_index: 0,
                     shape: RoundedRect::uniform(rect, 20.0),
                     parent_clip: None,
                     depth: 1,
@@ -1169,6 +1174,7 @@ mod tests {
                 ClipContext {
                     start_order: 1,
                     end_order: 2,
+                    source_box_index: 1,
                     shape: RoundedRect::uniform(rect, 0.0),
                     parent_clip: Some(0),
                     depth: 2,
@@ -1179,7 +1185,7 @@ mod tests {
                 rect,
                 clip_rect: None,
                 clip_context_id: 1,
-                border_radii: [0.0; 4],
+                border_radii: [CornerRadius::default(); 4],
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Pointer,
             }],
@@ -1282,7 +1288,7 @@ mod tests {
                 rect,
                 clip_rect: None,
                 clip_context_id: NO_CLIP_CONTEXT_ID,
-                border_radii: [10.0; 4],
+                border_radii: [CornerRadius::new(10.0, 10.0); 4],
                 border_radius_corners: CornerMask::new(true, false, false, true),
                 cursor: Cursor::Pointer,
             }],
@@ -1295,6 +1301,39 @@ mod tests {
         );
         assert_eq!(
             scene.hit_test_topmost(Point::new(49.0, 21.0), Point::default()),
+            Some(SceneHit::Box(target))
+        );
+    }
+
+    #[test]
+    fn elliptical_hit_testing_uses_horizontal_and_vertical_corner_radii() {
+        let target = NodeId::from_index(1).unwrap();
+        let rect = Rect::new(0.0, 0.0, 40.0, 20.0);
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            hit_test_items: vec![HitTestItem::Box {
+                node: target,
+                rect,
+                clip_rect: None,
+                clip_context_id: NO_CLIP_CONTEXT_ID,
+                border_radii: [
+                    CornerRadius::new(20.0, 5.0),
+                    CornerRadius::default(),
+                    CornerRadius::default(),
+                    CornerRadius::default(),
+                ],
+                border_radius_corners: CornerMask::ALL,
+                cursor: Cursor::Pointer,
+            }],
+            ..DisplayList::default()
+        });
+
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(1.0, 1.0), Point::default()),
+            None
+        );
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(5.0, 2.0), Point::default()),
             Some(SceneHit::Box(target))
         );
     }
@@ -1637,7 +1676,7 @@ mod tests {
                     rect: blocker_rect,
                     clip_rect: None,
                     clip_context_id: NO_CLIP_CONTEXT_ID,
-                    border_radii: [0.0; 4],
+                    border_radii: [CornerRadius::default(); 4],
                     border_radius_corners: CornerMask::ALL,
                     cursor: Cursor::Default,
                 },
@@ -1860,7 +1899,7 @@ mod tests {
                     rect,
                     clip_rect: None,
                     clip_context_id: NO_CLIP_CONTEXT_ID,
-                    border_radii: [0.0; 4],
+                    border_radii: [CornerRadius::default(); 4],
                     border_radius_corners: CornerMask::ALL,
                     cursor: Cursor::Default,
                 },
