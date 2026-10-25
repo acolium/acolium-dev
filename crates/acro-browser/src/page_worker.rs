@@ -1008,6 +1008,17 @@ mod tests {
         )
     }
 
+    fn pointer_move(generation: crate::NavigationGeneration, x: f32, y: f32) -> BrowserTask {
+        BrowserTask::new(
+            generation,
+            BrowserTaskEvent::PointerMove {
+                target: NodeId::from_index(2).expect("test node ID fits"),
+                client_position: Point::new(x, y),
+                primary_button_pressed: false,
+            },
+        )
+    }
+
     fn submit_click_after_transient_contention(
         worker: &PageWorker,
         generation: crate::NavigationGeneration,
@@ -1442,15 +1453,7 @@ mod tests {
         );
 
         assert_eq!(
-            submit_after_transient_contention(
-                &worker,
-                BrowserTask::new(
-                    generation,
-                    BrowserTaskEvent::PointerMove {
-                        position: Point::new(4.0, 8.0),
-                    },
-                )
-            ),
+            submit_after_transient_contention(&worker, pointer_move(generation, 4.0, 8.0)),
             PageWorkerSubmitOutcome::Queued
         );
         wake_receiver
@@ -1497,13 +1500,7 @@ mod tests {
         )
         .expect("worker runtime starts");
 
-        let task = BrowserTask::new(
-            generation,
-            BrowserTaskEvent::PointerMove {
-                position: Point::new(4.0, 8.0),
-            },
-        )
-        .with_dispatch_result_id(7);
+        let task = pointer_move(generation, 4.0, 8.0).with_dispatch_result_id(7);
         assert_eq!(
             submit_after_transient_contention(&worker, task),
             PageWorkerSubmitOutcome::Queued
@@ -2112,20 +2109,12 @@ mod tests {
         started_receiver
             .recv_timeout(std::time::Duration::from_secs(5))
             .expect("first task reaches the worker");
-        let pointer_move = |x, y| {
-            BrowserTask::new(
-                generation,
-                BrowserTaskEvent::PointerMove {
-                    position: Point::new(x, y),
-                },
-            )
-        };
         assert_eq!(
-            worker.submit(pointer_move(1.0, 2.0)),
+            worker.submit(pointer_move(generation, 1.0, 2.0)),
             PageWorkerSubmitOutcome::Queued
         );
         assert_eq!(
-            worker.submit(pointer_move(3.0, 4.0)),
+            worker.submit(pointer_move(generation, 3.0, 4.0)),
             PageWorkerSubmitOutcome::CoalescedPointerMove
         );
 

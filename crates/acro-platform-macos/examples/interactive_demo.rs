@@ -934,6 +934,7 @@ mod demo {
         text: TextSelectionController,
         images: ImageSelectionController,
         text_input_pointer_gesture: Option<TextInputPointerGesture>,
+        primary_pointer_pressed: bool,
         hover_target: Option<acro_foundation::NodeId>,
         rendered_hover_target: Option<acro_foundation::NodeId>,
         rendered_focus_target: Option<acro_foundation::NodeId>,
@@ -973,6 +974,7 @@ mod demo {
                 text: TextSelectionController::default(),
                 images: ImageSelectionController::default(),
                 text_input_pointer_gesture: None,
+                primary_pointer_pressed: false,
                 hover_target: None,
                 rendered_hover_target: None,
                 rendered_focus_target: None,
@@ -1087,6 +1089,8 @@ mod demo {
                     self.chrome_pointer_over = false;
                     self.chrome_hover = None;
                     let chrome_changed = self.update_chrome_feedback();
+                    effects.page_pointer_task =
+                        self.fixture_pointer_move_task(position, self.primary_pointer_pressed);
                     if let Some(metrics) = self.metrics {
                         let style_changed = self.update_hover_at(position, font)?;
                         let viewport = self.content_viewport(metrics);
@@ -1137,6 +1141,9 @@ mod demo {
                     shift,
                     ..
                 } => {
+                    if button == PointerButton::Primary {
+                        self.primary_pointer_pressed = true;
+                    }
                     if is_chrome_position(position) {
                         effects.redraw = self.chrome_pointer_down(button, position, font)?;
                         return Ok(effects);
@@ -1271,6 +1278,9 @@ mod demo {
                 PlatformEvent::PointerUp {
                     button, position, ..
                 } => {
+                    if button == PointerButton::Primary {
+                        self.primary_pointer_pressed = false;
+                    }
                     if is_chrome_position(position) {
                         effects.redraw = self.chrome_pointer_up(button, position, font)?;
                         return Ok(effects);
@@ -1435,6 +1445,7 @@ mod demo {
                     self.images.set_active(focused);
                     self.text.set_active(focused);
                     if !focused {
+                        self.primary_pointer_pressed = false;
                         self.text_input_pointer_gesture = None;
                         self.chrome_pointer_over = false;
                         self.chrome_hover = None;
@@ -2480,7 +2491,10 @@ mod demo {
                 .map(|target| BrowserTaskEvent::Click { target })
         }
 
-        fn fixture_pointer_task(&self, position: Point, is_down: bool) -> Option<BrowserTaskEvent> {
+        fn fixture_pointer_target_and_position(
+            &self,
+            position: Point,
+        ) -> Option<(acro_foundation::NodeId, Point)> {
             if self.navigation.location().page != FixturePage::Index
                 || self.rendered_page != Some(FixturePage::Index)
                 || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
@@ -2493,19 +2507,35 @@ mod demo {
             matches!(document.node(target)?.kind(), NodeKind::Element(_))
                 .then_some(target)
                 .filter(|target| !document.is_within_disabled_supported_form_control(*target))
-                .map(|target| {
-                    if is_down {
-                        BrowserTaskEvent::PointerDown {
-                            target,
-                            client_position,
-                        }
-                    } else {
-                        BrowserTaskEvent::PointerUp {
-                            target,
-                            client_position,
-                        }
-                    }
-                })
+                .map(|target| (target, client_position))
+        }
+
+        fn fixture_pointer_task(&self, position: Point, is_down: bool) -> Option<BrowserTaskEvent> {
+            let (target, client_position) = self.fixture_pointer_target_and_position(position)?;
+            Some(if is_down {
+                BrowserTaskEvent::PointerDown {
+                    target,
+                    client_position,
+                }
+            } else {
+                BrowserTaskEvent::PointerUp {
+                    target,
+                    client_position,
+                }
+            })
+        }
+
+        fn fixture_pointer_move_task(
+            &self,
+            position: Point,
+            primary_button_pressed: bool,
+        ) -> Option<BrowserTaskEvent> {
+            let (target, client_position) = self.fixture_pointer_target_and_position(position)?;
+            Some(BrowserTaskEvent::PointerMove {
+                target,
+                client_position,
+                primary_button_pressed,
+            })
         }
 
         fn fixture_label_element(&self, label: acro_foundation::NodeId) -> bool {
@@ -3641,7 +3671,7 @@ mod demo {
                         Ok(ScriptValue::Boolean(false)) => listener_registration_attempted = true,
                         Ok(ScriptValue::Boolean(true)) => {
                             let registration_result = runtime.evaluate(
-                                "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Fixture button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keyup ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('pointerdown', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerdown on ' + targetName + '.'; }); fixturePage.addEventListener('pointerup', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerup on ' + targetName + '.'; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-text-input')) status.firstChild.data = 'Fixture text: ' + event.target.value; });",
+                                "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Fixture button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keyup ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('pointerdown', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerdown on ' + targetName + '.'; }); fixturePage.addEventListener('pointerup', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerup on ' + targetName + '.'; }); fixturePage.addEventListener('pointermove', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointermove on ' + targetName + '.'; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-text-input')) status.firstChild.data = 'Fixture text: ' + event.target.value; });",
                             );
                             listener_registration_attempted = registration_result.is_ok();
                         }
@@ -3685,7 +3715,16 @@ mod demo {
                         client_position.y,
                     )),
                     BrowserTaskEvent::TextInput { .. } => PageTaskDispatchOutcome::default(),
-                    BrowserTaskEvent::PointerMove { .. } => PageTaskDispatchOutcome::default(),
+                    BrowserTaskEvent::PointerMove {
+                        target,
+                        client_position,
+                        primary_button_pressed,
+                    } => PageTaskDispatchOutcome::from(runtime.dispatch_pointer_move(
+                        target,
+                        client_position.x,
+                        client_position.y,
+                        primary_button_pressed,
+                    )),
                     BrowserTaskEvent::SetTextInputCaret { .. }
                     | BrowserTaskEvent::SetTextInputSelection { .. } => {
                         PageTaskDispatchOutcome::default()
@@ -6260,6 +6299,14 @@ mod demo {
                 .expect("the visible fixture button has a stable node ID");
 
             let tasks = [
+                (
+                    BrowserTaskEvent::PointerMove {
+                        target,
+                        client_position: Point::new(29.5, 11.25),
+                        primary_button_pressed: true,
+                    },
+                    "Trusted fixture received pointermove on fixture-button.",
+                ),
                 (
                     BrowserTaskEvent::PointerDown {
                         target,
@@ -10156,6 +10203,12 @@ mod demo {
             let position = client_position;
             let window = WindowId::new(1);
 
+            let moved_before_press = model
+                .event(
+                    PlatformEvent::PointerMoved { window, position },
+                    &TestMeasurer,
+                )
+                .unwrap();
             let down = model
                 .event(
                     PlatformEvent::PointerDown {
@@ -10164,6 +10217,12 @@ mod demo {
                         position,
                         shift: false,
                     },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let moved_while_pressed = model
+                .event(
+                    PlatformEvent::PointerMoved { window, position },
                     &TestMeasurer,
                 )
                 .unwrap();
@@ -10179,10 +10238,26 @@ mod demo {
                 .unwrap();
 
             assert_eq!(
+                moved_before_press.page_pointer_task,
+                Some(BrowserTaskEvent::PointerMove {
+                    target,
+                    client_position,
+                    primary_button_pressed: false,
+                })
+            );
+            assert_eq!(
                 down.page_pointer_task,
                 Some(BrowserTaskEvent::PointerDown {
                     target,
                     client_position,
+                })
+            );
+            assert_eq!(
+                moved_while_pressed.page_pointer_task,
+                Some(BrowserTaskEvent::PointerMove {
+                    target,
+                    client_position,
+                    primary_button_pressed: true,
                 })
             );
             assert_eq!(
@@ -10216,11 +10291,9 @@ mod demo {
             );
             let effects = model
                 .event(
-                    PlatformEvent::PointerDown {
+                    PlatformEvent::PointerMoved {
                         window: WindowId::new(1),
-                        button: PointerButton::Primary,
                         position,
-                        shift: false,
                     },
                     &TestMeasurer,
                 )

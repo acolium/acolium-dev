@@ -68,7 +68,9 @@ pub enum KeyboardActivationKey {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum BrowserTaskEvent {
     PointerMove {
-        position: Point,
+        target: NodeId,
+        client_position: Point,
+        primary_button_pressed: bool,
     },
     /// Dispatches a primary mouse `pointerdown` resolved from the active scene.
     PointerDown {
@@ -81,14 +83,9 @@ pub enum BrowserTaskEvent {
         client_position: Point,
     },
     /// A click already resolved to its target in the active scene.
-    Click {
-        target: NodeId,
-    },
+    Click { target: NodeId },
     /// Sets a text input caret before dispatching a pointer click to the same input.
-    ClickWithTextInputCaret {
-        target: NodeId,
-        offset: u32,
-    },
+    ClickWithTextInputCaret { target: NodeId, offset: u32 },
     /// Dispatches a click produced by a trusted fixture's keyboard activation default.
     KeyboardActivate {
         target: NodeId,
@@ -105,10 +102,7 @@ pub enum BrowserTaskEvent {
         shift: bool,
     },
     /// Sets a focused text input's insertion caret to a validated grapheme boundary.
-    SetTextInputCaret {
-        target: NodeId,
-        offset: u32,
-    },
+    SetTextInputCaret { target: NodeId, offset: u32 },
     /// Sets a text input's selection range to validated grapheme byte offsets.
     SetTextInputSelection {
         target: NodeId,
@@ -228,7 +222,7 @@ impl BrowserTaskQueue {
         if self.retired || task.generation != self.generation {
             return BrowserTaskPushOutcome::StaleGeneration;
         }
-        if matches!(task.event, BrowserTaskEvent::PointerMove { position } if !position.x.is_finite() || !position.y.is_finite())
+        if matches!(task.event, BrowserTaskEvent::PointerMove { client_position, .. } if !client_position.x.is_finite() || !client_position.y.is_finite())
             || matches!(task.event, BrowserTaskEvent::PointerDown { client_position, .. } | BrowserTaskEvent::PointerUp { client_position, .. } if !client_position.x.is_finite() || !client_position.y.is_finite())
         {
             return BrowserTaskPushOutcome::InvalidPointerPosition;
@@ -354,6 +348,22 @@ mod tests {
 
     fn generation() -> NavigationGeneration {
         NavigationController::new("fixture://local/one.html").current_generation()
+    }
+
+    fn pointer_move(
+        generation: NavigationGeneration,
+        target: usize,
+        client_position: Point,
+        primary_button_pressed: bool,
+    ) -> BrowserTask {
+        BrowserTask::new(
+            generation,
+            BrowserTaskEvent::PointerMove {
+                target: NodeId::from_index(target).expect("small test node ID fits"),
+                client_position,
+                primary_button_pressed,
+            },
+        )
     }
 
     #[test]
@@ -598,26 +608,11 @@ mod tests {
     #[test]
     fn dispatch_result_tasks_are_not_removed_by_input_coalescing() {
         let generation = generation();
-        let first = BrowserTask::new(
-            generation,
-            BrowserTaskEvent::PointerMove {
-                position: Point::new(1.0, 2.0),
-            },
-        )
-        .with_dispatch_result_id(10);
-        let middle = BrowserTask::new(
-            generation,
-            BrowserTaskEvent::PointerMove {
-                position: Point::new(3.0, 4.0),
-            },
-        );
-        let last = BrowserTask::new(
-            generation,
-            BrowserTaskEvent::PointerMove {
-                position: Point::new(5.0, 6.0),
-            },
-        )
-        .with_dispatch_result_id(11);
+        let first =
+            pointer_move(generation, 1, Point::new(1.0, 2.0), false).with_dispatch_result_id(10);
+        let middle = pointer_move(generation, 2, Point::new(3.0, 4.0), true);
+        let last =
+            pointer_move(generation, 3, Point::new(5.0, 6.0), false).with_dispatch_result_id(11);
         let mut queue = BrowserTaskQueue::new(generation);
 
         assert_eq!(queue.push(first), BrowserTaskPushOutcome::Queued);
@@ -761,18 +756,8 @@ mod tests {
     fn adjacent_pointer_moves_coalesce_without_reordering_other_tasks() {
         let generation = generation();
         let mut queue = BrowserTaskQueue::new(generation);
-        let first_move = BrowserTask::new(
-            generation,
-            BrowserTaskEvent::PointerMove {
-                position: Point::new(1.0, 2.0),
-            },
-        );
-        let latest_move = BrowserTask::new(
-            generation,
-            BrowserTaskEvent::PointerMove {
-                position: Point::new(3.0, 4.0),
-            },
-        );
+        let first_move = pointer_move(generation, 1, Point::new(1.0, 2.0), false);
+        let latest_move = pointer_move(generation, 2, Point::new(3.0, 4.0), true);
         let click = click(generation, 1);
 
         assert_eq!(queue.push(first_move), BrowserTaskPushOutcome::Queued);
@@ -892,18 +877,8 @@ mod tests {
                 BrowserTaskPushOutcome::Queued
             );
         }
-        let original = BrowserTask::new(
-            generation,
-            BrowserTaskEvent::PointerMove {
-                position: Point::new(5.0, 6.0),
-            },
-        );
-        let latest = BrowserTask::new(
-            generation,
-            BrowserTaskEvent::PointerMove {
-                position: Point::new(7.0, 8.0),
-            },
-        );
+        let original = pointer_move(generation, 1, Point::new(5.0, 6.0), false);
+        let latest = pointer_move(generation, 2, Point::new(7.0, 8.0), true);
         assert_eq!(queue.push(original), BrowserTaskPushOutcome::Queued);
         assert_eq!(
             queue.push(latest),
@@ -927,7 +902,9 @@ mod tests {
             queue.push(BrowserTask::new(
                 generation,
                 BrowserTaskEvent::PointerMove {
-                    position: Point::new(f32::NAN, 0.0),
+                    target: NodeId::from_index(1).unwrap(),
+                    client_position: Point::new(f32::NAN, 0.0),
+                    primary_button_pressed: false,
                 },
             )),
             BrowserTaskPushOutcome::InvalidPointerPosition

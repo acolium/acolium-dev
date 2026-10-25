@@ -303,8 +303,10 @@ const DOM_BOOTSTRAP: &str = r#"
     const isClick = type === "click";
     const isKeyDown = type === "keydown";
     const isBeforeInput = type === "beforeinput";
+    const isPointerMove = type === "pointermove";
     const isPointerDown = type === "pointerdown";
     const isPointerUp = type === "pointerup";
+    const isPointerEvent = isPointerMove || isPointerDown || isPointerUp;
     const isTextEdit = textEdit !== null;
     clearDocument(false);
     const runtime = stringify(runtimeId);
@@ -346,7 +348,7 @@ const DOM_BOOTSTRAP: &str = r#"
       get currentTarget() { return dispatchState.currentTarget; },
       get defaultPrevented() { return dispatchState.defaultPrevented; },
       bubbles: true,
-      cancelable: isClick || isKeyDown || isBeforeInput || isPointerDown || isPointerUp,
+      cancelable: isClick || isKeyDown || isBeforeInput || isPointerMove || isPointerDown || isPointerUp,
       preventDefault() {
         if (eventInit.cancelable) dispatchState.defaultPrevented = true;
       },
@@ -366,6 +368,7 @@ const DOM_BOOTSTRAP: &str = r#"
       eventInit.cancelable = false;
       eventInit.composed = type === "input";
     }
+    if (isPointerEvent) eventInit.composed = true;
     if (type === "keydown" || type === "keyup") {
       eventInit.key = key;
       eventInit.shiftKey = shiftKey;
@@ -434,8 +437,8 @@ const DOM_BOOTSTRAP: &str = r#"
     }
     dispatchState.currentTarget = null;
     activeDispatch = null;
-    if (failed && !isClick && !isKeyDown && !isBeforeInput && !isPointerDown && !isPointerUp) throw firstError;
-    if (isClick || isKeyDown || isBeforeInput || isPointerDown || isPointerUp) {
+    if (failed && !isClick && !isKeyDown && !isBeforeInput && !isPointerMove && !isPointerDown && !isPointerUp) throw firstError;
+    if (isClick || isKeyDown || isBeforeInput || isPointerMove || isPointerDown || isPointerUp) {
       return 1
         | (dispatchState.defaultPrevented ? 2 : 0)
         | (failed ? 4 : 0);
@@ -448,18 +451,18 @@ const DOM_BOOTSTRAP: &str = r#"
     dispatchEvent(type, runtimeId, generationId, node, key, shiftKey);
   const dispatchTextEdit = (type, runtimeId, generationId, node, hasData, data, inputType) =>
     dispatchEvent(type, runtimeId, generationId, node, "", false, { hasData, data, inputType });
-  const dispatchPointerEvent = (type, runtimeId, generationId, node, clientX, clientY, isDown) =>
+  const dispatchPointerEvent = (type, runtimeId, generationId, node, clientX, clientY, buttons) =>
     dispatchEvent(type, runtimeId, generationId, node, "", false, null, {
       pointerId: 1,
       pointerType: "mouse",
       isPrimary: true,
-      button: 0,
-      buttons: isDown ? 1 : 0,
+      button: type === "pointermove" ? -1 : 0,
+      buttons,
       clientX,
       clientY,
       width: 1,
       height: 1,
-      pressure: isDown ? 0.5 : 0
+      pressure: buttons > 0 ? 0.5 : 0
     });
   const nodePrototype = Object.create(null);
   const handleFor = node => {
@@ -490,8 +493,8 @@ const DOM_BOOTSTRAP: &str = r#"
     firstChild: { get() { return wrap(bridge.firstChild(handleFor(this))); } },
     nextSibling: { get() { return wrap(bridge.nextSibling(handleFor(this))); } },
     addEventListener: { value(type, callback) {
-      if (type !== "click" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "keydown" && type !== "keyup" && type !== "pointerdown" && type !== "pointerup") {
-        throw new TypeErrorCtor("Only click, input, beforeinput, change, keydown, keyup, pointerdown and pointerup listeners are supported");
+      if (type !== "click" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup") {
+        throw new TypeErrorCtor("Only click, input, beforeinput, change, keydown, keyup, pointermove, pointerdown and pointerup listeners are supported");
       }
       if (typeof callback !== "function") throw new TypeErrorCtor("Event listener must be a function");
       const handle = handleFor(this);
@@ -520,8 +523,8 @@ const DOM_BOOTSTRAP: &str = r#"
       eventListenerCount++;
     } },
     removeEventListener: { value(type, callback) {
-      if (type !== "click" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "keydown" && type !== "keyup" && type !== "pointerdown" && type !== "pointerup") {
-        throw new TypeErrorCtor("Only click, input, beforeinput, change, keydown, keyup, pointerdown and pointerup listeners are supported");
+      if (type !== "click" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup") {
+        throw new TypeErrorCtor("Only click, input, beforeinput, change, keydown, keyup, pointermove, pointerdown and pointerup listeners are supported");
       }
       if (typeof callback !== "function") throw new TypeErrorCtor("Event listener must be a function");
       const handle = handleFor(this);
@@ -645,7 +648,8 @@ pub(crate) struct PointerEventDispatch {
     pub(crate) node_id: usize,
     pub(crate) client_x: f32,
     pub(crate) client_y: f32,
-    pub(crate) is_down: bool,
+    pub(crate) event_type: &'static str,
+    pub(crate) buttons: u8,
 }
 
 impl DomBindingControls {
@@ -756,20 +760,15 @@ impl DomBindingControls {
         context: &Context,
         event: PointerEventDispatch,
     ) -> JsResult<u32> {
-        let event_type = if event.is_down {
-            "pointerdown"
-        } else {
-            "pointerup"
-        };
         context.with(|ctx| {
             self.dispatch_pointer_event.clone().restore(&ctx)?.call((
-                event_type,
+                event.event_type,
                 event.runtime_id,
                 event.generation_id,
                 event.node_id,
                 event.client_x,
                 event.client_y,
-                event.is_down,
+                u32::from(event.buttons),
             ))
         })
     }

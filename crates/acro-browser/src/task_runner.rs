@@ -569,12 +569,12 @@ impl PageTaskRunner {
                 | BrowserTaskEvent::KeyboardActivate { target, .. }
                 | BrowserTaskEvent::KeyDown { target, .. }
                 | BrowserTaskEvent::KeyUp { target, .. }
+                | BrowserTaskEvent::PointerMove { target, .. }
                 | BrowserTaskEvent::PointerDown { target, .. }
                 | BrowserTaskEvent::PointerUp { target, .. }
                 | BrowserTaskEvent::SetTextInputCaret { target, .. }
                 | BrowserTaskEvent::SetTextInputSelection { target, .. }
                 | BrowserTaskEvent::TextInput { target, .. } => Some(target),
-                BrowserTaskEvent::PointerMove { .. } => None,
             };
             let disabled_form_control_task = form_control_target.is_some_and(|target| {
                 matches!(
@@ -1590,6 +1590,14 @@ mod tests {
                 BrowserTaskEvent::PointerDown {
                     target: button,
                     client_position: acro_geometry::Point::new(1.0, 2.0),
+                },
+            ),
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::PointerMove {
+                    target: button,
+                    client_position: acro_geometry::Point::new(2.0, 3.0),
+                    primary_button_pressed: false,
                 },
             ),
             BrowserTask::new(

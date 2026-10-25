@@ -14,5 +14,9 @@ rquickjs = { git = "https://github.com/DelSkayn/rquickjs.git", rev = "c0bef90967
 name = "evaluation"
 harness = false
 
+[[bench]]
+name = "pointermove"
+harness = false
+
 [lints]
 workspace = true

@@ -569,7 +569,7 @@ impl ScriptRuntime {
         client_x: f32,
         client_y: f32,
     ) -> Result<bool, ScriptError> {
-        self.dispatch_pointer_event(target, client_x, client_y, true)
+        self.dispatch_pointer_event(target, client_x, client_y, "pointerdown", 1)
     }
 
     /// Dispatches one cancelable primary-mouse `pointerup` with finite client coordinates.
@@ -579,7 +579,24 @@ impl ScriptRuntime {
         client_x: f32,
         client_y: f32,
     ) -> Result<bool, ScriptError> {
-        self.dispatch_pointer_event(target, client_x, client_y, false)
+        self.dispatch_pointer_event(target, client_x, client_y, "pointerup", 0)
+    }
+
+    /// Dispatches one cancelable primary-mouse `pointermove` with finite client coordinates.
+    pub fn dispatch_pointer_move(
+        &mut self,
+        target: NodeId,
+        client_x: f32,
+        client_y: f32,
+        primary_button_pressed: bool,
+    ) -> Result<bool, ScriptError> {
+        self.dispatch_pointer_event(
+            target,
+            client_x,
+            client_y,
+            "pointermove",
+            u8::from(primary_button_pressed),
+        )
     }
 
     fn dispatch_pointer_event(
@@ -587,7 +604,8 @@ impl ScriptRuntime {
         target: NodeId,
         client_x: f32,
         client_y: f32,
-        is_down: bool,
+        event_type: &'static str,
+        buttons: u8,
     ) -> Result<bool, ScriptError> {
         if !client_x.is_finite() || !client_y.is_finite() {
             return Err(ScriptError::InvalidPointerCoordinates);
@@ -608,7 +626,8 @@ impl ScriptRuntime {
                 node_id: node,
                 client_x,
                 client_y,
-                is_down,
+                event_type,
+                buttons,
             },
         );
         let interrupted = self.interrupt_state.get().tripped;
@@ -2712,7 +2731,7 @@ mod tests {
         runtime.bind_document(document).expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.trace = []; globalThis.action = document.getElementById('action'); const middle = document.getElementById('middle'); const outer = document.getElementById('outer'); globalThis.lastPointerEvent = null; action.addEventListener('pointerdown', function(event) { lastPointerEvent = event; event.preventDefault(); trace.push(['action', event.type, event.pointerId, event.pointerType, event.isPrimary, event.button, event.buttons, event.clientX, event.clientY, event.width, event.height, event.pressure, event.target === action, event.currentTarget === action, this === action, event.bubbles, event.cancelable, event.defaultPrevented, Object.isFrozen(event)].join(':')); }); middle.addEventListener('pointerdown', function(event) { trace.push(['middle', event.target === action, event.currentTarget === middle, this === middle].join(':')); }); outer.addEventListener('pointerdown', function(event) { trace.push(['outer', event.target === action, event.currentTarget === outer, this === outer].join(':')); }); action.addEventListener('pointerup', function(event) { lastPointerEvent = event; trace.push(['up', event.type, event.pointerId, event.pointerType, event.isPrimary, event.button, event.buttons, event.clientX, event.clientY, event.pressure, event.cancelable].join(':')); }); action.addEventListener('click', () => trace.push('click'))"
+                "globalThis.trace = []; globalThis.action = document.getElementById('action'); const middle = document.getElementById('middle'); const outer = document.getElementById('outer'); globalThis.lastPointerEvent = null; action.addEventListener('pointerdown', function(event) { lastPointerEvent = event; event.preventDefault(); trace.push(['action', event.type, event.pointerId, event.pointerType, event.isPrimary, event.composed, event.button, event.buttons, event.clientX, event.clientY, event.width, event.height, event.pressure, event.target === action, event.currentTarget === action, this === action, event.bubbles, event.cancelable, event.defaultPrevented, Object.isFrozen(event)].join(':')); }); middle.addEventListener('pointerdown', function(event) { trace.push(['middle', event.target === action, event.currentTarget === middle, this === middle].join(':')); }); outer.addEventListener('pointerdown', function(event) { trace.push(['outer', event.target === action, event.currentTarget === outer, this === outer].join(':')); }); action.addEventListener('pointerup', function(event) { lastPointerEvent = event; trace.push(['up', event.type, event.pointerId, event.pointerType, event.isPrimary, event.composed, event.button, event.buttons, event.clientX, event.clientY, event.pressure, event.cancelable].join(':')); }); action.addEventListener('click', () => trace.push('click'))"
             ),
             Ok(ScriptValue::Undefined)
         );
@@ -2725,7 +2744,38 @@ mod tests {
                 "trace.join('|') + '|' + (lastPointerEvent.currentTarget === null)"
             ),
             Ok(ScriptValue::String(
-                "action:pointerdown:1:mouse:true:0:1:12.5:4.25:1:1:0.5:true:true:true:true:true:true:true|middle:true:true:true|outer:true:true:true|up:pointerup:1:mouse:true:0:0:15:9:0:true|click|true".into()
+                "action:pointerdown:1:mouse:true:true:0:1:12.5:4.25:1:1:0.5:true:true:true:true:true:true:true|middle:true:true:true|outer:true:true:true|up:pointerup:1:mouse:true:true:0:0:15:9:0:true|click|true".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn pointermove_bubbles_with_primary_mouse_button_state() {
+        let (document, action) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.trace = []; globalThis.action = document.getElementById('action'); const middle = document.getElementById('middle'); const outer = document.getElementById('outer'); globalThis.lastPointerEvent = null; action.addEventListener('pointermove', function(event) { lastPointerEvent = event; event.preventDefault(); trace.push(['action', event.type, event.pointerId, event.pointerType, event.isPrimary, event.composed, event.button, event.buttons, event.clientX, event.clientY, event.pressure, event.bubbles, event.cancelable, event.defaultPrevented, event.target === action, event.currentTarget === action, this === action, Object.isFrozen(event)].join(':')); }); middle.addEventListener('pointermove', function(event) { trace.push(['middle', event.target === action, event.currentTarget === middle, this === middle].join(':')); }); outer.addEventListener('pointermove', event => trace.push(['outer', event.target === action, event.currentTarget === outer].join(':')));"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(
+            runtime.dispatch_pointer_move(action, 12.5, 4.25, false),
+            Ok(true)
+        );
+        assert_eq!(
+            runtime.dispatch_pointer_move(action, 15.0, 9.0, true),
+            Ok(true)
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "trace.join('|') + '|' + (lastPointerEvent.currentTarget === null)"
+            ),
+            Ok(ScriptValue::String(
+                "action:pointermove:1:mouse:true:true:-1:0:12.5:4.25:0:true:true:true:true:true:true:true|middle:true:true:true|outer:true:true|action:pointermove:1:mouse:true:true:-1:1:15:9:0.5:true:true:true:true:true:true:true|middle:true:true:true|outer:true:true|true"
+                    .into()
             ))
         );
     }
@@ -2752,6 +2802,10 @@ mod tests {
         );
         assert_eq!(
             runtime.dispatch_pointer_up(action, f32::NAN, 0.0),
+            Err(ScriptError::InvalidPointerCoordinates)
+        );
+        assert_eq!(
+            runtime.dispatch_pointer_move(action, 0.0, f32::INFINITY, false),
             Err(ScriptError::InvalidPointerCoordinates)
         );
         assert_eq!(
@@ -3017,8 +3071,8 @@ mod tests {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
         let source = format!(
-            "globalThis.calls = 0; const action = document.getElementById('action'); const duplicate = () => calls++; action.addEventListener('click', duplicate); action.addEventListener('click', duplicate); for (let index = 1; index < {}; index++) action.addEventListener('click', () => calls++); action.addEventListener('keydown', duplicate); action.addEventListener('keyup', duplicate); const keyListener = event => {{ calls++; globalThis.lastKey = event.key; }}; action.addEventListener('keyup', keyListener); action.addEventListener('input', () => calls++); action.addEventListener('beforeinput', () => calls++); action.addEventListener('pointerdown', duplicate); action.addEventListener('pointerup', duplicate); let limited = false; try {{ action.addEventListener('change', () => calls++); }} catch (error) {{ limited = error instanceof RangeError; }} action.removeEventListener('click', duplicate); action.addEventListener('change', () => calls++); limited",
-            MAX_EVENT_LISTENERS_PER_DOCUMENT - 7
+            "globalThis.calls = 0; const action = document.getElementById('action'); const duplicate = () => calls++; action.addEventListener('click', duplicate); action.addEventListener('click', duplicate); for (let index = 1; index < {}; index++) action.addEventListener('click', () => calls++); action.addEventListener('keydown', duplicate); action.addEventListener('keyup', duplicate); const keyListener = event => {{ calls++; globalThis.lastKey = event.key; }}; action.addEventListener('keyup', keyListener); action.addEventListener('input', () => calls++); action.addEventListener('beforeinput', () => calls++); action.addEventListener('pointermove', duplicate); action.addEventListener('pointerdown', duplicate); action.addEventListener('pointerup', duplicate); let limited = false; try {{ action.addEventListener('change', () => calls++); }} catch (error) {{ limited = error instanceof RangeError; }} action.removeEventListener('click', duplicate); action.addEventListener('change', () => calls++); limited",
+            MAX_EVENT_LISTENERS_PER_DOCUMENT - 8
         );
 
         assert_eq!(runtime.evaluate(&source), Ok(ScriptValue::Boolean(true)));
