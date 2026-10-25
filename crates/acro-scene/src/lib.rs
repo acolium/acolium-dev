@@ -1941,6 +1941,43 @@ mod tests {
     }
 
     #[test]
+    fn percentage_flex_gap_moves_link_hit_regions_with_painted_items() {
+        let document = parse(
+            "<nav style='display:flex;width:100px;height:20px;gap:10%'><a href='/first' style='width:20px;height:10px'>A</a><a href='/second' style='width:20px;height:10px'>B</a></nav>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 60.0), &FixedMeasurer).unwrap();
+        let first = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.link_target.as_deref() == Some("/first"))
+            .unwrap();
+        let second = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.link_target.as_deref() == Some("/second"))
+            .unwrap();
+        assert_eq!(second.rect.origin.x - first.rect.origin.x, 30.0);
+
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::build_display_list(&layout));
+        for (fragment, expected_target) in [(first, "/first"), (second, "/second")] {
+            let point = Point::new(
+                fragment.rect.origin.x + fragment.rect.size.width / 2.0,
+                fragment.rect.origin.y + fragment.rect.size.height / 2.0,
+            );
+            let (link, cursor) = scene.hit_test_link_and_cursor(point, Point::default());
+            assert_eq!(
+                link.map(|region| region.target.as_ref()),
+                Some(expected_target)
+            );
+            assert_eq!(cursor, Cursor::Pointer);
+        }
+    }
+
+    #[test]
     fn wrapped_auto_height_flex_links_hit_their_painted_lines() {
         let document = parse(
             "<nav style='display:flex;flex-wrap:wrap;width:120px;column-gap:8px;row-gap:6px;justify-content:space-evenly;align-items:center'><a href='/first' style='width:60px;height:20px'>First</a><a href='/second' style='width:50px;height:30px'>Second</a><a href='/third' style='width:60px;height:12px'>Third</a><a href='/fourth' style='width:50px;height:24px'>Fourth</a></nav>",

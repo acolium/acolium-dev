@@ -42,7 +42,14 @@ fn run_case(case: &str, item_count: usize, options: CaseOptions, order_items: bo
     } else {
         ""
     };
-    let gap = if options.gap { "gap:8px;" } else { "" };
+    let gap = match case {
+        "flex-gap-percent" => "gap:2%;",
+        "flex-gap-percent-pixel" => "gap:8px;",
+        "flex-wrap-gap-percent" => "row-gap:0;column-gap:6.6666667%;",
+        "flex-wrap-gap-percent-pixel" => "row-gap:0;column-gap:8px;",
+        _ if options.gap => "gap:8px;",
+        _ => "",
+    };
     let width = if options.wrapped {
         120
     } else if options.grow {
@@ -233,6 +240,36 @@ fn main() {
             },
         ),
         (
+            "flex-gap-percent",
+            CaseOptions {
+                display: "flex",
+                definite_height: true,
+                gap: false,
+                grow: false,
+                basis: false,
+                shrink: false,
+                overflow: false,
+                wrapped: false,
+                wrap_reverse: false,
+                row_reverse: false,
+            },
+        ),
+        (
+            "flex-gap-percent-pixel",
+            CaseOptions {
+                display: "flex",
+                definite_height: true,
+                gap: false,
+                grow: false,
+                basis: false,
+                shrink: false,
+                overflow: false,
+                wrapped: false,
+                wrap_reverse: false,
+                row_reverse: false,
+            },
+        ),
+        (
             "flex-wrap",
             CaseOptions {
                 display: "flex",
@@ -298,6 +335,36 @@ fn main() {
                 display: "flex",
                 definite_height: false,
                 gap: true,
+                grow: false,
+                basis: false,
+                shrink: false,
+                overflow: false,
+                wrapped: true,
+                wrap_reverse: false,
+                row_reverse: false,
+            },
+        ),
+        (
+            "flex-wrap-gap-percent",
+            CaseOptions {
+                display: "flex",
+                definite_height: false,
+                gap: false,
+                grow: false,
+                basis: false,
+                shrink: false,
+                overflow: false,
+                wrapped: true,
+                wrap_reverse: false,
+                row_reverse: false,
+            },
+        ),
+        (
+            "flex-wrap-gap-percent-pixel",
+            CaseOptions {
+                display: "flex",
+                definite_height: false,
+                gap: false,
                 grow: false,
                 basis: false,
                 shrink: false,

@@ -73,8 +73,8 @@ pub(super) enum Property {
     AlignContent(AlignContent),
     AlignItems(AlignItems),
     AlignSelf(AlignSelf),
-    RowGap(f32),
-    ColumnGap(f32),
+    RowGap(LengthPercentage),
+    ColumnGap(LengthPercentage),
     Cursor(Cursor),
     BoxSizing(BoxSizing),
     TextAlign(TextAlign),
@@ -3600,8 +3600,7 @@ fn parse_important_annotation(source: &str) -> (&str, bool) {
 }
 
 fn parse_gap_shorthand(source: &str) -> Vec<Property> {
-    let values = source
-        .split_ascii_whitespace()
+    let values = split_css_whitespace(source)
         .map(parse_gap_value)
         .collect::<Option<Vec<_>>>();
     let Some(values) = values.filter(|values| (1..=2).contains(&values.len())) else {
@@ -3612,11 +3611,11 @@ fn parse_gap_shorthand(source: &str) -> Vec<Property> {
     vec![Property::RowGap(row_gap), Property::ColumnGap(column_gap)]
 }
 
-fn parse_gap_value(source: &str) -> Option<f32> {
+fn parse_gap_value(source: &str) -> Option<LengthPercentage> {
     if source.eq_ignore_ascii_case("normal") {
-        Some(0.0)
+        Some(LengthPercentage::Length(0.0))
     } else {
-        parse_length(source, false)
+        parse_length_percentage(source, false)
     }
 }
 
@@ -5524,17 +5523,27 @@ mod tests {
     fn parses_gap_longhands_shorthand_and_ignores_unsupported_values_atomically() {
         assert_eq!(
             parse_declarations(
-                "gap: 4px; gap: 5px 8px; row-gap: 3px; column-gap: 2px; gap: normal; row-gap: -1px; column-gap: 12%; gap: 2px 3%; gap: 1px 2px 3px;"
+                "gap: 4px; gap: 5px 8px; row-gap: 3px; column-gap: 2px; gap: normal; gap: 0; row-gap: -1px; column-gap: 12%; gap: 2px 3%; gap: 1px 2px 3px; gap: 25% 50%; row-gap: 125%; column-gap: -3%; row-gap: 1e39%; column-gap: NaN%; gap: 3px\x0c4px; gap: 3px\x0b4px;"
             ),
             [
-                Property::RowGap(4.0),
-                Property::ColumnGap(4.0),
-                Property::RowGap(5.0),
-                Property::ColumnGap(8.0),
-                Property::RowGap(3.0),
-                Property::ColumnGap(2.0),
-                Property::RowGap(0.0),
-                Property::ColumnGap(0.0),
+                Property::RowGap(LengthPercentage::Length(4.0)),
+                Property::ColumnGap(LengthPercentage::Length(4.0)),
+                Property::RowGap(LengthPercentage::Length(5.0)),
+                Property::ColumnGap(LengthPercentage::Length(8.0)),
+                Property::RowGap(LengthPercentage::Length(3.0)),
+                Property::ColumnGap(LengthPercentage::Length(2.0)),
+                Property::RowGap(LengthPercentage::Length(0.0)),
+                Property::ColumnGap(LengthPercentage::Length(0.0)),
+                Property::RowGap(LengthPercentage::Length(0.0)),
+                Property::ColumnGap(LengthPercentage::Length(0.0)),
+                Property::ColumnGap(LengthPercentage::Percentage(12.0)),
+                Property::RowGap(LengthPercentage::Length(2.0)),
+                Property::ColumnGap(LengthPercentage::Percentage(3.0)),
+                Property::RowGap(LengthPercentage::Percentage(25.0)),
+                Property::ColumnGap(LengthPercentage::Percentage(50.0)),
+                Property::RowGap(LengthPercentage::Percentage(125.0)),
+                Property::RowGap(LengthPercentage::Length(3.0)),
+                Property::ColumnGap(LengthPercentage::Length(4.0)),
             ]
         );
     }

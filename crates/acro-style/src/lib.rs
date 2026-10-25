@@ -642,8 +642,8 @@ pub struct ComputedStyle {
     pub align_content: AlignContent,
     pub align_items: AlignItems,
     pub align_self: AlignSelf,
-    pub row_gap: f32,
-    pub column_gap: f32,
+    pub row_gap: LengthPercentage,
+    pub column_gap: LengthPercentage,
     pub cursor: Cursor,
     pub box_sizing: BoxSizing,
     pub text_align: TextAlign,
@@ -702,8 +702,8 @@ impl Default for ComputedStyle {
             align_content: AlignContent::Stretch,
             align_items: AlignItems::Stretch,
             align_self: AlignSelf::Auto,
-            row_gap: 0.0,
-            column_gap: 0.0,
+            row_gap: LengthPercentage::Length(0.0),
+            column_gap: LengthPercentage::Length(0.0),
             cursor: Cursor::Auto,
             box_sizing: BoxSizing::ContentBox,
             text_align: TextAlign::Left,
@@ -2382,7 +2382,7 @@ mod tests {
     #[test]
     fn flex_gap_shorthand_and_longhands_follow_cascade_order() {
         let document = parse(
-            "<style>.row{gap:4px 9px;column-gap:11px;gap:7px;row-gap:3px}</style><div id='row' class='row' style='column-gap:13px'><span id='child'></span></div><div id='normal' style='gap:normal'></div><div id='default'></div>",
+            "<style>.row{gap:4px 9px;column-gap:11px;gap:7px;row-gap:3px}#important{row-gap:75%!important}</style><div id='row' class='row' style='column-gap:13px'><span id='child'></span></div><div id='normal' style='gap:normal'></div><div id='percentage' style='gap:25% 50%;column-gap:60%'></div><div id='important' style='row-gap:10%'></div><div id='parent' style='gap:20%'><span id='percent-child'></span></div><div id='default'></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -2397,20 +2397,31 @@ mod tests {
         };
 
         let row = styles.get(node_with_id("row"));
-        assert_eq!(row.row_gap, 3.0);
-        assert_eq!(row.column_gap, 13.0);
+        assert_eq!(row.row_gap, LengthPercentage::Length(3.0));
+        assert_eq!(row.column_gap, LengthPercentage::Length(13.0));
 
         let child = styles.get(node_with_id("child"));
-        assert_eq!(child.row_gap, 0.0);
-        assert_eq!(child.column_gap, 0.0);
+        assert_eq!(child.row_gap, LengthPercentage::Length(0.0));
+        assert_eq!(child.column_gap, LengthPercentage::Length(0.0));
 
         let normal = styles.get(node_with_id("normal"));
-        assert_eq!(normal.row_gap, 0.0);
-        assert_eq!(normal.column_gap, 0.0);
+        assert_eq!(normal.row_gap, LengthPercentage::Length(0.0));
+        assert_eq!(normal.column_gap, LengthPercentage::Length(0.0));
+
+        let percentage = styles.get(node_with_id("percentage"));
+        assert_eq!(percentage.row_gap, LengthPercentage::Percentage(25.0));
+        assert_eq!(percentage.column_gap, LengthPercentage::Percentage(60.0));
+
+        let important = styles.get(node_with_id("important"));
+        assert_eq!(important.row_gap, LengthPercentage::Percentage(75.0));
+
+        let percent_child = styles.get(node_with_id("percent-child"));
+        assert_eq!(percent_child.row_gap, LengthPercentage::Length(0.0));
+        assert_eq!(percent_child.column_gap, LengthPercentage::Length(0.0));
 
         let default = styles.get(node_with_id("default"));
-        assert_eq!(default.row_gap, 0.0);
-        assert_eq!(default.column_gap, 0.0);
+        assert_eq!(default.row_gap, LengthPercentage::Length(0.0));
+        assert_eq!(default.column_gap, LengthPercentage::Length(0.0));
     }
 
     #[test]

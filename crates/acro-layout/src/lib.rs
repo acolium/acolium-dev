@@ -559,6 +559,12 @@ struct FlexContext {
 }
 
 #[derive(Clone, Copy)]
+struct FlexGaps {
+    row: f32,
+    column: f32,
+}
+
+#[derive(Clone, Copy)]
 struct FlexOrdering<'a> {
     indices: &'a [usize],
     capacity_bytes: usize,
@@ -2742,6 +2748,7 @@ fn build_flex_context(
     if wraps && (minimum_content_height > 0.0 || style.max_height.is_some()) {
         return None;
     }
+    let gaps = resolve_flex_gaps(style, content_width, definite_content_height, wraps)?;
 
     let mut items = Vec::new();
     let mut total_width = 0.0_f32;
@@ -3064,6 +3071,7 @@ fn build_flex_context(
             content_start,
             content_width,
             style,
+            gaps,
             items,
             definite_content_height,
             FlexOrdering {
@@ -3090,7 +3098,7 @@ fn build_flex_context(
 
     let item_count = items.len();
     let fixed_gap_count = item_count.saturating_sub(1) as f32;
-    let fixed_gap_space = style.column_gap * fixed_gap_count;
+    let fixed_gap_space = gaps.column * fixed_gap_count;
     if !fixed_gap_space.is_finite() {
         return None;
     }
@@ -3214,7 +3222,7 @@ fn build_flex_context(
             return None;
         }
         if position < item_count.saturating_sub(1) {
-            cursor_x += item.width + style.column_gap + between_space;
+            cursor_x += item.width + gaps.column + between_space;
             if !cursor_x.is_finite() {
                 return None;
             }
@@ -3238,20 +3246,18 @@ fn build_flex_context(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_wrapped_flex_context(
     node_id: NodeId,
     content_start: Point,
     content_width: f32,
     style: ComputedStyle,
+    gaps: FlexGaps,
     mut items: Vec<FlexItem>,
     definite_content_height: Option<f32>,
     ordering: FlexOrdering<'_>,
 ) -> Option<FlexContext> {
-    if !style.row_gap.is_finite()
-        || style.row_gap < 0.0
-        || !style.column_gap.is_finite()
-        || style.column_gap < 0.0
-    {
+    if !gaps.row.is_finite() || gaps.row < 0.0 || !gaps.column.is_finite() || gaps.column < 0.0 {
         return None;
     }
 
@@ -3267,7 +3273,7 @@ fn build_wrapped_flex_context(
         let next_width = if index == line_start {
             item.width
         } else {
-            line_width + style.column_gap + item.width
+            line_width + gaps.column + item.width
         };
         if !next_width.is_finite() {
             return None;
@@ -3285,9 +3291,10 @@ fn build_wrapped_flex_context(
                 },
                 content_width,
                 style,
+                gaps,
             )?;
             line_count += 1;
-            let line_advance = line_height + style.row_gap;
+            let line_advance = line_height + gaps.row;
             content_height += line_advance;
             line_y += line_advance;
             if !content_height.is_finite() || !line_y.is_finite() {
@@ -3315,6 +3322,7 @@ fn build_wrapped_flex_context(
             },
             content_width,
             style,
+            gaps,
         )?;
         content_height += line_height;
         line_count += 1;
@@ -3337,6 +3345,7 @@ fn build_wrapped_flex_context(
             content_width,
             definite_height,
             style,
+            gaps,
             initial_offset,
             between_space,
             line_stretch,
@@ -3368,6 +3377,27 @@ fn build_wrapped_flex_context(
         order_capacity_bytes: ordering.capacity_bytes,
         paint_order_changed: ordering.changed,
     })
+}
+
+fn resolve_flex_gaps(
+    style: ComputedStyle,
+    content_width: f32,
+    definite_content_height: Option<f32>,
+    wraps: bool,
+) -> Option<FlexGaps> {
+    let column = style.column_gap.resolve(content_width)?;
+    let row = if !wraps {
+        0.0
+    } else {
+        match style.row_gap {
+            LengthPercentage::Length(value) => value,
+            LengthPercentage::Percentage(_) => {
+                definite_content_height.map_or(Some(0.0), |height| style.row_gap.resolve(height))?
+            }
+        }
+    };
+    (row.is_finite() && row >= 0.0 && column.is_finite() && column >= 0.0)
+        .then_some(FlexGaps { row, column })
 }
 
 fn align_content_distribution(
@@ -3402,6 +3432,7 @@ fn reposition_wrapped_flex_lines(
     content_width: f32,
     container_height: f32,
     style: ComputedStyle,
+    gaps: FlexGaps,
     initial_offset: f32,
     between_space: f32,
     line_stretch: f32,
@@ -3421,7 +3452,7 @@ fn reposition_wrapped_flex_lines(
     while position <= items.len() {
         let next_width = if position < items.len() {
             let next_item = items[flex_item_index(ordered_items, position)];
-            line_width + style.column_gap + next_item.width
+            line_width + gaps.column + next_item.width
         } else {
             f32::INFINITY
         };
@@ -3455,8 +3486,9 @@ fn reposition_wrapped_flex_lines(
                 },
                 content_width,
                 style,
+                gaps,
             )?;
-            line_offset += line_height + line_stretch + style.row_gap;
+            line_offset += line_height + line_stretch + gaps.row;
             if !line_offset.is_finite() {
                 return None;
             }
@@ -3531,6 +3563,7 @@ fn position_wrapped_flex_line(
     line: FlexLine,
     content_width: f32,
     style: ComputedStyle,
+    gaps: FlexGaps,
 ) -> Option<()> {
     if line.start >= line.end {
         return Some(());
@@ -3565,7 +3598,7 @@ fn position_wrapped_flex_line(
             return None;
         }
         if index + 1 < item_count {
-            cursor_x += item.width + style.column_gap + between_space;
+            cursor_x += item.width + gaps.column + between_space;
             if !cursor_x.is_finite() {
                 return None;
             }
@@ -8090,6 +8123,33 @@ mod tests {
         assert_eq!(rect("first"), Rect::new(0.0, 20.0, 20.0, 10.0));
         assert_eq!(rect("second"), Rect::new(32.0, 20.0, 20.0, 20.0));
         assert_eq!(rect("after").origin.y, 40.0);
+    }
+
+    #[test]
+    fn percentage_flex_gaps_use_container_content_dimensions() {
+        let document = parse(
+            "<div id='single' style='display:flex;width:100px;height:40px;gap:10%'><div id='single-first' style='width:20px;height:10px'></div><div id='single-second' style='width:20px;height:10px'></div></div><div id='auto' style='display:flex;flex-wrap:wrap;width:40px;column-gap:10%;row-gap:50%'><div id='auto-first' style='width:18px;height:10px'></div><div id='auto-second' style='width:18px;height:10px'></div><div id='auto-third' style='width:18px;height:10px'></div></div><div id='fixed' style='display:flex;flex-wrap:wrap;width:50px;height:50px;box-sizing:border-box;padding:5px;border:1px solid;column-gap:10%;row-gap:50%;align-content:flex-start'><div id='fixed-first' style='width:17px;height:10px'></div><div id='fixed-second' style='width:17px;height:10px'></div><div id='fixed-third' style='width:17px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 160.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("single-first").origin.x, 0.0);
+        assert_eq!(rect("single-second").origin.x, 30.0);
+        assert_eq!(rect("auto-second").origin.y, 40.0);
+        assert_eq!(rect("auto-third").origin.y, 50.0);
+        assert_eq!(rect("auto").size.height, 20.0);
+        assert_eq!(rect("fixed-second").origin.y, 66.0);
+        assert_eq!(rect("fixed-third").origin.y, 95.0);
     }
 
     #[test]
