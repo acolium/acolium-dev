@@ -1941,7 +1941,11 @@ fn layout_document_with_tab_refinement_limit(
     output.peak_node_order_capacity_bytes = node_order
         .capacity()
         .saturating_mul(std::mem::size_of::<u32>())
-        .saturating_add(flex_paint_parents.capacity().div_ceil(u8::BITS as usize))
+        .saturating_add(
+            flex_paint_parents
+                .capacity()
+                .saturating_mul(std::mem::size_of::<bool>()),
+        )
         .saturating_add(
             clip_subtree_lengths
                 .capacity()
