@@ -870,6 +870,8 @@ fn push_outline_commands(commands: &mut Vec<DisplayCommand>, fragment: &acro_lay
     let rect = fragment.rect;
     if !outline.is_painted()
         || !width.is_finite()
+        || !outline.offset.is_finite()
+        || outline.offset.abs() > acro_style::MAX_OUTLINE_OFFSET_PX
         || !rect.origin.x.is_finite()
         || !rect.origin.y.is_finite()
         || !rect.size.width.is_finite()
@@ -880,82 +882,107 @@ fn push_outline_commands(commands: &mut Vec<DisplayCommand>, fragment: &acro_lay
         return;
     }
 
+    let horizontal_offset = outline.offset.max(-rect.size.width * 0.5);
+    let vertical_offset = outline.offset.max(-rect.size.height * 0.5);
+    let inner_rect = Rect::new(
+        rect.origin.x - horizontal_offset,
+        rect.origin.y - vertical_offset,
+        (rect.size.width + horizontal_offset * 2.0).max(0.0),
+        (rect.size.height + vertical_offset * 2.0).max(0.0),
+    );
+    let outer_x_offset = horizontal_offset + width;
+    let outer_y_offset = vertical_offset + width;
+    let outer_rect = Rect::new(
+        rect.origin.x - outer_x_offset,
+        rect.origin.y - outer_y_offset,
+        rect.size.width + outer_x_offset * 2.0,
+        rect.size.height + outer_y_offset * 2.0,
+    );
+    if !is_hittable_rect(outer_rect)
+        || !inner_rect.origin.x.is_finite()
+        || !inner_rect.origin.y.is_finite()
+        || !inner_rect.size.width.is_finite()
+        || !inner_rect.size.height.is_finite()
+    {
+        return;
+    }
+
     let rounded = fragment.border_radii.iter().any(|radius| {
         radius.x.is_finite() && radius.x > 0.0 || radius.y.is_finite() && radius.y > 0.0
     });
     if rounded {
-        let double_width = width * 2.0;
-        if !double_width.is_finite() {
-            return;
-        }
-        let outer_rect = Rect::new(
-            rect.origin.x - width,
-            rect.origin.y - width,
-            rect.size.width + double_width,
-            rect.size.height + double_width,
-        );
-        if !is_hittable_rect(outer_rect) {
-            return;
-        }
-        let outer_radii = fragment
-            .border_radii
-            .map(|radius| CornerRadius::new(radius.x.max(0.0) + width, radius.y.max(0.0) + width));
+        let inner_radii = fragment.border_radii.map(|radius| {
+            CornerRadius::new(
+                (radius.x.max(0.0) + horizontal_offset).max(0.0),
+                (radius.y.max(0.0) + vertical_offset).max(0.0),
+            )
+        });
+        let outer_radii =
+            inner_radii.map(|radius| CornerRadius::new(radius.x + width, radius.y + width));
         if outer_radii
             .iter()
+            .chain(inner_radii.iter())
             .any(|radius| !radius.x.is_finite() || !radius.y.is_finite())
         {
             return;
         }
         commands.push(DisplayCommand::FillRoundedBorder {
             outer: RoundedRect::masked(outer_rect, outer_radii, fragment.border_radius_corners),
-            inner: RoundedRect::masked(rect, fragment.border_radii, fragment.border_radius_corners),
+            inner: RoundedRect::masked(inner_rect, inner_radii, fragment.border_radius_corners),
             solid_sides: [true; 4],
             colors: [outline.color; 4],
         });
         return;
     }
 
-    let double_width = width * 2.0;
-    if !double_width.is_finite() {
+    let inner_right = inner_rect.origin.x + inner_rect.size.width;
+    let inner_bottom = inner_rect.origin.y + inner_rect.size.height;
+    let outer_right = outer_rect.origin.x + outer_rect.size.width;
+    let outer_bottom = outer_rect.origin.y + outer_rect.size.height;
+    if !inner_right.is_finite()
+        || !inner_bottom.is_finite()
+        || !outer_right.is_finite()
+        || !outer_bottom.is_finite()
+    {
         return;
     }
     push_outline_rect(
         commands,
         Rect::new(
-            rect.origin.x - width,
-            rect.origin.y - width,
-            rect.size.width + double_width,
-            width,
+            outer_rect.origin.x,
+            outer_rect.origin.y,
+            outer_rect.size.width,
+            inner_rect.origin.y - outer_rect.origin.y,
         ),
         outline.color,
     );
     push_outline_rect(
         commands,
         Rect::new(
-            rect.origin.x + rect.size.width,
-            rect.origin.y,
-            width,
-            rect.size.height,
+            inner_right,
+            inner_rect.origin.y,
+            outer_right - inner_right,
+            inner_rect.size.height,
         ),
         outline.color,
     );
     push_outline_rect(
         commands,
         Rect::new(
-            rect.origin.x - width,
-            rect.origin.y + rect.size.height,
-            rect.size.width + double_width,
-            width,
+            outer_rect.origin.x,
+            inner_bottom,
+            outer_rect.size.width,
+            outer_bottom - inner_bottom,
         ),
         outline.color,
     );
     push_outline_rect(
         commands,
         Rect::new(
-            rect.origin.x - width,
-            rect.origin.y,
-            width,
-            rect.size.height,
+            outer_rect.origin.x,
+            inner_rect.origin.y,
+            inner_rect.origin.x - outer_rect.origin.x,
+            inner_rect.size.height,
         ),
         outline.color,
     );
@@ -1642,7 +1669,7 @@ mod tests {
         let rounded_color = Color::rgb(101, 67, 33);
         let focused_color = Color::rgb(170, 187, 204);
         let document = parse(
-            "<style>#focused:focus{outline:2px solid #aabbcc}</style><div style='width:40px;height:20px;outline:2px solid #123456'>rect</div><div style='width:40px;height:20px;outline:2px solid #654321;border-radius:8px'>round</div><a id='focused' href='/focus' style='display:block;width:40px;height:20px'>focus</a>",
+            "<style>#focused:focus{outline:2px solid #aabbcc;outline-offset:3px}</style><div style='width:40px;height:20px;outline:2px solid #123456'>rect</div><div style='width:40px;height:20px;outline:2px solid #654321;border-radius:8px'>round</div><a id='focused' href='/focus' style='display:block;width:40px;height:20px'>focus</a>",
         )
         .unwrap();
         let focused_node = document
@@ -1686,6 +1713,11 @@ mod tests {
             rounded.rect.size.width + 4.0,
             rounded.rect.size.height + 4.0,
         );
+        let focused = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == focused_node && fragment.outline.is_painted())
+            .unwrap();
 
         assert_eq!(rectangular_strips.len(), 4);
         assert_eq!(
@@ -1751,6 +1783,146 @@ mod tests {
                 .count(),
             4
         );
+        assert!(display.commands.iter().any(|command| {
+            matches!(command,
+            DisplayCommand::FillRect { rect, color }
+                if *color == focused_color
+                    && *rect == acro_geometry::Rect::new(
+                        focused.rect.origin.x - 5.0,
+                        focused.rect.origin.y - 5.0,
+                        focused.rect.size.width + 10.0,
+                        2.0,
+                    ))
+        }));
+    }
+
+    #[test]
+    fn css_ui_outline_offset_moves_ring_and_clamps_negative_geometry() {
+        let positive_color = Color::rgb(30, 60, 90);
+        let negative_color = Color::rgb(90, 60, 30);
+        let clamped_color = Color::rgb(60, 30, 90);
+        let rounded_color = Color::rgb(90, 30, 60);
+        let document = parse(
+            "<div style='width:40px;height:20px;outline:2px solid #1e3c5a;outline-offset:3px'></div><div style='width:40px;height:20px;outline:2px solid #5a3c1e;outline-offset:-4px'></div><div style='width:40px;height:20px;outline:2px solid #3c1e5a;outline-offset:-100px'></div><div style='width:40px;height:20px;border-radius:8px;outline:2px solid #5a1e3c;outline-offset:3px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let fragment_for = |color| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.outline.color == color)
+                .unwrap()
+        };
+        let display = build_display_list(&layout);
+        let rects_for = |color| {
+            display
+                .commands
+                .iter()
+                .filter_map(|command| match command {
+                    DisplayCommand::FillRect {
+                        rect,
+                        color: command_color,
+                    } if *command_color == color => Some(*rect),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+
+        let positive = fragment_for(positive_color).rect;
+        assert_eq!(
+            rects_for(positive_color),
+            [
+                acro_geometry::Rect::new(
+                    positive.origin.x - 5.0,
+                    positive.origin.y - 5.0,
+                    positive.size.width + 10.0,
+                    2.0,
+                ),
+                acro_geometry::Rect::new(
+                    positive.origin.x + positive.size.width + 3.0,
+                    positive.origin.y - 3.0,
+                    2.0,
+                    positive.size.height + 6.0,
+                ),
+                acro_geometry::Rect::new(
+                    positive.origin.x - 5.0,
+                    positive.origin.y + positive.size.height + 3.0,
+                    positive.size.width + 10.0,
+                    2.0,
+                ),
+                acro_geometry::Rect::new(
+                    positive.origin.x - 5.0,
+                    positive.origin.y - 3.0,
+                    2.0,
+                    positive.size.height + 6.0,
+                ),
+            ]
+        );
+
+        let negative = fragment_for(negative_color).rect;
+        assert_eq!(
+            rects_for(negative_color),
+            [
+                acro_geometry::Rect::new(
+                    negative.origin.x + 2.0,
+                    negative.origin.y + 2.0,
+                    negative.size.width - 4.0,
+                    2.0,
+                ),
+                acro_geometry::Rect::new(
+                    negative.origin.x + negative.size.width - 4.0,
+                    negative.origin.y + 4.0,
+                    2.0,
+                    negative.size.height - 8.0,
+                ),
+                acro_geometry::Rect::new(
+                    negative.origin.x + 2.0,
+                    negative.origin.y + negative.size.height - 4.0,
+                    negative.size.width - 4.0,
+                    2.0,
+                ),
+                acro_geometry::Rect::new(
+                    negative.origin.x + 2.0,
+                    negative.origin.y + 4.0,
+                    2.0,
+                    negative.size.height - 8.0,
+                ),
+            ]
+        );
+
+        let clamped = fragment_for(clamped_color).rect;
+        assert_eq!(
+            rects_for(clamped_color),
+            [
+                acro_geometry::Rect::new(clamped.origin.x + 18.0, clamped.origin.y + 8.0, 4.0, 2.0),
+                acro_geometry::Rect::new(
+                    clamped.origin.x + 18.0,
+                    clamped.origin.y + 10.0,
+                    4.0,
+                    2.0
+                ),
+            ]
+        );
+
+        let rounded = fragment_for(rounded_color).rect;
+        assert!(display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::FillRoundedBorder { outer, inner, colors, .. }
+                if outer.rect == acro_geometry::Rect::new(
+                    rounded.origin.x - 5.0,
+                    rounded.origin.y - 5.0,
+                    rounded.size.width + 10.0,
+                    rounded.size.height + 10.0,
+                )
+                    && inner.rect == acro_geometry::Rect::new(
+                        rounded.origin.x - 3.0,
+                        rounded.origin.y - 3.0,
+                        rounded.size.width + 6.0,
+                        rounded.size.height + 6.0,
+                    )
+                    && *colors == [rounded_color; 4])));
     }
 
     #[test]

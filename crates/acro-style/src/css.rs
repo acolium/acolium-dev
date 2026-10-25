@@ -6,9 +6,9 @@ use acro_foundation::{Cursor, NodeId};
 
 use crate::{
     AlignItems, AlignSelf, BorderStyle, BoxSizing, Color, Display, FlexBasis, FlexWrap,
-    JustifyContent, LengthPercentage, LineHeight, MAX_OUTLINE_WIDTH_PX, MediaViewport,
-    OutlineStyle, Overflow, OverflowWrap, Position, RadiusPair, TabSize, TextAlign, VerticalAlign,
-    Visibility, WhiteSpace, WordBreak,
+    JustifyContent, LengthPercentage, LineHeight, MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX,
+    MediaViewport, OutlineStyle, Overflow, OverflowWrap, Position, RadiusPair, TabSize, TextAlign,
+    VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -25,6 +25,7 @@ pub(super) enum Property {
     OutlineColor(Option<Color>),
     OutlineStyle(OutlineStyle),
     OutlineWidth(f32),
+    OutlineOffset(f32),
     BorderColor([Option<Color>; 4]),
     BorderTopColor(Option<Color>),
     BorderRightColor(Option<Color>),
@@ -3013,6 +3014,10 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::OutlineWidth)
                 .into_iter()
                 .collect(),
+            "outline-offset" => parse_outline_offset_value(value)
+                .map(Property::OutlineOffset)
+                .into_iter()
+                .collect(),
             "outline" => parse_outline_shorthand(value)
                 .map(|properties| properties.into_iter().collect())
                 .unwrap_or_default(),
@@ -3711,6 +3716,10 @@ fn parse_border_width_value(source: &str) -> Option<f32> {
 
 fn parse_outline_width_value(source: &str) -> Option<f32> {
     parse_border_width_value(source).filter(|width| *width <= MAX_OUTLINE_WIDTH_PX)
+}
+
+fn parse_outline_offset_value(source: &str) -> Option<f32> {
+    parse_length(source, true).filter(|offset| offset.abs() <= MAX_OUTLINE_OFFSET_PX)
 }
 
 fn parse_outline_shorthand(source: &str) -> Option<[Property; 3]> {
@@ -5018,9 +5027,28 @@ mod tests {
     }
 
     #[test]
+    fn parses_bounded_signed_css_ui_outline_offsets() {
+        assert_eq!(
+            parse_declarations(
+                "outline-offset: 2px; outline-offset: -4px; outline-offset: 0; outline-offset: +1px;"
+            ),
+            [
+                Property::OutlineOffset(2.0),
+                Property::OutlineOffset(-4.0),
+                Property::OutlineOffset(0.0),
+                Property::OutlineOffset(1.0),
+            ]
+        );
+        assert!(parse_declarations(
+            "outline-offset: -4097px; outline-offset: 4097px; outline-offset: 2em; outline-offset: auto;"
+        )
+        .is_empty());
+    }
+
+    #[test]
     fn rejects_unsupported_or_unbounded_outline_components_atomically() {
         assert!(parse_declarations(
-            "outline: hidden; outline: dashed; outline-style: dotted; outline-width: -1px; outline-width: 4097px; outline-offset: 2px;"
+            "outline: hidden; outline: dashed; outline-style: dotted; outline-width: -1px; outline-width: 4097px;"
         )
         .is_empty());
     }

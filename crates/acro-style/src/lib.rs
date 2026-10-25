@@ -215,10 +215,12 @@ pub enum OutlineStyle {
 }
 
 pub const MAX_OUTLINE_WIDTH_PX: f32 = 4_096.0;
+pub const MAX_OUTLINE_OFFSET_PX: f32 = 4_096.0;
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct Outline {
     pub width: f32,
+    pub offset: f32,
     pub color: Color,
     pub style: OutlineStyle,
     color_is_current: bool,
@@ -229,6 +231,7 @@ impl fmt::Debug for Outline {
         formatter
             .debug_struct("Outline")
             .field("width", &self.width)
+            .field("offset", &self.offset)
             .field("color", &self.color)
             .field("style", &self.style)
             .finish()
@@ -239,6 +242,7 @@ impl Default for Outline {
     fn default() -> Self {
         Self {
             width: 3.0,
+            offset: 0.0,
             color: Color::BLACK,
             style: OutlineStyle::None,
             color_is_current: true,
@@ -1304,6 +1308,7 @@ fn apply_property(
         Property::OutlineColor(value) => style.outline.set_color(value),
         Property::OutlineStyle(value) => style.outline.style = value,
         Property::OutlineWidth(value) => style.outline.width = value,
+        Property::OutlineOffset(value) => style.outline.offset = value,
         Property::BorderColor(values) => style.border.set_colors(values),
         Property::BorderTopColor(value) => style.border.set_color(0, value),
         Property::BorderRightColor(value) => style.border.set_color(1, value),
@@ -2502,7 +2507,7 @@ mod tests {
     #[test]
     fn css_ui_outline_shorthand_cascades_current_color_without_inheriting() {
         let document = parse(
-            "<style>#target { color:#123456; outline: 2px solid currentColor } #reset { color:red; outline:5px solid blue; outline:none }</style><div id='target'><span id='child'>text</span></div><div id='reset'></div>",
+            "<style>#target { color:#123456; outline: 2px solid currentColor; outline-offset:4px } #reset { color:red; outline:5px solid blue; outline-offset:-3px; outline:none }</style><div id='target'><span id='child'>text</span></div><div id='reset'></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -2511,13 +2516,17 @@ mod tests {
         let reset = styles.get(node_with_id(&document, "reset"));
 
         assert_eq!(target.outline.width, 2.0);
+        assert_eq!(target.outline.offset, 4.0);
         assert_eq!(target.outline.style, OutlineStyle::Solid);
         assert_eq!(target.outline.color, Color::rgb(18, 52, 86));
         assert!(target.outline.is_painted());
         assert_eq!(child.outline.style, OutlineStyle::None);
+        assert_eq!(child.outline.offset, 0.0);
         assert_eq!(reset.outline.width, 3.0);
+        assert_eq!(reset.outline.offset, -3.0);
         assert_eq!(reset.outline.style, OutlineStyle::None);
         assert_eq!(reset.outline.color, Color::rgb(255, 0, 0));
+        assert_eq!(ComputedStyle::default().outline.offset, 0.0);
     }
 
     #[test]

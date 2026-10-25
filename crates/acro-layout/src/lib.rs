@@ -10703,7 +10703,7 @@ mod tests {
 
         let (plain, plain_boxes, plain_parent, plain_text, _) = render("");
         let (outlined, outlined_boxes, outlined_parent, outlined_text, outlined_states) =
-            render("outline:2px solid red;");
+            render("outline:2px solid red;outline-offset:3px;");
 
         assert_eq!(logical_lines(&plain), logical_lines(&outlined));
         assert_eq!(plain_boxes, outlined_boxes);
