@@ -5,14 +5,26 @@ Date: 2026-10-26
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Latest code commit: `cc10deca24b2404e88e35926b99586133212cbed` (`dom: resolve explicit radio form owners`), after `3067390c86795069b136b9bc646b938d50c003ec` (`docs: bound explicit radio focus ownership`). This closes the explicit-owner finding from the focus-traversal review by using one resolved radio-group key across checkedness, activation rollback, `:checked`, Tab grouping and arrow navigation.
-- Exact GPT-6 Luna High review of `cc10deca24b2404e88e35926b99586133212cbed` found no actionable findings, confirmed HEAD/commit identity and a clean worktree, and passed `git diff --check`. The reviewer did not independently run tests or benchmarks; verification below records the coordinator's runs.
+- Latest commit: `25b553cc17ba11d8cc7f81bfd0ca21f597edc01c` (`test: refresh user-select render snapshots`), after `f8e01e199668ab955b849616123f6760f1c46ecc` (`docs: plan render trace snapshot repair`). The latest production-code commit remains `cc10deca24b2404e88e35926b99586133212cbed` (`dom: resolve explicit radio form owners`), which uses one resolved radio-group key across checkedness, activation rollback, `:checked`, Tab grouping and arrow navigation.
+- Exact GPT-6 Luna High review of `25b553cc17ba11d8cc7f81bfd0ca21f597edc01c` found no actionable findings, confirmed the requested HEAD and a clean worktree, and verified both traces differ from their parents only by the generated `user_select` and `selection_enabled` fields. It passed `git diff --check` and confirmed `.github/workflows/` is absent; the reviewer did not rerun trace generation or tests.
+- Exact GPT-6 Luna High review of `f8e01e199668ab955b849616123f6760f1c46ecc` found no actionable findings, confirmed its exact commit and clean worktree, and passed `git diff-tree --check` and `./scripts/assert-no-ci.sh`. It ran no tests because it changed only the handover.
+- Exact GPT-6 Luna High review of `cc10deca24b2404e88e35926b99586133212cbed` found no actionable findings and confirmed HEAD/commit identity, a clean worktree and `git diff --check`. The reviewer did not independently run tests or benchmarks; verification below records the coordinator's runs.
 - `f21f0df` makes the worker diagnostic test tolerate early capacity wakes. Its fresh review found that its helper could skip wake/snapshot assertions if diagnostics were already visible; `ae5b3c9` moved those checks before the state comparison and received a fresh no-findings review. The focused test and full local gate passed with the corrected helper.
 - The bounded CSS Flexbox work includes `order`, `align-content`, percentage `flex-basis` and percentage row/column gaps for eligible horizontal rows. The focused input retains Unicode word selection. Native click delivery and system-configured double-click thresholds remain unverified.
 - No PR is attached. Do not push or create a PR without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
 
-## Current handover — resolved radio form owners
+## Current handover — render trace snapshot alignment
+
+**Before/after:** the `basic.trace` and `flex-gap-percent.trace` fixtures predated the current trace format. The committed generator now emits computed `user_select` values and, for text fragments, `selection_enabled`; both snapshots now match that output. The HTML inputs, style/layout/paint behavior and generated geometry are unchanged.
+
+**Commit and review:** `25b553cc17ba11d8cc7f81bfd0ca21f597edc01c` (`test: refresh user-select render snapshots`) changes only those two traces. Exact GPT-6 Luna High review found no actionable findings, verified the exact HEAD and clean tree, normalized away the two new fields to confirm the remaining fixture content matches the parent, and passed `git diff --check`. The reviewer did not regenerate traces or run tests.
+
+**Verification:** the trace files were generated directly by the committed `trace_html` example. `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` reports both traces match. `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0, including workspace/example tests, strict Clippy, formatting and the no-hosted-CI guard; all 132 interactive-demo tests passed. `cargo +1.87.0 fmt --all -- --check`, `./scripts/assert-no-ci.sh` and `git diff --check` passed. The reviewer separately confirmed `.github/workflows/` is absent.
+
+**Not verified and stop reason:** no renderer implementation changed, and the snapshots are deterministic trace output rather than native pixel evidence. Native physical keyboard, pointer and text-entry acceptance, cross-platform behavior, full CSS 3.0/ES2026 conformance and external-page scripts remain unverified. The trace mismatch is repaired and reviewed; continue the active product-readiness goal with the bounded textarea target below.
+
+## Completed bounded work — resolved radio form owners
 
 **Before/after:** before `cc10deca24b2404e88e35926b99586133212cbed`, connected radios carrying any `form` attribute were isolated from other groups. The DOM now resolves one tree-root/form-owner/name key for connected and detached radios. A connected `form` reference uses the first exact-ID match in tree order only when that element is a form; empty, missing and wrong-kind references have no owner and do not fall back to an ancestor. Disconnected controls use the nearest ancestor form. The same DOM key now drives checkedness, activation rollback, style `:checked`, Tab grouping and arrow navigation. Referenced ID changes and relevant connected insertions rebuild bounded owner/group indices; memory statistics account for owner keys and explicit-radio membership.
 
@@ -168,24 +180,34 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 
 ## Why this handover was prepared
 
-The explicit radio-owner slice is locally green and received an exact GPT-6 Luna High review with no actionable findings. The render-smoke check exposed an unrelated stale snapshot from the existing `user-select` computed-style field; the next bounded step repairs and verifies the generated fixtures before continuing to textarea interaction. Native input acceptance, full CSS/ECMAScript conformance, form submission and external-page execution remain unverified. The handover commit itself must be reviewed before any later commit; its hash and result can be recorded in the following handover after they resolve.
+The render snapshot correction passed render smoke and the full local gate, and its exact GPT-6 Luna High review found no actionable findings. The next bounded step begins the currently missing live multiline text-control behavior for trusted fixtures. Native physical input, full CSS/ECMAScript conformance, form submission and external-page execution remain unverified. This handover must be committed and exact-commit reviewed before any textarea implementation commit.
 
 ## Next bounded target
 
-Refresh the checked-in deterministic render traces to match the current `trace_html` output for the already implemented `user-select` computed-style field. The `basic.html` and `flex-gap-percent.html` fixtures contain no radios or `user-select` declaration; their snapshot mismatch predates the radio-owner commit. Keep the HTML fixtures and rendering behavior unchanged. The output must be regenerated directly from `CARGO_NET_OFFLINE=true cargo run --quiet -p acro-engine --example trace_html -- <fixture> --dump`, reviewed as a data-only diff, and accepted only if `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` then reports both traces match.
+Implement a bounded `<textarea>` value and user-editing path for trusted fixture documents. The HTML parser already handles textarea RCDATA, line-ending normalization and removal of one initial newline; style recognizes textarea as a control, but live value editing, multiline control layout, caret/selection, focus and keyboard editing remain outside the current text-input path.
+
+The vertical slice must keep a clean value derived from textarea child text and a dirty live value in document-owned bounded state. Script `.value` writes must not rewrite textarea children; clean values must continue to reflect the child-text default while dirty values remain independent. Preserve LF value semantics and current DOM aggregate payload/memory accounting. Existing UTF-16 selection APIs should use the established grapheme-boundary behavior when extended.
+
+Render the live value as multiline text with bounded rows/columns sizing, clipping, caret and selection geometry. Make enabled textarea controls sequentially focusable and support pointer caret placement, basic keyboard navigation/editing, and the existing cancelable `beforeinput` then changed-value `input` task ordering. Disabled controls stay out of focus and reject edits; readonly controls remain focusable/selectable but reject edits. Reuse fieldset/first-legend disabledness, page-worker generation checks and bounded event/task queues.
+
+Do not add form submission/reset, paste, rich editing, composition/IME, parser-discovered or external scripts, or a general accessibility/WebIDL surface. Keep external-page scripts disabled and report native physical text-input acceptance separately from deterministic fixture evidence.
 
 ## Plan for the next commit sequence
 
-1. Confirm the style field exists at the parent commit and that both HTML fixtures remain unchanged; re-run the exact trace generator for each fixture into temporary files.
-2. Compare expected and generated traces; include only the added current computed-style output. Do not regenerate fixture HTML or modify style/layout code.
-3. Replace the stale snapshots with deterministic generator output, run `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh`, formatting, `git diff --check`, the no-CI guard and the full local gate, then inspect the exact staged diff.
-4. Commit only the two trace fixtures as `test: refresh user-select render snapshots`. Receive a fresh GPT-6 Luna High exact-commit review before any later commit.
+1. Re-read the DOM, HTML, style, layout/paint, script binding, page-worker and native event contracts. Trace current `<input type=text>` value/default-value, UTF-16 selection, focus eligibility, pointer placement and edit-event ordering. Confirm textarea child shape and clean/default value behavior before changing storage.
+2. Implement the textarea clean/dirty value model and script `.value` access together with multiline live-value rendering, clipping and bounded rows/columns sizing. Add deterministic DOM/runtime/layout/paint coverage, memory accounting and a render fixture. Run the focused suites, render smoke, formatting, no-CI and full local gate; inspect and commit this as one coherent source change.
+3. After the first source commit's exact GPT-6 Luna High review, add focus/Tab, pointer caret, UTF-16 selection access and basic keyboard editing with `beforeinput`/`input`/`select` task ordering. Cover disabled/readonly and first-legend behavior, task cancellation/order and existing input regressions. Run all relevant tests and rendering checks, then commit this interaction change separately.
+4. After that commit's exact review, update architecture, testing, performance, evidence and roadmap docs plus this handover with measured memory/render evidence, verification actually performed, remaining native-input limits and the next bounded target. Commit the documentation separately and exact-review it before any further commit.
+
+For every source or documentation commit, stage only the named concern, inspect the full staged diff, preserve the no-CI/no-PR/no-push boundaries, and wait for a fresh GPT-6 Luna High exact-commit review before creating the next commit. Do not claim broad CSS 3.0, ES2026 or production-browser readiness from this slice.
 
 ## Scope invariants for the next slice
 
-- Update only generated text trace fixtures; keep the renderer, style behavior and HTML fixtures unchanged.
-- The expected snapshot must be the exact output of the committed trace generator for the matching fixture.
-- Do not add tests or configuration beyond this deterministic trace correction; preserve the no-CI/no-PR/no-push boundaries.
+- Do not mutate textarea child text to represent a dirty live value; preserve clean/default-value behavior and monotonic mutation revisions.
+- Keep textarea value bytes, selection state, layout work and event/task storage bounded; account for retained value capacity and avoid per-frame heap churn.
+- Keep text-input behavior unchanged, including its focus order, grapheme-safe edits, disabled/readonly semantics, event order and existing render output.
+- Keep paint, clipping, caret, selection and pointer-hit geometry aligned; preserve generation checks and FIFO task ordering.
+- Add no unsafe Rust, hosted CI, push, PR or external-page script execution.
 
 ## Invariants to preserve
 
