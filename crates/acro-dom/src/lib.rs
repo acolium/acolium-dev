@@ -1101,7 +1101,10 @@ impl Document {
         self.text_input_value_cow(id).map(Cow::into_owned)
     }
 
-    fn text_input_value_cow(&self, id: NodeId) -> Option<Cow<'_, str>> {
+    /// Returns the live value of an HTML text-state input without copying when it needs no
+    /// sanitization. Clean values containing CR or LF are returned as an owned sanitized string.
+    #[must_use]
+    pub fn text_input_value_cow(&self, id: NodeId) -> Option<Cow<'_, str>> {
         let node = self.nodes.get(id.index())?;
         let NodeKind::Element(element) = &node.kind else {
             return None;
@@ -3154,6 +3157,7 @@ mod tests {
         Attribute, CHECKEDNESS_STATES_PER_BYTE, Document, DocumentLimits, DomError,
         MAX_TEXT_NODE_DATA_BYTES, NodeKind, TextInputCaretMove, TextInputSelectionDirection,
     };
+    use std::borrow::Cow;
 
     fn limits(nodes: usize, attributes: usize, strings: usize) -> DocumentLimits {
         DocumentLimits {
@@ -3890,6 +3894,10 @@ mod tests {
             document.text_input_value(input).as_deref(),
             Some("firstline")
         );
+        assert!(matches!(
+            document.text_input_value_cow(input),
+            Some(Cow::Owned(value)) if value == "firstline"
+        ));
         assert_eq!(document.text_input_value(checkbox), None);
         assert_eq!(document.text_input_value(div), None);
         assert_eq!(document.text_input_value(email), None);
@@ -3899,6 +3907,10 @@ mod tests {
             Some("fallback"),
             "invalid type values use the HTML text-state default"
         );
+        assert!(matches!(
+            document.text_input_value_cow(invalid_type),
+            Some(Cow::Borrowed(value)) if value == "fallback"
+        ));
         assert_eq!(
             document.set_text_input_value(checkbox, "ignored"),
             Ok(false)
@@ -3925,6 +3937,10 @@ mod tests {
             document.text_input_value(input).as_deref(),
             Some("typedvalue")
         );
+        assert!(matches!(
+            document.text_input_value_cow(input),
+            Some(Cow::Borrowed(value)) if value == "typedvalue"
+        ));
         assert_eq!(document.mutation_revision(), before_dirty_revision + 1);
         assert_eq!(
             document.get_element_attribute_value(input, "value"),

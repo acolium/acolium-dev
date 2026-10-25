@@ -4,7 +4,7 @@ mod demo {
     use std::error::Error;
     use std::fmt;
     use std::sync::{Arc, OnceLock};
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
     use acro_browser::{
         BrowserKey, BrowserTask, BrowserTaskEvent, BrowserTaskPopOutcome, BrowserTaskPushOutcome,
@@ -78,6 +78,11 @@ mod demo {
     const MAX_FRAGMENT_BYTES: usize = 128;
     const MAX_ADDRESS_INPUT_BYTES: usize = 256;
     const CHROME_HEIGHT: f32 = 48.0;
+    const TEXT_INPUT_DOUBLE_CLICK_THRESHOLDS: TextInputDoubleClickThresholds =
+        TextInputDoubleClickThresholds {
+            max_interval: Duration::from_millis(500),
+            max_distance: 4.0,
+        };
     const ADDRESS_LEFT: f32 = 196.0;
     const ADDRESS_RIGHT_INSET: f32 = 8.0;
     const ADDRESS_TEXT_LEFT_INSET: f32 = 8.0;
@@ -90,6 +95,88 @@ mod demo {
     const PENDING_TAB_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_RADIO_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_LABEL_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct TextInputDoubleClickThresholds {
+        max_interval: Duration,
+        max_distance: f32,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct RecentTextInputClick {
+        generation: NavigationGeneration,
+        target: acro_foundation::NodeId,
+        release_position: Point,
+        pressed_at: Instant,
+    }
+
+    fn text_input_double_click_matches(
+        previous: RecentTextInputClick,
+        target: acro_foundation::NodeId,
+        generation: NavigationGeneration,
+        focused_target: Option<acro_foundation::NodeId>,
+        position: Point,
+        now: Instant,
+        thresholds: TextInputDoubleClickThresholds,
+    ) -> bool {
+        previous.target == target
+            && previous.generation == generation
+            && focused_target == Some(target)
+            && now
+                .checked_duration_since(previous.pressed_at)
+                .is_some_and(|elapsed| elapsed <= thresholds.max_interval)
+            && point_within_distance(previous.release_position, position, thresholds.max_distance)
+    }
+
+    fn point_within_distance(start: Point, current: Point, max_distance: f32) -> bool {
+        if !start.x.is_finite()
+            || !start.y.is_finite()
+            || !current.x.is_finite()
+            || !current.y.is_finite()
+            || !max_distance.is_finite()
+            || max_distance < 0.0
+        {
+            return false;
+        }
+        let delta_x = f64::from(current.x) - f64::from(start.x);
+        let delta_y = f64::from(current.y) - f64::from(start.y);
+        let max_distance = f64::from(max_distance);
+        delta_x * delta_x + delta_y * delta_y <= max_distance * max_distance
+    }
+
+    fn unicode_word_range_at(text: &str, offset: usize) -> Option<(usize, usize)> {
+        if text.is_empty() || offset > text.len() || !text.is_char_boundary(offset) {
+            return None;
+        }
+
+        let mut previous: Option<(usize, usize, &str)> = None;
+        for (start, segment) in text.split_word_bound_indices() {
+            let end = start + segment.len();
+            if start < offset && offset < end {
+                return Some((start, end));
+            }
+            if offset == start {
+                if let Some((previous_start, previous_end, previous_segment)) = previous {
+                    let current_is_whitespace = segment.chars().all(char::is_whitespace);
+                    if unicode_word_segment(previous_segment)
+                        && (current_is_whitespace || unicode_word_segment(segment))
+                    {
+                        return Some((previous_start, previous_end));
+                    }
+                }
+                return Some((start, end));
+            }
+            previous = Some((start, end, segment));
+        }
+
+        previous.map(|(start, end, _)| (start, end))
+    }
+
+    fn unicode_word_segment(segment: &str) -> bool {
+        segment
+            .chars()
+            .any(|character| character.is_alphanumeric() || character == '_')
+    }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
     enum ChromeControl {
@@ -914,9 +1001,11 @@ mod demo {
         generation: NavigationGeneration,
         target: acro_foundation::NodeId,
         down_position: Point,
+        pressed_at: Instant,
         anchor: u32,
         focus: u32,
         dragging: bool,
+        word_selected: bool,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -934,6 +1023,7 @@ mod demo {
         text: TextSelectionController,
         images: ImageSelectionController,
         text_input_pointer_gesture: Option<TextInputPointerGesture>,
+        recent_text_input_click: Option<RecentTextInputClick>,
         primary_pointer_pressed: bool,
         hover_target: Option<acro_foundation::NodeId>,
         rendered_hover_target: Option<acro_foundation::NodeId>,
@@ -974,6 +1064,7 @@ mod demo {
                 text: TextSelectionController::default(),
                 images: ImageSelectionController::default(),
                 text_input_pointer_gesture: None,
+                recent_text_input_click: None,
                 primary_pointer_pressed: false,
                 hover_target: None,
                 rendered_hover_target: None,
@@ -1141,10 +1232,12 @@ mod demo {
                     shift,
                     ..
                 } => {
+                    let click_time = Instant::now();
                     if button == PointerButton::Primary {
                         self.primary_pointer_pressed = true;
                     }
                     if is_chrome_position(position) {
+                        self.recent_text_input_click = None;
                         effects.redraw = self.chrome_pointer_down(button, position, font)?;
                         return Ok(effects);
                     }
@@ -1174,7 +1267,22 @@ mod demo {
                         } else {
                             None
                         };
+                        let double_click_target = text_input_target.and_then(|target| {
+                            let generation = self.document_generation()?;
+                            let previous = self.recent_text_input_click?;
+                            text_input_double_click_matches(
+                                previous,
+                                target,
+                                generation,
+                                self.keyboard.focused_target(),
+                                position,
+                                click_time,
+                                TEXT_INPUT_DOUBLE_CLICK_THRESHOLDS,
+                            )
+                            .then_some((target, generation))
+                        });
                         if button == PointerButton::Primary {
+                            self.recent_text_input_click = None;
                             self.text_input_pointer_gesture = None;
                             self.keyboard.set_focused_target(&self.scene, None);
                             if let Some(target) = text_input_target {
@@ -1198,19 +1306,34 @@ mod demo {
                                 })
                                 .and_then(|(target, offset)| {
                                     let generation = self.document_generation()?;
+                                    let word_range = double_click_target
+                                        .filter(|(double_target, double_generation)| {
+                                            *double_target == target
+                                                && *double_generation == generation
+                                        })
+                                        .and_then(|_| {
+                                            self.text_input_word_range(target, offset as usize)
+                                        })
+                                        .filter(|(anchor, focus)| anchor < focus);
+                                    let (anchor, focus, word_selected) = word_range
+                                        .map_or((offset, offset, false), |(anchor, focus)| {
+                                            (anchor, focus, true)
+                                        });
                                     let gesture = TextInputPointerGesture {
                                         generation,
                                         target,
                                         down_position: position,
-                                        anchor: offset,
-                                        focus: offset,
+                                        pressed_at: click_time,
+                                        anchor,
+                                        focus,
                                         dragging: false,
+                                        word_selected,
                                     };
                                     self.text_input_pointer_gesture = Some(gesture);
                                     Some(BrowserTaskEvent::SetTextInputSelection {
                                         target,
-                                        anchor: offset,
-                                        focus: offset,
+                                        anchor,
+                                        focus,
                                     })
                                 })
                         } else {
@@ -1315,6 +1438,9 @@ mod demo {
                         let text_input_selection_dragged = self
                             .text_input_pointer_gesture
                             .is_some_and(|gesture| gesture.dragging);
+                        let text_input_word_selected = self
+                            .text_input_pointer_gesture
+                            .is_some_and(|gesture| gesture.word_selected);
                         let outcome =
                             self.links
                                 .pointer_up(&self.scene, viewport, button, position);
@@ -1337,8 +1463,26 @@ mod demo {
                                 .set_focused_target(&self.scene, clicked_element);
                             self.links.set_focused_link(&self.scene, None);
                         }
+                        let completed_text_input_click = if button == PointerButton::Primary {
+                            self.text_input_pointer_gesture.filter(|gesture| {
+                                !gesture.dragging
+                                    && !gesture.word_selected
+                                    && clicked_element == Some(gesture.target)
+                                    && self.text_input_pointer_gesture_is_valid(*gesture)
+                            })
+                        } else {
+                            None
+                        };
+                        self.recent_text_input_click =
+                            completed_text_input_click.map(|gesture| RecentTextInputClick {
+                                generation: gesture.generation,
+                                target: gesture.target,
+                                release_position: position,
+                                pressed_at: gesture.pressed_at,
+                            });
                         let text_input_caret_offset = if button == PointerButton::Primary
                             && !text_input_selection_dragged
+                            && !text_input_word_selected
                             && clicked_element == self.fixture_keyboard_text_input()
                         {
                             hit_text_input_caret(&self.scene, viewport, position)
@@ -1424,6 +1568,7 @@ mod demo {
                     self.chrome_pointer_over = false;
                     self.chrome_hover = None;
                     self.chrome_pressed_pointer = None;
+                    self.recent_text_input_click = None;
                     let changed = self.links.pointer_left().hover_changed;
                     self.element_clicks.pointer_left();
                     self.images.pointer_left();
@@ -1447,6 +1592,7 @@ mod demo {
                     if !focused {
                         self.primary_pointer_pressed = false;
                         self.text_input_pointer_gesture = None;
+                        self.recent_text_input_click = None;
                         self.chrome_pointer_over = false;
                         self.chrome_hover = None;
                         self.chrome_focus = None;
@@ -1946,6 +2092,20 @@ mod demo {
                 && self.fixture_keyboard_text_input() == Some(gesture.target)
         }
 
+        fn text_input_word_range(
+            &self,
+            target: acro_foundation::NodeId,
+            offset: usize,
+        ) -> Option<(u32, u32)> {
+            let (generation, document) = self.retained_document.as_ref()?;
+            if self.document_generation() != Some(*generation) {
+                return None;
+            }
+            let value = document.text_input_value_cow(target)?;
+            let (start, end) = unicode_word_range_at(&value, offset)?;
+            Some((u32::try_from(start).ok()?, u32::try_from(end).ok()?))
+        }
+
         fn update_text_input_pointer_gesture(
             &mut self,
             position: Point,
@@ -2097,6 +2257,9 @@ mod demo {
                 .set_focused_target(&self.scene, keyboard_target);
             let link_changed = self.links.set_focused_link(&self.scene, link_target);
             let page_changed = previous_page != self.focus_target();
+            if page_changed || chrome_target != previous_chrome {
+                self.recent_text_input_click = None;
+            }
             if self
                 .text_input_pointer_gesture
                 .is_some_and(|gesture| self.focus_target() != Some(gesture.target))
@@ -2330,6 +2493,7 @@ mod demo {
             self.images.pointer_left();
             self.text.pointer_left();
             self.text_input_pointer_gesture = None;
+            self.recent_text_input_click = None;
             self.hover_position = None;
             self.hover_target = None;
             self.active_target = None;
@@ -2944,6 +3108,7 @@ mod demo {
 
         fn reload(&mut self, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
             self.navigation.reload();
+            self.recent_text_input_click = None;
             self.address.sync_location(self.navigation.location());
             self.document_generation = Some(self.navigation.generation());
             let viewport = self
@@ -2959,6 +3124,7 @@ mod demo {
             previous_page: FixturePage,
             font: &dyn TextMeasurer,
         ) -> Result<bool, DemoError> {
+            self.recent_text_input_click = None;
             self.address.sync_location(self.navigation.location());
             let current = self.navigation.location();
             if self.rendered_page != Some(current.page) || previous_page != current.page {
@@ -3188,6 +3354,16 @@ mod demo {
             preserve_interactions: bool,
             preserve_pressed_gesture: bool,
         ) {
+            if self.recent_text_input_click.is_some_and(|click| {
+                click.generation != generation
+                    || self.keyboard.focused_target() != Some(click.target)
+                    || output
+                        .document
+                        .text_input_caret_offset(click.target)
+                        .is_none()
+            }) {
+                self.recent_text_input_click = None;
+            }
             let revision = output.document.mutation_revision();
             let keyboard_focus_target = self.keyboard.focused_target();
             self.content_height = output.layout.content_size.height;
@@ -3233,6 +3409,16 @@ mod demo {
                 }) {
                     self.text_input_pointer_gesture = None;
                 }
+                if self.recent_text_input_click.is_some_and(|click| {
+                    click.generation != generation
+                        || self.keyboard.focused_target() != Some(click.target)
+                        || output
+                            .document
+                            .text_input_caret_offset(click.target)
+                            .is_none()
+                }) {
+                    self.recent_text_input_click = None;
+                }
                 self.rendered_hover_target = self.hover_target;
                 self.rendered_active_target = self.active_style_target();
             } else {
@@ -3249,6 +3435,7 @@ mod demo {
                 self.element_clicks.scene_changed(&self.scene);
                 self.text.scene_changed(&self.scene);
                 self.text_input_pointer_gesture = None;
+                self.recent_text_input_click = None;
             }
             self.rendered_page = Some(self.navigation.location().page);
             self.rendered_document_revision = Some((generation, revision));
@@ -5136,17 +5323,20 @@ mod demo {
         use std::collections::VecDeque;
         use std::sync::Arc;
         use std::time::Duration;
+        use unicode_segmentation::UnicodeSegmentation;
 
         use super::{
             ADDRESS_CARET_WIDTH, CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl, DemoInputOutcome,
             DemoModel, Document, FixtureAddressEditor, FixtureLocation, FixtureNavigationError,
             FixtureNavigator, FixturePage, INDEX_HTML, InteractiveDemo, LivePageWorker,
             MAX_ADDRESS_INPUT_BYTES, MacWindowHandler, PendingLabelDefault, PendingLinkDefault,
-            PendingRadioDefault, PendingTabDefault, SnapshotApplyOutcome, VerificationCounters,
-            browser_key, element_with_id, event_kind, fixture_image_resources,
-            hit_text_input_caret, interactive_demo_window_title, resolve_fixture_href,
-            take_completed_label_default, take_completed_radio_default, take_completed_tab_default,
-            take_ready_link_default, verification_pointer_details, verification_targets_changed,
+            PendingRadioDefault, PendingTabDefault, RecentTextInputClick, SnapshotApplyOutcome,
+            TEXT_INPUT_DOUBLE_CLICK_THRESHOLDS, TextInputDoubleClickThresholds,
+            VerificationCounters, browser_key, element_with_id, event_kind,
+            fixture_image_resources, hit_text_input_caret, interactive_demo_window_title,
+            resolve_fixture_href, take_completed_label_default, take_completed_radio_default,
+            take_completed_tab_default, take_ready_link_default, text_input_double_click_matches,
+            unicode_word_range_at, verification_pointer_details, verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -5267,6 +5457,152 @@ mod demo {
             .unwrap();
             model.install_render_output(output, viewport, generation, false, false, false);
             model
+        }
+
+        fn seed_recent_text_input_click(model: &mut DemoModel, target: NodeId, position: Point) {
+            model.recent_text_input_click = Some(RecentTextInputClick {
+                generation: model.document_generation().unwrap(),
+                target,
+                release_position: position,
+                pressed_at: std::time::Instant::now(),
+            });
+        }
+
+        #[test]
+        fn unicode_word_ranges_cover_latin_punctuation_whitespace_cjk_and_emoji() {
+            let contraction = "can't";
+            assert_eq!(
+                unicode_word_range_at(contraction, 2)
+                    .and_then(|(start, end)| contraction.get(start..end)),
+                Some(contraction)
+            );
+
+            let accented = "café";
+            assert_eq!(
+                unicode_word_range_at(accented, 2)
+                    .and_then(|(start, end)| accented.get(start..end)),
+                Some(accented)
+            );
+
+            let punctuation = "alpha!beta";
+            let punctuation_offset = punctuation.find('!').unwrap();
+            assert_eq!(
+                unicode_word_range_at(punctuation, punctuation_offset)
+                    .and_then(|(start, end)| punctuation.get(start..end)),
+                Some("!")
+            );
+
+            let whitespace = "alpha   beta";
+            let whitespace_offset = whitespace.find("   ").unwrap() + 1;
+            let (start, end) = unicode_word_range_at(whitespace, whitespace_offset).unwrap();
+            assert!(whitespace[start..end].chars().all(char::is_whitespace));
+
+            let cjk = "日本語";
+            let hit_after_second = "日".len() + "本".len();
+            let (start, end) = unicode_word_range_at(cjk, hit_after_second).unwrap();
+            assert!(cjk[start..end].contains('本'));
+            assert!(
+                cjk.grapheme_indices(true)
+                    .any(|(boundary, _)| boundary == start)
+            );
+            assert!(
+                cjk.grapheme_indices(true)
+                    .any(|(boundary, _)| boundary == end)
+            );
+
+            let family = "👩‍👩‍👧‍👦";
+            let emoji_text = format!("left {family} right");
+            let emoji_offset = emoji_text.find(family).unwrap();
+            let (start, end) = unicode_word_range_at(&emoji_text, emoji_offset).unwrap();
+            assert!(emoji_text[start..end].contains(family));
+            let mut boundaries = emoji_text
+                .grapheme_indices(true)
+                .map(|(boundary, _)| boundary)
+                .chain(std::iter::once(emoji_text.len()));
+            assert!(boundaries.clone().any(|boundary| boundary == start));
+            assert!(boundaries.any(|boundary| boundary == end));
+        }
+
+        #[test]
+        fn text_input_double_click_thresholds_are_injected_and_target_scoped() {
+            let mut model = rendered_model(800.0);
+            let target = model.fixture_keyboard_text_input().unwrap();
+            let other_target = model.fixture_keyboard_button().unwrap();
+            let generation = model.document_generation().unwrap();
+            assert_eq!(
+                TEXT_INPUT_DOUBLE_CLICK_THRESHOLDS,
+                TextInputDoubleClickThresholds {
+                    max_interval: Duration::from_millis(500),
+                    max_distance: 4.0,
+                }
+            );
+            let thresholds = TextInputDoubleClickThresholds {
+                max_interval: Duration::from_millis(250),
+                max_distance: 3.0,
+            };
+            let pressed_at = std::time::Instant::now();
+            let previous = RecentTextInputClick {
+                generation,
+                target,
+                release_position: Point::new(10.0, 20.0),
+                pressed_at,
+            };
+            let time_boundary = pressed_at.checked_add(thresholds.max_interval).unwrap();
+            assert!(text_input_double_click_matches(
+                previous,
+                target,
+                generation,
+                Some(target),
+                Point::new(13.0, 20.0),
+                time_boundary,
+                thresholds,
+            ));
+            assert!(!text_input_double_click_matches(
+                previous,
+                target,
+                generation,
+                Some(target),
+                Point::new(13.01, 20.0),
+                time_boundary,
+                thresholds,
+            ));
+            assert!(!text_input_double_click_matches(
+                previous,
+                target,
+                generation,
+                Some(target),
+                Point::new(10.0, 20.0),
+                time_boundary + Duration::from_nanos(1),
+                thresholds,
+            ));
+            assert!(!text_input_double_click_matches(
+                previous,
+                other_target,
+                generation,
+                Some(target),
+                Point::new(10.0, 20.0),
+                time_boundary,
+                thresholds,
+            ));
+            assert!(!text_input_double_click_matches(
+                previous,
+                target,
+                generation,
+                None,
+                Point::new(10.0, 20.0),
+                time_boundary,
+                thresholds,
+            ));
+            model.navigation.reload();
+            assert!(!text_input_double_click_matches(
+                previous,
+                target,
+                model.navigation.generation(),
+                Some(target),
+                Point::new(10.0, 20.0),
+                time_boundary,
+                thresholds,
+            ));
         }
 
         fn focus_fixture_keyboard_button(model: &mut DemoModel) -> NodeId {
@@ -8567,6 +8903,94 @@ mod demo {
             );
             assert!(model.text_input_pointer_gesture.is_none());
             assert!(model.text.selection().is_none());
+            assert!(model.recent_text_input_click.is_none());
+        }
+
+        #[test]
+        fn text_input_double_click_selects_word_and_release_preserves_the_range() {
+            let mut model = rendered_model(800.0);
+            let target = model.fixture_keyboard_text_input().unwrap();
+            let rect = fixture_text_input_rect(&model);
+            let position = Point::new(rect.origin.x + 2.0, rect.origin.y + rect.size.height * 0.5);
+            let value = model
+                .retained_document
+                .as_ref()
+                .unwrap()
+                .1
+                .text_input_value(target)
+                .unwrap()
+                .to_owned();
+            let window = WindowId::new(1);
+            let pointer_down = |model: &mut DemoModel| {
+                model
+                    .event(
+                        PlatformEvent::PointerDown {
+                            window,
+                            button: PointerButton::Primary,
+                            position,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            };
+            let pointer_up = |model: &mut DemoModel| {
+                model
+                    .event(
+                        PlatformEvent::PointerUp {
+                            window,
+                            button: PointerButton::Primary,
+                            position,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            };
+
+            let first_press = pointer_down(&mut model);
+            let hit_offset = match first_press.page_task {
+                Some(BrowserTaskEvent::SetTextInputSelection {
+                    target: selection_target,
+                    anchor,
+                    focus,
+                }) if selection_target == target && anchor == focus => anchor as usize,
+                task => panic!("expected collapsed input selection task, got {task:?}"),
+            };
+            let (expected_anchor, expected_focus) = unicode_word_range_at(&value, hit_offset)
+                .map(|(start, end)| (u32::try_from(start).unwrap(), u32::try_from(end).unwrap()))
+                .unwrap();
+            let first_release = pointer_up(&mut model);
+            assert!(matches!(
+                first_release.page_task,
+                Some(BrowserTaskEvent::ClickWithTextInputCaret {
+                    target: click_target,
+                    ..
+                }) if click_target == target
+            ));
+            assert!(model.recent_text_input_click.is_some());
+
+            let second_press = pointer_down(&mut model);
+            assert_eq!(
+                second_press.page_task,
+                Some(BrowserTaskEvent::SetTextInputSelection {
+                    target,
+                    anchor: expected_anchor,
+                    focus: expected_focus,
+                })
+            );
+            assert!(
+                model
+                    .text_input_pointer_gesture
+                    .is_some_and(|gesture| gesture.word_selected)
+            );
+
+            let second_release = pointer_up(&mut model);
+            assert_eq!(
+                second_release.page_task,
+                Some(BrowserTaskEvent::Click { target })
+            );
+            assert!(model.text_input_pointer_gesture.is_none());
+            assert!(model.recent_text_input_click.is_none());
         }
 
         #[test]
@@ -8684,7 +9108,7 @@ mod demo {
         fn text_input_pointer_gesture_clears_on_focus_loss_pointer_exit_and_reload() {
             let window = WindowId::new(1);
             let mut model = rendered_model(800.0);
-            model.fixture_keyboard_text_input().unwrap();
+            let target = model.fixture_keyboard_text_input().unwrap();
             let rect = fixture_text_input_rect(&model);
             let position = Point::new(
                 rect.origin.x + rect.size.width * 0.5,
@@ -8702,6 +9126,7 @@ mod demo {
                 )
                 .unwrap();
             assert!(model.text_input_pointer_gesture.is_some());
+            seed_recent_text_input_click(&mut model, target, position);
             model
                 .event(
                     PlatformEvent::FocusChanged {
@@ -8712,6 +9137,7 @@ mod demo {
                 )
                 .unwrap();
             assert!(model.text_input_pointer_gesture.is_none());
+            assert!(model.recent_text_input_click.is_none());
 
             let mut model = rendered_model(800.0);
             let target = model.fixture_keyboard_text_input().unwrap();
@@ -8731,11 +9157,14 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
+            seed_recent_text_input_click(&mut model, target, position);
             press_tab(&mut model, false);
             assert_ne!(model.focus_target(), Some(target));
             assert!(model.text_input_pointer_gesture.is_none());
+            assert!(model.recent_text_input_click.is_none());
 
             let mut model = rendered_model(800.0);
+            let target = model.fixture_keyboard_text_input().unwrap();
             let rect = fixture_text_input_rect(&model);
             let position = Point::new(
                 rect.origin.x + rect.size.width * 0.5,
@@ -8753,12 +9182,15 @@ mod demo {
                 )
                 .unwrap();
             assert!(model.text_input_pointer_gesture.is_some());
+            seed_recent_text_input_click(&mut model, target, position);
             model
                 .event(PlatformEvent::PointerLeft { window }, &TestMeasurer)
                 .unwrap();
             assert!(model.text_input_pointer_gesture.is_none());
+            assert!(model.recent_text_input_click.is_none());
 
             let mut model = rendered_model(800.0);
+            let target = model.fixture_keyboard_text_input().unwrap();
             let rect = fixture_text_input_rect(&model);
             let position = Point::new(
                 rect.origin.x + rect.size.width * 0.5,
@@ -8776,9 +9208,11 @@ mod demo {
                 )
                 .unwrap();
             assert!(model.text_input_pointer_gesture.is_some());
+            seed_recent_text_input_click(&mut model, target, position);
             let generation = model.document_generation().unwrap();
             model.reload(&TestMeasurer).unwrap();
             assert!(model.text_input_pointer_gesture.is_none());
+            assert!(model.recent_text_input_click.is_none());
             assert_ne!(model.document_generation(), Some(generation));
             assert_eq!(model.keyboard.focused_target(), None);
         }
