@@ -80,6 +80,7 @@ pub struct Node {
     first_child: Option<NodeId>,
     last_child: Option<NodeId>,
     next_sibling: Option<NodeId>,
+    has_textarea_ancestor: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -299,6 +300,7 @@ impl Document {
                 first_child: None,
                 last_child: None,
                 next_sibling: None,
+                has_textarea_ancestor: false,
             }],
             radio_index: None,
             checkedness_states: Vec::new(),
@@ -1191,7 +1193,7 @@ impl Document {
         if &**previous_text == text {
             return Ok(());
         }
-        let parent = node.parent;
+        let parent = node.parent.filter(|_| node.has_textarea_ancestor);
 
         let next_string_payload_bytes = self
             .string_payload_bytes
@@ -3131,6 +3133,7 @@ impl Document {
             first_child: None,
             last_child: None,
             next_sibling: None,
+            has_textarea_ancestor: false,
         });
         if is_radio_element {
             self.radio_index
@@ -3319,6 +3322,14 @@ impl Document {
         if self.text_input_caret_states.is_empty() {
             return;
         }
+        if !current.is_some_and(|id| {
+            self.nodes.get(id.index()).is_some_and(|node| {
+                node.has_textarea_ancestor
+                    || matches!(&node.kind, NodeKind::Element(element) if is_textarea(element))
+            })
+        }) {
+            return;
+        }
         while let Some(id) = current {
             let Some(node) = self.nodes.get(id.index()) else {
                 break;
@@ -3337,6 +3348,24 @@ impl Document {
                 self.store_text_input_selection_anchor_offset(id, None);
             }
             current = parent;
+        }
+    }
+
+    fn update_textarea_ancestor_state_for_subtree(&mut self, subtree_root: NodeId) {
+        let Some(parent) = self.nodes[subtree_root.index()].parent else {
+            return;
+        };
+        let parent = &self.nodes[parent.index()];
+        if !parent.has_textarea_ancestor
+            && !matches!(&parent.kind, NodeKind::Element(element) if is_textarea(element))
+        {
+            return;
+        }
+
+        let mut current = Some(subtree_root);
+        while let Some(id) = current {
+            self.nodes[id.index()].has_textarea_ancestor = true;
+            current = self.next_node_within_subtree(id, subtree_root);
         }
     }
 
@@ -3364,6 +3393,7 @@ impl Document {
         }
         self.nodes[parent.index()].last_child = Some(child);
         self.mutation_revision = next_revision;
+        self.update_textarea_ancestor_state_for_subtree(child);
         self.reset_clean_textarea_carets_for_ancestors(Some(parent));
         self.normalize_radio_subtree_after_tree_change(child);
         Ok(())
@@ -3387,6 +3417,7 @@ impl Document {
         let next_revision = self.next_mutation_revision()?;
         self.link_before(parent, reference, previous, child);
         self.mutation_revision = next_revision;
+        self.update_textarea_ancestor_state_for_subtree(child);
         self.reset_clean_textarea_carets_for_ancestors(Some(parent));
         Ok(())
     }
@@ -3415,6 +3446,7 @@ impl Document {
         let next_revision = self.next_mutation_revision()?;
         self.link_before(parent, reference, previous, child);
         self.mutation_revision = next_revision;
+        self.update_textarea_ancestor_state_for_subtree(child);
         self.reset_clean_textarea_carets_for_ancestors(Some(parent));
         Ok(())
     }
@@ -4889,6 +4921,70 @@ mod tests {
             .insert_before(inserted_textarea, reference, inserted)
             .unwrap();
         assert_eq!(document.text_input_caret_offset(inserted_textarea), Some(0));
+
+        let cached_insert_textarea = document.create_element("textarea", vec![]).unwrap();
+        let cached_reference = document.create_text("ab").unwrap();
+        document
+            .append_child(document.root(), cached_insert_textarea)
+            .unwrap();
+        document
+            .append_child(cached_insert_textarea, cached_reference)
+            .unwrap();
+        document
+            .set_text_input_caret_offset(cached_insert_textarea, 1)
+            .unwrap();
+        let cached_inserted = document.create_text("c").unwrap();
+        document
+            .insert_before_with_predecessor(
+                cached_insert_textarea,
+                cached_reference,
+                None,
+                cached_inserted,
+            )
+            .unwrap();
+        assert_eq!(
+            document.text_input_caret_offset(cached_insert_textarea),
+            Some(0)
+        );
+
+        let nested_textarea = document.create_element("textarea", vec![]).unwrap();
+        let wrapper = document.create_element("div", vec![]).unwrap();
+        let nested_default = document.create_text("ab").unwrap();
+        document
+            .append_child(document.root(), nested_textarea)
+            .unwrap();
+        document.append_child(wrapper, nested_default).unwrap();
+        document.append_child(nested_textarea, wrapper).unwrap();
+        assert!(document.node(nested_default).unwrap().has_textarea_ancestor);
+        document
+            .set_text_input_caret_offset(nested_textarea, 1)
+            .unwrap();
+        document.set_text_node_data(nested_default, "🙂").unwrap();
+        assert_eq!(document.text_input_caret_offset(nested_textarea), Some(0));
+
+        let dirty_textarea = document.create_element("textarea", vec![]).unwrap();
+        let dirty_default = document.create_text("ab").unwrap();
+        document
+            .append_child(document.root(), dirty_textarea)
+            .unwrap();
+        document
+            .append_child(dirty_textarea, dirty_default)
+            .unwrap();
+        document.set_textarea_value(dirty_textarea, "live").unwrap();
+        document
+            .set_text_input_selection_offsets(dirty_textarea, 1, 3)
+            .unwrap();
+        document
+            .set_text_node_data(dirty_default, "changed")
+            .unwrap();
+        assert_eq!(
+            document.text_input_selection_range(dirty_textarea),
+            Some((1, 3))
+        );
+        assert_eq!(
+            document.textarea_value(dirty_textarea).as_deref(),
+            Some("live")
+        );
     }
 
     #[test]
