@@ -1,12 +1,12 @@
 # Next Agent Plan — CSS, ES2026 JavaScript, and User Interactivity
 
-Date: 2026-10-25
+Date: 2026-10-26
 
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Latest source commit: `c2a109827a59959ae36dde8c63eb79120073e9fb` (`input: select fixture words on double click`). Its fresh GPT-6 Luna High review found no actionable implementation or changed-documentation issue; it passed focused DOM/demo tests and `git diff --check`. The review also found this handover stale, which this update corrects.
-- The bounded CSS Flexbox work includes `order`, `align-content`, percentage `flex-basis` and percentage row/column gaps for eligible horizontal rows. The focused single-line fixture input now supports Unicode default word selection on a qualifying second click. Record this handover commit's hash and exact review in the next handover.
+- Latest code commit: `046eb24` (`test: cover dblclick capture dispatch`), following `545e819` (`input: dispatch trusted fixture double clicks`). The fresh GPT-6 Luna High review of `545e819` found one low documentation overclaim about capture-order coverage; `046eb24` added a direct capture/target/bubble regression and aligned the evidence. Its fresh exact-commit review found no actionable findings. Record this handover commit's hash and exact review in the next handover.
+- The bounded CSS Flexbox work includes `order`, `align-content`, percentage `flex-basis` and percentage row/column gaps for eligible horizontal rows. The focused input retains Unicode word selection, and trusted Index fixture scripts now receive a bounded bubbling `dblclick` after a qualifying primary-click pair. Native delivery remains unverified.
 - No PR is attached. Do not push or create a PR without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
 
@@ -25,6 +25,8 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 - `eaa91ad` added finite nonnegative percentage `flex-basis` values to eligible nowrap horizontal rows and the explicit percentage component of the `flex` shorthand. Used bases resolve against the definite container content width before existing `box-sizing` conversion and flex distribution. Unsupported sizing retains block-flow fallback. Its exact GPT-6 Luna High review found no implementation defect and requested this handover correction.
 - `8802d3a4b60d30cffa1867693894ac204304d0a1` added finite nonnegative percentage `row-gap`, `column-gap` and `gap` values to eligible horizontal flex rows. Column percentages resolve against content width; row percentages use definite content height and resolve to zero when cyclic in auto-height wrapping. Geometry, scene hit testing and deterministic render fixtures cover the supported paths; the exact review found no actionable findings.
 - `c2a109827a59959ae36dde8c63eb79120073e9fb` added bounded double-click word selection to the focused trusted-fixture text input. It binds the second primary press to the first click's target, focus and navigation generation, checks injectable time/slop thresholds, scans Unicode word-boundary segments without a scanning buffer, and preserves the selected range on pointer release. The source correction also exposes a borrowed-or-owned live input value API so clean values avoid a full-string clone. The fixed 500 ms/4 logical-pixel fallback is necessary because the current Winit event has no click count or timestamp.
+- `545e819` added a trusted-fixture DOM `dblclick` event after a second eligible primary click resolves to the same element and document generation within 500 ms and 4 logical pixels. One fixed-capacity task dispatches the second click, existing label/checkable defaults, then bubbling/cancelable `dblclick` before that task's microtask checkpoint. Input word selection stays intact; no general `MouseEvent` fields or system click thresholds are claimed.
+- `046eb24` added a `dblclick`-specific regression for outer-to-inner capture, target capture/bubble and ancestor bubbling, then corrected both testing and event evidence to match the observed coverage.
 
 ## Commits created since the preceding handover
 
@@ -45,6 +47,8 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 - `fc7c6d39dfad3c8a4e376d3e44abe871592dcf30` — `docs: hand over flex gaps and input selection`; its review identified a stale statement about pointer dragging in the architecture document.
 - `a9c09fc7af655f8413b549d94e71db3b5dbff575` — `docs: clarify pointer-drag input support`; its fresh GPT-6 Luna High review found no actionable findings and verified the exact hash and clean tree.
 - `c2a109827a59959ae36dde8c63eb79120073e9fb` — `input: select fixture words on double click`; its fresh GPT-6 Luna High review found no actionable implementation or changed-documentation issue, and identified the stale handover fixed here.
+- `545e819` — `input: dispatch trusted fixture double clicks`; exact review found no implementation issue and one low testing-guide overclaim, corrected by `046eb24`.
+- `046eb24` — `test: cover dblclick capture dispatch`; fresh GPT-6 Luna High exact-commit review found no actionable findings.
 
 ## Verification actually performed
 
@@ -63,10 +67,12 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 - For `fc7c6d3`, `cargo fmt --all -- --check`, the no-CI assertion and diff check passed before commit; its exact review found the stale architecture sentence later corrected by `a9c09fc`.
 - For `a9c09fc`, `cargo fmt --all -- --check`, the no-CI assertion and diff check passed. Its fresh GPT-6 Luna High reviewer verified the hash, clean state and source/document agreement and found no actionable findings; no tests were run for this documentation-only correction.
 - For `c2a1098`, focused DOM and demo tests passed, including all 124 interactive-demo tests. `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` passed workspace/example tests, strict Clippy, formatting and the no-hosted-CI guard. `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` matched its trace, and `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` matched all nine RGB baselines with tracked evidence unchanged. The preview app packaged successfully. Final `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. Its reviewer independently passed focused DOM tests (61 tests), all 124 demo tests and the diff check; it did not rerun the full local gate or native render smoke. This handover also corrects the older interactive-demo evidence that had said word selection was absent.
+- For `545e819`, focused tests passed (95 script, 113 browser unit, 10 URL, 12 stylesheet and 126 interactive-demo tests); the full `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` gate passed. `git diff --check`, Rust 1.87 formatting and the no-hosted-CI guard passed. No render smoke was needed because rendering was unchanged. Its fresh reviewer found no implementation issue and identified that the testing guide overstated `dblclick` capture coverage.
+- For `046eb24`, the added capture/target/bubble regression passed. The full local gate, `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. Its fresh exact-commit reviewer confirmed the test order and documentation and found no actionable findings.
 
 ## Verification not performed
 
-- No physical keyboard, pointer, text-entry, IME or double-click acceptance, Windows/Linux verification, allocator/RSS measurement, full CSS 3.0 or ECMAScript 2026 conformance run, or broad real-page performance measurement was performed. No native pixel capture exercises percentage gaps or double-click input.
+- No physical keyboard, pointer, text-entry, IME or double-click acceptance, Windows/Linux verification, allocator/RSS measurement, full CSS 3.0 or ECMAScript 2026 conformance run, or broad real-page performance measurement was performed. CUA could not bind the preview app, so the new native double-click path was not exercised. No native pixel capture exercises percentage gaps or double-click input.
 - The align-content native render smoke is not targeted coverage for wrapped rows, and no cross-platform, full CSS/ECMAScript conformance, physical input or real-page performance run was performed.
 
 ## Before/after observations
@@ -79,37 +85,39 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 - Before `8802d3a`, percentage gaps were rejected and eligible rows used only fixed gaps. Column percentages now resolve against content width; row percentages resolve against definite content height and use zero for cyclic auto-height wrapping. `ComputedStyle` is 300 bytes on the measured arm64 target, selected flex-item storage remains 32 bytes per buffered item, and no new layout scratch was added. Percent/pixel benchmark differences were small and mixed.
 
 - Before `c2a1098`, the fixture text input supported caret placement and drag selection but not word selection on double click. It now selects the Unicode default word-boundary segment after a same-target, focused, same-generation second press inside the fixed fallback thresholds. Existing drag behavior and the bounded selection task path remain intact. The app packaged, but CUA could not bind the preview window, so native double-click delivery remains unobserved.
+- Before `545e819`, a qualifying click pair could select a word in the input but scripts received no DOM `dblclick`. Now one bounded task dispatches the second click and its defaults followed by `dblclick`; tests cover frozen event fields, capture/target/bubble order, cancellation, listener errors and microtask ordering. The event remains a trusted-fixture base Event subset without `detail`, coordinates, buttons or `isTrusted`.
 
 ## Known limitations and risks
 
-- Double-click word selection does not add a DOM `dblclick` event. Language-specific dictionary segmentation, system-configured click thresholds, native input acceptance, paste and full text-widget behavior remain open.
+- Double-click recognition uses fixed 500 ms/4 logical-pixel thresholds because Winit exposes no click count or event timestamp; system-configured thresholds and native acceptance remain open. `dblclick` has bounded base-event fields only, without `UIEvent.detail`, a full `MouseEvent`, or a default action. Language-specific dictionary segmentation, paste and full text-widget behavior also remain open.
 - Flexbox remains a bounded subset: columns, grid/multicol gap layout, content/intrinsic `flex-basis`, full intrinsic sizing and RTL/writing-mode mapping remain unsupported; min/max-height-constrained wrapping and wrapped flex growth/shrink keep their existing fallback behavior. Definite-height wrapping and `align-content` work only for the documented eligible cases.
 - External-page scripts remain disabled. The JavaScript DOM/WebIDL and interaction surface remains trusted-fixture-only and bounded; external scripts require process isolation, origin/resource policy and adversarial security validation.
 - This work does not establish full CSS 3.0, ECMAScript 2026 or production-browser readiness. Native physical interaction and cross-platform acceptance remain open.
 
 ## Why this handover was prepared
 
-The double-click selection slice is locally green. Its exact review found no implementation/documentation issue and requested this mandatory handover correction. This handover also corrects one older evidence sentence that still said word selection was absent. Continue the broader product-readiness goal; this checkpoint is not completion.
+The trusted-fixture `dblclick` slice and its capture-coverage correction are locally green and reviewed. The first review found only the documentation overclaim fixed in `046eb24`; the correction review found no actionable findings. Continue the broader product-readiness goal; this checkpoint is not completion.
 
 ## Next bounded target
 
-Dispatch a trusted-fixture DOM `dblclick` event after two qualifying primary clicks on the same element. Reuse a bounded, injectable time/slop contract and generation-scoped target identity, preserve the existing click event order and text-input word-selection default, and keep worker delivery within the fixed-capacity task path. Support bubbling and cancellation in the existing event dispatcher, expose the event only to trusted fixtures, and do not imply native click-count or system-threshold support.
+Expose bounded `UIEvent.detail` values on trusted-fixture `click` and `dblclick` events using the existing generation-scoped primary-click pair state. Verify the current UI Events/Pointer Events contract first; represent ordinary primary clicks and qualifying pairs with their click counts, and keep keyboard activation at the specification-defined non-pointer value. Preserve the current click/default/microtask order, fixed-capacity task path and text-input word-selection behavior. Do not claim a full `UIEvent`/`MouseEvent` implementation, native system thresholds or external-page event support.
 
 ## Plan for the next commit sequence
 
-1. Re-read the event-listener architecture, browser task queue, worker checkpoint and native-interaction evidence. Trace primary pointer down/up from scene target through click-task delivery before changing event semantics.
-2. Define the qualifying second-click contract using the existing fixed 500 ms/4 logical-pixel fallback and generation-scoped element identity. Preserve each click and dispatch `dblclick` only after the second click task, without delaying ordinary clicks.
-3. Add the bounded `BrowserTaskEvent` and worker dispatch path, extend event listener type validation and cancellation reporting, and expose only event fields supported by the current trusted-fixture event surface. Keep target/currentTarget, capture/bubble order and the 64-listener cap consistent.
-4. Preserve input word selection, text drag, link activation and single-click behavior. Add deterministic tests for event order, same/different targets, threshold edges, generation invalidation, cancellation and task-queue saturation.
-5. Update architecture, testing, roadmap and interaction evidence. Run focused script/browser/demo tests, the full local gate, formatting, diff and no-CI checks; render/native smoke only if rendering changes. Attempt native interaction only if the preview window bridge binds, and report synthetic/native evidence separately.
-6. Inspect the complete diff and commit this single event-dispatch concern. Obtain a fresh GPT-6 Luna High exact-commit review before the next commit, then update this handover with verification and review state before stopping.
+1. Re-read the JavaScript event bridge, task-runner dispatch outcomes and the current UI Events/Pointer Events definitions for click counts; trace mouse and keyboard activation separately.
+2. Define a small integer `detail` contract for fixture-generated pointer `click`/`dblclick` events and keyboard activation. Keep the first ordinary click, second click, `dblclick` and keyboard click values explicit and scoped to the event source.
+3. Carry the value through the existing fixed-capacity task/dispatch path without adding per-event allocation or changing the 64-listener cap. Preserve legacy Rust call behavior where practical and do not expose constructors or general `UIEvent`/`MouseEvent` objects.
+4. Add deterministic tests for click counts, keyboard activation, same/different targets, generation resets, event cancellation and event/microtask order. Keep focused-input word selection and click defaults unchanged.
+5. Update runtime architecture, testing, roadmap and event evidence. Run focused script/browser/demo tests, the full local gate, formatting, diff and no-CI checks. Rendering smoke is only needed if rendering changes; native input remains separate evidence.
+6. Inspect the complete diff, commit this event-detail concern, and wait for a fresh GPT-6 Luna High exact-commit review before any later commit.
 
 ## Invariants to preserve
 
 - `order` changes only visual layout/painting within implemented flex contexts. DOM order, listener path, sequential keyboard navigation, source ranges and node identity remain stable; ties preserve source order.
 - Preserve row-reverse physical placement, flex shorthand resets, source-order/`!important` cascade, fixed and percentage gap arithmetic, sizing constraints, hit geometry and current unsupported-case fallback.
 - Preserve the input pointer-drag gesture's focus/generation checks, grapheme-safe offsets, bounded task delivery and reset behavior while adding any double-click recognition.
-- Preserve the current word-selection default when delivering the new trusted-fixture event; dispatch `dblclick` only for the exact second click that met the same target/generation/time/slop contract.
+- Preserve the current word-selection default and `dblclick` timing when adding click-count detail; only the exact same-target/generation pair receives the second-click count.
+- Keep keyboard-generated activation distinct from pointer click counts, and use the current specification-defined value after verifying it against official UI Events/Pointer Events sources.
 - Keep paint and hit precedence consistent, use bounded storage/scratch, and add no unsafe Rust.
 - Keep main-size eligibility, known cross sizes, gaps, hidden-item behavior, unsupported-case block fallback and retained-capacity accounting deterministic.
 - Keep external-page scripts disabled, hosted CI absent, and the no-PR/no-push rule in force.
