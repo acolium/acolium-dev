@@ -13,7 +13,7 @@ use std::{cell::Cell, marker::PhantomData, rc::Rc};
 
 use acro_dom::Document;
 use acro_foundation::NodeId;
-use rquickjs::{Context, Object, Runtime, Type, Value};
+use rquickjs::{Context, Function, Object, Persistent, Runtime, Type, Value};
 
 const MIN_MEMORY_LIMIT_BYTES: usize = 1024 * 1024;
 const MAX_MEMORY_LIMIT_BYTES: usize = 128 * 1024 * 1024;
@@ -30,6 +30,20 @@ pub const MAX_EXCEPTION_NAME_BYTES: usize = 128;
 pub const MAX_EXCEPTION_MESSAGE_BYTES: usize = 1024;
 /// Maximum UTF-8 bytes retained for a thrown error stack.
 pub const MAX_EXCEPTION_STACK_BYTES: usize = 4096;
+const MAX_EXCEPTION_PROTOTYPE_DEPTH: usize = 8;
+// Capture this intrinsic before fixture code can replace Object.getOwnPropertyDescriptor.
+const EXCEPTION_PROPERTY_DESCRIPTOR_READER: &str = r#"
+(() => {
+  const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+  const hasOwn = Object.hasOwn;
+  return (object, key) => {
+    const descriptor = getOwnPropertyDescriptor(object, key);
+    if (descriptor === undefined) return null;
+    if (!hasOwn(descriptor, 'value')) return false;
+    return { value: descriptor.value };
+  };
+})()
+"#;
 
 /// Engine and input limits for one trusted-fixture JavaScript runtime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -211,7 +225,9 @@ pub enum ScriptThrownValueKind {
 /// Bounded details from the most recent thrown JavaScript value.
 ///
 /// Text is copied out of QuickJS, truncated at UTF-8 boundaries, and never
-/// retains an engine handle. Details are cleared when the next evaluation or
+/// retains an engine handle. Error fields are read only from data descriptors
+/// on the error and up to eight non-proxy prototypes; accessor fields are
+/// omitted without invocation. Details are cleared when the next evaluation or
 /// job-pump call starts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScriptExceptionDetails {
@@ -349,6 +365,7 @@ struct InterruptState {
 /// a UI thread or a thread with a smaller stack.
 pub struct ScriptRuntime {
     dom_controls: dom_binding::DomBindingControls,
+    exception_property_descriptor_reader: Persistent<Function<'static>>,
     context: Context,
     runtime: Runtime,
     limits: ScriptLimits,
@@ -393,12 +410,19 @@ impl ScriptRuntime {
         });
         let dom_controls = dom_binding::DomBindingControls::install(&context, &dom_binding)
             .map_err(|_| ScriptError::RuntimeInitialization)?;
+        let exception_property_descriptor_reader = context
+            .with(|ctx| {
+                let reader: Function = ctx.eval(EXCEPTION_PROPERTY_DESCRIPTOR_READER)?;
+                Ok::<_, rquickjs::Error>(Persistent::save(&ctx, reader))
+            })
+            .map_err(|_| ScriptError::RuntimeInitialization)?;
         // Fixture code uses the stack limit requested for this runtime.
         runtime.set_max_stack_size(limits.stack_limit_bytes);
         interrupt_state.set(InterruptState::default());
 
         Ok(Self {
             dom_controls,
+            exception_property_descriptor_reader,
             context,
             runtime,
             limits,
@@ -942,6 +966,8 @@ impl ScriptRuntime {
         });
 
         let interrupt_state = Rc::clone(&self.interrupt_state);
+        let exception_property_descriptor_reader =
+            self.exception_property_descriptor_reader.clone();
         let mut exception_details = None;
         let result = self.context.with(|ctx| {
             let value: Value = match ctx.eval(source) {
@@ -951,8 +977,12 @@ impl ScriptRuntime {
                     if matches!(error, rquickjs::Error::Exception) {
                         let thrown = ctx.catch();
                         if !interrupted {
-                            exception_details =
-                                Some(capture_exception_details(&ctx, thrown, &interrupt_state));
+                            exception_details = Some(capture_exception_details(
+                                &ctx,
+                                thrown,
+                                &exception_property_descriptor_reader,
+                                &interrupt_state,
+                            ));
                         }
                     }
                     return Err(if interrupted {
@@ -1013,7 +1043,12 @@ impl ScriptRuntime {
                         job_exception.0.with(|ctx| drop(ctx.catch()));
                     } else {
                         self.last_exception_details = Some(job_exception.0.with(|ctx| {
-                            capture_exception_details(&ctx, ctx.catch(), &self.interrupt_state)
+                            capture_exception_details(
+                                &ctx,
+                                ctx.catch(),
+                                &self.exception_property_descriptor_reader,
+                                &self.interrupt_state,
+                            )
                         }));
                     }
                     return Ok(JobPumpResult {
@@ -1094,9 +1129,10 @@ fn copy_primitive(value: Value<'_>, max_result_bytes: usize) -> Result<ScriptVal
     }
 }
 
-fn capture_exception_details(
-    ctx: &rquickjs::Ctx<'_>,
-    thrown: Value<'_>,
+fn capture_exception_details<'js>(
+    ctx: &rquickjs::Ctx<'js>,
+    thrown: Value<'js>,
+    property_descriptor_reader: &Persistent<Function<'static>>,
     interrupt_state: &Cell<InterruptState>,
 ) -> ScriptExceptionDetails {
     let thrown_value_kind = if thrown.is_error() {
@@ -1139,9 +1175,13 @@ fn capture_exception_details(
             details.message_truncated = truncated;
         }
     } else if thrown_value_kind == ScriptThrownValueKind::Error && !interrupt_state.get().tripped {
-        if let Some(object) = thrown.as_object() {
+        if let (Some(object), Ok(reader)) = (
+            thrown.as_object(),
+            property_descriptor_reader.clone().restore(ctx),
+        ) {
             if let Some((name, truncated)) = read_error_string_property(
                 ctx,
+                &reader,
                 object,
                 "name",
                 MAX_EXCEPTION_NAME_BYTES,
@@ -1152,6 +1192,7 @@ fn capture_exception_details(
             }
             if let Some((message, truncated)) = read_error_string_property(
                 ctx,
+                &reader,
                 object,
                 "message",
                 MAX_EXCEPTION_MESSAGE_BYTES,
@@ -1162,6 +1203,7 @@ fn capture_exception_details(
             }
             if let Some((stack, truncated)) = read_error_string_property(
                 ctx,
+                &reader,
                 object,
                 "stack",
                 MAX_EXCEPTION_STACK_BYTES,
@@ -1176,25 +1218,44 @@ fn capture_exception_details(
     details
 }
 
-fn read_error_string_property(
-    ctx: &rquickjs::Ctx<'_>,
-    object: &Object<'_>,
+fn read_error_string_property<'js>(
+    ctx: &rquickjs::Ctx<'js>,
+    descriptor_reader: &Function<'js>,
+    object: &Object<'js>,
     key: &str,
     max_bytes: usize,
     interrupt_state: &Cell<InterruptState>,
 ) -> Option<(String, bool)> {
-    if interrupt_state.get().tripped {
-        return None;
-    }
-
-    let value = match object.get::<_, Value>(key) {
-        Ok(value) => value,
-        Err(_) => {
-            drop(ctx.catch());
+    let mut current = object.clone();
+    for _ in 0..=MAX_EXCEPTION_PROTOTYPE_DEPTH {
+        if interrupt_state.get().tripped || current.is_proxy() {
             return None;
         }
-    };
-    bounded_js_string(ctx, value, max_bytes)
+
+        let descriptor_value: Value = match descriptor_reader.call((current.clone(), key)) {
+            Ok(value) => value,
+            Err(_) => {
+                drop(ctx.catch());
+                return None;
+            }
+        };
+        if descriptor_value.type_of() == Type::Null {
+            current = current.get_prototype()?;
+            continue;
+        }
+
+        let descriptor = descriptor_value.into_object()?;
+        let value = match descriptor.get::<_, Value>("value") {
+            Ok(value) => value,
+            Err(_) => {
+                drop(ctx.catch());
+                return None;
+            }
+        };
+        return bounded_js_string(ctx, value, max_bytes);
+    }
+
+    None
 }
 
 fn bounded_js_string(
@@ -1405,7 +1466,7 @@ mod tests {
         assert_eq!(details.thrown_value_kind(), ScriptThrownValueKind::Error);
         assert_eq!(details.name(), Some("TypeError"));
         assert_eq!(details.message(), Some("sync failed"));
-        assert!(details.stack().is_some_and(|stack| !stack.is_empty()));
+        assert_eq!(details.stack(), None);
         assert!(!details.name_truncated());
         assert!(!details.message_truncated());
         assert!(!details.stack_truncated());
@@ -1484,13 +1545,12 @@ mod tests {
     }
 
     #[test]
-    fn bounds_error_property_execution_and_keeps_runtime_reusable() {
-        let mut runtime = ScriptRuntime::new(limits(8 * 1024 * 1024, 64 * 1024, 4096, 1024, 64))
-            .expect("runtime starts");
+    fn error_accessors_are_not_executed_during_diagnostic_capture() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
 
         assert_eq!(
             runtime.evaluate(
-                "throw Object.defineProperty(new Error('hidden'), 'message', { get() { while (true) {} } })"
+                "globalThis.exceptionGetterCalls = 0; const error = new TypeError('hidden'); for (const key of ['name', 'message', 'stack']) Object.defineProperty(error, key, { get() { exceptionGetterCalls++; return 'changed'; } }); Object.defineProperty(Object.prototype, 'value', { configurable: true, get() { exceptionGetterCalls++; return 'polluted'; } }); Object.getOwnPropertyDescriptor = () => { exceptionGetterCalls++; throw new Error('replaced intrinsic'); }; Object.hasOwn = () => { exceptionGetterCalls++; return false; }; throw error"
             ),
             Err(ScriptError::EvaluationFailed)
         );
@@ -1498,10 +1558,14 @@ mod tests {
             .last_exception_details()
             .expect("exception details are available");
         assert_eq!(details.thrown_value_kind(), ScriptThrownValueKind::Error);
-        assert_eq!(details.name(), Some("Error"));
+        assert_eq!(details.name(), None);
         assert_eq!(details.message(), None);
         assert_eq!(details.stack(), None);
 
+        assert_eq!(
+            runtime.evaluate("exceptionGetterCalls"),
+            Ok(ScriptValue::Number(0.0))
+        );
         assert_eq!(runtime.evaluate("6 * 7"), Ok(ScriptValue::Number(42.0)));
     }
 
@@ -1651,7 +1715,7 @@ mod tests {
         assert_eq!(details.thrown_value_kind(), ScriptThrownValueKind::Error);
         assert_eq!(details.name(), Some("Error"));
         assert_eq!(details.message(), Some("job failed"));
-        assert!(details.stack().is_some());
+        assert_eq!(details.stack(), None);
         assert_eq!(
             runtime.pump_jobs(1),
             Ok(super::JobPumpResult {
