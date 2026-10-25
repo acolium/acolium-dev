@@ -150,18 +150,18 @@ impl RoundedRect {
 
     #[must_use]
     pub fn uniform_masked(rect: Rect, radius: f32, corners: CornerMask) -> Self {
-        let radius = if radius.is_finite() {
-            radius.max(0.0)
-        } else {
-            0.0
-        };
+        Self::circular_masked(rect, [radius; 4], corners)
+    }
+
+    #[must_use]
+    pub fn circular_masked(rect: Rect, radii: [f32; 4], corners: CornerMask) -> Self {
         Self::normalized(
             rect,
             [
-                masked_radius(radius, corners.contains(CornerMask::TOP_LEFT)),
-                masked_radius(radius, corners.contains(CornerMask::TOP_RIGHT)),
-                masked_radius(radius, corners.contains(CornerMask::BOTTOM_RIGHT)),
-                masked_radius(radius, corners.contains(CornerMask::BOTTOM_LEFT)),
+                masked_radius(radii[0], corners.contains(CornerMask::TOP_LEFT)),
+                masked_radius(radii[1], corners.contains(CornerMask::TOP_RIGHT)),
+                masked_radius(radii[2], corners.contains(CornerMask::BOTTOM_RIGHT)),
+                masked_radius(radii[3], corners.contains(CornerMask::BOTTOM_LEFT)),
             ],
         )
     }
@@ -414,6 +414,20 @@ mod tests {
         assert!(!rounded.contains(Point::new(1.0, 1.0)));
         assert!(rounded.contains(Point::new(39.0, 1.0)));
         assert!(rounded.contains(Point::new(39.0, 19.0)));
+        assert!(!rounded.contains(Point::new(1.0, 19.0)));
+    }
+
+    #[test]
+    fn circular_radii_keep_each_corner_independent() {
+        let rounded = RoundedRect::circular_masked(
+            Rect::new(0.0, 0.0, 40.0, 20.0),
+            [10.0, 0.0, 4.0, 6.0],
+            CornerMask::ALL,
+        );
+
+        assert!(!rounded.contains(Point::new(1.0, 1.0)));
+        assert!(rounded.contains(Point::new(39.0, 1.0)));
+        assert!(!rounded.contains(Point::new(39.0, 19.0)));
         assert!(!rounded.contains(Point::new(1.0, 19.0)));
     }
 }

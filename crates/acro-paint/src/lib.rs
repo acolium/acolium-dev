@@ -174,7 +174,7 @@ pub enum HitTestItem {
         rect: Rect,
         clip_rect: Option<Rect>,
         clip_context_id: u32,
-        border_radius: f32,
+        border_radii: [f32; 4],
         border_radius_corners: CornerMask,
         cursor: Cursor,
     },
@@ -388,7 +388,7 @@ pub fn build_display_list_with_images(
                         rect: fragment.rect,
                         clip_rect,
                         clip_context_id: encoded_clip_context_id(clip_state.context_id),
-                        border_radius: fragment.border_radius,
+                        border_radii: fragment.border_radii,
                         border_radius_corners: fragment.border_radius_corners,
                         cursor: fragment.cursor,
                     });
@@ -633,11 +633,14 @@ fn push_box_commands(
     fragment: &acro_layout::BoxFragment,
     paint_background: bool,
 ) {
-    let rounded_rect =
-        (fragment.border_radius > 0.0 && fragment.border_radius.is_finite()).then(|| {
-            RoundedRect::uniform_masked(
+    let rounded_rect = fragment
+        .border_radii
+        .iter()
+        .any(|radius| radius.is_finite() && *radius > 0.0)
+        .then(|| {
+            RoundedRect::circular_masked(
                 fragment.rect,
-                fragment.border_radius,
+                fragment.border_radii,
                 fragment.border_radius_corners,
             )
         });
@@ -1398,7 +1401,7 @@ mod tests {
         let background = Color::rgb(12, 34, 56);
         let border = Color::rgb(78, 90, 123);
         let document = parse(
-            "<div id='rounded' style='width:40px;height:24px;padding:2px;background-color:#0c2238;border-style:solid;border-width:1px 2px 3px 4px;border-color:#4e5a7b;border-radius:12px'></div><div style='width:40px;height:24px;overflow:hidden;background-color:#cba987;border-radius:12px'></div>",
+            "<div id='rounded' style='width:40px;height:24px;padding:2px;background-color:#0c2238;border-style:solid;border-width:1px 2px 3px 4px;border-color:#4e5a7b;border-radius:12px 6px 4px 2px'></div><div style='width:40px;height:24px;overflow:hidden;background-color:#cba987;border-radius:12px'></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -1407,11 +1410,13 @@ mod tests {
         let fragment = layout
             .boxes
             .iter()
-            .find(|fragment| fragment.background == background && fragment.border_radius == 12.0)
+            .find(|fragment| {
+                fragment.background == background && fragment.border_radii == [12.0, 6.0, 4.0, 2.0]
+            })
             .unwrap();
-        let rounded = acro_geometry::RoundedRect::uniform_masked(
+        let rounded = acro_geometry::RoundedRect::circular_masked(
             fragment.rect,
-            12.0,
+            fragment.border_radii,
             fragment.border_radius_corners,
         );
         let expected_inner = rounded.inset([1.0, 2.0, 3.0, 4.0]);
@@ -1424,8 +1429,8 @@ mod tests {
             DisplayCommand::FillRoundedBorder { outer, inner, color }
                 if *outer == rounded && *inner == expected_inner && *color == border)));
         assert!(display.hit_test_items.iter().any(|item| matches!(item,
-            HitTestItem::Box { node, border_radius, .. }
-                if *node == fragment.node && *border_radius == 12.0)));
+            HitTestItem::Box { node, border_radii, .. }
+                if *node == fragment.node && *border_radii == [12.0, 6.0, 4.0, 2.0])));
         assert_eq!(
             display
                 .commands
@@ -1452,7 +1457,7 @@ mod tests {
         let fragments: Vec<_> = layout
             .boxes
             .iter()
-            .filter(|fragment| fragment.border_radius == 6.0)
+            .filter(|fragment| fragment.border_radii == [6.0; 4])
             .collect();
         assert_eq!(fragments.len(), 3);
 
@@ -1464,19 +1469,19 @@ mod tests {
         let display = build_display_list(&layout);
         for (fragment, expected_mask) in fragments.into_iter().zip(expected_masks) {
             assert_eq!(fragment.border_radius_corners, expected_mask);
-            let expected_shape = acro_geometry::RoundedRect::uniform_masked(
+            let expected_shape = acro_geometry::RoundedRect::circular_masked(
                 fragment.rect,
-                fragment.border_radius,
+                fragment.border_radii,
                 expected_mask,
             );
             assert!(display.commands.iter().any(|command| matches!(command,
                 DisplayCommand::FillRoundedRect { rounded_rect, .. }
                     if *rounded_rect == expected_shape)));
             assert!(display.hit_test_items.iter().any(|item| matches!(item,
-                HitTestItem::Box { rect, border_radius, border_radius_corners, .. }
-                    if acro_geometry::RoundedRect::uniform_masked(
+                HitTestItem::Box { rect, border_radii, border_radius_corners, .. }
+                    if acro_geometry::RoundedRect::circular_masked(
                         *rect,
-                        *border_radius,
+                        *border_radii,
                         *border_radius_corners,
                     ) == expected_shape)));
         }

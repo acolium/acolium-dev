@@ -48,7 +48,7 @@ pub struct BoxFragment {
     pub rect: Rect,
     pub background: Color,
     pub border: Border,
-    pub border_radius: f32,
+    pub border_radii: [f32; 4],
     pub border_radius_corners: CornerMask,
     pub cursor: Cursor,
 }
@@ -850,7 +850,7 @@ fn layout_document_with_tab_refinement_limit(
                             rect: outer_rect,
                             background: style.background,
                             border: style.border,
-                            border_radius: used_border_radius(style),
+                            border_radii: used_border_radii(style),
                             border_radius_corners: CornerMask::ALL,
                             cursor: style.cursor,
                         });
@@ -998,7 +998,7 @@ fn layout_document_with_tab_refinement_limit(
                             rect,
                             background: style.background,
                             border: style.border,
-                            border_radius: used_border_radius(style),
+                            border_radii: used_border_radii(style),
                             border_radius_corners: CornerMask::ALL,
                             cursor: style.cursor,
                         });
@@ -1127,7 +1127,7 @@ fn layout_document_with_tab_refinement_limit(
                             rect: box_rect,
                             background: style.background,
                             border: style.border,
-                            border_radius: 0.0,
+                            border_radii: [0.0; 4],
                             border_radius_corners: CornerMask::NONE,
                             cursor: style.cursor,
                         });
@@ -1345,7 +1345,7 @@ fn layout_document_with_tab_refinement_limit(
                             rect: box_rect,
                             background: style.background,
                             border: style.border,
-                            border_radius: used_border_radius(style),
+                            border_radii: used_border_radii(style),
                             border_radius_corners: CornerMask::ALL,
                             cursor: style.cursor,
                         });
@@ -1611,7 +1611,12 @@ fn layout_document_with_tab_refinement_limit(
                         output.clip_contexts.push(ClipContext {
                             start_order: block_order.saturating_add(1),
                             end_order: next_node_order,
-                            shape: RoundedRect::uniform(rect, style.border_radius).inset(border),
+                            shape: RoundedRect::circular_masked(
+                                rect,
+                                used_border_radii(style),
+                                CornerMask::ALL,
+                            )
+                            .inset(border),
                             parent_clip: None,
                             depth: 0,
                         });
@@ -3092,7 +3097,7 @@ fn place_inline_image(
             rect: box_rect,
             background: style.background,
             border: style.border,
-            border_radius: 0.0,
+            border_radii: [0.0; 4],
             border_radius_corners: CornerMask::NONE,
             cursor: style.cursor,
         });
@@ -4662,7 +4667,7 @@ struct InlineBoxContext {
     node: NodeId,
     background: Color,
     border: Border,
-    border_radius: f32,
+    border_radii: [f32; 4],
     cursor: Cursor,
     padding_top: f32,
     padding_right: f32,
@@ -4743,12 +4748,14 @@ fn inline_style_affects_layout(style: ComputedStyle) -> bool {
         || style.padding_left != 0.0
 }
 
-fn used_border_radius(style: ComputedStyle) -> f32 {
-    if style.border_radius.is_finite() {
-        style.border_radius.max(0.0)
-    } else {
-        0.0
-    }
+fn used_border_radii(style: ComputedStyle) -> [f32; 4] {
+    style.border_radii.map(|radius| {
+        if radius.is_finite() {
+            radius.max(0.0)
+        } else {
+            0.0
+        }
+    })
 }
 
 fn assign_clip_context_parents(contexts: &mut [ClipContext]) -> Result<usize, LayoutError> {
@@ -5478,7 +5485,7 @@ impl Flow {
             node,
             background: style.background,
             border: style.border,
-            border_radius: used_border_radius(style),
+            border_radii: used_border_radii(style),
             cursor: style.cursor,
             padding_top: style.padding_top,
             padding_right: style.padding_right,
@@ -5549,7 +5556,7 @@ impl Flow {
             rect,
             background: context.background,
             border,
-            border_radius: context.border_radius,
+            border_radii: context.border_radii,
             border_radius_corners: inline_fragment_corner_mask(context.first_fragment, false),
             cursor: context.cursor,
         });
@@ -10194,7 +10201,7 @@ mod tests {
     #[test]
     fn border_radius_reaches_overflow_clip_boxes_but_not_replaced_images() {
         let document = parse(
-            "<div id='visible' style='width:20px;height:12px;background-color:red;border-radius:8px'></div><div id='clip' style='width:20px;height:12px;overflow:hidden;border-radius:8px;background-color:blue'></div><img id='image' style='width:20px;height:12px;border-radius:8px;border-style:solid;border-width:1px'>",
+            "<div id='visible' style='width:20px;height:12px;background-color:red;border-radius:8px 4px 6px 2px'></div><div id='clip' style='width:20px;height:12px;overflow:hidden;border-radius:8px 4px 6px 2px;background-color:blue'></div><img id='image' style='width:20px;height:12px;border-radius:8px;border-style:solid;border-width:1px'>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -10206,16 +10213,19 @@ mod tests {
                 .iter()
                 .find(|fragment| fragment.node == node_with_id(&document, target))
                 .unwrap_or_else(|| panic!("missing box fragment for {target}"))
-                .border_radius
+                .border_radii
         };
 
-        assert_eq!(radius_for("visible"), 8.0);
-        assert_eq!(radius_for("clip"), 8.0);
-        assert_eq!(radius_for("image"), 0.0);
+        assert_eq!(radius_for("visible"), [8.0, 4.0, 6.0, 2.0]);
+        assert_eq!(radius_for("clip"), [8.0, 4.0, 6.0, 2.0]);
+        assert_eq!(radius_for("image"), [0.0; 4]);
 
         let clip_context = layout.clip_contexts.first().unwrap();
-        assert_eq!(clip_context.shape.top_left.x, 6.0);
-        assert_eq!(clip_context.shape.top_left.y, 6.0);
+        assert_eq!(clip_context.shape.top_left.x, 8.0);
+        assert_eq!(clip_context.shape.top_left.y, 8.0);
+        assert_eq!(clip_context.shape.top_right.x, 4.0);
+        assert_eq!(clip_context.shape.bottom_right.x, 6.0);
+        assert_eq!(clip_context.shape.bottom_left.x, 2.0);
     }
 
     #[test]
@@ -10299,7 +10309,7 @@ mod tests {
         assert!(
             fragments
                 .iter()
-                .all(|fragment| fragment.border_radius == 6.0)
+                .all(|fragment| fragment.border_radii == [6.0; 4])
         );
     }
 

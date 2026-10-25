@@ -24,7 +24,11 @@ pub(super) enum Property {
     BorderColor(Option<Color>),
     BorderStyle(BorderStyle),
     BorderWidths([f32; 4]),
-    BorderRadius(f32),
+    BorderRadius([f32; 4]),
+    BorderTopLeftRadius(f32),
+    BorderTopRightRadius(f32),
+    BorderBottomRightRadius(f32),
+    BorderBottomLeftRadius(f32),
     Display(Display),
     FlexWrap(FlexWrap),
     Visibility(Visibility),
@@ -2881,8 +2885,24 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderWidths)
                 .into_iter()
                 .collect(),
-            "border-radius" => parse_length(value, false)
+            "border-radius" => parse_border_radius(value)
                 .map(Property::BorderRadius)
+                .into_iter()
+                .collect(),
+            "border-top-left-radius" => parse_length(value, false)
+                .map(Property::BorderTopLeftRadius)
+                .into_iter()
+                .collect(),
+            "border-top-right-radius" => parse_length(value, false)
+                .map(Property::BorderTopRightRadius)
+                .into_iter()
+                .collect(),
+            "border-bottom-right-radius" => parse_length(value, false)
+                .map(Property::BorderBottomRightRadius)
+                .into_iter()
+                .collect(),
+            "border-bottom-left-radius" => parse_length(value, false)
+                .map(Property::BorderBottomLeftRadius)
                 .into_iter()
                 .collect(),
             "display" => match value.to_ascii_lowercase().as_str() {
@@ -3238,6 +3258,24 @@ fn parse_box_shorthand(source: &str, margin: bool) -> Vec<Property> {
             Property::PaddingBottom(bottom),
             Property::PaddingLeft(left),
         ]
+    }
+}
+
+fn parse_border_radius(source: &str) -> Option<[f32; 4]> {
+    let values = source
+        .split_ascii_whitespace()
+        .map(|value| parse_length(value, false))
+        .collect::<Option<Vec<_>>>()?;
+    match values.as_slice() {
+        [all] => Some([*all; 4]),
+        [top_left, top_right] => Some([*top_left, *top_right, *top_left, *top_right]),
+        [top_left, top_right, bottom_right] => {
+            Some([*top_left, *top_right, *bottom_right, *top_right])
+        }
+        [top_left, top_right, bottom_right, bottom_left] => {
+            Some([*top_left, *top_right, *bottom_right, *bottom_left])
+        }
+        _ => None,
     }
 }
 
@@ -4235,12 +4273,22 @@ mod tests {
     }
 
     #[test]
-    fn parses_only_one_nonnegative_pixel_border_radius() {
+    fn parses_one_to_four_nonnegative_pixel_border_radii() {
         assert_eq!(
             parse_declarations(
-                "border-radius: 0; border-radius: 12PX; border-radius: 1px 2px; border-radius: 8px / 4px; border-radius: 50%; border-radius: -1px; border-radius: infinitypx;"
+                "border-radius: 0; border-radius: 12PX; border-radius: 1px 2px; border-radius: 1px 2px 3px; border-radius: 1px 2px 3px 4px; border-radius: 1px 2px 3px 4px 5px; border-radius: 8px / 4px; border-radius: 50%; border-radius: -1px; border-radius: infinitypx; border-top-left-radius: 5px; border-top-right-radius: 6px; border-bottom-right-radius: 7px; border-bottom-left-radius: 8px; border-top-left-radius: 1px 2px;"
             ),
-            [Property::BorderRadius(0.0), Property::BorderRadius(12.0)]
+            [
+                Property::BorderRadius([0.0; 4]),
+                Property::BorderRadius([12.0; 4]),
+                Property::BorderRadius([1.0, 2.0, 1.0, 2.0]),
+                Property::BorderRadius([1.0, 2.0, 3.0, 2.0]),
+                Property::BorderRadius([1.0, 2.0, 3.0, 4.0]),
+                Property::BorderTopLeftRadius(5.0),
+                Property::BorderTopRightRadius(6.0),
+                Property::BorderBottomRightRadius(7.0),
+                Property::BorderBottomLeftRadius(8.0),
+            ]
         );
     }
 

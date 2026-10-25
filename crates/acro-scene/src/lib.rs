@@ -381,12 +381,12 @@ impl Scene {
                     rect,
                     clip_rect,
                     clip_context_id,
-                    border_radius,
+                    border_radii,
                     border_radius_corners,
                     cursor: item_cursor,
                 } if contains_box(
                     rect,
-                    border_radius,
+                    border_radii,
                     border_radius_corners,
                     clip_rect,
                     clip_context_id,
@@ -518,12 +518,12 @@ impl Scene {
                     rect,
                     clip_rect,
                     clip_context_id,
-                    border_radius,
+                    border_radii,
                     border_radius_corners,
                     ..
                 } => contains_box(
                     *rect,
-                    *border_radius,
+                    *border_radii,
                     *border_radius_corners,
                     *clip_rect,
                     *clip_context_id,
@@ -781,15 +781,18 @@ fn contains_with_clip(
 
 fn contains_box(
     rect: Rect,
-    border_radius: f32,
+    border_radii: [f32; 4],
     border_radius_corners: CornerMask,
     clip_rect: Option<Rect>,
     clip_context_id: u32,
     point: Point,
     clip_contexts: &[ClipContext],
 ) -> bool {
-    let inside_shape = if border_radius > 0.0 && border_radius.is_finite() {
-        RoundedRect::uniform_masked(rect, border_radius, border_radius_corners).contains(point)
+    let inside_shape = if border_radii
+        .iter()
+        .any(|radius| radius.is_finite() && *radius > 0.0)
+    {
+        RoundedRect::circular_masked(rect, border_radii, border_radius_corners).contains(point)
     } else {
         rect.contains(point)
     };
@@ -925,7 +928,7 @@ mod tests {
             rect: region.rect,
             clip_rect: None,
             clip_context_id: NO_CLIP_CONTEXT_ID,
-            border_radius: 0.0,
+            border_radii: [0.0; 4],
             border_radius_corners: CornerMask::ALL,
             cursor: Cursor::Default,
         });
@@ -997,7 +1000,7 @@ mod tests {
                 rect: Rect::new(1.0, 1.0, 4.0, 4.0),
                 clip_rect: None,
                 clip_context_id: NO_CLIP_CONTEXT_ID,
-                border_radius: 0.0,
+                border_radii: [0.0; 4],
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Auto,
             }],
@@ -1062,7 +1065,7 @@ mod tests {
                 rect: link_rect,
                 clip_rect: None,
                 clip_context_id: NO_CLIP_CONTEXT_ID,
-                border_radius: 0.0,
+                border_radii: [0.0; 4],
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Pointer,
             }],
@@ -1090,7 +1093,7 @@ mod tests {
                 rect,
                 clip_rect: None,
                 clip_context_id: NO_CLIP_CONTEXT_ID,
-                border_radius: 10.0,
+                border_radii: [10.0; 4],
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Pointer,
             }],
@@ -1108,6 +1111,45 @@ mod tests {
         assert_eq!(
             scene.hit_test_cursor(Point::new(11.0, 21.0), Point::default()),
             Cursor::Default
+        );
+    }
+
+    #[test]
+    fn rounded_box_hit_testing_uses_independent_corner_radii() {
+        let target = NodeId::from_index(1).unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            hit_test_items: vec![HitTestItem::Box {
+                node: target,
+                rect: Rect::new(10.0, 20.0, 40.0, 20.0),
+                clip_rect: None,
+                clip_context_id: NO_CLIP_CONTEXT_ID,
+                border_radii: [10.0, 0.0, 4.0, 6.0],
+                border_radius_corners: CornerMask::ALL,
+                cursor: Cursor::Pointer,
+            }],
+            ..DisplayList::default()
+        });
+
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(30.0, 30.0), Point::default()),
+            Some(SceneHit::Box(target))
+        );
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(49.0, 21.0), Point::default()),
+            Some(SceneHit::Box(target))
+        );
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(11.0, 21.0), Point::default()),
+            None
+        );
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(49.0, 39.0), Point::default()),
+            None
+        );
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(11.0, 39.0), Point::default()),
+            None
         );
     }
 
@@ -1137,7 +1179,7 @@ mod tests {
                 rect,
                 clip_rect: None,
                 clip_context_id: 1,
-                border_radius: 0.0,
+                border_radii: [0.0; 4],
                 border_radius_corners: CornerMask::ALL,
                 cursor: Cursor::Pointer,
             }],
@@ -1240,7 +1282,7 @@ mod tests {
                 rect,
                 clip_rect: None,
                 clip_context_id: NO_CLIP_CONTEXT_ID,
-                border_radius: 10.0,
+                border_radii: [10.0; 4],
                 border_radius_corners: CornerMask::new(true, false, false, true),
                 cursor: Cursor::Pointer,
             }],
@@ -1595,7 +1637,7 @@ mod tests {
                     rect: blocker_rect,
                     clip_rect: None,
                     clip_context_id: NO_CLIP_CONTEXT_ID,
-                    border_radius: 0.0,
+                    border_radii: [0.0; 4],
                     border_radius_corners: CornerMask::ALL,
                     cursor: Cursor::Default,
                 },
@@ -1818,7 +1860,7 @@ mod tests {
                     rect,
                     clip_rect: None,
                     clip_context_id: NO_CLIP_CONTEXT_ID,
-                    border_radius: 0.0,
+                    border_radii: [0.0; 4],
                     border_radius_corners: CornerMask::ALL,
                     cursor: Cursor::Default,
                 },

@@ -2865,6 +2865,27 @@ mod tests {
     }
 
     #[test]
+    fn rounded_mesh_uses_each_circular_corner_radius() {
+        let rounded = RoundedRect::circular_masked(
+            Rect::new(10.0, 20.0, 40.0, 20.0),
+            [10.0, 0.0, 4.0, 6.0],
+            acro_geometry::CornerMask::ALL,
+        );
+        let segments = rounded_segments(rounded, 2.0);
+        let mut points = [Point::default(); MAX_ROUNDED_OUTLINE_POINTS];
+        let point_count = rounded_outline(rounded, segments, &mut points);
+
+        assert_eq!(points[0], Point::new(20.0, 20.0));
+        assert!(
+            points[1..=segments + 1]
+                .iter()
+                .all(|point| *point == Point::new(50.0, 20.0))
+        );
+        assert_eq!(points[segments + 2], Point::new(50.0, 36.0));
+        assert_eq!(point_count, 4 * segments + 4);
+    }
+
+    #[test]
     fn rounded_fill_rejects_vertex_overflow_without_partial_meshes() {
         let rounded = RoundedRect::uniform(Rect::new(0.0, 0.0, 40.0, 20.0), 8.0);
         let mut vertices = Vec::new();
