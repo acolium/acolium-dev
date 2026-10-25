@@ -3223,8 +3223,39 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             "cursor" => match value.to_ascii_lowercase().as_str() {
                 "auto" => Some(Property::Cursor(Cursor::Auto)),
                 "default" => Some(Property::Cursor(Cursor::Default)),
+                "context-menu" => Some(Property::Cursor(Cursor::ContextMenu)),
+                "help" => Some(Property::Cursor(Cursor::Help)),
                 "pointer" => Some(Property::Cursor(Cursor::Pointer)),
+                "progress" => Some(Property::Cursor(Cursor::Progress)),
+                "wait" => Some(Property::Cursor(Cursor::Wait)),
+                "cell" => Some(Property::Cursor(Cursor::Cell)),
+                "crosshair" => Some(Property::Cursor(Cursor::Crosshair)),
                 "text" => Some(Property::Cursor(Cursor::Text)),
+                "vertical-text" => Some(Property::Cursor(Cursor::VerticalText)),
+                "alias" => Some(Property::Cursor(Cursor::Alias)),
+                "copy" => Some(Property::Cursor(Cursor::Copy)),
+                "move" => Some(Property::Cursor(Cursor::Move)),
+                "no-drop" => Some(Property::Cursor(Cursor::NoDrop)),
+                "not-allowed" => Some(Property::Cursor(Cursor::NotAllowed)),
+                "grab" => Some(Property::Cursor(Cursor::Grab)),
+                "grabbing" => Some(Property::Cursor(Cursor::Grabbing)),
+                "e-resize" => Some(Property::Cursor(Cursor::EResize)),
+                "n-resize" => Some(Property::Cursor(Cursor::NResize)),
+                "ne-resize" => Some(Property::Cursor(Cursor::NeResize)),
+                "nw-resize" => Some(Property::Cursor(Cursor::NwResize)),
+                "s-resize" => Some(Property::Cursor(Cursor::SResize)),
+                "se-resize" => Some(Property::Cursor(Cursor::SeResize)),
+                "sw-resize" => Some(Property::Cursor(Cursor::SwResize)),
+                "w-resize" => Some(Property::Cursor(Cursor::WResize)),
+                "ew-resize" => Some(Property::Cursor(Cursor::EwResize)),
+                "ns-resize" => Some(Property::Cursor(Cursor::NsResize)),
+                "nesw-resize" => Some(Property::Cursor(Cursor::NeswResize)),
+                "nwse-resize" => Some(Property::Cursor(Cursor::NwseResize)),
+                "col-resize" => Some(Property::Cursor(Cursor::ColResize)),
+                "row-resize" => Some(Property::Cursor(Cursor::RowResize)),
+                "all-scroll" => Some(Property::Cursor(Cursor::AllScroll)),
+                "zoom-in" => Some(Property::Cursor(Cursor::ZoomIn)),
+                "zoom-out" => Some(Property::Cursor(Cursor::ZoomOut)),
                 _ => None,
             }
             .into_iter()
@@ -5335,17 +5366,58 @@ mod tests {
     }
 
     #[test]
-    fn parses_bounded_cursor_keywords_and_ignores_unsupported_values() {
+    fn parses_predefined_cursor_keywords_and_ignores_unsupported_values() {
+        let keywords = [
+            ("auto", Cursor::Auto),
+            ("default", Cursor::Default),
+            ("context-menu", Cursor::ContextMenu),
+            ("help", Cursor::Help),
+            ("pointer", Cursor::Pointer),
+            ("progress", Cursor::Progress),
+            ("wait", Cursor::Wait),
+            ("cell", Cursor::Cell),
+            ("crosshair", Cursor::Crosshair),
+            ("text", Cursor::Text),
+            ("vertical-text", Cursor::VerticalText),
+            ("alias", Cursor::Alias),
+            ("copy", Cursor::Copy),
+            ("move", Cursor::Move),
+            ("no-drop", Cursor::NoDrop),
+            ("not-allowed", Cursor::NotAllowed),
+            ("grab", Cursor::Grab),
+            ("grabbing", Cursor::Grabbing),
+            ("e-resize", Cursor::EResize),
+            ("n-resize", Cursor::NResize),
+            ("ne-resize", Cursor::NeResize),
+            ("nw-resize", Cursor::NwResize),
+            ("s-resize", Cursor::SResize),
+            ("se-resize", Cursor::SeResize),
+            ("sw-resize", Cursor::SwResize),
+            ("w-resize", Cursor::WResize),
+            ("ew-resize", Cursor::EwResize),
+            ("ns-resize", Cursor::NsResize),
+            ("nesw-resize", Cursor::NeswResize),
+            ("nwse-resize", Cursor::NwseResize),
+            ("col-resize", Cursor::ColResize),
+            ("row-resize", Cursor::RowResize),
+            ("all-scroll", Cursor::AllScroll),
+            ("zoom-in", Cursor::ZoomIn),
+            ("zoom-out", Cursor::ZoomOut),
+        ];
+
+        for (keyword, cursor) in keywords {
+            assert_eq!(
+                parse_declarations(&format!("cursor: {keyword};")),
+                [Property::Cursor(cursor)],
+                "cursor keyword {keyword}"
+            );
+        }
+
         assert_eq!(
             parse_declarations(
-                "cursor: POINTER; cursor: auto; cursor: default; cursor: text; cursor: wait; cursor: url(cursor.png), pointer;"
+                "cursor: POINTER; cursor: none; cursor: url(cursor.png), pointer; cursor: zoom-in, wait; cursor: unknown;"
             ),
-            [
-                Property::Cursor(Cursor::Pointer),
-                Property::Cursor(Cursor::Auto),
-                Property::Cursor(Cursor::Default),
-                Property::Cursor(Cursor::Text),
-            ]
+            [Property::Cursor(Cursor::Pointer)]
         );
     }
 

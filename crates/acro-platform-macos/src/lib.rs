@@ -565,8 +565,39 @@ mod macos {
     fn cursor_icon(style: CursorStyle) -> CursorIcon {
         match style {
             CursorStyle::Default => CursorIcon::Default,
+            CursorStyle::ContextMenu => CursorIcon::ContextMenu,
+            CursorStyle::Help => CursorIcon::Help,
             CursorStyle::Link => CursorIcon::Pointer,
+            CursorStyle::Progress => CursorIcon::Progress,
+            CursorStyle::Wait => CursorIcon::Wait,
+            CursorStyle::Cell => CursorIcon::Cell,
+            CursorStyle::Crosshair => CursorIcon::Crosshair,
             CursorStyle::Text => CursorIcon::Text,
+            CursorStyle::VerticalText => CursorIcon::VerticalText,
+            CursorStyle::Alias => CursorIcon::Alias,
+            CursorStyle::Copy => CursorIcon::Copy,
+            CursorStyle::Move => CursorIcon::Move,
+            CursorStyle::NoDrop => CursorIcon::NoDrop,
+            CursorStyle::NotAllowed => CursorIcon::NotAllowed,
+            CursorStyle::Grab => CursorIcon::Grab,
+            CursorStyle::Grabbing => CursorIcon::Grabbing,
+            CursorStyle::EResize => CursorIcon::EResize,
+            CursorStyle::NResize => CursorIcon::NResize,
+            CursorStyle::NeResize => CursorIcon::NeResize,
+            CursorStyle::NwResize => CursorIcon::NwResize,
+            CursorStyle::SResize => CursorIcon::SResize,
+            CursorStyle::SeResize => CursorIcon::SeResize,
+            CursorStyle::SwResize => CursorIcon::SwResize,
+            CursorStyle::WResize => CursorIcon::WResize,
+            CursorStyle::EwResize => CursorIcon::EwResize,
+            CursorStyle::NsResize => CursorIcon::NsResize,
+            CursorStyle::NeswResize => CursorIcon::NeswResize,
+            CursorStyle::NwseResize => CursorIcon::NwseResize,
+            CursorStyle::ColResize => CursorIcon::ColResize,
+            CursorStyle::RowResize => CursorIcon::RowResize,
+            CursorStyle::AllScroll => CursorIcon::AllScroll,
+            CursorStyle::ZoomIn => CursorIcon::ZoomIn,
+            CursorStyle::ZoomOut => CursorIcon::ZoomOut,
         }
     }
 
@@ -659,6 +690,7 @@ mod macos {
         use winit::event::MouseButton;
         use winit::event::MouseScrollDelta;
         use winit::keyboard::{KeyCode, PhysicalKey};
+        use winit::window::CursorIcon;
 
         use super::{
             MAX_PLATFORM_TEXT_COMMIT_BYTES, MacWindowHandler, NativeApplication,
@@ -1006,19 +1038,46 @@ mod macos {
         }
 
         #[test]
-        fn link_cursor_and_keyboard_inputs_have_platform_contract_values() {
-            assert_eq!(
-                cursor_icon(CursorStyle::Default),
-                winit::window::CursorIcon::Default
-            );
-            assert_eq!(
-                cursor_icon(CursorStyle::Link),
-                winit::window::CursorIcon::Pointer
-            );
-            assert_eq!(
-                cursor_icon(CursorStyle::Text),
-                winit::window::CursorIcon::Text
-            );
+        fn predefined_cursors_and_keyboard_inputs_have_platform_contract_values() {
+            let cursor_cases = [
+                (CursorStyle::Default, CursorIcon::Default),
+                (CursorStyle::ContextMenu, CursorIcon::ContextMenu),
+                (CursorStyle::Help, CursorIcon::Help),
+                (CursorStyle::Link, CursorIcon::Pointer),
+                (CursorStyle::Progress, CursorIcon::Progress),
+                (CursorStyle::Wait, CursorIcon::Wait),
+                (CursorStyle::Cell, CursorIcon::Cell),
+                (CursorStyle::Crosshair, CursorIcon::Crosshair),
+                (CursorStyle::Text, CursorIcon::Text),
+                (CursorStyle::VerticalText, CursorIcon::VerticalText),
+                (CursorStyle::Alias, CursorIcon::Alias),
+                (CursorStyle::Copy, CursorIcon::Copy),
+                (CursorStyle::Move, CursorIcon::Move),
+                (CursorStyle::NoDrop, CursorIcon::NoDrop),
+                (CursorStyle::NotAllowed, CursorIcon::NotAllowed),
+                (CursorStyle::Grab, CursorIcon::Grab),
+                (CursorStyle::Grabbing, CursorIcon::Grabbing),
+                (CursorStyle::EResize, CursorIcon::EResize),
+                (CursorStyle::NResize, CursorIcon::NResize),
+                (CursorStyle::NeResize, CursorIcon::NeResize),
+                (CursorStyle::NwResize, CursorIcon::NwResize),
+                (CursorStyle::SResize, CursorIcon::SResize),
+                (CursorStyle::SeResize, CursorIcon::SeResize),
+                (CursorStyle::SwResize, CursorIcon::SwResize),
+                (CursorStyle::WResize, CursorIcon::WResize),
+                (CursorStyle::EwResize, CursorIcon::EwResize),
+                (CursorStyle::NsResize, CursorIcon::NsResize),
+                (CursorStyle::NeswResize, CursorIcon::NeswResize),
+                (CursorStyle::NwseResize, CursorIcon::NwseResize),
+                (CursorStyle::ColResize, CursorIcon::ColResize),
+                (CursorStyle::RowResize, CursorIcon::RowResize),
+                (CursorStyle::AllScroll, CursorIcon::AllScroll),
+                (CursorStyle::ZoomIn, CursorIcon::ZoomIn),
+                (CursorStyle::ZoomOut, CursorIcon::ZoomOut),
+            ];
+            for (style, expected_icon) in cursor_cases {
+                assert_eq!(cursor_icon(style), expected_icon, "{style:?}");
+            }
             assert_eq!(
                 map_key(PhysicalKey::Code(KeyCode::Tab), false, false),
                 Some(KeyboardKey::Tab)

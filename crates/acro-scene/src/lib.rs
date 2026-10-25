@@ -1865,7 +1865,7 @@ mod tests {
     #[test]
     fn computed_cursor_reaches_painted_text_and_image_hit_regions() {
         let document = parse(
-            "<p style='cursor:pointer'>pointer</p><p style='cursor:default'>default</p><img style='cursor:text' width='10' height='10'>",
+            "<p style='cursor:pointer'>pointer</p><p style='cursor:default'>default</p><img style='cursor:col-resize' width='10' height='10'><input size='1' style='cursor:auto'>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -1875,10 +1875,31 @@ mod tests {
 
         assert_eq!(layout.text[0].cursor, Cursor::Pointer);
         assert_eq!(layout.text[1].cursor, Cursor::Default);
-        assert_eq!(layout.images[0].cursor, Cursor::Text);
+        assert_eq!(layout.images[0].cursor, Cursor::ColResize);
         assert_eq!(display.text_hit_regions[0].cursor, Cursor::Pointer);
         assert_eq!(display.text_hit_regions[1].cursor, Cursor::Default);
-        assert_eq!(display.image_hit_regions[0].cursor, Cursor::Text);
+        assert_eq!(display.image_hit_regions[0].cursor, Cursor::ColResize);
+
+        let mut scene = Scene::default();
+        scene.replace(&display);
+        let image_point = Point::new(
+            display.image_hit_regions[0].rect.origin.x + 1.0,
+            display.image_hit_regions[0].rect.origin.y + 1.0,
+        );
+        assert_eq!(
+            scene.hit_test_cursor(image_point, Point::default()),
+            Cursor::ColResize
+        );
+        let input_box = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.cursor == Cursor::Text)
+            .unwrap();
+        let input_point = Point::new(input_box.rect.origin.x + 1.0, input_box.rect.origin.y + 1.0);
+        assert_eq!(
+            scene.hit_test_cursor(input_point, Point::default()),
+            Cursor::Text
+        );
     }
 
     #[test]

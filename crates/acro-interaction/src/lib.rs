@@ -384,8 +384,39 @@ impl LinkInteractionController {
     pub const fn cursor_style(&self) -> CursorStyle {
         match self.cursor {
             Cursor::Pointer => CursorStyle::Link,
-            Cursor::Text => CursorStyle::Text,
             Cursor::Auto | Cursor::Default => CursorStyle::Default,
+            Cursor::ContextMenu => CursorStyle::ContextMenu,
+            Cursor::Help => CursorStyle::Help,
+            Cursor::Progress => CursorStyle::Progress,
+            Cursor::Wait => CursorStyle::Wait,
+            Cursor::Cell => CursorStyle::Cell,
+            Cursor::Crosshair => CursorStyle::Crosshair,
+            Cursor::Text => CursorStyle::Text,
+            Cursor::VerticalText => CursorStyle::VerticalText,
+            Cursor::Alias => CursorStyle::Alias,
+            Cursor::Copy => CursorStyle::Copy,
+            Cursor::Move => CursorStyle::Move,
+            Cursor::NoDrop => CursorStyle::NoDrop,
+            Cursor::NotAllowed => CursorStyle::NotAllowed,
+            Cursor::Grab => CursorStyle::Grab,
+            Cursor::Grabbing => CursorStyle::Grabbing,
+            Cursor::EResize => CursorStyle::EResize,
+            Cursor::NResize => CursorStyle::NResize,
+            Cursor::NeResize => CursorStyle::NeResize,
+            Cursor::NwResize => CursorStyle::NwResize,
+            Cursor::SResize => CursorStyle::SResize,
+            Cursor::SeResize => CursorStyle::SeResize,
+            Cursor::SwResize => CursorStyle::SwResize,
+            Cursor::WResize => CursorStyle::WResize,
+            Cursor::EwResize => CursorStyle::EwResize,
+            Cursor::NsResize => CursorStyle::NsResize,
+            Cursor::NeswResize => CursorStyle::NeswResize,
+            Cursor::NwseResize => CursorStyle::NwseResize,
+            Cursor::ColResize => CursorStyle::ColResize,
+            Cursor::RowResize => CursorStyle::RowResize,
+            Cursor::AllScroll => CursorStyle::AllScroll,
+            Cursor::ZoomIn => CursorStyle::ZoomIn,
+            Cursor::ZoomOut => CursorStyle::ZoomOut,
         }
     }
 
@@ -3180,6 +3211,79 @@ mod tests {
         controller.pointer_left();
         assert_eq!(controller.cursor_style(), CursorStyle::Default);
         assert_eq!(controller.hovered_link(), None);
+    }
+
+    #[test]
+    fn predefined_cursors_survive_scene_hit_testing_and_controller_mapping() {
+        let cursors = [
+            (Cursor::Auto, CursorStyle::Text),
+            (Cursor::Default, CursorStyle::Default),
+            (Cursor::ContextMenu, CursorStyle::ContextMenu),
+            (Cursor::Help, CursorStyle::Help),
+            (Cursor::Pointer, CursorStyle::Link),
+            (Cursor::Progress, CursorStyle::Progress),
+            (Cursor::Wait, CursorStyle::Wait),
+            (Cursor::Cell, CursorStyle::Cell),
+            (Cursor::Crosshair, CursorStyle::Crosshair),
+            (Cursor::Text, CursorStyle::Text),
+            (Cursor::VerticalText, CursorStyle::VerticalText),
+            (Cursor::Alias, CursorStyle::Alias),
+            (Cursor::Copy, CursorStyle::Copy),
+            (Cursor::Move, CursorStyle::Move),
+            (Cursor::NoDrop, CursorStyle::NoDrop),
+            (Cursor::NotAllowed, CursorStyle::NotAllowed),
+            (Cursor::Grab, CursorStyle::Grab),
+            (Cursor::Grabbing, CursorStyle::Grabbing),
+            (Cursor::EResize, CursorStyle::EResize),
+            (Cursor::NResize, CursorStyle::NResize),
+            (Cursor::NeResize, CursorStyle::NeResize),
+            (Cursor::NwResize, CursorStyle::NwResize),
+            (Cursor::SResize, CursorStyle::SResize),
+            (Cursor::SeResize, CursorStyle::SeResize),
+            (Cursor::SwResize, CursorStyle::SwResize),
+            (Cursor::WResize, CursorStyle::WResize),
+            (Cursor::EwResize, CursorStyle::EwResize),
+            (Cursor::NsResize, CursorStyle::NsResize),
+            (Cursor::NeswResize, CursorStyle::NeswResize),
+            (Cursor::NwseResize, CursorStyle::NwseResize),
+            (Cursor::ColResize, CursorStyle::ColResize),
+            (Cursor::RowResize, CursorStyle::RowResize),
+            (Cursor::AllScroll, CursorStyle::AllScroll),
+            (Cursor::ZoomIn, CursorStyle::ZoomIn),
+            (Cursor::ZoomOut, CursorStyle::ZoomOut),
+        ];
+        let nodes = cursors
+            .iter()
+            .enumerate()
+            .map(|(index, _)| {
+                (
+                    index + 1,
+                    "x",
+                    Rect::new(index as f32 * 12.0, 0.0, 10.0, 10.0),
+                    0,
+                )
+            })
+            .collect::<Vec<_>>();
+        let mut display_list = text_display_list(&nodes);
+        for (region, (cursor, _)) in display_list.text_hit_regions.iter_mut().zip(cursors) {
+            region.cursor = cursor;
+        }
+        display_list.hit_test_items = (0..cursors.len())
+            .map(|region_index| HitTestItem::Text {
+                region_index,
+                link_region_index: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+            })
+            .collect();
+        let mut scene = Scene::default();
+        scene.replace(&display_list);
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 500.0, 20.0), Point::default());
+        let mut controller = LinkInteractionController::default();
+
+        for (index, (_, expected_style)) in cursors.into_iter().enumerate() {
+            controller.pointer_moved(&scene, viewport, Point::new(index as f32 * 12.0 + 1.0, 1.0));
+            assert_eq!(controller.cursor_style(), expected_style, "cursor {index}");
+        }
     }
 
     #[test]

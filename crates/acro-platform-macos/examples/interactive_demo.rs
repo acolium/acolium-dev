@@ -12779,10 +12779,41 @@ mod demo {
                 );
                 let expected_cursor = match cursor {
                     acro_foundation::Cursor::Pointer => super::CursorStyle::Link,
-                    acro_foundation::Cursor::Text => super::CursorStyle::Text,
                     acro_foundation::Cursor::Auto | acro_foundation::Cursor::Default => {
                         super::CursorStyle::Default
                     }
+                    acro_foundation::Cursor::ContextMenu => super::CursorStyle::ContextMenu,
+                    acro_foundation::Cursor::Help => super::CursorStyle::Help,
+                    acro_foundation::Cursor::Progress => super::CursorStyle::Progress,
+                    acro_foundation::Cursor::Wait => super::CursorStyle::Wait,
+                    acro_foundation::Cursor::Cell => super::CursorStyle::Cell,
+                    acro_foundation::Cursor::Crosshair => super::CursorStyle::Crosshair,
+                    acro_foundation::Cursor::Text => super::CursorStyle::Text,
+                    acro_foundation::Cursor::VerticalText => super::CursorStyle::VerticalText,
+                    acro_foundation::Cursor::Alias => super::CursorStyle::Alias,
+                    acro_foundation::Cursor::Copy => super::CursorStyle::Copy,
+                    acro_foundation::Cursor::Move => super::CursorStyle::Move,
+                    acro_foundation::Cursor::NoDrop => super::CursorStyle::NoDrop,
+                    acro_foundation::Cursor::NotAllowed => super::CursorStyle::NotAllowed,
+                    acro_foundation::Cursor::Grab => super::CursorStyle::Grab,
+                    acro_foundation::Cursor::Grabbing => super::CursorStyle::Grabbing,
+                    acro_foundation::Cursor::EResize => super::CursorStyle::EResize,
+                    acro_foundation::Cursor::NResize => super::CursorStyle::NResize,
+                    acro_foundation::Cursor::NeResize => super::CursorStyle::NeResize,
+                    acro_foundation::Cursor::NwResize => super::CursorStyle::NwResize,
+                    acro_foundation::Cursor::SResize => super::CursorStyle::SResize,
+                    acro_foundation::Cursor::SeResize => super::CursorStyle::SeResize,
+                    acro_foundation::Cursor::SwResize => super::CursorStyle::SwResize,
+                    acro_foundation::Cursor::WResize => super::CursorStyle::WResize,
+                    acro_foundation::Cursor::EwResize => super::CursorStyle::EwResize,
+                    acro_foundation::Cursor::NsResize => super::CursorStyle::NsResize,
+                    acro_foundation::Cursor::NeswResize => super::CursorStyle::NeswResize,
+                    acro_foundation::Cursor::NwseResize => super::CursorStyle::NwseResize,
+                    acro_foundation::Cursor::ColResize => super::CursorStyle::ColResize,
+                    acro_foundation::Cursor::RowResize => super::CursorStyle::RowResize,
+                    acro_foundation::Cursor::AllScroll => super::CursorStyle::AllScroll,
+                    acro_foundation::Cursor::ZoomIn => super::CursorStyle::ZoomIn,
+                    acro_foundation::Cursor::ZoomOut => super::CursorStyle::ZoomOut,
                 };
                 assert_eq!(model.links.cursor_style(), expected_cursor);
             };

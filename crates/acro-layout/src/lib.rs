@@ -890,7 +890,11 @@ fn layout_document_with_tab_refinement_limit(
                             outline: style.outline,
                             border_radii: used_border_radii(style, outer_rect),
                             border_radius_corners: CornerMask::ALL,
-                            cursor: style.cursor,
+                            cursor: if style.cursor == Cursor::Auto {
+                                Cursor::Text
+                            } else {
+                                style.cursor
+                            },
                         });
                         if let Some(caret_advance) = caret_advance {
                             text_input_caret_seed = Some(TextInputCaretSeed {
@@ -9971,7 +9975,7 @@ mod tests {
     #[test]
     fn inline_text_inputs_render_clean_and_dirty_values_inside_bounded_boxes() {
         let mut document = parse(
-            "<input id='clean' size='4' value='clean'><input id='dirty' size='4' value='default'><input id='styled' size='4' value='wide' style='width:50px;height:24px;padding:3px;border-style:solid;border-width:2px'><input id='default-size' value='x'><input id='capped-size' size='999999' value='x'>",
+            "<input id='clean' size='4' value='clean'><input id='dirty' size='4' value='default'><input id='styled' size='4' value='wide' style='width:50px;height:24px;padding:3px;border-style:solid;border-width:2px'><input id='default-size' value='x'><input id='capped-size' size='999999' value='x'><input id='auto-cursor' value='x' style='cursor:auto'>",
         )
         .unwrap();
         let dirty = node_with_id(&document, "dirty");
@@ -9999,6 +10003,7 @@ mod tests {
         assert_eq!(box_for("styled").rect.size, Size::new(60.0, 34.0));
         assert_eq!(box_for("default-size").rect.size, Size::new(166.0, 22.0));
         assert_eq!(box_for("capped-size").rect.size, Size::new(2054.0, 22.0));
+        assert_eq!(box_for("auto-cursor").cursor, super::Cursor::Text);
         assert_eq!(
             layout.text_sources.source(value_for("clean").source),
             Some("clean")

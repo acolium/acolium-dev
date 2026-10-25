@@ -2598,6 +2598,28 @@ mod tests {
     }
 
     #[test]
+    fn predefined_cursor_values_inherit_and_override_link_defaults() {
+        let document = parse(
+            "<div id='resize' style='cursor:col-resize'><span id='resize-child'>resize</span></div><a id='zoom' href='/target' style='cursor:zoom-in'>zoom</a>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(
+            styles.get(node_with_id(&document, "resize")).cursor,
+            Cursor::ColResize
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "resize-child")).cursor,
+            Cursor::ColResize
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "zoom")).cursor,
+            Cursor::ZoomIn
+        );
+    }
+
+    #[test]
     fn text_input_user_agent_style_is_limited_and_author_overridable() {
         let document = parse(
             "<input id='default'><input id='invalid' type='unknown'><input id='search' type='SEARCH'><input id='styled' style='background-color:transparent;border-style:none;padding:0;cursor:default'>",
