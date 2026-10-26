@@ -2134,12 +2134,6 @@ mod demo {
                 .iter()
                 .map(|line| line.rect.size.height)
                 .find(|height| height.is_finite() && *height > 0.0)?;
-            let current_top = document.textarea_scroll_top_visual_line_offset(region.node)?;
-            if (delta_y < 0.0 && current_top <= 0.0)
-                || (delta_y > 0.0 && current_top >= maximum_top_visual_line as f32)
-            {
-                return None;
-            }
             let page_scale = self.page_zoom_policy.clamp(self.page_zoom);
             let delta_visual_lines = ((delta_y / page_scale) / line_height).clamp(
                 -(maximum_top_visual_line as f32),
@@ -14752,6 +14746,119 @@ mod demo {
                     && maximum_top_visual_line > 0
             ));
             assert_eq!(model.scroll_offset, initial_page_scroll);
+        }
+
+        #[test]
+        fn reverse_fractional_scroll_uses_the_worker_offset_before_snapshot_publication() {
+            let mut model = rendered_model_with_html(
+                "<textarea id='scroll-target' style='width:220px;height:40px'>one\ntwo\nthree\nfour\nfive\nsix\nseven\neight</textarea>",
+                800.0,
+            );
+            let target = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "scroll-target",
+            )
+            .expect("the textarea fixture is present");
+            model
+                .keyboard
+                .set_focused_target(&model.scene, Some(target));
+            model
+                .apply_pending_interaction_restyle(&TestMeasurer)
+                .unwrap();
+            let mut worker_document = model.retained_document.as_ref().unwrap().1.clone();
+            let (page_position, line_height, maximum_top_visual_line) = {
+                let region = model
+                    .scene
+                    .text_input_hit_fragment()
+                    .filter(|fragment| fragment.node == target)
+                    .expect("focused textarea exposes its scroll geometry");
+                let line_height = region
+                    .lines
+                    .as_deref()
+                    .and_then(|lines| lines.first())
+                    .map(|line| line.rect.size.height)
+                    .expect("the textarea has a visible line");
+                (
+                    Point::new(
+                        region.rect.origin.x + region.rect.size.width * 0.5,
+                        region.rect.origin.y + region.rect.size.height * 0.5,
+                    ),
+                    line_height,
+                    region
+                        .total_visual_line_count
+                        .saturating_sub(region.visible_line_count),
+                )
+            };
+            assert!(maximum_top_visual_line > 0);
+            let content_viewport = model.content_viewport(model.metrics.unwrap());
+            let window_position = Point::new(
+                content_viewport.content_rect.origin.x
+                    + (page_position.x - content_viewport.scroll_offset.x)
+                        * content_viewport.page_scale,
+                content_viewport.content_rect.origin.y
+                    + (page_position.y - content_viewport.scroll_offset.y)
+                        * content_viewport.page_scale,
+            );
+            let delta_y = content_viewport.page_scale * line_height * 0.4;
+            let BrowserTaskEvent::TextareaScroll {
+                target: first_target,
+                delta_visual_lines: first_delta,
+                maximum_top_visual_line: first_maximum,
+            } = model
+                .textarea_scroll_task(window_position, delta_y)
+                .expect("the first fractional delta should target the textarea")
+            else {
+                panic!("the first fractional delta should create a textarea task");
+            };
+            assert_eq!(first_target, target);
+            assert_eq!(first_maximum as usize, maximum_top_visual_line);
+            worker_document
+                .scroll_textarea_visual_lines_by(target, first_delta, first_maximum as usize)
+                .expect("the worker document accepts the first delta");
+            assert!(
+                (worker_document
+                    .textarea_scroll_top_visual_line_offset(target)
+                    .unwrap()
+                    - first_delta)
+                    .abs()
+                    < f32::EPSILON
+            );
+            assert_eq!(
+                model
+                    .retained_document
+                    .as_ref()
+                    .unwrap()
+                    .1
+                    .textarea_scroll_top_visual_line_offset(target),
+                Some(0.0),
+                "the UI's retained snapshot has not observed the sub-row worker movement"
+            );
+
+            let BrowserTaskEvent::TextareaScroll {
+                target: reverse_target,
+                delta_visual_lines: reverse_delta,
+                maximum_top_visual_line: reverse_maximum,
+            } = model
+                .textarea_scroll_task(window_position, -delta_y * 0.5)
+                .expect("the reverse fractional delta must still target the textarea")
+            else {
+                panic!("the reverse fractional delta should create a textarea task");
+            };
+            assert_eq!(reverse_target, target);
+            assert_eq!(reverse_maximum as usize, maximum_top_visual_line);
+            worker_document
+                .scroll_textarea_visual_lines_by(target, reverse_delta, reverse_maximum as usize)
+                .expect("the worker document accepts the reverse delta");
+            let expected_offset = first_delta + reverse_delta;
+            assert!(expected_offset > 0.0);
+            assert!(
+                (worker_document
+                    .textarea_scroll_top_visual_line_offset(target)
+                    .unwrap()
+                    - expected_offset)
+                    .abs()
+                    < f32::EPSILON
+            );
         }
 
         fn click_link(model: &mut DemoModel, href: &str, height: f32) {
