@@ -14,7 +14,7 @@ Existing element wrappers expose `value` only for the HTML `type=text` state (in
 
 ## Trusted-fixture form reset
 
-A form wrapper exposes `reset()` for the supported text-state inputs, textareas, checkboxes and radios. The method synchronously dispatches a bubbling, cancelable, non-composed `reset` event before restoring defaults. `preventDefault()` suppresses the control changes; listener exceptions alone do not. Successful resets do not synthesize `input` or `change`. Nested dispatches use separate path and listener-snapshot frames, with a maximum of 32 active frames; the QuickJS stack guard can stop recursive script earlier. The regression currently reaches that engine guard before the explicit frame ceiling. Reset-button activation, submission and constraint validation remain unsupported.
+A form wrapper exposes `reset()` for the supported text-state inputs, textareas, checkboxes and radios. The method synchronously dispatches a bubbling, cancelable, non-composed `reset` event before restoring defaults. `preventDefault()` prevents the reset algorithm from changing controls while preserving listener side effects; listener exceptions alone do not cancel it. Successful resets do not synthesize `input` or `change`. Nested dispatches use separate path and listener-snapshot frames, with a maximum of 32 active frames; the QuickJS stack guard can stop recursive script earlier. The regression currently reaches that engine guard before the explicit frame ceiling. Reset-button activation, submission and constraint validation remain unsupported.
 
 ## Trusted-fixture click pointer fields
 
