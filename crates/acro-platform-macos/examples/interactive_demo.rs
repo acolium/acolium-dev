@@ -2479,7 +2479,7 @@ mod demo {
             let page_position = viewport.page_position(window_position)?;
             let region = self
                 .scene
-                .hit_test_text_input_region(page_position, Point::default())?;
+                .hit_test_textarea_scroll_region(page_position, Point::default())?;
             let (generation, document) = self.retained_document.as_ref()?;
             if Some(*generation) != self.document_generation {
                 return None;
@@ -2508,12 +2508,10 @@ mod demo {
             {
                 return None;
             }
-            let line_height = region
-                .lines
-                .as_deref()?
-                .iter()
-                .map(|line| line.rect.size.height)
-                .find(|height| height.is_finite() && *height > 0.0)?;
+            let line_height = region.line_height;
+            if !line_height.is_finite() || line_height <= 0.0 {
+                return None;
+            }
             let page_scale = self.page_zoom_policy.clamp(self.page_zoom);
             let delta_visual_lines = ((delta_y / page_scale) / line_height).clamp(
                 -(maximum_top_visual_line as f32),
@@ -16329,6 +16327,111 @@ mod demo {
                     && maximum_top_visual_line > 0
             ));
             assert_eq!(model.scroll_offset, initial_page_scroll);
+        }
+
+        #[test]
+        fn trackpad_scroll_over_unfocused_textarea_preserves_focus_and_caret() {
+            let mut model = rendered_model_with_html(
+                "<p><textarea id='focused' rows='2' cols='10'>focused\ntext</textarea></p><p><textarea id='scroll-target' rows='2' cols='10'>one\ntwo\nthree\nfour\nfive\nsix</textarea></p>",
+                800.0,
+            );
+            let focused = element_with_id(&model.retained_document.as_ref().unwrap().1, "focused")
+                .expect("the focused textarea fixture is present");
+            let target = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "scroll-target",
+            )
+            .expect("the unfocused scroll target is present");
+            model
+                .keyboard
+                .set_focused_target(&model.scene, Some(focused));
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_text_input_caret_offset(focused, 2)
+                .unwrap();
+            model
+                .apply_pending_interaction_restyle(&TestMeasurer)
+                .unwrap();
+
+            let focused_region = model
+                .scene
+                .text_input_hit_fragment()
+                .filter(|region| region.node == focused)
+                .expect("focus metadata remains attached to the focused textarea");
+            let caret_before = focused_region.caret_rect;
+            let caret_offset_before = model
+                .retained_document
+                .as_ref()
+                .unwrap()
+                .1
+                .text_input_caret_offset(focused);
+            let target_rect = model
+                .scene
+                .hit_test_items()
+                .iter()
+                .find_map(|item| match *item {
+                    HitTestItem::Box { node, rect, .. } if node == target => Some(rect),
+                    _ => None,
+                })
+                .expect("the unfocused textarea has a scene box");
+            let page_position = Point::new(
+                target_rect.origin.x + 8.0,
+                target_rect.origin.y + target_rect.size.height * 0.25,
+            );
+            let content_viewport = model.content_viewport(model.metrics.unwrap());
+            let window_position = Point::new(
+                content_viewport.content_rect.origin.x
+                    + (page_position.x - content_viewport.scroll_offset.x)
+                        * content_viewport.page_scale,
+                content_viewport.content_rect.origin.y
+                    + (page_position.y - content_viewport.scroll_offset.y)
+                        * content_viewport.page_scale,
+            );
+            model.hover_position = Some(window_position);
+            let initial_page_scroll = model.scroll_offset;
+
+            let effects = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, 12.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(matches!(
+                effects.page_task,
+                Some(BrowserTaskEvent::TextareaScroll {
+                    target: actual_target,
+                    delta_visual_lines,
+                    maximum_top_visual_line,
+                }) if actual_target == target
+                    && delta_visual_lines > 0.0
+                    && maximum_top_visual_line > 0
+            ));
+            assert_eq!(model.scroll_offset, initial_page_scroll);
+            assert_eq!(model.focus_target(), Some(focused));
+            assert_eq!(
+                model
+                    .retained_document
+                    .as_ref()
+                    .unwrap()
+                    .1
+                    .text_input_caret_offset(focused),
+                caret_offset_before
+            );
+            assert_eq!(
+                model
+                    .scene
+                    .text_input_hit_fragment()
+                    .filter(|region| region.node == focused)
+                    .and_then(|region| region.caret_rect),
+                caret_before
+            );
         }
 
         #[test]

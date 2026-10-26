@@ -4,7 +4,10 @@
 use acro_foundation::{Cursor, NodeId};
 use acro_geometry::{AxisClip, CornerMask, CornerRadius, Point, Rect, RoundedRect};
 use acro_image::{DecodedImage, ImageResourceId, ImageResourceStats, ImageResources};
-use acro_layout::{ClipContext, CopyTextNode, MAX_CLIP_CONTEXT_DEPTH, TextInputHitFragment};
+use acro_layout::{
+    ClipContext, CopyTextNode, MAX_CLIP_CONTEXT_DEPTH, TextInputHitFragment,
+    TextareaScrollHitRegion,
+};
 use acro_paint::{
     DisplayCommand, DisplayList, HitTestItem, ImageHitRegion, LinkHitRegion, NO_CLIP_CONTEXT_ID,
     TextHitRegion, ViewportOverlayError, viewport_overlay_start,
@@ -55,6 +58,8 @@ pub struct SceneResourceStats {
     pub image_hit_region_capacity: usize,
     pub text_hit_region_count: usize,
     pub text_hit_region_capacity: usize,
+    pub textarea_scroll_hit_region_count: usize,
+    pub textarea_scroll_hit_region_capacity: usize,
     pub hit_test_item_count: usize,
     pub hit_test_item_capacity: usize,
     pub clip_context_count: usize,
@@ -85,6 +90,7 @@ pub struct Scene {
     image_hit_regions: Vec<ImageHitRegion>,
     text_hit_regions: Vec<TextHitRegion>,
     text_input_hit_region: Option<TextInputHitFragment>,
+    textarea_scroll_hit_regions: Vec<TextareaScrollHitRegion>,
     hit_test_items: Vec<HitTestItem>,
     canvas_cursor: Option<Cursor>,
     copy_text_nodes: Vec<CopyTextNode>,
@@ -593,6 +599,27 @@ impl Scene {
         }
     }
 
+    /// Returns compact wheel-scroll metadata for the topmost pointer-enabled textarea target.
+    #[must_use]
+    pub fn hit_test_textarea_scroll_region(
+        &self,
+        point: Point,
+        scroll_offset: Point,
+    ) -> Option<&TextareaScrollHitRegion> {
+        let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
+        let node = match self.topmost_hit_test_item(document_point, false, true)? {
+            HitTestItem::Box { node, .. } => node,
+            HitTestItem::Text { region_index, .. } => self.text_hit_regions.get(region_index)?.node,
+            HitTestItem::Image { region_index, .. } => {
+                self.image_hit_regions.get(region_index)?.node
+            }
+        };
+        self.textarea_scroll_hit_regions
+            .binary_search_by_key(&node, |region| region.node)
+            .ok()
+            .and_then(|index| self.textarea_scroll_hit_regions.get(index))
+    }
+
     /// Returns the focused text input's bounded caret and visual-row map.
     #[must_use]
     pub fn text_input_hit_fragment(&self) -> Option<&TextInputHitFragment> {
@@ -719,6 +746,8 @@ impl Scene {
             image_hit_region_capacity: self.image_hit_regions.capacity(),
             text_hit_region_count: self.text_hit_regions.len(),
             text_hit_region_capacity: self.text_hit_regions.capacity(),
+            textarea_scroll_hit_region_count: self.textarea_scroll_hit_regions.len(),
+            textarea_scroll_hit_region_capacity: self.textarea_scroll_hit_regions.capacity(),
             hit_test_item_count: self.hit_test_items.len(),
             hit_test_item_capacity: self.hit_test_items.capacity(),
             clip_context_count: self.clip_contexts.len(),
@@ -760,6 +789,10 @@ impl Scene {
                 .text_hit_regions
                 .capacity()
                 .saturating_mul(std::mem::size_of::<TextHitRegion>()),
+            textarea_scroll_hit_region_capacity_bytes: self
+                .textarea_scroll_hit_regions
+                .capacity()
+                .saturating_mul(std::mem::size_of::<TextareaScrollHitRegion>()),
             hit_test_item_capacity_bytes: self
                 .hit_test_items
                 .capacity()
@@ -819,6 +852,9 @@ impl Scene {
         self.text_hit_regions
             .extend_from_slice(&display_list.text_hit_regions);
         self.text_input_hit_region = display_list.text_input_hit_region.clone();
+        self.textarea_scroll_hit_regions.clear();
+        self.textarea_scroll_hit_regions
+            .extend_from_slice(&display_list.textarea_scroll_hit_regions);
         self.hit_test_items.clear();
         self.hit_test_items
             .extend_from_slice(&display_list.hit_test_items);
@@ -846,6 +882,7 @@ impl Scene {
         self.link_hit_regions.shrink_to_fit();
         self.image_hit_regions.shrink_to_fit();
         self.text_hit_regions.shrink_to_fit();
+        self.textarea_scroll_hit_regions.shrink_to_fit();
         self.hit_test_items.shrink_to_fit();
         self.clip_contexts.shrink_to_fit();
         self.copy_text_nodes.shrink_to_fit();
@@ -861,6 +898,7 @@ pub struct SceneMemoryStats {
     pub link_region_capacity_bytes: usize,
     pub image_hit_region_capacity_bytes: usize,
     pub text_hit_region_capacity_bytes: usize,
+    pub textarea_scroll_hit_region_capacity_bytes: usize,
     pub hit_test_item_capacity_bytes: usize,
     pub clip_context_capacity_bytes: usize,
     pub copy_text_node_capacity_bytes: usize,
@@ -876,6 +914,7 @@ impl SceneMemoryStats {
             .saturating_add(self.link_region_capacity_bytes)
             .saturating_add(self.image_hit_region_capacity_bytes)
             .saturating_add(self.text_hit_region_capacity_bytes)
+            .saturating_add(self.textarea_scroll_hit_region_capacity_bytes)
             .saturating_add(self.hit_test_item_capacity_bytes)
             .saturating_add(self.clip_context_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
@@ -955,7 +994,7 @@ mod tests {
     use acro_foundation::{Cursor, NodeId};
     use acro_geometry::{AxisClip, CornerMask, CornerRadius, Point, Rect, RoundedRect, Size};
     use acro_html::parse;
-    use acro_layout::{ClipContext, TextMeasurer, layout_document};
+    use acro_layout::{ClipContext, TextMeasurer, TextareaScrollHitRegion, layout_document};
     use acro_paint::{
         DisplayCommand, DisplayList, HitTestItem, ImageHitRegion, LinkHitRegion,
         NO_CLIP_CONTEXT_ID, TextHitRegion, ViewportOverlayError, build_display_list,
@@ -1094,6 +1133,86 @@ mod tests {
         assert!(
             scene
                 .hit_test_text_input_region(clipped_point, Point::default())
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn textarea_scroll_hit_testing_uses_topmost_pointer_box_and_clip() {
+        let textarea = NodeId::from_index(1).unwrap();
+        let cover = NodeId::from_index(2).unwrap();
+        let rect = Rect::new(10.0, 20.0, 100.0, 50.0);
+        let region = TextareaScrollHitRegion {
+            node: textarea,
+            visible_line_count: 2,
+            total_visual_line_count: 8,
+            line_height: 16.0,
+        };
+        let mut display = DisplayList {
+            textarea_scroll_hit_regions: vec![region],
+            hit_test_items: vec![
+                HitTestItem::Box {
+                    node: textarea,
+                    rect,
+                    clip_rect: None,
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
+                    border_radii: [CornerRadius::default(); 4],
+                    border_radius_corners: CornerMask::ALL,
+                    cursor: Cursor::Text,
+                    pointer_enabled: true,
+                },
+                HitTestItem::Box {
+                    node: cover,
+                    rect,
+                    clip_rect: None,
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
+                    border_radii: [CornerRadius::default(); 4],
+                    border_radius_corners: CornerMask::ALL,
+                    cursor: Cursor::Default,
+                    pointer_enabled: true,
+                },
+            ],
+            ..DisplayList::default()
+        };
+        let point = Point::new(30.0, 30.0);
+        let mut scene = Scene::default();
+        scene.replace(&display);
+
+        assert!(
+            scene
+                .hit_test_textarea_scroll_region(point, Point::default())
+                .is_none()
+        );
+
+        if let HitTestItem::Box {
+            pointer_enabled, ..
+        } = &mut display.hit_test_items[1]
+        {
+            *pointer_enabled = false;
+        }
+        scene.replace(&display);
+        assert_eq!(
+            scene.hit_test_textarea_scroll_region(point, Point::default()),
+            Some(&region)
+        );
+        assert_eq!(scene.resource_stats().textarea_scroll_hit_region_count, 1);
+        let stats = scene.memory_stats();
+        assert_eq!(
+            stats.textarea_scroll_hit_region_capacity_bytes,
+            scene
+                .resource_stats()
+                .textarea_scroll_hit_region_capacity
+                .saturating_mul(std::mem::size_of::<TextareaScrollHitRegion>())
+        );
+        assert!(stats.accounted_bytes() >= stats.textarea_scroll_hit_region_capacity_bytes);
+
+        if let HitTestItem::Box { clip_rect, .. } = &mut display.hit_test_items[0] {
+            *clip_rect = Some(AxisClip::both(Rect::new(10.0, 20.0, 40.0, 50.0)));
+        }
+        scene.replace(&display);
+        assert!(
+            scene
+                .hit_test_textarea_scroll_region(Point::new(80.0, 30.0), Point::default())
                 .is_none()
         );
     }

@@ -243,6 +243,17 @@ pub struct TextInputHitFragment {
     pub total_visual_line_count: usize,
 }
 
+/// Compact wheel-scroll metadata for a multiline text control.
+///
+/// Unlike `TextInputHitFragment`, this does not retain per-row caret or text geometry.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextareaScrollHitRegion {
+    pub node: NodeId,
+    pub visible_line_count: usize,
+    pub total_visual_line_count: usize,
+    pub line_height: f32,
+}
+
 pub struct ClipContextCursor<'a> {
     contexts: &'a [ClipContext],
     next_context: usize,
@@ -436,6 +447,7 @@ pub struct LayoutOutput {
     pub text_input_selection: Option<TextInputSelectionFragment>,
     pub text_input_caret: Option<TextInputCaretFragment>,
     pub text_input_hit_fragment: Option<TextInputHitFragment>,
+    pub textarea_scroll_hit_regions: Vec<TextareaScrollHitRegion>,
     pub paint_order: Vec<PaintItem>,
     pub clip_contexts: Vec<ClipContext>,
     pub copy_text_nodes: Vec<CopyTextNode>,
@@ -473,6 +485,8 @@ pub struct LayoutMemoryStats {
     pub text_fragment_capacity_bytes: usize,
     pub image_fragment_count: usize,
     pub image_fragment_capacity_bytes: usize,
+    pub textarea_scroll_hit_region_count: usize,
+    pub textarea_scroll_hit_region_capacity_bytes: usize,
     pub paint_order_count: usize,
     pub paint_order_capacity_bytes: usize,
     pub clip_context_count: usize,
@@ -492,6 +506,7 @@ impl LayoutMemoryStats {
             .saturating_add(self.background_clip_padding_capacity_bytes)
             .saturating_add(self.text_fragment_capacity_bytes)
             .saturating_add(self.image_fragment_capacity_bytes)
+            .saturating_add(self.textarea_scroll_hit_region_capacity_bytes)
             .saturating_add(self.paint_order_capacity_bytes)
             .saturating_add(self.clip_context_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
@@ -522,6 +537,11 @@ impl LayoutOutput {
                 .images
                 .capacity()
                 .saturating_mul(std::mem::size_of::<ImageFragment>()),
+            textarea_scroll_hit_region_count: self.textarea_scroll_hit_regions.len(),
+            textarea_scroll_hit_region_capacity_bytes: self
+                .textarea_scroll_hit_regions
+                .capacity()
+                .saturating_mul(std::mem::size_of::<TextareaScrollHitRegion>()),
             paint_order_count: self.paint_order.len(),
             paint_order_capacity_bytes: self
                 .paint_order
@@ -856,6 +876,19 @@ fn layout_document_with_tab_refinement_limit(
                                 measurer,
                                 &mut text_scratch,
                             )?;
+                            let line_height = measurement.text_metrics.line_height;
+                            if line_height.is_finite() && line_height > 0.0 {
+                                output
+                                    .textarea_scroll_hit_regions
+                                    .push(TextareaScrollHitRegion {
+                                        node: node_id,
+                                        visible_line_count: measurement.visible_line_count,
+                                        total_visual_line_count: text_scratch
+                                            .textarea_visual_rows
+                                            .len(),
+                                        line_height,
+                                    });
+                            }
                         }
                         let textarea_caret_offset = focused
                             .then(|| document.text_input_caret_offset(node_id))
@@ -2368,6 +2401,9 @@ fn layout_document_with_tab_refinement_limit(
         .textarea_visual_rows
         .capacity()
         .saturating_mul(std::mem::size_of::<TextareaVisualRow>());
+    output
+        .textarea_scroll_hit_regions
+        .sort_unstable_by_key(|region| region.node);
     output.text_sources = text_sources.finish();
     Ok(output)
 }
@@ -12996,6 +13032,52 @@ mod tests {
                 < super::MAX_TEXT_INPUT_RENDER_BYTES
                     * std::mem::size_of::<super::TextareaVisualRow>()
         );
+    }
+
+    #[test]
+    fn unfocused_textareas_retain_compact_sorted_scroll_regions() {
+        let document = parse(
+            "<textarea id='second' rows='1' cols='10'>one\ntwo\nthree</textarea><textarea id='first' rows='1' cols='10'>four\nfive\nsix</textarea>",
+        )
+        .unwrap();
+        let second = node_with_id(&document, "second");
+        let first = node_with_id(&document, "first");
+        let mut expected_nodes = [second, first];
+        expected_nodes.sort_unstable();
+        let layout = layout_document(
+            &document,
+            &compute_styles(&document),
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+
+        assert!(layout.text_input_hit_fragment.is_none());
+        assert_eq!(
+            layout
+                .textarea_scroll_hit_regions
+                .iter()
+                .map(|region| region.node)
+                .collect::<Vec<_>>(),
+            expected_nodes
+        );
+        assert!(layout.textarea_scroll_hit_regions.iter().all(|region| {
+            region.visible_line_count == 1
+                && region.total_visual_line_count > region.visible_line_count
+                && region.line_height.is_finite()
+                && region.line_height > 0.0
+        }));
+
+        let stats = layout.memory_stats();
+        assert_eq!(stats.textarea_scroll_hit_region_count, 2);
+        assert_eq!(
+            stats.textarea_scroll_hit_region_capacity_bytes,
+            layout
+                .textarea_scroll_hit_regions
+                .capacity()
+                .saturating_mul(std::mem::size_of::<super::TextareaScrollHitRegion>())
+        );
+        assert!(stats.retained_bytes() >= stats.textarea_scroll_hit_region_capacity_bytes);
     }
 
     #[test]

@@ -8,7 +8,7 @@ use acro_geometry::{AxisClip, CornerMask, CornerRadius, Point, Rect, RoundedRect
 use acro_image::{ImageResourceId, ImageResources};
 use acro_layout::{
     ClipContext, ClipContextCursor, CopyTextNode, LayoutOutput, PaintItemKind,
-    TextInputHitFragment, TextRange,
+    TextInputHitFragment, TextRange, TextareaScrollHitRegion,
 };
 use acro_style::{Color, TextDecorationLine, TextDecorationStyle};
 use acro_text::{ShapedTextId, TextResourceId, TextResources};
@@ -211,6 +211,7 @@ pub struct DisplayList {
     pub image_hit_regions: Vec<ImageHitRegion>,
     pub text_hit_regions: Vec<TextHitRegion>,
     pub text_input_hit_region: Option<TextInputHitFragment>,
+    pub textarea_scroll_hit_regions: Vec<TextareaScrollHitRegion>,
     pub hit_test_items: Vec<HitTestItem>,
     pub copy_text_nodes: Vec<CopyTextNode>,
     pub canvas_cursor: Option<Cursor>,
@@ -278,6 +279,10 @@ impl DisplayList {
                 .text_hit_regions
                 .capacity()
                 .saturating_mul(std::mem::size_of::<TextHitRegion>()),
+            textarea_scroll_hit_region_capacity_bytes: self
+                .textarea_scroll_hit_regions
+                .capacity()
+                .saturating_mul(std::mem::size_of::<TextareaScrollHitRegion>()),
             clip_context_capacity_bytes: self
                 .clip_contexts
                 .capacity()
@@ -301,6 +306,7 @@ pub struct DisplayListMemoryStats {
     pub link_region_capacity_bytes: usize,
     pub image_hit_region_capacity_bytes: usize,
     pub text_hit_region_capacity_bytes: usize,
+    pub textarea_scroll_hit_region_capacity_bytes: usize,
     pub clip_context_capacity_bytes: usize,
     pub hit_test_item_capacity_bytes: usize,
     pub copy_text_node_capacity_bytes: usize,
@@ -314,6 +320,7 @@ impl DisplayListMemoryStats {
             .saturating_add(self.link_region_capacity_bytes)
             .saturating_add(self.image_hit_region_capacity_bytes)
             .saturating_add(self.text_hit_region_capacity_bytes)
+            .saturating_add(self.textarea_scroll_hit_region_capacity_bytes)
             .saturating_add(self.clip_context_capacity_bytes)
             .saturating_add(self.hit_test_item_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
@@ -921,6 +928,7 @@ pub fn build_display_list_with_images(
         image_hit_regions,
         text_hit_regions,
         text_input_hit_region: layout.text_input_hit_fragment.clone(),
+        textarea_scroll_hit_regions: layout.textarea_scroll_hit_regions.clone(),
         hit_test_items,
         copy_text_nodes: layout.copy_text_nodes.clone(),
         canvas_cursor: layout.canvas_cursor,
@@ -1282,8 +1290,8 @@ mod tests {
     use acro_html::parse;
     use acro_image::ImageResourcesBuilder;
     use acro_layout::{
-        ClipContextCursor, PaintItemKind, TextMeasurer, layout_document,
-        layout_document_with_images,
+        ClipContextCursor, LayoutOutput, PaintItemKind, TextMeasurer, TextareaScrollHitRegion,
+        layout_document, layout_document_with_images,
     };
     use acro_style::{
         Color, StyleInteractionState, compute_styles, compute_styles_with_interaction_state,
@@ -1387,6 +1395,32 @@ mod tests {
             viewport_overlay_start(&[DisplayCommand::BeginViewportOverlay, too_long,]),
             Err(ViewportOverlayError::TextTooLong)
         );
+    }
+
+    #[test]
+    fn display_list_carries_and_accounts_compact_textarea_scroll_regions() {
+        let region = TextareaScrollHitRegion {
+            node: acro_foundation::NodeId::from_index(3).unwrap(),
+            visible_line_count: 2,
+            total_visual_line_count: 8,
+            line_height: 16.0,
+        };
+        let layout = LayoutOutput {
+            textarea_scroll_hit_regions: vec![region],
+            ..LayoutOutput::default()
+        };
+
+        let display = build_display_list(&layout);
+        assert_eq!(display.textarea_scroll_hit_regions, [region]);
+        let stats = display.memory_stats();
+        assert_eq!(
+            stats.textarea_scroll_hit_region_capacity_bytes,
+            display
+                .textarea_scroll_hit_regions
+                .capacity()
+                .saturating_mul(std::mem::size_of::<TextareaScrollHitRegion>())
+        );
+        assert!(stats.accounted_bytes() >= stats.textarea_scroll_hit_region_capacity_bytes);
     }
 
     impl TextMeasurer for FixedMeasurer {
