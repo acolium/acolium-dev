@@ -838,12 +838,17 @@ impl TextSelectionController {
         self.pressed = if preserve_press {
             self.pressed.and_then(|mut press| {
                 let down_matches_anchor = press.down_position == press.anchor;
-                press.anchor = retag_text_position(scene, press.anchor)?;
+                press.anchor = retag_text_position(scene, press.anchor, press.allow_unselectable)?;
                 press.down_position = if down_matches_anchor {
                     press.anchor
                 } else {
-                    retag_text_position(scene, press.down_position)?
+                    retag_text_position(scene, press.down_position, press.allow_unselectable)?
                 };
+                if press.column_selection {
+                    let stop = find_caret_stop(scene, press.anchor, None)?;
+                    press.anchor_point.x = stop.x;
+                    press.anchor_line_y = stop.line_y;
+                }
                 press.retagged_after_restyle = true;
                 Some(press)
             })
@@ -854,20 +859,25 @@ impl TextSelectionController {
         self.caret_region_order.clear();
         self.caret_index_generation = None;
 
+        let selection_allows_unselectable = self.selection_allows_unselectable;
         self.selection = self.selection.and_then(|selection| {
             Some(TextSelection {
-                anchor: retag_text_position(scene, selection.anchor)?,
-                focus: retag_text_position(scene, selection.focus)?,
+                anchor: retag_text_position(
+                    scene,
+                    selection.anchor,
+                    selection_allows_unselectable,
+                )?,
+                focus: retag_text_position(scene, selection.focus, selection_allows_unselectable)?,
             })
         });
         if self.column_selection_active {
             let mut retained = 0;
             for index in 0..self.column_selections.len() {
                 let selection = self.column_selections[index];
-                let Some(anchor) = retag_text_position(scene, selection.anchor) else {
+                let Some(anchor) = retag_text_position(scene, selection.anchor, false) else {
                     continue;
                 };
-                let Some(focus) = retag_text_position(scene, selection.focus) else {
+                let Some(focus) = retag_text_position(scene, selection.focus, false) else {
                     continue;
                 };
                 self.column_selections[retained] = TextSelection { anchor, focus };
@@ -887,8 +897,9 @@ impl TextSelectionController {
         self.caret_position = if self.column_selection_active {
             self.selection.map(|selection| selection.focus)
         } else {
-            self.caret_position
-                .and_then(|position| retag_text_position(scene, position))
+            self.caret_position.and_then(|position| {
+                retag_text_position(scene, position, self.selection_allows_unselectable)
+            })
         };
         if self.selection.is_none() && self.caret_position.is_none() {
             self.selection_rects.clear();
@@ -3199,11 +3210,14 @@ fn build_selection_rects_with_policy(
     }
 }
 
-fn retag_text_position(scene: &Scene, position: TextPosition) -> Option<TextPosition> {
-    let region = scene
-        .text_hit_regions()
-        .iter()
-        .find(|region| region.node == position.node && region.selection_enabled)?;
+fn retag_text_position(
+    scene: &Scene,
+    position: TextPosition,
+    allow_unselectable: bool,
+) -> Option<TextPosition> {
+    let region = scene.text_hit_regions().iter().find(|region| {
+        region.node == position.node && (region.selection_enabled || allow_unselectable)
+    })?;
     let source = scene.text_source(region.source)?;
     let offset = position.offset as usize;
     source.get(offset..offset)?;
@@ -5172,6 +5186,79 @@ mod tests {
     }
 
     #[test]
+    fn alt_force_selection_survives_same_document_restyles() {
+        let make_scene = |right_x| {
+            let mut display = text_display_list(&[
+                (0, "left", Rect::new(0.0, 0.0, 40.0, 10.0), 0),
+                (1, "right", Rect::new(right_x, 0.0, 50.0, 10.0), 0),
+            ]);
+            display.copy_text_nodes[1].selection_enabled = false;
+            display.text_hit_regions[1].selection_enabled = false;
+            display.hit_test_items = (0..display.text_hit_regions.len())
+                .map(|region_index| HitTestItem::Text {
+                    region_index,
+                    link_region_index: None,
+                    clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                    pointer_enabled: true,
+                })
+                .collect();
+            let mut scene = Scene::default();
+            scene.replace(&display);
+            scene
+        };
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 400.0, 100.0), Point::default());
+
+        let mut scene = make_scene(100.0);
+        let mut selection = TextSelectionController::default();
+        selection.set_alt_selection_policy(AltSelectionPolicy::ForceSelection);
+        selection.pointer_down_with_alt(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(1.0, 5.0),
+            false,
+            true,
+        );
+        selection.pointer_moved(&scene, viewport, Point::new(149.0, 5.0));
+        selection.pointer_up(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(149.0, 5.0),
+            false,
+        );
+        scene = make_scene(200.0);
+        selection.scene_restyled(&scene);
+        assert_eq!(
+            selection.copy_selection(&scene).as_deref(),
+            Some("leftright")
+        );
+
+        let mut scene = make_scene(100.0);
+        let mut press = TextSelectionController::default();
+        press.set_alt_selection_policy(AltSelectionPolicy::ForceSelection);
+        press.pointer_down_with_alt(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(101.0, 5.0),
+            false,
+            true,
+        );
+        scene = make_scene(300.0);
+        press.scene_restyled_preserving_press(&scene);
+        press.pointer_moved(&scene, viewport, Point::new(349.0, 5.0));
+        press.pointer_up(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(349.0, 5.0),
+            false,
+        );
+        assert_eq!(press.copy_selection(&scene).as_deref(), Some("right"));
+    }
+
+    #[test]
     fn alt_column_selection_tracks_each_visual_row_and_copies_top_to_bottom() {
         let scene = scene_with_wrapped_text(
             "abcdefghijABCDEFGHIJ0123456789",
@@ -5217,6 +5304,61 @@ mod tests {
                 Rect::new(10.0, 0.0, 40.0, 10.0),
                 Rect::new(10.0, 10.0, 40.0, 10.0),
                 Rect::new(10.0, 20.0, 40.0, 10.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn alt_column_drag_rebases_its_anchor_after_a_preserving_restyle() {
+        let mut scene = scene_with_wrapped_text(
+            "abcdefghijABCDEFGHIJ0123456789",
+            &[
+                (0, 10, Rect::new(0.0, 0.0, 100.0, 10.0)),
+                (10, 10, Rect::new(0.0, 10.0, 100.0, 10.0)),
+                (20, 10, Rect::new(0.0, 20.0, 100.0, 10.0)),
+            ],
+        );
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 300.0, 200.0), Point::default());
+        let mut controller = TextSelectionController::default();
+        controller.set_alt_selection_policy(AltSelectionPolicy::ColumnSelection);
+        controller.pointer_down_with_alt(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(55.0, 25.0),
+            false,
+            true,
+        );
+        controller.pointer_moved(&scene, viewport, Point::new(15.0, 5.0));
+
+        scene = scene_with_wrapped_text(
+            "abcdefghijABCDEFGHIJ0123456789",
+            &[
+                (0, 10, Rect::new(100.0, 100.0, 100.0, 10.0)),
+                (10, 10, Rect::new(100.0, 110.0, 100.0, 10.0)),
+                (20, 10, Rect::new(100.0, 120.0, 100.0, 10.0)),
+            ],
+        );
+        controller.scene_restyled_preserving_press(&scene);
+        controller.pointer_moved(&scene, viewport, Point::new(110.0, 105.0));
+        controller.pointer_up(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(110.0, 105.0),
+            false,
+        );
+
+        assert_eq!(
+            controller.copy_selection(&scene).as_deref(),
+            Some("bcde\nBCDE\n1234")
+        );
+        assert_eq!(
+            controller.selection_rects(),
+            [
+                Rect::new(110.0, 100.0, 40.0, 10.0),
+                Rect::new(110.0, 110.0, 40.0, 10.0),
+                Rect::new(110.0, 120.0, 40.0, 10.0),
             ]
         );
     }
