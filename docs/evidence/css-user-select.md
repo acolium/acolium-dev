@@ -6,6 +6,8 @@ This slice implements text selection for CSS Basic User Interface Level 4 `user-
 
 `none` blocks a selection start within its range and excludes the range's text from selection rectangles and copied text. A nonselectable text range remains in geometric hit data, so it does not redirect pointer targeting and prevents a press from falling through to unrelated text. Pressing such a range leaves an existing selection intact. `pointer-events:none` remains independent and selectable text remains selectable when `user-select` allows it. Focused text inputs keep their separate editing and caret path.
 
+The interaction layer exposes `AltSelectionPolicy::ForceSelection` as an opt-in application setting. With that setting and Alt held at pointer-down, a drag may begin or continue over `user-select:none` text, and the forced range is included in selection painting and copy. The default policy remains disabled so applications can choose their own platform-compatible gesture behavior.
+
 ## Before and after
 
 Before this slice, all generated page text participated in text selection and copy. The cascade now resolves the supported values, layout retains the per-source selection flag, paint carries it into geometric text hit regions, and interaction skips disabled ranges for caret hits, selection overlays and copied characters. Explicit `text` descendants remain selectable, and pointer target records are unchanged.
@@ -17,6 +19,7 @@ Before this slice, all generated page text participated in text selection and co
 - Layout tests verify the policy reaches copy sources and text fragments and leaves the focused input caret path enabled.
 - Paint tests verify disabled text retains a geometric hit region with selection disabled.
 - Interaction tests drag across disabled text, verify selection rectangles and copy omit its characters, confirm the pointer target remains the disabled text node, and verify pressing it preserves an existing selection. An all-disabled document cannot be selected with Select All.
+- The Alt force-selection regression proves the default policy still blocks a gesture over `none`, while the opt-in policy can start on a disabled range and include it in painted/copied selection. The interactive-demo regression routes an Alt pointer-down through the application handler and verifies the copied result.
 - The existing pointer-events regression continues to verify that `pointer-events:none` text can still be selected.
 - The focused style/layout/paint/scene/interaction test suites passed before the final local gate; final gate status is recorded in the handover.
 
@@ -26,4 +29,4 @@ One optimized `input_workload` run with 100,000 all-selectable text regions meas
 
 ## Verification limits
 
-No native pointer/text-selection gesture or pixel capture was performed for this slice. CPU tests verify the selection rectangles and copy result; they do not establish physical mouse acceptance. This subset does not claim complete CSS UI or browser conformance.
+No native pointer/text-selection gesture or pixel capture was observed for this slice. The example process started with `--verify-interactions`, but macOS reported a LaunchServices notification failure and an invalid HIServices connection; CUA could not bind the raw example process, so no physical Alt-drag was observed. CPU tests verify the application event path, selection rectangles and copy result; they do not establish physical mouse acceptance. This subset does not claim complete CSS UI or browser conformance.

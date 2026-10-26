@@ -24,7 +24,7 @@ mod demo {
     use acro_gpu_wgpu::{SystemFont, TextMeasurer, WgpuRenderer};
     use acro_image::ImageResourcesBuilder;
     use acro_interaction::{
-        ContentViewport, ElementClickController, ElementKeyboardController,
+        AltSelectionPolicy, ContentViewport, ElementClickController, ElementKeyboardController,
         ImageSelectionController, LinkInteractionController, NavigationRequest, TextNavigationKey,
         TextSelectionController, clipped_outline_rects, hit_text_input_caret,
         pointer_drag_threshold_exceeded, text_input_visual_vertical_target,
@@ -1138,12 +1138,14 @@ mod demo {
 
     impl Default for DemoModel {
         fn default() -> Self {
+            let mut text = TextSelectionController::default();
+            text.set_alt_selection_policy(AltSelectionPolicy::ForceSelection);
             Self {
                 scene: Scene::default(),
                 links: LinkInteractionController::default(),
                 element_clicks: ElementClickController::default(),
                 keyboard: ElementKeyboardController::default(),
-                text: TextSelectionController::default(),
+                text,
                 images: ImageSelectionController::default(),
                 text_input_pointer_gesture: None,
                 recent_primary_click: None,
@@ -1327,6 +1329,7 @@ mod demo {
                     button,
                     position,
                     shift,
+                    alt,
                     ..
                 } => {
                     let click_time = Instant::now();
@@ -1505,12 +1508,13 @@ mod demo {
                         let text_changed = if image.targeted_image || text_input_target.is_some() {
                             self.text.cancel()
                         } else {
-                            let text = self.text.pointer_down(
+                            let text = self.text.pointer_down_with_alt(
                                 &self.scene,
                                 viewport,
                                 button,
                                 position,
                                 shift,
+                                alt,
                             );
                             input_outcome.text_drag_started = text.drag_started;
                             text.changed
@@ -16933,6 +16937,59 @@ mod demo {
                 .unwrap();
             assert!(copied.clipboard_text.is_some());
             assert_eq!(model.pipeline_rebuild_count, 1);
+        }
+
+        #[test]
+        fn alt_drag_selects_text_with_user_select_none() {
+            let mut model = rendered_model_with_html(
+                "<!doctype html><html><body><p style=\"user-select:none\">blocked</p></body></html>",
+                120.0,
+            );
+            let region = model.scene.text_hit_regions()[0];
+            assert!(!region.selection_enabled);
+            let start = Point::new(
+                region.rect.origin.x + 2.0,
+                region.rect.origin.y + region.rect.size.height * 0.5,
+            );
+            let end = Point::new(region.rect.origin.x + region.rect.size.width - 2.0, start.y);
+            let window = WindowId::new(1);
+
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: start,
+                        shift: false,
+                        alt: true,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: end,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: end,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(
+                model.text.copy_selection(&model.scene).as_deref(),
+                Some("blocked")
+            );
         }
     }
 }
