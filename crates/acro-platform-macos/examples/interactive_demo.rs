@@ -15357,14 +15357,14 @@ mod demo {
         ) {
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
             let snapshot = loop {
-                if let Some(snapshot) = application.take_page_snapshot() {
-                    break snapshot;
-                }
                 let remaining = deadline.saturating_duration_since(std::time::Instant::now());
                 assert!(!remaining.is_zero(), "worker publishes a document snapshot");
                 wake_receiver
                     .recv_timeout(remaining)
                     .expect("worker snapshot wakes the owner");
+                if let Some(snapshot) = application.take_page_snapshot() {
+                    break snapshot;
+                }
             };
             assert_eq!(
                 application
