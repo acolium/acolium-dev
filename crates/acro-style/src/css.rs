@@ -120,6 +120,14 @@ pub(super) struct Selector {
     combinators: Vec<Combinator>,
     specificity: Specificity,
     general_sibling_slot: Option<u8>,
+    target: SelectorTarget,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum SelectorTarget {
+    #[default]
+    Element,
+    Placeholder,
 }
 
 #[derive(Clone, Debug)]
@@ -1106,6 +1114,10 @@ pub(super) struct Declaration {
 impl Selector {
     pub(super) fn specificity(&self) -> Specificity {
         self.specificity
+    }
+
+    pub(super) fn target(&self) -> SelectorTarget {
+        self.target
     }
 
     pub(super) fn matches(
@@ -2263,6 +2275,25 @@ fn parse_selector(source: &str) -> Option<Selector> {
         return None;
     }
 
+    let (source, target) =
+        if source
+            .get(source.len().saturating_sub("::placeholder".len())..)
+            .is_some_and(|suffix| suffix.eq_ignore_ascii_case("::placeholder"))
+        {
+            let source = &source[..source.len() - "::placeholder".len()];
+            if source.as_bytes().last().is_some_and(|byte| {
+                is_css_whitespace_byte(*byte) || matches!(byte, b'>' | b'+' | b'~')
+            }) {
+                return None;
+            }
+            (
+                if source.is_empty() { "*" } else { source },
+                SelectorTarget::Placeholder,
+            )
+        } else {
+            (source, SelectorTarget::Element)
+        };
+
     let bytes = source.as_bytes();
     let mut cursor = 0;
     let mut compounds = Vec::new();
@@ -2337,20 +2368,25 @@ fn parse_selector(source: &str) -> Option<Selector> {
             _ => {}
         }
     }
-    let specificity = compounds
-        .iter()
-        .fold(Specificity::default(), |mut specificity, compound| {
-            let compound_specificity = compound.specificity();
-            specificity.0 = specificity.0.saturating_add(compound_specificity.0);
-            specificity.1 = specificity.1.saturating_add(compound_specificity.1);
-            specificity.2 = specificity.2.saturating_add(compound_specificity.2);
-            specificity
-        });
+    let mut specificity =
+        compounds
+            .iter()
+            .fold(Specificity::default(), |mut specificity, compound| {
+                let compound_specificity = compound.specificity();
+                specificity.0 = specificity.0.saturating_add(compound_specificity.0);
+                specificity.1 = specificity.1.saturating_add(compound_specificity.1);
+                specificity.2 = specificity.2.saturating_add(compound_specificity.2);
+                specificity
+            });
+    if target == SelectorTarget::Placeholder {
+        specificity.2 = specificity.2.saturating_add(1);
+    }
     Some(Selector {
         compounds,
         combinators,
         specificity,
         general_sibling_slot: None,
+        target,
     })
 }
 
@@ -6078,6 +6114,44 @@ mod tests {
                 Property::Color(Color::rgb(170, 187, 204)),
                 Property::Width(Some(LengthPercentage::Length(120.0))),
             ]
+        );
+    }
+
+    #[test]
+    fn placeholder_pseudo_element_is_terminal_and_adds_type_specificity() {
+        let selector = parse_selector("form .field::PLACEHOLDER").unwrap();
+        assert_eq!(selector.target(), super::SelectorTarget::Placeholder);
+        assert_eq!(selector.specificity(), super::Specificity(0, 1, 2));
+
+        let universal = parse_selector("::placeholder").unwrap();
+        assert_eq!(universal.target(), super::SelectorTarget::Placeholder);
+        assert_eq!(universal.specificity(), super::Specificity(0, 0, 1));
+
+        for source in [
+            "input ::placeholder",
+            "input::placeholder span",
+            "input::placeholder:hover",
+            "input::placeholder::before",
+            "input:placeholder",
+            "input:not(::placeholder)",
+        ] {
+            assert!(parse_selector(source).is_none(), "accepted {source}");
+        }
+
+        let valid_list = parse_stylesheet(
+            ".field::placeholder, #target::placeholder { color: red; }",
+            0,
+        );
+        assert_eq!(valid_list.len(), 1);
+        assert_eq!(valid_list[0].selectors.len(), 2);
+        assert!(
+            valid_list[0]
+                .selectors
+                .iter()
+                .all(|selector| selector.target() == super::SelectorTarget::Placeholder)
+        );
+        assert!(
+            parse_stylesheet("input::before, input::placeholder { color: red; }", 0).is_empty()
         );
     }
 

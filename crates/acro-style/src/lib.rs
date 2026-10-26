@@ -818,6 +818,7 @@ impl Default for CanvasBackground {
 #[derive(Clone, Debug, PartialEq)]
 pub struct StyleTree {
     styles: Vec<ComputedStyle>,
+    placeholder_colors: Vec<(NodeId, Color)>,
     focus_target: Option<NodeId>,
 }
 
@@ -825,6 +826,8 @@ pub struct StyleTree {
 pub struct StyleMemoryStats {
     pub record_count: usize,
     pub record_buffer_capacity_bytes: usize,
+    pub placeholder_color_count: usize,
+    pub placeholder_color_buffer_capacity_bytes: usize,
 }
 
 impl StyleTree {
@@ -846,6 +849,11 @@ impl StyleTree {
                 .styles
                 .capacity()
                 .saturating_mul(std::mem::size_of::<ComputedStyle>()),
+            placeholder_color_count: self.placeholder_colors.len(),
+            placeholder_color_buffer_capacity_bytes: self
+                .placeholder_colors
+                .capacity()
+                .saturating_mul(std::mem::size_of::<(NodeId, Color)>()),
         }
     }
 
@@ -860,8 +868,16 @@ impl StyleTree {
     }
 
     #[must_use]
+    pub fn placeholder_color(&self, node: NodeId) -> Option<Color> {
+        self.placeholder_colors
+            .binary_search_by_key(&node.index(), |(stored_node, _)| stored_node.index())
+            .ok()
+            .and_then(|index| self.placeholder_colors.get(index).map(|(_, color)| *color))
+    }
+
+    #[must_use]
     pub fn has_same_computed_values(&self, other: &Self) -> bool {
-        self.styles == other.styles
+        self.styles == other.styles && self.placeholder_colors == other.placeholder_colors
     }
 
     #[must_use]
@@ -1064,6 +1080,7 @@ fn compute_styles_with_resolver(
     general_sibling_prefix_index: &css::GeneralSiblingPrefixIndex<'_>,
 ) -> StyleTree {
     let mut styles = vec![ComputedStyle::default(); resolver_document.len()];
+    let mut placeholder_colors = Vec::new();
     let mut candidates = Vec::new();
     let mut selector_scratch = css::SelectorMatchScratch::default();
     selector_scratch.set_interaction_targets(resolver_document, interaction);
@@ -1103,6 +1120,7 @@ fn compute_styles_with_resolver(
                     resolver_document,
                     node_id,
                     element,
+                    css::SelectorTarget::Element,
                     &mut candidates,
                     &mut selector_scratch,
                 );
@@ -1155,6 +1173,31 @@ fn compute_styles_with_resolver(
                 computed.border.resolve_current_color(computed.color);
                 computed.outline.resolve_current_color(computed.color);
                 computed.resolve_position_offsets(position_offsets);
+                if is_placeholder_input(element) {
+                    candidates.clear();
+                    resolver.append_candidates(
+                        resolver_document,
+                        node_id,
+                        element,
+                        css::SelectorTarget::Placeholder,
+                        &mut candidates,
+                        &mut selector_scratch,
+                    );
+                    if !candidates.is_empty() {
+                        let mut placeholder = computed;
+                        let mut placeholder_position_offsets = PositionOffsetScratch::default();
+                        let mut placeholder_text_decoration_color = None;
+                        apply_sorted_candidates(
+                            &mut placeholder,
+                            &mut candidates,
+                            &mut placeholder_position_offsets,
+                            &mut placeholder_text_decoration_color,
+                        );
+                        if placeholder.color != computed.color {
+                            placeholder_colors.push((node_id, placeholder.color));
+                        }
+                    }
+                }
                 computed
             }
         };
@@ -1168,8 +1211,10 @@ fn compute_styles_with_resolver(
         }
     }
 
+    placeholder_colors.sort_unstable_by_key(|(node_id, _)| node_id.index());
     StyleTree {
         styles,
+        placeholder_colors,
         focus_target: interaction.focus_target,
     }
 }
@@ -1376,6 +1421,7 @@ trait AuthorStyleResolver {
         document: &Document,
         node_id: NodeId,
         element: &acro_dom::ElementData,
+        target: css::SelectorTarget,
         candidates: &mut Vec<CascadeCandidate>,
         selector_matches: &mut css::SelectorMatchScratch,
     );
@@ -1389,11 +1435,19 @@ impl AuthorStyleResolver for ScanningAuthorStyleResolver<'_> {
         document: &Document,
         node_id: NodeId,
         _element: &acro_dom::ElementData,
+        target: css::SelectorTarget,
         candidates: &mut Vec<CascadeCandidate>,
         selector_matches: &mut css::SelectorMatchScratch,
     ) {
         for rule in self.0 {
-            append_matching_rule_candidates(rule, document, node_id, candidates, selector_matches);
+            append_matching_rule_candidates(
+                rule,
+                document,
+                node_id,
+                target,
+                candidates,
+                selector_matches,
+            );
         }
     }
 }
@@ -1410,6 +1464,7 @@ impl AuthorStyleResolver for IndexedAuthorStyleResolver<'_> {
         document: &Document,
         node_id: NodeId,
         element: &acro_dom::ElementData,
+        target: css::SelectorTarget,
         candidates: &mut Vec<CascadeCandidate>,
         selector_matches: &mut css::SelectorMatchScratch,
     ) {
@@ -1423,6 +1478,7 @@ impl AuthorStyleResolver for IndexedAuthorStyleResolver<'_> {
                         rule,
                         document,
                         node_id,
+                        target,
                         candidates,
                         selector_matches,
                     );
@@ -1434,6 +1490,7 @@ impl AuthorStyleResolver for IndexedAuthorStyleResolver<'_> {
                     rule,
                     document,
                     node_id,
+                    target,
                     candidates,
                     selector_matches,
                 );
@@ -1471,26 +1528,32 @@ fn append_matching_rule_candidates(
     rule: &css::Rule,
     document: &Document,
     node_id: NodeId,
+    target: css::SelectorTarget,
     candidates: &mut Vec<CascadeCandidate>,
     selector_scratch: &mut css::SelectorMatchScratch,
 ) {
     let specificity = rule
         .selectors
         .iter()
+        .filter(|selector| selector.target() == target)
         .filter(|selector| selector.matches(document, node_id, selector_scratch))
         .map(css::Selector::specificity)
         .max();
     let Some(specificity) = specificity else {
         return;
     };
-    candidates.extend(rule.declarations.iter().copied().enumerate().map(
-        |(declaration_order, declaration)| CascadeCandidate {
-            important: declaration.important,
-            inline: false,
-            specificity,
-            rule_order: rule.source_order,
-            declaration_order,
-            property: declaration.property,
+    candidates.extend(rule.declarations.iter().copied().enumerate().filter_map(
+        |(declaration_order, declaration)| {
+            (target != css::SelectorTarget::Placeholder
+                || matches!(declaration.property, css::Property::Color(_)))
+            .then_some(CascadeCandidate {
+                important: declaration.important,
+                inline: false,
+                specificity,
+                rule_order: rule.source_order,
+                declaration_order,
+                property: declaration.property,
+            })
         },
     ));
 }
@@ -1732,6 +1795,14 @@ fn is_text_input_element(element: &acro_dom::ElementData) -> bool {
     ]
     .iter()
     .all(|known_type| !input_type.eq_ignore_ascii_case(known_type))
+}
+
+fn is_placeholder_input(element: &acro_dom::ElementData) -> bool {
+    is_text_input_element(element)
+        && element
+            .attributes
+            .iter()
+            .any(|attribute| attribute.name.eq_ignore_ascii_case("placeholder"))
 }
 
 fn apply_text_input_user_agent_style(style: &mut ComputedStyle) {
@@ -3145,6 +3216,41 @@ mod tests {
         assert_eq!(priority.padding_left, 4.0);
         assert_eq!(priority.font_size, 17.0);
         assert_eq!(normal.color, Color::rgb(255, 0, 0));
+    }
+
+    #[test]
+    fn placeholder_color_cascades_without_leaking_other_properties_to_input() {
+        let document = parse(
+            "<style>.field::placeholder { color:green; } input::placeholder { color:red; } #target::placeholder { color:teal; } #target::placeholder { color:orange; } #target::placeholder { color:purple !important; } .field::placeholder { color:blue !important; } #target::placeholder { color:#abcdef !important; background-color:#fedcba; font-size:80px; }</style><input id='target' class='field' placeholder='hint' style='color:#112233;background-color:#445566'> <input id='unsupported' type='checkbox' placeholder='hint'> <input id='missing' style='color:#778899'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let target = node_with_id(&document, "target");
+        let unsupported = node_with_id(&document, "unsupported");
+        let missing = node_with_id(&document, "missing");
+        let target_style = styles.get(target);
+
+        assert_eq!(target_style.color, Color::rgb(0x11, 0x22, 0x33));
+        assert_eq!(target_style.background, Color::rgb(0x44, 0x55, 0x66));
+        assert_eq!(target_style.font_size, ComputedStyle::default().font_size);
+        assert_eq!(
+            styles.placeholder_color(target),
+            Some(Color::rgb(0xab, 0xcd, 0xef))
+        );
+        assert_eq!(styles.placeholder_color(unsupported), None);
+        assert_eq!(styles.placeholder_color(missing), None);
+
+        let memory = styles.memory_stats();
+        assert_eq!(memory.placeholder_color_count, 1);
+        assert!(
+            memory.placeholder_color_buffer_capacity_bytes
+                >= memory.placeholder_color_count * std::mem::size_of::<(NodeId, Color)>()
+        );
+        let baseline = parse(
+            "<style>input { color:#112233; background-color:#445566; }</style><input id='target' class='field' placeholder='hint' style='color:#112233;background-color:#445566'> <input id='unsupported' type='checkbox' placeholder='hint'> <input id='missing' style='color:#778899'>",
+        )
+        .unwrap();
+        assert!(!styles.has_same_computed_values(&compute_styles(&baseline)));
     }
 
     #[test]
@@ -4716,7 +4822,7 @@ mod tests {
     #[test]
     fn indexed_selector_candidates_still_match_ancestor_adjacent_and_pseudo_selectors() {
         let mut source = String::from(
-            "<style>#root .target { color: red; } #root > .target { font-weight: 700; } #root > .previous + .target { font-style: italic; } #indexed-root > .first:first-child { font-style: italic; } #indexed-root > .first:hover { background-color: #00ff00; } #indexed-root > .last:last-child { color: purple; } #indexed-root > .nth:nth-child(2n + 1) { color: red; } #indexed-root > .last:nth-last-child(odd) { font-size: 21px; } #indexed-root > .empty:empty { font-size: 22px; } #indexed-root > [data-indexed=active] { background-color: red; }",
+            "<style>#root .target { color: red; } #root > .target { font-weight: 700; } #root > .previous + .target { font-style: italic; } #indexed-root > .first:first-child { font-style: italic; } #indexed-root > .first:hover { background-color: #00ff00; } #indexed-root > .last:last-child { color: purple; } #indexed-root > .nth:nth-child(2n + 1) { color: red; } #indexed-root > .last:nth-last-child(odd) { font-size: 21px; } #indexed-root > .empty:empty { font-size: 22px; } #indexed-root > [data-indexed=active] { background-color: red; } #placeholder-root > .placeholder::placeholder { color: #123456; }",
         );
         for index in 0..256 {
             source.push_str(&format!(".unused{index} {{ color: #000000; }}"));
@@ -4725,7 +4831,7 @@ mod tests {
         for _ in 0..256 {
             source.push_str("<i></i>");
         }
-        source.push_str("</div><div id='indexed-root'><span id='indexed-first' class='first nth'></span><span id='indexed-second' class='first nth'></span><span id='indexed-empty' class='empty'></span><span id='indexed-nonempty' class='empty'>x</span><span id='indexed-attribute' data-indexed='active'></span><span id='indexed-penultimate' class='last'></span><span id='indexed-last' class='last'></span></div>");
+        source.push_str("</div><div id='indexed-root'><span id='indexed-first' class='first nth'></span><span id='indexed-second' class='first nth'></span><span id='indexed-empty' class='empty'></span><span id='indexed-nonempty' class='empty'>x</span><span id='indexed-attribute' data-indexed='active'></span><span id='indexed-penultimate' class='last'></span><span id='indexed-last' class='last'></span></div><div id='placeholder-root'><input id='indexed-placeholder' class='placeholder' placeholder='hint'></div>");
 
         let document = parse(&source).unwrap();
         let (rules, element_count) = author_styles(&document);
@@ -4773,6 +4879,17 @@ mod tests {
         assert_eq!(
             style_for("indexed-attribute").background,
             super::Color::rgb(255, 0, 0)
+        );
+        let placeholder = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "indexed-placeholder"))
+            })
+            .unwrap();
+        assert_eq!(
+            styles.placeholder_color(placeholder),
+            Some(super::Color::rgb(0x12, 0x34, 0x56))
         );
 
         let hovered_styles = compute_styles_with_hover_target(

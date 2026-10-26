@@ -1087,6 +1087,11 @@ fn layout_document_with_tab_refinement_limit(
                             TextInputFragmentContext {
                                 node: node_id,
                                 style,
+                                color: if text_control_is_placeholder {
+                                    styles.placeholder_color(node_id).unwrap_or(style.color)
+                                } else {
+                                    style.color
+                                },
                                 measurer,
                                 scratch: &mut text_scratch,
                             },
@@ -3274,6 +3279,7 @@ struct TextInputFragmentGeometry {
 struct TextInputFragmentContext<'a> {
     node: NodeId,
     style: ComputedStyle,
+    color: Color,
     measurer: &'a dyn TextMeasurer,
     scratch: &'a mut LayoutTextScratch,
 }
@@ -3406,7 +3412,7 @@ fn append_text_input_fragment(
                 baseline_follows_line: false,
                 selectable: false,
                 selection_enabled: true,
-                color: context.style.color,
+                color: context.color,
                 text_decoration_line: TextDecorationLine::None,
                 text_decoration_style: context.style.text_decoration_style,
                 text_decoration_color: context.style.text_decoration_color,
@@ -3456,7 +3462,7 @@ fn append_text_input_fragment(
         baseline_follows_line: false,
         selectable: false,
         selection_enabled: true,
-        color: context.style.color,
+        color: context.color,
         text_decoration_line: TextDecorationLine::None,
         text_decoration_style: context.style.text_decoration_style,
         text_decoration_color: context.style.text_decoration_color,
@@ -7477,8 +7483,8 @@ mod tests {
     use acro_geometry::{CornerMask, CornerRadius, Point, Rect, Size};
     use acro_html::parse;
     use acro_style::{
-        Display, StyleInteractionState, TextAlign, TextDecorationLine, WhiteSpace, compute_styles,
-        compute_styles_with_interaction_state,
+        Color, Display, StyleInteractionState, TextAlign, TextDecorationLine, WhiteSpace,
+        compute_styles, compute_styles_with_interaction_state,
     };
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
     use unicode_bidi::BidiInfo;
@@ -12464,6 +12470,83 @@ mod tests {
         assert_eq!(hit.source, None);
         assert_eq!(hit.range.start, 0);
         assert_eq!(hit.range.len, 0);
+    }
+
+    #[test]
+    fn placeholder_color_changes_only_input_text_paint() {
+        let baseline = parse(
+            "<style>input { color:#112233; caret-color:#445566; }</style><input id='field' placeholder='hint'>",
+        )
+        .unwrap();
+        let styled = parse(
+            "<style>input { color:#112233; caret-color:#445566; } input::placeholder { color:#abcdef; background-color:#fedcba; font-size:80px; }</style><input id='field' placeholder='hint'>",
+        )
+        .unwrap();
+        let baseline_input = node_with_id(&baseline, "field");
+        let styled_input = node_with_id(&styled, "field");
+        let focus = |input| StyleInteractionState {
+            focus_target: Some(input),
+            ..StyleInteractionState::default()
+        };
+        let baseline_styles =
+            compute_styles_with_interaction_state(&baseline, focus(baseline_input));
+        let styled_styles = compute_styles_with_interaction_state(&styled, focus(styled_input));
+        let baseline_layout = layout_document(
+            &baseline,
+            &baseline_styles,
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let styled_layout = layout_document(
+            &styled,
+            &styled_styles,
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+
+        assert_eq!(
+            baseline_styles.get(baseline_input),
+            styled_styles.get(styled_input)
+        );
+        assert_eq!(baseline_styles.placeholder_color(baseline_input), None);
+        assert_eq!(
+            styled_styles.placeholder_color(styled_input),
+            Some(Color::rgb(0xab, 0xcd, 0xef))
+        );
+        let baseline_text = baseline_layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == baseline_input)
+            .unwrap();
+        let styled_text = styled_layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == styled_input)
+            .unwrap();
+        assert_eq!(baseline_text.color, Color::rgb(0x11, 0x22, 0x33));
+        assert_eq!(styled_text.color, Color::rgb(0xab, 0xcd, 0xef));
+        assert_eq!(baseline_text.rect, styled_text.rect);
+        assert_eq!(baseline_text.range, styled_text.range);
+        assert_eq!(baseline_text.clip_rect, styled_text.clip_rect);
+
+        let baseline_caret = baseline_layout.text_input_caret.unwrap();
+        let styled_caret = styled_layout.text_input_caret.unwrap();
+        assert_eq!(baseline_caret.color, Color::rgb(0x44, 0x55, 0x66));
+        assert_eq!(styled_caret.color, baseline_caret.color);
+        assert_eq!(styled_caret.rect, baseline_caret.rect);
+        let baseline_hit = baseline_layout.text_input_hit_fragment.unwrap();
+        let styled_hit = styled_layout.text_input_hit_fragment.unwrap();
+        assert_eq!(styled_hit.rect, baseline_hit.rect);
+        assert_eq!(styled_hit.source, None);
+        assert_eq!(styled_hit.range.len, 0);
+        assert!(
+            styled_layout
+                .copy_text_nodes
+                .iter()
+                .all(|copy_node| copy_node.node != styled_input)
+        );
     }
 
     #[test]

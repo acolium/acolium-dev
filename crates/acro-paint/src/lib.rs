@@ -1994,7 +1994,7 @@ mod tests {
     #[test]
     fn focused_empty_input_placeholder_is_painted_but_not_copied_or_hit_as_text() {
         let document = parse(
-            "<input id='field' placeholder='Type here' style='width:120px;color:rgb(20,30,40)'>",
+            "<style>#field::placeholder { color:#abcdef; background-color:#fedcba; }</style><input id='field' placeholder='Type here' style='width:120px;color:rgb(20,30,40);caret-color:#28323c'>",
         )
         .unwrap();
         let input = document
@@ -2021,10 +2021,13 @@ mod tests {
             display.text_sources.source(fragment.source),
             Some("Type here")
         );
+        assert_eq!(fragment.color, Color::rgb(0xab, 0xcd, 0xef));
         assert!(display.commands.iter().any(|command| matches!(
             command,
-            DisplayCommand::DrawText { source, range, .. }
-                if *source == fragment.source && range.len == "Type here".len() as u32
+            DisplayCommand::DrawText { source, range, color, .. }
+                if *source == fragment.source
+                    && range.len == "Type here".len() as u32
+                    && *color == Color::rgb(0xab, 0xcd, 0xef)
         )));
         assert!(
             display
@@ -2047,7 +2050,8 @@ mod tests {
         let caret = layout.text_input_caret.unwrap();
         assert!(display.commands.iter().any(|command| matches!(
             command,
-            DisplayCommand::FillRect { rect, .. } if *rect == caret.rect
+            DisplayCommand::FillRect { rect, color }
+                if *rect == caret.rect && *color == Color::rgb(0x28, 0x32, 0x3c)
         )));
     }
 
