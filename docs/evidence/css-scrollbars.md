@@ -20,6 +20,7 @@ The macOS fixture demo also renders one clipped vertical overlay for the topmost
 - Scrollbar geometry checks independent `auto`/always/never axis visibility, preserves hidden-axis ranges, and gives a forced no-overflow track a full-size, non-moving thumb.
 - Interactive-demo checks cover body-to-viewport propagation, per-axis direct scrolling, hidden root behavior, and `overflow:scroll` tracks when content fits.
 - Textarea scrollbar checks cover hover appearance, `scrollbar-width:none`, fractional row-aligned maximum geometry, track-click range, thumb drag through exit/re-entry and accepted snapshots, stale revision suppression, focus/caret/page-scroll preservation, and overlay clearing after release outside.
+- Diagonal demo wheel tests preserve horizontal page scrolling while a textarea or supported block scrollport consumes the vertical delta.
 
 `CARGO_NET_OFFLINE=true cargo test -p acro-style --locked` passed 222 tests. Strict Clippy passed with `CARGO_NET_OFFLINE=true cargo clippy -p acro-style --all-targets --locked -- -D warnings`; formatting passed with `cargo fmt -p acro-style -- --check`.
 

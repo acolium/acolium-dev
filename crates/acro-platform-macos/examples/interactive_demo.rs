@@ -1957,7 +1957,9 @@ mod demo {
                         effects.page_task = self.hover_position.and_then(|position| {
                             self.textarea_scroll_task(position, delta.y, font)
                         });
-                        if effects.page_task.is_none() {
+                        if effects.page_task.is_some() {
+                            effects.redraw = self.scroll_by(Point::new(delta.x, 0.0), font)?;
+                        } else {
                             let block_scroll = self
                                 .hover_position
                                 .map(|position| self.scroll_block_by(position, delta.y, font))
@@ -18011,6 +18013,49 @@ mod demo {
                     .scroll_offset_y,
                 0.0
             );
+        }
+
+        #[test]
+        fn diagonal_wheel_over_textarea_preserves_horizontal_page_scroll() {
+            let html = "<!doctype html><html><body><textarea id='scroll-target' style='width:220px;height:40px'>one\ntwo\nthree\nfour\nfive\nsix\nseven\neight</textarea><div style='width:1200px;height:20px'></div></body></html>";
+            let mut model = rendered_model_with_html(html, 300.0);
+            let target = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "scroll-target",
+            )
+            .expect("the textarea fixture is present");
+            let region = textarea_scroll_region(&model, target);
+            assert!(region.total_visual_line_count > region.visible_line_count);
+            let viewport_width = model.metrics.unwrap().logical_viewport().width;
+            assert!(model.content_width > model.content_page_viewport_width(viewport_width));
+            let window_position = test_window_position_for_page_point(
+                &model,
+                Point::new(
+                    region.content_rect.origin.x + region.content_rect.size.width * 0.5,
+                    region.content_rect.origin.y + region.content_rect.size.height * 0.5,
+                ),
+            );
+            model.hover_position = Some(window_position);
+
+            let effects = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(35.0, 12.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(matches!(
+                effects.page_task,
+                Some(BrowserTaskEvent::TextareaScroll {
+                    target: actual_target,
+                    delta_visual_lines,
+                    ..
+                }) if actual_target == target && delta_visual_lines > 0.0
+            ));
+            assert_eq!(model.scroll_offset, Point::new(35.0, 0.0));
         }
 
         #[test]
