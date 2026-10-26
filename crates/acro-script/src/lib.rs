@@ -3891,6 +3891,135 @@ mod tests {
     }
 
     #[test]
+    fn name_property_reflects_supported_form_elements_and_updates_radio_groups() {
+        let mut document = Document::new();
+        let form = document
+            .create_element(
+                "form",
+                vec![
+                    Attribute::new("id", "owner"),
+                    Attribute::new("name", "account"),
+                ],
+            )
+            .expect("form fits document limits");
+        let first = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "first"),
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .expect("first radio fits document limits");
+        let second = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "second"),
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                ],
+            )
+            .expect("second radio fits document limits");
+        let textarea = document
+            .create_element(
+                "textarea",
+                vec![
+                    Attribute::new("id", "message"),
+                    Attribute::new("name", "message"),
+                ],
+            )
+            .expect("textarea fits document limits");
+        let button = document
+            .create_element("button", vec![Attribute::new("id", "action")])
+            .expect("button fits document limits");
+        let div = document
+            .create_element("div", vec![Attribute::new("id", "div")])
+            .expect("div fits document limits");
+        document
+            .append_child(document.root(), form)
+            .expect("form is detached");
+        for control in [first, second, textarea, button, div] {
+            let parent = if control == div {
+                document.root()
+            } else {
+                form
+            };
+            document
+                .append_child(parent, control)
+                .expect("control is detached");
+        }
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.first = document.getElementById('first'); globalThis.second = document.getElementById('second'); globalThis.message = document.getElementById('message'); globalThis.action = document.getElementById('action'); globalThis.owner = document.getElementById('owner'); `${first.name}|${second.name}|${message.name}|${action.name}|${owner.name}`"
+            ),
+            Ok(ScriptValue::String("choice|choice|message||account".into()))
+        );
+
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runtime.evaluate(
+                "first.name = 'moved'; second.checked = true; `${first.name}|${first.checked}|${second.checked}`"
+            ),
+            Ok(ScriptValue::String("moved|true|true".into())),
+            "changing a radio name updates its group before later checkedness writes"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(initial_revision + 2)
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "action.name = 42; message.name = null; owner.name = 'profile'; `${action.name}|${message.name}|${owner.name}`"
+            ),
+            Ok(ScriptValue::String("42|null|profile".into()))
+        );
+        let reflected_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(reflected_revision, initial_revision + 5);
+        assert_eq!(
+            runtime.evaluate("action.name = 42; action.name"),
+            Ok(ScriptValue::String("42".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(reflected_revision),
+            "repeating the reflected value is a no-op"
+        );
+        assert_eq!(
+            runtime.evaluate("message.setAttribute('NAME', 'caption'); message.name"),
+            Ok(ScriptValue::String("caption".into())),
+            "property reads observe content-attribute mutations"
+        );
+        let before_rejected_writes = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(
+            runtime.evaluate("action.name = Symbol('name')"),
+            Err(ScriptError::EvaluationFailed),
+            "DOMString conversion rejects Symbol"
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('div').name"),
+            Err(ScriptError::EvaluationFailed),
+            "elements outside the supported form wrappers reject the reflected property"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_rejected_writes),
+            "rejected conversions and receivers leave the document unchanged"
+        );
+    }
+
+    #[test]
     fn textarea_value_property_normalizes_line_endings_without_changing_children() {
         let mut document = Document::new();
         let textarea = document

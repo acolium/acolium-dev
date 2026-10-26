@@ -45,6 +45,8 @@ The interactive demo has one additional fixed 64-task queue for page inputs reje
 
 Sequential focus candidate rebuilding runs on keyboard focus navigation in the macOS fixture, outside per-frame rendering. Reusable candidate records are 12 bytes on the Rust 1.87.0 macOS target; radio indices and combined per-node form-scope/link flags use four bytes per entry. At the 65,536-node document limit, their logical payload is at most 1,310,720 bytes (1.25 MiB), excluding vector headers, capacity slack and allocator overhead. Candidate discovery scans DOM order, marks scene link targets and sorts supported named radios; no focus-refresh latency benchmark is recorded.
 
+The trusted-fixture `name` property adds no retained DOM sidecar. Reads materialize the current attribute value for JavaScript; writes use the existing bounded attribute storage and radio-group indexes. No standalone allocation or latency benchmark was run.
+
 ## Baseline rules
 `flex-direction:row-reverse` adds no per-item storage; `ComputedStyle` measured 284 bytes before and after on the tested macOS arm64/Rust 1.87.0 target, and retained flex-item capacities stayed 32 bytes per item. Two matched nowrap-row benchmark runs show only small mixed timing differences against normal rows, so no broad latency claim is supported. See [Flexbox layout evidence](../evidence/flex-layout.md).
 

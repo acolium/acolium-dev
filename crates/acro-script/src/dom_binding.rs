@@ -717,6 +717,10 @@ const DOM_BOOTSTRAP: &str = r#"
       get() { return bridge.checked(handleFor(this)); },
       set(value) { bridge.setChecked(handleFor(this), !!value); }
     },
+    name: {
+      get() { return bridge.elementName(handleFor(this)); },
+      set(value) { bridge.setElementName(handleFor(this), toDOMString(value)); }
+    },
     type: {
       get() { return bridge.elementType(handleFor(this)); },
       set(value) { bridge.setElementType(handleFor(this), toDOMString(value)); }
@@ -1523,6 +1527,37 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "elementName",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                read_element_name(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "setElementName",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, name: JsString<'js>| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let name = name.to_string()?;
+                    if name.len() > DEFAULT_MAX_DOCUMENT_STRING_BYTES {
+                        return Err(Exception::throw_message(
+                            &ctx,
+                            "element name exceeds the document string-payload limit",
+                        ));
+                    }
+                    set_element_name(&state, handle, &name)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "elementType",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -2046,6 +2081,51 @@ fn read_element_type(
         "submit"
     }
     .to_owned())
+}
+
+fn supports_name_reflection(element: &ElementData) -> bool {
+    ["input", "button", "textarea", "form"]
+        .iter()
+        .any(|tag_name| element.tag_name.eq_ignore_ascii_case(tag_name))
+}
+
+fn read_element_name(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<String, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
+        return Err(DocumentBindingError::WrongNodeKind);
+    };
+    if !supports_name_reflection(element) {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    document
+        .get_element_attribute_value(handle.node_id, "name")
+        .map(|value| value.unwrap_or_default())
+        .map_err(|error| match error {
+            DomError::InvalidNode => DocumentBindingError::WrongNodeKind,
+            other => DocumentBindingError::Dom(other),
+        })
+}
+
+fn set_element_name(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    name: &str,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, handle)?;
+    if !matches!(
+        document.node(handle.node_id).map(Node::kind),
+        Some(NodeKind::Element(element)) if supports_name_reflection(element)
+    ) {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    document
+        .set_element_attribute(handle.node_id, "name", name)
+        .map_err(DocumentBindingError::Dom)
 }
 
 fn set_element_type(

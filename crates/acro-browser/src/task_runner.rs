@@ -6183,6 +6183,58 @@ mod tests {
     }
 
     #[test]
+    fn click_listener_name_reflection_changes_later_radio_activation_group() {
+        let generation = generation();
+        let (document, first, second, _status_text) = document_with_radio_group_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let first_task = click(generation, first.index());
+        let second_task = click(generation, second.index());
+        enqueue(&mut runner, first_task);
+        enqueue(&mut runner, second_task);
+
+        assert_eq!(
+            runner.run_next(generation, |dispatch_task, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const first = document.getElementById('first'); first.addEventListener('click', () => { first.name = 'moved'; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                dispatch_page_click(dispatch_task, runtime)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: first_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.run_next(generation, |dispatch_task, runtime| {
+                dispatch_page_click(dispatch_task, runtime)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: second_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(first),
+                document.input_checkedness(second),
+                document.get_element_attribute_value(first, "name"),
+                document.get_element_attribute_value(second, "name"),
+            )),
+            Ok((
+                Some(true),
+                Some(true),
+                Ok(Some("moved".into())),
+                Ok(Some("choice".into())),
+            )),
+            "the first click's script mutation separates the second radio before its activation"
+        );
+    }
+
+    #[test]
     fn radio_space_activation_uses_the_same_group_and_event_defaults() {
         let generation = generation();
         let (document, first, second, status_text) = document_with_radio_group_and_status();
