@@ -126,10 +126,14 @@ pub enum BrowserTaskEvent {
         key: BrowserKey,
         shift: bool,
     },
-    /// Applies one bounded native text commit to a focused trusted-fixture listbox.
+    /// One bounded chunk of a native text commit routed to a focused trusted-fixture listbox.
     ListboxTypeahead {
         target: NodeId,
-        prefix: InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>,
+        text: InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>,
+        /// Identifies one logical commit across its chunks.
+        commit_id: u64,
+        chunk_index: u8,
+        chunk_count: u8,
     },
     /// Sets a focused text input's insertion caret to a validated grapheme boundary.
     SetTextInputCaret { target: NodeId, offset: u32 },
@@ -434,10 +438,11 @@ impl BrowserTaskQueue {
         {
             return BrowserTaskPushOutcome::InvalidPointerPosition;
         }
-        if matches!(task.event, BrowserTaskEvent::TextInput { text, .. } if text.is_empty()) {
+        if matches!(task.event, BrowserTaskEvent::TextInput { text, .. } | BrowserTaskEvent::ListboxTypeahead { text, .. } if text.is_empty())
+        {
             return BrowserTaskPushOutcome::EmptyTextInput;
         }
-        if matches!(task.event, BrowserTaskEvent::TextInput { chunk_index, chunk_count, .. }
+        if matches!(task.event, BrowserTaskEvent::TextInput { chunk_index, chunk_count, .. } | BrowserTaskEvent::ListboxTypeahead { chunk_index, chunk_count, .. }
             if chunk_count == 0
                 || usize::from(chunk_count) > MAX_TEXT_INPUT_COMMIT_CHUNKS
                 || chunk_index >= chunk_count)
@@ -1005,6 +1010,47 @@ mod tests {
                 queue.push(BrowserTask::new(
                     generation,
                     BrowserTaskEvent::TextInput {
+                        target,
+                        text,
+                        commit_id: 1,
+                        chunk_index,
+                        chunk_count,
+                    },
+                )),
+                BrowserTaskPushOutcome::InvalidTextInputChunk
+            );
+        }
+        assert!(queue.is_empty());
+    }
+
+    #[test]
+    fn listbox_typeahead_queue_rejects_empty_and_invalid_chunks() {
+        let generation = generation();
+        let target = NodeId::from_index(4).expect("small index fits");
+        let mut queue = BrowserTaskQueue::new(generation);
+        let empty = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("")
+            .expect("empty text fits its fixed task payload");
+        assert_eq!(
+            queue.push(BrowserTask::new(
+                generation,
+                BrowserTaskEvent::ListboxTypeahead {
+                    target,
+                    text: empty,
+                    commit_id: 1,
+                    chunk_index: 0,
+                    chunk_count: 1,
+                },
+            )),
+            BrowserTaskPushOutcome::EmptyTextInput
+        );
+
+        let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("x")
+            .expect("text fits its fixed task payload");
+        for (chunk_index, chunk_count) in [(0, 0), (1, 1), (0, 65)] {
+            assert_eq!(
+                queue.push(BrowserTask::new(
+                    generation,
+                    BrowserTaskEvent::ListboxTypeahead {
                         target,
                         text,
                         commit_id: 1,

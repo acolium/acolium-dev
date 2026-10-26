@@ -19,8 +19,8 @@ use crate::{
 
 /// Maximum microtasks allowed in one browser-task checkpoint.
 pub const MAX_MICROTASKS_PER_CHECKPOINT: usize = 4_096;
-/// Bounds retained text buffers to 64 KB per page runner.
-const MAX_PENDING_TEXT_INPUT_COMMITS: usize = 8;
+/// Caps pending commit payloads at 64,000 logical text bytes per page runner.
+const MAX_PENDING_TEXT_COMMITS: usize = 8;
 
 /// Fixed-size page-task dispatch and selection-event queue diagnostics.
 ///
@@ -224,18 +224,36 @@ pub struct PageTaskDispatchOutcome {
 }
 
 #[derive(Default)]
-struct PendingTextInputCommit {
+struct PendingTextCommit {
     commit_id: u64,
     target: Option<NodeId>,
+    kind: Option<PendingTextCommitKind>,
     chunk_count: u8,
     next_chunk_index: u8,
     text: String,
     active: bool,
 }
 
-impl PendingTextInputCommit {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PendingTextCommitKind {
+    TextInput,
+    ListboxTypeahead,
+}
+
+struct TextCommitChunk<'a> {
+    target: NodeId,
+    text: &'a str,
+    commit_id: u64,
+    chunk_index: u8,
+    chunk_count: u8,
+    kind: PendingTextCommitKind,
+    allow_new_commit: bool,
+}
+
+impl PendingTextCommit {
     fn reset(&mut self) {
         self.target = None;
+        self.kind = None;
         self.chunk_count = 0;
         self.next_chunk_index = 0;
         self.text.clear();
@@ -495,35 +513,36 @@ fn insert_complete_text_with_input_type(
 }
 
 #[derive(Default)]
-struct PendingTextInputCommits {
-    commits: [PendingTextInputCommit; MAX_PENDING_TEXT_INPUT_COMMITS],
+struct PendingTextCommits {
+    commits: [PendingTextCommit; MAX_PENDING_TEXT_COMMITS],
 }
 
-impl PendingTextInputCommits {
-    fn insert_chunk(
+impl PendingTextCommits {
+    fn insert_chunk<T>(
         &mut self,
-        runtime: &mut ScriptRuntime,
-        target: NodeId,
-        text: &str,
-        commit_id: u64,
-        chunk_index: u8,
-        chunk_count: u8,
-    ) -> TextInputCommitOutcome {
-        if chunk_count == 1 {
-            self.remove(commit_id);
-            return insert_complete_text(runtime, target, text);
-        }
-
+        chunk: TextCommitChunk<'_>,
+        apply: impl FnOnce(NodeId, &str) -> T,
+    ) -> Option<T> {
         let matching_slot = self
             .commits
             .iter()
-            .position(|pending| pending.active && pending.commit_id == commit_id);
-        if chunk_index == 0 {
-            let Some(slot) =
-                matching_slot.or_else(|| self.commits.iter().position(|pending| !pending.active))
-            else {
-                return TextInputCommitOutcome::default();
-            };
+            .position(|pending| pending.active && pending.commit_id == chunk.commit_id);
+        if chunk.chunk_count == 1 {
+            self.remove(chunk.commit_id);
+            return chunk
+                .allow_new_commit
+                .then(|| apply(chunk.target, chunk.text));
+        }
+
+        if chunk.chunk_index == 0 {
+            if !chunk.allow_new_commit || chunk.text.len() > MAX_TEXT_INPUT_COMMIT_BYTES {
+                if let Some(slot) = matching_slot {
+                    self.commits[slot].reset();
+                }
+                return None;
+            }
+            let slot = matching_slot
+                .or_else(|| self.commits.iter().position(|pending| !pending.active))?;
             let pending = &mut self.commits[slot];
             pending.reset();
             if pending.text.capacity() < MAX_TEXT_INPUT_COMMIT_BYTES
@@ -532,38 +551,38 @@ impl PendingTextInputCommits {
                     .try_reserve_exact(MAX_TEXT_INPUT_COMMIT_BYTES)
                     .is_err()
             {
-                return TextInputCommitOutcome::default();
+                return None;
             }
-            pending.commit_id = commit_id;
-            pending.target = Some(target);
-            pending.chunk_count = chunk_count;
+            pending.commit_id = chunk.commit_id;
+            pending.target = Some(chunk.target);
+            pending.kind = Some(chunk.kind);
+            pending.chunk_count = chunk.chunk_count;
             pending.next_chunk_index = 1;
-            pending.text.push_str(text);
+            pending.text.push_str(chunk.text);
             pending.active = true;
-            return TextInputCommitOutcome::default();
+            return None;
         }
 
-        let Some(slot) = matching_slot else {
-            return TextInputCommitOutcome::default();
-        };
+        let slot = matching_slot?;
         let pending = &mut self.commits[slot];
-        if pending.target != Some(target)
-            || pending.chunk_count != chunk_count
-            || pending.next_chunk_index != chunk_index
-            || pending.text.len().saturating_add(text.len()) > MAX_TEXT_INPUT_COMMIT_BYTES
+        if pending.kind != Some(chunk.kind)
+            || pending.target != Some(chunk.target)
+            || pending.chunk_count != chunk.chunk_count
+            || pending.next_chunk_index != chunk.chunk_index
+            || pending.text.len().saturating_add(chunk.text.len()) > MAX_TEXT_INPUT_COMMIT_BYTES
         {
             pending.reset();
-            return TextInputCommitOutcome::default();
+            return None;
         }
-        pending.text.push_str(text);
+        pending.text.push_str(chunk.text);
         pending.next_chunk_index += 1;
 
         if pending.next_chunk_index != pending.chunk_count {
-            return TextInputCommitOutcome::default();
+            return None;
         }
-        let result = insert_complete_text(runtime, target, pending.text.as_str());
+        let result = apply(chunk.target, pending.text.as_str());
         pending.reset();
-        result
+        Some(result)
     }
 
     fn clear(&mut self) {
@@ -645,7 +664,7 @@ pub struct PageTaskRunner {
     runtime: Option<ScriptRuntime>,
     retired_document: Option<Document>,
     checkpoint: Option<TaskCheckpoint>,
-    pending_text_input: PendingTextInputCommits,
+    pending_text_commits: PendingTextCommits,
     pending_listbox_typeahead: Option<NodeId>,
     prevented_keyboard_activation: Option<(NodeId, KeyboardActivationKey)>,
     dispatch_diagnostics: PageDispatchDiagnosticsHandle,
@@ -683,7 +702,7 @@ impl PageTaskRunner {
             runtime: Some(runtime),
             retired_document: None,
             checkpoint: None,
-            pending_text_input: PendingTextInputCommits::default(),
+            pending_text_commits: PendingTextCommits::default(),
             pending_listbox_typeahead: None,
             prevented_keyboard_activation: None,
             dispatch_diagnostics,
@@ -718,11 +737,11 @@ impl PageTaskRunner {
     /// Advances one synchronous task or one bounded slice of its microtask checkpoint.
     ///
     /// `dispatch` runs once for each dequeued task except user tasks targeting disabled supported
-    /// controls or their descendants, prevented keyboard-activation clicks, text-input tasks,
-    /// text-input position tasks and internally dispatched selection tasks. Complete text commits
-    /// dispatch `beforeinput` through the runtime, then apply the edit and dispatch `input` when the
-    /// value changes. Both events remain on the runner thread; the host callback does not receive
-    /// text-input tasks. While a checkpoint
+    /// controls or their descendants, prevented keyboard-activation clicks, text-input and listbox
+    /// type-ahead tasks, text-input position tasks and internally dispatched selection tasks.
+    /// Complete text-input commits dispatch `beforeinput` through the runtime, then apply the edit
+    /// and dispatch `input` when the value changes. Both events remain on the runner thread; the host
+    /// callback does not receive text-input or listbox type-ahead tasks. While a checkpoint
     /// remains pending, later calls pump that checkpoint without dequeuing or dispatching another
     /// task. Its return value may be `()` for legacy dispatch or a
     /// [`PageTaskDispatchOutcome`] for script event results.
@@ -773,8 +792,11 @@ impl PageTaskRunner {
                     None
                 }
             };
-            if !matches!(task.event(), BrowserTaskEvent::TextInput { .. }) {
-                self.pending_text_input.clear();
+            if !matches!(
+                task.event(),
+                BrowserTaskEvent::TextInput { .. } | BrowserTaskEvent::ListboxTypeahead { .. }
+            ) {
+                self.pending_text_commits.clear();
             }
             let click_target = match task.event() {
                 BrowserTaskEvent::Click { target }
@@ -846,8 +868,10 @@ impl PageTaskRunner {
                 _ => false,
             };
             if disabled_form_control_task || non_editable_text_input_task {
-                if let BrowserTaskEvent::TextInput { commit_id, .. } = task.event() {
-                    self.pending_text_input.remove(commit_id);
+                if let BrowserTaskEvent::TextInput { commit_id, .. }
+                | BrowserTaskEvent::ListboxTypeahead { commit_id, .. } = task.event()
+                {
+                    self.pending_text_commits.remove(commit_id);
                 }
                 self.checkpoint = Some(TaskCheckpoint {
                     task,
@@ -887,18 +911,59 @@ impl PageTaskRunner {
                 chunk_count,
             } = task.event()
             {
-                self.pending_text_input.insert_chunk(
-                    runtime,
-                    target,
-                    text.as_str(),
-                    commit_id,
-                    chunk_index,
-                    chunk_count,
-                )
+                self.pending_text_commits
+                    .insert_chunk(
+                        TextCommitChunk {
+                            target,
+                            text: text.as_str(),
+                            commit_id,
+                            chunk_index,
+                            chunk_count,
+                            kind: PendingTextCommitKind::TextInput,
+                            allow_new_commit: true,
+                        },
+                        |target, text| insert_complete_text(runtime, target, text),
+                    )
+                    .unwrap_or_default()
             } else {
                 TextInputCommitOutcome::default()
             };
             let is_text_input_task = matches!(task.event(), BrowserTaskEvent::TextInput { .. });
+            let is_listbox_typeahead_task =
+                matches!(task.event(), BrowserTaskEvent::ListboxTypeahead { .. });
+            let listbox_typeahead_change = if let BrowserTaskEvent::ListboxTypeahead {
+                target,
+                text,
+                commit_id,
+                chunk_index,
+                chunk_count,
+            } = task.event()
+            {
+                self.pending_text_commits
+                    .insert_chunk(
+                        TextCommitChunk {
+                            target,
+                            text: text.as_str(),
+                            commit_id,
+                            chunk_index,
+                            chunk_count,
+                            kind: PendingTextCommitKind::ListboxTypeahead,
+                            allow_new_commit: listbox_typeahead_target == Some(target),
+                        },
+                        |target, prefix| {
+                            runtime
+                                .with_document(|document| {
+                                    listbox_typeahead_option_index(document, target, prefix)
+                                        .map(|index| (target, index))
+                                })
+                                .ok()
+                                .flatten()
+                        },
+                    )
+                    .flatten()
+            } else {
+                None
+            };
             let text_input_listener_error = text_input_commit
                 .before_input
                 .is_some_and(|outcome| outcome.listener_error);
@@ -984,6 +1049,7 @@ impl PageTaskRunner {
                     }),
                 _ if suppress_keyboard_activation
                     || is_text_input_task
+                    || is_listbox_typeahead_task
                     || is_text_input_position_task =>
                 {
                     PageTaskDispatchOutcome::default()
@@ -1432,21 +1498,7 @@ impl PageTaskRunner {
                             })
                             .ok()
                             .flatten(),
-                        BrowserTaskEvent::ListboxTypeahead { target, prefix }
-                            if listbox_typeahead_target == Some(target) =>
-                        {
-                            runtime
-                                .with_document(|document| {
-                                    listbox_typeahead_option_index(
-                                        document,
-                                        target,
-                                        prefix.as_str(),
-                                    )
-                                    .map(|index| (target, index))
-                                })
-                                .ok()
-                                .flatten()
-                        }
+                        BrowserTaskEvent::ListboxTypeahead { .. } => listbox_typeahead_change,
                         _ => None,
                     }
                 } else {
@@ -1733,7 +1785,7 @@ impl PageTaskRunner {
     fn retire_runtime(&mut self) -> bool {
         self.prevented_keyboard_activation = None;
         self.pending_listbox_typeahead = None;
-        self.pending_text_input.clear();
+        self.pending_text_commits.clear();
         let Some(mut runtime) = self.runtime.take() else {
             return self.retired_document.is_some();
         };
@@ -1773,12 +1825,14 @@ impl PageTaskRunner {
 #[cfg(test)]
 #[allow(clippy::unused_unit)]
 mod tests {
-    use super::MAX_PENDING_TEXT_INPUT_COMMITS;
+    use super::MAX_PENDING_TEXT_COMMITS;
     use acro_dom::{
         Attribute, Document, DocumentLimits, NodeKind, TextInputCaretMove,
         TextInputSelectionDirection,
     };
-    use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, NodeId};
+    use acro_foundation::{
+        INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, MAX_TEXT_INPUT_COMMIT_BYTES, NodeId,
+    };
     use acro_script::{
         MAX_PENDING_SELECT_EVENTS, ScriptKey, ScriptLimits, ScriptRuntime, ScriptValue,
     };
@@ -2959,7 +3013,7 @@ mod tests {
         );
         let mut dispatches = 0;
 
-        for commit_id in 1..=MAX_PENDING_TEXT_INPUT_COMMITS as u64 + 1 {
+        for commit_id in 1..=MAX_PENDING_TEXT_COMMITS as u64 + 1 {
             let task = make_task(commit_id, 0, "a");
             enqueue(&mut runner, task);
             assert_eq!(
@@ -2973,7 +3027,7 @@ mod tests {
             );
         }
 
-        for commit_id in 1..=MAX_PENDING_TEXT_INPUT_COMMITS as u64 + 1 {
+        for commit_id in 1..=MAX_PENDING_TEXT_COMMITS as u64 + 1 {
             let task = make_task(commit_id, 1, "b");
             enqueue(&mut runner, task);
             assert_eq!(
@@ -2993,7 +3047,7 @@ mod tests {
             runner.with_document(|document| document.text_input_value(input)),
             Ok(Some(format!(
                 "seed{}",
-                "ab".repeat(MAX_PENDING_TEXT_INPUT_COMMITS)
+                "ab".repeat(MAX_PENDING_TEXT_COMMITS)
             )))
         );
     }
@@ -6787,12 +6841,12 @@ mod tests {
             }
         };
 
-        for (prefix, expected_index, expected_status) in [
-            ("even", 2, "Ready|input:2|change:2"),
-            ("MOR", 0, "Ready|input:2|change:2|input:0|change:0"),
-            ("mor", 0, "Ready|input:2|change:2|input:0|change:0"),
-            ("x", 0, "Ready|input:2|change:2|input:0|change:0"),
-            ("clo", 0, "Ready|input:2|change:2|input:0|change:0"),
+        for (commit_id, prefix, expected_index, expected_status) in [
+            (1, "even", 2, "Ready|input:2|change:2"),
+            (2, "MOR", 0, "Ready|input:2|change:2|input:0|change:0"),
+            (3, "mor", 0, "Ready|input:2|change:2|input:0|change:0"),
+            (4, "x", 0, "Ready|input:2|change:2|input:0|change:0"),
+            (5, "clo", 0, "Ready|input:2|change:2|input:0|change:0"),
         ] {
             let key_task = BrowserTask::new(
                 generation,
@@ -6806,7 +6860,10 @@ mod tests {
                 generation,
                 BrowserTaskEvent::ListboxTypeahead {
                     target: select,
-                    prefix: InlineUtf8::try_from_str(prefix).unwrap(),
+                    text: InlineUtf8::try_from_str(prefix).unwrap(),
+                    commit_id,
+                    chunk_index: 0,
+                    chunk_count: 1,
                 },
             );
             enqueue(&mut runner, key_task);
@@ -6839,6 +6896,274 @@ mod tests {
     }
 
     #[test]
+    fn listbox_typeahead_waits_for_the_complete_ordered_commit() {
+        let generation = generation();
+        let (mut document, select, first, _disabled, third, status_text) =
+            document_with_listbox_and_status();
+        for (option, label) in [(first, "Morning"), (third, "Evening")] {
+            let text = document.create_text(label).unwrap();
+            document.append_child(option, text).unwrap();
+        }
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut listeners_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const select = document.getElementById('choices'); const status = document.getElementById('status'); select.addEventListener('input', () => { status.firstChild.data += '|input:' + select.selectedIndex; }); select.addEventListener('change', () => { status.firstChild.data += '|change:' + select.selectedIndex; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, shift } => PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_down_with_outcome(target, key.script_key(), shift),
+                ),
+                _ => PageTaskDispatchOutcome::default(),
+            }
+        };
+        let key_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: select,
+                key: BrowserKey::Other,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, key_task);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: key_task,
+                jobs_attempted: 0,
+            }
+        );
+
+        for (chunk_index, value) in [(0, "E"), (1, "v"), (2, "e")] {
+            let task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::ListboxTypeahead {
+                    target: select,
+                    text: InlineUtf8::try_from_str(value).unwrap(),
+                    commit_id: 1,
+                    chunk_index,
+                    chunk_count: 3,
+                },
+            );
+            enqueue(&mut runner, task);
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task,
+                    jobs_attempted: 0,
+                }
+            );
+            let complete = chunk_index == 2;
+            assert_eq!(
+                runner.with_document(|document| (
+                    document.select_selected_index(select),
+                    document.node(status_text).map(|node| match node.kind() {
+                        NodeKind::Text(text) => text.to_string(),
+                        _ => String::new(),
+                    }),
+                )),
+                Ok((
+                    Some(if complete { 2 } else { 0 }),
+                    Some(if complete {
+                        "Ready|input:2|change:2".to_owned()
+                    } else {
+                        "Ready".to_owned()
+                    }),
+                ))
+            );
+        }
+    }
+
+    #[test]
+    fn malformed_listbox_typeahead_chunks_do_not_change_selection() {
+        let generation = generation();
+        let (mut document, select, first, _disabled, third, status_text) =
+            document_with_listbox_and_status();
+        for (option, label) in [(first, "Morning"), (third, "Evening")] {
+            let text = document.create_text(label).unwrap();
+            document.append_child(option, text).unwrap();
+        }
+        for (case_index, (continuation_id, target, chunk_index, chunk_count)) in [
+            (101, select, 1, 3),
+            (2, status_text, 1, 3),
+            (3, select, 1, 2),
+            (4, select, 2, 3),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let commit_id = case_index as u64 + 1;
+            let mut runner =
+                PageTaskRunner::new(generation, document.clone(), ScriptLimits::default())
+                    .expect("page task runner starts");
+            let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, shift } => PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_down_with_outcome(target, key.script_key(), shift),
+                ),
+                _ => PageTaskDispatchOutcome::default(),
+            };
+            let key_task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::KeyDown {
+                    target: select,
+                    key: BrowserKey::Other,
+                    shift: false,
+                },
+            );
+            let first_chunk = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::ListboxTypeahead {
+                    target: select,
+                    text: InlineUtf8::try_from_str("E").unwrap(),
+                    commit_id,
+                    chunk_index: 0,
+                    chunk_count: 3,
+                },
+            );
+            enqueue(&mut runner, key_task);
+            enqueue(&mut runner, first_chunk);
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task: key_task,
+                    jobs_attempted: 0,
+                }
+            );
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task: first_chunk,
+                    jobs_attempted: 0,
+                }
+            );
+
+            let mismatched_chunk = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::ListboxTypeahead {
+                    target,
+                    text: InlineUtf8::try_from_str("v").unwrap(),
+                    commit_id: continuation_id,
+                    chunk_index,
+                    chunk_count,
+                },
+            );
+            enqueue(&mut runner, mismatched_chunk);
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task: mismatched_chunk,
+                    jobs_attempted: 0,
+                }
+            );
+            assert_eq!(
+                runner.with_document(|document| (
+                    document.select_selected_index(select),
+                    document.node(status_text).map(|node| match node.kind() {
+                        NodeKind::Text(text) => text.to_string(),
+                        _ => String::new(),
+                    }),
+                )),
+                Ok((Some(0), Some("Ready".to_owned())))
+            );
+
+            let final_chunk = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::ListboxTypeahead {
+                    target: select,
+                    text: InlineUtf8::try_from_str("e").unwrap(),
+                    commit_id,
+                    chunk_index: 2,
+                    chunk_count: 3,
+                },
+            );
+            enqueue(&mut runner, final_chunk);
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task: final_chunk,
+                    jobs_attempted: 0,
+                }
+            );
+            assert_eq!(
+                runner.with_document(|document| document.select_selected_index(select)),
+                Ok(Some(0))
+            );
+        }
+    }
+
+    #[test]
+    fn listbox_typeahead_discards_commits_over_the_text_byte_limit() {
+        let generation = generation();
+        let (mut document, select, _first, _disabled, _third, _) =
+            document_with_listbox_and_status();
+        let oversized_label = "x".repeat(MAX_TEXT_INPUT_COMMIT_BYTES + 64);
+        let option = document
+            .create_element(
+                "option",
+                vec![Attribute::new("label", oversized_label.as_str())],
+            )
+            .unwrap();
+        document.append_child(select, option).unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| match task.event() {
+            BrowserTaskEvent::KeyDown { target, key, shift } => PageTaskDispatchOutcome::from(
+                runtime.dispatch_key_down_with_outcome(target, key.script_key(), shift),
+            ),
+            _ => PageTaskDispatchOutcome::default(),
+        };
+        let key_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: select,
+                key: BrowserKey::Other,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, key_task);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: key_task,
+                jobs_attempted: 0,
+            }
+        );
+
+        let chunk_text = "x".repeat(INLINE_TEXT_INPUT_CAPACITY_BYTES);
+        for chunk_index in 0..63 {
+            let task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::ListboxTypeahead {
+                    target: select,
+                    text: InlineUtf8::try_from_str(&chunk_text).unwrap(),
+                    commit_id: 9,
+                    chunk_index,
+                    chunk_count: 63,
+                },
+            );
+            enqueue(&mut runner, task);
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task,
+                    jobs_attempted: 0,
+                }
+            );
+        }
+        assert_eq!(
+            runner.with_document(|document| document.select_selected_index(select)),
+            Ok(Some(0))
+        );
+    }
+
+    #[test]
     fn prevented_listbox_keydown_suppresses_committed_text_typeahead() {
         let generation = generation();
         let (document, select, _first, _disabled, _third, status_text) =
@@ -6853,15 +7178,29 @@ mod tests {
                 shift: false,
             },
         );
-        let typeahead_task = BrowserTask::new(
+        let first_typeahead_task = BrowserTask::new(
             generation,
             BrowserTaskEvent::ListboxTypeahead {
                 target: select,
-                prefix: InlineUtf8::try_from_str("E").unwrap(),
+                text: InlineUtf8::try_from_str("E").unwrap(),
+                commit_id: 1,
+                chunk_index: 0,
+                chunk_count: 2,
+            },
+        );
+        let last_typeahead_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::ListboxTypeahead {
+                target: select,
+                text: InlineUtf8::try_from_str("v").unwrap(),
+                commit_id: 1,
+                chunk_index: 1,
+                chunk_count: 2,
             },
         );
         enqueue(&mut runner, key_task);
-        enqueue(&mut runner, typeahead_task);
+        enqueue(&mut runner, first_typeahead_task);
+        enqueue(&mut runner, last_typeahead_task);
         let mut listener_registered = false;
         let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
             let BrowserTaskEvent::KeyDown { target, key, shift } = task.event() else {
@@ -6893,7 +7232,14 @@ mod tests {
         assert_eq!(
             runner.run_next(generation, &mut dispatch),
             PageTaskRunOutcome::CheckpointComplete {
-                task: typeahead_task,
+                task: first_typeahead_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: last_typeahead_task,
                 jobs_attempted: 0,
             }
         );

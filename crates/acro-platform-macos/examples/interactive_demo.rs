@@ -1245,11 +1245,14 @@ mod demo {
                                 chunk_index,
                                 chunk_count,
                             })
-                        } else if chunk_index == 0 && chunk_count == 1 && !text.is_empty() {
+                        } else if !text.is_empty() {
                             self.focused_listbox_target().map(|target| {
                                 BrowserTaskEvent::ListboxTypeahead {
                                     target,
-                                    prefix: text,
+                                    text,
+                                    commit_id,
+                                    chunk_index,
+                                    chunk_count,
                                 }
                             })
                         } else {
@@ -6738,9 +6741,12 @@ mod demo {
                 model.event(event, &TestMeasurer).unwrap().page_task,
                 Some(BrowserTaskEvent::ListboxTypeahead {
                     target: listbox,
-                    prefix: text,
+                    text,
+                    commit_id: 1,
+                    chunk_index: 0,
+                    chunk_count: 1,
                 }),
-                "the complete single-chunk commit is routed to a focused listbox",
+                "a complete single-chunk commit is routed to a focused listbox",
             );
             let first_chunk_of_multichunk_commit = PlatformEvent::TextInput {
                 window,
@@ -6754,8 +6760,14 @@ mod demo {
                     .event(first_chunk_of_multichunk_commit, &TestMeasurer)
                     .unwrap()
                     .page_task,
-                None,
-                "a partial commit is not treated as a complete type-ahead prefix",
+                Some(BrowserTaskEvent::ListboxTypeahead {
+                    target: listbox,
+                    text,
+                    commit_id: 1,
+                    chunk_index: 0,
+                    chunk_count: 2,
+                }),
+                "the first chunk is retained for worker-side assembly",
             );
             let later_chunk = PlatformEvent::TextInput {
                 window,
@@ -6766,8 +6778,14 @@ mod demo {
             };
             assert_eq!(
                 model.event(later_chunk, &TestMeasurer).unwrap().page_task,
-                None,
-                "a later chunk does not start a new type-ahead task",
+                Some(BrowserTaskEvent::ListboxTypeahead {
+                    target: listbox,
+                    text,
+                    commit_id: 1,
+                    chunk_index: 1,
+                    chunk_count: 2,
+                }),
+                "later chunks retain the same commit identity and ordering",
             );
             model.chrome_focus = Some(ChromeControl::Back);
             assert_eq!(
@@ -12438,29 +12456,38 @@ mod demo {
             application.submit_page_task(letter_keydown);
             apply_next_worker_snapshot(&mut application, &wake_receiver);
 
-            let committed_text = PlatformEvent::TextInput {
-                window: WindowId::new(1),
-                text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("M")
-                    .expect("one committed character fits the platform payload"),
-                commit_id: 1,
-                chunk_index: 0,
-                chunk_count: 1,
-            };
-            let typeahead = application
-                .model
-                .event(committed_text, &TestMeasurer)
-                .unwrap()
-                .page_task
-                .expect("focused listbox receives committed text");
-            assert_eq!(
-                typeahead,
-                BrowserTaskEvent::ListboxTypeahead {
-                    target: select,
-                    prefix: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("M")
-                        .unwrap(),
-                }
-            );
-            application.submit_page_task(typeahead);
+            for (chunk_index, value) in [(0, "M"), (1, "o"), (2, "r")] {
+                let typeahead = application
+                    .model
+                    .event(
+                        PlatformEvent::TextInput {
+                            window: WindowId::new(1),
+                            text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str(
+                                value,
+                            )
+                            .expect("each committed-text chunk fits the platform payload"),
+                            commit_id: 1,
+                            chunk_index,
+                            chunk_count: 3,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+                    .page_task
+                    .expect("every focused-listbox chunk reaches the page worker");
+                assert_eq!(
+                    typeahead,
+                    BrowserTaskEvent::ListboxTypeahead {
+                        target: select,
+                        text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str(value)
+                            .unwrap(),
+                        commit_id: 1,
+                        chunk_index,
+                        chunk_count: 3,
+                    }
+                );
+                application.submit_page_task(typeahead);
+            }
             apply_next_worker_snapshot(&mut application, &wake_receiver);
             let document = &application.model.retained_document.as_ref().unwrap().1;
             assert_eq!(document.select_selected_index(select), Some(0));
