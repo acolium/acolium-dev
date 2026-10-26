@@ -5,6 +5,7 @@ Date: 2026-10-26
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Latest source commit `10dc274d6a2f1d02268ddfa54ee1d0563f180fd1` (`css: clip solid backgrounds by box edge`), parent `4f2604049c95c37092eff38ba533c4b4e87de695`. Its fresh GPT-6 Luna High exact review found no actionable code findings and one P2 handover finding: this file still listed the completed `background-clip` work as the next target. This update corrects that stale target. The reviewer confirmed the exact identity/parent, clean worktree, `git diff-tree --check` and `./scripts/assert-no-ci.sh`; it did not rerun tests, benchmarks, trace generation or native rendering.
 - Previous exact-review commit: `88328b0b2da1d47faedb50f50f4bcaee25850600` (`perf: measure near-limit image alt shaping`), parent `b295152d01ab1a952bb9fdb7fc5de1bb82b97e0c`. A fresh GPT-6 Luna High review found no actionable findings and checked the exact identity/parent, opt-in/default row counts, payload arithmetic, accounting, handover, diff and no-CI policy. It did not rerun the benchmark or full local gate; both had passed before review.
 - Exact-review commit `792300856ffb80395ce026a0fc6eed49d2cd9643` (`perf: measure large image alt shaping`), parent `94b55d4e98ff7d93fe4064eeac39b6d3914c114f`. Its first GPT-6 Luna High review found a documentation error: 256 KiB and 1 MiB source strings are rejected by the shaping cache's 64 KiB source admission limit before the independent 4 MiB payload check. The evidence was corrected and the amended exact commit received a fresh GPT-6 Luna High review with no remaining actionable findings. The reviewer checked the exact parent, limits, evidence, diff hygiene and no-CI guard; it did not rerun the benchmark or full local gate. The benchmark and full local gate had passed before this review.
 - Production-code commit `47c4c15f4e886da4a5df284c5a18fc9cb89fabe8` (`perf: compact horizontal shaped glyphs`), parent `792300856ffb80395ce026a0fc6eed49d2cd9643`, removes the unconsumed per-glyph vertical advance. Its fresh exact GPT-6 Luna High review found no actionable findings, verified the consumer audit, size/evidence arithmetic and corrected DOM-limit handover, and checked the clean tree, exact parent, diff and no-CI guard. The reviewer did not rerun tests or benchmarks; all local and visual checks are recorded below.
@@ -329,27 +330,40 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 
 **Native UI observation and limits:** the authorized `dev.acrolium.preview` app launch returned through the UI bridge as a 30-second timeout, though the app inventory then reported it running. A second bind/screenshot attempt also timed out. No native interaction was observed, and this deterministic scene/controller regression does not establish system clipboard delivery or native pointer acceptance. The product-readiness goal remains active.
 
+## Completed bounded work — CSS Backgrounds and Borders Level 3 solid-background clipping
+
+**Target and before/after:** before this slice, computed style had no `background-clip` value and painted solid element backgrounds across the border box. Commit `10dc274d6a2f1d02268ddfa54ee1d0563f180fd1` adds non-inherited `border-box`, `padding-box` and `content-box` values, defaulting to `border-box`. Solid fills now use the selected edge and supported rounded corners; border paint, hit geometry and canvas-background propagation stay unchanged. Wrapped inline fills apply horizontal padding only at fragment edges with inline decoration. Background images, gradients, shorthand syntax and CSS-wide keywords remain unsupported. The author-CSS pixel frame now makes the content-edge clipping visible.
+
+**Invariants and memory:** sparse `[f32; 4]` padding insets are stored only for painted content-box fills that need them; `LayoutMemoryStats` counts their retained capacity. Inset assignment reuses the existing border-radius finalization pass. On the measured Apple arm64/Rust 1.87.0 target, `ComputedStyle` stayed 300 bytes and `BoxFragment` grew from 116 to 120 bytes; the sparse inset entry is 16 bytes. The synthetic benchmark medians overlap parent variance and support no broad latency claim. Full limits, benchmark observations and visual metrics are in [CSS background-clip evidence](../evidence/css-background-clip.md).
+
+**Commit and review:** `10dc274d6a2f1d02268ddfa54ee1d0563f180fd1` was reviewed against `4f2604049c95c37092eff38ba533c4b4e87de695` by a fresh GPT-6 Luna High agent. The reviewer found no actionable code/evidence findings and identified the stale handover target, which this update corrects. It verified commit identity/parent, clean worktree, `git diff-tree --check` and the no-CI guard, but did not rerun tests, benchmarks or rendering.
+
+**Verification performed:** `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` passed workspace/example tests, strict Clippy, formatting and local policy checks. `cargo +1.87.0 fmt --all -- --check`, `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh`, `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh`, `./scripts/assert-no-ci.sh`, `git diff --check` and the visual-diff report validator passed. The trace snapshots match after accounting for the new style/fragment fields and the intentional `basic.html` declaration. Native smoke matched all nine baselines with tracked evidence unchanged.
+
+**Native-input observation and limits:** the CUA inventory showed `dev.acrolium.preview` running, but binding it for accessibility and screenshot capture timed out after 30 seconds. No native click, keyboard or selection action was observed. Windows/Linux and full CSS 3.0/ES2026 conformance remain unverified. No hosted CI, push or PR was created.
+
+**Stop reason:** this bounded rendering slice is implemented, locally green and reviewed. Continue with the missing timed-task prerequisite below; keep page scripts limited to trusted fixtures.
+
 ## Next bounded target
 
-Implement the CSS Backgrounds and Borders Level 3 `background-clip` values `border-box`, `padding-box` and `content-box` for solid element background colors. Carry the computed value through style and paint so clipping respects the element's border and padding edges, including supported rounded corners. Do not add background images, gradients or other background shorthand syntax in this slice.
+Add bounded one-shot `setTimeout` and `clearTimeout` support to the trusted-fixture JavaScript path. `ScriptRuntime` currently has a private host-controlled DOM/event bridge; `PageTaskRunner` serializes each event with a bounded microtask checkpoint, and `PageWorker` parks when its fixed-capacity ingress queue is empty. The target is to schedule closure callbacks on the page worker, wake at the nearest due time without blocking the native UI, publish DOM changes after the timer task's microtask checkpoint, and discard callbacks on cancellation, generation retirement or shutdown. Do not add `setInterval`, string callbacks, parser-discovered scripts, external-page execution or general WebIDL timers in this slice.
 
 ## Plan for the next commit sequence
 
-1. Trace the current background-color path from CSS parsing and computed style through layout, paint, scene clipping and WGPU; establish the existing border-radius behavior and native capture baseline.
-2. Add parser/computed-style coverage for the three values, their initial value and invalid-value fallback. Implement only the bounded solid-color fill clipping contract; preserve border paint, overflow clips, hit geometry and alpha/color handling.
-3. Add deterministic style/layout/paint/scene/WGPU tests for all three clip boxes and rounded corners, plus an inspectable render fixture.
-4. Run focused tests, the full local gate, format/diff/no-CI checks, `render-smoke.sh` and the native pixel smoke; update roadmap and evidence with exact observations.
-5. Inspect and commit the complete coherent diff, then obtain a fresh GPT-6 Luna High exact-commit review before beginning another commit.
-
-For every source or documentation commit, stage only the named concern, inspect the full staged diff, preserve the no-CI/no-PR/no-push boundaries, and wait for a fresh GPT-6 Luna High exact-commit review before creating the next commit. Do not claim broad CSS 3.0, ES2026 or production-browser readiness from these bounded slices.
+1. Re-read `acro-script` runtime/DOM binding ownership and `acro-browser` task-runner/worker ordering; verify how QuickJS callback roots, document generations, task parking and shutdown currently work. Ground timeout conversion and callback ordering in the [HTML Standard timer algorithms](https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#timers).
+2. Add an allocation-bounded registry for at most 64 active one-shot callbacks per runtime generation. Use monotonic deadlines, positive reusable timer IDs, callback-only handlers, cancellation that releases the rooted function immediately, and explicit finite delay conversion/cap behavior. Keep script execution on the existing owner thread.
+3. Make the worker sleep until either ingress arrives or the earliest timer is due; execute a due callback as one ordered page task and finish its normal microtask checkpoint before advancing. Ensure navigation, runtime retirement and worker shutdown discard timers without running stale callbacks.
+4. Add deterministic fake-clock tests for delay normalization, equal-deadline ordering, cancellation/ID reuse, capacity, nested zero-delay scheduling, stale generations and callback release. Add worker integration coverage proving a timer callback can update the DOM, publish a snapshot after microtasks, and cannot block input or shutdown.
+5. Update the JavaScript runtime, architecture, testing, performance/evidence and handover documents. Run focused Rust 1.87.0 tests, the full local gate, formatting, render smoke, native render smoke when fixtures change, report/diff checks, and the no-CI guard.
+6. Review the complete staged diff and create one coherent source commit. Obtain a fresh GPT-6 Luna High exact-commit review before creating the next commit.
 
 ## Scope invariants for the next slice
 
-- Preserve default `border-box` output exactly; padding/content clipping must account for border and padding widths and normalized rounded corners.
-- Background clipping must not change border painting, overflow clips, hit geometry, selection overlays, or image/text commands.
-- Keep the CSS property limited to solid background colors; do not imply image, gradient, or shorthand support.
-- Preserve existing alpha/color handling and bounded display-list/renderer storage.
-- Add no unsafe Rust, hosted CI, push, PR or external-page script execution.
+- Retain QuickJS, callbacks, DOM and timer records on the dedicated page-worker thread; the native/UI thread never waits for a timer.
+- Process one timer callback as one page task, then complete the existing bounded microtask checkpoint before running later work; preserve queued-task and snapshot generation checks.
+- Bound active timers to 64, keep callback roots releasable on clear/retirement, and use finite monotonic deadlines. Record and test the chosen delay-conversion ceiling; do not claim general HTML timer conformance.
+- Reject or ignore non-function callbacks according to the documented subset; do not compile string callbacks. Keep repeating timers and parser-discovered scripts out of scope.
+- Keep external-page scripts disabled, unsafe Rust forbidden, hosted CI absent, and the no-PR/no-push rule in force.
 
 ## Invariants to preserve
 
