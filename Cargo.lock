@@ -79,6 +79,7 @@ name = "acro-gpu-wgpu"
 version = "0.0.1"
 dependencies = [
  "ab_glyph",
+ "acro-dom",
  "acro-engine",
  "acro-geometry",
  "acro-gpu",

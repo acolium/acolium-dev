@@ -3,12 +3,17 @@ mod macos {
     use std::hint::black_box;
     use std::time::Instant;
 
+    use acro_dom::DEFAULT_MAX_DOCUMENT_STRING_BYTES;
     use acro_engine::render_html;
     use acro_geometry::Size;
     use acro_gpu_wgpu::{SystemFont, TextMeasurer};
     use acro_scene::Scene;
 
     const SAMPLE_COUNT: usize = 7;
+    const NEAR_LIMIT_SAMPLE_COUNT: usize = 3;
+    const NEAR_LIMIT_HEADROOM_BYTES: usize = 2_048;
+    const NEAR_LIMIT_ALT_BYTES: usize =
+        DEFAULT_MAX_DOCUMENT_STRING_BYTES - NEAR_LIMIT_HEADROOM_BYTES;
     const TEXT_BYTES: usize = 65_536;
     const MANY_TEXT_NODES: usize = 1_024;
     const MANY_NODE_TEXT_BYTES: usize = TEXT_BYTES / MANY_TEXT_NODES;
@@ -22,11 +27,15 @@ mod macos {
     struct Workload {
         name: &'static str,
         html: String,
+        expected_source_bytes: usize,
+        near_document_limit: bool,
+        sample_count: usize,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     struct RetainedCounts {
         source_bytes: usize,
+        dom_string_payload_bytes: usize,
         shaped_text_count: usize,
         shaped_glyph_count: usize,
         shaped_text_table_bytes: usize,
@@ -77,10 +86,16 @@ mod macos {
             Workload {
                 name: "one-long-text-node",
                 html: paragraph,
+                expected_source_bytes: TEXT_BYTES,
+                near_document_limit: false,
+                sample_count: SAMPLE_COUNT,
             },
             Workload {
                 name: "many-text-nodes",
                 html: many_nodes,
+                expected_source_bytes: TEXT_BYTES,
+                near_document_limit: false,
+                sample_count: SAMPLE_COUNT,
             },
         ];
         workloads.extend(ALT_TEXT_SIZES.into_iter().map(|(name, source_bytes)| {
@@ -88,9 +103,29 @@ mod macos {
             Workload {
                 name,
                 html: format!("<img src='memory:missing' alt='{alternative_text}'>"),
+                expected_source_bytes: source_bytes,
+                near_document_limit: false,
+                sample_count: SAMPLE_COUNT,
             }
         }));
+        if std::env::var("ACRO_SHAPED_TEXT_INCLUDE_NEAR_LIMIT_ALT").is_ok_and(|value| value == "1")
+        {
+            let alternative_text = text_with_bytes(NEAR_LIMIT_ALT_BYTES);
+            workloads.push(Workload {
+                name: "broken-image-alt-near-dom-limit",
+                html: format!("<img src='memory:missing' alt='{alternative_text}'>"),
+                expected_source_bytes: NEAR_LIMIT_ALT_BYTES,
+                near_document_limit: true,
+                sample_count: NEAR_LIMIT_SAMPLE_COUNT,
+            });
+        }
         workloads
+    }
+
+    fn text_with_bytes(bytes: usize) -> String {
+        let mut text = TEXT_PATTERN.repeat(bytes / TEXT_PATTERN.len());
+        text.push_str(&TEXT_PATTERN[..bytes % TEXT_PATTERN.len()]);
+        text
     }
 
     fn median(mut values: Vec<u64>) -> u64 {
@@ -125,6 +160,18 @@ mod macos {
         let total_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
         let layout_ns = output.metrics.layout_ns;
         let paint_ns = output.metrics.paint_ns;
+        assert_eq!(
+            output.metrics.text_source_bytes,
+            workload.expected_source_bytes
+        );
+        let dom_string_payload_bytes = output.document.memory_stats().string_payload_bytes;
+        if workload.near_document_limit {
+            assert!(dom_string_payload_bytes <= DEFAULT_MAX_DOCUMENT_STRING_BYTES);
+            assert!(
+                DEFAULT_MAX_DOCUMENT_STRING_BYTES - dom_string_payload_bytes
+                    <= NEAR_LIMIT_HEADROOM_BYTES
+            );
+        }
 
         let text_memory = output.layout.text_sources.memory_stats();
         let mut scene = Scene::default();
@@ -134,6 +181,7 @@ mod macos {
         let scene_retained_bytes = scene_memory.accounted_bytes();
         let counts = RetainedCounts {
             source_bytes: output.metrics.text_source_bytes,
+            dom_string_payload_bytes,
             shaped_text_count: output.layout.text_sources.stats().shaped_text_count,
             shaped_glyph_count: output.layout.text_sources.stats().shaped_glyph_count,
             shaped_text_table_bytes: text_memory.shaped_text_table_capacity_bytes,
@@ -154,13 +202,13 @@ mod macos {
     }
 
     fn run_cold_case(workload: &Workload, viewport_height: f32, font: &SystemFont) {
-        let mut total_ns = Vec::with_capacity(SAMPLE_COUNT);
-        let mut layout_ns = Vec::with_capacity(SAMPLE_COUNT);
-        let mut paint_ns = Vec::with_capacity(SAMPLE_COUNT);
+        let mut total_ns = Vec::with_capacity(workload.sample_count);
+        let mut layout_ns = Vec::with_capacity(workload.sample_count);
+        let mut paint_ns = Vec::with_capacity(workload.sample_count);
         let mut counts = None;
         let mut cache = None;
 
-        for _ in 0..SAMPLE_COUNT {
+        for _ in 0..workload.sample_count {
             font.trim_memory();
             let (counts_now, total, layout, paint) = render_once(workload, viewport_height, font);
             let cache_now = cache_counts(font);
@@ -197,12 +245,12 @@ mod macos {
         font.trim_memory();
         let _ = render_once(workload, viewport_height, font);
         let cache_before = cache_counts(font);
-        let mut total_ns = Vec::with_capacity(SAMPLE_COUNT);
-        let mut layout_ns = Vec::with_capacity(SAMPLE_COUNT);
-        let mut paint_ns = Vec::with_capacity(SAMPLE_COUNT);
+        let mut total_ns = Vec::with_capacity(workload.sample_count);
+        let mut layout_ns = Vec::with_capacity(workload.sample_count);
+        let mut paint_ns = Vec::with_capacity(workload.sample_count);
         let mut counts = None;
 
-        for _ in 0..SAMPLE_COUNT {
+        for _ in 0..workload.sample_count {
             let (counts_now, total, layout, paint) = render_once(workload, viewport_height, font);
             assert!(
                 counts
@@ -246,37 +294,39 @@ mod macos {
         timing: TimingCounts,
     ) {
         println!(
-            "{temperature},{},{viewport_height:.0},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.3},{:.3},{:.3}",
-            workload.name,
-            retained.source_bytes,
-            retained.shaped_text_count,
-            retained.shaped_glyph_count,
-            retained.shaped_text_table_bytes,
-            retained.shaped_allocation_bytes,
-            retained.shaped_run_capacity_bytes,
-            retained.shaped_glyph_capacity_bytes,
-            retained.text_fragment_count,
-            retained.paint_command_count,
-            retained.text_hit_region_count,
-            retained.hit_test_item_count,
-            retained.render_retained_bytes,
-            retained.scene_retained_bytes,
-            retained.render_and_scene_retained_bytes,
-            cache.hits,
-            cache.misses,
-            cache.cached_runs,
-            cache.retained_bytes,
-            cache.fallback_faces,
-            cache.fallback_retained_bytes,
-            timing.total_ns as f64 / 1_000.0,
-            timing.layout_ns as f64 / 1_000.0,
-            timing.paint_ns as f64 / 1_000.0,
+            "{temperature},{workload},{viewport_height:.0},{sample_count},{source_bytes},{dom_string_payload_bytes},{shaped_text_count},{shaped_glyph_count},{shaped_text_table_bytes},{shaped_allocation_bytes},{shaped_run_capacity_bytes},{shaped_glyph_capacity_bytes},{text_fragments},{paint_commands},{text_hit_regions},{hit_test_items},{render_retained_bytes},{scene_retained_bytes},{render_and_scene_retained_bytes},{cache_hits},{cache_misses},{cache_run_count},{cache_payload_bytes},{fallback_face_count},{fallback_font_bytes},{total_microseconds:.3},{layout_microseconds:.3},{paint_microseconds:.3}",
+            workload = workload.name,
+            sample_count = workload.sample_count,
+            source_bytes = retained.source_bytes,
+            dom_string_payload_bytes = retained.dom_string_payload_bytes,
+            shaped_text_count = retained.shaped_text_count,
+            shaped_glyph_count = retained.shaped_glyph_count,
+            shaped_text_table_bytes = retained.shaped_text_table_bytes,
+            shaped_allocation_bytes = retained.shaped_allocation_bytes,
+            shaped_run_capacity_bytes = retained.shaped_run_capacity_bytes,
+            shaped_glyph_capacity_bytes = retained.shaped_glyph_capacity_bytes,
+            text_fragments = retained.text_fragment_count,
+            paint_commands = retained.paint_command_count,
+            text_hit_regions = retained.text_hit_region_count,
+            hit_test_items = retained.hit_test_item_count,
+            render_retained_bytes = retained.render_retained_bytes,
+            scene_retained_bytes = retained.scene_retained_bytes,
+            render_and_scene_retained_bytes = retained.render_and_scene_retained_bytes,
+            cache_hits = cache.hits,
+            cache_misses = cache.misses,
+            cache_run_count = cache.cached_runs,
+            cache_payload_bytes = cache.retained_bytes,
+            fallback_face_count = cache.fallback_faces,
+            fallback_font_bytes = cache.fallback_retained_bytes,
+            total_microseconds = timing.total_ns as f64 / 1_000.0,
+            layout_microseconds = timing.layout_ns as f64 / 1_000.0,
+            paint_microseconds = timing.paint_ns as f64 / 1_000.0,
         );
     }
 
     pub fn run() {
         println!(
-            "temperature,workload,viewport_height,source_bytes,shaped_text_count,shaped_glyph_count,shaped_text_table_bytes,shaped_allocation_bytes,shaped_run_capacity_bytes,shaped_glyph_capacity_bytes,text_fragments,paint_commands,text_hit_regions,hit_test_items,render_retained_bytes,scene_retained_bytes,render_and_scene_retained_bytes,cache_hits,cache_misses,cache_run_count,cache_payload_bytes,fallback_face_count,fallback_font_bytes,total_microseconds,layout_microseconds,paint_microseconds"
+            "temperature,workload,viewport_height,sample_count,source_bytes,dom_string_payload_bytes,shaped_text_count,shaped_glyph_count,shaped_text_table_bytes,shaped_allocation_bytes,shaped_run_capacity_bytes,shaped_glyph_capacity_bytes,text_fragments,paint_commands,text_hit_regions,hit_test_items,render_retained_bytes,scene_retained_bytes,render_and_scene_retained_bytes,cache_hits,cache_misses,cache_run_count,cache_payload_bytes,fallback_face_count,fallback_font_bytes,total_microseconds,layout_microseconds,paint_microseconds"
         );
         let font = SystemFont::load_default().expect("macOS system sans-serif font should load");
         for workload in workloads() {
