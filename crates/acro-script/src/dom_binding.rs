@@ -69,11 +69,12 @@ const DOM_BOOTSTRAP: &str = r#"
   const maxEventListeners = bridge.maxEventListeners;
   const eventTarget = bridge.eventTarget;
   const parentNodeId = bridge.parentNodeId;
-  const dispatchPath = [];
+  const dispatchFrames = [];
+  const maxEventDispatchDepth = 32;
   let eventListenerCount = 0;
   let wrapperRuntime = null;
   let wrapperGeneration = null;
-  let activeDispatch = null;
+  let dispatchDepth = 0;
   const generationKey = (runtime, generation, type) => `${runtime}:${generation}:${type}`;
   const buildClassListApi = () => {
     const classLists = new WeakMap();
@@ -333,9 +334,15 @@ const DOM_BOOTSTRAP: &str = r#"
     }
   };
   const clearDocument = (resetListeners = true) => {
-    if (activeDispatch !== null) activeDispatch.currentTarget = null;
-    activeDispatch = null;
-    dispatchPath.length = 0;
+    for (let index = 0; index < dispatchDepth; index++) {
+      const frame = dispatchFrames[index];
+      frame.aborted = true;
+      if (frame.dispatchState !== null) {
+        frame.dispatchState.currentTarget = null;
+        frame.dispatchState.eventPhase = 0;
+        frame.dispatchState.inPassiveListener = false;
+      }
+    }
     if (!resetListeners) return;
     apply(cacheClear, wrappers, []);
     apply(cacheClear, eventListeners, []);
@@ -343,202 +350,214 @@ const DOM_BOOTSTRAP: &str = r#"
     wrapperRuntime = null;
     wrapperGeneration = null;
   };
-  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null, pointerEvent = null, detail = 0, clientX = 0, clientY = 0) => {
+  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null, pointerEvent = null, detail = 0, clientX = 0, clientY = 0, identityToken = null) => {
     const isClick = type === "click";
     const isDoubleClick = type === "dblclick";
     const isKeyDown = type === "keydown";
     const isBeforeInput = type === "beforeinput";
+    const isReset = type === "reset";
     const isPointerMove = type === "pointermove";
     const isPointerDown = type === "pointerdown";
     const isPointerUp = type === "pointerup";
     const isPointerEvent = isPointerMove || isPointerDown || isPointerUp;
     const isTextEdit = textEdit !== null;
-    clearDocument(false);
     const runtime = stringify(runtimeId);
     const generation = stringify(generationId);
-    dispatchPath.length = 0;
     if (wrapperRuntime !== runtime || wrapperGeneration !== generation) {
       clearDocument();
       wrapperRuntime = runtime;
       wrapperGeneration = generation;
     }
-    const listeners = listenersFor(runtime, generation, type, false);
-    if (listeners === undefined) return 0;
-
-    let hasListeners = false;
-    let cursor = node;
-    let pathLength = 0;
-    while (cursor >= 0) {
-      dispatchPath[pathLength++] = cursor;
-      const entry = apply(cacheGet, listeners, [cursor]);
-      if (entry !== undefined && entry.callbacks.length > 0) {
-        hasListeners = true;
-        for (let index = 0; index < entry.callbacks.length; index++) {
-          entry.callbacks[index].dispatchEligible = true;
-        }
-      }
-      cursor = parentNodeId(runtimeId, generationId, cursor);
+    if (dispatchDepth >= maxEventDispatchDepth) {
+      throw new RangeErrorCtor("event dispatch depth limit exceeded");
     }
-    if (!hasListeners) {
-      dispatchPath.length = 0;
-      return 0;
+    const frameIndex = dispatchDepth;
+    let frame = dispatchFrames[frameIndex];
+    if (frame === undefined) {
+      frame = { path: [], eligibleCallbacks: [], dispatchState: null, aborted: false };
+      dispatchFrames[frameIndex] = frame;
     }
-
-    const target = wrap(eventTarget(runtimeId, generationId, node));
-    if (target === null) {
-      for (let pathIndex = 0; pathIndex < pathLength; pathIndex++) {
-        const currentNode = dispatchPath[pathIndex];
-        const entry = apply(cacheGet, listeners, [currentNode]);
-        if (entry !== undefined) {
+    frame.path.length = 0;
+    frame.eligibleCallbacks.length = 0;
+    frame.dispatchState = null;
+    frame.aborted = false;
+    dispatchDepth = frameIndex + 1;
+    try {
+      const listeners = listenersFor(runtime, generation, type, false);
+      let hasListeners = false;
+      let cursor = node;
+      while (cursor >= 0) {
+        frame.path.push(cursor);
+        const entry = listeners === undefined ? undefined : apply(cacheGet, listeners, [cursor]);
+        if (entry !== undefined && entry.callbacks.length > 0) {
+          hasListeners = true;
           for (let index = 0; index < entry.callbacks.length; index++) {
-            entry.callbacks[index].dispatchEligible = false;
+            frame.eligibleCallbacks.push(entry.callbacks[index]);
           }
         }
+        cursor = identityToken === null
+          ? parentNodeId(runtimeId, generationId, cursor)
+          : bridge.parentNodeIdFor(identityToken, cursor);
       }
-      dispatchPath.length = 0;
-      return 0;
-    }
-    const dispatchState = {
-      currentTarget: target,
-      eventPhase: 0,
-      defaultPrevented: false,
-      inPassiveListener: false
-    };
-    activeDispatch = dispatchState;
-    let propagationStopped = false;
-    let immediatePropagationStopped = false;
-    const eventInit = {
-      type,
-      detail,
-      target,
-      get currentTarget() { return dispatchState.currentTarget; },
-      get eventPhase() { return dispatchState.eventPhase; },
-      get defaultPrevented() { return dispatchState.defaultPrevented; },
-      bubbles: true,
-      cancelable: isClick || isDoubleClick || isKeyDown || isBeforeInput || isPointerMove || isPointerDown || isPointerUp,
-      preventDefault() {
-        if (eventInit.cancelable && !dispatchState.inPassiveListener) dispatchState.defaultPrevented = true;
-      },
-      stopPropagation() { propagationStopped = true; },
-      stopImmediatePropagation() {
-        propagationStopped = true;
-        immediatePropagationStopped = true;
+      if (frame.aborted) return 0;
+      if (!hasListeners && !isReset) return 0;
+
+      const target = wrap(identityToken === null
+        ? eventTarget(runtimeId, generationId, node)
+        : bridge.eventTargetFor(identityToken, node));
+      if (target === null) return 0;
+      const dispatchState = {
+        currentTarget: target,
+        eventPhase: 0,
+        defaultPrevented: false,
+        inPassiveListener: false
+      };
+      frame.dispatchState = dispatchState;
+      let propagationStopped = false;
+      let immediatePropagationStopped = false;
+      const eventInit = {
+        type,
+        detail,
+        target,
+        get currentTarget() { return dispatchState.currentTarget; },
+        get eventPhase() { return dispatchState.eventPhase; },
+        get defaultPrevented() { return dispatchState.defaultPrevented; },
+        bubbles: true,
+        cancelable: isClick || isDoubleClick || isKeyDown || isBeforeInput || isReset || isPointerMove || isPointerDown || isPointerUp,
+        preventDefault() {
+          if (eventInit.cancelable && !dispatchState.inPassiveListener) dispatchState.defaultPrevented = true;
+        },
+        stopPropagation() { propagationStopped = true; },
+        stopImmediatePropagation() {
+          propagationStopped = true;
+          immediatePropagationStopped = true;
+        }
+      };
+      if (isClick || isDoubleClick) {
+        eventInit.clientX = clientX;
+        eventInit.clientY = clientY;
       }
-    };
-    if (isClick || isDoubleClick) {
-      eventInit.clientX = clientX;
-      eventInit.clientY = clientY;
-    }
-    if (isClick) {
-      eventInit.pointerId = detail === 0 ? -1 : 1;
-      eventInit.pointerType = detail === 0 ? "" : "mouse";
-      eventInit.isPrimary = false;
-      eventInit.button = 0;
-      eventInit.buttons = 0;
-    }
-    if (isTextEdit) {
-      eventInit.cancelable = isBeforeInput;
-      eventInit.composed = true;
-      eventInit.data = textEdit.hasData ? textEdit.data : null;
-      eventInit.inputType = textEdit.inputType;
-      eventInit.isComposing = false;
-    } else if (type === "input" || type === "change") {
-      eventInit.cancelable = false;
-      eventInit.composed = type === "input";
-    } else if (type === "select") {
-      eventInit.cancelable = false;
-      eventInit.composed = false;
-    }
-    if (isPointerEvent || isDoubleClick) eventInit.composed = true;
-    if (type === "keydown" || type === "keyup") {
-      eventInit.key = key;
-      eventInit.shiftKey = shiftKey;
-    }
-    if (pointerEvent !== null) {
-      eventInit.pointerId = pointerEvent.pointerId;
-      eventInit.pointerType = pointerEvent.pointerType;
-      eventInit.isPrimary = pointerEvent.isPrimary;
-      eventInit.button = pointerEvent.button;
-      eventInit.buttons = pointerEvent.buttons;
-      eventInit.clientX = pointerEvent.clientX;
-      eventInit.clientY = pointerEvent.clientY;
-      eventInit.width = pointerEvent.width;
-      eventInit.height = pointerEvent.height;
-      eventInit.pressure = pointerEvent.pressure;
-    }
-    const event = apply(freeze, null, [eventInit]);
-    let failed = false;
-    let firstError;
-    const invokeListeners = (pathIndex, capture, eventPhase) => {
-      if (propagationStopped) return;
-      const currentNode = dispatchPath[pathIndex];
-      const entry = apply(cacheGet, listeners, [currentNode]);
-      if (entry === undefined) return;
-      dispatchState.currentTarget = entry.target;
-      dispatchState.eventPhase = eventPhase;
-      for (;;) {
-        let next = -1;
-        for (let index = 0; index < entry.callbacks.length; index++) {
-          const record = entry.callbacks[index];
-          if (record.dispatchEligible && record.capture === capture) {
-            next = index;
-            break;
+      if (isClick) {
+        eventInit.pointerId = detail === 0 ? -1 : 1;
+        eventInit.pointerType = detail === 0 ? "" : "mouse";
+        eventInit.isPrimary = false;
+        eventInit.button = 0;
+        eventInit.buttons = 0;
+      }
+      if (isTextEdit) {
+        eventInit.cancelable = isBeforeInput;
+        eventInit.composed = true;
+        eventInit.data = textEdit.hasData ? textEdit.data : null;
+        eventInit.inputType = textEdit.inputType;
+        eventInit.isComposing = false;
+      } else if (type === "input" || type === "change") {
+        eventInit.cancelable = false;
+        eventInit.composed = type === "input";
+      } else if (type === "select") {
+        eventInit.cancelable = false;
+        eventInit.composed = false;
+      } else if (isReset) {
+        eventInit.composed = false;
+      }
+      if (isPointerEvent || isDoubleClick) eventInit.composed = true;
+      if (type === "keydown" || type === "keyup") {
+        eventInit.key = key;
+        eventInit.shiftKey = shiftKey;
+      }
+      if (pointerEvent !== null) {
+        eventInit.pointerId = pointerEvent.pointerId;
+        eventInit.pointerType = pointerEvent.pointerType;
+        eventInit.isPrimary = pointerEvent.isPrimary;
+        eventInit.button = pointerEvent.button;
+        eventInit.buttons = pointerEvent.buttons;
+        eventInit.clientX = pointerEvent.clientX;
+        eventInit.clientY = pointerEvent.clientY;
+        eventInit.width = pointerEvent.width;
+        eventInit.height = pointerEvent.height;
+        eventInit.pressure = pointerEvent.pressure;
+      }
+      const event = apply(freeze, null, [eventInit]);
+      let failed = false;
+      let firstError;
+      const eligibleCallbackIndex = record => {
+        for (let index = 0; index < frame.eligibleCallbacks.length; index++) {
+          if (frame.eligibleCallbacks[index] === record) return index;
+        }
+        return -1;
+      };
+      const invokeListeners = (pathIndex, capture, eventPhase) => {
+        if (propagationStopped || frame.aborted) return;
+        const currentNode = frame.path[pathIndex];
+        const entry = listeners === undefined ? undefined : apply(cacheGet, listeners, [currentNode]);
+        if (entry === undefined) return;
+        dispatchState.currentTarget = entry.target;
+        dispatchState.eventPhase = eventPhase;
+        for (;;) {
+          let next = -1;
+          let eligibleIndex = -1;
+          for (let index = 0; index < entry.callbacks.length; index++) {
+            const record = entry.callbacks[index];
+            const candidateIndex = eligibleCallbackIndex(record);
+            if (candidateIndex !== -1 && record.capture === capture) {
+              next = index;
+              eligibleIndex = candidateIndex;
+              break;
+            }
           }
-        }
-        if (next === -1) break;
-        const record = entry.callbacks[next];
-        record.dispatchEligible = false;
-        if (record.once) {
-          removeListenerAt(listeners, entry, next, runtime, generation, type, currentNode);
-        }
-        dispatchState.inPassiveListener = record.passive;
-        try {
-          invokeListener(record.callback, entry.target, event);
-        } catch (error) {
-          if (!failed) {
-            failed = true;
-            firstError = error;
+          if (next === -1) break;
+          const record = entry.callbacks[next];
+          frame.eligibleCallbacks[eligibleIndex] = null;
+          if (record.once) {
+            removeListenerAt(listeners, entry, next, runtime, generation, type, currentNode);
           }
-        } finally {
-          dispatchState.inPassiveListener = false;
+          dispatchState.inPassiveListener = record.passive;
+          try {
+            invokeListener(record.callback, entry.target, event);
+          } catch (error) {
+            if (!failed) {
+              failed = true;
+              firstError = error;
+            }
+          } finally {
+            dispatchState.inPassiveListener = false;
+          }
+          if (immediatePropagationStopped || frame.aborted) break;
         }
-        if (immediatePropagationStopped) break;
+      };
+      for (let pathIndex = frame.path.length - 1; pathIndex > 0; pathIndex--) {
+        invokeListeners(pathIndex, true, 1);
+        if (propagationStopped || frame.aborted) break;
       }
-    };
-    for (let pathIndex = pathLength - 1; pathIndex > 0; pathIndex--) {
-      invokeListeners(pathIndex, true, 1);
-      if (propagationStopped) break;
-    }
-    if (!propagationStopped) {
-      invokeListeners(0, true, 2);
-      invokeListeners(0, false, 2);
-    }
-    if (!propagationStopped) {
-      for (let pathIndex = 1; pathIndex < pathLength; pathIndex++) {
-        invokeListeners(pathIndex, false, 3);
-        if (propagationStopped) break;
+      if (!propagationStopped && !frame.aborted) {
+        invokeListeners(0, true, 2);
+        invokeListeners(0, false, 2);
       }
-    }
-    for (let pathIndex = 0; pathIndex < pathLength; pathIndex++) {
-      const currentNode = dispatchPath[pathIndex];
-      const entry = apply(cacheGet, listeners, [currentNode]);
-      if (entry !== undefined) {
-        for (let index = 0; index < entry.callbacks.length; index++) {
-          entry.callbacks[index].dispatchEligible = false;
+      if (!propagationStopped && !frame.aborted) {
+        for (let pathIndex = 1; pathIndex < frame.path.length; pathIndex++) {
+          invokeListeners(pathIndex, false, 3);
+          if (propagationStopped || frame.aborted) break;
         }
       }
+      if (frame.aborted) return 0;
+      if (failed && !isClick && !isDoubleClick && !isKeyDown && !isBeforeInput && !isReset && !isPointerMove && !isPointerDown && !isPointerUp) throw firstError;
+      if (isClick || isDoubleClick || isKeyDown || isBeforeInput || isReset || isPointerMove || isPointerDown || isPointerUp) {
+        return 1
+          | (dispatchState.defaultPrevented ? 2 : 0)
+          | (failed ? 4 : 0);
+      }
+      return 1;
+    } finally {
+      frame.path.length = 0;
+      frame.eligibleCallbacks.length = 0;
+      if (frame.dispatchState !== null) {
+        frame.dispatchState.currentTarget = null;
+        frame.dispatchState.eventPhase = 0;
+        frame.dispatchState.inPassiveListener = false;
+      }
+      frame.dispatchState = null;
+      frame.aborted = false;
+      dispatchDepth = frameIndex;
     }
-    dispatchPath.length = 0;
-    dispatchState.currentTarget = null;
-    dispatchState.eventPhase = 0;
-    activeDispatch = null;
-    if (failed && !isClick && !isDoubleClick && !isKeyDown && !isBeforeInput && !isPointerMove && !isPointerDown && !isPointerUp) throw firstError;
-    if (isClick || isDoubleClick || isKeyDown || isBeforeInput || isPointerMove || isPointerDown || isPointerUp) {
-      return 1
-        | (dispatchState.defaultPrevented ? 2 : 0)
-        | (failed ? 4 : 0);
-    }
-    return 1;
   };
   const dispatchClick = (runtimeId, generationId, node, detail, clientX, clientY) =>
     dispatchEvent("click", runtimeId, generationId, node, "", false, null, null, detail, clientX, clientY);
@@ -589,9 +608,15 @@ const DOM_BOOTSTRAP: &str = r#"
     nodeName: { get() { return bridge.nodeName(handleFor(this)); } },
     firstChild: { get() { return wrap(bridge.firstChild(handleFor(this))); } },
     nextSibling: { get() { return wrap(bridge.nextSibling(handleFor(this))); } },
+    reset: { value() {
+      const handle = handleFor(this);
+      if (!bridge.isForm(handle)) throw new TypeErrorCtor("reset requires a form element");
+      const outcome = dispatchEvent("reset", handle.runtime, handle.generation, handle.node, "", false, null, null, 0, 0, 0, handle);
+      if ((outcome & 1) !== 0 && (outcome & 2) === 0) bridge.resetForm(handle);
+    } },
     addEventListener: { value(type, callback, options) {
-      if (type !== "click" && type !== "dblclick" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup") {
-        throw new TypeErrorCtor("Only click, dblclick, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown and pointerup listeners are supported");
+      if (type !== "click" && type !== "dblclick" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup" && type !== "reset") {
+        throw new TypeErrorCtor("Only click, dblclick, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown, pointerup and reset listeners are supported");
       }
       const nullCallback = callback === null || callback === undefined;
       if (!nullCallback && typeof callback !== "function" && typeof callback !== "object") {
@@ -626,14 +651,13 @@ const DOM_BOOTSTRAP: &str = r#"
         callback,
         capture: (listenerOptions & listenerOptionCapture) !== 0,
         once: (listenerOptions & listenerOptionOnce) !== 0,
-        passive: (listenerOptions & listenerOptionPassive) !== 0,
-        dispatchEligible: false
+        passive: (listenerOptions & listenerOptionPassive) !== 0
       }]);
       eventListenerCount++;
     } },
     removeEventListener: { value(type, callback, options) {
-      if (type !== "click" && type !== "dblclick" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup") {
-        throw new TypeErrorCtor("Only click, dblclick, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown and pointerup listeners are supported");
+      if (type !== "click" && type !== "dblclick" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup" && type !== "reset") {
+        throw new TypeErrorCtor("Only click, dblclick, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown, pointerup and reset listeners are supported");
       }
       const nullCallback = callback === null || callback === undefined;
       if (!nullCallback && typeof callback !== "function" && typeof callback !== "object") {
@@ -1247,6 +1271,35 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "eventTargetFor",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, node: usize| {
+                    let base =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let handle = dispatch_event_target_for(&state, base, node)
+                        .map_err(|error| throw_binding_error(&ctx, error))?;
+                    make_token(ctx, handle)
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "parentNodeIdFor",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, node: usize| {
+                    let base =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    parent_node_index_for(&state, base, node)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "firstChild",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -1280,6 +1333,27 @@ impl DomBinding {
                 let handle =
                     parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
                 node_type(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "isForm",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                is_form_element(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "resetForm",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                reset_form_controls(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
             })?,
         )?;
 
@@ -2107,6 +2181,31 @@ fn is_text_control_element(element: &ElementData) -> bool {
         || element.tag_name.eq_ignore_ascii_case("textarea")
 }
 
+fn is_form_element(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<bool, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    Ok(matches!(
+        document.node(handle.node_id).map(Node::kind),
+        Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("form")
+    ))
+}
+
+fn reset_form_controls(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, handle)?;
+    match document.reset_form_controls(handle.node_id) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(DocumentBindingError::WrongNodeKind),
+        Err(error) => Err(DocumentBindingError::Dom(error)),
+    }
+}
+
 fn is_checkbox_input(element: &ElementData) -> bool {
     element.tag_name.eq_ignore_ascii_case("input")
         && element
@@ -2162,6 +2261,28 @@ fn dispatch_event_target(
     Ok(handle)
 }
 
+fn dispatch_event_target_for(
+    state: &Rc<RefCell<BindingState>>,
+    base: NodeHandle,
+    node_index: usize,
+) -> Result<NodeHandle, DocumentBindingError> {
+    let node_id = NodeId::from_index(node_index).ok_or(DocumentBindingError::InvalidNode)?;
+    let handle = NodeHandle {
+        generation: base.generation,
+        node_id,
+        _owner_thread_bound: PhantomData,
+    };
+    let state = state.borrow();
+    let document = checked_document(&state, base)?;
+    if !matches!(
+        document.node(handle.node_id).map(Node::kind),
+        Some(NodeKind::Element(_))
+    ) {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    Ok(handle)
+}
+
 fn parent_node_index(
     state: &Rc<RefCell<BindingState>>,
     runtime_id: u64,
@@ -2172,6 +2293,23 @@ fn parent_node_index(
     let state = state.borrow();
     let document = checked_document(&state, handle)?;
     let Some(parent) = document.node(handle.node_id).and_then(Node::parent) else {
+        return Ok(-1);
+    };
+    i32::try_from(parent.index()).map_err(|_| DocumentBindingError::InvalidNode)
+}
+
+fn parent_node_index_for(
+    state: &Rc<RefCell<BindingState>>,
+    base: NodeHandle,
+    node_index: usize,
+) -> Result<i32, DocumentBindingError> {
+    let node_id = NodeId::from_index(node_index).ok_or(DocumentBindingError::InvalidNode)?;
+    let state = state.borrow();
+    let document = checked_document(&state, base)?;
+    let node = document
+        .node(node_id)
+        .ok_or(DocumentBindingError::InvalidNode)?;
+    let Some(parent) = node.parent() else {
         return Ok(-1);
     };
     i32::try_from(parent.index()).map_err(|_| DocumentBindingError::InvalidNode)

@@ -1633,6 +1633,36 @@ mod tests {
         (document, action)
     }
 
+    fn document_with_form() -> (Document, NodeId) {
+        let mut document = Document::new();
+        let outer = document
+            .create_element("div", vec![Attribute::new("id", "outer")])
+            .expect("outer element fits default document limits");
+        let form = document
+            .create_element("form", vec![Attribute::new("id", "form")])
+            .expect("form element fits default document limits");
+        let field = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "field"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "default"),
+                ],
+            )
+            .expect("input element fits default document limits");
+        document
+            .append_child(document.root(), outer)
+            .expect("outer element is detached");
+        document
+            .append_child(outer, form)
+            .expect("form element is detached");
+        document
+            .append_child(form, field)
+            .expect("input element is detached");
+        (document, form)
+    }
+
     fn limits(
         memory_limit_bytes: usize,
         stack_limit_bytes: usize,
@@ -4276,6 +4306,103 @@ mod tests {
         assert_eq!(
             runtime.with_document(|document| document.mutation_revision()),
             Ok(before_string_failure)
+        );
+    }
+
+    #[test]
+    fn form_reset_dispatches_cancelable_bubbling_event_before_resetting_controls() {
+        let (document, _) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        let result = runtime.evaluate(
+            "globalThis.trace = []; globalThis.form = document.getElementById('form'); globalThis.outer = document.getElementById('outer'); globalThis.field = document.getElementById('field'); globalThis.lastReset = null; field.value = 'edited'; outer.addEventListener('reset', event => trace.push(['capture', event.target === form, event.currentTarget === outer, event.eventPhase].join(':')), true); form.addEventListener('reset', function(event) { lastReset = event; trace.push(['target', event.type, event.bubbles, event.cancelable, event.composed, event.defaultPrevented, event.eventPhase, event.target === form, event.currentTarget === form, this === form, Object.isFrozen(event), field.value].join(':')); }); outer.addEventListener('reset', event => trace.push(['bubble', event.target === form, event.currentTarget === outer, event.eventPhase, event.defaultPrevented].join(':'))); field.addEventListener('input', () => trace.push('input')); field.addEventListener('change', () => trace.push('change')); form.reset(); trace.join('|') + '|default:' + field.value + '|after:' + (lastReset.currentTarget === null)",
+        );
+        assert_eq!(
+            result,
+            Ok(ScriptValue::String(
+                "capture:true:true:1|target:reset:true:true:false:false:2:true:true:true:true:edited|bubble:true:true:3:false|default:default|after:true".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn form_reset_cancellation_prevents_the_default_action() {
+        let (document, _) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.form = document.getElementById('form'); globalThis.field = document.getElementById('field'); globalThis.observed = ''; globalThis.cancelReset = event => { observed += event.defaultPrevented + ':' + field.value; event.preventDefault(); }; field.value = 'edited'; form.addEventListener('reset', cancelReset); form.reset(); observed + ':' + field.value"
+            ),
+            Ok(ScriptValue::String("false:edited:edited".into()))
+        );
+        assert_eq!(
+            runtime.evaluate("form.removeEventListener('reset', cancelReset)"),
+            Ok(ScriptValue::Undefined)
+        );
+    }
+
+    #[test]
+    fn passive_once_reset_listener_cannot_cancel_and_is_removed_before_invocation() {
+        let (document, _) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.form = document.getElementById('form'); globalThis.field = document.getElementById('field'); globalThis.calls = 0; const listener = event => { calls++; event.preventDefault(); }; field.value = 'edited'; form.addEventListener('reset', listener, { once: true, passive: true }); form.reset(); field.value = 'edited-again'; form.reset(); calls + ':' + field.value + ':' + form.removeEventListener('reset', listener)"
+            ),
+            Ok(ScriptValue::String("1:default:undefined".into()))
+        );
+    }
+
+    #[test]
+    fn form_reset_listener_errors_are_reported_without_canceling_reset_or_emitting_input_events() {
+        let (document, _) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.form = document.getElementById('form'); globalThis.field = document.getElementById('field'); globalThis.trace = []; field.value = 'edited'; field.addEventListener('input', () => trace.push('input')); field.addEventListener('change', () => trace.push('change')); form.addEventListener('reset', () => { trace.push('throw'); throw new Error('listener failure'); }); form.addEventListener('reset', () => trace.push('continued')); form.reset(); trace.join('|') + ':' + field.value"
+            ),
+            Ok(ScriptValue::String("throw|continued:default".into()))
+        );
+    }
+
+    #[test]
+    fn nested_form_reset_preserves_each_dispatch_path_listener_set_and_event_state() {
+        let (document, _) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.trace = []; globalThis.form = document.getElementById('form'); globalThis.outer = document.getElementById('outer'); globalThis.field = document.getElementById('field'); globalThis.nested = false; field.value = 'edited'; form.addEventListener('reset', function(event) { if (!nested) { nested = true; form.reset(); nested = false; trace.push(['outer-resume', event.currentTarget === form, event.eventPhase, event.defaultPrevented].join(':')); } else { trace.push('inner-first'); event.preventDefault(); } }); form.addEventListener('reset', event => trace.push(['target-second', event.currentTarget === form, event.eventPhase, event.defaultPrevented].join(':'))); outer.addEventListener('reset', event => trace.push(['ancestor', event.currentTarget === outer, event.eventPhase, event.defaultPrevented].join(':'))); form.reset(); trace.join('|') + '|value:' + field.value"
+            ),
+            Ok(ScriptValue::String(
+                "inner-first|target-second:true:2:true|ancestor:true:3:true|outer-resume:true:2:false|target-second:true:2:false|ancestor:true:3:false|value:default".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn nested_form_reset_depth_is_bounded_and_non_form_reset_is_rejected() {
+        let (document, _) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.form = document.getElementById('form'); globalThis.field = document.getElementById('field'); globalThis.depth = 0; globalThis.limits = 0; field.value = 'edited'; form.addEventListener('reset', () => { depth++; try { form.reset(); } catch (error) { if (error instanceof RangeError) limits++; else throw error; } }); form.reset(); depth > 0 && depth <= 32 && limits === 1 && field.value === 'default'"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.evaluate("field.reset()"),
+            Err(ScriptError::EvaluationFailed)
         );
     }
 
