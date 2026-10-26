@@ -5428,7 +5428,7 @@ mod tests {
     }
 
     #[test]
-    fn alt_column_drag_preserves_wrapped_line_start_affinity_after_restyle() {
+    fn alt_column_drag_preserves_wrapped_line_boundary_affinity_after_restyle() {
         let text = "abcdefghijABCDEFGHIJ0123456789";
         let mut scene = scene_with_wrapped_text(
             text,
@@ -5487,6 +5487,49 @@ mod tests {
                 Rect::new(100.0, 120.0, 40.0, 10.0),
             ]
         );
+
+        let mut controller = TextSelectionController::default();
+        controller.set_alt_selection_policy(AltSelectionPolicy::ColumnSelection);
+        controller.pointer_down_with_alt(
+            &scene_with_wrapped_text(
+                text,
+                &[
+                    (0, 10, Rect::new(0.0, 0.0, 100.0, 10.0)),
+                    (10, 10, Rect::new(0.0, 10.0, 100.0, 10.0)),
+                    (20, 10, Rect::new(0.0, 20.0, 100.0, 10.0)),
+                ],
+            ),
+            viewport,
+            PointerButton::Primary,
+            Point::new(99.0, 5.0),
+            false,
+            true,
+        );
+        let press = controller.pressed.expect("column press is retained");
+        assert_eq!(press.anchor.offset, 10);
+        assert_eq!(press.anchor_line_y, 0.0);
+        assert!(matches!(
+            press.anchor_affinity,
+            super::CaretAffinity::Upstream
+        ));
+
+        let restyled_scene = scene_with_wrapped_text(
+            text,
+            &[
+                (0, 10, Rect::new(100.0, 100.0, 100.0, 10.0)),
+                (10, 10, Rect::new(100.0, 110.0, 100.0, 10.0)),
+                (20, 10, Rect::new(100.0, 120.0, 100.0, 10.0)),
+            ],
+        );
+        controller.scene_restyled_preserving_press(&restyled_scene);
+        let press = controller
+            .pressed
+            .expect("restyled column press is retained");
+        assert_eq!(press.anchor_line_y, 100.0);
+        assert!(matches!(
+            press.anchor_affinity,
+            super::CaretAffinity::Upstream
+        ));
     }
 
     #[test]
