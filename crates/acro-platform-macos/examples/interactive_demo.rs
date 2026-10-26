@@ -1191,6 +1191,14 @@ mod demo {
         radio_tab_stop: bool,
     }
 
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum ParsedTabIndex<'a> {
+        Invalid,
+        Negative,
+        Zero,
+        Positive(&'a str),
+    }
+
     const UNGROUPED_RADIO_SCOPE: u32 = u32::MAX;
     const PAGE_FOCUS_LINK_BIT: u32 = 1 << 31;
     const PAGE_FOCUS_FORM_SCOPE_MASK: u32 = PAGE_FOCUS_LINK_BIT - 1;
@@ -1252,6 +1260,7 @@ mod demo {
         chrome_pointer_over: bool,
         anchor_offsets: HashMap<String, f32>,
         page_focus_candidates: Vec<PageFocusCandidate>,
+        page_focus_order_indices: Vec<u32>,
         page_focus_node_flags: Vec<u32>,
         page_focus_radio_indices: Vec<u32>,
         rendered_page: Option<FixturePage>,
@@ -1312,6 +1321,7 @@ mod demo {
                 chrome_pointer_over: false,
                 anchor_offsets: HashMap::new(),
                 page_focus_candidates: Vec::new(),
+                page_focus_order_indices: Vec::new(),
                 page_focus_node_flags: Vec::new(),
                 page_focus_radio_indices: Vec::new(),
                 rendered_page: None,
@@ -3434,6 +3444,7 @@ mod demo {
 
         fn refresh_page_focus_candidates(&mut self) {
             self.page_focus_candidates.clear();
+            self.page_focus_order_indices.clear();
             self.page_focus_node_flags.clear();
             self.page_focus_radio_indices.clear();
 
@@ -3558,6 +3569,29 @@ mod demo {
                 }
                 group_start = group_end;
             }
+
+            self.page_focus_order_indices
+                .extend((0..candidates.len()).map(|index| {
+                    u32::try_from(index).expect("focus candidates are bounded by DOM nodes")
+                }));
+            let candidates = &self.page_focus_candidates;
+            self.page_focus_order_indices
+                .sort_unstable_by(|left, right| {
+                    let left_index = *left as usize;
+                    let right_index = *right as usize;
+                    let left_tabindex = parsed_tabindex(document, candidates[left_index].target);
+                    let right_tabindex = parsed_tabindex(document, candidates[right_index].target);
+                    match (left_tabindex, right_tabindex) {
+                        (ParsedTabIndex::Positive(left), ParsedTabIndex::Positive(right)) => left
+                            .len()
+                            .cmp(&right.len())
+                            .then_with(|| left.cmp(right))
+                            .then_with(|| left_index.cmp(&right_index)),
+                        (ParsedTabIndex::Positive(_), _) => std::cmp::Ordering::Less,
+                        (_, ParsedTabIndex::Positive(_)) => std::cmp::Ordering::Greater,
+                        _ => left_index.cmp(&right_index),
+                    }
+                });
         }
 
         fn page_focus_candidate_index_for(&self, target: acro_foundation::NodeId) -> Option<usize> {
@@ -3941,17 +3975,47 @@ mod demo {
 
         fn focus_next_keyboard_target(&mut self, backwards: bool) -> bool {
             self.refresh_page_focus_candidates();
+            let candidate_is_tab_stop = |index: usize| {
+                self.page_focus_candidates
+                    .get(index)
+                    .is_some_and(|candidate| {
+                        candidate.radio_tab_stop
+                            && self
+                                .retained_document
+                                .as_ref()
+                                .is_some_and(|(_, document)| {
+                                    !matches!(
+                                        parsed_tabindex(document, candidate.target),
+                                        ParsedTabIndex::Negative
+                                    )
+                                })
+                    })
+            };
             let first_page_candidate = self
-                .page_focus_candidates
+                .page_focus_order_indices
                 .iter()
-                .position(|candidate| candidate.radio_tab_stop);
+                .map(|index| *index as usize)
+                .find(|index| candidate_is_tab_stop(*index));
             let last_page_candidate = self
-                .page_focus_candidates
+                .page_focus_order_indices
                 .iter()
-                .rposition(|candidate| candidate.radio_tab_stop);
-            let current_page_candidate = self
-                .focus_target()
-                .and_then(|target| self.page_focus_candidate_index_for(target));
+                .rev()
+                .map(|index| *index as usize)
+                .find(|index| candidate_is_tab_stop(*index));
+            let current_page_target = self.focus_target();
+            let current_page_candidate =
+                current_page_target.and_then(|target| self.page_focus_candidate_index_for(target));
+            let current_focus_uses_dom_order = current_page_target.is_some_and(|target| {
+                self.page_focus_candidates
+                    .iter()
+                    .any(|candidate| candidate.target == target)
+                    && self
+                        .retained_document
+                        .as_ref()
+                        .is_some_and(|(_, document)| {
+                            matches!(parsed_tabindex(document, target), ParsedTabIndex::Negative)
+                        })
+            });
             let enabled_controls = || {
                 CHROME_CONTROLS
                     .into_iter()
@@ -3978,24 +4042,48 @@ mod demo {
                     )
                 }
             } else if let Some(current) = current_page_candidate {
-                if backwards {
-                    let previous_page_candidate = (0..current)
-                        .rev()
-                        .find(|index| self.page_focus_candidates[*index].radio_tab_stop);
-                    (
-                        previous_page_candidate
-                            .is_none()
-                            .then(|| enabled_controls().max())
-                            .flatten(),
-                        previous_page_candidate,
-                    )
-                } else {
-                    (
-                        None,
+                let next_page_candidate = if current_focus_uses_dom_order {
+                    let current = current_page_target
+                        .and_then(|target| {
+                            self.page_focus_candidates
+                                .iter()
+                                .position(|candidate| candidate.target == target)
+                        })
+                        .unwrap_or(current);
+                    if backwards {
+                        (0..current)
+                            .rev()
+                            .find(|index| candidate_is_tab_stop(*index))
+                    } else {
                         (current + 1..self.page_focus_candidates.len())
-                            .find(|index| self.page_focus_candidates[*index].radio_tab_stop),
-                    )
-                }
+                            .find(|index| candidate_is_tab_stop(*index))
+                    }
+                } else {
+                    let current_position = self
+                        .page_focus_order_indices
+                        .iter()
+                        .position(|index| *index as usize == current);
+                    current_position.and_then(|position| {
+                        if backwards {
+                            self.page_focus_order_indices[..position]
+                                .iter()
+                                .rev()
+                                .map(|index| *index as usize)
+                                .find(|index| candidate_is_tab_stop(*index))
+                        } else {
+                            self.page_focus_order_indices[position + 1..]
+                                .iter()
+                                .map(|index| *index as usize)
+                                .find(|index| candidate_is_tab_stop(*index))
+                        }
+                    })
+                };
+                (
+                    (backwards && next_page_candidate.is_none())
+                        .then(|| enabled_controls().max())
+                        .flatten(),
+                    next_page_candidate,
+                )
             } else if backwards {
                 (
                     last_page_candidate
@@ -5632,6 +5720,56 @@ mod demo {
             return Some(PageFocusKind::Select);
         }
         is_text_control_element(element).then_some(PageFocusKind::TextInput)
+    }
+
+    fn parsed_tabindex(document: &Document, target: acro_foundation::NodeId) -> ParsedTabIndex<'_> {
+        let Some(NodeKind::Element(element)) = document.node(target).map(|node| node.kind()) else {
+            return ParsedTabIndex::Invalid;
+        };
+        let Some(value) = element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("tabindex"))
+            .map(|attribute| attribute.value.as_ref())
+        else {
+            return ParsedTabIndex::Invalid;
+        };
+
+        let bytes = value.as_bytes();
+        let mut position = 0;
+        while bytes.get(position).is_some_and(u8::is_ascii_whitespace) {
+            position += 1;
+        }
+
+        let negative = match bytes.get(position) {
+            Some(b'-') => {
+                position += 1;
+                true
+            }
+            Some(b'+') => {
+                position += 1;
+                false
+            }
+            _ => false,
+        };
+        let digits_start = position;
+        while bytes.get(position).is_some_and(u8::is_ascii_digit) {
+            position += 1;
+        }
+        if position == digits_start {
+            return ParsedTabIndex::Invalid;
+        }
+
+        let significant_start = (digits_start..position)
+            .find(|index| bytes[*index] != b'0')
+            .unwrap_or(position);
+        if significant_start == position {
+            ParsedTabIndex::Zero
+        } else if negative {
+            ParsedTabIndex::Negative
+        } else {
+            ParsedTabIndex::Positive(&value[significant_start..position])
+        }
     }
 
     fn page_focus_candidate_is_rendered(
@@ -13037,16 +13175,181 @@ mod demo {
         }
 
         #[test]
+        fn tabindex_orders_supported_candidates_and_keeps_dom_order_for_ties_and_defaults() {
+            let mut model = rendered_model_with_html(
+                r#"<main>
+                    <button id="default-before">Default before</button>
+                    <button id="positive-large" tabindex="2147483648">Large</button>
+                    <button id="positive-one-first" tabindex="1">One first</button>
+                    <button id="positive-one-tie" tabindex="01">One tie</button>
+                    <button id="positive-two" tabindex="  +0002">Two</button>
+                    <button id="positive-huge" tabindex="999999999999999999999999999999">Huge</button>
+                    <button id="zero" tabindex="0">Zero</button>
+                    <button id="invalid" tabindex="not-an-integer">Invalid</button>
+                    <button id="negative" tabindex="-1">Negative</button>
+                    <button id="default-after">Default after</button>
+                </main>"#,
+                800.0,
+            );
+            model.refresh_page_focus_candidates();
+
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let target = |id| element_with_id(document, id).unwrap();
+            let dom_order = [
+                "default-before",
+                "positive-large",
+                "positive-one-first",
+                "positive-one-tie",
+                "positive-two",
+                "positive-huge",
+                "zero",
+                "invalid",
+                "negative",
+                "default-after",
+            ]
+            .map(target);
+            assert_eq!(
+                model
+                    .page_focus_candidates
+                    .iter()
+                    .map(|candidate| candidate.target)
+                    .collect::<Vec<_>>(),
+                dom_order
+            );
+
+            let expected = [
+                "positive-one-first",
+                "positive-one-tie",
+                "positive-two",
+                "positive-large",
+                "positive-huge",
+                "default-before",
+                "zero",
+                "invalid",
+                "default-after",
+            ]
+            .map(target);
+            model.chrome_focus = Some(ChromeControl::Address);
+            for expected_target in expected {
+                assert!(model.focus_next_keyboard_target(false));
+                assert_eq!(model.focus_target(), Some(expected_target));
+            }
+            assert!(model.focus_next_keyboard_target(false));
+            assert_eq!(model.focus_target(), None);
+
+            assert!(model.focus_next_keyboard_target(true));
+            assert_eq!(model.focus_target(), Some(*expected.last().unwrap()));
+            for expected_target in expected.iter().rev().skip(1) {
+                assert!(model.focus_next_keyboard_target(true));
+                assert_eq!(model.focus_target(), Some(*expected_target));
+            }
+        }
+
+        #[test]
+        fn negative_tabindex_remains_pointer_focusable_and_uses_dom_order_as_tab_anchor() {
+            let mut model = rendered_model_with_html(
+                r#"<main>
+                    <button id="positive-before" tabindex="2">Before</button>
+                    <button id="negative" tabindex="-1">Negative</button>
+                    <button id="positive-after" tabindex="1">After</button>
+                    <button id="default-after">Default</button>
+                </main>"#,
+                800.0,
+            );
+            model.refresh_page_focus_candidates();
+
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let negative = element_with_id(document, "negative").unwrap();
+            let positive_before = element_with_id(document, "positive-before").unwrap();
+            let positive_after = element_with_id(document, "positive-after").unwrap();
+            assert_eq!(model.pointer_focus_target(negative), Some(negative));
+            assert_eq!(
+                model.page_focus_kind_for_target(negative),
+                Some(PageFocusKind::Button)
+            );
+
+            model
+                .keyboard
+                .set_focused_target(&model.scene, Some(negative));
+            assert!(model.focus_next_keyboard_target(false));
+            assert_eq!(model.focus_target(), Some(positive_after));
+
+            model
+                .keyboard
+                .set_focused_target(&model.scene, Some(negative));
+            assert!(model.focus_next_keyboard_target(true));
+            assert_eq!(model.focus_target(), Some(positive_before));
+        }
+
+        #[test]
+        fn tabindex_uses_one_checked_or_fallback_radio_representative() {
+            let mut model = rendered_model_with_html(
+                r#"<main>
+                    <form>
+                        <input id="unchecked-first" type="radio" name="unchecked" tabindex="7">
+                        <input id="unchecked-second" type="radio" name="unchecked" tabindex="3">
+                    </form>
+                    <form>
+                        <input id="checked-first" type="radio" name="checked" tabindex="8">
+                        <input id="checked-representative" type="radio" name="checked" tabindex="2" checked>
+                        <input id="checked-last" type="radio" name="checked" tabindex="1">
+                    </form>
+                    <button id="default">Default</button>
+                </main>"#,
+                800.0,
+            );
+            model.refresh_page_focus_candidates();
+
+            let (unchecked_first, checked_representative, checked_last, default_target) = {
+                let document = &model.retained_document.as_ref().unwrap().1;
+                let target = |id| element_with_id(document, id).unwrap();
+                (
+                    target("unchecked-first"),
+                    target("checked-representative"),
+                    target("checked-last"),
+                    target("default"),
+                )
+            };
+            assert!(
+                model
+                    .page_focus_candidates
+                    .iter()
+                    .find(|candidate| candidate.target == unchecked_first)
+                    .unwrap()
+                    .radio_tab_stop
+            );
+            assert!(
+                model
+                    .page_focus_candidates
+                    .iter()
+                    .find(|candidate| candidate.target == checked_representative)
+                    .unwrap()
+                    .radio_tab_stop
+            );
+            assert_eq!(
+                model.radio_group_neighbor(checked_representative, BrowserKey::ArrowRight),
+                Some(checked_last)
+            );
+
+            model.chrome_focus = Some(ChromeControl::Address);
+            for expected in [checked_representative, unchecked_first, default_target] {
+                assert!(model.focus_next_keyboard_target(false));
+                assert_eq!(model.focus_target(), Some(expected));
+            }
+        }
+
+        #[test]
         fn focus_candidate_scratch_has_a_bounded_logical_payload() {
             let max_nodes = acro_dom::DEFAULT_MAX_DOCUMENT_NODES;
             let candidate_bytes = std::mem::size_of::<PageFocusCandidate>() * max_nodes;
+            let focus_order_bytes = std::mem::size_of::<u32>() * max_nodes;
             let radio_index_bytes = std::mem::size_of::<u32>() * max_nodes;
             let node_flag_bytes = std::mem::size_of::<u32>() * max_nodes;
 
             assert_eq!(std::mem::size_of::<PageFocusCandidate>(), 12);
             assert_eq!(
-                candidate_bytes + radio_index_bytes + node_flag_bytes,
-                1_310_720
+                candidate_bytes + focus_order_bytes + radio_index_bytes + node_flag_bytes,
+                1_572_864
             );
         }
 
