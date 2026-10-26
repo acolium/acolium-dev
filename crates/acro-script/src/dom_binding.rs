@@ -35,8 +35,10 @@ const DOM_BOOTSTRAP: &str = r#"
   const weakRefDeref = WeakRef.prototype.deref;
   const weakMapGet = WeakMap.prototype.get;
   const weakMapSet = WeakMap.prototype.set;
+  const objectHasOwn = Object.hasOwn;
   const objectCreate = Object.create;
   const objectDefineProperties = Object.defineProperties;
+  const objectGetPrototypeOf = Object.getPrototypeOf;
   const MapCtor = Map;
   const SetCtor = Set;
   const cacheGet = Map.prototype.get;
@@ -49,10 +51,15 @@ const DOM_BOOTSTRAP: &str = r#"
   const arraySplice = Array.prototype.splice;
   const arrayJoin = Array.prototype.join;
   const apply = Reflect.apply;
+  const reflectDefineProperty = Reflect.defineProperty;
+  const reflectGet = Reflect.get;
+  const reflectHas = Reflect.has;
+  const reflectSet = Reflect.set;
   const stringify = String;
   const stringCharCodeAt = String.prototype.charCodeAt;
   const stringSlice = String.prototype.slice;
   const freeze = Object.freeze;
+  const ProxyCtor = Proxy;
   const ErrorCtor = Error;
   const TypeErrorCtor = TypeError;
   const RangeErrorCtor = RangeError;
@@ -598,12 +605,13 @@ const DOM_BOOTSTRAP: &str = r#"
     const cached = cachedRef === undefined ? undefined : apply(weakRefDeref, cachedRef, []);
     if (cached !== undefined) return cached;
 
-    const prototype = bridge.supportsOptionSelection(handle)
-      ? optionNodePrototype
-      : bridge.supportsSelect(handle)
-        ? selectNodePrototype
-        : bridge.supportsElementName(handle) ? nameNodePrototype : nodePrototype;
-    const node = objectCreate(prototype);
+    const prototype = interfacePrototypeFor(handle);
+    const target = objectCreate(prototype);
+    handles.set(target, handle);
+    const nodeName = bridge.nodeName(handle);
+    const node = nodeName === "OPTION" || nodeName === "SELECT"
+      ? new ProxyCtor(target, selectionInterfaceHandler)
+      : target;
     handles.set(node, handle);
     apply(cacheSet, wrappers, [handle.node, new weakRef(node)]);
     return node;
@@ -713,7 +721,9 @@ const DOM_BOOTSTRAP: &str = r#"
     setAttribute: { value(name, value) {
       bridge.setAttribute(handleFor(this), toDOMString(name), toDOMString(value));
     } },
-    removeAttribute: { value(name) { bridge.removeAttribute(handleFor(this), toDOMString(name)); } },
+    removeAttribute: { value(name) {
+      bridge.removeAttribute(handleFor(this), toDOMString(name));
+    } },
     toggleAttribute: { value(name, force) {
       return bridge.toggleAttribute(
         handleFor(this), toDOMString(name), arguments.length > 1, !!force
@@ -808,6 +818,95 @@ const DOM_BOOTSTRAP: &str = r#"
     }
   });
   freeze(optionNodePrototype);
+
+  const interfacePrototypeFor = handle => bridge.supportsOptionSelection(handle)
+    ? optionNodePrototype
+    : bridge.supportsSelect(handle)
+      ? selectNodePrototype
+      : bridge.supportsElementName(handle) ? nameNodePrototype : nodePrototype;
+  const defineExpando = (target, property, value) => reflectDefineProperty(target, property, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true
+  });
+  const selectionInterfaceHandler = {
+    get(target, property, receiver) {
+      if (!objectHasOwn(target, property)) {
+        if (property === "selected") {
+          const handle = handleFor(target);
+          return bridge.supportsOptionSelection(handle)
+            ? bridge.optionSelected(handle)
+            : undefined;
+        }
+        if (property === "selectedIndex") {
+          const handle = handleFor(target);
+          return bridge.supportsSelect(handle)
+            ? bridge.selectSelectedIndex(handle)
+            : undefined;
+        }
+        if (property === "value") {
+          const prototype = objectGetPrototypeOf(target);
+          if (prototype === selectNodePrototype || prototype === nameNodePrototype) {
+            const handle = handleFor(target);
+            return bridge.supportsSelect(handle)
+              ? bridge.selectValue(handle)
+              : undefined;
+          }
+        }
+      }
+      return reflectGet(target, property, receiver);
+    },
+    has(target, property) {
+      if (!objectHasOwn(target, property)) {
+        if (property === "selected") {
+          return bridge.supportsOptionSelection(handleFor(target));
+        }
+        if (property === "selectedIndex") {
+          return bridge.supportsSelect(handleFor(target));
+        }
+        if (property === "value") {
+          const prototype = objectGetPrototypeOf(target);
+          if (prototype === selectNodePrototype || prototype === nameNodePrototype) {
+            return bridge.supportsSelect(handleFor(target));
+          }
+        }
+      }
+      return reflectHas(target, property);
+    },
+    set(target, property, value, receiver) {
+      if (!objectHasOwn(target, property)) {
+        if (property === "selected") {
+          const handle = handleFor(target);
+          if (bridge.supportsOptionSelection(handle)) {
+            bridge.setOptionSelected(handle, !!value);
+            return true;
+          }
+          return defineExpando(target, property, value);
+        }
+        if (property === "selectedIndex") {
+          const handle = handleFor(target);
+          if (bridge.supportsSelect(handle)) {
+            bridge.setSelectSelectedIndex(handle, toLong(value));
+            return true;
+          }
+          return defineExpando(target, property, value);
+        }
+        if (property === "value") {
+          const prototype = objectGetPrototypeOf(target);
+          if (prototype === selectNodePrototype || prototype === nameNodePrototype) {
+            const handle = handleFor(target);
+            if (bridge.supportsSelect(handle)) {
+              bridge.setSelectValue(handle, toDOMString(value));
+              return true;
+            }
+            return defineExpando(target, property, value);
+          }
+        }
+      }
+      return reflectSet(target, property, value, receiver);
+    }
+  };
 
   const document = Object.freeze({
     getElementById(id) { return wrap(bridge.getElementById(String(id))); }
@@ -2247,7 +2346,7 @@ fn element_supports_option_selection(
 ) -> Result<bool, DocumentBindingError> {
     let state = state.borrow();
     let document = checked_document(&state, handle)?;
-    Ok(document.option_is_selected(handle.node_id).is_some())
+    Ok(document.is_supported_single_select_option(handle.node_id))
 }
 
 fn read_option_selected(

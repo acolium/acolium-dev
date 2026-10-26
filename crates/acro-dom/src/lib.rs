@@ -1452,6 +1452,12 @@ impl Document {
         Some(self.select_selected_option(select_id) == Some(option_id))
     }
 
+    /// Returns whether an option belongs to the supported single-select option list.
+    #[must_use]
+    pub fn is_supported_single_select_option(&self, option_id: NodeId) -> bool {
+        self.supported_single_select_for_option(option_id).is_some()
+    }
+
     /// Returns the supported single-select options in tree order without allocating.
     ///
     /// This subset includes direct `option` children and direct `option` children of direct
@@ -1490,9 +1496,7 @@ impl Document {
             }
             _ => return None,
         };
-        self.single_select_options(select_id)?
-            .any(|candidate| candidate == option_id)
-            .then_some(select_id)
+        self.single_select_options(select_id).map(|_| select_id)
     }
 
     /// Returns whether an option is directly disabled or disabled by its nearest `optgroup`.
@@ -5580,6 +5584,11 @@ mod tests {
         assert_eq!(document.option_is_selected(nested), None);
         assert_eq!(document.option_is_selected(disabled), Some(false));
         assert_eq!(document.option_is_selected(outside), None);
+        assert!(document.is_supported_single_select_option(first));
+        assert!(document.is_supported_single_select_option(grouped));
+        assert!(document.is_supported_single_select_option(disabled));
+        assert!(!document.is_supported_single_select_option(nested));
+        assert!(!document.is_supported_single_select_option(outside));
         let initial_revision = document.mutation_revision();
         let initial_snapshot = document.clone();
 
@@ -5619,6 +5628,7 @@ mod tests {
         document.append_child(document.root(), multiple).unwrap();
         document.append_child(multiple, multiple_option).unwrap();
         assert_eq!(document.option_is_selected(multiple_option), None);
+        assert!(!document.is_supported_single_select_option(multiple_option));
         assert_eq!(
             document.set_option_selected(multiple_option, true),
             Err(DomError::InvalidNode)

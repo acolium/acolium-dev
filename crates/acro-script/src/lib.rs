@@ -4219,6 +4219,56 @@ mod tests {
     }
 
     #[test]
+    fn selected_reflection_tracks_multiple_attribute_changes() {
+        let mut document = Document::new();
+        let select = document
+            .create_element("select", vec![Attribute::new("id", "single")])
+            .expect("single select fits document limits");
+        let selected = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "single-option"),
+                    Attribute::new("selected", ""),
+                ],
+            )
+            .expect("selected option fits document limits");
+        let multiple = document
+            .create_element(
+                "select",
+                vec![
+                    Attribute::new("id", "multiple"),
+                    Attribute::new("multiple", ""),
+                ],
+            )
+            .expect("multiple select fits document limits");
+        let multiple_option = document
+            .create_element("option", vec![Attribute::new("id", "multiple-option")])
+            .expect("multiple option fits document limits");
+        document
+            .append_child(document.root(), select)
+            .expect("single select is detached");
+        document
+            .append_child(select, selected)
+            .expect("selected option is detached");
+        document
+            .append_child(document.root(), multiple)
+            .expect("multiple select is detached");
+        document
+            .append_child(multiple, multiple_option)
+            .expect("multiple option is detached");
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "const select = document.getElementById('single'); const selected = document.getElementById('single-option'); const multiple = document.getElementById('multiple'); const multipleOption = document.getElementById('multiple-option'); const initiallySingle = ('selected' in selected) && selected.selected && ('selectedIndex' in select) && ('value' in select); Object.freeze(select); Object.freeze(selected); select.setAttribute('MULTIPLE', ''); const becameMultiple = !('selected' in selected) && selected.selected === undefined && !('selectedIndex' in select) && !('value' in select) && select.value === undefined; select.toggleAttribute('multiple', false); const becameSingle = ('selected' in selected) && selected.selected && ('selectedIndex' in select) && ('value' in select); select.setAttribute('size', '2'); selected.selected = false; const frozenOptionWrite = !selected.selected && select.selectedIndex === -1; const initiallyMultiple = !('selected' in multipleOption) && multipleOption.selected === undefined && !('selectedIndex' in multiple) && !('value' in multiple) && multiple.value === undefined; multiple.removeAttribute('multiple'); const multipleBecameSingle = ('selected' in multipleOption) && multipleOption.selected && ('selectedIndex' in multiple) && ('value' in multiple); `${initiallySingle}|${becameMultiple}|${becameSingle}|${frozenOptionWrite}|${initiallyMultiple}|${multipleBecameSingle}`"
+            ),
+            Ok(ScriptValue::String("true|true|true|true|true|true".into()))
+        );
+    }
+
+    #[test]
     fn textarea_value_property_normalizes_line_endings_without_changing_children() {
         let mut document = Document::new();
         let textarea = document
