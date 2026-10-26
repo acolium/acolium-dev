@@ -2283,6 +2283,25 @@ mod tests {
             Ok(ScriptValue::String("1,2,3".into()))
         );
         assert_eq!(
+            runtime.evaluate(
+                "globalThis.__acroliumAsyncIterableFromAsync = 'pending'; Array.fromAsync((async function* () { yield 2; yield 3; })(), async value => { await Promise.resolve(); return value * 2; }).then(values => { globalThis.__acroliumAsyncIterableFromAsync = values.join(','); }); 1"
+            ),
+            Ok(ScriptValue::Number(1.0))
+        );
+        let async_iterable_jobs = runtime
+            .pump_jobs(MAX_JOBS_PER_PUMP)
+            .expect("finite async-iterable Array.fromAsync jobs pump");
+        assert!(async_iterable_jobs.jobs_attempted > 0);
+        assert!(!async_iterable_jobs.has_pending_jobs);
+        assert_eq!(
+            async_iterable_jobs.stop_reason,
+            JobPumpStopReason::QueueEmpty
+        );
+        assert_eq!(
+            runtime.evaluate("globalThis.__acroliumAsyncIterableFromAsync"),
+            Ok(ScriptValue::String("4,6".into()))
+        );
+        assert_eq!(
             runtime.evaluate("Error.isError(new Error()) + '|' + Error.isError({})"),
             Ok(ScriptValue::String("true|false".into()))
         );
