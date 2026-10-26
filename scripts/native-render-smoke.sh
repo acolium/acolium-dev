@@ -108,7 +108,7 @@ assert status["steady_redraw_draw_call_count"] == 1, status
 assert status["scroll_frame_target_bytes"] == 0, status
 assert status["scroll_draw_call_count"] == 4, status
 assert status["reload_frame_target_bytes"] == 0, status
-assert status["reload_draw_call_count"] == 3, status
+assert status["reload_draw_call_count"] == 4, status
 for prefix in ("steady_redraw", "scroll"):
     assert status[f"{prefix}_scene_rebuilt"] is False, status
     assert status[f"{prefix}_text_commands_processed"] == 0, status
@@ -248,7 +248,7 @@ for name in names:
     expected_draw_calls = (
         6
         if name == "images-440x540"
-        else 4
+        else 5
         if name == "author-css-500x520"
         else 5
         if name.startswith("tall-")

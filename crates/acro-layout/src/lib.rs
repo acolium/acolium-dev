@@ -1083,10 +1083,21 @@ fn layout_document_with_tab_refinement_limit(
                         } else {
                             0
                         });
+                        let mut text_fragment_style = style;
+                        text_fragment_style.text_decoration_line = TextDecorationLine::None;
+                        if text_control_is_placeholder {
+                            if let Some((line, decoration_style, decoration_color)) =
+                                styles.placeholder_text_decoration(node_id)
+                            {
+                                text_fragment_style.text_decoration_line = line;
+                                text_fragment_style.text_decoration_style = decoration_style;
+                                text_fragment_style.text_decoration_color = decoration_color;
+                            }
+                        }
                         let text_index = append_text_input_fragment(
                             TextInputFragmentContext {
                                 node: node_id,
-                                style,
+                                style: text_fragment_style,
                                 color: if text_control_is_placeholder {
                                     styles.placeholder_color(node_id).unwrap_or(style.color)
                                 } else {
@@ -3413,7 +3424,7 @@ fn append_text_input_fragment(
                 selectable: false,
                 selection_enabled: true,
                 color: context.color,
-                text_decoration_line: TextDecorationLine::None,
+                text_decoration_line: context.style.text_decoration_line,
                 text_decoration_style: context.style.text_decoration_style,
                 text_decoration_color: context.style.text_decoration_color,
                 cursor: context.style.cursor,
@@ -3463,7 +3474,7 @@ fn append_text_input_fragment(
         selectable: false,
         selection_enabled: true,
         color: context.color,
-        text_decoration_line: TextDecorationLine::None,
+        text_decoration_line: context.style.text_decoration_line,
         text_decoration_style: context.style.text_decoration_style,
         text_decoration_color: context.style.text_decoration_color,
         cursor: context.style.cursor,
@@ -12473,13 +12484,13 @@ mod tests {
     }
 
     #[test]
-    fn placeholder_color_changes_only_input_text_paint() {
+    fn placeholder_color_and_decoration_change_only_placeholder_paint() {
         let baseline = parse(
-            "<style>input { color:#112233; caret-color:#445566; }</style><input id='field' placeholder='hint'>",
+            "<style>input { color:#112233; caret-color:#445566; }</style><input id='field' placeholder='hint'><input id='filled' value='actual' placeholder='hint'>",
         )
         .unwrap();
         let styled = parse(
-            "<style>input { color:#112233; caret-color:#445566; } input::placeholder { color:#abcdef; background-color:#fedcba; font-size:80px; }</style><input id='field' placeholder='hint'>",
+            "<style>input { color:#112233; caret-color:#445566; } input::placeholder { color:#abcdef; text-decoration-line:underline; text-decoration-style:double; text-decoration-color:red; background-color:#fedcba; font-size:80px; }</style><input id='field' placeholder='hint'><input id='filled' value='actual' placeholder='hint'>",
         )
         .unwrap();
         let baseline_input = node_with_id(&baseline, "field");
@@ -12515,6 +12526,14 @@ mod tests {
             styled_styles.placeholder_color(styled_input),
             Some(Color::rgb(0xab, 0xcd, 0xef))
         );
+        assert_eq!(
+            styled_styles.placeholder_text_decoration(styled_input),
+            Some((
+                TextDecorationLine::Underline,
+                acro_style::TextDecorationStyle::Double,
+                Color::rgb(255, 0, 0),
+            ))
+        );
         let baseline_text = baseline_layout
             .text
             .iter()
@@ -12527,6 +12546,16 @@ mod tests {
             .unwrap();
         assert_eq!(baseline_text.color, Color::rgb(0x11, 0x22, 0x33));
         assert_eq!(styled_text.color, Color::rgb(0xab, 0xcd, 0xef));
+        assert_eq!(baseline_text.text_decoration_line, TextDecorationLine::None);
+        assert_eq!(
+            styled_text.text_decoration_line,
+            TextDecorationLine::Underline
+        );
+        assert_eq!(
+            styled_text.text_decoration_style,
+            acro_style::TextDecorationStyle::Double
+        );
+        assert_eq!(styled_text.text_decoration_color, Color::rgb(255, 0, 0));
         assert_eq!(baseline_text.rect, styled_text.rect);
         assert_eq!(baseline_text.range, styled_text.range);
         assert_eq!(baseline_text.clip_rect, styled_text.clip_rect);
@@ -12541,6 +12570,14 @@ mod tests {
         assert_eq!(styled_hit.rect, baseline_hit.rect);
         assert_eq!(styled_hit.source, None);
         assert_eq!(styled_hit.range.len, 0);
+        let filled = node_with_id(&styled, "filled");
+        let filled_text = styled_layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == filled)
+            .unwrap();
+        assert_eq!(filled_text.text_decoration_line, TextDecorationLine::None);
+        assert_eq!(filled_text.color, Color::rgb(0x11, 0x22, 0x33));
         assert!(
             styled_layout
                 .copy_text_nodes

@@ -819,6 +819,7 @@ impl Default for CanvasBackground {
 pub struct StyleTree {
     styles: Vec<ComputedStyle>,
     placeholder_colors: Vec<(NodeId, Color)>,
+    placeholder_decorations: Vec<(NodeId, TextDecorationLine, TextDecorationStyle, Color)>,
     focus_target: Option<NodeId>,
 }
 
@@ -828,6 +829,8 @@ pub struct StyleMemoryStats {
     pub record_buffer_capacity_bytes: usize,
     pub placeholder_color_count: usize,
     pub placeholder_color_buffer_capacity_bytes: usize,
+    pub placeholder_decoration_count: usize,
+    pub placeholder_decoration_buffer_capacity_bytes: usize,
 }
 
 impl StyleMemoryStats {
@@ -835,6 +838,7 @@ impl StyleMemoryStats {
     pub fn accounted_bytes(self) -> usize {
         self.record_buffer_capacity_bytes
             .saturating_add(self.placeholder_color_buffer_capacity_bytes)
+            .saturating_add(self.placeholder_decoration_buffer_capacity_bytes)
     }
 }
 
@@ -862,6 +866,16 @@ impl StyleTree {
                 .placeholder_colors
                 .capacity()
                 .saturating_mul(std::mem::size_of::<(NodeId, Color)>()),
+            placeholder_decoration_count: self.placeholder_decorations.len(),
+            placeholder_decoration_buffer_capacity_bytes: self
+                .placeholder_decorations
+                .capacity()
+                .saturating_mul(std::mem::size_of::<(
+                    NodeId,
+                    TextDecorationLine,
+                    TextDecorationStyle,
+                    Color,
+                )>()),
         }
     }
 
@@ -884,8 +898,25 @@ impl StyleTree {
     }
 
     #[must_use]
+    pub fn placeholder_text_decoration(
+        &self,
+        node: NodeId,
+    ) -> Option<(TextDecorationLine, TextDecorationStyle, Color)> {
+        self.placeholder_decorations
+            .binary_search_by_key(&node.index(), |(stored_node, ..)| stored_node.index())
+            .ok()
+            .and_then(|index| {
+                self.placeholder_decorations
+                    .get(index)
+                    .map(|(_, line, style, color)| (*line, *style, *color))
+            })
+    }
+
+    #[must_use]
     pub fn has_same_computed_values(&self, other: &Self) -> bool {
-        self.styles == other.styles && self.placeholder_colors == other.placeholder_colors
+        self.styles == other.styles
+            && self.placeholder_colors == other.placeholder_colors
+            && self.placeholder_decorations == other.placeholder_decorations
     }
 
     #[must_use]
@@ -1089,6 +1120,7 @@ fn compute_styles_with_resolver(
 ) -> StyleTree {
     let mut styles = vec![ComputedStyle::default(); resolver_document.len()];
     let mut placeholder_colors = Vec::new();
+    let mut placeholder_decorations = Vec::new();
     let mut candidates = Vec::new();
     let mut selector_scratch = css::SelectorMatchScratch::default();
     selector_scratch.set_interaction_targets(resolver_document, interaction);
@@ -1193,6 +1225,9 @@ fn compute_styles_with_resolver(
                     );
                     if !candidates.is_empty() {
                         let mut placeholder = computed;
+                        placeholder.text_decoration_line = TextDecorationLine::None;
+                        placeholder.text_decoration_style = TextDecorationStyle::Solid;
+                        placeholder.text_decoration_color = placeholder.color;
                         let mut placeholder_position_offsets = PositionOffsetScratch::default();
                         let mut placeholder_text_decoration_color = None;
                         apply_sorted_candidates(
@@ -1201,8 +1236,27 @@ fn compute_styles_with_resolver(
                             &mut placeholder_position_offsets,
                             &mut placeholder_text_decoration_color,
                         );
+                        if let Some(color) = placeholder_text_decoration_color {
+                            placeholder.text_decoration_color = color.unwrap_or(placeholder.color);
+                        }
                         if placeholder.color != computed.color {
                             placeholder_colors.push((node_id, placeholder.color));
+                        }
+                        if candidates.iter().any(|candidate| {
+                            matches!(
+                                candidate.property,
+                                css::Property::TextDecorationLine(_)
+                                    | css::Property::TextDecorationStyle(_)
+                                    | css::Property::TextDecorationColor(_)
+                            )
+                        }) && placeholder.text_decoration_line != TextDecorationLine::None
+                        {
+                            placeholder_decorations.push((
+                                node_id,
+                                placeholder.text_decoration_line,
+                                placeholder.text_decoration_style,
+                                placeholder.text_decoration_color,
+                            ));
                         }
                     }
                 }
@@ -1220,9 +1274,11 @@ fn compute_styles_with_resolver(
     }
 
     placeholder_colors.sort_unstable_by_key(|(node_id, _)| node_id.index());
+    placeholder_decorations.sort_unstable_by_key(|(node_id, ..)| node_id.index());
     StyleTree {
         styles,
         placeholder_colors,
+        placeholder_decorations,
         focus_target: interaction.focus_target,
     }
 }
@@ -1553,7 +1609,13 @@ fn append_matching_rule_candidates(
     candidates.extend(rule.declarations.iter().copied().enumerate().filter_map(
         |(declaration_order, declaration)| {
             (target != css::SelectorTarget::Placeholder
-                || matches!(declaration.property, css::Property::Color(_)))
+                || matches!(
+                    declaration.property,
+                    css::Property::Color(_)
+                        | css::Property::TextDecorationLine(_)
+                        | css::Property::TextDecorationStyle(_)
+                        | css::Property::TextDecorationColor(_)
+                ))
             .then_some(CascadeCandidate {
                 important: declaration.important,
                 inline: false,
@@ -3227,13 +3289,14 @@ mod tests {
     }
 
     #[test]
-    fn placeholder_color_cascades_without_leaking_other_properties_to_input() {
+    fn placeholder_color_and_decoration_cascade_without_leaking_other_properties_to_input() {
         let document = parse(
-            "<style>.field::placeholder { color:green; } input::placeholder { color:red; } #target::placeholder { color:teal; } #target::placeholder { color:orange; } #target::placeholder { color:purple !important; } .field::placeholder { color:blue !important; } #target::placeholder { color:#abcdef !important; background-color:#fedcba; font-size:80px; }</style><input id='target' class='field' placeholder='hint' style='color:#112233;background-color:#445566'> <input id='unsupported' type='checkbox' placeholder='hint'> <input id='missing' style='color:#778899'>",
+            "<style>.field::placeholder { color:green; text-decoration-line:underline !important; text-decoration-style:double !important; } input::placeholder { color:red; } #target::placeholder { color:teal; text-decoration-line:overline; text-decoration-style:solid !important; } #target::placeholder { color:orange; } #target::placeholder { color:purple !important; } .field::placeholder { color:blue !important; } #target::placeholder { color:#abcdef !important; text-decoration-color:currentColor !important; background-color:#fedcba; font-size:80px; } #color-only::placeholder { color:#abcdef; }</style><input id='target' class='field' placeholder='hint' style='color:#112233;background-color:#445566'> <input id='color-only' placeholder='hint' style='text-decoration-line:underline'> <input id='unsupported' type='checkbox' placeholder='hint'> <input id='missing' style='color:#778899'>",
         )
         .unwrap();
         let styles = compute_styles(&document);
         let target = node_with_id(&document, "target");
+        let color_only = node_with_id(&document, "color-only");
         let unsupported = node_with_id(&document, "unsupported");
         let missing = node_with_id(&document, "missing");
         let target_style = styles.get(target);
@@ -3245,14 +3308,36 @@ mod tests {
             styles.placeholder_color(target),
             Some(Color::rgb(0xab, 0xcd, 0xef))
         );
+        assert_eq!(
+            styles.placeholder_color(color_only),
+            Some(Color::rgb(0xab, 0xcd, 0xef))
+        );
+        assert_eq!(
+            styles.placeholder_text_decoration(target),
+            Some((
+                TextDecorationLine::Underline,
+                TextDecorationStyle::Solid,
+                Color::rgb(0xab, 0xcd, 0xef),
+            ))
+        );
         assert_eq!(styles.placeholder_color(unsupported), None);
         assert_eq!(styles.placeholder_color(missing), None);
+        assert_eq!(styles.placeholder_text_decoration(color_only), None);
+        assert_eq!(styles.placeholder_text_decoration(unsupported), None);
+        assert_eq!(styles.placeholder_text_decoration(missing), None);
 
         let memory = styles.memory_stats();
-        assert_eq!(memory.placeholder_color_count, 1);
+        assert_eq!(memory.placeholder_color_count, 2);
+        assert_eq!(memory.placeholder_decoration_count, 1);
         assert!(
             memory.placeholder_color_buffer_capacity_bytes
                 >= memory.placeholder_color_count * std::mem::size_of::<(NodeId, Color)>()
+        );
+        assert!(
+            memory.placeholder_decoration_buffer_capacity_bytes
+                >= memory.placeholder_decoration_count
+                    * std::mem::size_of::<(NodeId, TextDecorationLine, TextDecorationStyle, Color,)>(
+                    )
         );
         let baseline = parse(
             "<style>input { color:#112233; background-color:#445566; }</style><input id='target' class='field' placeholder='hint' style='color:#112233;background-color:#445566'> <input id='unsupported' type='checkbox' placeholder='hint'> <input id='missing' style='color:#778899'>",

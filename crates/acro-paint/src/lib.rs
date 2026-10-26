@@ -2118,6 +2118,40 @@ mod tests {
     }
 
     #[test]
+    fn placeholder_text_decoration_reaches_the_existing_paint_path() {
+        let document = parse(
+            "<style>input::placeholder { text-decoration-line:underline; text-decoration-style:double; text-decoration-color:red; }</style><input placeholder='hint'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let text_index = display
+            .commands
+            .iter()
+            .position(|command| matches!(command, DisplayCommand::DrawText { .. }))
+            .unwrap();
+        let strips = display
+            .commands
+            .iter()
+            .enumerate()
+            .filter_map(|(index, command)| match command {
+                DisplayCommand::FillRect { rect, color }
+                    if rect.size.height == 1.0 && *color == Color::rgb(255, 0, 0) =>
+                {
+                    Some((index, *rect))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(strips.len(), 2);
+        assert!(strips.iter().all(|(index, _)| *index < text_index));
+        assert_eq!(strips[1].1.origin.y - strips[0].1.origin.y, 2.0);
+    }
+
+    #[test]
     fn focused_text_input_selection_is_clipped_and_painted_behind_text() {
         let mut document = parse("<input id='field' value='ab'>").unwrap();
         let input = document

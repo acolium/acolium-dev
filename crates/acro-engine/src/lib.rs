@@ -478,7 +478,7 @@ mod tests {
     #[test]
     fn placeholder_style_capacity_is_included_in_render_memory_stats() {
         let output = render_html(
-            "<style>input::placeholder { color: red; }</style><input placeholder='hint'>",
+            "<style>input::placeholder { color: red; text-decoration-line:underline; text-decoration-style:double; text-decoration-color:green; }</style><input placeholder='hint'>",
             Size::new(200.0, 100.0),
             &FixedMeasurer,
         )
@@ -486,11 +486,13 @@ mod tests {
         let style_memory = output.styles.memory_stats();
 
         assert_eq!(style_memory.placeholder_color_count, 1);
+        assert_eq!(style_memory.placeholder_decoration_count, 1);
         assert_eq!(
             output.memory_stats().style_bytes,
             style_memory
                 .record_buffer_capacity_bytes
                 .saturating_add(style_memory.placeholder_color_buffer_capacity_bytes)
+                .saturating_add(style_memory.placeholder_decoration_buffer_capacity_bytes)
         );
     }
 
