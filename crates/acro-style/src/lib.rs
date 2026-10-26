@@ -830,6 +830,14 @@ pub struct StyleMemoryStats {
     pub placeholder_color_buffer_capacity_bytes: usize,
 }
 
+impl StyleMemoryStats {
+    #[must_use]
+    pub fn accounted_bytes(self) -> usize {
+        self.record_buffer_capacity_bytes
+            .saturating_add(self.placeholder_color_buffer_capacity_bytes)
+    }
+}
+
 impl StyleTree {
     #[must_use]
     pub fn len(&self) -> usize {

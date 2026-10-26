@@ -78,7 +78,7 @@ impl RenderOutput {
                 .memory_stats()
                 .accounted_bytes()
                 .saturating_sub(text_resources.shared_source_bytes),
-            style_bytes: self.styles.memory_stats().record_buffer_capacity_bytes,
+            style_bytes: self.styles.memory_stats().accounted_bytes(),
             layout_fragment_bytes: layout.retained_bytes(),
             text_resource_bytes: text_resources.accounted_bytes(),
             display_list_buffer_bytes: self.display_list.memory_stats().accounted_bytes(),
@@ -472,6 +472,25 @@ mod tests {
                 + memory.text_resource_bytes
                 + memory.display_list_buffer_bytes
                 + memory.image_resource_bytes
+        );
+    }
+
+    #[test]
+    fn placeholder_style_capacity_is_included_in_render_memory_stats() {
+        let output = render_html(
+            "<style>input::placeholder { color: red; }</style><input placeholder='hint'>",
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let style_memory = output.styles.memory_stats();
+
+        assert_eq!(style_memory.placeholder_color_count, 1);
+        assert_eq!(
+            output.memory_stats().style_bytes,
+            style_memory
+                .record_buffer_capacity_bytes
+                .saturating_add(style_memory.placeholder_color_buffer_capacity_bytes)
         );
     }
 
