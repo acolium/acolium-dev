@@ -108,7 +108,7 @@ assert status["steady_redraw_draw_call_count"] == 1, status
 assert status["scroll_frame_target_bytes"] == 0, status
 assert status["scroll_draw_call_count"] == 4, status
 assert status["reload_frame_target_bytes"] == 0, status
-assert status["reload_draw_call_count"] == 4, status
+assert status["reload_draw_call_count"] == 5, status
 for prefix in ("steady_redraw", "scroll"):
     assert status[f"{prefix}_scene_rebuilt"] is False, status
     assert status[f"{prefix}_text_commands_processed"] == 0, status
@@ -248,7 +248,7 @@ for name in names:
     expected_draw_calls = (
         6
         if name == "images-440x540"
-        else 5
+        else 6
         if name == "author-css-500x520"
         else 5
         if name.startswith("tall-")
@@ -329,6 +329,23 @@ middle_row_red = [x for x, y in rounded_child_red if y == red_middle]
 assert min(top_row_red) > min(middle_row_red), "rounded overflow clip kept a square top-left corner"
 assert max(top_row_red) < max(middle_row_red), "rounded overflow clip kept a square top-right corner"
 
+axis_clip_color = (240, 13, 209)
+axis_clip_pixels = [
+    (x, y)
+    for y in range(author_height)
+    for x in range(author_width)
+    if author_pixel(x, y) == axis_clip_color
+]
+assert axis_clip_pixels, "single-axis overflow clip child did not render"
+axis_left = min(x for x, _ in axis_clip_pixels)
+axis_top = min(y for _, y in axis_clip_pixels)
+axis_right = max(x for x, _ in axis_clip_pixels)
+axis_bottom = max(y for _, y in axis_clip_pixels)
+assert axis_right - axis_left + 1 == 128, "single-axis clip did not constrain the horizontal edge"
+assert axis_bottom - axis_top + 1 == 144, "single-axis clip constrained the visible vertical edge"
+assert author_pixel(axis_left, axis_top) == axis_clip_color, "single-axis clip rounded its square edge"
+print("single-axis clip pixels passed: 128x144 bounds with a square upper-left corner")
+
 top_width, top_height, top_pixels = ppm_pixels("tall-top-320x480")
 scrolled_width, scrolled_height, scrolled_pixels = ppm_pixels("tall-scrolled-320x480")
 assert (top_width, top_height) == (scrolled_width, scrolled_height) == (640, 960)
@@ -361,9 +378,9 @@ css = json.loads((directory / "author-css-500x520.json").read_text())
 assert css["logical_viewport"] == [500, 520], css
 assert css["physical_size"] == [1000, 1040], css
 assert css["scene_generation"] == 9, css
-assert css["scene_clip_context_count"] == 1, css
-assert css["renderer_clip_context_count"] == 1, css
-assert css["renderer_clip_context_upload_bytes"] == 128, css
+assert css["scene_clip_context_count"] == 2, css
+assert css["renderer_clip_context_count"] == 2, css
+assert css["renderer_clip_context_upload_bytes"] == 192, css
 assert css["renderer_image_texture_count"] == 0, css
 assert css["renderer_image_texture_bytes"] == 0, css
 small = json.loads((directory / "basic-320x480.json").read_text())

@@ -1959,6 +1959,151 @@ mod tests {
     }
 
     #[test]
+    fn single_axis_clip_context_is_attached_to_text_selection_and_caret_overlays() {
+        let mut document = parse(
+            "<div style='width:24px;height:16px;overflow-x:clip;overflow-y:visible;border-radius:8px'><input id='field' value='ab'></div>",
+        )
+        .unwrap();
+        let input = document
+            .node_ids()
+            .find(|&node| document.text_input_caret_offset(node).is_some())
+            .unwrap();
+        assert_eq!(
+            document.move_text_input_caret_with_selection(input, TextInputCaretMove::Right, true,),
+            Ok(true)
+        );
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let context = &layout.clip_contexts[0];
+        assert_eq!(context.axes, ClipAxes::X);
+        assert!(!context.rounded);
+        let selection = layout.text_input_selection.as_ref().unwrap();
+        let caret = layout.text_input_caret.unwrap();
+        let display = build_display_list(&layout);
+        let parent_context_is_active = |fill_index: usize| {
+            display.commands[..fill_index]
+                .iter()
+                .rev()
+                .find(|command| matches!(command, DisplayCommand::SetClipContext { .. }))
+                .is_some_and(|command| {
+                    matches!(
+                        command,
+                        DisplayCommand::SetClipContext {
+                            context_id: Some(0)
+                        }
+                    )
+                })
+        };
+        let selection_fill = display
+            .commands
+            .iter()
+            .position(|command| {
+                matches!(command, DisplayCommand::FillRect { rect, color }
+                    if *rect == selection.rect && *color == Color::rgb(173, 216, 255))
+            })
+            .unwrap();
+        let caret_fill = display
+            .commands
+            .iter()
+            .position(|command| {
+                matches!(command, DisplayCommand::FillRect { rect, color }
+                    if *rect == caret.rect && *color == caret.color)
+            })
+            .unwrap();
+
+        assert!(parent_context_is_active(selection_fill));
+        assert!(parent_context_is_active(caret_fill));
+        assert!(matches!(
+            display.commands.get(selection_fill - 1),
+            Some(DisplayCommand::SetClip {
+                rect: Some(AxisClip {
+                    axes: ClipAxes::BOTH,
+                    ..
+                })
+            })
+        ));
+        assert!(matches!(
+            display.commands.get(caret_fill - 1),
+            Some(DisplayCommand::SetClip {
+                rect: Some(AxisClip {
+                    axes: ClipAxes::BOTH,
+                    ..
+                })
+            })
+        ));
+        assert!(selection.rect.size.height > 0.0);
+    }
+
+    #[test]
+    fn focused_outline_keeps_its_single_axis_clip_context() {
+        let document = parse(
+            "<style>#target:focus { outline: 2px solid #123456 }</style><div style='width:24px;height:16px;overflow-x:clip;overflow-y:visible;border-radius:8px'><a id='target' href='/target' style='display:block;width:80px;height:24px'>target</a></div>",
+        )
+        .unwrap();
+        let target = document
+            .node_ids()
+            .find(|&node| {
+                document.node(node).is_some_and(|node| {
+                    matches!(node.kind(), NodeKind::Element(element)
+                    if element.attributes.iter().any(|attribute| {
+                        &*attribute.name == "id" && &*attribute.value == "target"
+                    }))
+                })
+            })
+            .unwrap();
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(target),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        assert_eq!(layout.clip_contexts[0].axes, ClipAxes::X);
+        assert!(!layout.clip_contexts[0].rounded);
+        let display = build_display_list(&layout);
+        let focused_color = Color::rgb(18, 52, 86);
+        let parent_context_is_active = |fill_index: usize| {
+            display.commands[..fill_index]
+                .iter()
+                .rev()
+                .find(|command| matches!(command, DisplayCommand::SetClipContext { .. }))
+                .is_some_and(|command| {
+                    matches!(
+                        command,
+                        DisplayCommand::SetClipContext {
+                            context_id: Some(0)
+                        }
+                    )
+                })
+        };
+        let outline_fills = display
+            .commands
+            .iter()
+            .enumerate()
+            .filter_map(|(index, command)| match command {
+                DisplayCommand::FillRect { color, .. } if *color == focused_color => Some(index),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(outline_fills.len(), 4);
+        assert!(
+            outline_fills
+                .iter()
+                .all(|&fill_index| parent_context_is_active(fill_index))
+        );
+    }
+
+    #[test]
     fn hidden_visibility_preserves_layout_and_suppresses_paint_hits_and_copy() {
         let document = parse(
             "<div id='hidden' style='visibility:hidden;width:80px;height:40px;background-color:#123456'><a href='/hidden'>secret</a><img src='/missing' alt='hidden image' width='8' height='8'><span style='visibility:visible'>shown</span></div><p id='after'>after</p>",

@@ -16,7 +16,7 @@ Reproduce the current baselines with `./scripts/native-render-smoke.sh`. The scr
 | `lists-400x500` | 400×500 | 800×1000 | 6 | 22,064 | 7,656,560 B |
 | `links-420x520` | 420×520 | 840×1040 | 7 | 33,464 | 7,950,960 B |
 | `images-440x540` | 440×540 | 880×1080 | 8 | 30,540 | 8,262,256 B |
-| `author-css-500x520` | 500×520 | 1000×1040 | 9 | 65,024 | 8,419,952 B |
+| `author-css-500x520` | 500×520 | 1000×1040 | 9 | 100,640 | 8,485,824 B |
 
 These numbers belong to the recorded run that generated the evidence. They are observations, not benchmark thresholds. Later source changes require a new successful run before the same values or pixels can be claimed for that later head.
 
