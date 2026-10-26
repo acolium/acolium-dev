@@ -1206,6 +1206,7 @@ mod demo {
         rendered_document_revision: Option<(NavigationGeneration, u64)>,
         retained_document: Option<(NavigationGeneration, Document)>,
         textarea_scroll_projection: HashMap<acro_foundation::NodeId, (NavigationGeneration, f32)>,
+        textarea_scroll_range_cache: Option<(NavigationGeneration, acro_foundation::NodeId, usize)>,
         pipeline_metrics: PipelineMetrics,
         pipeline_rebuild_count: usize,
         #[cfg(test)]
@@ -1259,6 +1260,7 @@ mod demo {
                 rendered_document_revision: None,
                 retained_document: None,
                 textarea_scroll_projection: HashMap::new(),
+                textarea_scroll_range_cache: None,
                 pipeline_metrics: PipelineMetrics::default(),
                 pipeline_rebuild_count: 0,
                 #[cfg(test)]
@@ -1891,9 +1893,9 @@ mod demo {
                 }
                 PlatformEvent::Scroll { delta, .. } => {
                     if !self.chrome_pointer_over {
-                        effects.page_task = self
-                            .hover_position
-                            .and_then(|position| self.textarea_scroll_task(position, delta.y));
+                        effects.page_task = self.hover_position.and_then(|position| {
+                            self.textarea_scroll_task(position, delta.y, font)
+                        });
                         if effects.page_task.is_none() {
                             effects.redraw = self.scroll_by(delta, font)?;
                         }
@@ -2467,9 +2469,10 @@ mod demo {
         }
 
         fn textarea_scroll_task(
-            &self,
+            &mut self,
             window_position: Point,
             delta_y: f32,
+            font: &dyn TextMeasurer,
         ) -> Option<BrowserTaskEvent> {
             if !delta_y.is_finite() || delta_y == 0.0 {
                 return None;
@@ -2477,7 +2480,7 @@ mod demo {
             let metrics = self.metrics?;
             let viewport = self.content_viewport(metrics);
             let page_position = viewport.page_position(window_position)?;
-            let region = self
+            let region = *self
                 .scene
                 .hit_test_textarea_scroll_region(page_position, Point::default())?;
             let (generation, document) = self.retained_document.as_ref()?;
@@ -2491,21 +2494,43 @@ mod demo {
                 return None;
             }
             let visible_line_count = region.visible_line_count;
-            let maximum_top_visual_line = region
-                .total_visual_line_count
-                .saturating_sub(visible_line_count);
-            if maximum_top_visual_line == 0 {
-                return None;
-            }
             let current_top = self
                 .textarea_scroll_projection
                 .get(&region.node)
                 .filter(|(projected_generation, _)| projected_generation == generation)
                 .map(|(_, offset)| *offset)
                 .or_else(|| document.textarea_scroll_top_visual_line_offset(region.node))?;
-            if (delta_y < 0.0 && current_top <= 0.0)
-                || (delta_y > 0.0 && current_top >= maximum_top_visual_line as f32)
+            if delta_y < 0.0 && current_top <= 0.0 {
+                return None;
+            }
+            let total_visual_line_count = if region.total_visual_line_count_is_exact {
+                region.total_visual_line_count
+            } else if let Some((_, _, cached_count)) =
+                self.textarea_scroll_range_cache
+                    .filter(|(cached_generation, cached_node, _)| {
+                        *cached_generation == *generation && *cached_node == region.node
+                    })
             {
+                cached_count
+            } else {
+                let styles = self.styles.as_ref()?;
+                let value = document.textarea_render_value_cow(region.node, 4_096)?;
+                let count = acro_layout::textarea_visual_line_count(
+                    &value,
+                    region.content_width,
+                    styles.get(region.node),
+                    font,
+                )
+                .ok()?;
+                self.textarea_scroll_range_cache = Some((*generation, region.node, count));
+                count
+            };
+            let maximum_top_visual_line =
+                total_visual_line_count.saturating_sub(visible_line_count);
+            if maximum_top_visual_line == 0 {
+                return None;
+            }
+            if delta_y > 0.0 && current_top >= maximum_top_visual_line as f32 {
                 return None;
             }
             let line_height = region.line_height;
@@ -4392,6 +4417,7 @@ mod demo {
                 preserve_interactions,
                 preserve_pressed_gesture,
             } = options;
+            self.textarea_scroll_range_cache = None;
             self.textarea_scroll_projection
                 .retain(|target, (projection_generation, _)| {
                     *projection_generation == generation
@@ -16331,10 +16357,11 @@ mod demo {
 
         #[test]
         fn trackpad_scroll_over_unfocused_textarea_preserves_focus_and_caret() {
-            let mut model = rendered_model_with_html(
-                "<p><textarea id='focused' rows='2' cols='10'>focused\ntext</textarea></p><p><textarea id='scroll-target' rows='2' cols='10'>one\ntwo\nthree\nfour\nfive\nsix</textarea></p>",
-                800.0,
+            let scroll_value = "a".repeat(4_096);
+            let html = format!(
+                "<p><textarea id='focused' rows='2' cols='10'>focused\ntext</textarea></p><p><textarea id='scroll-target' style='width:200px;height:80px'>{scroll_value}</textarea></p>"
             );
+            let mut model = rendered_model_with_html(&html, 800.0);
             let focused = element_with_id(&model.retained_document.as_ref().unwrap().1, "focused")
                 .expect("the focused textarea fixture is present");
             let target = element_with_id(
@@ -16412,6 +16439,31 @@ mod demo {
                 }) if actual_target == target
                     && delta_visual_lines > 0.0
                     && maximum_top_visual_line > 0
+            ));
+            let Some(BrowserTaskEvent::TextareaScroll {
+                target: actual_target,
+                maximum_top_visual_line,
+                ..
+            }) = effects.page_task
+            else {
+                panic!("the long unfocused textarea should accept its first wheel delta");
+            };
+            assert_eq!(actual_target, target);
+            assert!(model.textarea_scroll_range_cache.is_some_and(
+                |(cached_generation, cached_target, visual_line_count)| {
+                    Some(cached_generation) == model.document_generation
+                        && cached_target == target
+                        && visual_line_count > maximum_top_visual_line as usize
+                }
+            ));
+            assert!(matches!(
+                model.textarea_scroll_task(window_position, 12.0, &TestMeasurer),
+                Some(BrowserTaskEvent::TextareaScroll {
+                    target: cached_target,
+                    maximum_top_visual_line: cached_maximum,
+                    ..
+                }) if cached_target == target
+                    && cached_maximum == maximum_top_visual_line
             ));
             assert_eq!(model.scroll_offset, initial_page_scroll);
             assert_eq!(model.focus_target(), Some(focused));
@@ -16491,7 +16543,7 @@ mod demo {
                 delta_visual_lines: first_delta,
                 maximum_top_visual_line: first_maximum,
             } = model
-                .textarea_scroll_task(window_position, delta_y)
+                .textarea_scroll_task(window_position, delta_y, &TestMeasurer)
                 .expect("the first fractional delta should target the textarea")
             else {
                 panic!("the first fractional delta should create a textarea task");
@@ -16535,7 +16587,7 @@ mod demo {
                 delta_visual_lines: reverse_delta,
                 maximum_top_visual_line: reverse_maximum,
             } = model
-                .textarea_scroll_task(window_position, -delta_y * 0.5)
+                .textarea_scroll_task(window_position, -delta_y * 0.5, &TestMeasurer)
                 .expect("the reverse fractional delta must still target the textarea")
             else {
                 panic!("the reverse fractional delta should create a textarea task");
@@ -16572,7 +16624,7 @@ mod demo {
             });
             assert!(
                 model
-                    .textarea_scroll_task(window_position, -delta_y)
+                    .textarea_scroll_task(window_position, -delta_y, &TestMeasurer)
                     .is_none()
             );
 
@@ -16587,7 +16639,7 @@ mod demo {
             });
             assert!(
                 model
-                    .textarea_scroll_task(window_position, delta_y)
+                    .textarea_scroll_task(window_position, delta_y, &TestMeasurer)
                     .is_none()
             );
         }

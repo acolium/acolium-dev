@@ -1403,6 +1403,8 @@ mod tests {
             node: acro_foundation::NodeId::from_index(3).unwrap(),
             visible_line_count: 2,
             total_visual_line_count: 8,
+            total_visual_line_count_is_exact: true,
+            content_width: 200.0,
             line_height: 16.0,
         };
         let layout = LayoutOutput {

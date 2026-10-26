@@ -1146,6 +1146,8 @@ mod tests {
             node: textarea,
             visible_line_count: 2,
             total_visual_line_count: 8,
+            total_visual_line_count_is_exact: true,
+            content_width: 100.0,
             line_height: 16.0,
         };
         let mut display = DisplayList {

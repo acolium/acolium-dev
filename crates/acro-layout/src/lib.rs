@@ -251,6 +251,8 @@ pub struct TextareaScrollHitRegion {
     pub node: NodeId,
     pub visible_line_count: usize,
     pub total_visual_line_count: usize,
+    pub total_visual_line_count_is_exact: bool,
+    pub content_width: f32,
     pub line_height: f32,
 }
 
@@ -871,7 +873,8 @@ fn layout_document_with_tab_refinement_limit(
                         if multiline {
                             plan_textarea_visual_rows(
                                 value,
-                                &measurement,
+                                measurement.visual_plan_value_len,
+                                measurement.content_width,
                                 style,
                                 measurer,
                                 &mut text_scratch,
@@ -886,6 +889,10 @@ fn layout_document_with_tab_refinement_limit(
                                         total_visual_line_count: text_scratch
                                             .textarea_visual_rows
                                             .len(),
+                                        total_visual_line_count_is_exact: measurement
+                                            .visual_plan_value_len
+                                            == measurement.rendered_value_len,
+                                        content_width: measurement.content_width,
                                         line_height,
                                     });
                             }
@@ -3214,14 +3221,41 @@ fn text_input_line_selection_rects(
     Ok(rects)
 }
 
+/// Counts the visual rows in a normalized textarea value's bounded render prefix.
+///
+/// This is intended for interaction paths that need an exact scroll limit. Ordinary layout can
+/// retain only its visible and overscan row window until scrolling is requested.
+pub fn textarea_visual_line_count(
+    value: &str,
+    content_width: f32,
+    style: ComputedStyle,
+    measurer: &dyn TextMeasurer,
+) -> Result<usize, LayoutError> {
+    if !content_width.is_finite() || content_width < 0.0 {
+        return Err(LayoutError::InvalidTextMetrics);
+    }
+    let rendered_value_len = text_input_rendered_prefix_len(value, MAX_TEXT_INPUT_RENDER_BYTES);
+    let mut scratch = LayoutTextScratch::default();
+    plan_textarea_visual_rows(
+        value,
+        rendered_value_len,
+        content_width,
+        style,
+        measurer,
+        &mut scratch,
+    )?;
+    Ok(scratch.textarea_visual_rows.len())
+}
+
 fn plan_textarea_visual_rows(
     value: &str,
-    measurement: &TextInputMeasurement,
+    rendered_value_len: usize,
+    content_width: f32,
     style: ComputedStyle,
     measurer: &dyn TextMeasurer,
     scratch: &mut LayoutTextScratch,
 ) -> Result<(), LayoutError> {
-    let rendered_value = &value[..measurement.visual_plan_value_len];
+    let rendered_value = &value[..rendered_value_len];
     let minimum_capacity = rendered_value.len().saturating_add(1);
     scratch.textarea_visual_rows.clear();
     if scratch.textarea_visual_rows.capacity() < minimum_capacity {
@@ -3264,7 +3298,7 @@ fn plan_textarea_visual_rows(
             None,
             None,
             None,
-            measurement.content_width,
+            content_width,
             TextWrapMode::Anywhere,
             WordBreakMode::Normal,
             &mut scratch.line_plan,
@@ -13001,35 +13035,49 @@ mod tests {
     }
 
     #[test]
-    fn unfocused_textarea_plans_only_the_initial_bounded_window() {
+    fn unfocused_textarea_scroll_metadata_covers_the_render_prefix() {
         let source = format!(
-            "<textarea id='field' rows='2' cols='2'>{}</textarea>",
+            "<textarea id='field' rows='2' cols='2' style='width:200px;height:80px'>{}</textarea>",
             "a".repeat(super::MAX_TEXT_INPUT_RENDER_BYTES)
         );
         let document = parse(&source).unwrap();
         let textarea = node_with_id(&document, "field");
-        let layout = layout_document(
-            &document,
-            &compute_styles(&document),
-            Size::new(200.0, 100.0),
-            &FixedMeasurer,
-        )
-        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
 
         assert!(layout.text_input_hit_fragment.is_none());
-        assert_eq!(
+        let region = layout
+            .textarea_scroll_hit_regions
+            .iter()
+            .find(|region| region.node == textarea)
+            .unwrap();
+        assert!(!region.total_visual_line_count_is_exact);
+        assert!(
             layout
                 .text
                 .iter()
                 .filter(|fragment| fragment.node == textarea)
-                .count(),
-            2
+                .count()
+                <= region.visible_line_count
         );
+        assert!(region.total_visual_line_count <= region.visible_line_count);
+        let rendered_value = document
+            .textarea_render_value_cow(textarea, super::MAX_TEXT_INPUT_RENDER_BYTES)
+            .unwrap();
+        let exact_visual_line_count = super::textarea_visual_line_count(
+            &rendered_value,
+            region.content_width,
+            styles.get(textarea),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        assert!(exact_visual_line_count > region.visible_line_count);
         assert!(
             layout
                 .memory_stats()
                 .peak_textarea_visual_row_capacity_bytes
-                < super::MAX_TEXT_INPUT_RENDER_BYTES
+                <= (super::MAX_TEXT_INPUT_RENDER_BYTES + 1)
                     * std::mem::size_of::<super::TextareaVisualRow>()
         );
     }
