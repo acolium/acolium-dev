@@ -49,7 +49,7 @@ Package and run the interactive preview on the current head, then attempt native
 
 ### Invariants and planned sequence
 
-- Keep positive ordering bounded by the document node cap and reuse scratch. Preserve DOM-order ties, default/missing/invalid ordering, negative-value pointer focus, one representative per radio group and DOM-order radio arrows.
+- Keep positive ordering bounded by the document node cap and reuse scratch. Preserve DOM-order ties, default/missing/parse-error/zero ordering, digit-prefix parsing, negative-value pointer focus, one representative per radio group and DOM-order radio arrows.
 - Distinguish deterministic tests, renderer pixel smoke, synthetic native-app input and physical device acceptance; do not promote one as evidence for another.
 - Run/package the current demo, observe and record available native input, then use the result to select the next source slice. For every commit, inspect the complete diff and have a fresh GPT-6 Luna High subagent review its exact commit before making the next commit.
 - Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization.

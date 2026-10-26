@@ -13182,6 +13182,7 @@ mod demo {
                     <button id="positive-large" tabindex="2147483648">Large</button>
                     <button id="positive-one-first" tabindex="1">One first</button>
                     <button id="positive-one-tie" tabindex="01">One tie</button>
+                    <button id="positive-one-prefix" tabindex="1trailing">Digit prefix</button>
                     <button id="positive-two" tabindex="  +0002">Two</button>
                     <button id="positive-huge" tabindex="999999999999999999999999999999">Huge</button>
                     <button id="zero" tabindex="0">Zero</button>
@@ -13200,6 +13201,7 @@ mod demo {
                 "positive-large",
                 "positive-one-first",
                 "positive-one-tie",
+                "positive-one-prefix",
                 "positive-two",
                 "positive-huge",
                 "zero",
@@ -13220,6 +13222,7 @@ mod demo {
             let expected = [
                 "positive-one-first",
                 "positive-one-tie",
+                "positive-one-prefix",
                 "positive-two",
                 "positive-large",
                 "positive-huge",
