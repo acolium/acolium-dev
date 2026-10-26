@@ -13,6 +13,11 @@ mod macos {
     const MANY_TEXT_NODES: usize = 1_024;
     const MANY_NODE_TEXT_BYTES: usize = TEXT_BYTES / MANY_TEXT_NODES;
     const TEXT_PATTERN: &str = "long text with spaces and words ";
+    const ALT_TEXT_SIZES: [(&str, usize); 3] = [
+        ("broken-image-alt-64k", TEXT_BYTES),
+        ("broken-image-alt-256k", TEXT_BYTES * 4),
+        ("broken-image-alt-1m", TEXT_BYTES * 16),
+    ];
 
     struct Workload {
         name: &'static str,
@@ -68,9 +73,7 @@ mod macos {
                 })
                 .collect::<String>()
         );
-        let alternative_text = format!("<img src='memory:missing' alt='{text}'>");
-
-        vec![
+        let mut workloads = vec![
             Workload {
                 name: "one-long-text-node",
                 html: paragraph,
@@ -79,11 +82,15 @@ mod macos {
                 name: "many-text-nodes",
                 html: many_nodes,
             },
+        ];
+        workloads.extend(ALT_TEXT_SIZES.into_iter().map(|(name, source_bytes)| {
+            let alternative_text = TEXT_PATTERN.repeat(source_bytes / TEXT_PATTERN.len());
             Workload {
-                name: "long-broken-image-alt",
-                html: alternative_text,
-            },
-        ]
+                name,
+                html: format!("<img src='memory:missing' alt='{alternative_text}'>"),
+            }
+        }));
+        workloads
     }
 
     fn median(mut values: Vec<u64>) -> u64 {
