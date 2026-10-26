@@ -10,6 +10,8 @@ The CSS Scrollbars Styling Level 1 subset computes `scrollbar-width: auto|thin|n
 
 `LayoutOutput.block_scroll_ports` reports the padding-edge viewport, descendant paint-order interval, flow-content height, used content height and vertical range for ordinary blocks with computed `overflow-y:auto|scroll`. Paint and the retained scene use those ranges to apply generation-scoped offsets to drawing, hit testing and selection overlays. The macOS fixture routes vertical wheel input to the nearest supported block scrollport after textarea input and before page scrolling; offsets survive same-document scene replacement and reset on navigation. A fixed-capacity pair of overlay rectangles renders the hovered block track and thumb in the scrollport clip, with only the thumb using the block's scroll offset. Supported block scrollbars accept primary track clicks and thumb drags with bounded pointer capture; the scene validates the current document revision, generation and port geometry before each drag update. Scroll chaining, nested block offsets, horizontal block scrolling and CSSOM scrolling remain unsupported.
 
+Resize, zoom, navigation, reload and full scene rebuilds cancel a captured block scrollbar gesture, returning subsequent pointer movement to normal hit testing.
+
 The `trace_html --dump` example exposes DOM nodes, computed styles, layout fragments, and paint commands. `scripts/render-smoke.sh` compares that deterministic trace with `tests/fixtures/basic.trace`.
 
 Layout traversal is iterative rather than recursive. A malformed page with extreme nesting therefore grows an explicit heap work stack instead of risking the native thread stack.

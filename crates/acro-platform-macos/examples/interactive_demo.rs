@@ -1366,12 +1366,7 @@ mod demo {
                     if self.metrics == Some(metrics) {
                         return Ok(effects);
                     }
-                    self.scrollbar_drag = None;
-                    self.textarea_scrollbar_drag = None;
-                    self.block_scrollbar_drag = None;
-                    self.block_scrollbar_capture_active = false;
-                    self.textarea_scrollbar_capture_active = false;
-                    self.scrollbar_pointer_captured = false;
+                    self.cancel_scrollbar_pointer_capture();
                     self.metrics = Some(metrics);
                     let seek_fragment = self.rendered_page != Some(self.navigation.location().page);
                     self.rebuild_scene(metrics.logical_viewport(), font, seek_fragment)?;
@@ -2015,21 +2010,11 @@ mod demo {
                     }
                 }
                 PlatformEvent::PageZoom { factor, anchor, .. } => {
-                    self.scrollbar_drag = None;
-                    self.textarea_scrollbar_drag = None;
-                    self.block_scrollbar_drag = None;
-                    self.block_scrollbar_capture_active = false;
-                    self.textarea_scrollbar_capture_active = false;
-                    self.scrollbar_pointer_captured = false;
+                    self.cancel_scrollbar_pointer_capture();
                     effects.redraw = self.apply_page_zoom(Some(factor), Some(anchor), font)?;
                 }
                 PlatformEvent::PageZoomDelta { delta, anchor, .. } => {
-                    self.scrollbar_drag = None;
-                    self.textarea_scrollbar_drag = None;
-                    self.block_scrollbar_drag = None;
-                    self.block_scrollbar_capture_active = false;
-                    self.textarea_scrollbar_capture_active = false;
-                    self.scrollbar_pointer_captured = false;
+                    self.cancel_scrollbar_pointer_capture();
                     effects.redraw = self.apply_page_zoom_delta(delta, anchor, font)?;
                 }
                 PlatformEvent::KeyDown { key, shift, .. } => match key {
@@ -2510,6 +2495,19 @@ mod demo {
                 font,
             )?;
             Ok(Some((redraw, None)))
+        }
+
+        fn cancel_scrollbar_pointer_capture(&mut self) {
+            let captured = self.scrollbar_pointer_captured;
+            self.scrollbar_pointer_captured = false;
+            self.scrollbar_drag = None;
+            self.textarea_scrollbar_drag = None;
+            self.block_scrollbar_drag = None;
+            self.block_scrollbar_capture_active = false;
+            self.textarea_scrollbar_capture_active = false;
+            if captured {
+                self.primary_pointer_pressed = false;
+            }
         }
 
         fn block_scrollbar_pointer_down(
@@ -4931,6 +4929,7 @@ mod demo {
             previous_page: FixturePage,
             font: &dyn TextMeasurer,
         ) -> Result<bool, DemoError> {
+            self.cancel_scrollbar_pointer_capture();
             self.recent_primary_click = None;
             self.primary_click_candidate = None;
             self.address.sync_location(self.navigation.location());
@@ -5112,6 +5111,7 @@ mod demo {
             seek_fragment: bool,
             preserve_interactions: bool,
         ) -> Result<(), DemoError> {
+            self.cancel_scrollbar_pointer_capture();
             let layout_viewport = self.layout_viewport(viewport);
             let page = self.navigation.location().page;
             // Fragment navigation changes history generation without replacing this document.
@@ -7561,6 +7561,8 @@ mod demo {
         use std::time::Duration;
         use unicode_segmentation::UnicodeSegmentation;
 
+        const BLOCK_SCROLLBAR_CAPTURE_HTML: &str = "<div id='port' style='width:180px;height:48px;overflow-y:auto'><div style='height:48px'>one</div><div style='height:48px'>two</div><div style='height:48px'>three</div><div style='height:48px'>four</div><div style='height:48px'>five</div></div><div style='height:600px'>page overflow</div>";
+
         use super::{
             ADDRESS_CARET_WIDTH, CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl, DemoInputOutcome,
             DemoModel, Document, FixtureAddressEditor, FixtureLocation, FixtureNavigationError,
@@ -7702,6 +7704,43 @@ mod demo {
             model
         }
 
+        fn rendered_model_with_html_and_bidirectional_history(
+            html: &str,
+            height: f32,
+        ) -> DemoModel {
+            let mut model = DemoModel::default();
+            assert!(model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Index,
+                fragment: Some("picture".into()),
+            }));
+            assert!(model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Details,
+                fragment: None,
+            }));
+            assert!(model.navigation.back());
+            let surface_metrics = metrics(height);
+            let viewport = surface_metrics.logical_viewport();
+            let generation = model.navigation.generation();
+            model.metrics = Some(surface_metrics);
+            model.document_generation = Some(generation);
+            let output = render_html_with_images(
+                html,
+                viewport,
+                &TestMeasurer,
+                &fixture_image_resources().unwrap(),
+            )
+            .unwrap();
+            model.install_render_output(
+                output,
+                viewport,
+                generation,
+                RenderInstallOptions::default(),
+            );
+            assert!(model.navigation.can_go_back());
+            assert!(model.navigation.can_go_forward());
+            model
+        }
+
         fn textarea_scroll_region(
             model: &DemoModel,
             target: acro_foundation::NodeId,
@@ -7737,6 +7776,52 @@ mod demo {
                 viewport.content_rect.origin.y
                     + (page_position.y - viewport.scroll_offset.y) * viewport.page_scale,
             )
+        }
+
+        fn start_block_scrollbar_thumb_drag(model: &mut DemoModel) -> Point {
+            model.test_page_coordinates = false;
+            let port = model
+                .scene
+                .block_scroll_ports()
+                .first()
+                .copied()
+                .expect("the fixture has a block scrollport");
+            let hover_page_position = Point::new(
+                port.viewport_rect.origin.x + port.viewport_rect.size.width - 2.0,
+                port.viewport_rect.origin.y + 4.0,
+            );
+            let hover_position = test_window_position_for_page_point(model, hover_page_position);
+            model
+                .update_hover_at(hover_position, &TestMeasurer)
+                .unwrap();
+            let thumb = model
+                .scene
+                .scrollbar_overlays()
+                .nth(1)
+                .expect("the hovered block scrollbar thumb is visible")
+                .rect;
+            let pointer_position = test_window_position_for_page_point(
+                model,
+                Point::new(
+                    thumb.origin.x + thumb.size.width * 0.5,
+                    thumb.origin.y + thumb.size.height * 0.5,
+                ),
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: pointer_position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.scrollbar_pointer_captured);
+            assert!(model.block_scrollbar_drag.is_some());
+            pointer_position
         }
 
         fn install_test_document_snapshot(model: &mut DemoModel) {
@@ -18101,6 +18186,80 @@ mod demo {
                 )
                 .unwrap();
             assert!(!model.scrollbar_pointer_captured);
+        }
+
+        #[test]
+        fn block_scrollbar_capture_cancels_on_keyboard_zoom() {
+            let mut model = rendered_model_with_html(BLOCK_SCROLLBAR_CAPTURE_HTML, 300.0);
+            let pointer_position = start_block_scrollbar_thumb_drag(&mut model);
+            let scene_generation = model.scene.generation();
+
+            let zoom = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::ZoomIn,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(zoom.redraw);
+            assert_ne!(model.scene.generation(), scene_generation);
+            assert!(!model.scrollbar_pointer_captured);
+            assert!(model.block_scrollbar_drag.is_none());
+            assert!(!model.primary_pointer_pressed);
+            let moved = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position: pointer_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(moved.input_outcome.is_some());
+        }
+
+        #[test]
+        fn block_scrollbar_capture_cancels_on_keyboard_navigation() {
+            let mut model = rendered_model_with_html_and_bidirectional_history(
+                BLOCK_SCROLLBAR_CAPTURE_HTML,
+                300.0,
+            );
+            start_block_scrollbar_thumb_drag(&mut model);
+
+            let forward = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Forward,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(forward.redraw);
+            assert_eq!(model.navigation.location().page, FixturePage::Details);
+            assert!(!model.scrollbar_pointer_captured);
+            assert!(model.block_scrollbar_drag.is_none());
+            assert!(!model.primary_pointer_pressed);
+        }
+
+        #[test]
+        fn block_scrollbar_capture_cancels_on_reload() {
+            let mut model = rendered_model_with_html(BLOCK_SCROLLBAR_CAPTURE_HTML, 300.0);
+            start_block_scrollbar_thumb_drag(&mut model);
+            let generation = model.navigation.generation();
+
+            assert!(model.reload(&TestMeasurer).unwrap());
+
+            assert_ne!(model.navigation.generation(), generation);
+            assert!(!model.scrollbar_pointer_captured);
+            assert!(model.block_scrollbar_drag.is_none());
+            assert!(!model.primary_pointer_pressed);
         }
 
         #[test]
