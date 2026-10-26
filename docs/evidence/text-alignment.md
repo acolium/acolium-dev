@@ -24,8 +24,8 @@ The inherited `text-align-last` subset accepts `auto`, `left`, `center`, `right`
 `auto` follows the block's `text-align` value, with `justify` resolving to start as described below.
 The supported `text-align` shorthand resets it to `auto`, and later declarations follow normal cascade
 order. Explicit values affect a block's final line and the line immediately before a mandatory break;
-earlier soft-wrapped lines keep `text-align`. Layout
-classifies mandatory breaks in reusable line-planner records, then shifts the selected text, image and
+earlier soft-wrapped lines keep `text-align`, except unexpandable justified lines use
+`text-align-last` as described below. Layout classifies mandatory breaks in reusable line-planner records, then shifts the selected text, image and
 inline-box fragments in place. Hit geometry follows those fragments; source ranges, wrapping, widths
 and line metrics remain unchanged. The mandatory-break field uses existing padding, so
 `PlannedTextLine` remains 12 bytes in this build. Flex-container text continues to use `text-align`.
