@@ -1133,6 +1133,7 @@ mod demo {
         rendered_page: Option<FixturePage>,
         rendered_document_revision: Option<(NavigationGeneration, u64)>,
         retained_document: Option<(NavigationGeneration, Document)>,
+        textarea_scroll_projection: HashMap<acro_foundation::NodeId, (NavigationGeneration, f32)>,
         pipeline_metrics: PipelineMetrics,
         pipeline_rebuild_count: usize,
         #[cfg(test)]
@@ -1182,6 +1183,7 @@ mod demo {
                 rendered_page: None,
                 rendered_document_revision: None,
                 retained_document: None,
+                textarea_scroll_projection: HashMap::new(),
                 pipeline_metrics: PipelineMetrics::default(),
                 pipeline_rebuild_count: 0,
                 #[cfg(test)]
@@ -2114,7 +2116,10 @@ mod demo {
             let region = self
                 .scene
                 .hit_test_text_input_region(page_position, Point::default())?;
-            let (_, document) = self.retained_document.as_ref()?;
+            let (generation, document) = self.retained_document.as_ref()?;
+            if Some(*generation) != self.document_generation {
+                return None;
+            }
             if !matches!(
                 document.node(region.node).map(|node| node.kind()),
                 Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("textarea")
@@ -2126,6 +2131,17 @@ mod demo {
                 .total_visual_line_count
                 .saturating_sub(visible_line_count);
             if maximum_top_visual_line == 0 {
+                return None;
+            }
+            let current_top = self
+                .textarea_scroll_projection
+                .get(&region.node)
+                .filter(|(projected_generation, _)| projected_generation == generation)
+                .map(|(_, offset)| *offset)
+                .or_else(|| document.textarea_scroll_top_visual_line_offset(region.node))?;
+            if (delta_y < 0.0 && current_top <= 0.0)
+                || (delta_y > 0.0 && current_top >= maximum_top_visual_line as f32)
+            {
                 return None;
             }
             let line_height = region
@@ -2147,6 +2163,33 @@ mod demo {
                 delta_visual_lines,
                 maximum_top_visual_line: u32::try_from(maximum_top_visual_line).ok()?,
             })
+        }
+
+        fn apply_accepted_textarea_scroll(&mut self, event: BrowserTaskEvent) {
+            let BrowserTaskEvent::TextareaScroll {
+                target,
+                delta_visual_lines,
+                maximum_top_visual_line,
+            } = event
+            else {
+                return;
+            };
+            let Some((generation, document)) = self.retained_document.as_ref() else {
+                return;
+            };
+            if Some(*generation) != self.document_generation {
+                return;
+            }
+            let current = self
+                .textarea_scroll_projection
+                .get(&target)
+                .filter(|(projected_generation, _)| projected_generation == generation)
+                .map(|(_, offset)| *offset)
+                .or_else(|| document.textarea_scroll_top_visual_line_offset(target));
+            let Some(current) = current else { return };
+            let next = (current + delta_visual_lines).clamp(0.0, maximum_top_visual_line as f32);
+            self.textarea_scroll_projection
+                .insert(target, (*generation, next));
         }
 
         fn scroll_by(&mut self, delta: Point, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
@@ -3911,6 +3954,15 @@ mod demo {
             preserve_interactions: bool,
             preserve_pressed_gesture: bool,
         ) {
+            self.textarea_scroll_projection
+                .retain(|target, (projection_generation, _)| {
+                    *projection_generation == generation
+                        && matches!(
+                            output.document.node(*target).map(|node| node.kind()),
+                            Some(NodeKind::Element(element))
+                                if element.tag_name.eq_ignore_ascii_case("textarea")
+                        )
+                });
             if self.recent_primary_click.is_some_and(|click| {
                 click.generation != generation
                     || !matches!(
@@ -5425,8 +5477,11 @@ mod demo {
             generation: NavigationGeneration,
             event: BrowserTaskEvent,
         ) -> Option<PageWorkerSubmitOutcome> {
-            self.submit_browser_task(BrowserTask::new(generation, event))
-                .map(|submission| submission.outcome)
+            let submission = self.submit_browser_task(BrowserTask::new(generation, event))?;
+            if submission.accepted {
+                self.model.apply_accepted_textarea_scroll(event);
+            }
+            Some(submission.outcome)
         }
 
         fn reserve_dispatch_result_id(&mut self) -> Option<u64> {
@@ -14749,7 +14804,7 @@ mod demo {
         }
 
         #[test]
-        fn reverse_fractional_scroll_uses_the_worker_offset_before_snapshot_publication() {
+        fn textarea_scroll_routing_tracks_fractional_offsets_and_boundaries() {
             let mut model = rendered_model_with_html(
                 "<textarea id='scroll-target' style='width:220px;height:40px'>one\ntwo\nthree\nfour\nfive\nsix\nseven\neight</textarea>",
                 800.0,
@@ -14815,6 +14870,11 @@ mod demo {
             worker_document
                 .scroll_textarea_visual_lines_by(target, first_delta, first_maximum as usize)
                 .expect("the worker document accepts the first delta");
+            model.apply_accepted_textarea_scroll(BrowserTaskEvent::TextareaScroll {
+                target,
+                delta_visual_lines: first_delta,
+                maximum_top_visual_line: first_maximum,
+            });
             assert!(
                 (worker_document
                     .textarea_scroll_top_visual_line_offset(target)
@@ -14824,6 +14884,11 @@ mod demo {
                     < f32::EPSILON
             );
             assert_eq!(
+                model.textarea_scroll_projection.get(&target).copied(),
+                Some((model.document_generation.unwrap(), first_delta)),
+                "accepted fractional tasks update the routing projection before a snapshot"
+            );
+            assert_eq!(
                 model
                     .retained_document
                     .as_ref()
@@ -14831,7 +14896,7 @@ mod demo {
                     .1
                     .textarea_scroll_top_visual_line_offset(target),
                 Some(0.0),
-                "the UI's retained snapshot has not observed the sub-row worker movement"
+                "the retained document remains the last published snapshot"
             );
 
             let BrowserTaskEvent::TextareaScroll {
@@ -14849,6 +14914,11 @@ mod demo {
             worker_document
                 .scroll_textarea_visual_lines_by(target, reverse_delta, reverse_maximum as usize)
                 .expect("the worker document accepts the reverse delta");
+            model.apply_accepted_textarea_scroll(BrowserTaskEvent::TextareaScroll {
+                target,
+                delta_visual_lines: reverse_delta,
+                maximum_top_visual_line: reverse_maximum,
+            });
             let expected_offset = first_delta + reverse_delta;
             assert!(expected_offset > 0.0);
             assert!(
@@ -14858,6 +14928,36 @@ mod demo {
                     - expected_offset)
                     .abs()
                     < f32::EPSILON
+            );
+
+            let return_to_top = -expected_offset;
+            worker_document
+                .scroll_textarea_visual_lines_by(target, return_to_top, maximum_top_visual_line)
+                .expect("the worker document accepts a return to the top");
+            model.apply_accepted_textarea_scroll(BrowserTaskEvent::TextareaScroll {
+                target,
+                delta_visual_lines: return_to_top,
+                maximum_top_visual_line: maximum_top_visual_line as u32,
+            });
+            assert!(
+                model
+                    .textarea_scroll_task(window_position, -delta_y)
+                    .is_none()
+            );
+
+            let to_bottom = maximum_top_visual_line as f32;
+            worker_document
+                .scroll_textarea_visual_lines_by(target, to_bottom, maximum_top_visual_line)
+                .expect("the worker document accepts a scroll to the bottom");
+            model.apply_accepted_textarea_scroll(BrowserTaskEvent::TextareaScroll {
+                target,
+                delta_visual_lines: to_bottom,
+                maximum_top_visual_line: maximum_top_visual_line as u32,
+            });
+            assert!(
+                model
+                    .textarea_scroll_task(window_position, delta_y)
+                    .is_none()
             );
         }
 
