@@ -1290,8 +1290,10 @@ mod demo {
                 }
                 PlatformEvent::RedrawRequested { .. } | PlatformEvent::CloseRequested { .. } => {}
                 PlatformEvent::PointerMoved { position, .. } => {
-                    if let Some(redraw) = self.scrollbar_pointer_moved(position, font)? {
-                        effects.redraw = redraw;
+                    if self.scrollbar_pointer_captured {
+                        effects.redraw = self
+                            .scrollbar_pointer_moved(position, font)?
+                            .unwrap_or(false);
                         return Ok(effects);
                     }
                     if self.pointer_over_viewport_scrollbar(position) {
@@ -1771,7 +1773,7 @@ mod demo {
                 }
                 PlatformEvent::PointerLeft { .. } => {
                     self.scrollbar_drag = None;
-                    self.scrollbar_pointer_captured = false;
+                    // Keep this press consumed until its matching primary release arrives.
                     self.chrome_pointer_over = false;
                     self.chrome_hover = None;
                     self.chrome_pressed_pointer = None;
@@ -6838,6 +6840,71 @@ mod demo {
                 )
                 .unwrap();
             assert!(model.scrollbar_drag.is_none());
+        }
+
+        #[test]
+        fn viewport_scrollbar_exit_suppresses_page_input_until_primary_release() {
+            let mut model = rendered_model(800.0);
+            model.test_page_coordinates = false;
+            model.content_height = 1200.0;
+            let metrics = model.metrics.unwrap();
+            let geometry = model
+                .viewport_scrollbar_layout(metrics)
+                .unwrap()
+                .vertical
+                .unwrap();
+            let scrollbar_position = Point::new(
+                geometry.thumb().origin.x + geometry.thumb().size.width * 0.5,
+                CHROME_HEIGHT + geometry.thumb().origin.y + geometry.thumb().size.height * 0.5,
+            );
+            let checkbox = fixture_checkbox_rect(&model);
+            let page_position = Point::new(
+                checkbox.origin.x + checkbox.size.width * 0.5,
+                CHROME_HEIGHT + checkbox.origin.y + checkbox.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: scrollbar_position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.scrollbar_pointer_captured);
+            model
+                .event(PlatformEvent::PointerLeft { window }, &TestMeasurer)
+                .unwrap();
+            assert!(model.scrollbar_pointer_captured);
+
+            let reentered = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: page_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(reentered.page_pointer_task.is_none());
+            let release = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: page_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(release.page_pointer_task.is_none());
+            assert!(!model.scrollbar_pointer_captured);
+            assert!(!model.primary_pointer_pressed);
         }
 
         fn seed_recent_primary_click(model: &mut DemoModel, target: NodeId, position: Point) {
