@@ -1445,6 +1445,13 @@ impl Document {
         }
     }
 
+    /// Returns live selectedness for an option in a supported single-select list.
+    #[must_use]
+    pub fn option_is_selected(&self, option_id: NodeId) -> Option<bool> {
+        let select_id = self.supported_single_select_for_option(option_id)?;
+        Some(self.select_selected_option(select_id) == Some(option_id))
+    }
+
     /// Returns the supported single-select options in tree order without allocating.
     ///
     /// This subset includes direct `option` children and direct `option` children of direct
@@ -1459,6 +1466,33 @@ impl Document {
             select_children: self.children(select_id),
             optgroup_children: None,
         })
+    }
+
+    fn supported_single_select_for_option(&self, option_id: NodeId) -> Option<NodeId> {
+        let option = self.node(option_id)?;
+        if !matches!(option.kind(), NodeKind::Element(element) if is_option_element(element)) {
+            return None;
+        }
+
+        let parent_id = option.parent()?;
+        let parent = self.node(parent_id)?;
+        let select_id = match parent.kind() {
+            NodeKind::Element(element) if element.tag_name.eq_ignore_ascii_case("select") => {
+                parent_id
+            }
+            NodeKind::Element(element) if is_optgroup_element(element) => {
+                let select_id = parent.parent()?;
+                matches!(
+                    self.node(select_id).map(Node::kind),
+                    Some(NodeKind::Element(select)) if select.tag_name.eq_ignore_ascii_case("select")
+                )
+                .then_some(select_id)?
+            }
+            _ => return None,
+        };
+        self.single_select_options(select_id)?
+            .any(|candidate| candidate == option_id)
+            .then_some(select_id)
     }
 
     /// Returns whether an option is directly disabled or disabled by its nearest `optgroup`.
@@ -1690,6 +1724,37 @@ impl Document {
             .expect("validated select has an option iterator")
             .find(|option_id| self.option_value(*option_id).as_deref() == Some(value));
         self.set_select_selected_option(select_id, selected_option)
+    }
+
+    /// Sets selectedness for an option in a supported single-select list.
+    ///
+    /// The write keeps content attributes unchanged. Clearing the selected option in a size-one
+    /// select follows the existing first-enabled fallback; listboxes can remain unselected.
+    pub fn set_option_selected(
+        &mut self,
+        option_id: NodeId,
+        selected: bool,
+    ) -> Result<bool, DomError> {
+        let select_id = self
+            .supported_single_select_for_option(option_id)
+            .ok_or(DomError::InvalidNode)?;
+        let current = self.select_selected_option(select_id);
+        let next = if selected {
+            Some(option_id)
+        } else if current != Some(option_id) {
+            current
+        } else if self.node(select_id).is_some_and(|node| {
+            matches!(node.kind(), NodeKind::Element(select)
+                if select_display_size_is_one(select))
+        }) {
+            self.single_select_options(select_id)
+                .and_then(|mut options| {
+                    options.find(|candidate| self.option_is_disabled(*candidate) == Some(false))
+                })
+        } else {
+            None
+        };
+        self.set_select_selected_option(select_id, next)
     }
 
     fn validate_supported_single_select(&self, select_id: NodeId) -> Result<(), DomError> {
@@ -5479,6 +5544,102 @@ mod tests {
         assert_eq!(
             document.select_value(default_select).as_deref(),
             Some("fallback")
+        );
+    }
+
+    #[test]
+    fn option_selected_reflection_uses_supported_single_select_state() {
+        let mut document = Document::new();
+        let select = document
+            .create_element("select", vec![Attribute::new("size", "2")])
+            .unwrap();
+        let first = document
+            .create_element("option", vec![Attribute::new("selected", "")])
+            .unwrap();
+        let group = document.create_element("optgroup", Vec::new()).unwrap();
+        let grouped = document.create_element("option", Vec::new()).unwrap();
+        let nested_group = document.create_element("optgroup", Vec::new()).unwrap();
+        let nested = document.create_element("option", Vec::new()).unwrap();
+        let disabled_group = document
+            .create_element("optgroup", vec![Attribute::new("disabled", "")])
+            .unwrap();
+        let disabled = document.create_element("option", Vec::new()).unwrap();
+        let outside = document.create_element("option", Vec::new()).unwrap();
+        document.append_child(document.root(), select).unwrap();
+        document.append_child(select, first).unwrap();
+        document.append_child(select, group).unwrap();
+        document.append_child(group, grouped).unwrap();
+        document.append_child(group, nested_group).unwrap();
+        document.append_child(nested_group, nested).unwrap();
+        document.append_child(select, disabled_group).unwrap();
+        document.append_child(disabled_group, disabled).unwrap();
+        document.append_child(document.root(), outside).unwrap();
+
+        assert_eq!(document.option_is_selected(first), Some(true));
+        assert_eq!(document.option_is_selected(grouped), Some(false));
+        assert_eq!(document.option_is_selected(nested), None);
+        assert_eq!(document.option_is_selected(disabled), Some(false));
+        assert_eq!(document.option_is_selected(outside), None);
+        let initial_revision = document.mutation_revision();
+        let initial_snapshot = document.clone();
+
+        assert_eq!(document.set_option_selected(grouped, true), Ok(true));
+        assert_eq!(document.mutation_revision(), initial_revision + 1);
+        assert_eq!(document.select_selected_option(select), Some(grouped));
+        assert_eq!(document.option_is_selected(first), Some(false));
+        assert_eq!(document.option_is_selected(grouped), Some(true));
+        assert_eq!(document.has_element_attribute(first, "selected"), Ok(true));
+        assert_eq!(
+            document.has_element_attribute(grouped, "selected"),
+            Ok(false)
+        );
+        assert_eq!(initial_snapshot.select_selected_option(select), Some(first));
+        assert_eq!(initial_snapshot.option_is_selected(first), Some(true));
+
+        assert_eq!(document.set_option_selected(disabled, true), Ok(true));
+        assert_eq!(document.option_is_selected(grouped), Some(false));
+        assert_eq!(document.option_is_selected(disabled), Some(true));
+        assert_eq!(document.set_option_selected(disabled, false), Ok(true));
+        assert_eq!(document.select_selected_option(select), None);
+        assert_eq!(document.option_is_selected(disabled), Some(false));
+        assert_eq!(document.has_element_attribute(first, "selected"), Ok(true));
+        assert_eq!(
+            document.set_option_selected(outside, true),
+            Err(DomError::InvalidNode)
+        );
+        assert_eq!(
+            document.set_option_selected(nested, true),
+            Err(DomError::InvalidNode)
+        );
+
+        let multiple = document
+            .create_element("select", vec![Attribute::new("multiple", "")])
+            .unwrap();
+        let multiple_option = document.create_element("option", Vec::new()).unwrap();
+        document.append_child(document.root(), multiple).unwrap();
+        document.append_child(multiple, multiple_option).unwrap();
+        assert_eq!(document.option_is_selected(multiple_option), None);
+        assert_eq!(
+            document.set_option_selected(multiple_option, true),
+            Err(DomError::InvalidNode)
+        );
+
+        let dropdown = document.create_element("select", Vec::new()).unwrap();
+        let dropdown_first = document.create_element("option", Vec::new()).unwrap();
+        let dropdown_second = document
+            .create_element("option", vec![Attribute::new("selected", "")])
+            .unwrap();
+        document.append_child(document.root(), dropdown).unwrap();
+        document.append_child(dropdown, dropdown_first).unwrap();
+        document.append_child(dropdown, dropdown_second).unwrap();
+        assert_eq!(
+            document.set_option_selected(dropdown_second, false),
+            Ok(true)
+        );
+        assert_eq!(
+            document.select_selected_option(dropdown),
+            Some(dropdown_first),
+            "a size-one select keeps its first enabled fallback"
         );
     }
 

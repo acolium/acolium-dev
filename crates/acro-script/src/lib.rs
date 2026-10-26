@@ -4104,6 +4104,121 @@ mod tests {
     }
 
     #[test]
+    fn single_select_option_selected_reflects_live_dom_state() {
+        let mut document = Document::new();
+        let select = document
+            .create_element(
+                "select",
+                vec![Attribute::new("id", "choices"), Attribute::new("size", "2")],
+            )
+            .expect("select fits document limits");
+        let first = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "first"),
+                    Attribute::new("selected", ""),
+                ],
+            )
+            .expect("first option fits document limits");
+        let group = document
+            .create_element("optgroup", Vec::new())
+            .expect("option group fits document limits");
+        let grouped = document
+            .create_element("option", vec![Attribute::new("id", "grouped")])
+            .expect("grouped option fits document limits");
+        let nested_group = document
+            .create_element("optgroup", Vec::new())
+            .expect("nested option group fits document limits");
+        let nested = document
+            .create_element("option", vec![Attribute::new("id", "nested")])
+            .expect("nested option fits document limits");
+        let disabled_group = document
+            .create_element("optgroup", vec![Attribute::new("disabled", "")])
+            .expect("disabled option group fits document limits");
+        let disabled = document
+            .create_element("option", vec![Attribute::new("id", "disabled")])
+            .expect("disabled option fits document limits");
+        let outside = document
+            .create_element("option", vec![Attribute::new("id", "outside")])
+            .expect("outside option fits document limits");
+        let multiple = document
+            .create_element(
+                "select",
+                vec![
+                    Attribute::new("id", "multiple"),
+                    Attribute::new("multiple", ""),
+                ],
+            )
+            .expect("multiple select fits document limits");
+        let multiple_option = document
+            .create_element("option", vec![Attribute::new("id", "multiple-option")])
+            .expect("multiple option fits document limits");
+        let div = document
+            .create_element("div", vec![Attribute::new("id", "other")])
+            .expect("div fits document limits");
+        document
+            .append_child(document.root(), select)
+            .expect("select is detached");
+        document
+            .append_child(select, first)
+            .expect("first option is detached");
+        document
+            .append_child(select, group)
+            .expect("option group is detached");
+        document
+            .append_child(group, grouped)
+            .expect("grouped option is detached");
+        document
+            .append_child(group, nested_group)
+            .expect("nested option group is detached");
+        document
+            .append_child(nested_group, nested)
+            .expect("nested option is detached");
+        document
+            .append_child(select, disabled_group)
+            .expect("disabled option group is detached");
+        document
+            .append_child(disabled_group, disabled)
+            .expect("disabled option is detached");
+        document
+            .append_child(document.root(), outside)
+            .expect("outside option is detached");
+        document
+            .append_child(document.root(), multiple)
+            .expect("multiple select is detached");
+        document
+            .append_child(multiple, multiple_option)
+            .expect("multiple option is detached");
+        document
+            .append_child(document.root(), div)
+            .expect("div is detached");
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "const select = document.getElementById('choices'); const first = document.getElementById('first'); const grouped = document.getElementById('grouped'); const disabled = document.getElementById('disabled'); const outside = document.getElementById('outside'); const nested = document.getElementById('nested'); const multipleOption = document.getElementById('multiple-option'); const div = document.getElementById('other'); let events = 0; select.addEventListener('input', () => events++); select.addEventListener('change', () => events++); const initial = `${first.selected}|${grouped.selected}|${disabled.selected}|${select.selectedIndex}`; grouped.selected = 'yes'; const afterGroup = `${first.selected}|${grouped.selected}|${select.selectedIndex}|${first.hasAttribute('selected')}|${grouped.hasAttribute('selected')}`; disabled.selected = true; const afterDisabled = `${grouped.selected}|${disabled.selected}|${select.selectedIndex}`; disabled.selected = false; const afterClear = `${first.selected}|${grouped.selected}|${disabled.selected}|${select.selectedIndex}`; const unsupported = !('selected' in outside) && outside.selected === undefined && !('selected' in nested) && !('selected' in multipleOption) && !('selected' in div); `${initial}|${afterGroup}|${afterDisabled}|${afterClear}|${events}|${unsupported}`"
+            ),
+            Ok(ScriptValue::String(
+                "true|false|false|0|false|true|1|true|false|false|true|2|false|false|false|-1|0|true".into()
+            ))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.select_selected_index(select)),
+            Ok(Some(-1))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.has_element_attribute(first, "selected")),
+            Ok(Ok(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.has_element_attribute(grouped, "selected")),
+            Ok(Ok(false))
+        );
+    }
+
+    #[test]
     fn textarea_value_property_normalizes_line_endings_without_changing_children() {
         let mut document = Document::new();
         let textarea = document

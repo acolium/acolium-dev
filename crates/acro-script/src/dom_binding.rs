@@ -598,9 +598,11 @@ const DOM_BOOTSTRAP: &str = r#"
     const cached = cachedRef === undefined ? undefined : apply(weakRefDeref, cachedRef, []);
     if (cached !== undefined) return cached;
 
-    const prototype = bridge.supportsSelect(handle)
-      ? selectNodePrototype
-      : bridge.supportsElementName(handle) ? nameNodePrototype : nodePrototype;
+    const prototype = bridge.supportsOptionSelection(handle)
+      ? optionNodePrototype
+      : bridge.supportsSelect(handle)
+        ? selectNodePrototype
+        : bridge.supportsElementName(handle) ? nameNodePrototype : nodePrototype;
     const node = objectCreate(prototype);
     handles.set(node, handle);
     apply(cacheSet, wrappers, [handle.node, new weakRef(node)]);
@@ -797,6 +799,15 @@ const DOM_BOOTSTRAP: &str = r#"
     }
   });
   freeze(selectNodePrototype);
+
+  const optionNodePrototype = objectCreate(nodePrototype);
+  objectDefineProperties(optionNodePrototype, {
+    selected: {
+      get() { return bridge.optionSelected(handleFor(this)); },
+      set(value) { bridge.setOptionSelected(handleFor(this), !!value); }
+    }
+  });
+  freeze(optionNodePrototype);
 
   const document = Object.freeze({
     getElementById(id) { return wrap(bridge.getElementById(String(id))); }
@@ -1571,6 +1582,42 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "supportsOptionSelection",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                element_supports_option_selection(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "optionSelected",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                read_option_selected(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "setOptionSelected",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, selected: bool| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    set_option_selected(&state, handle, selected)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "elementName",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -2192,6 +2239,38 @@ fn element_supports_select_reflection(
     Ok(document
         .select_selected_option_is_dirty(handle.node_id)
         .is_some())
+}
+
+fn element_supports_option_selection(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<bool, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    Ok(document.option_is_selected(handle.node_id).is_some())
+}
+
+fn read_option_selected(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<bool, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    document
+        .option_is_selected(handle.node_id)
+        .ok_or(DocumentBindingError::WrongNodeKind)
+}
+
+fn set_option_selected(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    selected: bool,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    checked_document_mut(&mut state, handle)?
+        .set_option_selected(handle.node_id, selected)
+        .map(|_| ())
+        .map_err(DocumentBindingError::Dom)
 }
 
 fn element_supports_name_reflection(
