@@ -949,13 +949,12 @@ pub enum TextDirection {
     RightToLeft,
 }
 
-/// One positioned glyph in a font-shaped run. Advances and offsets use CSS pixels.
+/// One positioned glyph in a horizontal font-shaped run. Advances and offsets use CSS pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShapedGlyph {
     pub glyph_id: u32,
     pub cluster: TextRange,
     pub x_advance: f32,
-    pub y_advance: f32,
     pub x_offset: f32,
     pub y_offset: f32,
 }
@@ -1252,6 +1251,11 @@ mod tests {
     }
 
     #[test]
+    fn shaped_glyph_storage_is_24_bytes() {
+        assert_eq!(std::mem::size_of::<ShapedGlyph>(), 24);
+    }
+
+    #[test]
     fn source_ids_resolve_and_resource_storage_is_observable() {
         let mut builder = TextResourcesBuilder::default();
         let first = builder.push("hello").unwrap();
@@ -1308,7 +1312,6 @@ mod tests {
                     glyph_id: 42,
                     cluster: TextRange { start: 1, len: 3 },
                     x_advance: 12.0,
-                    y_advance: 0.0,
                     x_offset: 0.0,
                     y_offset: 0.0,
                 }],

@@ -10548,7 +10548,6 @@ mod tests {
                 glyph_id: 1,
                 cluster: ligature_range,
                 x_advance: 10.0,
-                y_advance: 0.0,
                 x_offset: 0.0,
                 y_offset: 0.0,
             }];
@@ -10557,7 +10556,6 @@ mod tests {
                     glyph_id: 2,
                     cluster: TextRange { start: 2, len: 1 },
                     x_advance: 6.0,
-                    y_advance: 0.0,
                     x_offset: 0.0,
                     y_offset: 0.0,
                 });
@@ -10631,7 +10629,6 @@ mod tests {
                         glyph_id: 1,
                         cluster: range,
                         x_advance: 8.0,
-                        y_advance: 0.0,
                         x_offset: 0.0,
                         y_offset: 0.0,
                     }],
@@ -10700,7 +10697,6 @@ mod tests {
                         len: (end - start) as u32,
                     },
                     x_advance: 8.0,
-                    y_advance: 0.0,
                     x_offset: 0.0,
                     y_offset: 0.0,
                 })

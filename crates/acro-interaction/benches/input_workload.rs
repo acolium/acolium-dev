@@ -109,7 +109,6 @@ fn build_mixed_bidi_shaped_line(graphemes: usize) -> Scene {
                 len: 1,
             },
             x_advance: 1.0,
-            y_advance: 0.0,
             x_offset: 0.0,
             y_offset: 0.0,
         })
@@ -122,7 +121,6 @@ fn build_mixed_bidi_shaped_line(graphemes: usize) -> Scene {
                 len: 'א'.len_utf8() as u32,
             },
             x_advance: 1.0,
-            y_advance: 0.0,
             x_offset: 0.0,
             y_offset: 0.0,
         })

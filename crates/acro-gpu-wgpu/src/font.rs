@@ -641,7 +641,6 @@ fn shape_with_face(
                     len: cluster_end.saturating_sub(cluster_start),
                 },
                 x_advance,
-                y_advance: position.y_advance as f32 * scale,
                 x_offset: position.x_offset as f32 * scale,
                 y_offset: position.y_offset as f32 * scale,
             }
