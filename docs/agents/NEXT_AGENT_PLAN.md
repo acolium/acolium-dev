@@ -2,7 +2,67 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27
+## Latest handover — 2026-10-27 (collapsed single-select keyboard defaults)
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Parent before this handover: `5d2a4d5` (`docs: record native acceptance limitation`).
+- No pull request exists; do not push or create one without explicit authorization.
+- The size-one select source/evidence change in this handover is locally committed; record its resulting commit identity and GPT-6 Luna High review in the next handover update.
+
+### Target pursued and completed
+
+- Supported enabled single-selects whose display size is one now enter sequential Tab order and retain focus across same-document style rebuilds.
+- ArrowUp/ArrowDown move to the adjacent enabled option, while Home/End choose the first/last enabled option. The existing bounded worker applies these defaults only after a correlated uncanceled keydown, skips directly disabled options and disabled optgroups, and emits `input` followed by `change` only when selectedness changes.
+- Existing visible-listbox pointer, arrow, Home/End and chunked type-ahead behavior remains unchanged. Collapsed popup UI, pointer option picking, PageUp/PageDown, multiple select, and native input acceptance remain unsupported or unverified.
+- The DOM exposes `Document::select_is_display_size_one` for the bounded supported single-select subset. Evidence is in [select interaction evidence](../evidence/select-listbox-interaction.md), [DOM/HTML architecture](../architecture/02-dom-and-html.md) and the Phase 9 roadmap.
+
+### Verification actually performed
+
+- `cargo fmt --all -- --check` passed.
+- Focused Rust tests passed for `single_select_clean_defaults_follow_selected_attributes_and_size`, `size_one_select_keyboard_defaults_respect_cancellation_and_disabled_options`, `listbox_pointer_and_arrow_selection_skip_disabled_options_and_dispatch_events`, `size_one_select_is_a_tab_stop_and_arrow_keys_change_its_selection`, and `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint`.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` exited 0, including all workspace/example tests, 188 interactive-demo tests, two native-render tests, strict Clippy, formatting and the no-hosted-CI guard.
+- The worker regression observed prevented ArrowDown leaving selection/events unchanged; the next ArrowDown skipped a disabled option and recorded `input` before `change`; another boundary ArrowDown was a no-op. Home, End and ArrowUp updated selection and preserved event order.
+- `tabindex` ordering and parser-prefix evidence remains covered by the previous handover and its reviewed commits.
+
+### Verification not performed
+
+- Native packaged-app interaction with a display-size-one select, physical keyboard/pointer delivery, Windows/Linux behavior, accessibility-tree support, complete CSS 3.0/ES2026 conformance, or the collapsed popup path.
+- The packaged preview build and LaunchServices launch passed on `8e3213a`, but CUA binding to the running app timed out by bundle identifier and absolute path. See [native interaction evidence](../evidence/native-interaction-2026-10-25.md); no native input result is claimed.
+
+### Before/after observations
+
+- Before this change, only the visible `size > 1` listbox was a supported sequential select focus candidate and the worker's arrow/Home/End selection helper rejected size-one selects. After it, size-one selects use the shared bounded focus and selectedness paths, including cancellation and worker snapshot propagation.
+- The fixture's existing listbox was changed to `size=1` in the deterministic demo regression. The app's visible fixture still does not include a collapsed select UI, and no popup is implemented.
+
+### Known limitations / risks
+
+- The work extends only the trusted fixture's keyboard defaults and focus preservation. It does not implement a collapsed control display/picker, pointer option selection, type-ahead for size-one selects, general form control behavior, or assistive-technology semantics.
+- The repository remains far from complete CSS 3.0, ES2026 or production-browser readiness.
+
+### Why this bounded target ended
+
+- The size-one focus/keyboard slice passed focused tests and the full local gate. Continue with the next bounded trusted-fixture input path; native UI evidence is currently blocked by the CUA attachment timeout, not by source-level test availability.
+
+### Next bounded target
+
+Extend the existing chunked committed-text type-ahead path to enabled display-size-one single-selects. Reuse the eight pending text-commit slots, 8,000-byte assembled-value cap, commit ID/target/count/order validation, same-target uncanceled `Other` keydown requirement, disabled-option skipping, and no-event behavior for incomplete, malformed, canceled, unmatched and unchanged commits. Preserve listbox behavior and keep prefix accumulation across separate commits unsupported. The collapsed popup remains a later separate target.
+
+### Invariants and planned sequence
+
+- Preserve the size-one keyboard contract from this target: DOM focus order, restyle focus retention, correlated cancellation, disabled-option filtering, boundary no-ops, selectedness sidecar ownership, snapshots and event order.
+- Preserve current listbox click/keyboard/type-ahead semantics and the existing fixed queue/text budgets; do not allocate unbounded prefix state or combine distinct text commits.
+- First inspect `focused_listbox_target`, `ListboxTypeahead`, `listbox_typeahead_option_index` and the pending-text-commit validation in `crates/acro-platform-macos/examples/interactive_demo.rs` and `crates/acro-browser/src/task_runner.rs`. Add one size-one fixture regression for complete commits and malformed/canceled inputs, then run focused tests and the full local gate.
+- Review the exact commit diff with a fresh GPT-6 Luna High subagent before making the next commit.
+- Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization.
+
+### PR / CI constraints
+
+- Do not create a new PR without explicit human instruction.
+- Do not add hosted CI without explicit human instruction.
+
+## Historical handover — 2026-10-27 (tabindex ordering and native acceptance attempt)
 
 ### Repository state
 

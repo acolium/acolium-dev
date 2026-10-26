@@ -8,6 +8,10 @@ An enabled visible listbox contributes one DOM-order Tab stop. Shift+Tab follows
 
 The selectedness model follows the bounded single-select subset of the [HTML Standard select element](https://html.spec.whatwg.org/multipage/form-elements.html#the-select-element). This does not claim full form-control conformance.
 
+## Collapsed display-size-one keyboard subset
+
+Enabled supported single-selects whose display size is one now enter sequential Tab order. The trusted fixture applies ArrowUp/ArrowDown to the adjacent enabled option and Home/End to the first/last enabled option. The option search skips directly disabled options and options in disabled optgroups, stops at selection boundaries, and runs only after the same-target keydown returns uncanceled. A changed selection updates the document-owned sidecar and dispatches `input` then `change`; canceled keydowns and unchanged selections dispatch neither event. The size-one target remains focused across the selection snapshot and same-document restyle. This slice has no collapsed popup or pointer option picking; physical native keyboard acceptance is unverified.
+
 ## Before and after
 
 Before the first listbox slice, DOM selectedness and script reflection existed only for direct options, and the trusted fixture had no visible listbox, focus stop, pointer/keyboard default action or user-generated `input`/`change` sequence. DOM value/index reflection and user routes now include direct options inside direct `optgroup` children. The fixture preserves focus across interaction restyles, updates selection after pointer, arrow, Home/End and committed-text defaults without moving the page text caret, and paints the selected option from the resulting snapshot.
@@ -25,6 +29,8 @@ The `option.selected` reflection regression passes focused DOM and script tests.
 The wrapper-lifecycle regression verifies that cached frozen wrappers lose and regain `.selected` and `.selectedIndex` when `multiple` changes, using `setAttribute`, `toggleAttribute` and `removeAttribute`; a frozen option still writes live selectedness after it returns to the supported subset.
 
 The CSS `:checked` regression covers clean last-selected-attribute state and dirty programmatic selection moving between a direct option and an option inside a direct `optgroup`. It verifies that only the live selected option remains checked in both directions. A malformed-wrapper regression preserves the existing last-selected-attribute behavior for unsupported descendant options. The grouped interaction regression covers disabled-optgroup click suppression, grouped pointer and keyboard selection, type-ahead skipping disabled group options, event order and live selected-option state.
+
+The size-one keyboard follow-up passed the focused DOM display-size query, browser-worker key-default and interactive-demo Tab/selection tests. It verifies canceled-keydown suppression, disabled-option skipping, boundary no-ops, `input`/`change` ordering, sequential focus inclusion and focus retention across worker snapshots. The full local gate is recorded in the latest handover; no native size-one-select input result is claimed.
 
 The Application Run compiled and launched the interactive demo with `--verify-interactions`. The desktop accessibility bridge could not bind the raw example process, and macOS reported a LaunchServices notification failure and invalid HID service connection; no native key or pointer action was observed. No performance improvement is claimed. Matching creates no temporary label or prefix strings; option and text-prefix scans are bounded by the document's node and payload limits and run only for committed listbox input. Deterministic tests do not establish physical keyboard or mouse acceptance.
 

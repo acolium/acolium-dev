@@ -5612,6 +5612,7 @@ mod demo {
                 || is_checkbox_element(element)
                 || is_radio_element(element)
                 || document.select_is_listbox(node_id) == Some(true)
+                || document.select_is_display_size_one(node_id) == Some(true)
                 || is_text_control_element(element))
             && document.supported_form_control_is_disabled(node_id) != Some(true)
     }
@@ -5716,7 +5717,9 @@ mod demo {
         if is_radio_element(element) {
             return Some(PageFocusKind::Radio);
         }
-        if document.select_is_listbox(target) == Some(true) {
+        if document.select_is_listbox(target) == Some(true)
+            || document.select_is_display_size_one(target) == Some(true)
+        {
             return Some(PageFocusKind::Select);
         }
         is_text_control_element(element).then_some(PageFocusKind::TextInput)
@@ -13027,6 +13030,70 @@ mod demo {
                 assert_eq!(model.focus_target(), expected_focus);
                 assert_eq!(model.chrome_focus, expected_chrome_focus);
                 assert_eq!(model.rendered_focus_target, expected_focus);
+            }
+        }
+
+        #[test]
+        fn size_one_select_is_a_tab_stop_and_arrow_keys_change_its_selection() {
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let mut model = rendered_model(800.0);
+            let select = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-listbox",
+            )
+            .unwrap();
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_element_attribute_value(select, "size", "1")
+                .unwrap();
+            model.refresh_page_focus_candidates();
+            assert_eq!(
+                model.page_focus_kind_for_target(select),
+                Some(PageFocusKind::Select)
+            );
+            assert!(
+                model
+                    .page_focus_candidates
+                    .iter()
+                    .any(|candidate| candidate.target == select)
+            );
+            tab_to_keyboard_control(&mut model, select);
+            assert_eq!(model.focus_target(), Some(select));
+
+            let mut application = InteractiveDemo {
+                model,
+                event_loop_waker: Some(Arc::new(move || {
+                    let _ = wake_sender.try_send(());
+                })),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            assert_eq!(application.model.focus_target(), Some(select));
+
+            for (key, expected_index, expected_status) in [
+                (KeyboardKey::ArrowDown, 2, "Listbox change: evening (2)"),
+                (KeyboardKey::ArrowUp, 0, "Listbox change: morning (0)"),
+            ] {
+                let effects = application
+                    .model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window: WindowId::new(1),
+                            key,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                application.submit_page_task(effects.page_keydown_task.unwrap());
+                apply_next_worker_snapshot(&mut application, &wake_receiver);
+                let document = &application.model.retained_document.as_ref().unwrap().1;
+                assert_eq!(document.select_selected_index(select), Some(expected_index));
+                assert_eq!(fixture_status_text(&application.model), expected_status);
+                assert_eq!(application.model.focus_target(), Some(select));
             }
         }
 

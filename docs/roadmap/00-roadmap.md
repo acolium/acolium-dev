@@ -82,6 +82,8 @@ The `acro-interaction` controller and macOS event adapter support typed link req
 
 The trusted-fixture preview's 48-pixel toolbar now includes page zoom controls at logical viewport widths of at least 640 pixels: zoom out, current-percent/reset and zoom in. Pointer and keyboard activation use the existing bounded zoom policy; the controls disappear at narrower widths. This improves the local demo's usability but does not move the next milestone beyond the explicitly limited macOS browsing preview.
 
+The trusted fixture now puts enabled display-size-one single-selects in sequential focus order and supports uncanceled ArrowUp/ArrowDown/Home/End selection through the bounded page worker. Disabled options are skipped; a changed selection dispatches `input` then `change`, while cancellation and boundary no-ops preserve state. Same-document restyles retain focus. The collapsed-select popup, pointer option picking, PageUp/PageDown, multiple selection and native input acceptance remain unsupported or unverified. See [single-select interaction evidence](../evidence/select-listbox-interaction.md).
+
 ## Phase 10 — security/process architecture — planned
 Origin/site isolation policy, sandbox/process model, IPC schema, permissions, mixed content/CSP/CORS, certificate UI, crash containment and untrusted parser hardening.
 

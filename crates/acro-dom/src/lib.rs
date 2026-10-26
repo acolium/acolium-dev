@@ -1555,6 +1555,15 @@ impl Document {
         is_supported_single_select(select).then(|| select_display_size_is_listbox(select))
     }
 
+    /// Returns whether a supported single-select has display size one.
+    #[must_use]
+    pub fn select_is_display_size_one(&self, select_id: NodeId) -> Option<bool> {
+        let NodeKind::Element(select) = self.node(select_id)?.kind() else {
+            return None;
+        };
+        is_supported_single_select(select).then(|| select_display_size_is_one(select))
+    }
+
     /// Returns a supported single-select's selected index, or `-1` when no option is selected.
     #[must_use]
     pub fn select_selected_index(&self, select_id: NodeId) -> Option<i32> {
@@ -5866,6 +5875,20 @@ mod tests {
         assert_eq!(document.select_is_listbox(oversized_size), Some(true));
         assert_eq!(document.select_is_listbox(zero_size), Some(false));
         assert_eq!(document.select_is_listbox(invalid_size), Some(false));
+        assert_eq!(document.select_is_display_size_one(select), Some(false));
+        assert_eq!(
+            document.select_is_display_size_one(default_size),
+            Some(true)
+        );
+        assert_eq!(
+            document.select_is_display_size_one(oversized_size),
+            Some(false)
+        );
+        assert_eq!(document.select_is_display_size_one(zero_size), Some(false));
+        assert_eq!(
+            document.select_is_display_size_one(invalid_size),
+            Some(true)
+        );
 
         assert_eq!(document.set_select_selected_index(select, 0), Ok(true));
         document
