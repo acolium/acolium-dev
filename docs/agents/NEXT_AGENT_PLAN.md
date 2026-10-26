@@ -7,7 +7,7 @@ Date: 2026-10-27
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Head before this handover: `2b53399` (`interaction: order keyboard focus by tabindex`), parent `d4445d1`.
+- Head before this handover: `e455cac` (`test: cover tabindex integer prefix parsing`), parent `60fe460`.
 - No pull request exists; do not push or create one without explicit authorization.
 
 ### Target pursued and completed
@@ -15,13 +15,15 @@ Date: 2026-10-27
 - Added bounded sequential `tabindex` ordering for the interactive demo's existing focus candidates. Positive values sort before DOM-order defaults, equal values retain DOM order, negative values leave sequential traversal while preserving pointer focus, and radio groups contribute one stop using their checked eligible member or first eligible fallback. Only that representative's value orders the stop; radio arrow navigation remains in DOM order.
 - `2b533990758649811ca4b00dfc2fbd506a6d09e9` implements the behavior and reusable order-index scratch. A fresh GPT-6 Luna High exact-commit review found no actionable implementation findings.
 - `d4445d1` clarified the representative-only radio policy and added checked/fallback and mixed-value coverage. Its fresh GPT-6 Luna High review found no actionable findings.
-- This handover correction updates the architecture, roadmap and evidence statements that were stale after the implementation. Record this documentation commit's identity and review outcome in the next handover update.
+- `60fe460` updated the architecture, roadmap and evidence statements after implementation. Its fresh review flagged wording that could imply all digit-suffixed values were parse errors. The HTML integer parsing algorithm confirms that the supported parser consumes a digit prefix and ignores a later non-digit.
+- `e455cac45d81a2c63e15824de43aa5e7f8ad48b3` added a regression for `tabindex="1trailing"` and clarified the docs. Its fresh GPT-6 Luna High review confirmed the parser/docs match the standard and requested that this handover record the regression's verification; this update does so.
+- This handover also records its own commit identity and review in the next handover update.
 
 ### Verification actually performed
 
-- Three focused `tabindex_` interactive-demo tests passed.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` exited 0 on the implementation commit, including workspace checks/tests, 187 interactive-demo tests, two native-render tests and strict Clippy.
-- `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed. Render smoke was not run because this change does not alter rendered output.
+- The focused `tabindex_orders_supported_candidates_and_keeps_dom_order_for_ties_and_defaults` test passed after it gained the digit-prefix case.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` exited 0 on `e455cac`, including workspace checks/tests, 187 interactive-demo tests, two native-render tests and strict Clippy.
+- `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed on the correction. Render smoke was not run because it changes no rendering behavior.
 - The new reusable `u32` order-index vector adds at most 256 KiB of logical scratch at 65,536 nodes; all focus-index scratch is at most 1,572,864 bytes before vector headers, capacity slack and allocator overhead.
 
 ### Verification not performed
@@ -32,7 +34,7 @@ Date: 2026-10-27
 ### Before/after observations
 
 - Before `2b53399`, the supported candidate set traversed in DOM preorder without using `tabindex`. After it, supported candidates use positive-value ordering, DOM-order ties and default order; negative values are skipped by sequential traversal but retain pointer-focus routing. Radio groups still occupy one stop, and arrow-key order does not change.
-- Deterministic behavior and the full local gate pass. No current-head native input result is claimed.
+- The parser's existing digit-prefix behavior is now explicit and covered: `1trailing` orders as positive one, while a value with no digit prefix uses default order. The focused regression and full local gate pass; no current-head native input result is claimed.
 
 ### Known limitations / risks
 
