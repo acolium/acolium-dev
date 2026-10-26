@@ -1241,6 +1241,37 @@ impl PageTaskRunner {
                     }
                 }
             }
+            if !activation_click_canceled {
+                let reset_activation_target = activation_target.or(click_target);
+                let reset_form = reset_activation_target.and_then(|target| {
+                    runtime
+                        .with_document(|document| {
+                            document.reset_button_form_owner_for_activation(target)
+                        })
+                        .ok()
+                        .flatten()
+                });
+                if let Some(form) = reset_form {
+                    match runtime.dispatch_form_reset_with_outcome(form) {
+                        Ok(outcome) if outcome.listener_error => {
+                            self.dispatch_diagnostics.record_error(task.event(), false);
+                        }
+                        Ok(_) => {}
+                        Err(error) => {
+                            let interrupted = error == ScriptError::Interrupted;
+                            self.dispatch_diagnostics
+                                .record_error(task.event(), interrupted);
+                            if interrupted {
+                                return self.retire_for_task_failure(
+                                    task,
+                                    0,
+                                    TaskRuntimeRetirementReason::Interrupted,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
             if let Some(target) = double_click_target {
                 let double_click = if let Some(position) = task.event().client_position() {
                     runtime
@@ -1698,6 +1729,52 @@ mod tests {
         (document, label, checkbox, status_text)
     }
 
+    fn document_with_reset_button() -> (Document, NodeId, NodeId, NodeId, NodeId, NodeId) {
+        let mut document = Document::new();
+        let owner = document
+            .create_element("form", vec![Attribute::new("id", "owner")])
+            .expect("owner form fits default document limits");
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "field"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "seed"),
+                ],
+            )
+            .expect("text input fits default document limits");
+        let ancestor = document
+            .create_element("form", vec![Attribute::new("id", "ancestor")])
+            .expect("ancestor form fits default document limits");
+        let button = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "reset"),
+                    Attribute::new("type", "button"),
+                ],
+            )
+            .expect("button fits default document limits");
+        let child = document
+            .create_element("span", vec![Attribute::new("id", "child")])
+            .expect("button content fits default document limits");
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("status fits default document limits");
+        let status_text = document
+            .create_text("Ready")
+            .expect("status text fits default document limits");
+        document.append_child(document.root(), owner).unwrap();
+        document.append_child(owner, input).unwrap();
+        document.append_child(document.root(), ancestor).unwrap();
+        document.append_child(ancestor, button).unwrap();
+        document.append_child(button, child).unwrap();
+        document.append_child(document.root(), status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        (document, owner, input, button, child, status_text)
+    }
+
     fn dispatch_page_click(
         task: BrowserTask,
         runtime: &mut ScriptRuntime,
@@ -1706,7 +1783,8 @@ mod tests {
             BrowserTaskEvent::Click { target }
             | BrowserTaskEvent::ClickWithPosition { target, .. }
             | BrowserTaskEvent::ClickAndDoubleClick { target, .. }
-            | BrowserTaskEvent::ClickAndDoubleClickWithPosition { target, .. } => target,
+            | BrowserTaskEvent::ClickAndDoubleClickWithPosition { target, .. }
+            | BrowserTaskEvent::KeyboardActivate { target, .. } => target,
             _ => return PageTaskDispatchOutcome::default(),
         };
         dispatch_click_task(task.event(), target, runtime)
@@ -5028,6 +5106,358 @@ mod tests {
             )),
             Ok((Some(false), Some(true), disabled_revision)),
             "the dropped click does not activate the checkbox or mutate the document"
+        );
+    }
+
+    #[test]
+    fn reset_button_pointer_and_keyboard_activation_follow_click_listeners() {
+        let generation = generation();
+        let (mut document, _owner, input, button, child, status_text) =
+            document_with_reset_button();
+        document
+            .set_text_input_value(input, "pointer-edit")
+            .expect("the test input accepts a dirty value");
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let pointer_task = click(generation, child.index());
+        let keyboard_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyboardActivate {
+                target: button,
+                key: KeyboardActivationKey::Enter,
+            },
+        );
+        enqueue(&mut runner, pointer_task);
+        enqueue(&mut runner, keyboard_task);
+        let mut listeners_registered = false;
+
+        assert_eq!(
+            runner.run_next(generation, |dispatch_task, runtime| {
+                if !listeners_registered {
+                    assert_eq!(
+                        runtime.evaluate(
+                            "const owner = document.getElementById('owner'); const field = document.getElementById('field'); const button = document.getElementById('reset'); const status = document.getElementById('status').firstChild; status.data = ''; button.addEventListener('click', () => { status.data += 'click:' + field.value; button.setAttribute('type', 'RESET'); button.setAttribute('form', 'owner'); }); owner.addEventListener('reset', event => { status.data += '|reset:' + field.value + ':' + event.bubbles + ':' + event.cancelable; }); field.addEventListener('input', () => { status.data += '|input'; }); field.addEventListener('change', () => { status.data += '|change'; });"
+                        ),
+                        Ok(ScriptValue::Undefined)
+                    );
+                    listeners_registered = true;
+                }
+                dispatch_page_click(dispatch_task, runtime)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: pointer_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.run_next(generation, |dispatch_task, runtime| {
+                assert_eq!(
+                    runtime.evaluate("document.getElementById('field').value = 'keyboard-edit'; document.getElementById('status').firstChild.data += '|start'; void 0;"),
+                    Ok(ScriptValue::Undefined)
+                );
+                dispatch_page_click(dispatch_task, runtime)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: keyboard_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some("seed".to_owned()),
+                Some("click:pointer-edit|reset:pointer-edit:true:true|startclick:keyboard-edit|reset:keyboard-edit:true:true".to_owned()),
+            ))
+        );
+    }
+
+    #[test]
+    fn reset_button_honors_click_and_reset_cancellation_and_listener_errors() {
+        let generation = generation();
+        let (mut document, _owner, input, button, _child, status_text) =
+            document_with_reset_button();
+        document
+            .set_element_attribute(button, "type", "reset")
+            .expect("button becomes a reset button");
+        document
+            .set_element_attribute(button, "form", "owner")
+            .expect("button associates with the control form");
+        document
+            .set_text_input_value(input, "dirty")
+            .expect("the test input accepts a dirty value");
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let tasks = [
+            click(generation, button.index()),
+            click(generation, button.index()),
+            click(generation, button.index()),
+        ];
+        for task in tasks {
+            enqueue(&mut runner, task);
+        }
+        let mut listeners_registered = false;
+
+        for (index, task) in tasks.into_iter().enumerate() {
+            let outcome = runner.run_next(generation, |dispatch_task, runtime| {
+                if !listeners_registered {
+                    assert_eq!(
+                        runtime.evaluate(
+                            "const form = document.getElementById('owner'); const field = document.getElementById('field'); const button = document.getElementById('reset'); const status = document.getElementById('status').firstChild; status.data = ''; globalThis.cancelResetClick = true; globalThis.cancelResetEvent = true; globalThis.throwResetEvent = false; button.addEventListener('click', event => { status.data += '|click'; if (globalThis.cancelResetClick) { globalThis.cancelResetClick = false; event.preventDefault(); } }); form.addEventListener('reset', event => { status.data += '|reset:' + field.value; if (globalThis.cancelResetEvent) { globalThis.cancelResetEvent = false; event.preventDefault(); } if (globalThis.throwResetEvent) throw new Error('reset listener'); });"
+                        ),
+                        Ok(ScriptValue::Undefined)
+                    );
+                    listeners_registered = true;
+                } else if index == 1 {
+                    assert_eq!(
+                        runtime.evaluate("document.getElementById('field').value = 'cancel-reset'; document.getElementById('status').firstChild.data += '|second'; void 0;"),
+                        Ok(ScriptValue::Undefined)
+                    );
+                } else if index == 2 {
+                    assert_eq!(
+                        runtime.evaluate("document.getElementById('field').value = 'listener-error'; document.getElementById('status').firstChild.data += '|third'; globalThis.throwResetEvent = true; void 0;"),
+                        Ok(ScriptValue::Undefined)
+                    );
+                }
+                dispatch_page_click(dispatch_task, runtime)
+            });
+            assert_eq!(
+                outcome,
+                PageTaskRunOutcome::CheckpointComplete {
+                    task,
+                    jobs_attempted: 0,
+                }
+            );
+        }
+
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some("seed".to_owned()),
+                Some(
+                    "|click|second|click|reset:cancel-reset|third|click|reset:listener-error"
+                        .to_owned()
+                ),
+            ))
+        );
+        assert_eq!(runner.dispatch_diagnostics().click_dispatch_errors, 1);
+        assert!(runner.dispatch_diagnostics().dispatch_error_count() >= 1);
+    }
+
+    #[test]
+    fn label_activation_forwards_to_a_reset_button() {
+        let generation = generation();
+        let mut document = Document::new();
+        let form = document
+            .create_element("form", vec![Attribute::new("id", "form")])
+            .unwrap();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "field"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "seed"),
+                ],
+            )
+            .unwrap();
+        let label = document
+            .create_element(
+                "label",
+                vec![
+                    Attribute::new("id", "label"),
+                    Attribute::new("for", "reset"),
+                ],
+            )
+            .unwrap();
+        let button = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "reset"),
+                    Attribute::new("type", "reset"),
+                ],
+            )
+            .unwrap();
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .unwrap();
+        let status_text = document.create_text("Ready").unwrap();
+        document.append_child(document.root(), form).unwrap();
+        document.append_child(form, input).unwrap();
+        document.append_child(form, label).unwrap();
+        document.append_child(form, button).unwrap();
+        document.append_child(document.root(), status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        document.set_text_input_value(input, "dirty").unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, label.index());
+        enqueue(&mut runner, task);
+        let mut listeners_registered = false;
+        assert_eq!(
+            runner.run_next(generation, |dispatch_task, runtime| {
+                if !listeners_registered {
+                    assert_eq!(
+                        runtime.evaluate(
+                            "const form = document.getElementById('form'); const label = document.getElementById('label'); const button = document.getElementById('reset'); const status = document.getElementById('status').firstChild; status.data = ''; label.addEventListener('click', () => { status.data += 'label'; }); button.addEventListener('click', () => { status.data += '|button'; }); form.addEventListener('reset', () => { status.data += '|reset'; });"
+                        ),
+                        Ok(ScriptValue::Undefined),
+                        "script exception: {:?}",
+                        runtime.last_exception_details()
+                    );
+                    listeners_registered = true;
+                }
+                dispatch_page_click(dispatch_task, runtime)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some("seed".to_owned()),
+                Some("label|button|reset".to_owned())
+            ))
+        );
+    }
+
+    #[test]
+    fn disabled_fieldset_suppresses_reset_button_activation() {
+        let generation = generation();
+        let mut document = Document::new();
+        let form = document.create_element("form", vec![]).unwrap();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "seed"),
+                ],
+            )
+            .unwrap();
+        let fieldset = document
+            .create_element("fieldset", vec![Attribute::new("disabled", "")])
+            .unwrap();
+        let button = document
+            .create_element("button", vec![Attribute::new("type", "reset")])
+            .unwrap();
+        document.append_child(document.root(), form).unwrap();
+        document.append_child(form, input).unwrap();
+        document.append_child(form, fieldset).unwrap();
+        document.append_child(fieldset, button).unwrap();
+        document.set_text_input_value(input, "dirty").unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, button.index());
+        enqueue(&mut runner, task);
+
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> PageTaskDispatchOutcome {
+                panic!("disabled reset buttons do not dispatch click listeners")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| document.text_input_value(input)),
+            Ok(Some("dirty".to_owned()))
+        );
+    }
+
+    #[test]
+    fn stale_reset_button_task_does_not_dispatch_or_reset_controls() {
+        let mut navigation = NavigationController::new("fixture://local/one.html");
+        let generation = navigation.current_generation();
+        let (mut document, _owner, input, button, _child, _status_text) =
+            document_with_reset_button();
+        document
+            .set_element_attribute(button, "type", "reset")
+            .unwrap();
+        document
+            .set_element_attribute(button, "form", "owner")
+            .unwrap();
+        document.set_text_input_value(input, "dirty").unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, button.index());
+        enqueue(&mut runner, task);
+        let next_generation = navigation.navigate("fixture://local/two.html");
+
+        assert_eq!(
+            runner.run_next(next_generation, |_, _| -> PageTaskDispatchOutcome {
+                panic!("stale reset-button tasks do not dispatch")
+            }),
+            PageTaskRunOutcome::StaleGeneration {
+                discarded_tasks: 1,
+                document_preserved: true,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| document.text_input_value(input)),
+            Ok(Some("dirty".to_owned()))
+        );
+    }
+
+    #[test]
+    fn interrupted_reset_listener_retires_before_applying_the_reset_default() {
+        let generation = generation();
+        let (mut document, _owner, input, button, _child, _status_text) =
+            document_with_reset_button();
+        document
+            .set_element_attribute(button, "type", "reset")
+            .unwrap();
+        document
+            .set_element_attribute(button, "form", "owner")
+            .unwrap();
+        document.set_text_input_value(input, "dirty").unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, button.index());
+        enqueue(&mut runner, task);
+
+        assert_eq!(
+            runner.run_next(generation, |dispatch_task, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "document.getElementById('owner').addEventListener('reset', () => { while (true) {} }); void 0;"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                dispatch_page_click(dispatch_task, runtime)
+            }),
+            PageTaskRunOutcome::RuntimeRetired {
+                task,
+                reason: TaskRuntimeRetirementReason::Interrupted,
+                jobs_attempted: 0,
+                discarded_tasks: 0,
+                document_preserved: true,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| document.text_input_value(input)),
+            Ok(Some("dirty".to_owned()))
         );
     }
 

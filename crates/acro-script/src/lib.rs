@@ -17,7 +17,7 @@ use std::{
     time::Duration,
 };
 
-use acro_dom::Document;
+use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
 use rquickjs::{Context, Function, Object, Persistent, Runtime, Type, Value};
 
@@ -355,10 +355,23 @@ pub struct ScriptBeforeInputDispatchOutcome {
     pub listener_error: bool,
 }
 
-// Keep these bits aligned with the private click outcome encoding in DOM_BOOTSTRAP.
-const CLICK_DISPATCH_LISTENERS_INVOKED: u32 = 1;
-const CLICK_DISPATCH_DEFAULT_PREVENTED: u32 = 2;
-const CLICK_DISPATCH_LISTENER_ERROR: u32 = 4;
+/// Result of running the trusted-fixture form reset event and default algorithm.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScriptFormResetDispatchOutcome {
+    /// Whether the form's reset event was dispatched for a live document target.
+    pub event_dispatched: bool,
+    /// Whether a reset listener canceled the reset algorithm.
+    pub default_prevented: bool,
+    /// Whether one or more reset listeners threw while dispatching.
+    pub listener_error: bool,
+    /// Whether the bounded reset algorithm ran for a live form.
+    pub reset_applied: bool,
+}
+
+// Click and simple fixture events use the same private outcome layout in DOM_BOOTSTRAP.
+const EVENT_DISPATCH_LISTENERS_INVOKED: u32 = 1;
+const EVENT_DISPATCH_DEFAULT_PREVENTED: u32 = 2;
+const EVENT_DISPATCH_LISTENER_ERROR: u32 = 4;
 // Keep these bits aligned with the private keydown outcome encoding in DOM_BOOTSTRAP.
 const KEY_DOWN_DISPATCH_LISTENERS_INVOKED: u32 = 1;
 const KEY_DOWN_DISPATCH_DEFAULT_PREVENTED: u32 = 2;
@@ -731,9 +744,9 @@ impl ScriptRuntime {
             return Err(ScriptError::Interrupted);
         }
         Ok(ScriptClickDispatchOutcome {
-            listeners_invoked: outcome & CLICK_DISPATCH_LISTENERS_INVOKED != 0,
-            default_prevented: outcome & CLICK_DISPATCH_DEFAULT_PREVENTED != 0,
-            listener_error: outcome & CLICK_DISPATCH_LISTENER_ERROR != 0,
+            listeners_invoked: outcome & EVENT_DISPATCH_LISTENERS_INVOKED != 0,
+            default_prevented: outcome & EVENT_DISPATCH_DEFAULT_PREVENTED != 0,
+            listener_error: outcome & EVENT_DISPATCH_LISTENER_ERROR != 0,
         })
     }
 
@@ -786,9 +799,9 @@ impl ScriptRuntime {
             return Err(ScriptError::Interrupted);
         }
         Ok(ScriptDoubleClickDispatchOutcome {
-            listeners_invoked: outcome & CLICK_DISPATCH_LISTENERS_INVOKED != 0,
-            default_prevented: outcome & CLICK_DISPATCH_DEFAULT_PREVENTED != 0,
-            listener_error: outcome & CLICK_DISPATCH_LISTENER_ERROR != 0,
+            listeners_invoked: outcome & EVENT_DISPATCH_LISTENERS_INVOKED != 0,
+            default_prevented: outcome & EVENT_DISPATCH_DEFAULT_PREVENTED != 0,
+            listener_error: outcome & EVENT_DISPATCH_LISTENER_ERROR != 0,
         })
     }
 
@@ -982,10 +995,10 @@ impl ScriptRuntime {
         if interrupted {
             return Err(ScriptError::Interrupted);
         }
-        if outcome & CLICK_DISPATCH_LISTENER_ERROR != 0 {
+        if outcome & EVENT_DISPATCH_LISTENER_ERROR != 0 {
             return Err(ScriptError::EvaluationFailed);
         }
-        Ok(outcome & CLICK_DISPATCH_LISTENERS_INVOKED != 0)
+        Ok(outcome & EVENT_DISPATCH_LISTENERS_INVOKED != 0)
     }
 
     /// Dispatches one trusted-fixture `input` event synchronously on an existing element.
@@ -1094,6 +1107,74 @@ impl ScriptRuntime {
     /// dispatch hook for deterministic tests and task schedulers.
     pub fn dispatch_select_event(&mut self, target: NodeId) -> Result<bool, ScriptError> {
         self.dispatch_simple_event(target, "select", 0)
+    }
+
+    /// Dispatches a trusted-fixture form `reset` event, then applies the supported reset default.
+    ///
+    /// Listener exceptions do not cancel the reset. `preventDefault()` skips the reset algorithm
+    /// but preserves synchronous listener side effects. Runtime interruption is returned so the
+    /// page-task owner can retire the active fixture.
+    pub fn dispatch_form_reset_with_outcome(
+        &mut self,
+        form: NodeId,
+    ) -> Result<ScriptFormResetDispatchOutcome, ScriptError> {
+        let Some((runtime, generation, node)) = self.dom_binding.event_dispatch_target(form) else {
+            return Ok(ScriptFormResetDispatchOutcome::default());
+        };
+        let is_form = self
+            .with_document(|document| {
+                document.node(form).is_some_and(|node| {
+                    matches!(node.kind(), NodeKind::Element(element)
+                        if element.tag_name.eq_ignore_ascii_case("form"))
+                })
+            })
+            .map_err(|_| ScriptError::EvaluationFailed)?;
+        if !is_form {
+            return Ok(ScriptFormResetDispatchOutcome::default());
+        }
+        self.interrupt_state.set(InterruptState {
+            remaining_checks: self.limits.max_interrupt_checks,
+            tripped: false,
+        });
+        let result = self.dom_controls.dispatch_simple_event(
+            &self.context,
+            "reset",
+            runtime,
+            generation,
+            node,
+            0,
+        );
+        let interrupted = self.interrupt_state.get().tripped;
+        if result.is_err() {
+            self.clear_active_dispatch_after_error();
+        }
+        let encoded = result.map_err(|_| {
+            if interrupted {
+                ScriptError::Interrupted
+            } else {
+                ScriptError::EvaluationFailed
+            }
+        })?;
+        if interrupted {
+            return Err(ScriptError::Interrupted);
+        }
+
+        let event_dispatched = encoded & EVENT_DISPATCH_LISTENERS_INVOKED != 0;
+        let default_prevented = encoded & EVENT_DISPATCH_DEFAULT_PREVENTED != 0;
+        let listener_error = encoded & EVENT_DISPATCH_LISTENER_ERROR != 0;
+        let reset_applied = if event_dispatched && !default_prevented {
+            self.with_document_mut(|document| document.reset_form_controls(form))
+                .map_err(|_| ScriptError::EvaluationFailed)?
+                .map_err(|_| ScriptError::EvaluationFailed)?
+        } else {
+            false
+        };
+        Ok(ScriptFormResetDispatchOutcome {
+            event_dispatched,
+            default_prevented,
+            listener_error,
+            reset_applied,
+        })
     }
 
     /// Queues a selection event target for delivery by the owning page task scheduler.

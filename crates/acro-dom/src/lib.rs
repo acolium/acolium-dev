@@ -2853,6 +2853,48 @@ impl Document {
         Some(false)
     }
 
+    /// Resolves the reset-form owner for a trusted click targeting a reset button or its content.
+    ///
+    /// The nearest button decides activation. Its current `type` and `form` attributes are read
+    /// when called, after click listeners may have changed them. Connected explicit `form` IDs
+    /// use the first same-tree element in tree order; a missing, empty or non-form first match
+    /// blocks ancestor fallback. Detached buttons retain the bounded ancestor-form behavior used
+    /// by resettable controls.
+    #[must_use]
+    pub fn reset_button_form_owner_for_activation(&self, target: NodeId) -> Option<NodeId> {
+        let mut current = Some(target);
+        while let Some(node_id) = current {
+            let node = self.node(node_id)?;
+            if let NodeKind::Element(element) = node.kind() {
+                if element.tag_name.eq_ignore_ascii_case("button") {
+                    if !element_attribute_value(element, "type")
+                        .is_some_and(|value| value.eq_ignore_ascii_case("reset"))
+                    {
+                        return None;
+                    }
+                    let tree_root = self.tree_root(node_id)?;
+                    if tree_root != self.root() {
+                        return self.nearest_ancestor_form(node_id);
+                    }
+                    let Some(reference) = element_attribute_value(element, "form") else {
+                        return self.nearest_ancestor_form(node_id);
+                    };
+                    if reference.is_empty() {
+                        return None;
+                    }
+                    let owner = self.first_element_with_id(reference)?;
+                    return self.node(owner).and_then(|node| {
+                        matches!(node.kind(), NodeKind::Element(element)
+                            if element.tag_name.eq_ignore_ascii_case("form"))
+                        .then_some(owner)
+                    });
+                }
+            }
+            current = node.parent();
+        }
+        None
+    }
+
     /// Returns whether a supported text input has the boolean `readonly` attribute.
     ///
     /// Attribute values are ignored. Returns `None` for other nodes and unsupported inputs.
@@ -8275,6 +8317,88 @@ mod tests {
             Ok(true)
         );
         assert_eq!(document.input_checkedness(unnamed_first), Some(true));
+    }
+
+    #[test]
+    fn reset_button_activation_uses_nearest_button_and_current_form_owner() {
+        let mut document = Document::new();
+        let owner = document
+            .create_element("form", vec![Attribute::new("id", "owner")])
+            .unwrap();
+        let ancestor = document.create_element("form", vec![]).unwrap();
+        let button = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("type", "RESET"),
+                    Attribute::new("form", "owner"),
+                ],
+            )
+            .unwrap();
+        let content = document.create_element("span", vec![]).unwrap();
+        let inner_button = document
+            .create_element("button", vec![Attribute::new("type", "button")])
+            .unwrap();
+        let inner_content = document.create_element("span", vec![]).unwrap();
+        let shadowing_id = document
+            .create_element("div", vec![Attribute::new("id", "shadowed")])
+            .unwrap();
+        let shadowed_form = document
+            .create_element("form", vec![Attribute::new("id", "shadowed")])
+            .unwrap();
+        let blocked_button = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("type", "reset"),
+                    Attribute::new("form", "shadowed"),
+                ],
+            )
+            .unwrap();
+
+        for node in [owner, ancestor, shadowing_id, shadowed_form, blocked_button] {
+            document.append_child(document.root(), node).unwrap();
+        }
+        document.append_child(ancestor, button).unwrap();
+        document.append_child(button, content).unwrap();
+        document.append_child(button, inner_button).unwrap();
+        document.append_child(inner_button, inner_content).unwrap();
+
+        assert_eq!(
+            document.reset_button_form_owner_for_activation(content),
+            Some(owner),
+            "the nearest reset button resolves its explicit connected owner"
+        );
+        assert_eq!(
+            document.reset_button_form_owner_for_activation(inner_content),
+            None,
+            "the nearest non-reset button blocks an outer reset button"
+        );
+        assert_eq!(
+            document.reset_button_form_owner_for_activation(blocked_button),
+            None,
+            "the first same-tree ID match blocks ancestor fallback when it is not a form"
+        );
+
+        document
+            .set_element_attribute(button, "type", "submit")
+            .unwrap();
+        assert_eq!(
+            document.reset_button_form_owner_for_activation(content),
+            None,
+            "activation reads the current type attribute"
+        );
+        document
+            .set_element_attribute(button, "type", "reset")
+            .unwrap();
+        document
+            .set_element_attribute(button, "form", "missing")
+            .unwrap();
+        assert_eq!(
+            document.reset_button_form_owner_for_activation(content),
+            None,
+            "an unresolved explicit owner does not fall back to the ancestor form"
+        );
     }
 
     #[test]
