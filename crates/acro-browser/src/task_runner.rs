@@ -6982,7 +6982,7 @@ mod tests {
     }
 
     #[test]
-    fn dropped_listbox_typeahead_chunk_under_queue_pressure_does_not_select() {
+    fn listbox_typeahead_queue_pressure_does_not_apply_partial_commits() {
         let generation = generation();
         let (mut document, select, first, _disabled, third, status_text) =
             document_with_listbox_and_status();
@@ -7038,15 +7038,17 @@ mod tests {
             },
         );
         enqueue(&mut runner, first_chunk);
-        let filler_task = BrowserTask::new(
-            generation,
-            BrowserTaskEvent::KeyUp {
-                target: select,
-                key: BrowserKey::Other,
-                shift: false,
-            },
-        );
-        for _ in 0..crate::BROWSER_TASK_QUEUE_CAPACITY - 1 {
+        for filler_index in 0..crate::BROWSER_TASK_QUEUE_CAPACITY - 1 {
+            let filler_task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::ListboxTypeahead {
+                    target: select,
+                    text: InlineUtf8::try_from_str("z").unwrap(),
+                    commit_id: 100 + filler_index as u64,
+                    chunk_index: 1,
+                    chunk_count: 2,
+                },
+            );
             enqueue(&mut runner, filler_task);
         }
 
@@ -7072,7 +7074,17 @@ mod tests {
                 jobs_attempted: 0,
             }
         );
-        for _ in 0..crate::BROWSER_TASK_QUEUE_CAPACITY - 1 {
+        for filler_index in 0..crate::BROWSER_TASK_QUEUE_CAPACITY - 1 {
+            let filler_task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::ListboxTypeahead {
+                    target: select,
+                    text: InlineUtf8::try_from_str("z").unwrap(),
+                    commit_id: 100 + filler_index as u64,
+                    chunk_index: 1,
+                    chunk_count: 2,
+                },
+            );
             assert_eq!(
                 runner.run_next(generation, &mut dispatch),
                 PageTaskRunOutcome::CheckpointComplete {
@@ -7090,6 +7102,25 @@ mod tests {
                 }),
             )),
             Ok((Some(0), Some("Ready".to_owned())))
+        );
+
+        enqueue(&mut runner, dropped_last_chunk);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: dropped_last_chunk,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.select_selected_index(select),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((Some(2), Some("Ready|input:2|change:2".to_owned()),))
         );
     }
 
