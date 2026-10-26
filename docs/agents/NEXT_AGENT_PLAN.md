@@ -56,6 +56,12 @@ Package and run the interactive preview on the current head, then attempt native
 - Run/package the current demo, observe and record available native input, then use the result to select the next source slice. For every commit, inspect the complete diff and have a fresh GPT-6 Luna High subagent review its exact commit before making the next commit.
 - Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization.
 
+### Recommended first actions
+
+1. Read the current [interactive-demo evidence](../evidence/interactive-demo.md) and [native interaction record](../evidence/native-interaction-2026-10-25.md). Inspect `tabindex_orders_supported_candidates_and_keeps_dom_order_for_ties_and_defaults` and the `--verify-interactions` argument handling in `crates/acro-platform-macos/examples/interactive_demo.rs`.
+2. Build and validate the packaged preview with `./scripts/package-preview-macos.sh`, then launch it with `/usr/bin/open -n target/AcroliumPreview.app --args --verify-interactions`.
+3. Attempt CUA binding and exercise Tab/Shift+Tab, visible focus feedback, pointer focus and Enter/Space activation. Record the exact input path and observed UI/trace evidence; distinguish injected CUA events from physical keyboard or pointer input. The fixture has no nonzero `tabindex` values, so retain the deterministic test as the evidence for positive ordering.
+
 ### PR / CI constraints
 
 - Do not create a new PR without explicit human instruction.
