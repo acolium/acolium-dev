@@ -457,6 +457,7 @@ pub fn build_display_list_with_images(
                 push_box_commands(
                     &mut commands,
                     fragment,
+                    &layout.background_clip_paddings,
                     Some(fragment.node) != layout.canvas_background.source,
                 );
                 if is_visible_rect(fragment.rect, clip_rect) {
@@ -934,8 +935,18 @@ fn encoded_clip_context_id(context_id: Option<usize>) -> u32 {
 fn push_box_commands(
     commands: &mut Vec<DisplayCommand>,
     fragment: &acro_layout::BoxFragment,
+    background_clip_paddings: &[[f32; 4]],
     paint_background: bool,
 ) {
+    let background_padding = fragment
+        .background_clip_padding
+        .and_then(|index| index.get().checked_sub(1))
+        .and_then(|index| background_clip_paddings.get(index as usize))
+        .copied()
+        .unwrap_or([0.0; 4]);
+    let background_clip_insets = fragment
+        .background_clip
+        .insets(fragment.border.used_widths(), background_padding);
     let rounded_rect = fragment
         .border_radii
         .iter()
@@ -949,15 +960,29 @@ fn push_box_commands(
                 fragment.border_radius_corners,
             )
         });
+    let background_rect = if background_clip_insets == [0.0; 4] {
+        fragment.rect
+    } else {
+        RoundedRect::uniform(fragment.rect, 0.0)
+            .inset(background_clip_insets)
+            .rect
+    };
+    let background_rounded_rect = rounded_rect.map(|rounded_rect| {
+        if background_clip_insets == [0.0; 4] {
+            rounded_rect
+        } else {
+            rounded_rect.inset(background_clip_insets)
+        }
+    });
     if paint_background && fragment.background.a != 0 && fragment.rect.size.height > 0.0 {
-        if let Some(rounded_rect) = rounded_rect {
+        if let Some(rounded_rect) = background_rounded_rect {
             commands.push(DisplayCommand::FillRoundedRect {
                 rounded_rect,
                 color: fragment.background,
             });
         } else {
             commands.push(DisplayCommand::FillRect {
-                rect: fragment.rect,
+                rect: background_rect,
                 color: fragment.background,
             });
         }
@@ -2982,6 +3007,98 @@ mod tests {
                 ))
                 .count(),
             3
+        );
+    }
+
+    #[test]
+    fn background_clip_insets_solid_fills_and_keeps_border_and_hit_geometry() {
+        let border_box = Color::rgba(0x12, 0x34, 0x56, 0x80);
+        let padding_box = Color::rgb(0x34, 0x56, 0x78);
+        let content_box = Color::rgb(0x56, 0x78, 0x9a);
+        let document = parse(
+            "<div style='width:40px;height:24px;padding:5px 6px 7px 8px;border-style:solid;border-width:1px 2px 3px 4px;border-radius:14px 10px 8px 6px;background-color:#12345680'></div><div style='width:40px;height:24px;padding:5px 6px 7px 8px;border-style:solid;border-width:1px 2px 3px 4px;border-radius:14px 10px 8px 6px;background-color:#345678;background-clip:padding-box'></div><div style='width:40px;height:24px;padding:5px 6px 7px 8px;border-style:solid;border-width:1px 2px 3px 4px;border-radius:14px 10px 8px 6px;background-color:#56789a;background-clip:content-box'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+
+        for (color, insets) in [
+            (border_box, [0.0, 0.0, 0.0, 0.0]),
+            (padding_box, [1.0, 2.0, 3.0, 4.0]),
+            (content_box, [6.0, 8.0, 10.0, 12.0]),
+        ] {
+            let fragment = layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.background == color)
+                .unwrap();
+            let outer = acro_geometry::RoundedRect::masked(
+                fragment.rect,
+                fragment.border_radii,
+                fragment.border_radius_corners,
+            );
+            let expected_background = outer.inset(insets);
+            let border_insets = fragment.border.used_widths();
+
+            assert!(display.commands.iter().any(|command| matches!(command,
+                DisplayCommand::FillRoundedRect { rounded_rect, color: command_color }
+                    if *rounded_rect == expected_background && *command_color == color)));
+            assert!(display.commands.iter().any(|command| matches!(command,
+                DisplayCommand::FillRoundedBorder { outer: command_outer, inner, .. }
+                    if *command_outer == outer && *inner == outer.inset(border_insets))));
+            assert!(display.hit_test_items.iter().any(|item| matches!(item,
+                HitTestItem::Box { node, rect, border_radii, .. }
+                    if *node == fragment.node && *rect == fragment.rect
+                        && *border_radii == fragment.border_radii)));
+        }
+    }
+
+    #[test]
+    fn root_background_clip_keeps_canvas_background_propagation() {
+        let canvas = Color::rgb(18, 52, 86);
+        let document = parse(
+            "<html style='background-color:#123456;background-clip:content-box;padding:20px'><body><p>canvas</p></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 80.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+
+        assert_eq!(layout.canvas_background.color, canvas);
+        assert!(layout.background_clip_paddings.is_empty());
+        assert!(
+            matches!(display.commands.first(), Some(DisplayCommand::ClearCanvas { color }) if *color == canvas)
+        );
+        assert!(!display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::FillRect { color, .. } | DisplayCommand::FillRoundedRect { color, .. }
+                if *color == canvas)));
+
+        let body_document = parse(
+            "<html><body style='background-color:#123456;background-clip:content-box;padding:20px'><p>canvas</p></body></html>",
+        )
+        .unwrap();
+        let body_styles = compute_styles(&body_document);
+        let body_layout = layout_document(
+            &body_document,
+            &body_styles,
+            Size::new(100.0, 80.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let body_display = build_display_list(&body_layout);
+
+        assert_eq!(body_layout.canvas_background.color, canvas);
+        assert!(body_layout.background_clip_paddings.is_empty());
+        assert!(
+            matches!(body_display.commands.first(), Some(DisplayCommand::ClearCanvas { color }) if *color == canvas)
+        );
+        assert!(
+            !body_display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::FillRect { color, .. } | DisplayCommand::FillRoundedRect { color, .. }
+                if *color == canvas))
         );
     }
 

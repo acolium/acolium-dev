@@ -15,7 +15,7 @@
   "pipeline_image_resource_count": 0,
   "pipeline_layout_boxes": 10,
   "pipeline_layout_ns": 59239000,
-  "pipeline_paint_commands": 49,
+  "pipeline_paint_commands": 53,
   "pipeline_paint_ns": 17750,
   "pipeline_parse_ns": 151792,
   "pipeline_style_ns": 302125,
@@ -63,7 +63,7 @@
   "renderer_text_source_bytes": 329,
   "renderer_text_source_capacity_bytes": 329,
   "renderer_vertex_buffer_capacity_bytes": 131072,
-  "renderer_vertex_buffer_used_bytes": 72144,
+  "renderer_vertex_buffer_used_bytes": 71712,
   "renderer_viewport_feedback_draw_call_count": 0,
   "renderer_viewport_feedback_rebuilt": true,
   "renderer_viewport_feedback_rect_count": 0,
@@ -72,7 +72,7 @@
   "scale_factor": 2,
   "scene_clip_context_count": 1,
   "scene_command_capacity": 220,
-  "scene_command_count": 49,
+  "scene_command_count": 53,
   "scene_generation": 9,
   "scene_image_decoded_bytes": 0,
   "scene_image_resource_count": 0,
@@ -87,5 +87,5 @@
     0
   ],
   "submission_count": 1,
-  "uploaded_bytes": 96472
+  "uploaded_bytes": 96040
 }

@@ -130,6 +130,16 @@ impl CornerMask {
     const fn contains(self, corner: Self) -> bool {
         self.0 & corner.0 != 0
     }
+
+    #[must_use]
+    pub const fn includes_left_side(self) -> bool {
+        self.contains(Self::TOP_LEFT) && self.contains(Self::BOTTOM_LEFT)
+    }
+
+    #[must_use]
+    pub const fn includes_right_side(self) -> bool {
+        self.contains(Self::TOP_RIGHT) && self.contains(Self::BOTTOM_RIGHT)
+    }
 }
 
 /// A rounded border box with top-left, top-right, bottom-right, and bottom-left corners.

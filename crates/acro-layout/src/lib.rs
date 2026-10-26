@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Initial non-recursive normal-flow layout.
 
+use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use acro_dom::{Document, NodeKind};
@@ -79,6 +80,9 @@ pub struct BoxFragment {
     pub node: NodeId,
     pub rect: Rect,
     pub background: Color,
+    pub background_clip: acro_style::BackgroundClip,
+    /// One-based index into `LayoutOutput::background_clip_paddings` for content-box fills.
+    pub background_clip_padding: Option<NonZeroU32>,
     pub border: Border,
     pub outline: Outline,
     pub border_radii: [CornerRadius; 4],
@@ -421,6 +425,8 @@ pub fn line_box_metrics(items: &[InlineMetrics]) -> Option<LineBoxMetrics> {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LayoutOutput {
     pub boxes: Vec<BoxFragment>,
+    /// Sparse content-box padding insets, indexed by `BoxFragment::background_clip_padding`.
+    pub background_clip_paddings: Vec<[f32; 4]>,
     pub text: Vec<TextFragment>,
     pub images: Vec<ImageFragment>,
     pub text_input_selection: Option<TextInputSelectionFragment>,
@@ -455,6 +461,8 @@ pub struct LayoutOutput {
 pub struct LayoutMemoryStats {
     pub box_fragment_count: usize,
     pub box_fragment_capacity_bytes: usize,
+    pub background_clip_padding_count: usize,
+    pub background_clip_padding_capacity_bytes: usize,
     pub text_fragment_count: usize,
     pub text_fragment_capacity_bytes: usize,
     pub image_fragment_count: usize,
@@ -474,6 +482,7 @@ impl LayoutMemoryStats {
     #[must_use]
     pub fn retained_bytes(self) -> usize {
         self.box_fragment_capacity_bytes
+            .saturating_add(self.background_clip_padding_capacity_bytes)
             .saturating_add(self.text_fragment_capacity_bytes)
             .saturating_add(self.image_fragment_capacity_bytes)
             .saturating_add(self.paint_order_capacity_bytes)
@@ -491,6 +500,11 @@ impl LayoutOutput {
                 .boxes
                 .capacity()
                 .saturating_mul(std::mem::size_of::<BoxFragment>()),
+            background_clip_padding_count: self.background_clip_paddings.len(),
+            background_clip_padding_capacity_bytes: self
+                .background_clip_paddings
+                .capacity()
+                .saturating_mul(std::mem::size_of::<[f32; 4]>()),
             text_fragment_count: self.text.len(),
             text_fragment_capacity_bytes: self
                 .text
@@ -536,6 +550,7 @@ pub enum LayoutError {
     TextNodeTooLarge,
     TooManyTextResources,
     TooManyBoxFragments,
+    TooManyBackgroundClipPaddings,
     TooManyClipContexts,
     ClipContextDepthExceeded,
     InvalidTextMetrics,
@@ -995,6 +1010,8 @@ fn layout_document_with_tab_refinement_limit(
                             node: node_id,
                             rect: outer_rect,
                             background: style.background,
+                            background_clip: style.background_clip,
+                            background_clip_padding: None,
                             border: style.border,
                             outline: style.outline,
                             border_radii: used_border_radii(style, outer_rect),
@@ -1234,6 +1251,8 @@ fn layout_document_with_tab_refinement_limit(
                             node: node_id,
                             rect,
                             background: style.background,
+                            background_clip: style.background_clip,
+                            background_clip_padding: None,
                             border: style.border,
                             outline: style.outline,
                             border_radii: used_border_radii(style, rect),
@@ -1373,6 +1392,8 @@ fn layout_document_with_tab_refinement_limit(
                             node: node_id,
                             rect: box_rect,
                             background: style.background,
+                            background_clip: style.background_clip,
+                            background_clip_padding: None,
                             border: style.border,
                             outline: style.outline,
                             border_radii: [CornerRadius::default(); 4],
@@ -1601,6 +1622,8 @@ fn layout_document_with_tab_refinement_limit(
                             node: node_id,
                             rect: box_rect,
                             background: style.background,
+                            background_clip: style.background_clip,
+                            background_clip_padding: None,
                             border: style.border,
                             outline: style.outline,
                             border_radii: used_border_radii(style, box_rect),
@@ -1933,6 +1956,7 @@ fn layout_document_with_tab_refinement_limit(
         return Err(LayoutError::InvalidTextMetrics);
     }
     for fragment in &mut output.boxes {
+        let style = styles.get(fragment.node);
         let is_replaced_image = matches!(
             document.node(fragment.node).map(|node| node.kind()),
             Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("img")
@@ -1940,8 +1964,15 @@ fn layout_document_with_tab_refinement_limit(
         fragment.border_radii = if is_replaced_image {
             [CornerRadius::default(); 4]
         } else {
-            used_border_radii(styles.get(fragment.node), fragment.rect)
+            used_border_radii(style, fragment.rect)
         };
+        assign_background_clip_padding(
+            style,
+            output.canvas_background.source,
+            fragment,
+            is_replaced_image,
+            &mut output.background_clip_paddings,
+        )?;
     }
     for context in &mut output.clip_contexts {
         if let Some(fragment) = usize::try_from(context.source_box_index)
@@ -4537,6 +4568,8 @@ fn place_inline_image(
             node,
             rect: box_rect,
             background: style.background,
+            background_clip: style.background_clip,
+            background_clip_padding: None,
             border: style.border,
             outline: style.outline,
             border_radii: [CornerRadius::default(); 4],
@@ -6126,6 +6159,7 @@ struct TableRowContext {
 struct InlineBoxContext {
     node: NodeId,
     background: Color,
+    background_clip: acro_style::BackgroundClip,
     border: Border,
     outline: Outline,
     cursor: Cursor,
@@ -6223,6 +6257,52 @@ fn used_border_radii(style: ComputedStyle, rect: Rect) -> [CornerRadius; 4] {
                 .unwrap_or_default(),
         )
     })
+}
+
+fn assign_background_clip_padding(
+    style: ComputedStyle,
+    canvas_background_source: Option<NodeId>,
+    fragment: &mut BoxFragment,
+    is_replaced_image: bool,
+    paddings: &mut Vec<[f32; 4]>,
+) -> Result<(), LayoutError> {
+    if Some(fragment.node) == canvas_background_source
+        || fragment.background.a == 0
+        || style.background_clip != acro_style::BackgroundClip::ContentBox
+    {
+        return Ok(());
+    }
+    let inline_edges = style.display == Display::Inline && !is_replaced_image;
+    let padding = [
+        style.padding_top,
+        if inline_edges && !fragment.border_radius_corners.includes_right_side() {
+            0.0
+        } else {
+            style.padding_right
+        },
+        style.padding_bottom,
+        if inline_edges && !fragment.border_radius_corners.includes_left_side() {
+            0.0
+        } else {
+            style.padding_left
+        },
+    ];
+    if padding == [0.0; 4] {
+        return Ok(());
+    }
+    if paddings.len() == paddings.capacity() {
+        paddings
+            .try_reserve(1)
+            .map_err(|_| LayoutError::TooManyBackgroundClipPaddings)?;
+    }
+    let index = u32::try_from(paddings.len())
+        .ok()
+        .and_then(|index| index.checked_add(1))
+        .and_then(NonZeroU32::new)
+        .ok_or(LayoutError::TooManyBackgroundClipPaddings)?;
+    paddings.push(padding);
+    fragment.background_clip_padding = Some(index);
+    Ok(())
 }
 
 fn assign_clip_context_parents(contexts: &mut [ClipContext]) -> Result<usize, LayoutError> {
@@ -6955,6 +7035,7 @@ impl Flow {
         self.inline_boxes.push(InlineBoxContext {
             node,
             background: style.background,
+            background_clip: style.background_clip,
             border: style.border,
             outline: style.outline,
             cursor: style.cursor,
@@ -7028,6 +7109,8 @@ impl Flow {
             node: context.node,
             rect,
             background: context.background,
+            background_clip: context.background_clip,
+            background_clip_padding: None,
             border,
             outline: context.outline,
             border_radii: [CornerRadius::default(); 4],
@@ -7088,6 +7171,7 @@ impl Flow {
         if let Some(fragment) = boxes.get_mut(box_index) {
             fragment.rect = rect;
             fragment.background = context.background;
+            fragment.background_clip = context.background_clip;
             fragment.border = border;
             fragment.border_radius_corners =
                 inline_fragment_corner_mask(context.first_fragment, include_right_edge);
@@ -12778,6 +12862,84 @@ mod tests {
         assert_eq!(rect_for("smaller-than-edges").size.width, 12.0);
         assert_eq!(rect_for("auto").size.width, 200.0);
         assert_eq!(rect_for("height-constrained").size.height, 70.0);
+    }
+
+    #[test]
+    fn background_clip_stores_only_nonzero_content_padding_and_uses_box_edges() {
+        let document = parse(
+            "<div id='border' style='width:40px;height:20px;padding:5px 6px 7px 8px;border-style:solid;border-width:1px 2px 3px 4px;background-color:#010203'>border</div><div id='padding' style='width:40px;height:20px;padding:5px 6px 7px 8px;border-style:solid;border-width:1px 2px 3px 4px;background-color:#040506;background-clip:padding-box'>padding</div><div id='content' style='width:40px;height:20px;padding:5px 6px 7px 8px;border-style:solid;border-width:1px 2px 3px 4px;background-color:#070809;background-clip:content-box'>content</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let fragment_for = |target| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, target))
+                .unwrap()
+        };
+
+        assert_eq!(
+            fragment_for("border").background_clip,
+            acro_style::BackgroundClip::BorderBox
+        );
+        assert_eq!(fragment_for("border").background_clip_padding, None);
+        assert_eq!(
+            fragment_for("padding").background_clip,
+            acro_style::BackgroundClip::PaddingBox
+        );
+        assert_eq!(fragment_for("padding").background_clip_padding, None);
+        assert_eq!(
+            fragment_for("content").background_clip,
+            acro_style::BackgroundClip::ContentBox
+        );
+        let content_padding = fragment_for("content").background_clip_padding.unwrap();
+        assert_eq!(content_padding.get(), 1);
+        assert_eq!(layout.background_clip_paddings, [[5.0, 6.0, 7.0, 8.0]]);
+
+        let stats = layout.memory_stats();
+        assert_eq!(stats.background_clip_padding_count, 1);
+        assert_eq!(
+            stats.background_clip_padding_capacity_bytes,
+            layout.background_clip_paddings.capacity() * std::mem::size_of::<[f32; 4]>()
+        );
+        assert!(stats.retained_bytes() >= stats.background_clip_padding_capacity_bytes);
+    }
+
+    #[test]
+    fn wrapped_inline_content_clips_only_its_padded_fragment_edges() {
+        let document = parse(
+            "<div style='width:32px'><span id='inline' style='background-color:#123456;background-clip:content-box;padding:2px 3px;border-style:solid;border-width:1px 2px 3px 4px'>aa bb cc</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let node = node_with_id(&document, "inline");
+        let fragments = layout
+            .boxes
+            .iter()
+            .filter(|fragment| fragment.node == node)
+            .collect::<Vec<_>>();
+        let insets = fragments
+            .iter()
+            .map(|fragment| {
+                let index = fragment.background_clip_padding.unwrap().get() as usize - 1;
+                layout.background_clip_paddings[index]
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(fragments.len(), 3);
+        assert_eq!(
+            insets,
+            [
+                [2.0, 0.0, 2.0, 3.0],
+                [2.0, 0.0, 2.0, 0.0],
+                [2.0, 3.0, 2.0, 0.0]
+            ]
+        );
     }
 
     #[test]

@@ -644,6 +644,35 @@ pub enum LineHeight {
     Length(f32),
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BackgroundClip {
+    #[default]
+    BorderBox,
+    PaddingBox,
+    ContentBox,
+}
+
+impl BackgroundClip {
+    #[must_use]
+    pub fn insets(self, border: [f32; 4], padding: [f32; 4]) -> [f32; 4] {
+        match self {
+            Self::BorderBox => [0.0; 4],
+            Self::PaddingBox => border,
+            Self::ContentBox => [
+                clip_edge_inset(border[0], padding[0]),
+                clip_edge_inset(border[1], padding[1]),
+                clip_edge_inset(border[2], padding[2]),
+                clip_edge_inset(border[3], padding[3]),
+            ],
+        }
+    }
+}
+
+fn clip_edge_inset(border: f32, padding: f32) -> f32 {
+    let inset = border + padding;
+    if inset.is_finite() { inset } else { f32::MAX }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ComputedStyle {
     pub display: Display,
@@ -677,6 +706,7 @@ pub struct ComputedStyle {
     pub color: Color,
     pub caret_color: CaretColor,
     pub background: Color,
+    pub background_clip: BackgroundClip,
     pub border: Border,
     pub outline: Outline,
     pub border_radii: [RadiusPair; 4],
@@ -739,6 +769,7 @@ impl Default for ComputedStyle {
             color: Color::BLACK,
             caret_color: CaretColor::Auto,
             background: Color::TRANSPARENT,
+            background_clip: BackgroundClip::BorderBox,
             border: Border::default(),
             outline: Outline::default(),
             border_radii: [RadiusPair::ZERO; 4],
@@ -1475,6 +1506,7 @@ fn apply_property(
         Property::Color(value) => style.color = value,
         Property::CaretColor(value) => style.caret_color = value,
         Property::BackgroundColor(value) => style.background = value,
+        Property::BackgroundClip(value) => style.background_clip = value,
         Property::TextDecorationLine(value) => style.text_decoration_line = value,
         Property::TextDecorationStyle(value) => style.text_decoration_style = value,
         Property::TextDecorationColor(value) => *text_decoration_color = Some(value),
@@ -1723,11 +1755,11 @@ mod tests {
 
     use super::css;
     use super::{
-        AlignContent, AlignItems, AlignSelf, BorderStyle, BoxSizing, CanvasBackground, CaretColor,
-        Color, ComputedStyle, Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent,
-        LengthPercentage, LineHeight, LinkedStylesheetError, LinkedStylesheetSource,
-        MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES, MediaViewport,
-        OutlineStyle, Overflow, OverflowWrap, PointerEvents, Position, RadiusPair,
+        AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing,
+        CanvasBackground, CaretColor, Color, ComputedStyle, Display, FlexBasis, FlexDirection,
+        FlexWrap, JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
+        LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
+        MediaViewport, OutlineStyle, Overflow, OverflowWrap, PointerEvents, Position, RadiusPair,
         StyleInteractionState, TabSize, TextAlign, TextDecorationLine, TextDecorationStyle,
         UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles,
         compute_styles, compute_styles_with_hover_target, compute_styles_with_interaction_state,
@@ -3230,6 +3262,29 @@ mod tests {
         let explicit = style_for("explicit");
         assert_eq!(explicit.color, Color::rgb(255, 0, 0));
         assert_eq!(explicit.border.colors, [Color::rgb(0, 0, 255); 4]);
+    }
+
+    #[test]
+    fn background_clip_cascades_without_inheritance_and_defaults_to_border_box() {
+        let document = parse(
+            "<div id='parent' style='background-clip:content-box'><span id='child'></span><span id='explicit' style='background-clip:padding-box'></span><span id='invalid' style='background-clip:padding-box;background-clip:text'></span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target| styles.get(node_with_id(&document, target)).background_clip;
+
+        assert_eq!(style_for("parent"), BackgroundClip::ContentBox);
+        assert_eq!(style_for("child"), BackgroundClip::BorderBox);
+        assert_eq!(style_for("explicit"), BackgroundClip::PaddingBox);
+        assert_eq!(style_for("invalid"), BackgroundClip::PaddingBox);
+        assert_eq!(
+            ComputedStyle::default().background_clip,
+            BackgroundClip::BorderBox
+        );
+        assert_eq!(
+            BackgroundClip::ContentBox.insets([f32::MAX; 4], [f32::MAX; 4]),
+            [f32::MAX; 4]
+        );
     }
 
     #[test]

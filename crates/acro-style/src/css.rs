@@ -5,8 +5,8 @@ use acro_dom::{Attribute, Document, ElementData, NodeKind};
 use acro_foundation::{Cursor, NodeId};
 
 use crate::{
-    AlignContent, AlignItems, AlignSelf, BorderStyle, BoxSizing, CaretColor, Color, Display,
-    FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
+    AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color,
+    Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
     MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MediaViewport, OutlineStyle, Overflow,
     OverflowWrap, PointerEvents, Position, RadiusPair, TabSize, TextAlign, TextDecorationLine,
     TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
@@ -24,6 +24,7 @@ pub(super) enum Property {
     Color(Color),
     CaretColor(CaretColor),
     BackgroundColor(Color),
+    BackgroundClip(BackgroundClip),
     TextDecorationLine(TextDecorationLine),
     TextDecorationStyle(TextDecorationStyle),
     TextDecorationColor(Option<Color>), // None represents currentColor.
@@ -3020,6 +3021,18 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BackgroundColor)
                 .into_iter()
                 .collect(),
+            "background-clip" => match value {
+                value if value.eq_ignore_ascii_case("border-box") => {
+                    vec![Property::BackgroundClip(BackgroundClip::BorderBox)]
+                }
+                value if value.eq_ignore_ascii_case("padding-box") => {
+                    vec![Property::BackgroundClip(BackgroundClip::PaddingBox)]
+                }
+                value if value.eq_ignore_ascii_case("content-box") => {
+                    vec![Property::BackgroundClip(BackgroundClip::ContentBox)]
+                }
+                _ => Vec::new(),
+            },
             "outline-color" => parse_border_color(value)
                 .map(Property::OutlineColor)
                 .into_iter()
@@ -4694,10 +4707,11 @@ mod tests {
         parse_length, parse_selector, parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
-        BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis, FlexDirection, FlexWrap,
-        LengthPercentage, LineHeight, MediaViewport, OutlineStyle, Overflow, OverflowWrap,
-        PointerEvents, Position, RadiusPair, TabSize, TextAlign, TextDecorationLine,
-        TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+        BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis,
+        FlexDirection, FlexWrap, LengthPercentage, LineHeight, MediaViewport, OutlineStyle,
+        Overflow, OverflowWrap, PointerEvents, Position, RadiusPair, TabSize, TextAlign,
+        TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace,
+        WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -4752,6 +4766,20 @@ mod tests {
                     property: Property::Visibility(Visibility::Hidden),
                     important: true,
                 },
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_background_clip_keywords_and_ignores_unsupported_values() {
+        assert_eq!(
+            parse_declarations(
+                "background-clip:BORDER-BOX;background-clip:padding-box;background-clip:Content-Box;background-clip:text;background-clip:border-box padding-box;"
+            ),
+            [
+                Property::BackgroundClip(BackgroundClip::BorderBox),
+                Property::BackgroundClip(BackgroundClip::PaddingBox),
+                Property::BackgroundClip(BackgroundClip::ContentBox),
             ]
         );
     }

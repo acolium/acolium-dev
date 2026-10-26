@@ -34,5 +34,9 @@ harness = false
 name = "flex_layout"
 harness = false
 
+[[bench]]
+name = "background_clip"
+harness = false
+
 [lints]
 workspace = true
