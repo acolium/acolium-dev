@@ -6982,6 +6982,118 @@ mod tests {
     }
 
     #[test]
+    fn dropped_listbox_typeahead_chunk_under_queue_pressure_does_not_select() {
+        let generation = generation();
+        let (mut document, select, first, _disabled, third, status_text) =
+            document_with_listbox_and_status();
+        for (option, label) in [(first, "Morning"), (third, "Evening")] {
+            let text = document.create_text(label).unwrap();
+            document.append_child(option, text).unwrap();
+        }
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut listeners_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const select = document.getElementById('choices'); const status = document.getElementById('status'); select.addEventListener('input', () => { status.firstChild.data += '|input:' + select.selectedIndex; }); select.addEventListener('change', () => { status.firstChild.data += '|change:' + select.selectedIndex; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, shift } => PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_down_with_outcome(target, key.script_key(), shift),
+                ),
+                _ => PageTaskDispatchOutcome::default(),
+            }
+        };
+        let key_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: select,
+                key: BrowserKey::Other,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, key_task);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: key_task,
+                jobs_attempted: 0,
+            }
+        );
+
+        let first_chunk = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::ListboxTypeahead {
+                target: select,
+                text: InlineUtf8::try_from_str("E").unwrap(),
+                commit_id: 42,
+                chunk_index: 0,
+                chunk_count: 2,
+            },
+        );
+        enqueue(&mut runner, first_chunk);
+        let filler_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyUp {
+                target: select,
+                key: BrowserKey::Other,
+                shift: false,
+            },
+        );
+        for _ in 0..crate::BROWSER_TASK_QUEUE_CAPACITY - 1 {
+            enqueue(&mut runner, filler_task);
+        }
+
+        let dropped_last_chunk = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::ListboxTypeahead {
+                target: select,
+                text: InlineUtf8::try_from_str("v").unwrap(),
+                commit_id: 42,
+                chunk_index: 1,
+                chunk_count: 2,
+            },
+        );
+        assert_eq!(
+            runner.enqueue(dropped_last_chunk),
+            PageTaskEnqueueOutcome::Queued(crate::BrowserTaskPushOutcome::QueueFull)
+        );
+
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: first_chunk,
+                jobs_attempted: 0,
+            }
+        );
+        for _ in 0..crate::BROWSER_TASK_QUEUE_CAPACITY - 1 {
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task: filler_task,
+                    jobs_attempted: 0,
+                }
+            );
+        }
+        assert_eq!(
+            runner.with_document(|document| (
+                document.select_selected_index(select),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((Some(0), Some("Ready".to_owned())))
+        );
+    }
+
+    #[test]
     fn malformed_listbox_typeahead_chunks_do_not_change_selection() {
         let generation = generation();
         let (mut document, select, first, _disabled, third, status_text) =
