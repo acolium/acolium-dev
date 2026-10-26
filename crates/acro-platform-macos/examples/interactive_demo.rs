@@ -2189,6 +2189,7 @@ mod demo {
                     KeyboardKey::PageDown if focused_address => {}
                     KeyboardKey::PageDown => effects.redraw = self.scroll_page(1.0, font)?,
                     KeyboardKey::ZoomIn => {
+                        self.cancel_scrollbar_pointer_capture();
                         effects.redraw = self.apply_page_zoom(
                             Some(self.page_zoom_policy.keyboard_step()),
                             None,
@@ -2196,6 +2197,7 @@ mod demo {
                         )?;
                     }
                     KeyboardKey::ZoomOut => {
+                        self.cancel_scrollbar_pointer_capture();
                         effects.redraw = self.apply_page_zoom(
                             Some(1.0 / self.page_zoom_policy.keyboard_step()),
                             None,
@@ -2203,6 +2205,7 @@ mod demo {
                         )?;
                     }
                     KeyboardKey::ZoomReset => {
+                        self.cancel_scrollbar_pointer_capture();
                         effects.redraw = self.reset_page_zoom(font)?;
                     }
                     KeyboardKey::Other => {}
@@ -7547,7 +7550,7 @@ mod demo {
         };
         use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, NodeId};
         use acro_geometry::{CornerMask, Point, Rect, Size};
-        use acro_interaction::NavigationRequest;
+        use acro_interaction::{NavigationRequest, PageZoomAnchorPolicy, PageZoomPolicy};
         use acro_layout::TextMeasurer;
         use acro_paint::{DisplayCommand, HitTestItem};
         use acro_platform::{
@@ -18207,6 +18210,40 @@ mod demo {
 
             assert!(zoom.redraw);
             assert_ne!(model.scene.generation(), scene_generation);
+            assert!(!model.scrollbar_pointer_captured);
+            assert!(model.block_scrollbar_drag.is_none());
+            assert!(!model.primary_pointer_pressed);
+            let moved = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position: pointer_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(moved.input_outcome.is_some());
+        }
+
+        #[test]
+        fn block_scrollbar_capture_cancels_on_keyboard_zoom_at_limit() {
+            let mut model = rendered_model_with_html(BLOCK_SCROLLBAR_CAPTURE_HTML, 300.0);
+            model.page_zoom_policy =
+                PageZoomPolicy::new(1.0, 1.0, 1.1, PageZoomAnchorPolicy::InputPoint).unwrap();
+            let pointer_position = start_block_scrollbar_thumb_drag(&mut model);
+
+            let zoom = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::ZoomIn,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(!zoom.redraw);
             assert!(!model.scrollbar_pointer_captured);
             assert!(model.block_scrollbar_drag.is_none());
             assert!(!model.primary_pointer_pressed);

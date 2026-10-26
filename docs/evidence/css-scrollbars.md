@@ -25,7 +25,7 @@ Resize, zoom, navigation, reload and full scene rebuilds cancel scrollbar captur
 - Interactive-demo checks cover body-to-viewport propagation, per-axis direct scrolling, hidden root behavior, and `overflow:scroll` tracks when content fits.
 - Textarea scrollbar checks cover hover appearance, `scrollbar-width:none`, fractional row-aligned maximum geometry, track-click range, thumb drag through exit/re-entry and accepted snapshots, stale revision suppression, focus/caret/page-scroll preservation, and overlay clearing after release outside.
 - Block scrollbar tests cover hover-only visibility, computed width and colors, `auto` versus forced `scroll`, `scrollbar-width:none`, textarea priority, a fixed track and an offset-following thumb, track-click movement, thumb drag through exit/re-entry, stale-revision rejection, outside release and unchanged page scroll/focus. The native smoke passed all nine visual baselines and its block-scroll pixel probe, verifying rendered overlay colors, thumb movement and clipping; it does not verify physical pointer delivery.
-- Capture-cancellation tests cover keyboard zoom, keyboard navigation and reload rebuilds, then verify that normal pointer movement resumes.
+- Capture-cancellation tests cover keyboard zoom (including a no-op at the zoom limit, followed by normal pointer movement), keyboard navigation and reload rebuilds.
 - Diagonal demo wheel tests preserve horizontal page scrolling while a textarea or supported block scrollport consumes the vertical delta.
 
 `CARGO_NET_OFFLINE=true cargo test -p acro-style --locked` passed 222 tests. Strict Clippy passed with `CARGO_NET_OFFLINE=true cargo clippy -p acro-style --all-targets --locked -- -D warnings`; formatting passed with `cargo fmt -p acro-style -- --check`.
