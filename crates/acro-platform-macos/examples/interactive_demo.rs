@@ -1210,6 +1210,9 @@ mod demo {
             let focused_radio = self.focus_target().is_some_and(|target| {
                 self.focusable_control_kind(target) == Some(PageFocusKind::Radio)
             });
+            let focused_listbox = self.focus_target().is_some_and(|target| {
+                self.focusable_control_kind(target) == Some(PageFocusKind::Select)
+            });
             let focused_address = matches!(event, PlatformEvent::KeyDown { .. })
                 && self.chrome_focus == Some(ChromeControl::Address);
             match event {
@@ -1869,7 +1872,8 @@ mod demo {
                         effects.redraw = self.address.move_horizontal(true, shift)
                             && self.refresh_address_chrome(font)?;
                     }
-                    KeyboardKey::ArrowLeft if focused_text_input || focused_radio => {}
+                    KeyboardKey::ArrowLeft
+                        if focused_text_input || focused_radio || focused_listbox => {}
                     KeyboardKey::ArrowLeft => {
                         effects.redraw =
                             self.text
@@ -1880,7 +1884,8 @@ mod demo {
                         effects.redraw = self.address.move_horizontal(false, shift)
                             && self.refresh_address_chrome(font)?;
                     }
-                    KeyboardKey::ArrowRight if focused_text_input || focused_radio => {}
+                    KeyboardKey::ArrowRight
+                        if focused_text_input || focused_radio || focused_listbox => {}
                     KeyboardKey::ArrowRight => {
                         effects.redraw =
                             self.text
@@ -1888,14 +1893,16 @@ mod demo {
                                 && self.update_selection_overlay();
                     }
                     KeyboardKey::ArrowUp | KeyboardKey::ArrowDown if focused_address => {}
-                    KeyboardKey::ArrowUp if focused_text_input || focused_radio => {}
+                    KeyboardKey::ArrowUp
+                        if focused_text_input || focused_radio || focused_listbox => {}
                     KeyboardKey::ArrowUp => {
                         effects.redraw =
                             self.text
                                 .move_caret(&self.scene, TextNavigationKey::ArrowUp, shift)
                                 && self.update_selection_overlay();
                     }
-                    KeyboardKey::ArrowDown if focused_text_input || focused_radio => {}
+                    KeyboardKey::ArrowDown
+                        if focused_text_input || focused_radio || focused_listbox => {}
                     KeyboardKey::ArrowDown => {
                         effects.redraw =
                             self.text
@@ -1907,6 +1914,7 @@ mod demo {
                             && self.refresh_address_chrome(font)?;
                     }
                     KeyboardKey::Home if focused_text_input => {}
+                    KeyboardKey::Home if focused_listbox => {}
                     KeyboardKey::Home => {
                         effects.redraw =
                             self.text
@@ -1918,6 +1926,7 @@ mod demo {
                             && self.refresh_address_chrome(font)?;
                     }
                     KeyboardKey::End if focused_text_input => {}
+                    KeyboardKey::End if focused_listbox => {}
                     KeyboardKey::End => {
                         effects.redraw =
                             self.text
@@ -12136,7 +12145,7 @@ mod demo {
         }
 
         #[test]
-        fn listbox_tab_arrow_and_pointer_updates_reach_checked_paint() {
+        fn listbox_tab_keyboard_and_pointer_updates_reach_checked_paint() {
             let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
             let mut application = InteractiveDemo {
                 model: rendered_model(800.0),
@@ -12161,6 +12170,7 @@ mod demo {
                 "fixture-listbox-option-evening",
             )
             .unwrap();
+            let selected_page_text = select_fixture_page_text(&mut application.model);
             application.model.refresh_page_focus_candidates();
             assert_eq!(
                 application.model.page_focus_kind_for_target(select),
@@ -12219,6 +12229,98 @@ mod demo {
                     .get(evening)
                     .background,
                 acro_style::Color::rgb(191, 219, 254)
+            );
+            assert_eq!(
+                application
+                    .model
+                    .text
+                    .copy_selection(&application.model.scene)
+                    .as_deref(),
+                Some(selected_page_text.as_str())
+            );
+
+            let home = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Home,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(matches!(
+                home.page_keydown_task,
+                Some(BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::Home,
+                    ..
+                }) if target == select
+            ));
+            application.submit_page_task(home.page_keydown_task.unwrap());
+            apply_next_worker_snapshot(&mut application, &wake_receiver);
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(document.select_selected_index(select), Some(0));
+            assert_eq!(document.select_value(select).as_deref(), Some("morning"));
+            assert_eq!(
+                application
+                    .model
+                    .styles
+                    .as_ref()
+                    .unwrap()
+                    .get(morning)
+                    .background,
+                acro_style::Color::rgb(191, 219, 254)
+            );
+            assert_eq!(
+                fixture_status_text(&application.model),
+                "Listbox change: morning (0)"
+            );
+            assert_eq!(
+                application
+                    .model
+                    .text
+                    .copy_selection(&application.model.scene)
+                    .as_deref(),
+                Some(selected_page_text.as_str())
+            );
+
+            let end = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::End,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(matches!(
+                end.page_keydown_task,
+                Some(BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::End,
+                    ..
+                }) if target == select
+            ));
+            application.submit_page_task(end.page_keydown_task.unwrap());
+            apply_next_worker_snapshot(&mut application, &wake_receiver);
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(document.select_selected_index(select), Some(2));
+            assert_eq!(document.select_value(select).as_deref(), Some("evening"));
+            assert_eq!(
+                fixture_status_text(&application.model),
+                "Listbox change: evening (2)"
+            );
+            assert_eq!(
+                application
+                    .model
+                    .text
+                    .copy_selection(&application.model.scene)
+                    .as_deref(),
+                Some(selected_page_text.as_str())
             );
 
             application

@@ -319,16 +319,15 @@ fn clicked_listbox_option(document: &Document, target: NodeId) -> Option<(NodeId
     Some((select, i32::try_from(index).ok()?))
 }
 
-fn listbox_arrow_option_index(document: &Document, select: NodeId, key: BrowserKey) -> Option<i32> {
+fn listbox_key_option_index(document: &Document, select: NodeId, key: BrowserKey) -> Option<i32> {
     if document.select_is_listbox(select) != Some(true) {
         return None;
     }
     let selected_index = document.select_selected_index(select)?;
-    let forward = match key {
-        BrowserKey::ArrowDown => true,
-        BrowserKey::ArrowUp => false,
+    match key {
+        BrowserKey::ArrowDown | BrowserKey::ArrowUp | BrowserKey::Home | BrowserKey::End => {}
         _ => return None,
-    };
+    }
     let mut first_enabled = None;
     let mut previous_enabled = None;
     let mut next_enabled = None;
@@ -361,16 +360,14 @@ fn listbox_arrow_option_index(document: &Document, select: NodeId, key: BrowserK
             next_enabled = Some(index);
         }
     }
-    if forward {
-        if selected_index < 0 {
-            first_enabled
-        } else {
-            next_enabled
-        }
-    } else if selected_index < 0 {
-        last_enabled
-    } else {
-        previous_enabled
+    match key {
+        BrowserKey::Home => first_enabled,
+        BrowserKey::End => last_enabled,
+        BrowserKey::ArrowDown if selected_index < 0 => first_enabled,
+        BrowserKey::ArrowDown => next_enabled,
+        BrowserKey::ArrowUp if selected_index < 0 => last_enabled,
+        BrowserKey::ArrowUp => previous_enabled,
+        _ => None,
     }
 }
 
@@ -1350,7 +1347,7 @@ impl PageTaskRunner {
                     match task.event() {
                         BrowserTaskEvent::KeyDown { target, key, .. } => runtime
                             .with_document(|document| {
-                                listbox_arrow_option_index(document, target, key)
+                                listbox_key_option_index(document, target, key)
                                     .map(|index| (target, index))
                             })
                             .ok()
@@ -6417,35 +6414,55 @@ mod tests {
             Ok((Some(2), Some("click:0|input:2|change:2".to_owned())))
         );
 
-        let key_task = BrowserTask::new(
-            generation,
-            BrowserTaskEvent::KeyDown {
-                target: select,
-                key: BrowserKey::ArrowUp,
-                shift: false,
-            },
-        );
-        enqueue(&mut runner, key_task);
-        assert_eq!(
-            runner.run_next(generation, &mut dispatch),
-            PageTaskRunOutcome::CheckpointComplete {
-                task: key_task,
-                jobs_attempted: 0,
-            }
-        );
-        assert_eq!(
-            runner.with_document(|document| (
-                document.select_selected_index(select),
-                document.node(status_text).map(|node| match node.kind() {
-                    NodeKind::Text(text) => text.to_string(),
-                    _ => String::new(),
-                }),
-            )),
-            Ok((
-                Some(0),
-                Some("click:0|input:2|change:2|input:0|change:0".to_owned())
-            ))
-        );
+        for (key, selected_index, expected_status) in [
+            (
+                BrowserKey::ArrowUp,
+                0,
+                "click:0|input:2|change:2|input:0|change:0",
+            ),
+            (
+                BrowserKey::End,
+                2,
+                "click:0|input:2|change:2|input:0|change:0|input:2|change:2",
+            ),
+            (
+                BrowserKey::Home,
+                0,
+                "click:0|input:2|change:2|input:0|change:0|input:2|change:2|input:0|change:0",
+            ),
+            (
+                BrowserKey::Home,
+                0,
+                "click:0|input:2|change:2|input:0|change:0|input:2|change:2|input:0|change:0",
+            ),
+        ] {
+            let key_task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::KeyDown {
+                    target: select,
+                    key,
+                    shift: false,
+                },
+            );
+            enqueue(&mut runner, key_task);
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task: key_task,
+                    jobs_attempted: 0,
+                }
+            );
+            assert_eq!(
+                runner.with_document(|document| (
+                    document.select_selected_index(select),
+                    document.node(status_text).map(|node| match node.kind() {
+                        NodeKind::Text(text) => text.to_string(),
+                        _ => String::new(),
+                    }),
+                )),
+                Ok((Some(selected_index), Some(expected_status.to_owned())))
+            );
+        }
 
         let disabled_click = click(generation, disabled.index());
         enqueue(&mut runner, disabled_click);
@@ -6469,7 +6486,10 @@ mod tests {
                     _ => String::new(),
                 }
             })),
-            Ok(Some("click:0|input:2|change:2|input:0|change:0".to_owned()))
+            Ok(Some(
+                "click:0|input:2|change:2|input:0|change:0|input:2|change:2|input:0|change:0"
+                    .to_owned()
+            ))
         );
         assert_eq!(
             runner.with_document(|document| document.select_selected_option(select)),
@@ -6478,7 +6498,7 @@ mod tests {
     }
 
     #[test]
-    fn prevented_listbox_click_and_arrow_keep_the_current_selection() {
+    fn prevented_listbox_click_and_key_defaults_keep_the_current_selection() {
         let generation = generation();
         let (document, select, _first, _disabled, third, status_text) =
             document_with_listbox_and_status();
@@ -6541,6 +6561,102 @@ mod tests {
             )),
             Ok((Some(0), Some("Ready".to_owned())))
         );
+
+        let end_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: select,
+                key: BrowserKey::End,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, end_task);
+        assert_eq!(
+            runner.run_next(generation, |task, runtime| {
+                let BrowserTaskEvent::KeyDown { target, key, shift } = task.event() else {
+                    panic!("the listbox default test dispatches keydown")
+                };
+                PageTaskDispatchOutcome::from(runtime.dispatch_key_down_with_outcome(
+                    target,
+                    key.script_key(),
+                    shift,
+                ))
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: end_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.select_selected_index(select),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((Some(0), Some("Ready".to_owned())))
+        );
+    }
+
+    #[test]
+    fn listbox_home_end_skip_disabled_endpoint_options() {
+        let generation = generation();
+        let mut document = Document::new();
+        let select = document
+            .create_element("select", vec![Attribute::new("size", "2")])
+            .expect("listbox fits default document limits");
+        let disabled_first = document
+            .create_element("option", vec![Attribute::new("disabled", "")])
+            .expect("disabled first option fits default document limits");
+        let first_enabled = document
+            .create_element("option", vec![Attribute::new("selected", "")])
+            .expect("first enabled option fits default document limits");
+        let last_enabled = document
+            .create_element("option", Vec::new())
+            .expect("last enabled option fits default document limits");
+        let disabled_last = document
+            .create_element("option", vec![Attribute::new("disabled", "")])
+            .expect("disabled last option fits default document limits");
+        document.append_child(document.root(), select).unwrap();
+        for option in [disabled_first, first_enabled, last_enabled, disabled_last] {
+            document.append_child(select, option).unwrap();
+        }
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            let BrowserTaskEvent::KeyDown { target, key, shift } = task.event() else {
+                panic!("the listbox Home/End test dispatches keydown")
+            };
+            PageTaskDispatchOutcome::from(runtime.dispatch_key_down_with_outcome(
+                target,
+                key.script_key(),
+                shift,
+            ))
+        };
+
+        for (key, expected_index) in [(BrowserKey::End, 2), (BrowserKey::Home, 1)] {
+            let task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::KeyDown {
+                    target: select,
+                    key,
+                    shift: false,
+                },
+            );
+            enqueue(&mut runner, task);
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task,
+                    jobs_attempted: 0,
+                }
+            );
+            assert_eq!(
+                runner.with_document(|document| document.select_selected_index(select)),
+                Ok(Some(expected_index))
+            );
+        }
     }
 
     #[test]
