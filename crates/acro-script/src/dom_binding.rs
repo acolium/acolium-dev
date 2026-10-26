@@ -57,7 +57,17 @@ const DOM_BOOTSTRAP: &str = r#"
   const reflectSet = Reflect.set;
   const stringify = String;
   const stringCharCodeAt = String.prototype.charCodeAt;
+  const stringCodePointAt = String.prototype.codePointAt;
   const stringSlice = String.prototype.slice;
+  const stringIndexArguments = [undefined];
+  const codeUnitAt = (value, index) => {
+    stringIndexArguments[0] = index;
+    return apply(stringCharCodeAt, value, stringIndexArguments);
+  };
+  const codePointAt = (value, index) => {
+    stringIndexArguments[0] = index;
+    return apply(stringCodePointAt, value, stringIndexArguments);
+  };
   const freeze = Object.freeze;
   const ProxyCtor = Proxy;
   const ErrorCtor = Error;
@@ -74,19 +84,39 @@ const DOM_BOOTSTRAP: &str = r#"
   };
   const isAsciiAlpha = code =>
     (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+  const hasUnpairedSurrogate = value => {
+    for (let index = 0; index < value.length; index++) {
+      const code = codeUnitAt(value, index);
+      if (code >= 0xD800 && code <= 0xDBFF) {
+        if (index + 1 >= value.length) return true;
+        const next = codeUnitAt(value, index + 1);
+        if (next < 0xDC00 || next > 0xDFFF) return true;
+        index++;
+      } else if (code >= 0xDC00 && code <= 0xDFFF) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const requireUtf8DomString = value => {
+    if (hasUnpairedSurrogate(value)) {
+      throw namedError("NotSupportedError", "DOM strings with unpaired surrogates are unsupported");
+    }
+    return value;
+  };
   const isValidElementLocalName = name => {
     if (name.length === 0) return false;
-    const first = name.codePointAt(0);
+    const first = codePointAt(name, 0);
     if (isAsciiAlpha(first)) {
       for (const character of name) {
-        const code = character.codePointAt(0);
+        const code = codePointAt(character, 0);
         if (asciiWhitespace(code) || code === 0 || code === 47 || code === 62) return false;
       }
       return true;
     }
     if (first !== 58 && first !== 95 && first < 128) return false;
     for (const character of name) {
-      const code = character.codePointAt(0);
+      const code = codePointAt(character, 0);
       if (!isAsciiAlpha(code) && !(code >= 48 && code <= 57)
         && code !== 45 && code !== 46 && code !== 58 && code !== 95 && code < 128) return false;
     }
@@ -941,7 +971,7 @@ const DOM_BOOTSTRAP: &str = r#"
       if (arguments.length > 1 && options !== undefined) {
         throw namedError("NotSupportedError", "Element creation options are unsupported");
       }
-      const name = toDOMString(localName);
+      const name = requireUtf8DomString(toDOMString(localName));
       if (!isValidElementLocalName(name)) {
         throw namedError("InvalidCharacterError", "Invalid element local name");
       }
@@ -949,7 +979,7 @@ const DOM_BOOTSTRAP: &str = r#"
     },
     createTextNode(data) {
       if (arguments.length === 0) throw new TypeErrorCtor("createTextNode requires data");
-      return wrap(bridge.createTextNode(toDOMString(data)));
+      return wrap(bridge.createTextNode(requireUtf8DomString(toDOMString(data))));
     }
   });
   Object.defineProperty(globalThis, "document", {

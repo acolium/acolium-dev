@@ -2501,9 +2501,27 @@ mod tests {
 
         assert_eq!(
             runtime.evaluate(
-                "globalThis.calls = 0; const text = document.createTextNode({ toString() { calls++; return 'converted'; } }); const element = document.createElement(undefined); const colon = document.createElement(':local'); const unicode = document.createElement('éclair'); text.data === 'converted' && element.nodeName === 'UNDEFINED' && colon.nodeName === ':LOCAL' && unicode.nodeName === 'éCLAIR' && calls === 1"
+                "globalThis.calls = 0; const text = document.createTextNode({ toString() { calls++; return 'converted'; } }); const astralText = document.createTextNode('😀'); const element = document.createElement(undefined); const colon = document.createElement(':local'); const unicode = document.createElement('éclair'); text.data === 'converted' && astralText.data === '😀' && element.nodeName === 'UNDEFINED' && colon.nodeName === ':LOCAL' && unicode.nodeName === 'éCLAIR' && calls === 1"
             ),
             Ok(ScriptValue::Boolean(true))
+        );
+        let before_unpaired_surrogates = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_throws_named(
+            &mut runtime,
+            r#"document.createTextNode("\uD800")"#,
+            "NotSupportedError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            r#"document.createElement("x\uD800")"#,
+            "NotSupportedError",
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_unpaired_surrogates),
+            "unsupported unpaired surrogates fail before allocating a node or advancing revision"
         );
         assert_throws_named(&mut runtime, "document.createElement()", "TypeError");
         assert_throws_named(&mut runtime, "document.createTextNode()", "TypeError");
