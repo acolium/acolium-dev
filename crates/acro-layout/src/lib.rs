@@ -6895,20 +6895,15 @@ impl Flow {
         {
             let alignment = match line_alignment {
                 LineAlignment::Normal => match self.text_align {
+                    TextAlign::Justify
+                        if self.text_justify_allowed && self.flex_containers.is_empty() =>
+                    {
+                        self.text_align_last_alignment()
+                    }
                     TextAlign::Justify => TextAlign::Start,
                     alignment => alignment,
                 },
-                LineAlignment::Last => match self.text_align_last {
-                    TextAlignLast::Auto => match self.text_align {
-                        TextAlign::Justify => TextAlign::Start,
-                        alignment => alignment,
-                    },
-                    TextAlignLast::Left => TextAlign::Left,
-                    TextAlignLast::Center => TextAlign::Center,
-                    TextAlignLast::Right => TextAlign::Right,
-                    TextAlignLast::Start => TextAlign::Start,
-                    TextAlignLast::End => TextAlign::End,
-                },
+                LineAlignment::Last => self.text_align_last_alignment(),
             };
             alignment_offset = match alignment {
                 TextAlign::Left | TextAlign::Start => 0.0,
@@ -7378,6 +7373,20 @@ impl Flow {
             extra
         } else {
             shared_extra * opportunities_before as f32
+        }
+    }
+
+    fn text_align_last_alignment(&self) -> TextAlign {
+        match self.text_align_last {
+            TextAlignLast::Auto => match self.text_align {
+                TextAlign::Justify => TextAlign::Start,
+                alignment => alignment,
+            },
+            TextAlignLast::Left => TextAlign::Left,
+            TextAlignLast::Center => TextAlign::Center,
+            TextAlignLast::Right => TextAlign::Right,
+            TextAlignLast::Start => TextAlign::Start,
+            TextAlignLast::End => TextAlign::End,
         }
     }
 
@@ -9527,7 +9536,7 @@ mod tests {
     }
 
     #[test]
-    fn text_align_last_affects_only_final_and_forced_break_lines() {
+    fn text_align_last_affects_final_and_forced_break_lines_outside_justify() {
         let document = parse(
             "<div id='wrapped' style='width:32px;text-align:center;text-align-last:right'>aa bb cc</div><div id='forced' style='width:32px;text-align:left;text-align-last:right'>aa<br>bb cc</div><div id='newline' style='width:32px;white-space:pre-wrap;text-align:center;text-align-last:right'>aa\nbb cc</div><div id='nested' style='width:32px;text-align:left;text-align-last:right'>aa<div>bb</div>cc</div><div id='auto' style='width:32px;text-align:center;text-align-last:auto'>aa</div><div id='flex' style='display:flex;width:32px;text-align:center;text-align-last:right'>aa</div><div id='decorated' style='width:32px;text-align:left;text-align-last:right'>a<img id='aligned-image' width='8' height='8' style='padding:1px;border-style:solid;border-width:1px;background-color:#fedcba'></div><table style='width:32px'><tr><td id='cell' style='text-align:left;text-align-last:right'>aa</td></tr></table>",
         )
@@ -9614,7 +9623,7 @@ mod tests {
     #[test]
     fn text_justify_distributes_collapsed_spaces_only_on_eligible_soft_lines() {
         let document = parse(
-            "<div id='wrapped' style='width:44px;text-align:justify'>aa bb cc</div><div id='forced' style='width:44px;text-align:justify;text-align-last:right'>aa bb<br>cc</div><div id='exact' style='width:40px;text-align:justify'>aa bb cc</div><div id='word' style='width:24px;text-align:justify'>abcdef</div><div id='preserved' style='width:44px;text-align:justify;white-space:pre-wrap'>aa bb cc</div><div id='flex' style='display:flex;width:44px;text-align:justify'><div style='width:44px'>aa bb cc</div></div>",
+            "<div id='wrapped' style='width:44px;text-align:justify'>aa bb cc</div><div id='forced' style='width:44px;text-align:justify;text-align-last:right'>aa bb<br>cc</div><div id='unexpandable' style='width:28px;text-align:justify;text-align-last:right'>aa bb cc</div><div id='exact' style='width:40px;text-align:justify'>aa bb cc</div><div id='word' style='width:24px;text-align:justify'>abcdef</div><div id='preserved' style='width:44px;text-align:justify;white-space:pre-wrap'>aa bb cc</div><div id='flex' style='display:flex;width:44px;text-align:justify;text-align-last:right'><div style='width:44px'>aa bb cc</div></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -9653,6 +9662,7 @@ mod tests {
         assert_eq!(text_position("forced", "aa").0, 4.0);
         assert_eq!(text_position("forced", "bb").0, 28.0);
         assert_eq!(text_position("forced", "cc").0, 28.0);
+        assert_eq!(text_position("unexpandable", "aa").0, 12.0);
         assert_eq!(text_position("exact", "bb").0, 24.0);
         assert_eq!(text_position("word", "abcdef").0, 0.0);
         assert_eq!(text_position("preserved", "bb").0, 24.0);

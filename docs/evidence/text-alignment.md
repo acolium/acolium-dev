@@ -124,9 +124,9 @@ input acceptance was performed for this property.
 
 `text-align:justify` is now parsed and inherited for the bounded horizontal LTR block-flow path. On
 eligible non-final soft-wrapped lines, layout distributes positive remaining inline width evenly across
-consumed collapsed U+0020 separators. Lines without an eligible separator or positive free width stay
-start-aligned. Final lines and lines before mandatory breaks continue through `text-align-last`; its
-`auto` value resolves `justify` to start. The supported text-align shorthand still resets
+consumed collapsed U+0020 separators. In supported block flow, unexpandable lines use
+`text-align-last`; its `auto` value resolves `justify` to start. Final lines and lines before mandatory
+breaks also use `text-align-last`. The supported text-align shorthand still resets
 `text-align-last` to `auto` in cascade order. See [CSS Text Level 3, text alignment](https://www.w3.org/TR/css-text-3/#text-align-property).
 
 The layout records each consumed separator in a reusable per-pass vector, then shifts later text and
