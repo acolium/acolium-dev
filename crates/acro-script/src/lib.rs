@@ -2306,6 +2306,12 @@ mod tests {
         );
         assert_eq!(
             runtime.evaluate(
+                "(() => { const hex = new Uint8Array([9, 9, 9]); const hexResult = hex.setFromHex('00ff'); const base64 = new Uint8Array([9, 9, 9]); const base64Result = base64.setFromBase64('AP8='); return [hexResult.read, hexResult.written, hex.toHex(), base64Result.read, base64Result.written, base64.toHex()].join('|'); })()"
+            ),
+            Ok(ScriptValue::String("4|2|00ff09|4|2|00ff09".into()))
+        );
+        assert_eq!(
+            runtime.evaluate(
                 "JSON.parse('{\"value\":17}', (key, value, context) => key === 'value' ? context.source : value).value"
             ),
             Ok(ScriptValue::String("17".into()))
