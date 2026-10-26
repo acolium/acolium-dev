@@ -119,6 +119,8 @@ pub enum PageWorkerSubmitOutcome {
     EmptyTextInput,
     /// The text-input chunk sequence metadata was invalid.
     InvalidTextInputChunk,
+    /// Timer tasks are created internally when a page timeout becomes due.
+    UnsupportedInternalTask,
     /// Another non-blocking submit or shutdown operation currently holds the admission gate.
     Contended,
     /// The task belongs to a different navigation generation.
@@ -455,6 +457,9 @@ impl PageWorker {
     /// callback, and [`Self::spawn_with_snapshot_wakeup`] remains snapshot-only; their owners must
     /// arrange another retry path for retained tasks.
     pub fn submit(&self, task: BrowserTask) -> PageWorkerSubmitOutcome {
+        if task.event().is_internal() {
+            return PageWorkerSubmitOutcome::UnsupportedInternalTask;
+        }
         if task.generation() != self.generation {
             return PageWorkerSubmitOutcome::StaleGeneration;
         }
@@ -734,7 +739,14 @@ where
                     if stop_requested.load(Ordering::Acquire) {
                         continue;
                     }
-                    thread::park();
+                    if let Some(task) = runner.due_timeout_task() {
+                        break task;
+                    }
+                    match runner.next_timeout_delay() {
+                        Some(delay) if delay.is_zero() => continue,
+                        Some(delay) => thread::park_timeout(delay),
+                        None => thread::park(),
+                    }
                 }
                 BrowserTaskPopOutcome::StaleGeneration { .. } => {
                     return PageWorkerExit::QueueRetired {
@@ -1014,9 +1026,10 @@ fn finish_worker(ingress: &PageWorkerIngress, mut exit: PageWorkerExit) -> PageW
 #[cfg(test)]
 #[allow(clippy::unused_unit)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc;
     use std::sync::{Arc, Condvar, Mutex};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use acro_dom::{Attribute, Document, NodeKind};
     use acro_foundation::NodeId;
@@ -1045,6 +1058,23 @@ mod tests {
                 target: NodeId::from_index(index).expect("test node ID fits"),
             },
         )
+    }
+
+    fn status_document() -> (Document, NodeId, NodeId) {
+        let mut document = Document::new();
+        let status = document
+            .create_element("p", vec![Attribute::new("id", "status")])
+            .expect("status element fits the document");
+        let text = document
+            .create_text("Ready")
+            .expect("status text fits the document");
+        document
+            .append_child(document.root(), status)
+            .expect("status is detached");
+        document
+            .append_child(status, text)
+            .expect("status text is detached");
+        (document, status, text)
     }
 
     fn pointer_move(generation: crate::NavigationGeneration, x: f32, y: f32) -> BrowserTask {
@@ -1738,7 +1768,9 @@ mod tests {
                     BrowserTaskEvent::SetTextInputSelection { .. } => {
                         PageTaskDispatchOutcome::default()
                     }
-                    BrowserTaskEvent::Select { .. } => PageTaskDispatchOutcome::default(),
+                    BrowserTaskEvent::Select { .. } | BrowserTaskEvent::Timer { .. } => {
+                        PageTaskDispatchOutcome::default()
+                    }
                 }
             },
             move || {
@@ -2580,6 +2612,155 @@ mod tests {
                 discarded_pending: false
             }
         ));
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
+    }
+
+    #[test]
+    fn timeout_callback_publishes_after_microtasks_without_host_dispatch() {
+        let generation = generation();
+        let (document, status, status_text) = status_document();
+        let dispatch_count = Arc::new(AtomicUsize::new(0));
+        let worker_dispatch_count = Arc::clone(&dispatch_count);
+        let worker = PageWorker::spawn(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |task, runtime| {
+                worker_dispatch_count.fetch_add(1, Ordering::Relaxed);
+                assert_eq!(task.event(), BrowserTaskEvent::Click { target: status });
+                assert_eq!(
+                    runtime.evaluate(
+                        "const status = document.getElementById('status'); setTimeout(() => { status.firstChild.data = 'timer callback'; Promise.resolve().then(() => status.firstChild.data += ' after microtask'); }, 0)"
+                    ),
+                    Ok(ScriptValue::Number(1.0))
+                );
+            },
+        )
+        .expect("worker runtime starts");
+
+        assert_eq!(
+            submit_after_transient_contention(&worker, click(generation, status.index())),
+            PageWorkerSubmitOutcome::Queued
+        );
+        let snapshot = match worker.wait_for_snapshot(generation, Duration::from_secs(5)) {
+            PageWorkerSnapshotWaitOutcome::Snapshot(snapshot) => snapshot,
+            outcome => panic!("expected timer snapshot, got {outcome:?}"),
+        };
+        assert!(matches!(
+            snapshot.document().node(status_text).map(acro_dom::Node::kind),
+            Some(NodeKind::Text(text)) if text.as_ref() == "timer callback after microtask"
+        ));
+        assert_eq!(dispatch_count.load(Ordering::Relaxed), 1);
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
+    }
+
+    #[test]
+    fn queued_input_and_shutdown_wake_a_worker_waiting_for_a_timeout() {
+        let generation = generation();
+        let (document, status, status_text) = status_document();
+        let worker = PageWorker::spawn(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |task, runtime| {
+                assert_eq!(task.event(), BrowserTaskEvent::Click { target: status });
+                let source = if runtime
+                    .evaluate("globalThis.inputCount = (globalThis.inputCount || 0) + 1; inputCount")
+                    == Ok(ScriptValue::Number(1.0))
+                {
+                    "const status = document.getElementById('status'); setTimeout(() => { status.firstChild.data = 'timer'; }, 60000); status.firstChild.data = 'scheduled'; void 0"
+                } else {
+                    "document.getElementById('status').firstChild.data = 'input handled'; void 0"
+                };
+                assert_eq!(runtime.evaluate(source), Ok(ScriptValue::Undefined));
+            },
+        )
+        .expect("worker runtime starts");
+
+        assert_eq!(
+            submit_after_transient_contention(&worker, click(generation, status.index())),
+            PageWorkerSubmitOutcome::Queued
+        );
+        let scheduled = match worker.wait_for_snapshot(generation, Duration::from_secs(5)) {
+            PageWorkerSnapshotWaitOutcome::Snapshot(snapshot) => snapshot,
+            outcome => panic!("expected scheduled snapshot, got {outcome:?}"),
+        };
+        assert!(matches!(
+            scheduled.document().node(status_text).map(acro_dom::Node::kind),
+            Some(NodeKind::Text(text)) if text.as_ref() == "scheduled"
+        ));
+
+        let submitted_at = Instant::now();
+        assert_eq!(
+            submit_after_transient_contention(&worker, click(generation, status.index())),
+            PageWorkerSubmitOutcome::Queued
+        );
+        let handled = match worker.wait_for_snapshot(generation, Duration::from_millis(500)) {
+            PageWorkerSnapshotWaitOutcome::Snapshot(snapshot) => snapshot,
+            outcome => panic!("input did not wake the timeout wait: {outcome:?}"),
+        };
+        assert!(submitted_at.elapsed() < Duration::from_secs(5));
+        assert!(matches!(
+            handled.document().node(status_text).map(acro_dom::Node::kind),
+            Some(NodeKind::Text(text)) if text.as_ref() == "input handled"
+        ));
+
+        let shutdown_at = Instant::now();
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
+        assert!(shutdown_at.elapsed() < Duration::from_millis(500));
+    }
+
+    #[test]
+    fn worker_rejects_internally_generated_timeout_tasks_from_submitters() {
+        let generation = generation();
+        let (document, _, _) = status_document();
+        let worker = PageWorker::spawn(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            |_, _| {},
+        )
+        .expect("worker runtime starts");
+
+        let (timer_document, _, _) = status_document();
+        let mut timer_runtime =
+            ScriptRuntime::new(ScriptLimits::default()).expect("test timer runtime starts");
+        timer_runtime
+            .bind_document(timer_document)
+            .expect("test timer document binds");
+        assert_eq!(
+            timer_runtime.evaluate("setTimeout(() => {}, 0)"),
+            Ok(ScriptValue::Number(1.0))
+        );
+        let timer = timer_runtime
+            .due_timeout()
+            .expect("zero-delay timeout is due");
+        let submitted = BrowserTask::new(generation, BrowserTaskEvent::Timer { timer });
+        assert_eq!(
+            worker.submit(submitted),
+            PageWorkerSubmitOutcome::UnsupportedInternalTask
+        );
         assert!(matches!(
             worker.shutdown(),
             Ok(PageWorkerExit::Shutdown {

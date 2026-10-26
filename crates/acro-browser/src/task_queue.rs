@@ -2,7 +2,7 @@ use acro_foundation::{
     INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, MAX_TEXT_INPUT_COMMIT_CHUNKS, NodeId,
 };
 use acro_geometry::Point;
-use acro_script::{ClickEventDetail, ScriptKey};
+use acro_script::{ClickEventDetail, ScriptKey, ScriptTimer};
 
 use crate::NavigationGeneration;
 
@@ -92,6 +92,9 @@ pub enum BrowserTaskEvent {
     },
     /// Dispatches one queued, bubbling text-control selection event.
     Select { target: NodeId },
+    /// Runs one due timeout callback; only the page worker may create this task.
+    #[doc(hidden)]
+    Timer { timer: ScriptTimer },
     /// Sets a text input caret before dispatching a pointer click to the same input.
     ClickWithTextInputCaret { target: NodeId, offset: u32 },
     /// Dispatches a primary click and its qualifying `dblclick` in one browser task.
@@ -207,6 +210,10 @@ impl TextareaVisualCaretTarget {
 }
 
 impl BrowserTaskEvent {
+    pub(crate) const fn is_internal(self) -> bool {
+        matches!(self, Self::Timer { .. })
+    }
+
     /// Attaches a viewport-relative pointer position to a click event when it dispatches one.
     #[must_use]
     pub const fn with_pointer_position(self, client_position: Point) -> Self {
@@ -304,6 +311,15 @@ impl BrowserTask {
         Self {
             generation,
             event,
+            dispatch_result_id: None,
+            textarea_visual_caret_target: None,
+        }
+    }
+
+    pub(crate) const fn timer(generation: NavigationGeneration, timer: ScriptTimer) -> Self {
+        Self {
+            generation,
+            event: BrowserTaskEvent::Timer { timer },
             dispatch_result_id: None,
             textarea_visual_caret_target: None,
         }

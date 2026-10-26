@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod dom_binding;
+mod timers;
 
 use dom_binding::PointerEventDispatch;
 
@@ -9,11 +10,19 @@ pub use dom_binding::{
     MAX_EVENT_LISTENERS_PER_DOCUMENT, MAX_PENDING_SELECT_EVENTS, NodeHandle,
 };
 
-use std::{cell::Cell, marker::PhantomData, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    marker::PhantomData,
+    rc::Rc,
+    time::Duration,
+};
 
 use acro_dom::Document;
 use acro_foundation::NodeId;
 use rquickjs::{Context, Function, Object, Persistent, Runtime, Type, Value};
+
+pub use timers::ScriptTimer;
+use timers::TimerRegistry;
 
 const MIN_MEMORY_LIMIT_BYTES: usize = 1024 * 1024;
 const MAX_MEMORY_LIMIT_BYTES: usize = 128 * 1024 * 1024;
@@ -402,6 +411,8 @@ struct InterruptState {
 pub struct ScriptRuntime {
     dom_controls: dom_binding::DomBindingControls,
     exception_property_descriptor_reader: Persistent<Function<'static>>,
+    timer_callback_apply: Persistent<Function<'static>>,
+    timers: Rc<RefCell<TimerRegistry>>,
     context: Context,
     runtime: Runtime,
     limits: ScriptLimits,
@@ -409,6 +420,12 @@ pub struct ScriptRuntime {
     dom_binding: dom_binding::DomBinding,
     last_exception_details: Option<ScriptExceptionDetails>,
     _thread_bound: PhantomData<Rc<()>>,
+}
+
+impl Drop for ScriptRuntime {
+    fn drop(&mut self) {
+        self.timers.borrow_mut().clear_all();
+    }
 }
 
 impl ScriptRuntime {
@@ -446,6 +463,10 @@ impl ScriptRuntime {
         });
         let dom_controls = dom_binding::DomBindingControls::install(&context, &dom_binding)
             .map_err(|_| ScriptError::RuntimeInitialization)?;
+        let timers = Rc::new(RefCell::new(TimerRegistry::new()));
+        let timer_callback_apply = context
+            .with(|ctx| timers::install(&ctx, Rc::clone(&timers)))
+            .map_err(|_| ScriptError::RuntimeInitialization)?;
         let exception_property_descriptor_reader = context
             .with(|ctx| {
                 let reader: Function = ctx.eval(EXCEPTION_PROPERTY_DESCRIPTOR_READER)?;
@@ -459,6 +480,8 @@ impl ScriptRuntime {
         Ok(Self {
             dom_controls,
             exception_property_descriptor_reader,
+            timer_callback_apply,
+            timers,
             context,
             runtime,
             limits,
@@ -489,8 +512,11 @@ impl ScriptRuntime {
         document: Document,
     ) -> Result<DocumentGeneration, DocumentBindingError> {
         self.dom_binding.next_generation()?;
+        self.timers.borrow_mut().clear_all();
         self.reset_event_listeners()?;
-        self.dom_binding.bind_document(document)
+        let generation = self.dom_binding.bind_document(document)?;
+        self.timers.borrow_mut().activate();
+        Ok(generation)
     }
 
     /// Removes the bound document and invalidates all handles while preserving the document value.
@@ -498,7 +524,85 @@ impl ScriptRuntime {
         if self.dom_binding.generation().is_some() {
             self.reset_event_listeners()?;
         }
-        self.dom_binding.take_document()
+        let document = self.dom_binding.take_document()?;
+        self.timers.borrow_mut().clear_all();
+        Ok(document)
+    }
+
+    /// Returns the remaining monotonic delay for the earliest active fixture timeout.
+    #[must_use]
+    pub fn next_timeout_delay(&self) -> Option<Duration> {
+        let timers = self.timers.borrow();
+        timers.next_delay(timers.elapsed())
+    }
+
+    /// Returns the earliest timeout task when its deadline has passed.
+    #[must_use]
+    pub fn due_timeout(&self) -> Option<ScriptTimer> {
+        let timers = self.timers.borrow();
+        timers.due_key(timers.elapsed())
+    }
+
+    /// Invokes one due timeout callback with the global object as `this`.
+    ///
+    /// The callback is removed from the active timer registry before invocation. Its caller must
+    /// complete the normal page-task microtask checkpoint before advancing to other work.
+    pub fn dispatch_timeout(&mut self, timer: ScriptTimer) -> Result<bool, ScriptError> {
+        self.last_exception_details = None;
+        let due = {
+            let mut timers = self.timers.borrow_mut();
+            let now = timers.elapsed();
+            timers.take_due(timer, now)
+        };
+        let Some(due) = due else {
+            return Ok(false);
+        };
+
+        self.interrupt_state.set(InterruptState {
+            remaining_checks: self.limits.max_interrupt_checks,
+            tripped: false,
+        });
+        let interrupt_state = Rc::clone(&self.interrupt_state);
+        let exception_property_descriptor_reader =
+            self.exception_property_descriptor_reader.clone();
+        let apply_callback = self.timer_callback_apply.clone();
+        let callback = due.callback;
+        let mut exception_details = None;
+        let result = self.context.with(|ctx| {
+            let callback = callback
+                .restore(&ctx)
+                .map_err(|_| ScriptError::EvaluationFailed)?;
+            let apply_callback = apply_callback
+                .restore(&ctx)
+                .map_err(|_| ScriptError::EvaluationFailed)?;
+            match apply_callback.call::<_, ()>((callback, ctx.globals())) {
+                Ok(()) => Ok(()),
+                Err(error) => {
+                    let interrupted = interrupt_state.get().tripped;
+                    if matches!(error, rquickjs::Error::Exception) && !interrupted {
+                        let thrown = ctx.catch();
+                        exception_details = Some(capture_exception_details(
+                            &ctx,
+                            thrown,
+                            &exception_property_descriptor_reader,
+                            &interrupt_state,
+                        ));
+                    }
+                    Err(if interrupted {
+                        ScriptError::Interrupted
+                    } else {
+                        ScriptError::EvaluationFailed
+                    })
+                }
+            }
+        });
+        self.last_exception_details = exception_details;
+        result.map(|()| true)
+    }
+
+    /// Ends the active timeout task after its microtask checkpoint completes.
+    pub fn finish_timeout_task(&mut self) {
+        self.timers.borrow_mut().finish_callback();
     }
 
     /// Returns the generation of the currently bound document, if any.
@@ -1544,6 +1648,87 @@ mod tests {
             max_interrupt_checks,
         )
         .expect("test limits are valid")
+    }
+
+    #[test]
+    fn timeout_runs_with_global_this_and_defers_microtasks_to_its_checkpoint() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("waiting"))
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.timerThis = false; setTimeout(function() { 'use strict'; timerThis = this === globalThis; const status = document.getElementById('status'); status.firstChild.data = 'callback'; Promise.resolve().then(() => status.firstChild.data += ' microtask'); }, 0)"
+            ),
+            Ok(ScriptValue::Number(1.0))
+        );
+        let timer = runtime.due_timeout().expect("zero-delay timer is due");
+        assert_eq!(timer.id(), 1);
+        assert_eq!(runtime.dispatch_timeout(timer), Ok(true));
+        assert_eq!(
+            runtime.pump_jobs(MAX_JOBS_PER_PUMP),
+            Ok(super::JobPumpResult {
+                jobs_attempted: 1,
+                has_pending_jobs: false,
+                stop_reason: JobPumpStopReason::QueueEmpty,
+            })
+        );
+        runtime.finish_timeout_task();
+        assert_eq!(
+            runtime.evaluate(
+                "timerThis && document.getElementById('status').firstChild.data === 'callback microtask'"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(runtime.next_timeout_delay(), None);
+    }
+
+    #[test]
+    fn clear_timeout_releases_callbacks_and_reuses_only_inactive_ids() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("waiting"))
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.timerCallback = () => {}; globalThis.timerWeak = new WeakRef(timerCallback); globalThis.timerId = setTimeout(timerCallback, 1000); globalThis.timerCallback = null; clearTimeout(timerId); setTimeout(() => {}, 1000)"
+            ),
+            Ok(ScriptValue::Number(1.0))
+        );
+        runtime.runtime.run_gc();
+        assert_eq!(
+            runtime.evaluate("timerWeak.deref() === undefined"),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        assert_eq!(
+            runtime.evaluate("setTimeout('globalThis.badTimer = true', 0)"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert!(runtime.next_timeout_delay().is_some());
+    }
+
+    #[test]
+    fn document_replacement_discards_pending_timeout_callbacks() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("first"))
+            .expect("first document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.timerCallback = () => {}; globalThis.timerWeak = new WeakRef(timerCallback); globalThis.timerId = setTimeout(timerCallback, 1000); globalThis.timerCallback = null; timerId"
+            ),
+            Ok(ScriptValue::Number(1.0))
+        );
+        runtime
+            .bind_document(document_with_status("second"))
+            .expect("replacement document binds");
+        runtime.runtime.run_gc();
+        assert_eq!(
+            runtime.evaluate("timerWeak.deref() === undefined"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(runtime.next_timeout_delay(), None);
     }
 
     fn enqueue_deferred_job(runtime: &mut ScriptRuntime, function_source: &str) {

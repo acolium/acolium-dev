@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use acro_dom::{Document, NodeKind, TextInputCaretMove};
 use acro_foundation::{MAX_TEXT_INPUT_COMMIT_BYTES, NodeId};
@@ -97,7 +98,8 @@ impl PageDispatchDiagnosticsHandle {
             | BrowserTaskEvent::PointerUp { .. }
             | BrowserTaskEvent::SetTextInputCaret { .. }
             | BrowserTaskEvent::SetTextInputSelection { .. }
-            | BrowserTaskEvent::Select { .. } => &mut counters.other_dispatch_errors,
+            | BrowserTaskEvent::Select { .. }
+            | BrowserTaskEvent::Timer { .. } => &mut counters.other_dispatch_errors,
         };
         let category_changed = increment_saturating(category);
         let interruption_changed =
@@ -659,7 +661,7 @@ impl PageTaskRunner {
                 | BrowserTaskEvent::SetTextInputCaret { target, .. }
                 | BrowserTaskEvent::SetTextInputSelection { target, .. }
                 | BrowserTaskEvent::TextInput { target, .. } => Some(target),
-                BrowserTaskEvent::Select { .. } => None,
+                BrowserTaskEvent::Select { .. } | BrowserTaskEvent::Timer { .. } => None,
             };
             let disabled_form_control_task = form_control_target.is_some_and(|target| {
                 matches!(
@@ -805,21 +807,28 @@ impl PageTaskRunner {
                 }
                 _ => task,
             };
-            let dispatch_outcome = if let BrowserTaskEvent::Select { target } = task.event() {
-                runtime
+            let dispatch_outcome = match task.event() {
+                BrowserTaskEvent::Timer { timer } => runtime
+                    .dispatch_timeout(timer)
+                    .map(|_| PageTaskDispatchOutcome::default())
+                    .unwrap_or_else(|error| PageTaskDispatchOutcome {
+                        script_error: Some(error),
+                        ..PageTaskDispatchOutcome::default()
+                    }),
+                BrowserTaskEvent::Select { target } => runtime
                     .dispatch_select_event(target)
                     .map(|_| PageTaskDispatchOutcome::default())
                     .unwrap_or_else(|error| PageTaskDispatchOutcome {
                         script_error: Some(error),
                         ..PageTaskDispatchOutcome::default()
-                    })
-            } else if suppress_keyboard_activation
-                || is_text_input_task
-                || is_text_input_position_task
-            {
-                PageTaskDispatchOutcome::default()
-            } else {
-                dispatch(dispatch_task, runtime).into()
+                    }),
+                _ if suppress_keyboard_activation
+                    || is_text_input_task
+                    || is_text_input_position_task =>
+                {
+                    PageTaskDispatchOutcome::default()
+                }
+                _ => dispatch(dispatch_task, runtime).into(),
             };
             let click_listener_error = dispatch_outcome
                 .click
@@ -1305,6 +1314,19 @@ impl PageTaskRunner {
             .unwrap_or(DocumentSnapshotCaptureOutcome::DocumentUnavailable)
     }
 
+    pub(crate) fn next_timeout_delay(&self) -> Option<Duration> {
+        self.runtime
+            .as_ref()
+            .and_then(ScriptRuntime::next_timeout_delay)
+    }
+
+    pub(crate) fn due_timeout_task(&self) -> Option<BrowserTask> {
+        self.runtime
+            .as_ref()?
+            .due_timeout()
+            .map(|timer| BrowserTask::timer(self.generation, timer))
+    }
+
     /// Returns whether this runner still owns an active JavaScript runtime.
     #[must_use]
     pub const fn runtime_is_active(&self) -> bool {
@@ -1344,6 +1366,12 @@ impl PageTaskRunner {
         let jobs_attempted = checkpoint.jobs_attempted + result.jobs_attempted;
         match result.stop_reason {
             JobPumpStopReason::QueueEmpty => {
+                if matches!(checkpoint.task.event(), BrowserTaskEvent::Timer { .. }) {
+                    self.runtime
+                        .as_mut()
+                        .expect("an active checkpoint owns a script runtime")
+                        .finish_timeout_task();
+                }
                 self.checkpoint = None;
                 PageTaskRunOutcome::CheckpointComplete {
                     task: checkpoint.task,
@@ -1379,6 +1407,12 @@ impl PageTaskRunner {
                 TaskRuntimeRetirementReason::Interrupted,
             ),
             JobPumpStopReason::BatchLimit => {
+                if matches!(checkpoint.task.event(), BrowserTaskEvent::Timer { .. }) {
+                    self.runtime
+                        .as_mut()
+                        .expect("an active checkpoint owns a script runtime")
+                        .finish_timeout_task();
+                }
                 self.checkpoint = None;
                 PageTaskRunOutcome::CheckpointComplete {
                     task: checkpoint.task,
@@ -5905,6 +5939,93 @@ mod tests {
     }
 
     #[test]
+    fn timeout_runs_as_a_page_task_and_finishes_its_microtask_checkpoint() {
+        let generation = generation();
+        let (document, status_text) = document_with_status("Ready");
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let input_task = click(generation, 1);
+        enqueue(&mut runner, input_task);
+
+        assert!(matches!(
+            runner.run_next(generation, |_, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const status = document.getElementById('status'); setTimeout(() => { status.firstChild.data = 'timer callback'; Promise.resolve().then(() => status.firstChild.data += ' after microtask'); }, 0)"
+                    ),
+                    Ok(ScriptValue::Number(1.0))
+                );
+            }),
+            PageTaskRunOutcome::CheckpointComplete { task, .. } if task == input_task
+        ));
+
+        let timer_task = runner
+            .due_timeout_task()
+            .expect("zero-delay callback is due after its input task");
+        assert!(matches!(timer_task.event(), BrowserTaskEvent::Timer { .. }));
+        enqueue(&mut runner, timer_task);
+        let mut external_dispatches = 0;
+        assert!(matches!(
+            runner.run_next(generation, |_, _| external_dispatches += 1),
+            PageTaskRunOutcome::CheckpointComplete { task, .. } if task == timer_task
+        ));
+        assert_eq!(external_dispatches, 0);
+        assert!(matches!(
+            runner.with_document(|document| {
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            }),
+            Ok(Some(text)) if text == "timer callback after microtask"
+        ));
+        assert_eq!(runner.next_timeout_delay(), None);
+    }
+
+    #[test]
+    fn timeout_exception_is_diagnostic_and_still_finishes_its_microtask_checkpoint() {
+        let generation = generation();
+        let (document, _) = document_with_status("Ready");
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let input_task = click(generation, 1);
+        enqueue(&mut runner, input_task);
+
+        assert!(matches!(
+            runner.run_next(generation, |_, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "setTimeout(() => { Promise.resolve().then(() => globalThis.timerMicrotaskRan = true); throw new Error('timer failed'); }, 0)"
+                    ),
+                    Ok(ScriptValue::Number(1.0))
+                );
+            }),
+            PageTaskRunOutcome::CheckpointComplete { task, .. } if task == input_task
+        ));
+
+        let timer_task = runner
+            .due_timeout_task()
+            .expect("zero-delay callback is due after its input task");
+        enqueue(&mut runner, timer_task);
+        assert!(matches!(
+            runner.run_next(generation, |_, _| -> () {
+                panic!("timer used the host dispatcher")
+            }),
+            PageTaskRunOutcome::CheckpointComplete { task, .. } if task == timer_task
+        ));
+        assert_eq!(runner.dispatch_diagnostics().other_dispatch_errors, 1);
+        assert!(matches!(runner.with_document(|_| ()), Ok(())));
+        assert!(matches!(
+            runner
+                .runtime
+                .as_mut()
+                .map(|runtime| runtime.evaluate("timerMicrotaskRan")),
+            Some(Ok(ScriptValue::Boolean(true)))
+        ));
+        assert_eq!(runner.next_timeout_delay(), None);
+    }
+
+    #[test]
     fn a_runaway_checkpoint_retires_runtime_after_4096_jobs_and_preserves_document() {
         let generation = generation();
         let task = click(generation, 1);
@@ -6072,6 +6193,39 @@ mod tests {
                 .with_document(|document| document.mutation_revision())
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn a_navigation_change_discards_pending_timeout_callbacks() {
+        let mut navigation = NavigationController::new("fixture://local/one.html");
+        let generation = navigation.current_generation();
+        let mut runner = runner(generation);
+        let task = click(generation, 1);
+        enqueue(&mut runner, task);
+
+        assert!(matches!(
+            runner.run_next(generation, |_, runtime| {
+                assert_eq!(
+                    runtime.evaluate("setTimeout(() => { globalThis.staleTimerRan = true; }, 60000)"),
+                    Ok(ScriptValue::Number(1.0))
+                );
+            }),
+            PageTaskRunOutcome::CheckpointComplete { task: completed, .. } if completed == task
+        ));
+        assert!(runner.next_timeout_delay().is_some());
+
+        let next_generation = navigation.navigate("fixture://local/two.html");
+        assert_eq!(
+            runner.run_next(next_generation, |_, _| -> () {
+                panic!("stale timeout dispatched after navigation")
+            }),
+            PageTaskRunOutcome::StaleGeneration {
+                discarded_tasks: 0,
+                document_preserved: true,
+            }
+        );
+        assert_eq!(runner.next_timeout_delay(), None);
+        assert_eq!(runner.due_timeout_task(), None);
     }
 
     #[test]

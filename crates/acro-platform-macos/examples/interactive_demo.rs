@@ -4349,6 +4349,9 @@ mod demo {
                         PageTaskDispatchOutcome::default()
                     }
                     BrowserTaskEvent::Select { .. } => PageTaskDispatchOutcome::default(),
+                    BrowserTaskEvent::Timer { .. } => {
+                        unreachable!("timer tasks bypass the fixture host dispatcher")
+                    }
                 }
             },
             move || event_loop_waker(),

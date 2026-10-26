@@ -58,6 +58,8 @@ Sequential focus candidate rebuilding runs on keyboard focus navigation in the m
 ## Measurement gates
 Major data-structure, invalidation, scene, text, cache, networking, parser-state and tab-lifecycle changes should record before/after wall time, allocation/retained-memory observations, representative workload, and hardware/OS when local runtime measurement is available.
 
+The trusted-fixture timeout scheduler stores at most 64 active callbacks in a fixed array and uses bounded timer IDs plus monotonic deadlines. Cancellation, firing, navigation replacement and runtime teardown release callback roots. The owner worker parks until the earliest deadline, and input or shutdown unparks it. This adds no recurring timers or per-frame polling; no timer-latency benchmark is recorded.
+
 Adding `box-sizing` to `ComputedStyle` did not increase its measured size on macOS arm64 with Rust 1.95.0: it remains 140 bytes, matching the prior target-specific observation. This measurement does not include the `StyleTree` vector header or allocator overhead.
 
 Author-rule matching remains a direct scan for small workloads and for workloads whose unique candidate set is genuinely dense. The temporary selective index activates from rule-by-element work rather than total DOM-node count, borrows selector-key strings from parsed rules, and deduplicates overlapping bucket candidates before deciding whether to fall back. Selector ancestry matching reuses temporary vectors across a style pass and stores no ancestry on DOM nodes; existing evidence records the synthetic crossover/depth boundaries. Allocator/peak-memory effects remain separately unmeasured.
