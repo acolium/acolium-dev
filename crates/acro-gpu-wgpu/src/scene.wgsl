@@ -3,6 +3,7 @@ struct VertexInput {
     @location(1) uv: vec2<f32>,
     @location(2) color: vec4<f32>,
     @location(3) texture_kind: f32,
+    @location(4) scroll_port_index: u32,
     @builtin(instance_index) clip_instance: u32,
 };
 
@@ -24,6 +25,12 @@ struct SceneTransform {
 };
 
 @group(1) @binding(0) var<uniform> scene_transform: SceneTransform;
+
+struct BlockScrollOffset {
+    values: vec4<f32>,
+};
+
+@group(3) @binding(0) var<storage, read> block_scroll_offsets: array<BlockScrollOffset>;
 
 struct RoundedClipContext {
     bounds: vec4<f32>,
@@ -81,8 +88,12 @@ fn inside_rounded_clip(clip: RoundedClipContext, point: vec2<f32>) -> bool {
 @vertex
 fn vs_main(input: VertexInput) -> VertexOutput {
     var output: VertexOutput;
-    output.position = vec4<f32>(input.position * scene_transform.scale + scene_transform.offset, 0.0, 1.0);
-    output.base_position = input.position;
+    var position = input.position;
+    if input.scroll_port_index < arrayLength(&block_scroll_offsets) {
+        position.y += block_scroll_offsets[input.scroll_port_index].values.y;
+    }
+    output.position = vec4<f32>(position * scene_transform.scale + scene_transform.offset, 0.0, 1.0);
+    output.base_position = position;
     output.uv = input.uv;
     output.color = input.color;
     output.texture_kind = input.texture_kind;

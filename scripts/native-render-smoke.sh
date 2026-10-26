@@ -107,6 +107,9 @@ assert status["steady_redraw_frame_target_bytes"] == 0, status
 assert status["steady_redraw_draw_call_count"] == 1, status
 assert status["scroll_frame_target_bytes"] == 0, status
 assert status["scroll_draw_call_count"] == 4, status
+assert status["block_scroll_probe_offset_upload_bytes"] == 16, status
+assert status["block_scroll_probe_scene_rebuilt"] is False, status
+assert status["block_scroll_probe_text_commands_processed"] == 0, status
 assert status["reload_frame_target_bytes"] == 0, status
 assert status["reload_draw_call_count"] == 5, status
 for prefix in ("steady_redraw", "scroll"):
@@ -243,6 +246,7 @@ for name in names:
         + metadata["renderer_selection_vertex_buffer_capacity_bytes"]
         + metadata["renderer_viewport_feedback_vertex_buffer_capacity_bytes"]
         + metadata["renderer_clip_context_buffer_bytes"]
+        + metadata["renderer_block_scroll_offset_buffer_bytes"]
         + metadata["renderer_image_texture_bytes"]
     ), (name, metadata)
     assert metadata["submission_count"] == 1, (name, metadata)
@@ -307,6 +311,31 @@ def ppm_pixels(name):
     lines = (directory / f"{name}.ppm").read_bytes().split(b"\n", 3)
     width, height = map(int, lines[1].split())
     return width, height, lines[3]
+
+block_scroll_before_meta = json.loads((directory / "block-scroll-before.json").read_text())
+block_scroll_after_meta = json.loads((directory / "block-scroll-after.json").read_text())
+assert block_scroll_before_meta["logical_viewport"] == block_scroll_after_meta["logical_viewport"]
+assert block_scroll_before_meta["scene_generation"] == block_scroll_after_meta["scene_generation"]
+
+def sample_logical_pixel(name, x, y):
+    metadata = json.loads((directory / f"{name}.json").read_text())
+    width, height, pixels = ppm_pixels(name)
+    physical_x = int(x * metadata["scale_factor"])
+    physical_y = int(y * metadata["scale_factor"])
+    assert 0 <= physical_x < width and 0 <= physical_y < height, (name, metadata)
+    offset = (physical_y * width + physical_x) * 3
+    return tuple(pixels[offset : offset + 3])
+
+assert sample_logical_pixel("block-scroll-before", 5, 5) == (255, 0, 0), (
+    "initial block-scroll content did not render at the top of its scrollport"
+)
+assert sample_logical_pixel("block-scroll-after", 5, 5) == (0, 255, 0), (
+    "block-scroll offset did not move the next child into the scrollport"
+)
+assert sample_logical_pixel("block-scroll-after", 5, 25) == (255, 255, 255), (
+    "block-scroll content escaped its fixed scrollport clip"
+)
+print("block-scroll pixels passed: child moved and the scrollport clip stayed fixed")
 
 author_width, author_height, author_pixels = ppm_pixels("author-css-500x520")
 
@@ -442,5 +471,5 @@ if update_evidence:
     evidence.write_text(json.dumps(performance, indent=2, sort_keys=True) + "\n")
     print("native render smoke passed and checked-in evidence was explicitly updated")
 else:
-    print("native render smoke passed: nine visual baselines and zoomed overlay check matched; tracked evidence unchanged")
+    print("native render smoke passed: nine visual baselines, zoomed overlay, and block-scroll probe matched; tracked evidence unchanged")
 PY

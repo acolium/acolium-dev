@@ -29,6 +29,9 @@ const MAX_ROUNDED_OUTLINE_POINTS: usize = 4 * MAX_ROUNDED_SEGMENTS_PER_CORNER + 
 const MAX_IMAGE_TEXTURE_BYTES: u64 = 32 * 1024 * 1024;
 const GPU_CLIP_CONTEXT_BYTES: u64 = 64;
 const MAX_CLIP_CONTEXT_BUFFER_BYTES: u64 = 8 * 1024 * 1024;
+const GPU_BLOCK_SCROLL_OFFSET_BYTES: u64 = 16;
+const MAX_BLOCK_SCROLL_OFFSET_BUFFER_BYTES: u64 = 8 * 1024 * 1024;
+const NO_BLOCK_SCROLL_PORT: u32 = u32::MAX;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WgpuFrameMetrics {
@@ -82,6 +85,10 @@ pub struct WgpuFrameMetrics {
     pub clip_context_buffer_bytes: u64,
     pub clip_context_scratch_capacity_bytes: u64,
     pub clip_context_upload_bytes: u64,
+    pub block_scroll_offset_buffer_bytes: u64,
+    pub block_scroll_offset_scratch_capacity_bytes: u64,
+    pub block_scroll_port_command_scratch_capacity_bytes: u64,
+    pub block_scroll_offset_upload_bytes: u64,
     pub blit_buffer_bytes: u64,
     pub gpu_capacity_bytes: u64,
     pub draw_call_count: u32,
@@ -103,6 +110,7 @@ struct Vertex {
     uv: [f32; 2],
     color: [f32; 4],
     texture_kind: f32,
+    scroll_port_index: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,8 +178,19 @@ struct GpuRoundedClip {
     padding: [u32; 2],
 }
 
-const SCENE_ATTRIBUTES: &[wgpu::VertexAttribute] =
-    &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32];
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+struct GpuBlockScrollOffset {
+    values: [f32; 4],
+}
+
+const SCENE_ATTRIBUTES: &[wgpu::VertexAttribute] = &wgpu::vertex_attr_array![
+    0 => Float32x2,
+    1 => Float32x2,
+    2 => Float32x4,
+    3 => Float32,
+    4 => Uint32
+];
 const BLIT_ATTRIBUTES: &[wgpu::VertexAttribute] =
     &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2];
 
@@ -197,6 +216,7 @@ pub enum WgpuRendererError {
     InvalidViewportOverlay(ViewportOverlayError),
     InvalidClipContext,
     ClipContextBufferTooLarge,
+    BlockScrollOffsetBufferTooLarge,
     SceneTooLarge,
     InvalidFrameSize,
     Capture(CaptureError),
@@ -222,6 +242,9 @@ impl std::fmt::Display for WgpuRendererError {
             Self::InvalidClipContext => f.write_str("scene rounded clip context is invalid"),
             Self::ClipContextBufferTooLarge => {
                 f.write_str("scene rounded clip contexts exceed the bounded GPU buffer")
+            }
+            Self::BlockScrollOffsetBufferTooLarge => {
+                f.write_str("scene block scroll offsets exceed the bounded GPU buffer")
             }
             Self::SceneTooLarge => f.write_str("scene exceeds the bounded vertex capacity"),
             Self::InvalidFrameSize => f.write_str("frame size overflows capture storage"),
@@ -279,6 +302,11 @@ pub struct WgpuRenderer {
     clip_context_buffer: wgpu::Buffer,
     clip_context_bind_group: wgpu::BindGroup,
     clip_context_records: Vec<GpuRoundedClip>,
+    block_scroll_offset_layout: wgpu::BindGroupLayout,
+    block_scroll_offset_buffer: wgpu::Buffer,
+    block_scroll_offset_bind_group: wgpu::BindGroup,
+    block_scroll_offset_records: Vec<GpuBlockScrollOffset>,
+    block_scroll_port_command_indices: Vec<u32>,
     transform_buffer: wgpu::Buffer,
     transform_bind_group: wgpu::BindGroup,
     viewport_transform_bind_group: wgpu::BindGroup,
@@ -313,6 +341,9 @@ pub struct WgpuRenderer {
     cached_viewport_feedback_revision: Option<u64>,
     cached_viewport_feedback_viewport: Option<Size>,
     cached_scene_generation: Option<u64>,
+    cached_block_scroll_offset_scene_generation: Option<u64>,
+    cached_block_scroll_offset_revision: Option<u64>,
+    cached_block_scroll_offset_viewport_height: Option<f32>,
     cached_viewport: Option<Size>,
     cached_scale_factor: f32,
     capture_next_frame: bool,
@@ -452,6 +483,35 @@ impl WgpuRenderer {
                 resource: clip_context_buffer.as_entire_binding(),
             }],
         });
+        let block_scroll_offset_layout =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("Acrolium block scroll offset layout"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(GPU_BLOCK_SCROLL_OFFSET_BYTES),
+                    },
+                    count: None,
+                }],
+            });
+        let initial_block_scroll_offset = GpuBlockScrollOffset::zeroed();
+        let block_scroll_offset_buffer =
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("Acrolium block scroll offsets"),
+                contents: bytemuck::bytes_of(&initial_block_scroll_offset),
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            });
+        let block_scroll_offset_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Acrolium block scroll offset bind group"),
+            layout: &block_scroll_offset_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: block_scroll_offset_buffer.as_entire_binding(),
+            }],
+        });
         let viewport_transform_buffer =
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("Acrolium viewport identity transform"),
@@ -496,6 +556,7 @@ impl WgpuRenderer {
             &texture_layout,
             &transform_layout,
             &clip_context_layout,
+            &block_scroll_offset_layout,
             FRAME_FORMAT,
         );
         let direct_scene_pipeline = create_scene_pipeline(
@@ -503,6 +564,7 @@ impl WgpuRenderer {
             &texture_layout,
             &transform_layout,
             &clip_context_layout,
+            &block_scroll_offset_layout,
             surface_format,
         );
         let blit_pipeline = create_blit_pipeline(&device, &texture_layout, surface_format);
@@ -540,6 +602,7 @@ impl WgpuRenderer {
         let initial_gpu_capacity_bytes = u64::from(ATLAS_SIZE) * u64::from(ATLAS_SIZE)
             + 2 * std::mem::size_of::<SceneTransform>() as u64
             + clip_context_buffer.size()
+            + block_scroll_offset_buffer.size()
             + blit_buffer.size();
         let mut renderer = Self {
             window,
@@ -557,6 +620,11 @@ impl WgpuRenderer {
             clip_context_buffer,
             clip_context_bind_group,
             clip_context_records: Vec::new(),
+            block_scroll_offset_layout,
+            block_scroll_offset_buffer,
+            block_scroll_offset_bind_group,
+            block_scroll_offset_records: Vec::new(),
+            block_scroll_port_command_indices: Vec::new(),
             transform_buffer,
             transform_bind_group,
             viewport_transform_bind_group,
@@ -591,6 +659,9 @@ impl WgpuRenderer {
             cached_viewport_feedback_revision: None,
             cached_viewport_feedback_viewport: None,
             cached_scene_generation: None,
+            cached_block_scroll_offset_scene_generation: None,
+            cached_block_scroll_offset_revision: None,
+            cached_block_scroll_offset_viewport_height: None,
             cached_viewport: None,
             cached_scale_factor: 0.0,
             capture_next_frame: false,
@@ -649,10 +720,26 @@ impl WgpuRenderer {
         self.last_frame_metrics.glyph_atlas_accounted_bytes = extent.0 as usize * extent.1 as usize;
         self.last_frame_metrics.glyph_atlas_capacity_bytes = self.atlas.capacity_bytes();
         self.last_frame_metrics.clip_context_buffer_bytes = self.clip_context_buffer.size();
+        self.last_frame_metrics.block_scroll_offset_buffer_bytes =
+            self.block_scroll_offset_buffer.size();
         self.last_frame_metrics.clip_context_scratch_capacity_bytes = u64::try_from(
             self.clip_context_records
                 .capacity()
                 .saturating_mul(std::mem::size_of::<GpuRoundedClip>()),
+        )
+        .unwrap_or(u64::MAX);
+        self.last_frame_metrics
+            .block_scroll_offset_scratch_capacity_bytes = u64::try_from(
+            self.block_scroll_offset_records
+                .capacity()
+                .saturating_mul(std::mem::size_of::<GpuBlockScrollOffset>()),
+        )
+        .unwrap_or(u64::MAX);
+        self.last_frame_metrics
+            .block_scroll_port_command_scratch_capacity_bytes = u64::try_from(
+            self.block_scroll_port_command_indices
+                .capacity()
+                .saturating_mul(std::mem::size_of::<u32>()),
         )
         .unwrap_or(u64::MAX);
         self.last_frame_metrics.frame_target_bytes = self.frame_target_bytes;
@@ -722,6 +809,7 @@ impl WgpuRenderer {
             + self.frame_target_bytes
             + 2 * std::mem::size_of::<SceneTransform>() as u64
             + self.clip_context_buffer.size()
+            + self.block_scroll_offset_buffer.size()
             + self.blit_buffer.size()
             + self.image_texture_bytes
             + self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size)
@@ -884,6 +972,12 @@ impl WgpuRenderer {
             ) {
                 return Err(WgpuRendererError::SceneTooLarge);
             }
+            let scroll_port_index = scene
+                .block_scroll_port_for_clip_context(overlay.clip_context_id)
+                .unwrap_or(NO_BLOCK_SCROLL_PORT);
+            for vertex in &mut self.selection_vertices[vertex_start..] {
+                vertex.scroll_port_index = scroll_port_index;
+            }
             self.append_selection_draw_batch(vertex_start, clip_instance)?;
         }
         for overlay in scene.textarea_scrollbar_overlays() {
@@ -900,6 +994,12 @@ impl WgpuRenderer {
                 frame.logical_viewport,
             ) {
                 return Err(WgpuRendererError::SceneTooLarge);
+            }
+            let scroll_port_index = scene
+                .block_scroll_port_for_clip_context(overlay.clip_context_id)
+                .unwrap_or(NO_BLOCK_SCROLL_PORT);
+            for vertex in &mut self.selection_vertices[vertex_start..] {
+                vertex.scroll_port_index = scroll_port_index;
             }
             self.append_selection_draw_batch(vertex_start, clip_instance)?;
         }
@@ -1355,6 +1455,100 @@ impl WgpuRenderer {
         Ok(())
     }
 
+    fn sync_block_scroll_offsets(
+        &mut self,
+        scene: &Scene,
+        viewport: Size,
+    ) -> Result<(), WgpuRendererError> {
+        let scene_generation = scene.generation().get();
+        let offset_revision = scene.block_scroll_offset_revision();
+        if self.cached_block_scroll_offset_scene_generation == Some(scene_generation)
+            && self.cached_block_scroll_offset_revision == Some(offset_revision)
+            && self.cached_block_scroll_offset_viewport_height == Some(viewport.height)
+        {
+            return Ok(());
+        }
+
+        self.block_scroll_offset_records.clear();
+        if scene.block_scroll_ports().is_empty() {
+            self.cached_block_scroll_offset_scene_generation = Some(scene_generation);
+            self.cached_block_scroll_offset_revision = Some(offset_revision);
+            self.cached_block_scroll_offset_viewport_height = Some(viewport.height);
+            return Ok(());
+        }
+        if viewport.height.is_finite() && viewport.height > 0.0 {
+            for port in scene.block_scroll_ports() {
+                let offset_ndc_y = block_scroll_offset_ndc_y(port.scroll_offset_y, viewport.height)
+                    .ok_or(WgpuRendererError::BlockScrollOffsetBufferTooLarge)?;
+                self.block_scroll_offset_records.push(GpuBlockScrollOffset {
+                    values: [0.0, offset_ndc_y, 0.0, 0.0],
+                });
+            }
+        }
+        if self.block_scroll_offset_records.is_empty() {
+            self.block_scroll_offset_records
+                .push(GpuBlockScrollOffset::zeroed());
+        }
+
+        let required_bytes = u64::try_from(self.block_scroll_offset_records.len())
+            .ok()
+            .and_then(|count| count.checked_mul(GPU_BLOCK_SCROLL_OFFSET_BYTES))
+            .ok_or(WgpuRendererError::BlockScrollOffsetBufferTooLarge)?;
+        if required_bytes > MAX_BLOCK_SCROLL_OFFSET_BUFFER_BYTES {
+            return Err(WgpuRendererError::BlockScrollOffsetBufferTooLarge);
+        }
+        let current_bytes = self.block_scroll_offset_buffer.size();
+        if current_bytes < required_bytes {
+            let capacity_bytes = required_bytes
+                .checked_next_power_of_two()
+                .filter(|capacity| *capacity <= MAX_BLOCK_SCROLL_OFFSET_BUFFER_BYTES)
+                .ok_or(WgpuRendererError::BlockScrollOffsetBufferTooLarge)?;
+            self.block_scroll_offset_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Acrolium bounded block scroll offsets"),
+                size: capacity_bytes,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.block_scroll_offset_bind_group =
+                self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("Acrolium block scroll offset bind group"),
+                    layout: &self.block_scroll_offset_layout,
+                    entries: &[wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: self.block_scroll_offset_buffer.as_entire_binding(),
+                    }],
+                });
+            self.update_gpu_capacity_bytes();
+        }
+        self.queue.write_buffer(
+            &self.block_scroll_offset_buffer,
+            0,
+            bytemuck::cast_slice(&self.block_scroll_offset_records),
+        );
+        self.last_frame_metrics.block_scroll_offset_upload_bytes = required_bytes;
+        self.last_upload_bytes = self.last_upload_bytes.saturating_add(required_bytes);
+        self.cached_block_scroll_offset_scene_generation = Some(scene_generation);
+        self.cached_block_scroll_offset_revision = Some(offset_revision);
+        self.cached_block_scroll_offset_viewport_height = Some(viewport.height);
+        Ok(())
+    }
+
+    fn rebuild_block_scroll_port_command_indices(&mut self, scene: &Scene) {
+        self.block_scroll_port_command_indices.clear();
+        self.block_scroll_port_command_indices
+            .resize(scene.commands().len(), NO_BLOCK_SCROLL_PORT);
+        for port in scene.block_scroll_ports() {
+            for (start, end) in [
+                (port.command_start, port.command_end),
+                (port.outline_command_start, port.outline_command_end),
+            ] {
+                if let Some(indices) = self.block_scroll_port_command_indices.get_mut(start..end) {
+                    indices.fill(port.port_index);
+                }
+            }
+        }
+    }
+
     fn build_scene_vertices(
         &mut self,
         scene: &Scene,
@@ -1365,12 +1559,13 @@ impl WgpuRenderer {
         let scale_factor = frame.scale_factor * frame.normalized_page_zoom();
         viewport_overlay_start(scene.commands())
             .map_err(WgpuRendererError::InvalidViewportOverlay)?;
+        self.rebuild_block_scroll_port_command_indices(scene);
         let mut text_metrics = TextProcessingMetrics::default();
         let mut clip_rect: Option<AxisClip> = None;
         let mut clip_instance = 0;
         let mut viewport_overlay = false;
 
-        for command in scene.commands() {
+        for (command_index, command) in scene.commands().iter().enumerate() {
             if matches!(command, DisplayCommand::BeginViewportOverlay) {
                 viewport_overlay = true;
                 clip_rect = None;
@@ -1531,6 +1726,10 @@ impl WgpuRenderer {
                     text_metrics.duration_ns =
                         text_metrics.duration_ns.saturating_add(elapsed_ns(started));
                 }
+            }
+            let scroll_port_index = self.block_scroll_port_command_indices[command_index];
+            for vertex in &mut self.vertices[vertex_start..] {
+                vertex.scroll_port_index = scroll_port_index;
             }
             self.append_draw_batch(
                 texture,
@@ -2045,6 +2244,7 @@ impl GpuRenderer for WgpuRenderer {
             self.rebuild_viewport_feedback(scene, frame)?;
             self.last_frame_metrics.viewport_feedback_rebuilt = true;
         }
+        self.sync_block_scroll_offsets(scene, frame.logical_viewport)?;
         if self.capture_next_frame {
             self.ensure_frame_target(frame.physical_size)?;
         } else {
@@ -2143,6 +2343,7 @@ impl GpuRenderer for WgpuRenderer {
             pass.set_bind_group(0, &self.atlas_bind_group, &[]);
             pass.set_bind_group(1, &self.transform_bind_group, &[]);
             pass.set_bind_group(2, &self.clip_context_bind_group, &[]);
+            pass.set_bind_group(3, &self.block_scroll_offset_bind_group, &[]);
             pass.set_vertex_buffer(0, vertex_buffer.slice(..));
             if scene_drawn {
                 pass.set_scissor_rect(
@@ -2382,6 +2583,25 @@ impl GpuRenderer for WgpuRenderer {
                     }],
                 });
         }
+        self.block_scroll_offset_records = Vec::new();
+        self.block_scroll_port_command_indices = Vec::new();
+        let empty_block_scroll_offset = GpuBlockScrollOffset::zeroed();
+        self.block_scroll_offset_buffer =
+            self.device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("Acrolium block scroll offsets"),
+                    contents: bytemuck::bytes_of(&empty_block_scroll_offset),
+                    usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                });
+        self.block_scroll_offset_bind_group =
+            self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Acrolium block scroll offset bind group"),
+                layout: &self.block_scroll_offset_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: self.block_scroll_offset_buffer.as_entire_binding(),
+                }],
+            });
         self.vertices = Vec::new();
         self.selection_vertices = Vec::new();
         self.viewport_feedback_vertices = Vec::new();
@@ -2401,6 +2621,9 @@ impl GpuRenderer for WgpuRenderer {
         self.frame_target = None;
         self.frame_target_bytes = 0;
         self.cached_scene_generation = None;
+        self.cached_block_scroll_offset_scene_generation = None;
+        self.cached_block_scroll_offset_revision = None;
+        self.cached_block_scroll_offset_viewport_height = None;
         self.cached_viewport_overlay_revision = None;
         self.cached_viewport_overlay_viewport = None;
         self.cached_viewport_overlay_scale_factor = 0.0;
@@ -2489,11 +2712,20 @@ fn texture_bind_group(
     })
 }
 
+fn block_scroll_offset_ndc_y(offset_y: f32, viewport_height: f32) -> Option<f32> {
+    if !offset_y.is_finite() || !viewport_height.is_finite() || viewport_height <= 0.0 {
+        return None;
+    }
+    let offset_ndc_y = offset_y * 2.0 / viewport_height;
+    offset_ndc_y.is_finite().then_some(offset_ndc_y)
+}
+
 fn create_scene_pipeline(
     device: &wgpu::Device,
     texture_layout: &wgpu::BindGroupLayout,
     transform_layout: &wgpu::BindGroupLayout,
     clip_context_layout: &wgpu::BindGroupLayout,
+    block_scroll_offset_layout: &wgpu::BindGroupLayout,
     format: wgpu::TextureFormat,
 ) -> wgpu::RenderPipeline {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -2502,7 +2734,12 @@ fn create_scene_pipeline(
     });
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("Acrolium scene pipeline layout"),
-        bind_group_layouts: &[texture_layout, transform_layout, clip_context_layout],
+        bind_group_layouts: &[
+            texture_layout,
+            transform_layout,
+            clip_context_layout,
+            block_scroll_offset_layout,
+        ],
         push_constant_ranges: &[],
     });
     let targets = [Some(wgpu::ColorTargetState {
@@ -2639,24 +2876,28 @@ fn append_quad_with_linear_color(
         uv: [u0, v0],
         color,
         texture_kind,
+        scroll_port_index: NO_BLOCK_SCROLL_PORT,
     };
     let bl = Vertex {
         position: position(x0, y1),
         uv: [u0, v1],
         color,
         texture_kind,
+        scroll_port_index: NO_BLOCK_SCROLL_PORT,
     };
     let tr = Vertex {
         position: position(x1, y0),
         uv: [u1, v0],
         color,
         texture_kind,
+        scroll_port_index: NO_BLOCK_SCROLL_PORT,
     };
     let br = Vertex {
         position: position(x1, y1),
         uv: [u1, v1],
         color,
         texture_kind,
+        scroll_port_index: NO_BLOCK_SCROLL_PORT,
     };
     vertices.extend_from_slice(&[tl, bl, tr, tr, bl, br]);
     true
@@ -2949,18 +3190,21 @@ fn append_rounded_triangle(
             uv: [0.0; 2],
             color,
             texture_kind: 0.0,
+            scroll_port_index: NO_BLOCK_SCROLL_PORT,
         },
         Vertex {
             position: position(second),
             uv: [0.0; 2],
             color,
             texture_kind: 0.0,
+            scroll_port_index: NO_BLOCK_SCROLL_PORT,
         },
         Vertex {
             position: position(third),
             uv: [0.0; 2],
             color,
             texture_kind: 0.0,
+            scroll_port_index: NO_BLOCK_SCROLL_PORT,
         },
     ]);
 }
@@ -3222,12 +3466,14 @@ mod tests {
     use acro_style::Color;
 
     use super::{
-        BatchTexture, GPU_CLIP_CONTEXT_BYTES, GpuRoundedClip, MAX_CLIP_CONTEXT_BUFFER_BYTES,
-        MAX_RENDER_VERTEX_BYTES, MAX_RENDER_VERTICES, MAX_ROUNDED_OUTLINE_POINTS, SceneTransform,
-        append_rounded_border, append_rounded_fill, append_rounded_fill_with_limit, clip_scissor,
-        color_to_linear_array, color_to_wgpu, image_texture_plan, next_vertex_buffer_capacity,
-        push_selection_draw_batch, rounded_border_side, rounded_outline, rounded_segments,
-        scene_transform, selection_clip_instance, viewport_clip_scissor,
+        BatchTexture, GPU_BLOCK_SCROLL_OFFSET_BYTES, GPU_CLIP_CONTEXT_BYTES, GpuBlockScrollOffset,
+        GpuRoundedClip, MAX_CLIP_CONTEXT_BUFFER_BYTES, MAX_RENDER_VERTEX_BYTES,
+        MAX_RENDER_VERTICES, MAX_ROUNDED_OUTLINE_POINTS, SceneTransform, append_rounded_border,
+        append_rounded_fill, append_rounded_fill_with_limit, block_scroll_offset_ndc_y,
+        clip_scissor, color_to_linear_array, color_to_wgpu, image_texture_plan,
+        next_vertex_buffer_capacity, push_selection_draw_batch, rounded_border_side,
+        rounded_outline, rounded_segments, scene_transform, selection_clip_instance,
+        viewport_clip_scissor,
     };
 
     fn image_display_list(resource: ImageResourceId, images: ImageResources) -> DisplayList {
@@ -3259,6 +3505,18 @@ mod tests {
             GPU_CLIP_CONTEXT_BYTES
         );
         assert_eq!(MAX_CLIP_CONTEXT_BUFFER_BYTES, 8 * 1024 * 1024);
+    }
+
+    #[test]
+    fn block_scroll_offsets_use_the_gpu_storage_stride_and_upward_clip_space_direction() {
+        assert_eq!(
+            std::mem::size_of::<GpuBlockScrollOffset>() as u64,
+            GPU_BLOCK_SCROLL_OFFSET_BYTES
+        );
+        assert_eq!(block_scroll_offset_ndc_y(10.0, 100.0), Some(0.2));
+        assert_eq!(block_scroll_offset_ndc_y(0.0, 100.0), Some(0.0));
+        assert_eq!(block_scroll_offset_ndc_y(10.0, 0.0), None);
+        assert_eq!(block_scroll_offset_ndc_y(f32::NAN, 100.0), None);
     }
 
     #[test]

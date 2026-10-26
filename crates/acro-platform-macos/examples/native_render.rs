@@ -34,7 +34,9 @@ const CAPTURE_DIRECTORY: &str =
 #[cfg(target_os = "macos")]
 const GPU_CLIP_CONTEXT_BYTES: u64 = 64;
 #[cfg(target_os = "macos")]
-const GPU_RETAINED_BASE_BYTES: u64 = 2048 * 2048 + 2 * 16;
+const GPU_BLOCK_SCROLL_OFFSET_BYTES: u64 = 16;
+#[cfg(target_os = "macos")]
+const GPU_RETAINED_BASE_BYTES: u64 = 2048 * 2048 + 2 * 16 + GPU_BLOCK_SCROLL_OFFSET_BYTES;
 
 #[cfg(target_os = "macos")]
 struct RenderApplication {
@@ -55,6 +57,9 @@ struct RenderApplication {
     links_page: bool,
     images_page: bool,
     css_page: bool,
+    block_scroll_page: bool,
+    block_scroll_probe_phase: u8,
+    block_scroll_probe_metrics: Option<WgpuFrameMetrics>,
     capture_count: u8,
     warm_redraw_pending: bool,
     image_redraw_pending: bool,
@@ -120,7 +125,9 @@ impl RenderApplication {
             .font
             .as_ref()
             .ok_or("system font was not initialized")?;
-        let source = if self.css_page {
+        let source = if self.block_scroll_page {
+            include_str!("../../../tests/fixtures/block-scroll.html")
+        } else if self.css_page {
             include_str!("../../../tests/fixtures/author-css.html")
         } else if self.images_page {
             include_str!("../../../tests/fixtures/images.html")
@@ -443,6 +450,11 @@ fn trim_releases_reported_capacity(
                 .clip_context_buffer_bytes
                 .saturating_sub(GPU_CLIP_CONTEXT_BYTES),
         );
+    let after_reported_capacity = after_reported_capacity.saturating_sub(
+        before
+            .block_scroll_offset_buffer_bytes
+            .saturating_sub(GPU_BLOCK_SCROLL_OFFSET_BYTES),
+    );
     let after_retained_capacity_floor = GPU_RETAINED_BASE_BYTES
         .saturating_add(after.clip_context_buffer_bytes)
         .saturating_add(after.blit_buffer_bytes);
@@ -682,6 +694,18 @@ impl ApplicationHandler for RenderApplication {
                             let zoom_capture = self.zoom_capture_pending;
                             let path = if zoom_capture {
                                 format!("{CAPTURE_DIRECTORY}/tall-scrolled-zoom-320x480.ppm")
+                            } else if self.capture_count == 9 && self.block_scroll_page {
+                                let name = match self.block_scroll_probe_phase {
+                                    0 => "block-scroll-before",
+                                    1 => "block-scroll-after",
+                                    _ => {
+                                        self.error = Some(
+                                            "unexpected extra block-scroll capture".to_owned(),
+                                        );
+                                        return;
+                                    }
+                                };
+                                format!("{CAPTURE_DIRECTORY}/{name}.ppm")
                             } else {
                                 let Some(path) = capture_path(self.capture_count) else {
                                     self.error = Some("unexpected extra captured frame".to_owned());
@@ -730,6 +754,64 @@ impl ApplicationHandler for RenderApplication {
                                         self.scroll_offset = Point::default();
                                         renderer.request_inner_size(Size::new(400.0, 500.0));
                                         return;
+                                    }
+                                    if self.capture_count == 9 && self.block_scroll_page {
+                                        match self.block_scroll_probe_phase {
+                                            0 => {
+                                                let generation = self.scene.generation();
+                                                let Some(port_index) = self
+                                                    .scene
+                                                    .block_scroll_ports()
+                                                    .first()
+                                                    .map(|port| port.port_index)
+                                                else {
+                                                    self.error = Some(
+                                                        "block-scroll fixture has no scrollport"
+                                                            .to_owned(),
+                                                    );
+                                                    return;
+                                                };
+                                                if !self.scene.set_block_scroll_offset(
+                                                    generation, port_index, 20.0,
+                                                ) {
+                                                    self.error = Some(
+                                                        "block-scroll fixture rejected its probe offset"
+                                                            .to_owned(),
+                                                    );
+                                                    return;
+                                                }
+                                                self.block_scroll_probe_phase = 1;
+                                                renderer.request_capture_next_frame();
+                                                renderer.request_redraw();
+                                                return;
+                                            }
+                                            1 => {
+                                                let metrics = renderer.frame_metrics();
+                                                self.block_scroll_probe_metrics = Some(metrics);
+                                                if stats.uploaded_bytes != 16
+                                                    || metrics.block_scroll_offset_upload_bytes
+                                                        != 16
+                                                    || metrics.scene_rebuilt
+                                                    || metrics.text_commands_processed != 0
+                                                    || metrics.glyph_rasterization_count != 0
+                                                {
+                                                    self.error = Some(format!(
+                                                        "block-scroll frame performed scene work or uploaded unexpected bytes: uploaded={}, metrics={metrics:?}",
+                                                        stats.uploaded_bytes,
+                                                    ));
+                                                    return;
+                                                }
+                                                self.block_scroll_probe_phase = 2;
+                                                return;
+                                            }
+                                            _ => {
+                                                self.error = Some(
+                                                    "block-scroll probe exceeded its frame bound"
+                                                        .to_owned(),
+                                                );
+                                                return;
+                                            }
+                                        }
                                     }
                                     if self.capture_count == 4 {
                                         let metrics = renderer.frame_metrics();
@@ -825,6 +907,8 @@ impl ApplicationHandler for RenderApplication {
                                                 Ok(metrics) => self.reload_metrics = Some(metrics),
                                                 Err(error) => self.error = Some(error.to_string()),
                                             }
+                                            self.block_scroll_page = true;
+                                            renderer.request_inner_size(Size::new(120.0, 80.0));
                                         }
                                         _ => {
                                             self.error = Some("unexpected capture count".to_owned())
@@ -838,7 +922,9 @@ impl ApplicationHandler for RenderApplication {
                     Err(error) => self.error = Some(error.to_string()),
                 }
             }
-            PlatformEvent::CloseRequested { .. } if self.capture_count != 9 => {
+            PlatformEvent::CloseRequested { .. }
+                if self.capture_count != 9 || self.block_scroll_probe_phase != 2 =>
+            {
                 self.error = Some("native window closed before all captures completed".to_owned());
             }
             PlatformEvent::CloseRequested { .. } => {}
@@ -1114,7 +1200,7 @@ impl MacWindowHandler for RenderApplication {
     }
 
     fn should_exit(&self) -> bool {
-        self.capture_count == 9 || self.error.is_some()
+        (self.capture_count == 9 && self.block_scroll_probe_phase == 2) || self.error.is_some()
     }
 }
 
@@ -1237,12 +1323,16 @@ fn write_capture_metadata(
         draw_calls = renderer.draw_call_count,
     );
     let clip_stats = format!(
-        "  \"scene_clip_context_count\": {},\n  \"renderer_clip_context_count\": {},\n  \"renderer_clip_context_buffer_bytes\": {},\n  \"renderer_clip_context_scratch_capacity_bytes\": {},\n  \"renderer_clip_context_upload_bytes\": {},\n",
+        "  \"scene_clip_context_count\": {},\n  \"renderer_clip_context_count\": {},\n  \"renderer_clip_context_buffer_bytes\": {},\n  \"renderer_clip_context_scratch_capacity_bytes\": {},\n  \"renderer_clip_context_upload_bytes\": {},\n  \"renderer_block_scroll_offset_buffer_bytes\": {},\n  \"renderer_block_scroll_offset_scratch_capacity_bytes\": {},\n  \"renderer_block_scroll_port_command_scratch_capacity_bytes\": {},\n  \"renderer_block_scroll_offset_upload_bytes\": {},\n",
         scene.clip_context_count,
         renderer.clip_context_count,
         renderer.clip_context_buffer_bytes,
         renderer.clip_context_scratch_capacity_bytes,
         renderer.clip_context_upload_bytes,
+        renderer.block_scroll_offset_buffer_bytes,
+        renderer.block_scroll_offset_scratch_capacity_bytes,
+        renderer.block_scroll_port_command_scratch_capacity_bytes,
+        renderer.block_scroll_offset_upload_bytes,
     );
     let json = json.replace(
         "  \"scene_command_count\":",
@@ -1323,6 +1413,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         links_page: false,
         images_page: false,
         css_page: false,
+        block_scroll_page: false,
+        block_scroll_probe_phase: 0,
+        block_scroll_probe_metrics: None,
         capture_count: 0,
         warm_redraw_pending: false,
         image_redraw_pending: false,
@@ -1349,7 +1442,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .clone()
         .or_else(|| run_result.as_ref().err().map(ToString::to_string))
         .or_else(|| {
-            (application.capture_count != 9)
+            (application.capture_count != 9 || application.block_scroll_probe_phase != 2)
                 .then(|| "native render exited before completing all captures".to_owned())
         })
         .or_else(|| {
@@ -1416,6 +1509,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         || metrics.image_texture_upload_bytes != 4096
                 })
                 .then(|| "image render after trim did not restore retained textures".to_owned())
+        })
+        .or_else(|| {
+            application
+                .block_scroll_probe_metrics
+                .is_none_or(|metrics| {
+                    metrics.block_scroll_offset_upload_bytes != 16
+                        || metrics.scene_rebuilt
+                        || metrics.text_commands_processed != 0
+                        || metrics.glyph_rasterization_count != 0
+                })
+                .then(|| "block-scroll probe did scene/text work".to_owned())
         })
         .or_else(|| {
             application
@@ -1525,6 +1629,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             reload_metrics.shaping_cache_hit_count
         ),
     );
+    let block_scroll_metrics = application.block_scroll_probe_metrics.unwrap_or_default();
+    let status = status.replace(
+        "  \"reload_count\":",
+        &format!(
+            "  \"block_scroll_probe_offset_upload_bytes\": {},\n  \"block_scroll_probe_scene_rebuilt\": {},\n  \"block_scroll_probe_text_commands_processed\": {},\n  \"reload_count\":",
+            block_scroll_metrics.block_scroll_offset_upload_bytes,
+            block_scroll_metrics.scene_rebuilt,
+            block_scroll_metrics.text_commands_processed,
+        ),
+    );
     std::fs::write(format!("{CAPTURE_DIRECTORY}/run-status.json"), status)?;
     if let Some(error) = error {
         return Err(error.into());
@@ -1541,8 +1655,8 @@ fn main() {
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::{
-        GPU_CLIP_CONTEXT_BYTES, GPU_RETAINED_BASE_BYTES, WgpuFrameMetrics, bounded_scroll_y,
-        trim_releases_reported_capacity,
+        GPU_BLOCK_SCROLL_OFFSET_BYTES, GPU_CLIP_CONTEXT_BYTES, GPU_RETAINED_BASE_BYTES,
+        WgpuFrameMetrics, bounded_scroll_y, trim_releases_reported_capacity,
     };
 
     #[test]
@@ -1556,10 +1670,12 @@ mod tests {
             selection_vertex_buffer_capacity_bytes: 400,
             viewport_feedback_vertex_buffer_capacity_bytes: 500,
             clip_context_buffer_bytes: GPU_CLIP_CONTEXT_BYTES + 600,
+            block_scroll_offset_buffer_bytes: GPU_BLOCK_SCROLL_OFFSET_BYTES + 800,
             ..WgpuFrameMetrics::default()
         };
         let after = WgpuFrameMetrics {
             clip_context_buffer_bytes: GPU_CLIP_CONTEXT_BYTES,
+            block_scroll_offset_buffer_bytes: GPU_BLOCK_SCROLL_OFFSET_BYTES,
             blit_buffer_bytes: 96,
             ..WgpuFrameMetrics::default()
         };
@@ -1567,7 +1683,7 @@ mod tests {
         assert!(trim_releases_reported_capacity(
             before,
             after,
-            GPU_RETAINED_BASE_BYTES + 3_260,
+            GPU_RETAINED_BASE_BYTES + 4_060,
             GPU_RETAINED_BASE_BYTES + GPU_CLIP_CONTEXT_BYTES + after.blit_buffer_bytes,
         ));
         assert!(!trim_releases_reported_capacity(

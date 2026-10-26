@@ -563,7 +563,11 @@ pub fn build_display_list_with_images(
                     &layout.background_clip_paddings,
                     Some(fragment.node) != layout.canvas_background.source,
                 );
-                if is_visible_rect(fragment.rect, clip_rect) {
+                if is_hit_rect_available(
+                    fragment.rect,
+                    clip_rect,
+                    !active_block_scroll_ports.is_empty(),
+                ) {
                     let hit_test_item_index = hit_test_items.len();
                     hit_test_items.push(HitTestItem::Box {
                         node: fragment.node,
@@ -606,7 +610,11 @@ pub fn build_display_list_with_images(
                 let Some(fragment) = layout.images.get(item.fragment_index) else {
                     continue;
                 };
-                let region_index = if is_visible_rect(fragment.rect, clip_rect) {
+                let region_index = if is_hit_rect_available(
+                    fragment.rect,
+                    clip_rect,
+                    !active_block_scroll_ports.is_empty(),
+                ) {
                     image_hit_regions.push(ImageHitRegion {
                         node: fragment.node,
                         resource: fragment.resource,
@@ -728,8 +736,11 @@ pub fn build_display_list_with_images(
                 // Rendered fallback text belongs to the atomic image hit target.
                 let region_index = if fragment.selectable
                     && !image_alt_text
-                    && is_visible_rect(fragment.rect, clip_rect)
-                {
+                    && is_hit_rect_available(
+                        fragment.rect,
+                        clip_rect,
+                        !active_block_scroll_ports.is_empty(),
+                    ) {
                     text_hit_regions.push(TextHitRegion {
                         node: fragment.node,
                         source: fragment.source,
@@ -1289,6 +1300,10 @@ fn flush_line_through(
 
 fn is_visible_rect(rect: Rect, clip_rect: Option<AxisClip>) -> bool {
     is_hittable_rect(rect) && clip_rect.is_none_or(|clip| clip.intersect_rect(rect).is_some())
+}
+
+fn is_hit_rect_available(rect: Rect, clip_rect: Option<AxisClip>, in_scroll_content: bool) -> bool {
+    is_hittable_rect(rect) && (in_scroll_content || is_visible_rect(rect, clip_rect))
 }
 
 fn push_link_hit_region(

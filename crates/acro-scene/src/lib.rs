@@ -62,6 +62,7 @@ pub struct SceneBlockScrollPort {
     pub hit_test_item_start: usize,
     pub hit_test_item_end: usize,
     pub owner_hit_test_item: Option<usize>,
+    pub scroll_offset_y: f32,
 }
 
 impl OverlayRect {
@@ -88,6 +89,8 @@ pub struct SceneResourceStats {
     pub textarea_scroll_hit_region_capacity: usize,
     pub block_scroll_port_count: usize,
     pub block_scroll_port_capacity: usize,
+    pub block_scroll_offset_support_capacity_bytes: usize,
+    pub clip_context_child_capacity_bytes: usize,
     pub hit_test_item_count: usize,
     pub hit_test_item_capacity: usize,
     pub clip_context_count: usize,
@@ -122,6 +125,9 @@ pub struct Scene {
     text_input_hit_region: Option<TextInputHitFragment>,
     textarea_scroll_hit_regions: Vec<TextareaScrollHitRegion>,
     block_scroll_ports: Vec<SceneBlockScrollPort>,
+    block_scroll_offset_supported: Vec<bool>,
+    clip_context_has_child: Vec<bool>,
+    block_scroll_offset_revision: u64,
     hit_test_items: Vec<HitTestItem>,
     canvas_cursor: Option<Cursor>,
     copy_text_nodes: Vec<CopyTextNode>,
@@ -253,6 +259,51 @@ impl Scene {
     }
 
     #[must_use]
+    pub fn block_scroll_port_for_clip_context(&self, clip_context_id: u32) -> Option<u32> {
+        self.block_scroll_ports
+            .iter()
+            .enumerate()
+            .find(|(index, port)| {
+                port.clip_context_id == clip_context_id
+                    && self.block_scroll_port_supports_offset(*index)
+            })
+            .map(|(_, port)| port.port_index)
+    }
+
+    #[must_use]
+    pub const fn block_scroll_offset_revision(&self) -> u64 {
+        self.block_scroll_offset_revision
+    }
+
+    /// Updates one supported vertical block-scroll offset for the current scene generation.
+    /// Nested ports and ports with descendant overflow clips remain inactive until their clip
+    /// transforms can be represented independently.
+    pub fn set_block_scroll_offset(
+        &mut self,
+        generation: SceneGeneration,
+        port_index: u32,
+        offset_y: f32,
+    ) -> bool {
+        if generation != self.generation || !offset_y.is_finite() {
+            return false;
+        }
+        let Ok(index) = usize::try_from(port_index) else {
+            return false;
+        };
+        if !self.block_scroll_port_supports_offset(index) {
+            return false;
+        }
+        let port = &mut self.block_scroll_ports[index];
+        let offset_y = offset_y.clamp(0.0, port.max_scroll_y);
+        if port.scroll_offset_y == offset_y {
+            return false;
+        }
+        port.scroll_offset_y = offset_y;
+        self.block_scroll_offset_revision = self.block_scroll_offset_revision.wrapping_add(1);
+        true
+    }
+
+    #[must_use]
     pub fn copy_text_nodes(&self) -> &[CopyTextNode] {
         &self.copy_text_nodes
     }
@@ -330,7 +381,7 @@ impl Scene {
     #[must_use]
     pub fn hit_test_topmost(&self, point: Point, scroll_offset: Point) -> Option<SceneHit> {
         let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
-        match self.topmost_hit_test_item(document_point, true, true)? {
+        match self.topmost_hit_test_item(document_point, true, true)?.1 {
             HitTestItem::Box { node, .. } => Some(SceneHit::Box(node)),
             HitTestItem::Text { region_index, .. } => self
                 .text_hit_regions
@@ -522,7 +573,9 @@ impl Scene {
             return (link, cursor);
         }
 
-        for item in self.hit_test_items.iter().rev() {
+        for (item_index, item) in self.hit_test_items.iter().enumerate().rev() {
+            let (geometry_point, clip_point) =
+                self.hit_test_points_for_item(item_index, document_point);
             match *item {
                 HitTestItem::Box {
                     node,
@@ -533,19 +586,24 @@ impl Scene {
                     border_radius_corners,
                     cursor: item_cursor,
                     pointer_enabled: true,
-                } if contains_box(
+                } if contains_box_at_points(
                     rect,
                     border_radii,
                     border_radius_corners,
                     clip_rect,
                     clip_context_id,
-                    document_point,
+                    (geometry_point, clip_point),
                     &self.clip_contexts,
                 ) =>
                 {
                     let link = self.link_hit_regions.iter().rev().find(|region| {
                         region.target_node == node
-                            && contains_with_clip(region.rect, region.clip_rect, document_point)
+                            && contains_with_clip_at_points(
+                                region.rect,
+                                region.clip_rect,
+                                geometry_point,
+                                clip_point,
+                            )
                     });
                     return (link, resolve_cursor(item_cursor, false));
                 }
@@ -556,8 +614,7 @@ impl Scene {
                     clip_context_id,
                     pointer_enabled: true,
                 } => {
-                    if !contains_clip_context(clip_context_id, document_point, &self.clip_contexts)
-                    {
+                    if !contains_clip_context(clip_context_id, clip_point, &self.clip_contexts) {
                         continue;
                     }
                     let Some(text_region) = self.text_hit_regions.get(region_index) else {
@@ -566,11 +623,21 @@ impl Scene {
                     let link_region =
                         link_region_index.and_then(|index| self.link_hit_regions.get(index));
                     if link_region.is_some_and(|region| {
-                        contains_with_clip(region.rect, region.clip_rect, document_point)
+                        contains_with_clip_at_points(
+                            region.rect,
+                            region.clip_rect,
+                            geometry_point,
+                            clip_point,
+                        )
                     }) {
                         return (link_region, resolve_cursor(text_region.cursor, true));
                     }
-                    if contains_with_clip(text_region.rect, text_region.clip_rect, document_point) {
+                    if contains_with_clip_at_points(
+                        text_region.rect,
+                        text_region.clip_rect,
+                        geometry_point,
+                        clip_point,
+                    ) {
                         return (link_region, resolve_cursor(text_region.cursor, true));
                     }
                 }
@@ -581,12 +648,16 @@ impl Scene {
                     clip_context_id,
                     pointer_enabled: true,
                 } => {
-                    if !contains_clip_context(clip_context_id, document_point, &self.clip_contexts)
-                    {
+                    if !contains_clip_context(clip_context_id, clip_point, &self.clip_contexts) {
                         continue;
                     }
                     if let Some(region) = self.image_hit_regions.get(region_index) {
-                        if contains_with_clip(region.rect, region.clip_rect, document_point) {
+                        if contains_with_clip_at_points(
+                            region.rect,
+                            region.clip_rect,
+                            geometry_point,
+                            clip_point,
+                        ) {
                             let link = link_region_index
                                 .and_then(|index| self.link_hit_regions.get(index));
                             return (link, resolve_cursor(region.cursor, false));
@@ -616,7 +687,7 @@ impl Scene {
                 .rev()
                 .find(|region| contains_with_clip(region.rect, region.clip_rect, document_point));
         }
-        match self.topmost_hit_test_item(document_point, false, false)? {
+        match self.topmost_hit_test_item(document_point, false, false)?.1 {
             HitTestItem::Text { region_index, .. } => self.text_hit_regions.get(region_index),
             HitTestItem::Box { .. } | HitTestItem::Image { .. } => None,
         }
@@ -636,7 +707,7 @@ impl Scene {
                 .rev()
                 .find(|region| contains_with_clip(region.rect, region.clip_rect, document_point));
         }
-        match self.topmost_hit_test_item(document_point, false, false)? {
+        match self.topmost_hit_test_item(document_point, false, false)?.1 {
             HitTestItem::Image { region_index, .. } => self.image_hit_regions.get(region_index),
             HitTestItem::Box { .. } | HitTestItem::Text { .. } => None,
         }
@@ -654,7 +725,7 @@ impl Scene {
             return self.hit_test_image_region(point, scroll_offset);
         }
         let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
-        match self.topmost_hit_test_item(document_point, false, true)? {
+        match self.topmost_hit_test_item(document_point, false, true)?.1 {
             HitTestItem::Image { region_index, .. } => self.image_hit_regions.get(region_index),
             HitTestItem::Box { .. } | HitTestItem::Text { .. } => None,
         }
@@ -670,10 +741,12 @@ impl Scene {
     ) -> Option<&TextInputHitFragment> {
         let region = self.text_input_hit_region.as_ref()?;
         let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
-        if !region.rect.contains(document_point) {
+        let (item_index, item) = self.topmost_hit_test_item(document_point, false, false)?;
+        let (geometry_point, _) = self.hit_test_points_for_item(item_index, document_point);
+        if !region.rect.contains(geometry_point) {
             return None;
         }
-        match self.topmost_hit_test_item(document_point, false, false)? {
+        match item {
             HitTestItem::Box { node, .. } if node == region.node => Some(region),
             HitTestItem::Box { .. } | HitTestItem::Text { .. } | HitTestItem::Image { .. } => None,
         }
@@ -687,7 +760,7 @@ impl Scene {
         scroll_offset: Point,
     ) -> Option<&TextareaScrollHitRegion> {
         let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
-        let node = match self.topmost_hit_test_item(document_point, false, true)? {
+        let node = match self.topmost_hit_test_item(document_point, false, true)?.1 {
             HitTestItem::Box { node, .. } => node,
             HitTestItem::Text { region_index, .. } => self.text_hit_regions.get(region_index)?.node,
             HitTestItem::Image { region_index, .. } => {
@@ -711,77 +784,153 @@ impl Scene {
         document_point: Point,
         include_linked_text_gaps: bool,
         pointer_target_only: bool,
-    ) -> Option<HitTestItem> {
+    ) -> Option<(usize, HitTestItem)> {
         self.hit_test_items
             .iter()
+            .enumerate()
             .rev()
-            .copied()
-            .find(|item| match item {
-                HitTestItem::Box {
-                    rect,
-                    clip_rect,
-                    clip_context_id,
-                    border_radii,
-                    border_radius_corners,
-                    pointer_enabled,
-                    ..
-                } => {
-                    (!pointer_target_only || *pointer_enabled)
-                        && contains_box(
-                            *rect,
-                            *border_radii,
-                            *border_radius_corners,
-                            *clip_rect,
-                            *clip_context_id,
-                            document_point,
-                            &self.clip_contexts,
-                        )
-                }
-                HitTestItem::Text {
-                    region_index,
-                    link_region_index,
-                    clip_context_id,
-                    pointer_enabled,
-                } => self
-                    .text_hit_regions
-                    .get(*region_index)
-                    .is_some_and(|region| {
-                        (!pointer_target_only || *pointer_enabled)
-                            && contains_clip_context(
-                                *clip_context_id,
-                                document_point,
+            .find_map(|(item_index, item)| {
+                let (geometry_point, clip_point) =
+                    self.hit_test_points_for_item(item_index, document_point);
+                let hit = match *item {
+                    HitTestItem::Box {
+                        rect,
+                        clip_rect,
+                        clip_context_id,
+                        border_radii,
+                        border_radius_corners,
+                        pointer_enabled,
+                        ..
+                    } => {
+                        (!pointer_target_only || pointer_enabled)
+                            && contains_box_at_points(
+                                rect,
+                                border_radii,
+                                border_radius_corners,
+                                clip_rect,
+                                clip_context_id,
+                                (geometry_point, clip_point),
                                 &self.clip_contexts,
                             )
-                            && (contains_with_clip(region.rect, region.clip_rect, document_point)
-                                || (include_linked_text_gaps
+                    }
+                    HitTestItem::Text {
+                        region_index,
+                        link_region_index,
+                        clip_context_id,
+                        pointer_enabled,
+                    } => self
+                        .text_hit_regions
+                        .get(region_index)
+                        .is_some_and(|region| {
+                            (!pointer_target_only || pointer_enabled)
+                                && contains_clip_context(
+                                    clip_context_id,
+                                    clip_point,
+                                    &self.clip_contexts,
+                                )
+                                && (contains_with_clip_at_points(
+                                    region.rect,
+                                    region.clip_rect,
+                                    geometry_point,
+                                    clip_point,
+                                ) || (include_linked_text_gaps
                                     && link_region_index
                                         .and_then(|index| self.link_hit_regions.get(index))
                                         .is_some_and(|link| {
-                                            contains_with_clip(
+                                            contains_with_clip_at_points(
                                                 link.rect,
                                                 link.clip_rect,
-                                                document_point,
+                                                geometry_point,
+                                                clip_point,
                                             )
                                         })))
-                    }),
-                HitTestItem::Image {
-                    region_index,
-                    clip_context_id,
-                    pointer_enabled,
-                    ..
-                } => self
-                    .image_hit_regions
-                    .get(*region_index)
-                    .is_some_and(|region| {
-                        (!pointer_target_only || *pointer_enabled)
-                            && contains_clip_context(
-                                *clip_context_id,
-                                document_point,
-                                &self.clip_contexts,
-                            )
-                            && contains_with_clip(region.rect, region.clip_rect, document_point)
-                    }),
+                        }),
+                    HitTestItem::Image {
+                        region_index,
+                        clip_context_id,
+                        pointer_enabled,
+                        ..
+                    } => self
+                        .image_hit_regions
+                        .get(region_index)
+                        .is_some_and(|region| {
+                            (!pointer_target_only || pointer_enabled)
+                                && contains_clip_context(
+                                    clip_context_id,
+                                    clip_point,
+                                    &self.clip_contexts,
+                                )
+                                && contains_with_clip_at_points(
+                                    region.rect,
+                                    region.clip_rect,
+                                    geometry_point,
+                                    clip_point,
+                                )
+                        }),
+                };
+                hit.then_some((item_index, *item))
             })
+    }
+
+    fn block_scroll_port_supports_offset(&self, index: usize) -> bool {
+        self.block_scroll_offset_supported
+            .get(index)
+            .copied()
+            .unwrap_or(false)
+    }
+
+    fn refresh_block_scroll_offset_support(&mut self) {
+        self.block_scroll_offset_supported
+            .resize(self.block_scroll_ports.len(), true);
+        self.block_scroll_offset_supported.fill(true);
+        self.clip_context_has_child
+            .resize(self.clip_contexts.len(), false);
+        self.clip_context_has_child.fill(false);
+        for context in &self.clip_contexts {
+            if let Some(parent) = context.parent_clip
+                && let Some(has_child) = self.clip_context_has_child.get_mut(parent)
+            {
+                *has_child = true;
+            }
+        }
+
+        let mut active_port: Option<usize> = None;
+        for index in 0..self.block_scroll_ports.len() {
+            let port = self.block_scroll_ports[index];
+            if active_port
+                .is_some_and(|active| self.block_scroll_ports[active].end_order <= port.start_order)
+            {
+                active_port = None;
+            }
+            if let Some(active) = active_port {
+                self.block_scroll_offset_supported[active] = false;
+                self.block_scroll_offset_supported[index] = false;
+                if port.end_order > self.block_scroll_ports[active].end_order {
+                    active_port = Some(index);
+                }
+            } else {
+                active_port = Some(index);
+            }
+
+            let has_child_clip = usize::try_from(port.clip_context_id)
+                .ok()
+                .and_then(|clip_index| self.clip_context_has_child.get(clip_index))
+                .copied()
+                .unwrap_or(true);
+            self.block_scroll_offset_supported[index] &= !has_child_clip;
+        }
+    }
+
+    fn hit_test_points_for_item(&self, item_index: usize, point: Point) -> (Point, Point) {
+        let port_index = self
+            .block_scroll_ports
+            .partition_point(|port| port.hit_test_item_start <= item_index)
+            .checked_sub(1);
+        let scroll_offset_y = port_index
+            .and_then(|index| self.block_scroll_ports.get(index))
+            .filter(|port| item_index < port.hit_test_item_end)
+            .map_or(0.0, |port| port.scroll_offset_y);
+        (Point::new(point.x, point.y + scroll_offset_y), point)
     }
 
     #[must_use]
@@ -830,6 +979,14 @@ impl Scene {
             textarea_scroll_hit_region_capacity: self.textarea_scroll_hit_regions.capacity(),
             block_scroll_port_count: self.block_scroll_ports.len(),
             block_scroll_port_capacity: self.block_scroll_ports.capacity(),
+            block_scroll_offset_support_capacity_bytes: self
+                .block_scroll_offset_supported
+                .capacity()
+                .saturating_mul(std::mem::size_of::<bool>()),
+            clip_context_child_capacity_bytes: self
+                .clip_context_has_child
+                .capacity()
+                .saturating_mul(std::mem::size_of::<bool>()),
             hit_test_item_count: self.hit_test_items.len(),
             hit_test_item_capacity: self.hit_test_items.capacity(),
             clip_context_count: self.clip_contexts.len(),
@@ -881,6 +1038,14 @@ impl Scene {
                 .block_scroll_ports
                 .capacity()
                 .saturating_mul(std::mem::size_of::<SceneBlockScrollPort>()),
+            block_scroll_offset_support_capacity_bytes: self
+                .block_scroll_offset_supported
+                .capacity()
+                .saturating_mul(std::mem::size_of::<bool>()),
+            clip_context_child_capacity_bytes: self
+                .clip_context_has_child
+                .capacity()
+                .saturating_mul(std::mem::size_of::<bool>()),
             hit_test_item_capacity_bytes: self
                 .hit_test_items
                 .capacity()
@@ -925,6 +1090,8 @@ impl Scene {
     pub fn replace(&mut self, display_list: &DisplayList) -> SceneGeneration {
         self.commands.clear();
         self.block_scroll_ports.clear();
+        self.block_scroll_offset_supported.clear();
+        self.clip_context_has_child.clear();
         self.commands.extend_from_slice(&display_list.commands);
         let command_count = self.commands.len();
         for port in &display_list.block_scroll_ports {
@@ -971,11 +1138,13 @@ impl Scene {
                 hit_test_item_start: port.hit_test_item_start,
                 hit_test_item_end: port.hit_test_item_end,
                 owner_hit_test_item: port.owner_hit_test_item,
+                scroll_offset_y: 0.0,
             });
         }
         self.clip_contexts.clear();
         self.clip_contexts
             .extend_from_slice(&display_list.clip_contexts);
+        self.refresh_block_scroll_offset_support();
         self.text_sources = display_list.text_sources.clone();
         self.image_resources = display_list.image_resources.clone();
         self.link_hit_regions.clear();
@@ -1029,6 +1198,8 @@ impl Scene {
         self.text_hit_regions.shrink_to_fit();
         self.textarea_scroll_hit_regions.shrink_to_fit();
         self.block_scroll_ports.shrink_to_fit();
+        self.block_scroll_offset_supported.shrink_to_fit();
+        self.clip_context_has_child.shrink_to_fit();
         self.hit_test_items.shrink_to_fit();
         self.clip_contexts.shrink_to_fit();
         self.copy_text_nodes.shrink_to_fit();
@@ -1046,6 +1217,8 @@ pub struct SceneMemoryStats {
     pub text_hit_region_capacity_bytes: usize,
     pub textarea_scroll_hit_region_capacity_bytes: usize,
     pub block_scroll_port_capacity_bytes: usize,
+    pub block_scroll_offset_support_capacity_bytes: usize,
+    pub clip_context_child_capacity_bytes: usize,
     pub hit_test_item_capacity_bytes: usize,
     pub clip_context_capacity_bytes: usize,
     pub copy_text_node_capacity_bytes: usize,
@@ -1063,6 +1236,8 @@ impl SceneMemoryStats {
             .saturating_add(self.text_hit_region_capacity_bytes)
             .saturating_add(self.textarea_scroll_hit_region_capacity_bytes)
             .saturating_add(self.block_scroll_port_capacity_bytes)
+            .saturating_add(self.block_scroll_offset_support_capacity_bytes)
+            .saturating_add(self.clip_context_child_capacity_bytes)
             .saturating_add(self.hit_test_item_capacity_bytes)
             .saturating_add(self.clip_context_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
@@ -1080,25 +1255,35 @@ fn contains_with_clip(
     rect.contains(point) && clip_rect.is_none_or(|clip| clip.contains(point))
 }
 
-fn contains_box(
+fn contains_box_at_points(
     rect: Rect,
     border_radii: [CornerRadius; 4],
     border_radius_corners: CornerMask,
     clip_rect: Option<AxisClip>,
     clip_context_id: u32,
-    point: Point,
+    points: (Point, Point),
     clip_contexts: &[ClipContext],
 ) -> bool {
+    let (geometry_point, clip_point) = points;
     let inside_shape = if border_radii.iter().any(|radius| {
         radius.x.is_finite() && radius.x > 0.0 || radius.y.is_finite() && radius.y > 0.0
     }) {
-        RoundedRect::masked(rect, border_radii, border_radius_corners).contains(point)
+        RoundedRect::masked(rect, border_radii, border_radius_corners).contains(geometry_point)
     } else {
-        rect.contains(point)
+        rect.contains(geometry_point)
     };
     inside_shape
-        && clip_rect.is_none_or(|clip| clip.contains(point))
-        && contains_clip_context(clip_context_id, point, clip_contexts)
+        && clip_rect.is_none_or(|clip| clip.contains(clip_point))
+        && contains_clip_context(clip_context_id, clip_point, clip_contexts)
+}
+
+fn contains_with_clip_at_points(
+    rect: Rect,
+    clip_rect: Option<AxisClip>,
+    geometry_point: Point,
+    clip_point: Point,
+) -> bool {
+    rect.contains(geometry_point) && clip_rect.is_none_or(|clip| clip.contains(clip_point))
 }
 
 fn contains_clip_context(
@@ -1198,12 +1383,14 @@ mod tests {
             hit_test_item_start: paint_port.hit_test_item_start,
             hit_test_item_end: paint_port.hit_test_item_end,
             owner_hit_test_item: paint_port.owner_hit_test_item,
+            scroll_offset_y: 0.0,
         };
         let mut scene = Scene::default();
         let first_generation = scene.replace(&display);
 
         assert_eq!(scene.block_scroll_ports(), &[expected]);
         assert_eq!(scene.resource_stats().block_scroll_port_count, 1);
+        let resources = scene.resource_stats();
         let memory = scene.memory_stats();
         assert_eq!(
             memory.block_scroll_port_capacity_bytes,
@@ -1211,6 +1398,28 @@ mod tests {
                 .resource_stats()
                 .block_scroll_port_capacity
                 .saturating_mul(std::mem::size_of::<SceneBlockScrollPort>())
+        );
+        assert_eq!(
+            memory.block_scroll_offset_support_capacity_bytes,
+            resources.block_scroll_offset_support_capacity_bytes
+        );
+        assert_eq!(
+            memory.clip_context_child_capacity_bytes,
+            resources.clip_context_child_capacity_bytes
+        );
+        assert_eq!(
+            resources.block_scroll_offset_support_capacity_bytes,
+            scene
+                .block_scroll_offset_supported
+                .capacity()
+                .saturating_mul(std::mem::size_of::<bool>())
+        );
+        assert_eq!(
+            resources.clip_context_child_capacity_bytes,
+            scene
+                .clip_context_has_child
+                .capacity()
+                .saturating_mul(std::mem::size_of::<bool>())
         );
         assert!(memory.accounted_bytes() >= memory.block_scroll_port_capacity_bytes);
 
@@ -1254,6 +1463,120 @@ mod tests {
             scene.replace(&malformed);
 
             assert!(scene.block_scroll_ports().is_empty());
+        }
+    }
+
+    #[test]
+    fn block_scroll_offsets_move_descendant_hits_with_a_fixed_scrollport_clip() {
+        let document = parse(
+            "<div style='width:80px;height:20px;overflow-y:auto'><div style='height:40px'></div><a href='/visible'>first visible link</a><br><a href='/clipped'>second clipped link</a></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let mut scene = Scene::default();
+        let generation = scene.replace(&display);
+        let port = scene.block_scroll_ports()[0];
+        let visible_link = scene.link_hit_regions()[0].clone();
+        let clipped_link = scene.link_hit_regions()[1].clone();
+        let visible_center = Point::new(
+            visible_link.rect.origin.x + visible_link.rect.size.width * 0.5,
+            visible_link.rect.origin.y + visible_link.rect.size.height * 0.5,
+        );
+        let clipped_center = Point::new(
+            clipped_link.rect.origin.x + clipped_link.rect.size.width * 0.5,
+            clipped_link.rect.origin.y + clipped_link.rect.size.height * 0.5,
+        );
+        let outside_point = Point::new(
+            clipped_center.x,
+            port.viewport_rect.origin.y + port.viewport_rect.size.height + 1.0,
+        );
+        let offset_y = clipped_center.y - outside_point.y;
+        let visible_point = Point::new(visible_center.x, visible_center.y - offset_y);
+        assert!(offset_y > 0.0 && offset_y <= port.max_scroll_y);
+        assert!(port.viewport_rect.contains(visible_point));
+        assert!(
+            scene
+                .hit_test_link_region(visible_center, Point::default())
+                .is_none(),
+            "offscreen scrollport content must remain clipped before scrolling"
+        );
+
+        assert!(scene.set_block_scroll_offset(generation, port.port_index, offset_y));
+        assert_eq!(scene.block_scroll_ports()[0].scroll_offset_y, offset_y);
+        assert_eq!(
+            scene
+                .hit_test_link_region(visible_point, Point::default())
+                .map(|region| region.target.as_ref()),
+            Some("/visible")
+        );
+        assert!(matches!(
+            scene.hit_test_topmost(visible_point, Point::default()),
+            Some(SceneHit::Text(_))
+        ));
+        assert!(
+            scene
+                .hit_test_link_region(outside_point, Point::default())
+                .is_none(),
+            "scrollport clip must stay fixed while descendant geometry moves"
+        );
+        assert!(
+            scene
+                .hit_test_link_region(visible_center, Point::default())
+                .is_none(),
+            "the link must no longer hit its original document position"
+        );
+
+        let old_revision = scene.block_scroll_offset_revision();
+        assert!(!scene.set_block_scroll_offset(generation, port.port_index, f32::NAN));
+        assert!(!scene.set_block_scroll_offset(generation, port.port_index, f32::INFINITY));
+        assert!(scene.set_block_scroll_offset(
+            generation,
+            port.port_index,
+            port.max_scroll_y + 100.0,
+        ));
+        assert_eq!(
+            scene.block_scroll_ports()[0].scroll_offset_y,
+            port.max_scroll_y
+        );
+        assert!(scene.block_scroll_offset_revision() > old_revision);
+
+        let next_generation = scene.replace(&display);
+        assert!(!scene.set_block_scroll_offset(generation, port.port_index, offset_y,));
+        assert_eq!(scene.generation(), next_generation);
+        assert_eq!(scene.block_scroll_ports()[0].scroll_offset_y, 0.0);
+    }
+
+    #[test]
+    fn block_scroll_offsets_reject_nested_ports_and_descendant_overflow_clips() {
+        for source in [
+            "<div style='height:20px;overflow-y:auto'><div style='height:20px;overflow-y:auto'><div style='height:60px'></div></div></div>",
+            "<div style='height:20px;overflow-y:auto'><div style='height:60px;overflow:hidden'><div style='height:40px'></div></div></div>",
+        ] {
+            let document = parse(source).unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer)
+                    .unwrap();
+            let display = build_display_list(&layout);
+            let mut scene = Scene::default();
+            let generation = scene.replace(&display);
+
+            assert!(!scene.block_scroll_ports().is_empty());
+            let ports = scene.block_scroll_ports().to_vec();
+            for port in ports {
+                assert!(
+                    !scene.set_block_scroll_offset(generation, port.port_index, 1.0),
+                    "unexpectedly active port for {source}: {port:?}; clips={:?}",
+                    scene.clip_contexts
+                );
+                assert_eq!(
+                    scene.block_scroll_ports()[port.port_index as usize].scroll_offset_y,
+                    0.0
+                );
+            }
         }
     }
 
