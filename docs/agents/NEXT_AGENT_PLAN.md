@@ -4,21 +4,86 @@ Date: 2026-10-27
 
 ## Latest handover — 2026-10-27
 
-**Repository state:** branch `codex/product-readiness-css-js-2026-10-23`; latest product commit is `de88016` (`build: sign local macOS preview bundle`), parent `f6f9ffd`. Its exact GPT-6 Luna High review found no actionable findings and independently verified the strict signature and bundle identifier. Handover commits `cf9d92f` and `f6f9ffd` recorded the signing target; the latter corrected the review's request to distinguish the product-code head and name concrete starting checks. The zoom feature review found no actionable findings and independently passed all 159 interactive-demo tests. The preceding test-stability commits corrected review findings before further work: `708e9f5` initially weakened the wake assertion, corrected in `abccdec`; that correction's deadline gap was corrected in `f03072a`, whose exact review found no findings. No PR exists. Do not push or create one without explicit authorization; keep `.github/workflows/` absent.
+### Repository state
 
-**Target, before/after and change:** the local macOS preview package previously had a plist identifier but no bundle signature binding that identity. `scripts/package-preview-macos.sh` now ad-hoc signs the generated app with `dev.acrolium.preview`, verifies the strict signature and extracted signature identifier, and retains the existing plist/executable-copy checks. README, platform and evidence docs distinguish local ad-hoc signing from developer/release signing and notarization.
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Existing PR: none; do not push or create one without explicit authorization.
+- Head commit: `a07bb7c9c4b97c5306bf074c2d38ee614bea8807` (`docs: plan unfocused textarea scrolling`) when this handover correction was prepared.
 
-**Verification actually performed:** `sh -n scripts/package-preview-macos.sh`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. `CARGO_NET_OFFLINE=true CARGO_PROFILE_DEV_DEBUG=0 ./scripts/package-preview-macos.sh` built the bundle; `codesign --verify --strict` passed, the extracted signature identifier matched `CFBundleIdentifier`, `/usr/bin/open -n` returned 0 and the app inventory reported the preview running. `CARGO_NET_OFFLINE=true CARGO_PROFILE_DEV_DEBUG=0 ./scripts/check-local.sh` passed workspace tests, 159 interactive-demo tests, two native-render tests, strict Clippy, formatting and local policy checks.
+### Target pursued
 
-**Verification not performed and risks:** CUA timed out after 30 seconds when binding the signed bundle by identifier, so no preview window pixels or native actions were observed. The ad-hoc signature is not a developer identity and provides no notarization or distribution status. No external-page interaction, other-platform runtime, complete CSS 3.0/ES2026 conformance, full accessibility or release-readiness claim is established.
+Make local macOS preview signing reproducible. The package previously wrote `CFBundleIdentifier=dev.acrolium.preview` without binding that identity in a bundle signature. `scripts/package-preview-macos.sh` now ad-hoc signs the finished bundle, verifies its strict signature and extracted identifier, and retains the existing plist/executable-copy checks. README, macOS platform and evidence docs distinguish local ad-hoc signing from developer/release signing and notarization.
 
-**Why work continues:** local preview launch now works with a reproducible identity, but native interaction is unobserved and the user's broader CSS 3.0, ES2026 JavaScript and user-interactivity goal remains far from complete.
+### Completed
 
-**Next bounded target — route wheel scrolling to unfocused textareas:** retain compact scroll-target geometry for supported multiline `<textarea>` elements and use the topmost pointer-enabled scene box to select the target under wheel input. Route its bounded visual-row delta through the existing worker queue and per-node scroll state without transferring keyboard focus or caret ownership. This extends the current focused-textarea behavior in the trusted fixture; it does not add general nested scroll containers, scroll chaining or external-page JavaScript.
+- Package script signs the app with the declared bundle identifier and rejects a signature whose identifier differs.
+- Local package verification and LaunchServices launch succeeded; CUA could not bind the window.
+- Selected the next bounded slice, unfocused textarea wheel scrolling, and committed its plan before implementation.
 
-**Starting point and verification:** relevant contracts are in `docs/architecture/04-platform-scene-gpu.md`, `docs/architecture/05-javascript-runtime.md`, `docs/testing/00-testing-strategy.md`, `docs/performance/00-performance-charter.md` and [textarea editing evidence](../evidence/textarea-keyboard-editing.md). Begin with `rg -n "text_input_hit_fragment|textarea_scroll_task|hit_test_text_input_region" crates/acro-layout/src/lib.rs crates/acro-paint/src/lib.rs crates/acro-scene/src/lib.rs crates/acro-platform-macos/examples/interactive_demo.rs`. Add tests for compact layout metadata, bounded capacity accounting, topmost/occluded/pointer-disabled hit selection, unfocused wheel routing and unchanged focus/caret. Run the focused layout/paint/scene/example suites, `./scripts/check-local.sh`, `./scripts/render-smoke.sh`, `git diff --check` and `./scripts/assert-no-ci.sh`; run native render smoke if the touched render path changes capture pixels.
+### Commits created
 
-**Scope, invariants and stop condition:** keep hit metadata compact and count its retained capacity in layout, display-list and scene accounting; do not copy per-row geometry for unfocused controls. Route only through the topmost pointer-enabled hit box and preserve clipping, finite-delta rejection, generation checks, fractional row accumulation, and existing focused caret/selection behavior. Do not grow per-frame allocation or queue limits. Stop this slice when deterministic coverage and local checks pass, review finds no actionable issue, and this handover records actual evidence and a next target. Obtain a fresh exact GPT-6 Luna High review after every commit before making the next commit. Keep hosted CI absent; do not push or create a PR.
+- `cf9d92fa1e70b84ac2a2792872488cece632f59d` — initial preview signing handover; exact review identified handover-state and starting-check gaps.
+- `f6f9ffdc4f813cd89c9e8775e3003bd35bcd8a95` — corrected the handover gaps; exact review found no actionable findings.
+- `de8801669c3442af28969b9c688c53d4d651edc0` — reproducible local preview signing and aligned docs; exact review found no actionable findings.
+- `a07bb7c9c4b97c5306bf074c2d38ee614bea8807` — planned unfocused textarea scrolling; exact review requested the current handover-format corrections.
+- This commit updates the handover fields requested by that review.
+
+### Verification actually performed
+
+- `sh -n scripts/package-preview-macos.sh`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- `CARGO_NET_OFFLINE=true CARGO_PROFILE_DEV_DEBUG=0 ./scripts/package-preview-macos.sh` passed. Independent `codesign --verify --strict` passed and the extracted identifier matched `CFBundleIdentifier=dev.acrolium.preview`.
+- `/usr/bin/open -n "$PWD/target/AcroliumPreview.app"` returned 0; app inventory reported `Acrolium Preview` running.
+- `CARGO_NET_OFFLINE=true CARGO_PROFILE_DEV_DEBUG=0 ./scripts/check-local.sh` passed workspace tests, 159 interactive-demo tests, two native-render tests, strict Clippy, formatting and local policy checks.
+- The exact GPT-6 Luna High review of `de88016` found no actionable findings, checked shell/diff hygiene and signature state, and did not rerun the package script.
+
+### Verification not performed
+
+- CUA attach by bundle identifier timed out after 30 seconds. No window pixels or native pointer/keyboard actions were observed.
+- No developer-signing identity, notarization, distribution, other-platform runtime, external-page interactions, complete CSS 3.0/ES2026 conformance or full accessibility verification.
+
+### Before/after observations
+
+- Before: LaunchServices rejected the generated bundle while its plist named `dev.acrolium.preview` and its linker-generated signature named `interactive_demo-b6c30668feef764e`.
+- After: the packaging script produces a strict-valid ad-hoc signature whose identifier matches the plist; `open -n` succeeds and the app inventory reports it running. CUA still times out.
+
+### Known limitations / risks
+
+- Ad-hoc signing binds a local identifier but is not developer signing, notarization or release evidence.
+- The preview remains a trusted two-page fixture; native UI interaction and the broader CSS/JavaScript/browser goal remain incomplete.
+
+### Why this agent stopped
+
+- Completed target: reproducible local signing, documentation and required local checks are complete.
+- This checkpoint records the next bounded target and repairs the reviewed handover-format gap before implementation; there is no technical blocker.
+
+### Next bounded target
+
+Route wheel scrolling to unfocused textareas. Retain compact scroll-target geometry for supported multiline `<textarea>` elements, use the topmost pointer-enabled scene box to select the target under wheel input, and route its bounded visual-row delta through the existing worker queue and per-node scroll state without transferring keyboard focus or caret ownership. Do not add general nested scroll containers, scroll chaining or external-page JavaScript.
+
+### Invariants to preserve
+
+- Count compact hit-metadata capacity in layout, display-list and scene accounting; do not retain per-row geometry for unfocused controls.
+- Preserve topmost pointer-target semantics, clipping, finite-delta rejection, generation checks, fractional row accumulation, current focused caret/selection and bounded queues.
+- Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization.
+- Review every commit with a fresh GPT-6 Luna High subagent before beginning another commit.
+
+### Recommended first actions
+
+1. Read `docs/architecture/04-platform-scene-gpu.md`, `docs/architecture/05-javascript-runtime.md`, `docs/testing/00-testing-strategy.md`, `docs/performance/00-performance-charter.md` and `docs/evidence/textarea-keyboard-editing.md`.
+2. Inspect the existing focused textarea region and scroll route with `rg -n "text_input_hit_fragment|textarea_scroll_task|hit_test_text_input_region" crates/acro-layout/src/lib.rs crates/acro-paint/src/lib.rs crates/acro-scene/src/lib.rs crates/acro-platform-macos/examples/interactive_demo.rs`.
+3. Add tests for compact layout metadata, bounded capacity accounting, topmost/occluded/pointer-disabled hit selection, unfocused wheel routing and unchanged focus/caret.
+4. Run focused layout/paint/scene/example suites, `./scripts/check-local.sh`, `./scripts/render-smoke.sh`, `git diff --check` and `./scripts/assert-no-ci.sh`. Run native render smoke if the render changes alter capture pixels.
+
+### Do not assume
+
+- `Scene::text_input_hit_region` retains only the focused text control; it cannot by itself provide hit geometry for unfocused textareas.
+- A successful package signature or app inventory entry proves only bundle verification/launch state, not visible UI or native interaction.
+- This slice implements general scrolling, full CSS 3.0, ES2026 or browser readiness.
+
+### PR / CI constraints
+
+- Do not create a new PR without explicit human instruction.
+- Do not add hosted CI without explicit human instruction.
 
 ## Repository state
 
