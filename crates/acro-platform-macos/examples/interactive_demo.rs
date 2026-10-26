@@ -36,7 +36,9 @@ mod demo {
         ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics,
     };
     use acro_platform_macos::{MacApplication, MacPointerSample, MacWindow, MacWindowHandler};
-    use acro_scene::{OverlayRect, Scene, SceneHit, ScrollbarOverlayRect};
+    use acro_scene::{
+        OverlayRect, Scene, SceneBlockScrollPort, SceneGeneration, SceneHit, ScrollbarOverlayRect,
+    };
     use acro_script::{ScriptLimits, ScriptRuntime, ScriptValue};
     use acro_style::{
         Color, Display, Overflow, ScrollbarColor, ScrollbarStyle, ViewportOverflow, Visibility,
@@ -161,6 +163,24 @@ mod demo {
         maximum_top_visual_line: u32,
         line_height: f32,
         color: ScrollbarColor,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct BlockScrollbarMetrics {
+        generation: NavigationGeneration,
+        document_revision: u64,
+        scene_generation: SceneGeneration,
+        port: SceneBlockScrollPort,
+        geometry: ScrollbarGeometry,
+        thumb_color: Color,
+        track_color: Color,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct BlockScrollbarDrag {
+        metrics: BlockScrollbarMetrics,
+        pointer_start: Point,
+        scroll_offset_start: f32,
     }
 
     fn primary_double_click_matches(
@@ -1219,6 +1239,8 @@ mod demo {
         scroll_offset: Point,
         scrollbar_drag: Option<ScrollbarDrag>,
         textarea_scrollbar_drag: Option<TextareaScrollbarDrag>,
+        block_scrollbar_drag: Option<BlockScrollbarDrag>,
+        block_scrollbar_capture_active: bool,
         textarea_scrollbar_capture_active: bool,
         scrollbar_pointer_captured: bool,
         page_zoom: f32,
@@ -1277,6 +1299,8 @@ mod demo {
                 scroll_offset: Point::default(),
                 scrollbar_drag: None,
                 textarea_scrollbar_drag: None,
+                block_scrollbar_drag: None,
+                block_scrollbar_capture_active: false,
                 textarea_scrollbar_capture_active: false,
                 scrollbar_pointer_captured: false,
                 page_zoom: 1.0,
@@ -1344,6 +1368,8 @@ mod demo {
                     }
                     self.scrollbar_drag = None;
                     self.textarea_scrollbar_drag = None;
+                    self.block_scrollbar_drag = None;
+                    self.block_scrollbar_capture_active = false;
                     self.textarea_scrollbar_capture_active = false;
                     self.scrollbar_pointer_captured = false;
                     self.metrics = Some(metrics);
@@ -1400,6 +1426,12 @@ mod demo {
                             {
                                 effects.page_task = Some(task);
                             }
+                        } else if self.block_scrollbar_drag.is_some() {
+                            self.hover_position = Some(position);
+                            effects.redraw |= self.update_scrollbar_overlays(font);
+                            effects.redraw |= self
+                                .block_scrollbar_pointer_moved(position, font)?
+                                .unwrap_or(false);
                         }
                         return Ok(effects);
                     }
@@ -1695,12 +1727,15 @@ mod demo {
                     }
                     if button == PointerButton::Primary && self.scrollbar_pointer_captured {
                         let textarea_capture = self.textarea_scrollbar_capture_active;
+                        let block_capture = self.block_scrollbar_capture_active;
                         self.scrollbar_pointer_captured = false;
                         self.scrollbar_drag = None;
                         self.textarea_scrollbar_drag = None;
+                        self.block_scrollbar_drag = None;
+                        self.block_scrollbar_capture_active = false;
                         self.textarea_scrollbar_capture_active = false;
                         effects.redraw = self.update_chrome_feedback();
-                        if textarea_capture {
+                        if textarea_capture || block_capture {
                             self.hover_position = Some(position);
                             effects.redraw |= self.update_scrollbar_overlays(font);
                         }
@@ -1901,7 +1936,9 @@ mod demo {
                     self.images.pointer_left();
                     self.text.pointer_left();
                     self.text_input_pointer_gesture = None;
-                    if !self.textarea_scrollbar_capture_active {
+                    if !self.textarea_scrollbar_capture_active
+                        && self.block_scrollbar_drag.is_none()
+                    {
                         self.hover_position = None;
                     }
                     self.hover_target = None;
@@ -1930,6 +1967,8 @@ mod demo {
                     if !focused {
                         self.scrollbar_drag = None;
                         self.textarea_scrollbar_drag = None;
+                        self.block_scrollbar_drag = None;
+                        self.block_scrollbar_capture_active = false;
                         self.textarea_scrollbar_capture_active = false;
                         self.scrollbar_pointer_captured = false;
                         self.primary_pointer_pressed = false;
@@ -1978,6 +2017,8 @@ mod demo {
                 PlatformEvent::PageZoom { factor, anchor, .. } => {
                     self.scrollbar_drag = None;
                     self.textarea_scrollbar_drag = None;
+                    self.block_scrollbar_drag = None;
+                    self.block_scrollbar_capture_active = false;
                     self.textarea_scrollbar_capture_active = false;
                     self.scrollbar_pointer_captured = false;
                     effects.redraw = self.apply_page_zoom(Some(factor), Some(anchor), font)?;
@@ -1985,6 +2026,8 @@ mod demo {
                 PlatformEvent::PageZoomDelta { delta, anchor, .. } => {
                     self.scrollbar_drag = None;
                     self.textarea_scrollbar_drag = None;
+                    self.block_scrollbar_drag = None;
+                    self.block_scrollbar_capture_active = false;
                     self.textarea_scrollbar_capture_active = false;
                     self.scrollbar_pointer_captured = false;
                     effects.redraw = self.apply_page_zoom_delta(delta, anchor, font)?;
@@ -2372,6 +2415,8 @@ mod demo {
                 self.primary_click_candidate = None;
                 let cleared_page_state = self.clear_page_pointer_state(font)?;
                 self.textarea_scrollbar_drag = None;
+                self.block_scrollbar_drag = None;
+                self.block_scrollbar_capture_active = false;
                 self.textarea_scrollbar_capture_active = false;
                 let axis = geometry.axis();
                 let scroll_offset = match axis {
@@ -2401,58 +2446,168 @@ mod demo {
             let Some(page_position) = viewport.page_position(window_position) else {
                 return Ok(None);
             };
-            let Some(region) = self
+            if let Some(region) = self
                 .scene
                 .hit_test_textarea_scroll_region(page_position, Point::default())
                 .copied()
-            else {
+            {
+                if let Some(textarea_scrollbar) = self.textarea_scrollbar_metrics(region, font) {
+                    if textarea_scrollbar.geometry.track().contains(page_position) {
+                        self.recent_primary_click = None;
+                        self.primary_click_candidate = None;
+                        self.scrollbar_pointer_captured = true;
+                        self.textarea_scrollbar_capture_active = true;
+                        self.block_scrollbar_capture_active = false;
+                        self.scrollbar_drag = None;
+                        self.block_scrollbar_drag = None;
+                        self.textarea_scrollbar_drag = None;
+                        self.hover_position = Some(window_position);
+                        let overlay_changed = self.update_scrollbar_overlays(font);
+                        if textarea_scrollbar.geometry.thumb().contains(page_position) {
+                            self.textarea_scrollbar_drag = Some(TextareaScrollbarDrag {
+                                generation: textarea_scrollbar.generation,
+                                target: textarea_scrollbar.target,
+                                content_rect: region.content_rect,
+                                content_width: region.content_width,
+                                visible_line_count: region.visible_line_count,
+                                geometry: textarea_scrollbar.geometry,
+                                pointer_start: page_position,
+                                scroll_offset_start: textarea_scrollbar.current_top_visual_line
+                                    * textarea_scrollbar.line_height,
+                                maximum_top_visual_line: textarea_scrollbar.maximum_top_visual_line,
+                                line_height: textarea_scrollbar.line_height,
+                            });
+                            return Ok(Some((overlay_changed, None)));
+                        }
+                        let current_scroll_offset = textarea_scrollbar.current_top_visual_line
+                            * textarea_scrollbar.line_height;
+                        let task = textarea_scrollbar
+                            .geometry
+                            .scroll_offset_for_track_click(page_position, current_scroll_offset)
+                            .map(|scroll_offset| scroll_offset / textarea_scrollbar.line_height)
+                            .and_then(|next_top_visual_line| {
+                                self.textarea_scroll_event_to_top(
+                                    textarea_scrollbar.generation,
+                                    textarea_scrollbar.target,
+                                    textarea_scrollbar.maximum_top_visual_line,
+                                    next_top_visual_line,
+                                )
+                            });
+                        return Ok(Some((overlay_changed, task)));
+                    }
+                }
+            }
+            let Some(block_metrics) = self.block_scrollbar_metrics_at(page_position) else {
                 return Ok(None);
             };
-            let Some(textarea_scrollbar) = self.textarea_scrollbar_metrics(region, font) else {
-                return Ok(None);
-            };
-            if !textarea_scrollbar.geometry.track().contains(page_position) {
+            if !block_metrics.geometry.track().contains(page_position) {
                 return Ok(None);
             }
+            let redraw = self.block_scrollbar_pointer_down(
+                window_position,
+                page_position,
+                block_metrics,
+                font,
+            )?;
+            Ok(Some((redraw, None)))
+        }
+
+        fn block_scrollbar_pointer_down(
+            &mut self,
+            window_position: Point,
+            page_position: Point,
+            metrics: BlockScrollbarMetrics,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
             self.recent_primary_click = None;
             self.primary_click_candidate = None;
             self.scrollbar_pointer_captured = true;
-            self.textarea_scrollbar_capture_active = true;
+            self.block_scrollbar_capture_active = true;
             self.scrollbar_drag = None;
             self.textarea_scrollbar_drag = None;
-            self.hover_position = Some(window_position);
-            let overlay_changed = self.update_scrollbar_overlays(font);
-            if textarea_scrollbar.geometry.thumb().contains(page_position) {
-                self.textarea_scrollbar_drag = Some(TextareaScrollbarDrag {
-                    generation: textarea_scrollbar.generation,
-                    target: textarea_scrollbar.target,
-                    content_rect: region.content_rect,
-                    content_width: region.content_width,
-                    visible_line_count: region.visible_line_count,
-                    geometry: textarea_scrollbar.geometry,
+            self.textarea_scrollbar_capture_active = false;
+            self.block_scrollbar_drag = None;
+            if metrics.geometry.thumb().contains(page_position) {
+                self.block_scrollbar_drag = Some(BlockScrollbarDrag {
+                    metrics,
                     pointer_start: page_position,
-                    scroll_offset_start: textarea_scrollbar.current_top_visual_line
-                        * textarea_scrollbar.line_height,
-                    maximum_top_visual_line: textarea_scrollbar.maximum_top_visual_line,
-                    line_height: textarea_scrollbar.line_height,
+                    scroll_offset_start: metrics.port.scroll_offset_y,
                 });
-                return Ok(Some((overlay_changed, None)));
+                return Ok(false);
             }
-            let current_scroll_offset =
-                textarea_scrollbar.current_top_visual_line * textarea_scrollbar.line_height;
-            let task = textarea_scrollbar
+            let Some(next_offset) = metrics
                 .geometry
-                .scroll_offset_for_track_click(page_position, current_scroll_offset)
-                .map(|scroll_offset| scroll_offset / textarea_scrollbar.line_height)
-                .and_then(|next_top_visual_line| {
-                    self.textarea_scroll_event_to_top(
-                        textarea_scrollbar.generation,
-                        textarea_scrollbar.target,
-                        textarea_scrollbar.maximum_top_visual_line,
-                        next_top_visual_line,
-                    )
-                });
-            Ok(Some((overlay_changed, task)))
+                .scroll_offset_for_track_click(page_position, metrics.port.scroll_offset_y)
+            else {
+                return Ok(false);
+            };
+            let changed = self.scene.set_block_scroll_offset(
+                metrics.scene_generation,
+                metrics.port.port_index,
+                next_offset,
+            );
+            if changed {
+                self.remember_block_scroll_offset(metrics.port.node, next_offset);
+            }
+            self.hover_position = Some(window_position);
+            let hover_changed = self.update_hover_at(window_position, font)?;
+            Ok(changed || hover_changed)
+        }
+
+        fn block_scrollbar_pointer_moved(
+            &mut self,
+            window_position: Point,
+            font: &dyn TextMeasurer,
+        ) -> Result<Option<bool>, DemoError> {
+            let Some(drag) = self.block_scrollbar_drag else {
+                return Ok(None);
+            };
+            let Some(metrics) = self.block_scrollbar_metrics_for_port(drag.metrics.port.port_index)
+            else {
+                return Ok(Some(false));
+            };
+            if metrics.generation != drag.metrics.generation
+                || metrics.document_revision != drag.metrics.document_revision
+                || metrics.port.node != drag.metrics.port.node
+                || metrics.port.clip_context_id != drag.metrics.port.clip_context_id
+                || metrics.port.viewport_rect != drag.metrics.port.viewport_rect
+                || metrics.port.max_scroll_y != drag.metrics.port.max_scroll_y
+                || metrics.geometry.track() != drag.metrics.geometry.track()
+                || metrics.geometry.thumb().size != drag.metrics.geometry.thumb().size
+                || metrics.geometry.max_scroll_offset() != drag.metrics.geometry.max_scroll_offset()
+            {
+                return Ok(Some(false));
+            }
+            let Some(surface_metrics) = self.metrics else {
+                return Ok(Some(false));
+            };
+            let Some(page_position) = self
+                .content_viewport(surface_metrics)
+                .page_position(window_position)
+            else {
+                return Ok(Some(false));
+            };
+            let Some(next_offset) = metrics.geometry.scroll_offset_for_thumb_drag(
+                drag.pointer_start,
+                page_position,
+                drag.scroll_offset_start,
+            ) else {
+                return Ok(Some(false));
+            };
+            if !self.scene.set_block_scroll_offset(
+                metrics.scene_generation,
+                metrics.port.port_index,
+                next_offset,
+            ) {
+                return Ok(Some(false));
+            }
+            self.remember_block_scroll_offset(metrics.port.node, next_offset);
+            self.update_hover_at(window_position, font)?;
+            self.links
+                .refresh_hover(&self.scene, self.content_viewport(surface_metrics));
+            self.update_selection_overlay();
+            self.update_chrome_feedback();
+            Ok(Some(true))
         }
 
         fn scrollbar_pointer_moved(
@@ -3009,30 +3164,36 @@ mod demo {
                     .set_scrollbar_overlays(overlays.iter().flatten().copied());
             }
 
-            let Some(hit) = self.scene.hit_test_topmost(page_position, Point::default()) else {
+            let Some(metrics) = self.block_scrollbar_metrics_at(page_position) else {
                 return self.scene.set_scrollbar_overlays(std::iter::empty());
             };
+            overlays[0] = Some(ScrollbarOverlayRect {
+                rect: metrics.geometry.track(),
+                color: metrics.track_color,
+                clip_context_id: metrics.port.clip_context_id,
+                scroll_port_index: None,
+            });
+            overlays[1] = Some(ScrollbarOverlayRect {
+                rect: metrics.geometry.thumb(),
+                color: metrics.thumb_color,
+                clip_context_id: metrics.port.clip_context_id,
+                scroll_port_index: None,
+            });
+            self.scene
+                .set_scrollbar_overlays(overlays.iter().flatten().copied())
+        }
+
+        fn block_scrollbar_metrics_at(
+            &self,
+            page_position: Point,
+        ) -> Option<BlockScrollbarMetrics> {
+            let hit = self
+                .scene
+                .hit_test_topmost(page_position, Point::default())?;
             let hit_node = match hit {
                 SceneHit::Box(node) | SceneHit::Text(node) | SceneHit::Image(node) => node,
             };
-            let Some((generation, document)) = self.retained_document.as_ref() else {
-                return self.scene.set_scrollbar_overlays(std::iter::empty());
-            };
-            let Some((rendered_generation, rendered_revision)) = self.rendered_document_revision
-            else {
-                return self.scene.set_scrollbar_overlays(std::iter::empty());
-            };
-            if *generation != rendered_generation
-                || Some(*generation) != self.document_generation
-                || document.mutation_revision() != rendered_revision
-                || self.block_scroll_projection_generation != Some(*generation)
-            {
-                return self.scene.set_scrollbar_overlays(std::iter::empty());
-            }
-            let Some(styles) = self.styles.as_ref() else {
-                return self.scene.set_scrollbar_overlays(std::iter::empty());
-            };
-
+            let (_, document) = self.retained_document.as_ref()?;
             let mut node = Some(hit_node);
             while let Some(node_id) = node {
                 if matches!(
@@ -3040,79 +3201,90 @@ mod demo {
                     Some(NodeKind::Element(element))
                         if element.tag_name.eq_ignore_ascii_case("textarea")
                 ) {
-                    return self.scene.set_scrollbar_overlays(std::iter::empty());
+                    return None;
                 }
-                let Some(port) = self
+                if let Some(port) = self
                     .scene
                     .block_scroll_ports()
                     .iter()
                     .find(|port| port.node == node_id)
-                    .copied()
-                else {
-                    node = document.node(node_id).and_then(|node| node.parent());
-                    continue;
-                };
-                if self
+                {
+                    return self.block_scrollbar_metrics_for_port(port.port_index);
+                }
+                node = document.node(node_id).and_then(|node| node.parent());
+            }
+            None
+        }
+
+        fn block_scrollbar_metrics_for_port(
+            &self,
+            port_index: u32,
+        ) -> Option<BlockScrollbarMetrics> {
+            let (generation, document) = self.retained_document.as_ref()?;
+            let (rendered_generation, rendered_revision) = self.rendered_document_revision?;
+            if *generation != rendered_generation
+                || Some(*generation) != self.document_generation
+                || document.mutation_revision() != rendered_revision
+                || self.block_scroll_projection_generation != Some(*generation)
+            {
+                return None;
+            }
+            let port = self
+                .scene
+                .block_scroll_ports()
+                .get(usize::try_from(port_index).ok()?)
+                .copied()?;
+            if port.port_index != port_index
+                || self
                     .scene
                     .block_scroll_port_for_clip_context(port.clip_context_id)
-                    != Some(port.port_index)
-                {
-                    break;
-                }
-                let style = styles.scrollbar_style(document, port.node);
-                let visibility = scrollbar_visibility(styles.get(port.node).overflow_y);
-                if style.width == acro_style::ScrollbarWidth::None
-                    || visibility == ScrollbarVisibility::Never
-                {
-                    break;
-                }
-                let content_extent = Size::new(
-                    port.viewport_rect.size.width,
-                    port.viewport_rect.size.height + port.max_scroll_y,
-                );
-                let policy = ScrollbarPolicy::new(
-                    ScrollbarPlacement::Overlay,
-                    ScrollbarTrackClickBehavior::JumpToPosition,
-                    SCROLLBAR_THICKNESS,
-                    SCROLLBAR_THIN_THICKNESS,
-                    SCROLLBAR_MINIMUM_THUMB,
-                )
-                .expect("demo scrollbar policy uses valid dimensions");
-                let Some(geometry) = compute_scrollbar_layout_with_visibility(
-                    port.viewport_rect,
-                    content_extent,
-                    Point::new(0.0, port.scroll_offset_y),
-                    style.width,
-                    policy,
-                    ScrollbarVisibility::Never,
-                    visibility,
-                )
-                .and_then(|layout| layout.vertical) else {
-                    break;
-                };
-                let (thumb_color, track_color) = match style.color {
-                    ScrollbarColor::Auto => {
-                        (Color::rgba(72, 82, 96, 176), Color::rgba(72, 82, 96, 32))
-                    }
-                    ScrollbarColor::Explicit { thumb, track } => (thumb, track),
-                };
-                overlays[0] = Some(ScrollbarOverlayRect {
-                    rect: geometry.track(),
-                    color: track_color,
-                    clip_context_id: port.clip_context_id,
-                    scroll_port_index: None,
-                });
-                overlays[1] = Some(ScrollbarOverlayRect {
-                    rect: geometry.thumb(),
-                    color: thumb_color,
-                    clip_context_id: port.clip_context_id,
-                    scroll_port_index: None,
-                });
-                return self
-                    .scene
-                    .set_scrollbar_overlays(overlays.iter().flatten().copied());
+                    != Some(port_index)
+            {
+                return None;
             }
-            self.scene.set_scrollbar_overlays(std::iter::empty())
+            let styles = self.styles.as_ref()?;
+            let style = styles.scrollbar_style(document, port.node);
+            let visibility = scrollbar_visibility(styles.get(port.node).overflow_y);
+            if style.width == acro_style::ScrollbarWidth::None
+                || visibility == ScrollbarVisibility::Never
+            {
+                return None;
+            }
+            let content_extent = Size::new(
+                port.viewport_rect.size.width,
+                port.viewport_rect.size.height + port.max_scroll_y,
+            );
+            let policy = ScrollbarPolicy::new(
+                ScrollbarPlacement::Overlay,
+                ScrollbarTrackClickBehavior::JumpToPosition,
+                SCROLLBAR_THICKNESS,
+                SCROLLBAR_THIN_THICKNESS,
+                SCROLLBAR_MINIMUM_THUMB,
+            )
+            .expect("demo scrollbar policy uses valid dimensions");
+            let geometry = compute_scrollbar_layout_with_visibility(
+                port.viewport_rect,
+                content_extent,
+                Point::new(0.0, port.scroll_offset_y),
+                style.width,
+                policy,
+                ScrollbarVisibility::Never,
+                visibility,
+            )?
+            .vertical?;
+            let (thumb_color, track_color) = match style.color {
+                ScrollbarColor::Auto => (Color::rgba(72, 82, 96, 176), Color::rgba(72, 82, 96, 32)),
+                ScrollbarColor::Explicit { thumb, track } => (thumb, track),
+            };
+            Some(BlockScrollbarMetrics {
+                generation: *generation,
+                document_revision: rendered_revision,
+                scene_generation: self.scene.generation(),
+                port,
+                geometry,
+                thumb_color,
+                track_color,
+            })
         }
 
         fn textarea_scrollbar_metrics(
@@ -17839,6 +18011,292 @@ mod demo {
                 .update_hover_at(window_position, &TestMeasurer)
                 .unwrap();
             assert_eq!(hidden.scene.scrollbar_overlays().count(), 0);
+        }
+
+        #[test]
+        fn block_scrollbar_track_click_scrolls_without_page_or_focus_changes() {
+            let html = "<button id='focused'>preserve focus</button><div id='port' style='width:180px;height:48px;overflow-y:auto'><div style='height:48px'>one</div><div style='height:48px'>two</div><div style='height:48px'>three</div><div style='height:48px'>four</div></div>";
+            let mut model = rendered_model_with_html(html, 300.0);
+            model.test_page_coordinates = false;
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let focused = element_with_id(document, "focused").expect("the input exists");
+            let port_node = element_with_id(document, "port").expect("the scrollport exists");
+            let port = model
+                .scene
+                .block_scroll_ports()
+                .iter()
+                .find(|port| port.node == port_node)
+                .copied()
+                .expect("the block scrollport is retained");
+            let page_position = Point::new(
+                port.viewport_rect.origin.x + port.viewport_rect.size.width - 2.0,
+                port.viewport_rect.origin.y + 4.0,
+            );
+            let hover_position = test_window_position_for_page_point(&model, page_position);
+            model
+                .update_hover_at(hover_position, &TestMeasurer)
+                .unwrap();
+            model
+                .keyboard
+                .set_focused_target(&model.scene, Some(focused));
+            model
+                .apply_pending_interaction_restyle(&TestMeasurer)
+                .unwrap();
+            assert_eq!(model.focus_target(), Some(focused));
+            let track = model
+                .scene
+                .scrollbar_overlays()
+                .next()
+                .expect("the hovered block scrollbar track is visible")
+                .rect;
+            let click_page_position = Point::new(
+                track.origin.x + track.size.width * 0.5,
+                track.origin.y + track.size.height - 1.0,
+            );
+            let click_position = test_window_position_for_page_point(&model, click_page_position);
+            let event_page_position = model
+                .content_viewport(model.metrics.unwrap())
+                .page_position(click_position)
+                .unwrap();
+            assert_eq!(event_page_position, click_page_position);
+            assert!(
+                model
+                    .block_scrollbar_metrics_at(event_page_position)
+                    .is_some_and(|metrics| metrics.geometry.track().contains(event_page_position))
+            );
+            let page_scroll_before = model.scroll_offset;
+            let before = port.scroll_offset_y;
+
+            let down = model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: click_position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(model.scrollbar_pointer_captured);
+            assert!(model.block_scrollbar_drag.is_none());
+            assert!(down.page_task.is_none());
+            assert!(down.page_pointer_task.is_none());
+            assert!(
+                model.scene.block_scroll_ports()[port.port_index as usize].scroll_offset_y > before
+            );
+            assert_eq!(model.scroll_offset, page_scroll_before);
+            assert_eq!(model.focus_target(), Some(focused));
+
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: click_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!model.scrollbar_pointer_captured);
+        }
+
+        #[test]
+        fn block_scrollbar_thumb_drag_captures_through_exit_and_release() {
+            let html = "<div id='port' style='width:180px;height:48px;overflow-y:auto'><div style='height:48px'>one</div><div style='height:48px'>two</div><div style='height:48px'>three</div><div style='height:48px'>four</div><div style='height:48px'>five</div><div style='height:48px'>six</div><div style='height:48px'>seven</div><div style='height:48px'>eight</div></div><div style='height:600px'>page overflow</div>";
+            let mut model = rendered_model_with_html(html, 300.0);
+            model.test_page_coordinates = false;
+            let port_node = element_with_id(&model.retained_document.as_ref().unwrap().1, "port")
+                .expect("the scrollport exists");
+            let port = model
+                .scene
+                .block_scroll_ports()
+                .iter()
+                .find(|port| port.node == port_node)
+                .copied()
+                .expect("the block scrollport is retained");
+            let track_point = Point::new(
+                port.viewport_rect.origin.x + port.viewport_rect.size.width - 2.0,
+                port.viewport_rect.origin.y + 4.0,
+            );
+            let hover_position = test_window_position_for_page_point(&model, track_point);
+            model
+                .update_hover_at(hover_position, &TestMeasurer)
+                .unwrap();
+            let overlays = model.scene.scrollbar_overlays().collect::<Vec<_>>();
+            let track = overlays[0].rect;
+            let thumb = overlays[1].rect;
+            let pointer_start = Point::new(
+                thumb.origin.x + thumb.size.width * 0.5,
+                thumb.origin.y + thumb.size.height * 0.5,
+            );
+            let start_window_position = test_window_position_for_page_point(&model, pointer_start);
+            let page_scroll_before = model.scroll_offset;
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: start_window_position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.scrollbar_pointer_captured);
+            assert!(model.block_scrollbar_drag.is_some());
+
+            let travel = track.size.height - thumb.size.height;
+            let middle_window_position = test_window_position_for_page_point(
+                &model,
+                Point::new(pointer_start.x, pointer_start.y + travel * 0.5),
+            );
+            let middle = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position: middle_window_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(middle.page_task.is_none());
+            assert!(middle.page_pointer_task.is_none());
+            let middle_offset =
+                model.scene.block_scroll_ports()[port.port_index as usize].scroll_offset_y;
+            assert!(middle_offset > 0.0);
+            assert_eq!(model.scroll_offset, page_scroll_before);
+
+            model
+                .event(
+                    PlatformEvent::PointerLeft {
+                        window: WindowId::new(1),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.scrollbar_pointer_captured);
+            assert!(model.block_scrollbar_drag.is_some());
+            let end_window_position = test_window_position_for_page_point(
+                &model,
+                Point::new(pointer_start.x, pointer_start.y + travel),
+            );
+            model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position: end_window_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let end_offset =
+                model.scene.block_scroll_ports()[port.port_index as usize].scroll_offset_y;
+            assert!((end_offset - port.max_scroll_y).abs() <= 0.1);
+            assert_eq!(model.scroll_offset, page_scroll_before);
+
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: Point::new(10.0, 10.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!model.scrollbar_pointer_captured);
+            assert!(model.block_scrollbar_drag.is_none());
+            assert_eq!(model.scene.scrollbar_overlays().count(), 0);
+        }
+
+        #[test]
+        fn block_scrollbar_drag_rejects_a_stale_document_revision() {
+            let html = "<input id='edited' value='before'><div id='port' style='width:180px;height:48px;overflow-y:auto'><div style='height:48px'>one</div><div style='height:48px'>two</div><div style='height:48px'>three</div><div style='height:48px'>four</div></div>";
+            let mut model = rendered_model_with_html(html, 300.0);
+            model.test_page_coordinates = false;
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let port_node = element_with_id(document, "port").expect("the scrollport exists");
+            let edited = element_with_id(document, "edited").expect("the input exists");
+            let port = model
+                .scene
+                .block_scroll_ports()
+                .iter()
+                .find(|port| port.node == port_node)
+                .copied()
+                .expect("the block scrollport is retained");
+            let page_position = Point::new(
+                port.viewport_rect.origin.x + port.viewport_rect.size.width - 2.0,
+                port.viewport_rect.origin.y + 4.0,
+            );
+            let hover_position = test_window_position_for_page_point(&model, page_position);
+            model
+                .update_hover_at(hover_position, &TestMeasurer)
+                .unwrap();
+            let thumb = model
+                .scene
+                .scrollbar_overlays()
+                .nth(1)
+                .expect("the hovered scrollbar thumb is visible")
+                .rect;
+            let thumb_position = test_window_position_for_page_point(
+                &model,
+                Point::new(
+                    thumb.origin.x + thumb.size.width * 0.5,
+                    thumb.origin.y + thumb.size.height * 0.5,
+                ),
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: thumb_position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let before = model.scene.block_scroll_ports()[port.port_index as usize].scroll_offset_y;
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .append_text_input_value(edited, "after")
+                .unwrap();
+            install_test_document_snapshot(&mut model);
+            let moved = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position: Point::new(thumb_position.x, thumb_position.y + 20.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.scrollbar_pointer_captured);
+            assert!(moved.page_task.is_none());
+            assert_eq!(
+                model.scene.block_scroll_ports()[port.port_index as usize].scroll_offset_y,
+                before
+            );
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: Point::new(10.0, 10.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!model.scrollbar_pointer_captured);
+            assert!(model.block_scrollbar_drag.is_none());
         }
 
         #[test]
