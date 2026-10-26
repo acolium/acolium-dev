@@ -3368,6 +3368,11 @@ mod tests {
             "unsupported input states do not claim text-value behavior"
         );
         assert_eq!(
+            runtime.evaluate("document.getElementById('checkbox').value = 'unsupported'"),
+            Err(ScriptError::EvaluationFailed),
+            "unsupported input states reject text-value writes"
+        );
+        assert_eq!(
             runtime.evaluate("document.getElementById('div').value"),
             Err(ScriptError::EvaluationFailed),
             "non-input elements reject the partial input value property"
@@ -3383,6 +3388,154 @@ mod tests {
                 .evaluate("globalThis.String = () => 'overridden'; input.value = 42; input.value"),
             Ok(ScriptValue::String("42".into())),
             "DOMString conversion uses the captured String intrinsic"
+        );
+    }
+
+    #[test]
+    fn button_and_reset_input_value_property_reflects_the_value_attribute() {
+        let mut document = Document::new();
+        let button = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "button"),
+                    Attribute::new("type", "BUTTON"),
+                    Attribute::new("value", "Run"),
+                ],
+            )
+            .expect("button input fits document limits");
+        let reset = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "reset"),
+                    Attribute::new("type", "reset"),
+                ],
+            )
+            .expect("reset input fits document limits");
+        let switching_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "switching-input"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "Original"),
+                ],
+            )
+            .expect("switching input fits document limits");
+        document
+            .append_child(document.root(), button)
+            .expect("button input is detached");
+        document
+            .append_child(document.root(), reset)
+            .expect("reset input is detached");
+        document
+            .append_child(document.root(), switching_input)
+            .expect("switching input is detached");
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.buttonInput = document.getElementById('button'); globalThis.resetInput = document.getElementById('reset'); globalThis.switchingInput = document.getElementById('switching-input'); `${buttonInput.value}|${resetInput.value}`"
+            ),
+            Ok(ScriptValue::String("Run|".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| {
+                document
+                    .reset_input_render_value_cow(reset, 16)
+                    .map(|value| value.into_owned())
+            }),
+            Ok(Some("Reset".into()))
+        );
+
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runtime.evaluate("buttonInput.value = 23; `${buttonInput.value}|${buttonInput.getAttribute('value')}`"),
+            Ok(ScriptValue::String("23|23".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(initial_revision + 1)
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.get_element_attribute_value(button, "value")),
+            Ok(Ok(Some("23".into())))
+        );
+        assert_eq!(
+            runtime.with_document(|document| {
+                document
+                    .button_input_render_value_cow(button, 16)
+                    .map(|value| value.into_owned())
+            }),
+            Ok(Some("23".into()))
+        );
+        assert_eq!(
+            runtime.evaluate("buttonInput.value = '23'; buttonInput.value"),
+            Ok(ScriptValue::String("23".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(initial_revision + 1),
+            "writing the same reflected attribute does not advance the revision"
+        );
+
+        assert_eq!(
+            runtime.evaluate("resetInput.value = 'Clear'; resetInput.value"),
+            Ok(ScriptValue::String("Clear".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| {
+                document
+                    .reset_input_render_value_cow(reset, 16)
+                    .map(|value| value.into_owned())
+            }),
+            Ok(Some("Clear".into()))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "resetInput.value = ''; `${resetInput.value}|${resetInput.getAttribute('value')}`"
+            ),
+            Ok(ScriptValue::String("|".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| {
+                document
+                    .reset_input_render_value_cow(reset, 16)
+                    .map(|value| value.into_owned())
+            }),
+            Ok(Some("".into()))
+        );
+        assert_eq!(
+            runtime.evaluate("resetInput.removeAttribute('value'); resetInput.value"),
+            Ok(ScriptValue::String("".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| {
+                document
+                    .reset_input_render_value_cow(reset, 16)
+                    .map(|value| value.into_owned())
+            }),
+            Ok(Some("Reset".into()))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "switchingInput.value = 'Edited'; switchingInput.setAttribute('type', 'button'); switchingInput.value"
+            ),
+            Ok(ScriptValue::String("Edited".into()))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "switchingInput.value = 'Action'; switchingInput.setAttribute('type', 'text'); switchingInput.value"
+            ),
+            Ok(ScriptValue::String("Action".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.text_input_value(switching_input)),
+            Ok(Some("Action".into()))
         );
     }
 

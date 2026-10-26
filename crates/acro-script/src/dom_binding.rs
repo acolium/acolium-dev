@@ -1523,8 +1523,7 @@ impl DomBinding {
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
                     parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
-                read_text_input_value(&state, handle)
-                    .map_err(|error| throw_binding_error(&ctx, error))
+                read_input_value(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
             })?,
         )?;
 
@@ -1543,7 +1542,7 @@ impl DomBinding {
                             "input value exceeds the document string-payload limit",
                         ));
                     }
-                    set_text_input_value(&state, handle, &value)
+                    set_input_value(&state, handle, &value)
                         .map_err(|error| throw_binding_error(&ctx, error))
                 },
             )?,
@@ -1908,29 +1907,50 @@ fn set_checkable_checkedness(
         .map_err(DocumentBindingError::Dom)
 }
 
-fn read_text_input_value(
+fn read_input_value(
     state: &Rc<RefCell<BindingState>>,
     handle: NodeHandle,
 ) -> Result<String, DocumentBindingError> {
     let state = state.borrow();
     let document = checked_document(&state, handle)?;
+    if matches!(
+        document.node(handle.node_id).map(Node::kind),
+        Some(NodeKind::Element(element)) if is_button_or_reset_input(element)
+    ) {
+        return document
+            .get_element_attribute_value(handle.node_id, "value")
+            .map(|value| value.unwrap_or_default())
+            .map_err(|error| match error {
+                DomError::InvalidNode => DocumentBindingError::WrongNodeKind,
+                other => DocumentBindingError::Dom(other),
+            });
+    }
     document
         .text_input_value(handle.node_id)
         .or_else(|| document.textarea_value(handle.node_id))
         .ok_or(DocumentBindingError::WrongNodeKind)
 }
 
-fn set_text_input_value(
+fn set_input_value(
     state: &Rc<RefCell<BindingState>>,
     handle: NodeHandle,
     value: &str,
 ) -> Result<(), DocumentBindingError> {
     let mut state = state.borrow_mut();
     let document = checked_document_mut(&mut state, handle)?;
-    let result = if matches!(
+    let is_button_or_reset = matches!(
+        document.node(handle.node_id).map(Node::kind),
+        Some(NodeKind::Element(element)) if is_button_or_reset_input(element)
+    );
+    let is_textarea = matches!(
         document.node(handle.node_id).map(Node::kind),
         Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("textarea")
-    ) {
+    );
+    let result = if is_button_or_reset {
+        document
+            .set_element_attribute(handle.node_id, "value", value)
+            .map(|()| true)
+    } else if is_textarea {
         document.set_textarea_value(handle.node_id, value)
     } else {
         document.set_text_input_value(handle.node_id, value)
@@ -2213,6 +2233,18 @@ fn is_checkbox_input(element: &ElementData) -> bool {
             .iter()
             .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
             .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("checkbox"))
+}
+
+fn is_button_or_reset_input(element: &ElementData) -> bool {
+    element.tag_name.eq_ignore_ascii_case("input")
+        && element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+            .is_some_and(|attribute| {
+                attribute.value.eq_ignore_ascii_case("button")
+                    || attribute.value.eq_ignore_ascii_case("reset")
+            })
 }
 
 fn is_radio_input(element: &ElementData) -> bool {

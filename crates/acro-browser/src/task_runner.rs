@@ -5370,6 +5370,60 @@ mod tests {
     }
 
     #[test]
+    fn button_input_value_property_mutation_is_published_in_the_page_snapshot() {
+        let generation = generation();
+        let (mut document, _input, button, _status_text, _owner) = document_with_reset_input();
+        document
+            .set_element_attribute(button, "type", "button")
+            .expect("input becomes a button input");
+        document
+            .set_element_attribute(button, "value", "Run")
+            .expect("button label fits the attribute budget");
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, button.index());
+        enqueue(&mut runner, task);
+
+        assert_eq!(
+            runner.run_next(generation, |dispatch_task, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "globalThis.actionInput = document.getElementById('reset'); actionInput.addEventListener('click', () => { actionInput.value = 'Updated'; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                dispatch_page_click(dispatch_task, runtime)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+
+        let mailbox =
+            LatestDocumentSnapshot::new(generation, crate::DocumentSnapshotLimits::default());
+        let revision = runner
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runner.capture_document_snapshot(&mailbox),
+            DocumentSnapshotCaptureOutcome::Published { revision }
+        );
+        let crate::DocumentSnapshotTakeOutcome::Snapshot(snapshot) = mailbox.take(generation)
+        else {
+            panic!("the updated button label should be published");
+        };
+        assert_eq!(snapshot.revision(), revision);
+        assert_eq!(
+            snapshot
+                .document()
+                .button_input_render_value_cow(button, 16)
+                .map(|value| value.into_owned()),
+            Some("Updated".into())
+        );
+    }
+
+    #[test]
     fn reset_button_honors_click_and_reset_cancellation_and_listener_errors() {
         let generation = generation();
         let (mut document, _owner, input, button, _child, status_text) =
