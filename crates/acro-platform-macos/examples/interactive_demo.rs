@@ -6952,6 +6952,176 @@ mod demo {
         }
 
         #[test]
+        fn accepted_textarea_scrolls_project_coalesced_offsets_and_rejected_scrolls_do_not() {
+            let mut model = rendered_model_with_html(
+                "<button id='blocker'>Block</button><textarea id='scroll-target' style='width:220px;height:40px'>one\ntwo\nthree\nfour\nfive\nsix\nseven\neight</textarea><button id='sentinel'>Check</button><button id='filler'>Fill</button>",
+                800.0,
+            );
+            let target = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "scroll-target",
+            )
+            .expect("the textarea fixture is present");
+            let blocker = element_with_id(&model.retained_document.as_ref().unwrap().1, "blocker")
+                .expect("the blocking button fixture is present");
+            let sentinel =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "sentinel")
+                    .expect("the sentinel button fixture is present");
+            let filler = element_with_id(&model.retained_document.as_ref().unwrap().1, "filler")
+                .expect("the queue filler button fixture is present");
+            model
+                .keyboard
+                .set_focused_target(&model.scene, Some(target));
+            model
+                .apply_pending_interaction_restyle(&TestMeasurer)
+                .unwrap();
+            let maximum_top_visual_line = {
+                let region = model
+                    .scene
+                    .text_input_hit_fragment()
+                    .filter(|fragment| fragment.node == target)
+                    .expect("focused textarea exposes its scroll geometry");
+                region
+                    .total_visual_line_count
+                    .saturating_sub(region.visible_line_count)
+            };
+            assert!(maximum_top_visual_line > 0);
+            let generation = model.document_generation().unwrap();
+            let document = model.worker_document().unwrap();
+            let blocking_event = BrowserTaskEvent::Click { target: blocker };
+            let sentinel_event = BrowserTaskEvent::Click { target: sentinel };
+            let filler_event = BrowserTaskEvent::Click { target: filler };
+            let (dispatch_started_sender, dispatch_started_receiver) =
+                std::sync::mpsc::sync_channel(1);
+            let (release_sender, release_receiver) = std::sync::mpsc::sync_channel(1);
+            let (scroll_observed_sender, scroll_observed_receiver) =
+                std::sync::mpsc::sync_channel(1);
+            let worker = PageWorker::spawn(
+                generation,
+                document,
+                ScriptLimits::default(),
+                DocumentSnapshotLimits::default(),
+                move |task, runtime| {
+                    if task.event() == blocking_event {
+                        let _ = dispatch_started_sender.send(());
+                        let _ = release_receiver.recv();
+                    } else if task.event() == sentinel_event {
+                        let offset = runtime
+                            .with_document(|document| {
+                                document.textarea_scroll_top_visual_line_offset(target)
+                            })
+                            .expect("the worker keeps the textarea document bound")
+                            .expect("the worker retains the textarea scroll state");
+                        let _ = scroll_observed_sender.send(offset);
+                    }
+                    PageTaskDispatchOutcome::default()
+                },
+            )
+            .expect("page worker starts");
+            let mut application = InteractiveDemo {
+                model,
+                page_worker: Some(LivePageWorker { generation, worker }),
+                ..InteractiveDemo::default()
+            };
+
+            assert_eq!(
+                application.submit_page_task_for_generation(generation, blocking_event),
+                Some(PageWorkerSubmitOutcome::Queued)
+            );
+            dispatch_started_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("blocking click reaches the worker");
+            let first_scroll = BrowserTaskEvent::TextareaScroll {
+                target,
+                delta_visual_lines: 0.4,
+                maximum_top_visual_line: maximum_top_visual_line as u32,
+            };
+            let reverse_scroll = BrowserTaskEvent::TextareaScroll {
+                target,
+                delta_visual_lines: -0.2,
+                maximum_top_visual_line: maximum_top_visual_line as u32,
+            };
+            assert_eq!(
+                application.submit_page_task_for_generation(generation, first_scroll),
+                Some(PageWorkerSubmitOutcome::Queued)
+            );
+            assert_eq!(
+                application.submit_page_task_for_generation(generation, reverse_scroll),
+                Some(PageWorkerSubmitOutcome::CoalescedTextareaScroll)
+            );
+            assert_eq!(
+                application
+                    .model
+                    .textarea_scroll_projection
+                    .get(&target)
+                    .copied(),
+                Some((generation, 0.2))
+            );
+            assert_eq!(
+                application.submit_page_task_for_generation(generation, sentinel_event),
+                Some(PageWorkerSubmitOutcome::Queued)
+            );
+
+            for _ in 0..acro_browser::PAGE_WORKER_QUEUE_CAPACITY - 2 {
+                assert_eq!(
+                    application
+                        .page_worker
+                        .as_ref()
+                        .unwrap()
+                        .worker
+                        .submit(BrowserTask::new(generation, filler_event)),
+                    PageWorkerSubmitOutcome::Queued
+                );
+            }
+            assert_eq!(
+                application.submit_page_task_for_generation(generation, filler_event),
+                Some(PageWorkerSubmitOutcome::QueueFull)
+            );
+            for _ in 1..acro_browser::BROWSER_TASK_QUEUE_CAPACITY {
+                assert_eq!(
+                    application.submit_page_task_for_generation(generation, filler_event),
+                    Some(PageWorkerSubmitOutcome::QueueFull)
+                );
+            }
+            assert_eq!(
+                application
+                    .pending_page_tasks
+                    .as_ref()
+                    .map(|queue| queue.len()),
+                Some(acro_browser::BROWSER_TASK_QUEUE_CAPACITY)
+            );
+
+            let rejected_scroll = BrowserTaskEvent::TextareaScroll {
+                target,
+                delta_visual_lines: 0.1,
+                maximum_top_visual_line: maximum_top_visual_line as u32,
+            };
+            assert_eq!(
+                application.submit_page_task_for_generation(generation, rejected_scroll),
+                Some(PageWorkerSubmitOutcome::QueueFull)
+            );
+            assert_eq!(
+                application
+                    .model
+                    .textarea_scroll_projection
+                    .get(&target)
+                    .copied(),
+                Some((generation, 0.2)),
+                "a rejected wheel task must not advance the routing projection"
+            );
+
+            release_sender.send(()).expect("worker remains active");
+            let observed_offset = scroll_observed_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("the worker reaches the sentinel after applying the coalesced scroll");
+            assert!((observed_offset - 0.2).abs() < f32::EPSILON);
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown { .. })
+            ));
+        }
+
+        #[test]
         fn committed_text_routes_to_the_focused_supported_control() {
             let mut model = rendered_model(800.0);
             let window = WindowId::new(1);
