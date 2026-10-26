@@ -65,6 +65,33 @@ const DOM_BOOTSTRAP: &str = r#"
   const RangeErrorCtor = RangeError;
   const maxClassListArguments = 64;
   const maxClassListTokens = 4096;
+  const asciiWhitespace = code =>
+    code === 9 || code === 10 || code === 12 || code === 13 || code === 32;
+  const namedError = (name, message) => {
+    const error = new ErrorCtor(message);
+    error.name = name;
+    return error;
+  };
+  const isAsciiAlpha = code =>
+    (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+  const isValidElementLocalName = name => {
+    if (name.length === 0) return false;
+    const first = name.codePointAt(0);
+    if (isAsciiAlpha(first)) {
+      for (const character of name) {
+        const code = character.codePointAt(0);
+        if (asciiWhitespace(code) || code === 0 || code === 47 || code === 62) return false;
+      }
+      return true;
+    }
+    if (first !== 58 && first !== 95 && first < 128) return false;
+    for (const character of name) {
+      const code = character.codePointAt(0);
+      if (!isAsciiAlpha(code) && !(code >= 48 && code <= 57)
+        && code !== 45 && code !== 46 && code !== 58 && code !== 95 && code < 128) return false;
+    }
+    return true;
+  };
   const listenerOptionCapture = 1;
   const listenerOptionOnce = 2;
   const listenerOptionPassive = 4;
@@ -98,13 +125,7 @@ const DOM_BOOTSTRAP: &str = r#"
       pairArguments[1] = second;
       return apply(fn, receiver, pairArguments);
     };
-    const asciiWhitespace = code =>
-      code === 9 || code === 10 || code === 12 || code === 13 || code === 32;
-    const classListError = (name, message) => {
-      const error = new ErrorCtor(message);
-      error.name = name;
-      return error;
-    };
+    const classListError = namedError;
     const containsAsciiWhitespace = token => {
       for (let index = 0; index < token.length; index++) {
         if (asciiWhitespace(applyWithOne(stringCharCodeAt, token, index))) return true;
@@ -622,6 +643,11 @@ const DOM_BOOTSTRAP: &str = r#"
     nodeName: { get() { return bridge.nodeName(handleFor(this)); } },
     firstChild: { get() { return wrap(bridge.firstChild(handleFor(this))); } },
     nextSibling: { get() { return wrap(bridge.nextSibling(handleFor(this))); } },
+    appendChild: { value(child) {
+      if (arguments.length === 0) throw new TypeErrorCtor("appendChild requires a node argument");
+      bridge.appendChild(handleFor(this), handleFor(child));
+      return child;
+    } },
     reset: { value() {
       const handle = handleFor(this);
       if (!bridge.isForm(handle)) throw new TypeErrorCtor("reset requires a form element");
@@ -909,7 +935,22 @@ const DOM_BOOTSTRAP: &str = r#"
   };
 
   const document = Object.freeze({
-    getElementById(id) { return wrap(bridge.getElementById(String(id))); }
+    getElementById(id) { return wrap(bridge.getElementById(String(id))); },
+    createElement(localName, options) {
+      if (arguments.length === 0) throw new TypeErrorCtor("createElement requires a local name");
+      if (arguments.length > 1 && options !== undefined) {
+        throw namedError("NotSupportedError", "Element creation options are unsupported");
+      }
+      const name = toDOMString(localName);
+      if (!isValidElementLocalName(name)) {
+        throw namedError("InvalidCharacterError", "Invalid element local name");
+      }
+      return wrap(bridge.createElement(name));
+    },
+    createTextNode(data) {
+      if (arguments.length === 0) throw new TypeErrorCtor("createTextNode requires data");
+      return wrap(bridge.createTextNode(toDOMString(data)));
+    }
   });
   Object.defineProperty(globalThis, "document", {
     value: document,
@@ -1382,6 +1423,44 @@ impl DomBinding {
                     .map(|handle| make_token(ctx.clone(), handle))
                     .transpose()
             })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "createElement",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, name: JsString<'js>| {
+                let name = name.to_string()?;
+                let handle = create_element(&state, &name)
+                    .map_err(|error| throw_binding_error(&ctx, error))?;
+                make_token(ctx, handle)
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "createTextNode",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, text: JsString<'js>| {
+                let text = text.to_string()?;
+                let handle = create_text_node(&state, &text)
+                    .map_err(|error| throw_binding_error(&ctx, error))?;
+                make_token(ctx, handle)
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "appendChild",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, parent: Object<'js>, child: Object<'js>| {
+                    let parent =
+                        parse_token(&parent).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let child =
+                        parse_token(&child).map_err(|error| throw_binding_error(&ctx, error))?;
+                    append_child(&state, parent, child)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
         )?;
 
         let state = Rc::clone(&self.state);
@@ -2089,6 +2168,56 @@ fn lookup_element_by_id(
         cursor = preorder_next(document, node_id, document.root());
     }
     Ok(None)
+}
+
+fn create_element(
+    state: &Rc<RefCell<BindingState>>,
+    local_name: &str,
+) -> Result<NodeHandle, DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
+    let node_id = bound_document_mut(&mut state)?
+        .create_element(local_name.to_ascii_lowercase(), Vec::new())
+        .map_err(DocumentBindingError::Dom)?;
+    Ok(NodeHandle {
+        generation,
+        node_id,
+        _owner_thread_bound: PhantomData,
+    })
+}
+
+fn create_text_node(
+    state: &Rc<RefCell<BindingState>>,
+    data: &str,
+) -> Result<NodeHandle, DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
+    let node_id = bound_document_mut(&mut state)?
+        .create_text(data.to_owned())
+        .map_err(DocumentBindingError::Dom)?;
+    Ok(NodeHandle {
+        generation,
+        node_id,
+        _owner_thread_bound: PhantomData,
+    })
+}
+
+fn append_child(
+    state: &Rc<RefCell<BindingState>>,
+    parent: NodeHandle,
+    child: NodeHandle,
+) -> Result<(), DocumentBindingError> {
+    if parent.generation != child.generation {
+        return Err(DocumentBindingError::StaleHandle);
+    }
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, parent)?;
+    if document.node(child.node_id).is_none() {
+        return Err(DocumentBindingError::InvalidNode);
+    }
+    document
+        .append_child(parent.node_id, child.node_id)
+        .map_err(DocumentBindingError::Dom)
 }
 
 fn get_attribute(

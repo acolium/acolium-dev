@@ -1625,6 +1625,16 @@ mod tests {
         document
     }
 
+    fn assert_throws_named(runtime: &mut ScriptRuntime, source: &str, name: &str) {
+        assert_eq!(runtime.evaluate(source), Err(ScriptError::EvaluationFailed));
+        assert_eq!(
+            runtime
+                .last_exception_details()
+                .and_then(|details| details.name()),
+            Some(name)
+        );
+    }
+
     fn document_with_checkbox() -> (Document, NodeId, NodeId) {
         let mut document = Document::new();
         let checkbox = document
@@ -2439,6 +2449,201 @@ mod tests {
         assert_eq!(
             runtime.with_document(|document| document.mutation_revision()),
             Ok(changed_revision)
+        );
+    }
+
+    #[test]
+    fn trusted_scripts_create_nodes_and_append_with_stable_wrapper_identity() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        let document = document_with_status("Ready");
+        let revision = document.mutation_revision();
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.status = document.getElementById('status'); globalThis.created = document.createElement('SpAn'); globalThis.createdText = document.createTextNode('child'); status.appendChild(created) === created && created.appendChild(createdText) === createdText && status.firstChild.nextSibling === created && created.firstChild === createdText && created.nodeName === 'SPAN' && created.textContent === 'child'"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision + 4),
+            "two node creations and two successful insertions each advance the document revision"
+        );
+
+        let document = runtime.take_document().expect("document is returned");
+        let status = NodeId::from_index(1).expect("fixture status node exists");
+        let created = NodeId::from_index(3).expect("created element exists");
+        let created_text = NodeId::from_index(4).expect("created text exists");
+        assert_eq!(
+            document.node(created).and_then(|node| node.parent()),
+            Some(status)
+        );
+        assert_eq!(
+            document.node(created).and_then(|node| node.first_child()),
+            Some(created_text)
+        );
+        assert_eq!(
+            document.node(created).map(|node| node.kind()),
+            Some(&NodeKind::Element(acro_dom::ElementData {
+                tag_name: "span".into(),
+                attributes: Vec::new(),
+            }))
+        );
+    }
+
+    #[test]
+    fn trusted_node_creation_uses_dom_string_conversion_and_checks_arguments() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.calls = 0; const text = document.createTextNode({ toString() { calls++; return 'converted'; } }); const element = document.createElement(undefined); const colon = document.createElement(':local'); const unicode = document.createElement('éclair'); text.data === 'converted' && element.nodeName === 'UNDEFINED' && colon.nodeName === ':LOCAL' && unicode.nodeName === 'éCLAIR' && calls === 1"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_throws_named(&mut runtime, "document.createElement()", "TypeError");
+        assert_throws_named(&mut runtime, "document.createTextNode()", "TypeError");
+        assert_throws_named(
+            &mut runtime,
+            "document.createElement(Symbol('tag'))",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.createTextNode(Symbol('text'))",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.getElementById('status').appendChild()",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.createElement('invalid tag')",
+            "InvalidCharacterError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.createElement('span', {})",
+            "NotSupportedError",
+        );
+    }
+
+    #[test]
+    fn append_child_rejects_text_parents_reparenting_and_stale_generations_atomically() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.status = document.getElementById('status'); globalThis.detached = document.createTextNode('child'); true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let before_text_parent = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_throws_named(
+            &mut runtime,
+            "status.firstChild.appendChild(detached)",
+            "TypeError",
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_text_parent),
+            "a rejected text parent leaves the document revision unchanged"
+        );
+
+        assert_eq!(
+            runtime.evaluate("globalThis.attached = document.createElement('span'); status.appendChild(attached) === attached"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let before_reparent = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_throws_named(&mut runtime, "status.appendChild(attached)", "TypeError");
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_reparent),
+            "already-parented nodes are rejected without partial mutation"
+        );
+
+        runtime
+            .bind_document(document_with_status("Fresh"))
+            .expect("replacement document binds");
+        assert_eq!(
+            runtime.evaluate("globalThis.newChild = document.createTextNode('new'); true"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let before_stale_append = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("replacement document remains bound");
+        assert_throws_named(&mut runtime, "attached.appendChild(newChild)", "TypeError");
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_stale_append),
+            "a handle from the previous generation cannot mutate the replacement document"
+        );
+    }
+
+    #[test]
+    fn trusted_node_creation_respects_aggregate_document_limits() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        let document = Document::with_limits(DocumentLimits {
+            max_nodes: 2,
+            ..DocumentLimits::default()
+        })
+        .expect("small node budget is valid");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime
+                .evaluate("globalThis.onlyNode = document.createElement('x'); onlyNode.nodeName"),
+            Ok(ScriptValue::String("X".into()))
+        );
+        let before_node_limit = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(
+            runtime.evaluate("document.createTextNode('')"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.with_document(|document| (document.len(), document.mutation_revision())),
+            Ok((2, before_node_limit)),
+            "node-cap rejection does not allocate a node or advance the revision"
+        );
+
+        let mut runtime =
+            ScriptRuntime::new(ScriptLimits::default()).expect("second runtime starts");
+        let document = Document::with_limits(DocumentLimits {
+            max_string_payload_bytes: 4,
+            ..DocumentLimits::default()
+        })
+        .expect("small string budget is valid");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.onlyElement = document.createElement('span'); onlyElement.nodeName"
+            ),
+            Ok(ScriptValue::String("SPAN".into()))
+        );
+        let before_string_limit = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(
+            runtime.evaluate("document.createTextNode('x')"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.with_document(|document| (document.len(), document.mutation_revision())),
+            Ok((2, before_string_limit)),
+            "aggregate string-cap rejection leaves the arena and revision unchanged"
         );
     }
 
