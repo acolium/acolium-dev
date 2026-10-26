@@ -1110,7 +1110,6 @@ mod demo {
         seek_fragment: bool,
         preserve_interactions: bool,
         preserve_pressed_gesture: bool,
-        preserve_page_zoom_anchor: bool,
     }
 
     struct DemoModel {
@@ -2383,7 +2382,7 @@ mod demo {
                 next_zoom,
             );
             self.page_zoom = next_zoom;
-            self.rebuild_scene_with_options(viewport, font, false, true, true)?;
+            self.rebuild_scene_with_options(viewport, font, false, true)?;
             Ok(true)
         }
 
@@ -4205,7 +4204,7 @@ mod demo {
             font: &dyn TextMeasurer,
             seek_fragment: bool,
         ) -> Result<(), DemoError> {
-            self.rebuild_scene_with_options(viewport, font, seek_fragment, false, false)
+            self.rebuild_scene_with_options(viewport, font, seek_fragment, false)
         }
 
         fn rebuild_scene_with_options(
@@ -4214,7 +4213,6 @@ mod demo {
             font: &dyn TextMeasurer,
             seek_fragment: bool,
             preserve_interactions: bool,
-            preserve_page_zoom_anchor: bool,
         ) -> Result<(), DemoError> {
             let layout_viewport = self.layout_viewport(viewport);
             let page = self.navigation.location().page;
@@ -4273,7 +4271,6 @@ mod demo {
                 RenderInstallOptions {
                     seek_fragment,
                     preserve_interactions,
-                    preserve_page_zoom_anchor,
                     ..RenderInstallOptions::default()
                 },
             );
@@ -4293,7 +4290,6 @@ mod demo {
                 seek_fragment,
                 preserve_interactions,
                 preserve_pressed_gesture,
-                preserve_page_zoom_anchor,
             } = options;
             self.textarea_scroll_projection
                 .retain(|target, (projection_generation, _)| {
@@ -4401,14 +4397,12 @@ mod demo {
                 self.pipeline_metrics.text_fragments,
                 self.pipeline_metrics.image_fragments,
             );
-            if !preserve_page_zoom_anchor {
-                self.scroll_offset.x = bounded_scroll_offset(
-                    self.scroll_offset.x,
-                    0.0,
-                    self.content_width,
-                    self.content_page_viewport_width(viewport.width),
-                );
-            }
+            self.scroll_offset.x = bounded_scroll_offset(
+                self.scroll_offset.x,
+                0.0,
+                self.content_width,
+                self.content_page_viewport_width(viewport.width),
+            );
             if seek_fragment {
                 self.set_fragment_scroll_offset(self.content_page_viewport_height(viewport.height));
             } else {
@@ -6986,6 +6980,35 @@ mod demo {
             assert!(model.scroll_offset.x.is_finite());
             assert!(model.scroll_offset.x <= zoomed_maximum);
             assert!((after_zoom.x - before_zoom.x).abs() < 0.000_1);
+        }
+
+        #[test]
+        fn horizontal_page_scroll_clamps_after_zoom_out_at_right_edge() {
+            let mut model = rendered_model_with_html(
+                "<!doctype html><html><body><div style='width:1200px;height:80px'></div></body></html>",
+                800.0,
+            );
+            let metrics = model.metrics.unwrap();
+            model.scroll_offset.x =
+                (model.content_width - metrics.logical_viewport().width).max(0.0);
+            assert!(model.scroll_offset.x > 0.0);
+
+            model
+                .event(
+                    PlatformEvent::PageZoom {
+                        window: WindowId::new(1),
+                        factor: 0.5,
+                        anchor: Point::new(210.0, CHROME_HEIGHT + 100.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            let viewport_width = metrics.logical_viewport().width;
+            let maximum =
+                (model.content_width - model.content_page_viewport_width(viewport_width)).max(0.0);
+            assert_eq!(model.scroll_offset.x, maximum);
+            assert!(model.scroll_offset.x.is_finite());
         }
 
         #[test]
@@ -12486,7 +12509,7 @@ mod demo {
         }
 
         #[test]
-        fn page_zoom_reflows_and_preserves_the_document_point_at_its_anchor() {
+        fn page_zoom_reflows_and_clamps_offsets_when_horizontal_range_is_exhausted() {
             let mut model = rendered_model(800.0);
             model.test_page_coordinates = false;
             let window = WindowId::new(1);
@@ -12519,7 +12542,10 @@ mod demo {
                 .content_viewport(metrics(800.0))
                 .page_position(anchor)
                 .unwrap();
-            assert!((after.x - before.x).abs() < 0.000_1);
+            let viewport_width = metrics(800.0).logical_viewport().width;
+            let maximum_scroll_x =
+                (model.content_width - model.content_page_viewport_width(viewport_width)).max(0.0);
+            assert!(model.scroll_offset.x <= maximum_scroll_x);
             assert!((after.y - before.y).abs() < 0.000_1);
 
             model
