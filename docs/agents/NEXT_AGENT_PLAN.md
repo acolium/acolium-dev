@@ -7,78 +7,81 @@ Date: 2026-10-27
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Head when this handover was prepared: `b032ebe460dd2de30affd80c040b2ad57bb32b0a` (`bench: label textarea scroll range timings`).
 - Existing PR: none; do not push or create one without explicit authorization.
-- Head commit: `a07bb7c9c4b97c5306bf074c2d38ee614bea8807` (`docs: plan unfocused textarea scrolling`) when this handover correction was prepared.
 
 ### Target pursued
 
-Make local macOS preview signing reproducible. The package previously wrote `CFBundleIdentifier=dev.acrolium.preview` without binding that identity in a bundle signature. `scripts/package-preview-macos.sh` now ad-hoc signs the finished bundle, verifies its strict signature and extracted identifier, and retains the existing plist/executable-copy checks. README, macOS platform and evidence docs distinguish local ad-hoc signing from developer/release signing and notarization.
+Complete bounded wheel scrolling for focused and unfocused textareas when initial layout metadata covers only visible rows. The demo now computes the exact scroll range on demand over the grapheme-safe 4,096-byte render prefix and caches one `(generation, node, row_count)` result for an event burst. Unfocused wheel routing uses the topmost pointer-enabled scene target and does not transfer keyboard focus or alter caret/selection state.
 
 ### Completed
 
-- Package script signs the app with the declared bundle identifier and rejects a signature whose identifier differs.
-- Local package verification and LaunchServices launch succeeded; CUA could not bind the window.
-- Selected the next bounded slice, unfocused textarea wheel scrolling, and committed its plan before implementation.
+- The initial unfocused-target slice added compact scroll metadata and trusted-fixture wheel routing. Review exposed that partial initial row counts could report no overflow for long values.
+- `749065095e2e5a16210192514bd1a77988dd5de5` computes the row count on demand, bounds it to the render prefix, invalidates the cache with new render output and covers first/repeated events, boundaries, page fallback and focus/caret preservation. Its exact review found no source findings and raised one P2 benchmark-schema issue.
+- `b032ebe460dd2de30affd80c040b2ad57bb32b0a` labels operation timing, leaves layout-only metrics blank for standalone range counting and preserves a nine-field CSV schema. Its fresh exact GPT-6 Luna High review found no actionable findings; it checked all 38 rows and found no consumer of the old schema.
+- No general nested scroll containers, scroll chaining or textarea scrollbar rendering were added.
 
 ### Commits created
 
-- `cf9d92fa1e70b84ac2a2792872488cece632f59d` — initial preview signing handover; exact review identified handover-state and starting-check gaps.
-- `f6f9ffdc4f813cd89c9e8775e3003bd35bcd8a95` — corrected the handover gaps; exact review found no actionable findings.
-- `de8801669c3442af28969b9c688c53d4d651edc0` — reproducible local preview signing and aligned docs; exact review found no actionable findings.
-- `a07bb7c9c4b97c5306bf074c2d38ee614bea8807` — planned unfocused textarea scrolling; exact review requested the current handover-format corrections.
-- This commit updates the handover fields requested by that review.
+- `49b85a78d87ee46f75aa2f1829a6d33df6f884ff` — `input: scroll unfocused textareas`; subsequent exact review found the partial-row overflow gap corrected by `7490650`.
+- `749065095e2e5a16210192514bd1a77988dd5de5` — `input: compute textarea scroll bounds on demand`; focused tests and the full local gate passed. Its exact review accepted the source behavior and identified the benchmark schema correction completed in `b032ebe`.
+- `b032ebe460dd2de30affd80c040b2ad57bb32b0a` — `bench: label textarea scroll range timings`; fresh GPT-6 Luna High review accepted the exact commit without findings.
+- This documentation/handover change records the implementation and its verification. Its exact commit identity and review must be added by its successor after review.
 
 ### Verification actually performed
 
-- `sh -n scripts/package-preview-macos.sh`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
-- `CARGO_NET_OFFLINE=true CARGO_PROFILE_DEV_DEBUG=0 ./scripts/package-preview-macos.sh` passed. Independent `codesign --verify --strict` passed and the extracted identifier matched `CFBundleIdentifier=dev.acrolium.preview`.
-- `/usr/bin/open -n "$PWD/target/AcroliumPreview.app"` returned 0; app inventory reported `Acrolium Preview` running.
-- `CARGO_NET_OFFLINE=true CARGO_PROFILE_DEV_DEBUG=0 ./scripts/check-local.sh` passed workspace tests, 159 interactive-demo tests, two native-render tests, strict Clippy, formatting and local policy checks.
-- The exact GPT-6 Luna High review of `de88016` found no actionable findings, checked shell/diff hygiene and signature state, and did not rerun the package script.
+- Focused layout/paint/scene tests passed: 198/44/37. Focused demo tests passed for focused textarea scrolling and unfocused routing without focus/caret changes.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` passed on the configured Rust 1.95 toolchain, including the workspace/example tests, 160 interactive-demo tests, strict Clippy, formatting and local policy checks.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` matched fixtures. `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- After the benchmark schema fix, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 bench -p acro-layout --bench unicode_layout --quiet` completed; all 38 data rows had nine fields and `textarea` rows used `layout` or `scroll_range` accurately. The exact commit reviewer reran the benchmark and independently confirmed its schema and bounded 103-row count.
 
 ### Verification not performed
 
-- CUA attach by bundle identifier timed out after 30 seconds. No window pixels or native pointer/keyboard actions were observed.
-- No developer-signing identity, notarization, distribution, other-platform runtime, external-page interactions, complete CSS 3.0/ES2026 conformance or full accessibility verification.
+- CUA did not produce a visible preview window in the prior attempt. No physical trackpad delivery or native textarea wheel latency was observed.
+- A forced full-suite run on Rust 1.87 is not clean because unchanged `crates/acro-browser/tests/trusted_dom_snapshot.rs:59` triggers that toolchain's `clippy::unused_unit`; the prescribed configured Rust 1.95 full gate passed.
+- No allocator/RSS measurement, other-platform runtime, external-page interaction, complete CSS 3.0/ES2026 conformance or full accessibility verification.
 
 ### Before/after observations
 
-- Before: LaunchServices rejected the generated bundle while its plist named `dev.acrolium.preview` and its linker-generated signature named `interactive_demo-b6c30668feef764e`.
-- After: the packaging script produces a strict-valid ad-hoc signature whose identifier matches the plist; `open -n` succeeds and the app inventory reports it running. CUA still times out.
+- Before the on-demand count, compact metadata could contain only rows planned for the visible window, so a long unfocused value could be mistaken for non-overflowing content.
+- Afterward, layout tests prove the exact count finds rows beyond that window while staying within the grapheme-safe 4,096-byte source prefix; the fixture routes the wheel without changing focus/caret.
+- A single fixed-measurer run recorded 101.906 µs/layout for a 4 KiB unfocused textarea versus a 101.991 µs parent measurement. The standalone count measured 407.586 µs for the 4 KiB case and 406.029 µs for a 65 KiB value, which counts the same bounded prefix. These are synthetic operation measurements, not a broad speedup or native event-latency claim.
 
 ### Known limitations / risks
 
-- Ad-hoc signing binds a local identifier but is not developer signing, notarization or release evidence.
-- The preview remains a trusted two-page fixture; native UI interaction and the broader CSS/JavaScript/browser goal remain incomplete.
+- The first downward wheel event can synchronously calculate the range; one generation/node result avoids repeating that work within its event burst. Native responsiveness remains unmeasured.
+- Values after the 4,096-byte render prefix have no layout or internal scroll geometry. Textarea scrollbars, scroll chaining and nested scroll containers remain unsupported.
+- The trusted two-page preview and broad CSS/JavaScript/browser goal remain far from full CSS 3.0, ES2026 or production-browser readiness.
 
-### Why this agent stopped
+### Why this bounded target ended
 
-- Completed target: reproducible local signing, documentation and required local checks are complete.
-- This checkpoint records the next bounded target and repairs the reviewed handover-format gap before implementation; there is no technical blocker.
+- The targeted range bug and misleading benchmark schema are corrected, deterministic regressions pass, the configured local gate is green, and both source commits received exact independent review.
+- The overall user goal is still active; this is a checkpoint with no technical blocker.
 
 ### Next bounded target
 
-Route wheel scrolling to unfocused textareas. Retain compact scroll-target geometry for supported multiline `<textarea>` elements, use the topmost pointer-enabled scene box to select the target under wheel input, and route its bounded visual-row delta through the existing worker queue and per-node scroll state without transferring keyboard focus or caret ownership. Do not add general nested scroll containers, scroll chaining or external-page JavaScript.
+Render and operate a vertical scrollbar for an overflowing textarea using the existing scrollbar geometry and style policy. Keep the initial implementation limited to the textarea's current bounded visual-row range and the existing macOS fixture interaction path. Add deterministic geometry, hit, capture and pointer-capture tests; preserve clipping, scroll limits, topmost targeting, focus/caret, fixed queue/capacity bounds and separation from page scrolling. Do not add general nested scroll containers, scroll chaining or external-page loading in this slice.
 
 ### Invariants to preserve
 
-- Count compact hit-metadata capacity in layout, display-list and scene accounting; do not retain per-row geometry for unfocused controls.
-- Preserve topmost pointer-target semantics, clipping, finite-delta rejection, generation checks, fractional row accumulation, current focused caret/selection and bounded queues.
+- Do not retain per-row geometry for unfocused controls; count ranges on demand over the 4,096-byte grapheme-safe prefix and retain at most one generation/node count cache entry.
+- Preserve scene topmost-target and clip semantics, finite-delta validation, generation checks, fractional row accumulation, current focus/caret/selection and bounded page-task queues.
 - Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization.
 - Review every commit with a fresh GPT-6 Luna High subagent before beginning another commit.
 
 ### Recommended first actions
 
-1. Read `docs/architecture/04-platform-scene-gpu.md`, `docs/architecture/05-javascript-runtime.md`, `docs/testing/00-testing-strategy.md`, `docs/performance/00-performance-charter.md` and `docs/evidence/textarea-keyboard-editing.md`.
-2. Inspect the existing focused textarea region and scroll route with `rg -n "text_input_hit_fragment|textarea_scroll_task|hit_test_text_input_region" crates/acro-layout/src/lib.rs crates/acro-paint/src/lib.rs crates/acro-scene/src/lib.rs crates/acro-platform-macos/examples/interactive_demo.rs`.
-3. Add tests for compact layout metadata, bounded capacity accounting, topmost/occluded/pointer-disabled hit selection, unfocused wheel routing and unchanged focus/caret.
-4. Run focused layout/paint/scene/example suites, `./scripts/check-local.sh`, `./scripts/render-smoke.sh`, `git diff --check` and `./scripts/assert-no-ci.sh`. Run native render smoke if the render changes alter capture pixels.
+1. Read `docs/evidence/scrollbar-geometry.md`, `docs/evidence/css-scrollbars.md`, `docs/evidence/textarea-keyboard-editing.md`, `docs/architecture/04-platform-scene-gpu.md`, the relevant interaction/paint/scene contracts and the testing/performance docs.
+2. Inspect the viewport scrollbar geometry/drawing/input consumers and textarea layout, scroll metadata and hit order. Confirm whether existing computed scrollbar style values reach textarea scene records before choosing the smallest wiring seam.
+3. Add deterministic tests for overflow-only visibility, geometry bounds, clipping, topmost hit behavior, track/thumb interaction, generation invalidation and focus/caret preservation; render captures should cover changed pixels.
+4. Run the narrow interaction/layout/paint/scene/demo suites first, then `./scripts/check-local.sh`; run render/native-render smoke when the capture path changes, plus formatting, diff and no-CI checks.
 
 ### Do not assume
 
-- `Scene::text_input_hit_region` retains only the focused text control; it cannot by itself provide hit geometry for unfocused textareas.
-- A successful package signature or app inventory entry proves only bundle verification/launch state, not visible UI or native interaction.
-- This slice implements general scrolling, full CSS 3.0, ES2026 or browser readiness.
+- The existing scrollbar geometry model and overlay drawing are currently page-viewport consumers; inspect before reusing them for element scrollports.
+- CSS scrollbar styles already reach the per-textarea scene representation.
+- A render smoke or fixture replay proves physical native input acceptance.
+- This next slice completes scroll containers, all of CSS 3.0, ES2026 or browser readiness.
 
 ### PR / CI constraints
 
