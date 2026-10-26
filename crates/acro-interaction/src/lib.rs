@@ -1,6 +1,13 @@
 #![forbid(unsafe_code)]
 //! Backend-neutral pointer and link-focus state above retained scenes.
 
+mod scrollbar;
+
+pub use scrollbar::{
+    ScrollbarAxis, ScrollbarGeometry, ScrollbarLayout, ScrollbarPlacement, ScrollbarPolicy,
+    ScrollbarTrackClickBehavior, compute_scrollbar_layout,
+};
+
 use std::collections::HashMap;
 use std::sync::Arc;
 

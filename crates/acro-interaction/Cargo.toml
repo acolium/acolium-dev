@@ -13,6 +13,7 @@ acro-layout = { path = "../acro-layout" }
 acro-paint = { path = "../acro-paint" }
 acro-platform = { path = "../acro-platform" }
 acro-scene = { path = "../acro-scene" }
+acro-style = { path = "../acro-style" }
 acro-text = { path = "../acro-text" }
 unicode-segmentation = "1.13.3"
 
