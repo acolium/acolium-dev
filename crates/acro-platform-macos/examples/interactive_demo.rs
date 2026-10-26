@@ -1964,7 +1964,9 @@ mod demo {
                                 .transpose()?
                                 .flatten();
                             if let Some(changed) = block_scroll {
-                                effects.redraw = changed;
+                                let page_changed =
+                                    self.scroll_by(Point::new(delta.x, 0.0), font)?;
+                                effects.redraw = changed || page_changed;
                             } else {
                                 effects.redraw = self.scroll_by(delta, font)?;
                             }
@@ -17780,6 +17782,54 @@ mod demo {
                     .unwrap()
                     .scroll_offset_y,
                 0.0
+            );
+        }
+
+        #[test]
+        fn diagonal_wheel_over_block_scrollport_routes_each_axis_independently() {
+            let html = "<!doctype html><html><body><div id='port' style='width:180px;height:48px;overflow-y:auto'><div style='height:144px'>content</div></div><div style='width:1200px;height:20px'></div></body></html>";
+            let mut model = rendered_model_with_html(html, 300.0);
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let port_node = element_with_id(document, "port").expect("the port exists");
+            let port = model
+                .scene
+                .block_scroll_ports()
+                .iter()
+                .find(|port| port.node == port_node)
+                .copied()
+                .expect("the vertical block scrollport is retained");
+            let viewport_width = model.metrics.unwrap().logical_viewport().width;
+            assert!(model.content_width > model.content_page_viewport_width(viewport_width));
+            let window_position = test_window_position_for_page_point(
+                &model,
+                Point::new(
+                    port.viewport_rect.origin.x + 8.0,
+                    port.viewport_rect.origin.y + 10.0,
+                ),
+            );
+            model.hover_position = Some(window_position);
+
+            let effects = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(35.0, 50.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(effects.redraw);
+            assert_eq!(model.scroll_offset, Point::new(35.0, 0.0));
+            assert_eq!(
+                model
+                    .scene
+                    .block_scroll_ports()
+                    .iter()
+                    .find(|port| port.node == port_node)
+                    .unwrap()
+                    .scroll_offset_y,
+                50.0
             );
         }
 
