@@ -8,9 +8,9 @@ use crate::{
     AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color,
     Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
     MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MediaViewport, OutlineStyle, Overflow,
-    OverflowWrap, PointerEvents, Position, RadiusPair, TabSize, TextAlign, TextAlignLast,
-    TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace,
-    WordBreak,
+    OverflowWrap, PointerEvents, Position, RadiusPair, ScrollbarWidth, TabSize, TextAlign,
+    TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign, Visibility,
+    WhiteSpace, WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -73,6 +73,8 @@ pub(super) enum Property {
     PointerEvents(PointerEvents),
     UserSelect(UserSelect),
     Overflow(Overflow),
+    ScrollbarWidth(ScrollbarWidth),
+    ScrollbarColor(Option<(Option<Color>, Option<Color>)>),
     JustifyContent(JustifyContent),
     AlignContent(AlignContent),
     AlignItems(AlignItems),
@@ -3278,6 +3280,18 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
+            "scrollbar-width" => match value.to_ascii_lowercase().as_str() {
+                "auto" => Some(Property::ScrollbarWidth(ScrollbarWidth::Auto)),
+                "thin" => Some(Property::ScrollbarWidth(ScrollbarWidth::Thin)),
+                "none" => Some(Property::ScrollbarWidth(ScrollbarWidth::None)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
+            "scrollbar-color" => parse_scrollbar_color(value)
+                .map(Property::ScrollbarColor)
+                .into_iter()
+                .collect(),
             "justify-content" => match value.to_ascii_lowercase().as_str() {
                 "flex-start" => Some(Property::JustifyContent(JustifyContent::FlexStart)),
                 "start" => Some(Property::JustifyContent(JustifyContent::Start)),
@@ -4353,6 +4367,20 @@ fn parse_color(source: &str) -> Option<Color> {
     parse_named_color(source)
 }
 
+fn parse_scrollbar_color(source: &str) -> Option<Option<(Option<Color>, Option<Color>)>> {
+    if trim_css_whitespace(source).eq_ignore_ascii_case("auto") {
+        return Some(None);
+    }
+    let mut components = [""; 3];
+    if split_top_level_components(source, &mut components)? != 2 {
+        return None;
+    }
+    Some(Some((
+        parse_color_or_current_color(components[0])?,
+        parse_color_or_current_color(components[1])?,
+    )))
+}
+
 const CSS_COLOR_3_NAMED_COLORS: &[(&str, u32)] = &[
     ("aliceblue", 0xf0f8ff),
     ("antiquewhite", 0xfaebd7),
@@ -4808,9 +4836,9 @@ mod tests {
     use crate::{
         BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis,
         FlexDirection, FlexWrap, LengthPercentage, LineHeight, MediaViewport, OutlineStyle,
-        Overflow, OverflowWrap, PointerEvents, Position, RadiusPair, TabSize, TextAlign,
-        TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign,
-        Visibility, WhiteSpace, WordBreak,
+        Overflow, OverflowWrap, PointerEvents, Position, RadiusPair, ScrollbarWidth, TabSize,
+        TextAlign, TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect,
+        VerticalAlign, Visibility, WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -5593,6 +5621,37 @@ mod tests {
                 Property::Overflow(Overflow::Hidden),
                 Property::Overflow(Overflow::Visible),
                 Property::Overflow(Overflow::Clip),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_standard_scrollbar_width_values_and_ignores_extensions() {
+        assert_eq!(
+            parse_declarations(
+                "scrollbar-width: THIN; scrollbar-width:none; scrollbar-width:auto; scrollbar-width:12px; -webkit-scrollbar-width:thin;"
+            ),
+            [
+                Property::ScrollbarWidth(ScrollbarWidth::Thin),
+                Property::ScrollbarWidth(ScrollbarWidth::None),
+                Property::ScrollbarWidth(ScrollbarWidth::Auto),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_two_scrollbar_colors_and_current_color() {
+        assert_eq!(
+            parse_declarations(
+                "scrollbar-color: auto; scrollbar-color: #123456 rgb(255, 0, 128); scrollbar-color: currentColor #eeeeee; scrollbar-color: red; scrollbar-color: red blue green;"
+            ),
+            [
+                Property::ScrollbarColor(None),
+                Property::ScrollbarColor(Some((
+                    Some(Color::rgb(0x12, 0x34, 0x56)),
+                    Some(Color::rgb(255, 0, 128)),
+                ))),
+                Property::ScrollbarColor(Some((None, Some(Color::rgb(0xee, 0xee, 0xee)),))),
             ]
         );
     }

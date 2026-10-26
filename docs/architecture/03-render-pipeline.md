@@ -6,6 +6,8 @@ The permanent CPU pipeline is represented in code as:
 
 It remains backend-neutral. `TextMeasurer` is injected so native/system shaping can evolve without putting platform APIs into layout. Paint text commands retain compact text-resource/range references rather than cloning each word into the display list.
 
+The CSS Scrollbars Styling Level 1 subset computes `scrollbar-width: auto|thin|none` and `scrollbar-color: auto|<color> <color>`. `scrollbar-width` is non-inherited; `scrollbar-color` inherits and resolves `currentColor` after the element's color cascade. `StyleTree::scrollbar_style(document, node)` exposes values without increasing the per-node `ComputedStyle` record; explicit declarations use a sorted sparse override list. The caller that maps the root element to the viewport must perform the specification's root propagation. This style contract does not create scroll containers, reserve scrollbar space, render scrollbar parts, or provide scrollbar pointer interaction. Standard properties stay separate from future renderer/platform presentation policies; vendor pseudo-elements are not supported.
+
 The `trace_html --dump` example exposes DOM nodes, computed styles, layout fragments, and paint commands. `scripts/render-smoke.sh` compares that deterministic trace with `tests/fixtures/basic.trace`.
 
 Layout traversal is iterative rather than recursive. A malformed page with extreme nesting therefore grows an explicit heap work stack instead of risking the native thread stack.

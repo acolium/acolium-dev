@@ -419,6 +419,30 @@ pub enum Overflow {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScrollbarWidth {
+    #[default]
+    Auto,
+    Thin,
+    None,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScrollbarColor {
+    #[default]
+    Auto,
+    Explicit {
+        thumb: Color,
+        track: Color,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScrollbarStyle {
+    pub width: ScrollbarWidth,
+    pub color: ScrollbarColor,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum JustifyContent {
     #[default]
     FlexStart,
@@ -838,7 +862,15 @@ pub struct StyleTree {
     styles: Vec<ComputedStyle>,
     placeholder_colors: Vec<(NodeId, Color)>,
     placeholder_decorations: Vec<(NodeId, TextDecorationLine, TextDecorationStyle, Color)>,
+    scrollbar_overrides: Vec<ScrollbarStyleOverride>,
     focus_target: Option<NodeId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ScrollbarStyleOverride {
+    node: NodeId,
+    width: Option<ScrollbarWidth>,
+    color: Option<ScrollbarColor>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -849,6 +881,8 @@ pub struct StyleMemoryStats {
     pub placeholder_color_buffer_capacity_bytes: usize,
     pub placeholder_decoration_count: usize,
     pub placeholder_decoration_buffer_capacity_bytes: usize,
+    pub scrollbar_override_count: usize,
+    pub scrollbar_override_buffer_capacity_bytes: usize,
 }
 
 impl StyleMemoryStats {
@@ -857,6 +891,7 @@ impl StyleMemoryStats {
         self.record_buffer_capacity_bytes
             .saturating_add(self.placeholder_color_buffer_capacity_bytes)
             .saturating_add(self.placeholder_decoration_buffer_capacity_bytes)
+            .saturating_add(self.scrollbar_override_buffer_capacity_bytes)
     }
 }
 
@@ -894,12 +929,55 @@ impl StyleTree {
                     TextDecorationStyle,
                     Color,
                 )>()),
+            scrollbar_override_count: self.scrollbar_overrides.len(),
+            scrollbar_override_buffer_capacity_bytes: self
+                .scrollbar_overrides
+                .capacity()
+                .saturating_mul(std::mem::size_of::<ScrollbarStyleOverride>()),
         }
     }
 
     #[must_use]
     pub fn get(&self, node: NodeId) -> ComputedStyle {
         self.styles[node.index()]
+    }
+
+    /// Returns the CSS Scrollbars Level 1 values for a scroll container.
+    ///
+    /// `scrollbar-color` is inherited, so the nearest explicit ancestor value is used. A caller
+    /// that maps the document element to the viewport must query that element's style, as required
+    /// by the CSS Scrollbars root propagation rules.
+    #[must_use]
+    pub fn scrollbar_style(&self, document: &Document, node: NodeId) -> ScrollbarStyle {
+        if document.node(node).is_none() {
+            return ScrollbarStyle::default();
+        }
+        let width = self
+            .scrollbar_override(node)
+            .and_then(|style| style.width)
+            .unwrap_or_default();
+
+        let mut ancestor = Some(node);
+        let mut color = ScrollbarColor::Auto;
+        while let Some(node) = ancestor {
+            let Some(document_node) = document.node(node) else {
+                break;
+            };
+            if let Some(value) = self.scrollbar_override(node).and_then(|style| style.color) {
+                color = value;
+                break;
+            }
+            ancestor = document_node.parent();
+        }
+
+        ScrollbarStyle { width, color }
+    }
+
+    fn scrollbar_override(&self, node: NodeId) -> Option<ScrollbarStyleOverride> {
+        self.scrollbar_overrides
+            .binary_search_by_key(&node.index(), |style| style.node.index())
+            .ok()
+            .and_then(|index| self.scrollbar_overrides.get(index).copied())
     }
 
     #[must_use]
@@ -1139,6 +1217,7 @@ fn compute_styles_with_resolver(
     let mut styles = vec![ComputedStyle::default(); resolver_document.len()];
     let mut placeholder_colors = Vec::new();
     let mut placeholder_decorations = Vec::new();
+    let mut scrollbar_overrides = Vec::new();
     let mut candidates = Vec::new();
     let mut selector_scratch = css::SelectorMatchScratch::default();
     selector_scratch.set_interaction_targets(resolver_document, interaction);
@@ -1175,6 +1254,7 @@ fn compute_styles_with_resolver(
                 let mut position_offsets = PositionOffsetScratch::default();
                 // The outer option marks a winning declaration; inner None means currentColor.
                 let mut text_decoration_color = None;
+                let mut scrollbar_style = ScrollbarStyleScratch::default();
                 candidates.clear();
                 resolver.append_candidates(
                     resolver_document,
@@ -1214,7 +1294,13 @@ fn compute_styles_with_resolver(
                     &mut candidates,
                     &mut position_offsets,
                     &mut text_decoration_color,
+                    &mut scrollbar_style,
                 );
+                if let Some(scrollbar_override) =
+                    scrollbar_style.into_override(node_id, computed.color)
+                {
+                    scrollbar_overrides.push(scrollbar_override);
+                }
                 computed.user_select = match computed.user_select {
                     UserSelect::Auto if inherited.user_select == UserSelect::None => {
                         UserSelect::None
@@ -1255,6 +1341,7 @@ fn compute_styles_with_resolver(
                             &mut candidates,
                             &mut placeholder_position_offsets,
                             &mut placeholder_text_decoration_color,
+                            &mut ScrollbarStyleScratch::default(),
                         );
                         if let Some(color) = placeholder_text_decoration_color {
                             placeholder.text_decoration_color = color.unwrap_or(placeholder.color);
@@ -1295,10 +1382,12 @@ fn compute_styles_with_resolver(
 
     placeholder_colors.sort_unstable_by_key(|(node_id, _)| node_id.index());
     placeholder_decorations.sort_unstable_by_key(|(node_id, ..)| node_id.index());
+    scrollbar_overrides.sort_unstable_by_key(|style| style.node.index());
     StyleTree {
         styles,
         placeholder_colors,
         placeholder_decorations,
+        scrollbar_overrides,
         focus_target: interaction.focus_target,
     }
 }
@@ -1588,6 +1677,7 @@ fn apply_sorted_candidates(
     candidates: &mut [CascadeCandidate],
     position_offsets: &mut PositionOffsetScratch,
     text_decoration_color: &mut Option<Option<Color>>,
+    scrollbar_style: &mut ScrollbarStyleScratch,
 ) {
     candidates.sort_by_key(|candidate| {
         (
@@ -1604,6 +1694,7 @@ fn apply_sorted_candidates(
             candidate.property,
             position_offsets,
             text_decoration_color,
+            scrollbar_style,
         );
     }
 }
@@ -1653,6 +1744,7 @@ fn apply_property(
     property: css::Property,
     position_offsets: &mut PositionOffsetScratch,
     text_decoration_color: &mut Option<Option<Color>>,
+    scrollbar_style: &mut ScrollbarStyleScratch,
 ) {
     use css::Property;
     match property {
@@ -1711,6 +1803,8 @@ fn apply_property(
         Property::PointerEvents(value) => style.pointer_events = value,
         Property::UserSelect(value) => style.user_select = value,
         Property::Overflow(value) => style.overflow = value,
+        Property::ScrollbarWidth(value) => scrollbar_style.width = Some(value),
+        Property::ScrollbarColor(value) => scrollbar_style.color = Some(value),
         Property::JustifyContent(value) => style.justify_content = value,
         Property::AlignContent(value) => style.align_content = value,
         Property::AlignItems(value) => style.align_items = value,
@@ -1772,6 +1866,32 @@ struct PositionOffsetScratch {
     right: Option<f32>,
     top: Option<f32>,
     bottom: Option<f32>,
+}
+
+#[derive(Default)]
+struct ScrollbarStyleScratch {
+    width: Option<ScrollbarWidth>,
+    // The outer option records whether the declaration won. The inner option is `auto`; absent
+    // colors in the pair represent `currentColor` and resolve after the cascade completes.
+    color: Option<Option<(Option<Color>, Option<Color>)>>,
+}
+
+impl ScrollbarStyleScratch {
+    fn into_override(self, node: NodeId, current_color: Color) -> Option<ScrollbarStyleOverride> {
+        let width = self.width.filter(|width| *width != ScrollbarWidth::Auto);
+        let color = self.color.map(|value| match value {
+            None => ScrollbarColor::Auto,
+            Some((thumb, track)) => ScrollbarColor::Explicit {
+                thumb: thumb.unwrap_or(current_color),
+                track: track.unwrap_or(current_color),
+            },
+        });
+        (width.is_some() || color.is_some()).then_some(ScrollbarStyleOverride {
+            node,
+            width,
+            color,
+        })
+    }
 }
 
 impl ComputedStyle {
@@ -1953,10 +2073,11 @@ mod tests {
         FlexWrap, JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
         LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
         MediaViewport, OutlineStyle, Overflow, OverflowWrap, PointerEvents, Position, RadiusPair,
-        StyleInteractionState, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
-        TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
-        author_styles, compute_styles, compute_styles_with_hover_target,
-        compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets,
+        ScrollbarColor, ScrollbarStyle, ScrollbarWidth, StyleInteractionState, TabSize, TextAlign,
+        TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign,
+        Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
+        compute_styles_with_hover_target, compute_styles_with_interaction_state,
+        compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
     use acro_foundation::{Cursor, NodeId};
@@ -3183,6 +3304,97 @@ mod tests {
         assert_eq!(style_for("important"), UserSelect::Text);
         assert_eq!(style_for("important-child"), UserSelect::Text);
         assert_eq!(style_for("invalid"), UserSelect::Text);
+    }
+
+    #[test]
+    fn scrollbar_styles_preserve_inheritance_and_sparse_overrides() {
+        let document = parse(
+            "<html id='root' style='scrollbar-color:#102030 #f0e0d0;scrollbar-width:thin'><body id='body'><section id='container' style='scrollbar-width:none'><span id='inherited'></span><b id='reset' style='scrollbar-color:auto'></b><i id='current' style='scrollbar-color:currentColor #fafafa;color:#123456'></i><em id='width-reset' style='scrollbar-width:auto'></em></section><p id='default'></p></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let scrollbar_style =
+            |id: &str| styles.scrollbar_style(&document, node_with_id(&document, id));
+        let root_color = ScrollbarColor::Explicit {
+            thumb: Color::rgb(0x10, 0x20, 0x30),
+            track: Color::rgb(0xf0, 0xe0, 0xd0),
+        };
+
+        assert_eq!(
+            scrollbar_style("root"),
+            ScrollbarStyle {
+                width: ScrollbarWidth::Thin,
+                color: root_color,
+            }
+        );
+        assert_eq!(
+            scrollbar_style("body"),
+            ScrollbarStyle {
+                width: ScrollbarWidth::Auto,
+                color: root_color,
+            }
+        );
+        assert_eq!(
+            scrollbar_style("container"),
+            ScrollbarStyle {
+                width: ScrollbarWidth::None,
+                color: root_color,
+            }
+        );
+        assert_eq!(
+            scrollbar_style("inherited"),
+            ScrollbarStyle {
+                width: ScrollbarWidth::Auto,
+                color: root_color,
+            }
+        );
+        assert_eq!(
+            scrollbar_style("reset"),
+            ScrollbarStyle {
+                width: ScrollbarWidth::Auto,
+                color: ScrollbarColor::Auto,
+            }
+        );
+        assert_eq!(
+            scrollbar_style("current"),
+            ScrollbarStyle {
+                width: ScrollbarWidth::Auto,
+                color: ScrollbarColor::Explicit {
+                    thumb: Color::rgb(0x12, 0x34, 0x56),
+                    track: Color::rgb(0xfa, 0xfa, 0xfa),
+                },
+            }
+        );
+        assert_eq!(scrollbar_style("width-reset").width, ScrollbarWidth::Auto);
+        assert_eq!(
+            scrollbar_style("default"),
+            ScrollbarStyle {
+                width: ScrollbarWidth::Auto,
+                color: root_color,
+            }
+        );
+
+        let memory = styles.memory_stats();
+        assert_eq!(memory.scrollbar_override_count, 4);
+        assert_eq!(
+            memory.scrollbar_override_buffer_capacity_bytes,
+            styles.scrollbar_overrides.capacity()
+                * std::mem::size_of::<super::ScrollbarStyleOverride>()
+        );
+
+        let default_document = parse("<p id='plain'>plain</p>").unwrap();
+        let default_styles = compute_styles(&default_document);
+        assert_eq!(
+            default_styles
+                .memory_stats()
+                .scrollbar_override_buffer_capacity_bytes,
+            0
+        );
+        assert_eq!(
+            default_styles
+                .scrollbar_style(&default_document, node_with_id(&default_document, "plain")),
+            ScrollbarStyle::default()
+        );
     }
 
     #[test]
