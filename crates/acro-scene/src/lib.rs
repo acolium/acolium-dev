@@ -1837,6 +1837,39 @@ mod tests {
     }
 
     #[test]
+    fn auto_and_scroll_overflow_clip_link_hits_to_the_scrollport() {
+        for overflow in ["auto", "scroll"] {
+            let document = parse(&format!(
+                "<div id='scroll' style='width:20px;height:16px;overflow-y:{overflow}'><a href='/target' style='white-space:pre'>long-scrollport-link</a></div>"
+            ))
+            .unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer)
+                    .unwrap();
+            let display = build_display_list(&layout);
+            let link = display
+                .link_hit_regions
+                .iter()
+                .find(|region| region.target.as_ref() == "/target")
+                .unwrap();
+            let clip = display.clip_contexts.first().unwrap().shape.rect;
+            let link_y = link.rect.origin.y + link.rect.size.height * 0.5;
+            let visible_point = Point::new(clip.origin.x + 1.0, link_y);
+            let clipped_point = Point::new(clip.origin.x + clip.size.width + 1.0, link_y);
+            let mut scene = Scene::default();
+            scene.replace(&display);
+
+            assert!(link.rect.origin.x + link.rect.size.width > clipped_point.x);
+            assert_eq!(
+                scene.hit_test_link(visible_point, Point::default()),
+                Some("/target")
+            );
+            assert_eq!(scene.hit_test_link(clipped_point, Point::default()), None);
+        }
+    }
+
+    #[test]
     fn one_axis_clip_hit_testing_ignores_the_visible_axis_and_rounded_corners() {
         let target_node = NodeId::from_index(1).unwrap();
         let clip_rect = Rect::new(10.0, 20.0, 20.0, 20.0);

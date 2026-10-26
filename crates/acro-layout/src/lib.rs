@@ -1696,8 +1696,11 @@ fn layout_document_with_tab_refinement_limit(
                         .then(|| overflow_clip_axes(style))
                         .flatten();
                         let clips_overflow_y = clip_axes.is_some_and(|axes| axes.y);
-                        let contains_child_margins = style.overflow_x == Overflow::Hidden
-                            && style.overflow_y == Overflow::Hidden;
+                        let contains_child_margins = (style.overflow_x == Overflow::Hidden
+                            && style.overflow_y == Overflow::Hidden)
+                            || (element.tag_name.as_ref() != "table"
+                                && matches!(style.display, Display::Block | Display::Flex)
+                                && overflow_establishes_independent_formatting_context(style));
                         let border_widths = style.border.used_widths();
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
@@ -6528,13 +6531,21 @@ fn inline_style_affects_layout(style: ComputedStyle) -> bool {
 
 fn overflow_clip_axes(style: ComputedStyle) -> Option<ClipAxes> {
     match (style.overflow_x, style.overflow_y) {
-        (Overflow::Hidden | Overflow::Clip, Overflow::Hidden | Overflow::Clip) => {
-            Some(ClipAxes::BOTH)
-        }
+        (Overflow::Visible, Overflow::Visible) => None,
         (Overflow::Clip, Overflow::Visible) => Some(ClipAxes::X),
         (Overflow::Visible, Overflow::Clip) => Some(ClipAxes::Y),
-        _ => None,
+        _ => Some(ClipAxes::BOTH),
     }
+}
+
+fn overflow_establishes_independent_formatting_context(style: ComputedStyle) -> bool {
+    !matches!(
+        (style.overflow_x, style.overflow_y),
+        (Overflow::Visible, Overflow::Visible)
+            | (Overflow::Visible, Overflow::Clip)
+            | (Overflow::Clip, Overflow::Visible)
+            | (Overflow::Clip, Overflow::Clip)
+    )
 }
 
 fn used_border_radii(style: ComputedStyle, rect: Rect) -> [CornerRadius; 4] {
@@ -14682,6 +14693,54 @@ mod tests {
     }
 
     #[test]
+    fn overflow_auto_and_scroll_clip_to_the_padding_box_and_bound_page_extent() {
+        for overflow in ["auto", "scroll"] {
+            let document = parse(&format!(
+                "<div id='scroll' style='width:20px;height:16px;padding:2px;border-style:solid;border-width:1px;border-radius:8px;overflow:{overflow}'><div id='child' style='width:100px;height:60px'></div></div>"
+            ))
+            .unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer)
+                    .unwrap();
+            let scroll_box = layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, "scroll"))
+                .unwrap();
+            let child_box = layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, "child"))
+                .unwrap();
+            let context = layout.clip_contexts.first().unwrap();
+            let border = scroll_box.border.used_widths();
+
+            assert_eq!(context.axes, ClipAxes::BOTH, "overflow:{overflow}");
+            assert!(context.rounded, "overflow:{overflow}");
+            assert_eq!(
+                context.shape.rect,
+                Rect::new(
+                    scroll_box.rect.origin.x + border[3],
+                    scroll_box.rect.origin.y + border[0],
+                    scroll_box.rect.size.width - border[1] - border[3],
+                    scroll_box.rect.size.height - border[0] - border[2],
+                ),
+                "overflow:{overflow}"
+            );
+            assert!(
+                child_box.rect.origin.y + child_box.rect.size.height
+                    > context.shape.rect.origin.y + context.shape.rect.size.height,
+                "overflow:{overflow}"
+            );
+            assert!(
+                layout.content_size.height < child_box.rect.origin.y + child_box.rect.size.height,
+                "overflow:{overflow}"
+            );
+        }
+    }
+
+    #[test]
     fn single_axis_overflow_clip_preserves_the_visible_axis_and_square_clip_edge() {
         let document = parse(
             "<div id='clip' style='width:20px;height:16px;overflow-x:clip;overflow-y:visible;border-radius:8px'><div id='child' style='width:100px;height:60px'></div></div>",
@@ -15333,6 +15392,33 @@ mod tests {
         assert_eq!(div_boxes[0].rect.size.height, 60.0);
         assert_eq!(div_boxes[1].rect.origin.y, 20.0);
         assert_eq!(div_boxes[2].rect.origin.y, 65.0);
+    }
+
+    #[test]
+    fn overflow_auto_and_scroll_establish_margin_collapse_boundaries() {
+        let measurer = FixedMeasurer;
+        for overflow in ["auto", "scroll"] {
+            let document = parse(&format!(
+                "<div style='overflow:{overflow}'><div style='height:10px;margin-top:20px;margin-bottom:30px'></div></div><div style='height:10px;margin-top:5px'></div>"
+            ))
+            .unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(200.0, 100.0), &measurer).unwrap();
+            let div_boxes = layout
+                .boxes
+                .iter()
+                .filter(|fragment| {
+                    matches!(document.node(fragment.node).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if &*element.tag_name == "div")
+                })
+                .collect::<Vec<_>>();
+
+            assert_eq!(div_boxes.len(), 3, "overflow:{overflow}");
+            assert_eq!(div_boxes[0].rect.size.height, 60.0, "overflow:{overflow}");
+            assert_eq!(div_boxes[1].rect.origin.y, 20.0, "overflow:{overflow}");
+            assert_eq!(div_boxes[2].rect.origin.y, 65.0, "overflow:{overflow}");
+        }
     }
 
     #[test]
