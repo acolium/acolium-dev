@@ -5,7 +5,7 @@ Date: 2026-10-26
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Previous exact-review commit: `b295152d01ab1a952bb9fdb7fc5de1bb82b97e0c` (`docs: record compact glyph review`), parent `47c4c15f4e886da4a5df284c5a18fc9cb89fabe8`. Its fresh GPT-6 Luna High review found no actionable findings and checked the exact identity and parent, handover content, diff hygiene and no-CI guard; no tests were needed for this handover-only commit.
+- Previous exact-review commit: `88328b0b2da1d47faedb50f50f4bcaee25850600` (`perf: measure near-limit image alt shaping`), parent `b295152d01ab1a952bb9fdb7fc5de1bb82b97e0c`. A fresh GPT-6 Luna High review found no actionable findings and checked the exact identity/parent, opt-in/default row counts, payload arithmetic, accounting, handover, diff and no-CI policy. It did not rerun the benchmark or full local gate; both had passed before review.
 - Exact-review commit `792300856ffb80395ce026a0fc6eed49d2cd9643` (`perf: measure large image alt shaping`), parent `94b55d4e98ff7d93fe4064eeac39b6d3914c114f`. Its first GPT-6 Luna High review found a documentation error: 256 KiB and 1 MiB source strings are rejected by the shaping cache's 64 KiB source admission limit before the independent 4 MiB payload check. The evidence was corrected and the amended exact commit received a fresh GPT-6 Luna High review with no remaining actionable findings. The reviewer checked the exact parent, limits, evidence, diff hygiene and no-CI guard; it did not rerun the benchmark or full local gate. The benchmark and full local gate had passed before this review.
 - Production-code commit `47c4c15f4e886da4a5df284c5a18fc9cb89fabe8` (`perf: compact horizontal shaped glyphs`), parent `792300856ffb80395ce026a0fc6eed49d2cd9643`, removes the unconsumed per-glyph vertical advance. Its fresh exact GPT-6 Luna High review found no actionable findings, verified the consumer audit, size/evidence arithmetic and corrected DOM-limit handover, and checked the clean tree, exact parent, diff and no-CI guard. The reviewer did not rerun tests or benchmarks; all local and visual checks are recorded below.
 - Shaped-text retention commit `94b55d4e98ff7d93fe4064eeac39b6d3914c114f` (`perf: measure retained shaped text work`), parent `3751765d703c1d602872c943eeb42c5018b3bedd`, added a macOS `SystemFont` benchmark for ordinary 64 KiB text and broken-image `alt`. Its exact GPT-6 Luna High review accepted the commit with no actionable findings and checked the counts, accounting, evidence, diff and no-CI guard; it did not rerun the benchmark or full local gate. A post-review coordinator audit found that the lower handover still named this now-completed benchmark as the next target; this handover corrects that stale target.
@@ -319,26 +319,36 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 
 **Why this bounded slice stops here:** it establishes that the logical document limit does not bound shaped-output memory and gives a measured high-water observation; it does not justify truncating visible page content or imposing a new memory rejection policy. The existing renderer and copy semantics remain unchanged. Exact GPT-6 Luna High review of `b295152d01ab1a952bb9fdb7fc5de1bb82b97e0c` found no actionable findings. The overall product-readiness goal remains active.
 
+## Completed bounded work — near-ceiling image-alt selection and copy
+
+**Target and scope:** add an `acro-interaction` regression that selects an image with an 8,386,560-byte ASCII `alt` value and verifies `copy_alt_text` returns the complete source. The test builds text resources directly, so it exercises the user-visible selection/copy contract without allocating the benchmark's 201 MiB shaped-glyph vector. No document limit, renderer or copy behavior changed.
+
+**Before/after:** the existing test covered an 18,432-byte value. The new regression covers the same controller path with the near-ceiling value used by the opt-in shaping benchmark and compares the entire copied value byte-for-byte.
+
+**Verification:** the focused Rust 1.87.0 test passed. `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` passed the full workspace/example tests, strict Clippy, formatting and local policy gate, including 134 interactive-demo tests and two native-render example tests. `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and the absence of `.github/workflows/` were verified. Rendering smoke was not rerun because no rendering source or fixtures changed.
+
+**Native UI observation and limits:** the authorized `dev.acrolium.preview` app launch returned through the UI bridge as a 30-second timeout, though the app inventory then reported it running. A second bind/screenshot attempt also timed out. No native interaction was observed, and this deterministic scene/controller regression does not establish system clipboard delivery or native pointer acceptance. The product-readiness goal remains active.
+
 ## Next bounded target
 
-Add a maximum-size image-alt selection/copy regression in `acro-interaction` for an 8,386,560-byte ASCII source. Exercise the existing image-selection path and assert that copied text preserves the complete source. Build the test scene directly from `TextResourcesBuilder` so the regression measures the user-visible copy contract without allocating 201 MiB of shaped glyphs; the native shaping benchmark already verifies that the full source reaches shaped resources at the documented DOM payload limit. Do not change document limits or truncate page text.
+Implement the CSS Backgrounds and Borders Level 3 `background-clip` values `border-box`, `padding-box` and `content-box` for solid element background colors. Carry the computed value through style and paint so clipping respects the element's border and padding edges, including supported rounded corners. Do not add background images, gradients or other background shorthand syntax in this slice.
 
 ## Plan for the next commit sequence
 
-1. Read the existing long-alt copy test and image-selection source lookup to preserve its setup and ownership model.
-2. Extend the deterministic interaction regression to a near-ceiling source and assert exact full-byte copy after selection.
-3. Run the focused interaction test and full local gate, then formatting, diff hygiene and the no-CI guard. This test-only interaction change does not need a native pixel-baseline update.
-4. Record this benchmark commit's exact review and the copy-test results in the handover, inspect the complete staged diff, then commit the test as one concern.
-5. Obtain a fresh GPT-6 Luna High exact-commit review before starting another commit.
+1. Trace the current background-color path from CSS parsing and computed style through layout, paint, scene clipping and WGPU; establish the existing border-radius behavior and native capture baseline.
+2. Add parser/computed-style coverage for the three values, their initial value and invalid-value fallback. Implement only the bounded solid-color fill clipping contract; preserve border paint, overflow clips, hit geometry and alpha/color handling.
+3. Add deterministic style/layout/paint/scene/WGPU tests for all three clip boxes and rounded corners, plus an inspectable render fixture.
+4. Run focused tests, the full local gate, format/diff/no-CI checks, `render-smoke.sh` and the native pixel smoke; update roadmap and evidence with exact observations.
+5. Inspect and commit the complete coherent diff, then obtain a fresh GPT-6 Luna High exact-commit review before beginning another commit.
 
 For every source or documentation commit, stage only the named concern, inspect the full staged diff, preserve the no-CI/no-PR/no-push boundaries, and wait for a fresh GPT-6 Luna High exact-commit review before creating the next commit. Do not claim broad CSS 3.0, ES2026 or production-browser readiness from these bounded slices.
 
 ## Scope invariants for the next slice
 
-- Preserve full ordinary text and alternative-text source ranges, page extent, scroll behavior, hit testing, selection and copy semantics.
-- Any shared or windowed source must remain valid across document snapshots and mutations without stale fragment/source IDs.
-- Keep the existing 8 MiB document payload bound; distinguish logical payload, retained layout capacity, per-pass scratch and process RSS.
-- Do not introduce a text-control-style prefix truncation for scrollable page content unless a complete viewport-window contract proves the omitted content remains reachable.
+- Preserve default `border-box` output exactly; padding/content clipping must account for border and padding widths and normalized rounded corners.
+- Background clipping must not change border painting, overflow clips, hit geometry, selection overlays, or image/text commands.
+- Keep the CSS property limited to solid background colors; do not imply image, gradient, or shorthand support.
+- Preserve existing alpha/color handling and bounded display-list/renderer storage.
 - Add no unsafe Rust, hosted CI, push, PR or external-page script execution.
 
 ## Invariants to preserve
