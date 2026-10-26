@@ -78,7 +78,7 @@ fn run_case(name: &str, pattern: &str, target_bytes: usize) {
         samples.push(started.elapsed() / iterations);
     }
     println!(
-        "{name},{},{text_fragment_count},{box_count},{image_count},{:.3},0,0",
+        "{name},{},{text_fragment_count},{box_count},{image_count},{:.3},layout,0,0",
         text.len(),
         median(samples).as_secs_f64() * 1_000_000.0,
     );
@@ -143,7 +143,7 @@ fn run_textarea_case(target_bytes: usize, focused: bool) {
         samples.push(started.elapsed() / iterations);
     }
     println!(
-        "textarea-{}-{target_bytes},{},{text_fragment_count},{box_count},{image_count},{:.3},{visual_row_count},0",
+        "textarea-{}-{target_bytes},{},{text_fragment_count},{box_count},{image_count},{:.3},layout,{visual_row_count},0",
         if focused { "focused" } else { "unfocused" },
         text.len(),
         median(samples).as_secs_f64() * 1_000_000.0,
@@ -191,7 +191,7 @@ fn run_textarea_scroll_range_case(target_bytes: usize) {
         samples.push(started.elapsed() / 24);
     }
     println!(
-        "textarea-scroll-range-{target_bytes},{target_bytes},0,1,0,{:.3},0,{visual_line_count}",
+        "textarea-scroll-range-{target_bytes},{target_bytes},,,,{:.3},scroll_range,0,{visual_line_count}",
         median(samples).as_secs_f64() * 1_000_000.0,
     );
 }
@@ -248,7 +248,7 @@ fn run_normalized_textarea_case(target_bytes: usize, focused: bool) {
         samples.push(started.elapsed() / iterations);
     }
     println!(
-        "textarea-normalized-{}-{target_bytes},{target_bytes},{text_fragment_count},{box_count},0,{:.3},0,0",
+        "textarea-normalized-{}-{target_bytes},{target_bytes},{text_fragment_count},{box_count},0,{:.3},layout,0,0",
         if focused { "focused" } else { "unfocused" },
         median(samples).as_secs_f64() * 1_000_000.0,
     );
@@ -291,7 +291,7 @@ fn run_normalized_text_input_case(target_bytes: usize) {
         samples.push(started.elapsed() / iterations);
     }
     println!(
-        "input-normalized-{target_bytes},{target_bytes},{text_fragment_count},{box_count},0,{:.3},0,0",
+        "input-normalized-{target_bytes},{target_bytes},{text_fragment_count},{box_count},0,{:.3},layout,0,0",
         median(samples).as_secs_f64() * 1_000_000.0,
     );
 }
@@ -343,7 +343,7 @@ fn run_alignment_case(alignment: &str, target_bytes: usize) {
         samples.push(started.elapsed() / iterations);
     }
     println!(
-        "text-align-{alignment}-{target_bytes},{},{text_fragment_count},{box_count},{image_count},{:.3},0,0",
+        "text-align-{alignment}-{target_bytes},{},{text_fragment_count},{box_count},{image_count},{:.3},layout,0,0",
         text.len(),
         median(samples).as_secs_f64() * 1_000_000.0,
     );
@@ -400,7 +400,7 @@ fn run_relative_position_case(relative: bool, depth: usize) {
         samples.push(started.elapsed() / iterations);
     }
     println!(
-        "relative-position-{position}-{depth},{},{text_fragment_count},{box_count},{image_count},{:.3},0,0",
+        "relative-position-{position}-{depth},{},{text_fragment_count},{box_count},{image_count},{:.3},layout,0,0",
         source.len(),
         median(samples).as_secs_f64() * 1_000_000.0,
     );
@@ -408,7 +408,7 @@ fn run_relative_position_case(relative: bool, depth: usize) {
 
 fn main() {
     println!(
-        "workload,source_bytes,text_fragments,block_boxes,image_fragments,median_microseconds_per_layout,textarea_hit_map_rows,textarea_scroll_range_visual_rows"
+        "workload,source_bytes,text_fragments,block_boxes,image_fragments,median_microseconds,operation,textarea_hit_map_rows,textarea_scroll_range_visual_rows"
     );
     for (name, pattern) in [
         (
