@@ -597,7 +597,8 @@ const DOM_BOOTSTRAP: &str = r#"
     const cached = cachedRef === undefined ? undefined : apply(weakRefDeref, cachedRef, []);
     if (cached !== undefined) return cached;
 
-    const node = Object.create(nodePrototype);
+    const prototype = bridge.supportsElementName(handle) ? nameNodePrototype : nodePrototype;
+    const node = objectCreate(prototype);
     handles.set(node, handle);
     apply(cacheSet, wrappers, [handle.node, new weakRef(node)]);
     return node;
@@ -717,10 +718,6 @@ const DOM_BOOTSTRAP: &str = r#"
       get() { return bridge.checked(handleFor(this)); },
       set(value) { bridge.setChecked(handleFor(this), !!value); }
     },
-    name: {
-      get() { return bridge.elementName(handleFor(this)); },
-      set(value) { bridge.setElementName(handleFor(this), toDOMString(value)); }
-    },
     type: {
       get() { return bridge.elementType(handleFor(this)); },
       set(value) { bridge.setElementType(handleFor(this), toDOMString(value)); }
@@ -775,6 +772,15 @@ const DOM_BOOTSTRAP: &str = r#"
     }
   });
   Object.freeze(nodePrototype);
+
+  const nameNodePrototype = objectCreate(nodePrototype);
+  objectDefineProperties(nameNodePrototype, {
+    name: {
+      get() { return bridge.elementName(handleFor(this)); },
+      set(value) { bridge.setElementName(handleFor(this), toDOMString(value)); }
+    }
+  });
+  freeze(nameNodePrototype);
 
   const document = Object.freeze({
     getElementById(id) { return wrap(bridge.getElementById(String(id))); }
@@ -1527,6 +1533,17 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "supportsElementName",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                element_supports_name_reflection(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "elementName",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -2087,6 +2104,18 @@ fn supports_name_reflection(element: &ElementData) -> bool {
     ["input", "button", "textarea", "form"]
         .iter()
         .any(|tag_name| element.tag_name.eq_ignore_ascii_case(tag_name))
+}
+
+fn element_supports_name_reflection(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<bool, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    Ok(matches!(
+        document.node(handle.node_id).map(Node::kind),
+        Some(NodeKind::Element(element)) if supports_name_reflection(element)
+    ))
 }
 
 fn read_element_name(

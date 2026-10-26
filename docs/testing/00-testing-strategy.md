@@ -98,7 +98,7 @@ DOM cases cover clean attribute fallback and updates, case-insensitive `type`/`v
 
 DOM tests cover restoring supported input values, textarea values, checkbox/radio checkedness and dirty state from current defaults, along with explicit form ownership, unrelated controls, revisions and memory bounds. Script tests cover synchronous bubbling reset order, cancellation, listener errors, passive/once behavior, no automatic `input`/`change`, nested dispatch isolation, bounded recursion and rejection on non-form receivers. QuickJS raises its stack error before the explicit 32-frame limit in the recursion regression, so that test proves bounded termination rather than reaching the configured ceiling. Runner tests cover enabled reset-button pointer and keyboard activation, nested targets, label forwarding, live type/form-owner resolution, canceled click/reset behavior, listener exceptions, disabled fieldsets, stale generations and interrupted reset listeners. Native physical input remains unverified.
 
-Name reflection tests cover default empty values, input/button/textarea/form writes, captured DOMString conversion, Symbol rejection, no-op revisions, generic-attribute observation, invalid receivers, radio-group reindexing and a click-listener name change observed by the next radio activation.
+Name reflection tests cover default empty values, input/button/textarea/form writes, captured DOMString conversion, Symbol rejection, no-op revisions, generic-attribute observation, interface-prototype scope, ordinary element/text-node expandos, radio-group reindexing and a click-listener name change observed by the next radio activation.
 
 ## Trusted-fixture event listener options
 

@@ -3938,6 +3938,12 @@ mod tests {
         let div = document
             .create_element("div", vec![Attribute::new("id", "div")])
             .expect("div fits document limits");
+        let div_text = document
+            .create_text("child")
+            .expect("div text fits document limits");
+        document
+            .append_child(div, div_text)
+            .expect("text node is detached");
         document
             .append_child(document.root(), form)
             .expect("form is detached");
@@ -3956,9 +3962,9 @@ mod tests {
         runtime.bind_document(document).expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.first = document.getElementById('first'); globalThis.second = document.getElementById('second'); globalThis.message = document.getElementById('message'); globalThis.action = document.getElementById('action'); globalThis.owner = document.getElementById('owner'); `${first.name}|${second.name}|${message.name}|${action.name}|${owner.name}`"
+                "globalThis.first = document.getElementById('first'); globalThis.second = document.getElementById('second'); globalThis.message = document.getElementById('message'); globalThis.action = document.getElementById('action'); globalThis.owner = document.getElementById('owner'); `${first.name}|${second.name}|${message.name}|${action.name}|${owner.name}|${'name' in first}|${'name' in action}`"
             ),
-            Ok(ScriptValue::String("choice|choice|message||account".into()))
+            Ok(ScriptValue::String("choice|choice|message||account|true|true".into()))
         );
 
         let initial_revision = runtime
@@ -4008,9 +4014,11 @@ mod tests {
             "DOMString conversion rejects Symbol"
         );
         assert_eq!(
-            runtime.evaluate("document.getElementById('div').name"),
-            Err(ScriptError::EvaluationFailed),
-            "elements outside the supported form wrappers reject the reflected property"
+            runtime.evaluate(
+                "globalThis.div = document.getElementById('div'); globalThis.textNode = div.firstChild; globalThis.nameExpando = Symbol('expando'); const interfacesAbsent = !('name' in div) && div.name === undefined && !('name' in textNode) && textNode.name === undefined; div.name = nameExpando; textNode.name = nameExpando; interfacesAbsent && div.name === nameExpando && textNode.name === nameExpando && Object.hasOwn(div, 'name') && Object.hasOwn(textNode, 'name')"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "other wrappers leave name absent and allow ordinary expando assignment"
         );
         assert_eq!(
             runtime.with_document(|document| document.mutation_revision()),
@@ -4882,13 +4890,14 @@ mod tests {
         );
         assert_eq!(
             runtime.evaluate(
-                "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), \
+                "const inputPrototype = Object.getPrototypeOf(Object.getPrototypeOf(input)); \
+                 Object.getOwnPropertyDescriptor(inputPrototype, \
                  'selectionStart').set instanceof Function && \
-                 Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), \
+                 Object.getOwnPropertyDescriptor(inputPrototype, \
                  'selectionEnd').set instanceof Function && \
-                 Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), \
+                 Object.getOwnPropertyDescriptor(inputPrototype, \
                  'selectionDirection').set instanceof Function && \
-                 Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), \
+                 Object.getOwnPropertyDescriptor(inputPrototype, \
                  'setSelectionRange').value.length === 2"
             ),
             Ok(ScriptValue::Boolean(true)),
