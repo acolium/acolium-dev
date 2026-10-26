@@ -2729,16 +2729,16 @@ mod demo {
                 .map(|(_, offset)| *offset)
                 .or_else(|| document.textarea_scroll_top_visual_line_offset(region.node))
                 .unwrap_or_default();
+            let maximum_top_visual_line =
+                total_visual_line_count.saturating_sub(visible_line_count);
+            let maximum_scroll_offset = maximum_top_visual_line as f32 * region.line_height;
             let content_extent = Size::new(
                 region.content_rect.size.width,
-                (total_visual_line_count as f32 * region.line_height).max(0.0),
+                region.content_rect.size.height + maximum_scroll_offset,
             );
             let scroll_offset = Point::new(
                 0.0,
-                current_top.clamp(
-                    0.0,
-                    total_visual_line_count.saturating_sub(visible_line_count) as f32,
-                ) * region.line_height,
+                current_top.clamp(0.0, maximum_top_visual_line as f32) * region.line_height,
             );
             let policy = ScrollbarPolicy::new(
                 ScrollbarPlacement::Overlay,
@@ -7193,6 +7193,79 @@ mod demo {
                     .resource_stats()
                     .textarea_scrollbar_overlay_count,
                 0
+            );
+        }
+
+        #[test]
+        fn textarea_scrollbar_thumb_reaches_track_end_at_maximum_visual_row() {
+            let mut model = rendered_model_with_html(
+                "<textarea id='scroll-target' style='width:200px;height:31px;line-height:20px'>one\ntwo\nthree\nfour\nfive\nsix</textarea>",
+                400.0,
+            );
+            let target = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "scroll-target",
+            )
+            .expect("the textarea fixture is present");
+            let box_rect = model
+                .scene
+                .hit_test_items()
+                .iter()
+                .find_map(|item| match *item {
+                    HitTestItem::Box { node, rect, .. } if node == target => Some(rect),
+                    _ => None,
+                })
+                .expect("the textarea has a scene box");
+            let region = model
+                .scene
+                .hit_test_textarea_scroll_region(
+                    Point::new(
+                        box_rect.origin.x + box_rect.size.width * 0.5,
+                        box_rect.origin.y + box_rect.size.height * 0.5,
+                    ),
+                    Point::default(),
+                )
+                .copied()
+                .filter(|region| region.node == target)
+                .expect("textarea scroll metadata is present");
+            assert_eq!(region.line_height, 20.0);
+            assert_ne!(region.content_rect.size.height % region.line_height, 0.0);
+
+            let sample = Point::new(
+                region.content_rect.origin.x + region.content_rect.size.width * 0.5,
+                region.content_rect.origin.y + region.content_rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position: sample,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(region.total_visual_line_count > region.visible_line_count);
+            let maximum_top_visual_line =
+                region.total_visual_line_count - region.visible_line_count;
+            model.apply_accepted_textarea_scroll(BrowserTaskEvent::TextareaScroll {
+                target,
+                delta_visual_lines: maximum_top_visual_line as f32,
+                maximum_top_visual_line: maximum_top_visual_line as u32,
+            });
+            assert!(model.update_textarea_scrollbar_overlays(&TestMeasurer));
+
+            let mut overlays = model.scene.textarea_scrollbar_overlays();
+            let track = overlays
+                .next()
+                .expect("the scrollbar track is present")
+                .rect;
+            let thumb = overlays
+                .next()
+                .expect("the scrollbar thumb is present")
+                .rect;
+            assert!(
+                ((thumb.origin.y + thumb.size.height) - (track.origin.y + track.size.height)).abs()
+                    <= 0.01
             );
         }
 
