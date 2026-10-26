@@ -89,12 +89,16 @@ mod demo {
         };
     const ADDRESS_LEFT: f32 = 196.0;
     const ADDRESS_RIGHT_INSET: f32 = 8.0;
+    const ZOOM_GROUP_WIDTH: f32 = 120.0;
+    const ZOOM_GROUP_RIGHT_INSET: f32 = 8.0;
+    const ZOOM_GROUP_MINIMUM_X: f32 = 194.0;
+    const ZOOM_CONTROLS_MINIMUM_VIEWPORT_WIDTH: f32 = 640.0;
     const ADDRESS_TEXT_LEFT_INSET: f32 = 8.0;
     const ADDRESS_TEXT_RIGHT_INSET: f32 = 8.0;
     const ADDRESS_TEXT_FONT_SIZE: f32 = 13.0;
     const ADDRESS_CARET_WIDTH: f32 = 1.5;
-    const ADDRESS_TEXT_OVERLAY_INDEX: usize = 8;
-    const ADDRESS_STATUS_OVERLAY_INDEX: usize = 9;
+    const ADDRESS_TEXT_OVERLAY_INDEX: usize = 14;
+    const ADDRESS_STATUS_OVERLAY_INDEX: usize = 15;
     const SCROLLBAR_THICKNESS: f32 = 12.0;
     const SCROLLBAR_THIN_THICKNESS: f32 = 6.0;
     const SCROLLBAR_MINIMUM_THUMB: f32 = 20.0;
@@ -205,31 +209,59 @@ mod demo {
         Forward,
         Reload,
         Address,
+        ZoomOut,
+        ZoomReset,
+        ZoomIn,
     }
 
-    const CHROME_CONTROLS: [ChromeControl; 4] = [
+    const CHROME_CONTROLS: [ChromeControl; 7] = [
         ChromeControl::Back,
         ChromeControl::Forward,
         ChromeControl::Reload,
         ChromeControl::Address,
+        ChromeControl::ZoomOut,
+        ChromeControl::ZoomReset,
+        ChromeControl::ZoomIn,
     ];
 
-    const CHROME_BUTTONS: [ChromeControl; 3] = [
+    const CHROME_BUTTONS: [ChromeControl; 6] = [
         ChromeControl::Back,
         ChromeControl::Forward,
         ChromeControl::Reload,
+        ChromeControl::ZoomOut,
+        ChromeControl::ZoomReset,
+        ChromeControl::ZoomIn,
     ];
 
     impl ChromeControl {
         const fn bounds(self, viewport_width: f32) -> Rect {
+            let zoom_start = (viewport_width - ZOOM_GROUP_WIDTH - ZOOM_GROUP_RIGHT_INSET)
+                .max(ZOOM_GROUP_MINIMUM_X);
             match self {
                 Self::Back => Rect::new(8.0, 8.0, 48.0, 32.0),
                 Self::Forward => Rect::new(60.0, 8.0, 58.0, 32.0),
                 Self::Reload => Rect::new(124.0, 8.0, 62.0, 32.0),
+                Self::ZoomOut if viewport_width >= ZOOM_CONTROLS_MINIMUM_VIEWPORT_WIDTH => {
+                    Rect::new(zoom_start, 8.0, 28.0, 32.0)
+                }
+                Self::ZoomOut => Rect::new(0.0, 0.0, 0.0, 0.0),
+                Self::ZoomReset if viewport_width >= ZOOM_CONTROLS_MINIMUM_VIEWPORT_WIDTH => {
+                    Rect::new(zoom_start + 32.0, 8.0, 56.0, 32.0)
+                }
+                Self::ZoomReset => Rect::new(0.0, 0.0, 0.0, 0.0),
+                Self::ZoomIn if viewport_width >= ZOOM_CONTROLS_MINIMUM_VIEWPORT_WIDTH => {
+                    Rect::new(zoom_start + 92.0, 8.0, 28.0, 32.0)
+                }
+                Self::ZoomIn => Rect::new(0.0, 0.0, 0.0, 0.0),
                 Self::Address => Rect::new(
                     ADDRESS_LEFT,
                     8.0,
-                    (viewport_width - ADDRESS_LEFT - ADDRESS_RIGHT_INSET).max(0.0),
+                    ((if viewport_width >= ZOOM_CONTROLS_MINIMUM_VIEWPORT_WIDTH {
+                        zoom_start - 8.0
+                    } else {
+                        viewport_width - ADDRESS_RIGHT_INSET
+                    }) - ADDRESS_LEFT)
+                        .max(0.0),
                     32.0,
                 ),
             }
@@ -240,6 +272,9 @@ mod demo {
                 Self::Back => "Back",
                 Self::Forward => "Forward",
                 Self::Reload => "Reload",
+                Self::ZoomOut => "−",
+                Self::ZoomReset => "100%",
+                Self::ZoomIn => "+",
                 Self::Address => "Address",
             }
         }
@@ -596,8 +631,13 @@ mod demo {
         }
     }
 
-    fn fixture_chrome_commands(width: f32, address: &FixtureAddressEditor) -> Vec<DisplayCommand> {
-        let mut commands = Vec::with_capacity(10);
+    fn fixture_chrome_commands(
+        width: f32,
+        address: &FixtureAddressEditor,
+        page_zoom: f32,
+    ) -> Vec<DisplayCommand> {
+        let mut commands = Vec::with_capacity(16);
+        let zoom_label = format!("{:.0}%", page_zoom * 100.0);
         commands.push(DisplayCommand::FillRect {
             rect: Rect::new(0.0, 0.0, width.max(0.0), CHROME_HEIGHT),
             color: Color::rgb(32, 36, 44),
@@ -608,8 +648,17 @@ mod demo {
                 rect: bounds,
                 color: Color::rgb(57, 64, 76),
             });
+            let label = match control {
+                ChromeControl::ZoomOut | ChromeControl::ZoomReset | ChromeControl::ZoomIn
+                    if width < ZOOM_CONTROLS_MINIMUM_VIEWPORT_WIDTH =>
+                {
+                    ""
+                }
+                ChromeControl::ZoomReset => zoom_label.as_str(),
+                _ => control.label(),
+            };
             commands.push(DisplayCommand::DrawViewportText {
-                text: Arc::from(control.label()),
+                text: Arc::from(label),
                 origin: Point::new(bounds.origin.x + 8.0, 0.0),
                 clip_rect: None,
                 baseline_y: 28.0,
@@ -3297,6 +3346,27 @@ mod demo {
                 ChromeControl::Back => self.navigation.can_go_back(),
                 ChromeControl::Forward => self.navigation.can_go_forward(),
                 ChromeControl::Reload => true,
+                ChromeControl::ZoomOut => {
+                    self.chrome_width() >= ZOOM_CONTROLS_MINIMUM_VIEWPORT_WIDTH
+                        && self
+                            .page_zoom_policy
+                            .apply_factor(
+                                self.page_zoom,
+                                1.0 / self.page_zoom_policy.keyboard_step(),
+                            )
+                            .is_some()
+                }
+                ChromeControl::ZoomReset => {
+                    self.chrome_width() >= ZOOM_CONTROLS_MINIMUM_VIEWPORT_WIDTH
+                        && self.page_zoom != self.page_zoom_policy.clamp(1.0)
+                }
+                ChromeControl::ZoomIn => {
+                    self.chrome_width() >= ZOOM_CONTROLS_MINIMUM_VIEWPORT_WIDTH
+                        && self
+                            .page_zoom_policy
+                            .apply_factor(self.page_zoom, self.page_zoom_policy.keyboard_step())
+                            .is_some()
+                }
                 ChromeControl::Address => true,
             }
         }
@@ -3540,6 +3610,15 @@ mod demo {
                 ChromeControl::Back => self.go_back(font)?,
                 ChromeControl::Forward => self.go_forward(font)?,
                 ChromeControl::Reload => self.reload(font)?,
+                ChromeControl::ZoomOut => self.apply_page_zoom(
+                    Some(1.0 / self.page_zoom_policy.keyboard_step()),
+                    None,
+                    font,
+                )?,
+                ChromeControl::ZoomReset => self.reset_page_zoom(font)?,
+                ChromeControl::ZoomIn => {
+                    self.apply_page_zoom(Some(self.page_zoom_policy.keyboard_step()), None, font)?
+                }
                 ChromeControl::Address => self.submit_address(font)?,
             };
             self.normalize_chrome_interaction_state();
@@ -4339,7 +4418,7 @@ mod demo {
             self.content_height = output.layout.content_size.height;
             self.anchor_offsets = collect_anchor_offsets(&output);
             self.pipeline_metrics = output.metrics;
-            let chrome = fixture_chrome_commands(viewport.width, &self.address);
+            let chrome = fixture_chrome_commands(viewport.width, &self.address, self.page_zoom);
             output
                 .display_list
                 .append_viewport_overlay(&chrome)
@@ -6679,10 +6758,10 @@ mod demo {
             PageFocusCandidate, PageFocusKind, PendingLabelDefault, PendingLinkDefault,
             PendingRadioDefault, PendingTabDefault, PendingTextareaNavigation,
             PrimaryDoubleClickThresholds, RecentPrimaryClick, SCROLLBAR_THIN_THICKNESS,
-            SnapshotApplyOutcome, VerificationCounters, browser_key, element_with_id, event_kind,
-            fixture_image_resources, hit_text_input_caret, interactive_demo_window_title,
-            primary_double_click_matches, resolve_fixture_href, take_completed_label_default,
-            take_completed_radio_default, take_completed_tab_default,
+            SnapshotApplyOutcome, VerificationCounters, ZOOM_GROUP_RIGHT_INSET, browser_key,
+            element_with_id, event_kind, fixture_image_resources, hit_text_input_caret,
+            interactive_demo_window_title, primary_double_click_matches, resolve_fixture_href,
+            take_completed_label_default, take_completed_radio_default, take_completed_tab_default,
             take_completed_textarea_navigation, take_ready_link_default, unicode_word_range_at,
             verification_pointer_details, verification_targets_changed,
         };
@@ -7629,6 +7708,32 @@ mod demo {
                     .unwrap();
             }
             redraw
+        }
+
+        fn click_chrome_control(model: &mut DemoModel, control: ChromeControl) {
+            assert!(model.chrome_control_enabled(control));
+            let bounds = control.bounds(model.chrome_width());
+            let position = Point::new(
+                bounds.origin.x + bounds.size.width * 0.5,
+                bounds.origin.y + bounds.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            for event in [
+                PlatformEvent::PointerDown {
+                    window,
+                    button: PointerButton::Primary,
+                    position,
+                    shift: false,
+                    alt: false,
+                },
+                PlatformEvent::PointerUp {
+                    window,
+                    button: PointerButton::Primary,
+                    position,
+                },
+            ] {
+                model.event(event, &TestMeasurer).unwrap();
+            }
         }
 
         fn fixture_checkbox_rect(model: &DemoModel) -> Rect {
@@ -12670,6 +12775,254 @@ mod demo {
                 )
                 .unwrap();
             assert_eq!(model.page_zoom, 1.0);
+        }
+
+        #[test]
+        fn toolbar_zoom_controls_apply_bounded_zoom_without_changing_history() {
+            let mut model = rendered_model_with_bidirectional_history(600.0);
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window: WindowId::new(1),
+                        metrics: metrics_with_width(800.0, 600.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model.test_page_coordinates = false;
+            let location = model.navigation.location().clone();
+            let navigation_generation = model.navigation.generation();
+            let history_len = model.navigation.history_len();
+
+            assert!(model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::DrawViewportText { text, .. } if text.as_ref() == "100%"
+            )));
+            let reset_bounds = ChromeControl::ZoomReset.bounds(model.chrome_width());
+            let address_bounds = ChromeControl::Address.bounds(model.chrome_width());
+            let zoom_out_bounds = ChromeControl::ZoomOut.bounds(model.chrome_width());
+            let zoom_in_bounds = ChromeControl::ZoomIn.bounds(model.chrome_width());
+            assert!(address_bounds.origin.x + address_bounds.size.width < zoom_out_bounds.origin.x);
+            assert!(
+                zoom_in_bounds.origin.x + zoom_in_bounds.size.width
+                    <= model.chrome_width() - ZOOM_GROUP_RIGHT_INSET
+            );
+            click_chrome_control(&mut model, ChromeControl::ZoomIn);
+            assert!((model.page_zoom - 1.1).abs() < f32::EPSILON);
+            assert!(model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::DrawViewportText { text, origin, .. }
+                    if text.as_ref() == "110%"
+                        && *origin == Point::new(reset_bounds.origin.x + 8.0, 0.0)
+            )));
+
+            click_chrome_control(&mut model, ChromeControl::ZoomReset);
+            assert_eq!(model.page_zoom, 1.0);
+            assert!(model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::DrawViewportText { text, .. } if text.as_ref() == "100%"
+            )));
+
+            click_chrome_control(&mut model, ChromeControl::ZoomOut);
+            assert!((model.page_zoom - 1.0 / 1.1).abs() < f32::EPSILON);
+            assert!(model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::DrawViewportText { text, .. } if text.as_ref() == "91%"
+            )));
+            assert_eq!(model.navigation.location(), &location);
+            assert_eq!(model.navigation.generation(), navigation_generation);
+            assert_eq!(model.navigation.history_len(), history_len);
+            assert!(model.navigation.can_go_back());
+            assert!(model.navigation.can_go_forward());
+        }
+
+        #[test]
+        fn toolbar_zoom_reset_uses_keyboard_order_and_policy_bounds() {
+            let mut model = rendered_model(600.0);
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window: WindowId::new(1),
+                        metrics: metrics_with_width(800.0, 600.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(
+                model
+                    .apply_page_zoom(
+                        Some(model.page_zoom_policy.keyboard_step()),
+                        None,
+                        &TestMeasurer
+                    )
+                    .unwrap()
+            );
+            assert!(model.chrome_control_enabled(ChromeControl::ZoomReset));
+
+            for expected in [
+                ChromeControl::Reload,
+                ChromeControl::Address,
+                ChromeControl::ZoomOut,
+                ChromeControl::ZoomReset,
+            ] {
+                assert!(press_tab(&mut model, false));
+                assert_eq!(model.chrome_focus, Some(expected));
+            }
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.page_zoom, 1.0);
+            assert!(!model.chrome_control_enabled(ChromeControl::ZoomReset));
+
+            for expected in [
+                ChromeControl::Reload,
+                ChromeControl::Address,
+                ChromeControl::ZoomOut,
+                ChromeControl::ZoomIn,
+            ] {
+                assert!(press_tab(&mut model, false));
+                assert_eq!(model.chrome_focus, Some(expected));
+            }
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.page_zoom, 1.0);
+            model
+                .event(
+                    PlatformEvent::KeyUp {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!((model.page_zoom - 1.1).abs() < f32::EPSILON);
+
+            assert!(
+                model
+                    .apply_page_zoom(Some(f32::MAX), None, &TestMeasurer)
+                    .unwrap()
+            );
+            assert_eq!(model.page_zoom, model.page_zoom_policy.clamp(f32::MAX));
+            assert!(!model.chrome_control_enabled(ChromeControl::ZoomIn));
+            let maximum_generation = model.scene.generation();
+            let zoom_in_bounds = ChromeControl::ZoomIn.bounds(model.chrome_width());
+            let zoom_in_position = Point::new(
+                zoom_in_bounds.origin.x + zoom_in_bounds.size.width * 0.5,
+                zoom_in_bounds.origin.y + zoom_in_bounds.size.height * 0.5,
+            );
+            for event in [
+                PlatformEvent::PointerDown {
+                    window: WindowId::new(1),
+                    button: PointerButton::Primary,
+                    position: zoom_in_position,
+                    shift: false,
+                    alt: false,
+                },
+                PlatformEvent::PointerUp {
+                    window: WindowId::new(1),
+                    button: PointerButton::Primary,
+                    position: zoom_in_position,
+                },
+            ] {
+                model.event(event, &TestMeasurer).unwrap();
+            }
+            assert_eq!(model.page_zoom, model.page_zoom_policy.clamp(f32::MAX));
+            assert_eq!(model.scene.generation(), maximum_generation);
+            assert!(model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::DrawViewportText { text, .. } if text.as_ref() == "500%"
+            )));
+
+            assert!(
+                model
+                    .apply_page_zoom(Some(f32::MIN_POSITIVE), None, &TestMeasurer)
+                    .unwrap()
+            );
+            assert_eq!(model.page_zoom, model.page_zoom_policy.clamp(0.0));
+            assert!(!model.chrome_control_enabled(ChromeControl::ZoomOut));
+            let minimum_generation = model.scene.generation();
+            let zoom_out_bounds = ChromeControl::ZoomOut.bounds(model.chrome_width());
+            let zoom_out_position = Point::new(
+                zoom_out_bounds.origin.x + zoom_out_bounds.size.width * 0.5,
+                zoom_out_bounds.origin.y + zoom_out_bounds.size.height * 0.5,
+            );
+            for event in [
+                PlatformEvent::PointerDown {
+                    window: WindowId::new(1),
+                    button: PointerButton::Primary,
+                    position: zoom_out_position,
+                    shift: false,
+                    alt: false,
+                },
+                PlatformEvent::PointerUp {
+                    window: WindowId::new(1),
+                    button: PointerButton::Primary,
+                    position: zoom_out_position,
+                },
+            ] {
+                model.event(event, &TestMeasurer).unwrap();
+            }
+            assert_eq!(model.page_zoom, model.page_zoom_policy.clamp(0.0));
+            assert_eq!(model.scene.generation(), minimum_generation);
+            assert!(model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::DrawViewportText { text, .. } if text.as_ref() == "25%"
+            )));
+        }
+
+        #[test]
+        fn toolbar_zoom_controls_hide_when_the_viewport_cannot_fit_them() {
+            let mut model = rendered_model(600.0);
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window: WindowId::new(1),
+                        metrics: metrics_with_width(300.0, 600.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            for control in [
+                ChromeControl::ZoomOut,
+                ChromeControl::ZoomReset,
+                ChromeControl::ZoomIn,
+            ] {
+                assert!(!model.chrome_control_enabled(control));
+                assert_eq!(control.bounds(300.0).size, Size::new(0.0, 0.0));
+            }
+            assert!(ChromeControl::Address.bounds(300.0).size.width > 0.0);
+            assert!(!model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::DrawViewportText { text, .. }
+                    if matches!(text.as_ref(), "−" | "100%" | "+")
+            )));
+            assert!(
+                model
+                    .apply_page_zoom(
+                        Some(model.page_zoom_policy.keyboard_step()),
+                        None,
+                        &TestMeasurer
+                    )
+                    .unwrap()
+            );
+            assert!(!model.chrome_control_enabled(ChromeControl::ZoomReset));
         }
 
         #[test]
