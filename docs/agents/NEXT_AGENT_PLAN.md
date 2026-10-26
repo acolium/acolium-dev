@@ -7,7 +7,7 @@ Date: 2026-10-27
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Head before this handover: `8e5038d437e5ca3482cdc8b61a90f264a1ccf348` (`docs: update interaction handover`), parent `a329e0e2e6f9c3a9c81b2ccb1bdaae4fd6d23832`.
+- Head before this handover: `38a12f4` (`docs: plan bounded tabindex ordering`), parent `8e5038d437e5ca3482cdc8b61a90f264a1ccf348`.
 - Existing PR: none; do not push or create one without explicit authorization.
 
 ### Target pursued
@@ -21,6 +21,7 @@ Make the supported hovered vertical scrollbar for one eligible non-nested block 
 - `a329e0e2e6f9c3a9c81b2ccb1bdaae4fd6d23832` (`interaction: cancel scrollbar capture on no-op zoom`) cancels capture at each keyboard zoom-key dispatch and covers a no-op ZoomIn at the configured limit, followed by normal pointer hit testing. It narrows the evidence sentence to match the actual assertions. A fresh GPT-6 Luna High exact-commit review found no actionable findings.
 - The scrollbar is now operable for the supported non-nested vertical block port; track click and thumb drag preserve page scroll and focus, movement is rejected for stale document/geometry state, and capture cancellation releases pressed state so later movement is handled normally.
 - `8e5038d437e5ca3482cdc8b61a90f264a1ccf348` records the completed scrollbar slice, corrects stale listbox status text, and names current-head native acceptance as the next bounded target. A fresh GPT-6 Luna High review found no actionable findings.
+- `38a12f4` updates this plan with the completed native acceptance attempt and bounded `tabindex` target. Its fresh GPT-6 Luna High review found that the radio-group fallback and mixed-`tabindex` policy needed to be explicit; this handover correction addresses both points before implementation.
 - The planned packaged-app acceptance was attempted on this head: package build and ad-hoc signature validation passed, the sandboxed LaunchServices open failed with `-10822`, and the authorized outside-sandbox open returned success. CUA inventory reported Acrolium Preview running, but binding by display name and bundle identifier each timed out after 30 seconds. No screenshot, native input, or interaction trace was obtained.
 - This handover update commit's identity and review result must be recorded in the next handover update.
 
@@ -29,6 +30,7 @@ Make the supported hovered vertical scrollbar for one eligible non-nested block 
 - Focused block-scrollbar interaction tests passed: eight capture/operation cases after `a0d4297`; both keyboard-zoom cancellation cases passed after `a329e0e`.
 - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` exited 0 on `a329e0e`: workspace checks and tests, 184 interactive-demo tests, two native-render tests, strict Clippy, formatting and local policy checks.
 - `CARGO_NET_OFFLINE=true scripts/render-smoke.sh`, `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed.
+- A fresh GPT-6 Luna High review of `38a12f4` passed its exact-diff check and identified one documentation gap: specify the first-eligible radio fallback when a group has no checked member, define how group-member `tabindex` values affect the single sequential stop, and include regression coverage for both.
 - For `a0d4297`, the initial sandboxed native smoke failed at LaunchServices `-10822`; the authorized outside-sandbox rerun passed nine visual baselines and the block-scroll pixel probe with tracked evidence unchanged. This verifies renderer output and the probe offset, not physical scrollbar pointer input.
 - For `8e5038d`, `./scripts/package-preview-macos.sh` passed. `/usr/bin/open -n target/AcroliumPreview.app --args --verify-interactions` failed in the sandbox with `-10822` and returned success outside it. CUA saw the app running but both accessibility binding attempts timed out; visual UI acceptance and input delivery were not observed.
 
@@ -52,7 +54,7 @@ Make the supported hovered vertical scrollbar for one eligible non-nested block 
 
 ### Next bounded target
 
-Add bounded `tabindex` ordering for the demo's existing supported focus candidates: positive values sort before default/zero candidates, equal positive values retain DOM order, and negative values leave sequential Tab order while remaining available to existing pointer-focus routing. Keep radio groups at their current single checked-member Tab stop and keep their arrow navigation in DOM order. Invalid/missing attributes retain the current native-control default order. Do not make arbitrary elements focusable in this slice; do not add `tabindex` reflection, script focus APIs, shadow scopes or platform-specific focus preferences. Cover forward/backward Tab, positive ties, negative pointer focus, malformed values, hidden/disabled filtering and radio groups; update the scratch bound and evidence. The packaged-app UI bridge timeout is recorded above; continue with deterministic interaction evidence until a usable native bridge is available.
+Add bounded `tabindex` ordering for the demo's existing supported focus candidates: positive values sort before default/zero candidates, equal positive values retain DOM order, and negative values leave sequential Tab order while remaining available to existing pointer-focus routing. Preserve one sequential stop per radio group: use its checked eligible member as representative, or the first eligible member in DOM order when none is checked. Only the representative's `tabindex` determines whether and where that stop appears; other group members do not add sequential stops. Keep radio arrow navigation in DOM order. Invalid/missing attributes retain the current native-control default order. Do not make arbitrary elements focusable in this slice; do not add `tabindex` reflection, script focus APIs, shadow scopes or platform-specific focus preferences. Cover forward/backward Tab, positive ties, negative pointer focus, malformed values, hidden/disabled filtering, checked-member selection, unchecked-group fallback and groups whose representative and nonrepresentative members have different positive/negative values; update the scratch bound and evidence. The packaged-app UI bridge timeout is recorded above; continue with deterministic interaction evidence until a usable native bridge is available.
 
 ### Invariants to preserve
 
@@ -65,8 +67,8 @@ Add bounded `tabindex` ordering for the demo's existing supported focus candidat
 ### Recommended first actions
 
 1. Read the [HTML Standard focus-navigation and `tabindex` contract](https://html.spec.whatwg.org/multipage/interaction.html#the-tabindex-attribute), [interactive demo evidence](../evidence/interactive-demo.md), [single-select listbox evidence](../evidence/select-listbox-interaction.md), and inspect `refresh_page_focus_candidates`, `focus_next_keyboard_target`, `page_focus_candidate_index_for` and their current tests in `crates/acro-platform-macos/examples/interactive_demo.rs`.
-2. Before editing, define the flat supported-candidate subset, the ordering key, radio-group behavior and logical scratch-memory bound; preserve candidate storage in DOM order for pointer and arrow-key paths.
-3. Add deterministic forward/backward order tests for positive indexes and ties, negative-index omission/pointer focus, malformed or absent values, disabled/hidden filtering, radio single-stop behavior and the documented memory cap. Then run focused tests and the full local gate, render smoke, formatting, diff and no-CI checks.
+2. Before editing, define the flat supported-candidate subset, the ordering key, radio-group representative policy and logical scratch-memory bound; preserve candidate storage in DOM order for pointer and arrow-key paths.
+3. Add deterministic forward/backward order tests for positive indexes and ties, negative-index omission/pointer focus, malformed or absent values, disabled/hidden filtering, the checked representative and unchecked first-eligible fallback, representative-only ordering when radio members have mixed values, and the documented memory cap. Then run focused tests and the full local gate, render smoke, formatting, diff and no-CI checks.
 
 ### Planned commit sequence
 
