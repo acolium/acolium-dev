@@ -4,11 +4,12 @@ Date: 2026-10-26
 
 ## Repository state
 
+- Preceding handover commit `89456482684b1eaf96a479e4f5b5194512fd26d0` (`docs: record placeholder color completion`), parent `c838c7fd6f504d19521085beec59cf68d620b76f`, received a fresh GPT-6 Luna High exact review. It found two P2 documentation issues: the opacity plan could mean per-glyph alpha instead of pseudo-element group compositing, and the prior handover was mislabeled latest. This handover corrects both; the reviewer verified exact identity/parent, clean tree, diff check and no-CI policy, and ran no tests.
 - Current source commit `c838c7fd6f504d19521085beec59cf68d620b76f` (`memory: account for placeholder style capacity`), parent `eb1e79d970b53a1544a94254e83bc1bf86a2f552`; a fresh GPT-6 Luna High exact review found no actionable findings and independently passed the targeted memory regression.
 - Preceding source commit `eb1e79d970b53a1544a94254e83bc1bf86a2f552` (`style: support placeholder pseudo-element color`) initially received a P2 finding because aggregate engine style memory omitted its sparse color sidecar. The correction and regression are in `c838c7f`; the corrected full local gate passed before that commit.
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Latest handover commit `f85905c9a4ec61cb407ac01d49e653f48d3d60c3` (`docs: record timer handover review`), parent `f4bff5f0a4126cc3fed0a5d2065af3c5096ff21e`, received a fresh GPT-6 Luna High exact review with no actionable findings. The reviewer verified the exact diff and CUA/source-audit wording, clean worktree, `git diff-tree --check` and no-CI guard; it ran no tests.
-- Preceding handover commit `f4bff5f0a4126cc3fed0a5d2065af3c5096ff21e` (`docs: record timer delay correction handover`), parent `3e09f78881fca9be3dbfbea46cace3289038961c`, also received a fresh GPT-6 Luna High exact review with no actionable findings.
+- Preceding handover commit `f85905c9a4ec61cb407ac01d49e653f48d3d60c3` (`docs: record timer handover review`), parent `f4bff5f0a4126cc3fed0a5d2065af3c5096ff21e`, received a fresh GPT-6 Luna High exact review with no actionable findings. The reviewer verified the exact diff and CUA/source-audit wording, clean worktree, `git diff-tree --check` and no-CI guard; it ran no tests.
+- Earlier handover commit `f4bff5f0a4126cc3fed0a5d2065af3c5096ff21e` (`docs: record timer delay correction handover`), parent `3e09f78881fca9be3dbfbea46cace3289038961c`, also received a fresh GPT-6 Luna High exact review with no actionable findings.
 
 - Earlier placeholder-render source `989687ec03f37e8c74709e90fcf84555d4131e98` (`input: render placeholders for empty text fields`), parent `fae63966c2a7ef21012573dab5c3e39f7b05850b`, received a fresh GPT-6 Luna High exact review. The reviewer initially reported a P2 bound concern, then withdrew it after verifying the no-newline fast path is bounded by the 4,096-byte render prefix; no actionable findings remain.
 - Earlier handover commit `d79d03a5acca172d6f3b6f771ba5e211cc1c0092` (`docs: record text input placeholder rendering`), parent `989687ec03f37e8c74709e90fcf84555d4131e98`, received a fresh GPT-6 Luna High exact review. It found a P2 overstatement in the evidence: the placeholder layout test checks source-less zero-range metadata, not a simulated click. This correction separates that layout assertion from the generic empty-input interaction test. The reviewer confirmed exact identity/parent, clean worktree, `git diff-tree --check` and no-CI policy; the coordinator full local gate had passed before review.
@@ -209,6 +210,7 @@ The previously carried `flex-direction`, `flex-flow` and CSS whitespace targets 
 
 ## Commits created since the preceding handover
 
+- `89456482684b1eaf96a479e4f5b5194512fd26d0` — `docs: record placeholder color completion`; its fresh exact review found two P2 handover issues (group-opacity compositing semantics and stale “latest handover” wording), corrected in this commit before further source work. The reviewer passed diff/no-CI checks and ran no tests.
 - `fae63966c2a7ef21012573dab5c3e39f7b05850b` — `docs: plan bounded input placeholder rendering`; a retrospective fresh GPT-6 Luna High exact review found no actionable findings, verified the exact parent, scope, diff hygiene and no-CI policy; it ran no tests.
 - `989687ec03f37e8c74709e90fcf84555d4131e98` — `input: render placeholders for empty text fields`; exact review's initial scan-bound finding was withdrawn after source verification, with no actionable findings remaining.
 - `d79d03a5acca172d6f3b6f771ba5e211cc1c0092` — `docs: record text input placeholder rendering`; exact review found an evidence overstatement separating the integrated layout assertion from the generic offset-zero interaction test.
@@ -405,13 +407,13 @@ The packaged preview rebuilt successfully, but this host could not launch it: La
 
 ## Next bounded target
 
-Implement a numeric CSS Color 3 `opacity` subset for terminal `::placeholder` on supported text-state inputs only. CSS Pseudo-Elements Level 4 permits both `color` and `opacity` for `::placeholder`; opacity is non-inherited, starts at 1, and clamps numeric computed values to `[0, 1]`. Accept finite numeric values only; CSS-wide keywords, ordinary-element opacity, other pseudo-elements, and all other placeholder properties remain unsupported. The feature must change only placeholder glyph alpha; it must preserve host backgrounds/borders, caret, value, selection, hit/copy behavior and layout geometry.
+Implement a numeric CSS Color 3 `opacity` subset for terminal `::placeholder` on supported text-state inputs only. CSS Pseudo-Elements Level 4 permits both `color` and `opacity` for `::placeholder`; opacity is non-inherited, starts at 1, and clamps numeric computed values to `[0, 1]`. Accept finite numeric values only; CSS-wide keywords, ordinary-element opacity, other pseudo-elements, and all other placeholder properties remain unsupported. Opacity must postprocess the composed placeholder rendering as one group; per-glyph alpha is not equivalent when glyph coverage overlaps. Keep host backgrounds/borders, caret, selection and other control layers outside that group. Preserve value, hit/copy behavior and layout geometry.
 
 ## Plan for the next commit sequence
 
 1. Read the existing author declaration parser/cascade, placeholder sparse sidecar, `Color` alpha representation, layout text command and paint alpha path. Record current behavior for opacity declarations on ordinary elements and on `::placeholder`.
 2. Add one bounded internal placeholder-opacity representation or combine the resolved alpha into the existing sparse placeholder color, choosing the option that preserves useful precision and honest memory accounting. Keep the ordinary computed style unchanged.
-3. Accept finite numeric opacity for `::placeholder`, clamp to `[0, 1]`, and preserve source order and `!important`. Reject non-finite, CSS-wide and malformed values without changing the pseudo or host style. Multiply placeholder text alpha without fading the control background, border, caret or selection overlay.
+3. Accept finite numeric opacity for `::placeholder`, clamp to `[0, 1]`, and preserve source order and `!important`. Reject non-finite, CSS-wide and malformed values without changing the pseudo or host style. Apply opacity after composing the placeholder glyph run as a group, leaving control background, border, caret and selection outside the group. Do not substitute per-glyph alpha when overlapping glyphs can produce different compositing; if the current backend cannot provide the required group boundary, defer this target and select another bounded CSS slice.
 4. Add deterministic parser/cascade, layout/display-command alpha, non-leakage, geometry and retained-memory regressions. Include alpha-only and color-plus-opacity cases, clamping, invalid values, duplicate declarations and `!important`.
 5. Run focused tests, then `RUSTUP_TOOLCHAIN=1.87.0 CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh`, formatting, render smoke, diff checks and `./scripts/assert-no-ci.sh`. Native app startup has already failed through LaunchServices and direct execution; don't claim native presentation without a working path.
 6. Inspect and commit this coherent source/test slice. Obtain a fresh GPT-6 Luna High exact-commit review before creating another commit.
@@ -421,7 +423,7 @@ Implement a numeric CSS Color 3 `opacity` subset for terminal `::placeholder` on
 
 - Only terminal `::placeholder` on supported text-state inputs accepts `opacity`; ordinary-element opacity and other placeholder properties remain unsupported.
 - Opacity accepts finite numeric values only and clamps to `[0, 1]`; CSS-wide keywords are outside this slice. The initial pseudo opacity is 1 and is non-inherited. Cascade source order, specificity and `!important` remain deterministic.
-- Only hint glyph alpha changes. Host style, control background/border, caret, selection, geometry, hit mapping, copy, and input state remain unchanged.
+- Opacity postprocesses the composed placeholder rendering as one group. Host style, control background/border, caret, selection, geometry, hit mapping, copy, and input state remain unchanged.
 - Keep sparse retained storage and memory statistics accurate; add no unbounded scratch or unsafe Rust.
 - Keep native acceptance claims limited to direct runtime observations, external-page scripts disabled, hosted CI absent and no-PR/no-push rules in force.
 
