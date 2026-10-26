@@ -7,7 +7,7 @@ Date: 2026-10-27
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Head before this handover: `e455cac` (`test: cover tabindex integer prefix parsing`), parent `60fe460`.
+- Head before this handover: `8e3213a` (`docs: add native acceptance first steps`), parent `33ae010` (`docs: record tabindex prefix verification`).
 - No pull request exists; do not push or create one without explicit authorization.
 
 ### Target pursued and completed
@@ -16,20 +16,25 @@ Date: 2026-10-27
 - `2b533990758649811ca4b00dfc2fbd506a6d09e9` implements the behavior and reusable order-index scratch. A fresh GPT-6 Luna High exact-commit review found no actionable implementation findings.
 - `d4445d1` clarified the representative-only radio policy and added checked/fallback and mixed-value coverage. Its fresh GPT-6 Luna High review found no actionable findings.
 - `60fe460` updated the architecture, roadmap and evidence statements after implementation. Its fresh review flagged wording that could imply all digit-suffixed values were parse errors. The HTML integer parsing algorithm confirms that the supported parser consumes a digit prefix and ignores a later non-digit.
-- `e455cac45d81a2c63e15824de43aa5e7f8ad48b3` added a regression for `tabindex="1trailing"` and clarified the docs. Its fresh GPT-6 Luna High review confirmed the parser/docs match the standard and requested that this handover record the regression's verification; this update does so.
-- This handover also records its own commit identity and review in the next handover update.
+- `e455cac45d81a2c63e15824de43aa5e7f8ad48b3` added a regression for `tabindex="1trailing"` and clarified the docs. Its fresh GPT-6 Luna High review confirmed the parser/docs match the standard and requested that the next handover record the regression's verification; `33ae010` does so.
+- `33ae010` records the prefix-test verification and adds concrete first steps for native acceptance. Its fresh GPT-6 Luna High review requested exact source/test locations and command names; `8e3213a` adds them.
+- `8e3213a` records those native acceptance steps. Its fresh GPT-6 Luna High exact-commit review found no actionable findings.
+- The current packaged-preview attempt is recorded in [native interaction evidence](../evidence/native-interaction-2026-10-25.md): packaging and LaunchServices launch succeeded, CUA saw Acrolium Preview running, and CUA binding timed out both by bundle identifier and app path. No screenshot or input action was observed.
+- This handover update records the accepted evidence and selects the next bounded source target; its commit and review must be recorded in the following handover update.
 
 ### Verification actually performed
 
 - The focused `tabindex_orders_supported_candidates_and_keeps_dom_order_for_ties_and_defaults` test passed after it gained the digit-prefix case.
 - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` exited 0 on `e455cac`, including workspace checks/tests, 187 interactive-demo tests, two native-render tests and strict Clippy.
 - `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed on the correction. Render smoke was not run because it changes no rendering behavior.
+- `./scripts/package-preview-macos.sh` passed on `8e3213a`, including bundle validation and ad-hoc signing. `/usr/bin/open -n target/AcroliumPreview.app --args --verify-interactions` returned success, and CUA inventory reported the app running.
+- CUA app binding timed out after 45 seconds when addressed by `dev.acrolium.preview`, and again after 45 seconds using the absolute `.app` path. No UI, screenshot, or input action was observed; application launch alone is not interaction acceptance.
 - The new reusable `u32` order-index vector adds at most 256 KiB of logical scratch at 65,536 nodes; all focus-index scratch is at most 1,572,864 bytes before vector headers, capacity slack and allocator overhead.
 
 ### Verification not performed
 
 - Native keyboard/pointer acceptance of the current tabindex implementation, physical device delivery, Windows/Linux runtime, allocator/RSS measurement, external-page behavior, full accessibility verification, or complete CSS 3.0/ES2026 conformance.
-- A packaged-preview CUA acceptance attempt on the previous handover timed out while binding the app. The user has now explicitly allowed application runs; retry native acceptance as the next bounded target and report only observed behavior.
+- Current-head packaged-preview interaction acceptance: launch succeeded, but the CUA bridge could not bind to the running app. No native input result is claimed.
 
 ### Before/after observations
 
@@ -43,24 +48,26 @@ Date: 2026-10-27
 
 ### Why this bounded target ended
 
-- The bounded ordering behavior is implemented, locally verified and reviewed. The goal remains active; continue after the planned current-head native acceptance attempt.
+- The bounded ordering behavior is implemented, locally verified and reviewed. The packaged preview launched, but the available CUA bridge failed before observation or input; record this as an environment limitation and continue with a deterministic source target.
 
 ### Next bounded target
 
-Package and run the interactive preview on the current head, then attempt native Tab/Shift+Tab traversal, focus feedback, pointer focus and Enter/Space activation on supported controls. Record which input path and visual evidence were observed. The fixture does not provide nonzero `tabindex` values, so positive-order semantics remain covered by deterministic tests only. If the UI bridge cannot bind again, record that limitation and proceed to a bounded source target from the active CSS/JavaScript roadmap rather than treating the product-readiness goal as complete.
+Add keyboard defaults for collapsed display-size-one single-selects by reusing the existing bounded focus candidate and worker selection paths. Keep the supported subset explicit: include enabled size-one selects in sequential focus, honor correlated uncanceled keydown for ArrowUp/ArrowDown/Home/End, skip disabled options, update the existing selectedness sidecar, and dispatch `input` then `change` only when the selected option changes. Preserve current visible-listbox behavior, option eligibility, cancellation, stale-generation checks and worker queue bounds. Keep popup UI, multiple selects, PageUp/PageDown and physical native input outside this slice. Update the select interaction evidence, architecture, roadmap and trusted demo fixture/tests with observed limits.
 
 ### Invariants and planned sequence
 
 - Keep positive ordering bounded by the document node cap and reuse scratch. Preserve DOM-order ties, default/missing/parse-error/zero ordering, digit-prefix parsing, negative-value pointer focus, one representative per radio group and DOM-order radio arrows.
+- Preserve the current visible-listbox behavior, selectedness sidecar ownership, disabled-option skipping, keydown cancellation, `input`/`change` order and bounded worker queues while adding collapsed-select keyboard defaults.
 - Distinguish deterministic tests, renderer pixel smoke, synthetic native-app input and physical device acceptance; do not promote one as evidence for another.
-- Run/package the current demo, observe and record available native input, then use the result to select the next source slice. For every commit, inspect the complete diff and have a fresh GPT-6 Luna High subagent review its exact commit before making the next commit.
+- First inspect `page_focus_kind_for_node`, `focused_listbox_target`, `listbox_key_option_index`, the `BrowserTaskEvent::KeyDown` default path, and the integrated listbox tests in `crates/acro-platform-macos/examples/interactive_demo.rs` and `crates/acro-browser/src/task_runner.rs`. Add a distinct size-one fixture and regressions for focus order, disabled options, no-op boundaries, canceled keydown, selectedness snapshot and event ordering. Run focused tests followed by `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`, `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh`.
+- For every commit, inspect the complete diff and have a fresh GPT-6 Luna High subagent review its exact commit before making the next commit.
 - Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization.
 
 ### Recommended first actions
 
-1. Read the current [interactive-demo evidence](../evidence/interactive-demo.md) and [native interaction record](../evidence/native-interaction-2026-10-25.md). Inspect `tabindex_orders_supported_candidates_and_keeps_dom_order_for_ties_and_defaults` and the `--verify-interactions` argument handling in `crates/acro-platform-macos/examples/interactive_demo.rs`.
-2. Build and validate the packaged preview with `./scripts/package-preview-macos.sh`, then launch it with `/usr/bin/open -n target/AcroliumPreview.app --args --verify-interactions`.
-3. Attempt CUA binding and exercise Tab/Shift+Tab, visible focus feedback, pointer focus and Enter/Space activation. Record the exact input path and observed UI/trace evidence; distinguish injected CUA events from physical keyboard or pointer input. The fixture has no nonzero `tabindex` values, so retain the deterministic test as the evidence for positive ordering.
+1. Read the select subset in [DOM/HTML architecture](../architecture/02-dom-and-html.md), [listbox interaction evidence](../evidence/select-listbox-interaction.md), [browser task-queue evidence](../evidence/browser-task-queue.md) and [interactive-demo evidence](../evidence/interactive-demo.md). Confirm the current supported size-one defaults and disabled-option rules against the HTML Standard before extending them.
+2. Inspect `page_focus_kind_for_node`, `focused_listbox_target`, `listbox_key_option_index`, `listbox_typeahead_option_index`, the `BrowserTaskEvent::KeyDown` default path and tests in `crates/acro-platform-macos/examples/interactive_demo.rs` and `crates/acro-browser/src/task_runner.rs`.
+3. Add a distinct size-one fixture and deterministic regressions; then run the focused cases and the local gate listed above. Keep popup UI unsupported and document it accurately.
 
 ### PR / CI constraints
 

@@ -27,3 +27,10 @@ CUA `typeText`, `pressKey("x")` and paste left the focused input unchanged; the 
 ## Replay limits
 
 Repeat on the packaged preview with `--verify-interactions`, raise the native window, and perform the action sequence above. Compare the visible route/control/selection state and the verification trace's route, scroll, scene generation, text/image selection and overlay fields. Do not treat synthetic CUA input as proof of physical touchpad, IME, system clipboard, blur/refocus or display-scale behavior.
+
+## 2026-10-27 packaged-preview launch attempt
+
+- Source head: `8e3213a84b8d00f3a5edf075114ad43f1c30305e` on `codex/product-readiness-css-js-2026-10-23`.
+- `./scripts/package-preview-macos.sh` completed successfully, including bundle validation and ad-hoc signing. `/usr/bin/open -n target/AcroliumPreview.app --args --verify-interactions` returned success, and CUA inventory reported `Acrolium Preview` running with bundle identifier `dev.acrolium.preview`.
+- CUA binding timed out after 45 seconds by bundle identifier and again after 45 seconds by the absolute `.app` path. No screenshot, accessibility tree, or native input action was obtained. This confirms package and launch only; interaction acceptance remains unverified.
+- The app launch was explicitly authorized by the user. No alternate UI-driving path was used after the CUA bridge failed.
