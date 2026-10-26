@@ -22,6 +22,7 @@ const CHECKEDNESS_STATES_PER_BYTE: usize = 4;
 const CHECKEDNESS_CLEAN: u8 = 0;
 const CHECKEDNESS_DIRTY_UNCHECKED: u8 = 1;
 const CHECKEDNESS_DIRTY_CHECKED: u8 = 2;
+const CHECKEDNESS_CLEAN_UNCHECKED: u8 = 3;
 const CHECKEDNESS_STATE_MASK: u8 = 0b11;
 
 /// Logical ownership limits for one document, each at or below its default maximum.
@@ -126,6 +127,37 @@ struct RadioIndex {
     form_owner_index_valid: bool,
 }
 
+#[derive(Clone, Copy)]
+enum PendingFormResetKind<'a> {
+    TextInputValue,
+    TextareaValue,
+    Checkbox,
+    Radio {
+        default_checked: bool,
+        group: Option<(RadioGroupScope, &'a str)>,
+    },
+}
+
+#[derive(Clone, Copy)]
+struct PendingFormResetControl<'a> {
+    node: NodeId,
+    kind: PendingFormResetKind<'a>,
+}
+
+#[derive(Clone, Copy)]
+enum FormResetKind {
+    TextInputValue,
+    TextareaValue,
+    Checkbox { state: u8 },
+    Radio { state: u8, checked: bool },
+}
+
+#[derive(Clone, Copy)]
+struct FormResetControl {
+    node: NodeId,
+    kind: FormResetKind,
+}
+
 #[derive(Clone, Debug, Default)]
 struct TextareaValueRevisions {
     values: HashMap<NodeId, u64>,
@@ -180,6 +212,7 @@ pub enum DomError {
     StringPayloadLimitExceeded,
     InvalidAttributeName,
     MutationRevisionExhausted,
+    FormResetCapacityExceeded,
     TextInputValueCapacityLimitExceeded,
     InvalidTextInputCaretOffset,
     AlreadyParented,
@@ -561,6 +594,7 @@ impl Document {
         }
 
         let previous_radio = is_radio_input(element);
+        let previous_checkedness_state = checkedness_state(&self.checkedness_states, id.index());
         let previous_form_reference = element_attribute_value(element, "form").map(str::to_owned);
         let previous_id = element_attribute_value(element, "id").map(str::to_owned);
         let next_radio = is_radio_input_with_attributes(&element.tag_name, &attributes);
@@ -694,6 +728,11 @@ impl Document {
         self.text_input_value_buffer_capacity_bytes = next_value_buffer_capacity_bytes;
         self.mutation_revision = next_revision;
         self.update_radio_node_index(id, previous_radio, next_radio);
+        if (checked_attribute_changed || previous_radio != next_radio)
+            && previous_checkedness_state == CHECKEDNESS_CLEAN_UNCHECKED
+        {
+            set_checkedness_state(&mut self.checkedness_states, id.index(), CHECKEDNESS_CLEAN);
+        }
         let owner_index_rebuilt =
             id_attribute_changed && self.handle_radio_owner_id_mutation(id, previous_id.as_deref());
         if !owner_index_rebuilt {
@@ -765,6 +804,7 @@ impl Document {
             .ok_or(DomError::StringPayloadLimitExceeded)?;
         let next_revision = self.next_mutation_revision()?;
         let was_radio = is_radio_input(element);
+        let previously_checked = has_checked_attribute(element);
         let previous_form_reference = name
             .eq_ignore_ascii_case("form")
             .then(|| element_attribute_value(element, "form").map(str::to_owned))
@@ -799,6 +839,9 @@ impl Document {
         }
         if name.eq_ignore_ascii_case("form") {
             self.update_form_owner_reference(id, was_radio, previous_form_reference.as_deref());
+        }
+        if name.eq_ignore_ascii_case("checked") && !previously_checked {
+            self.clear_clean_radio_unchecked_override(id);
         }
         if name.eq_ignore_ascii_case("name")
             || name.eq_ignore_ascii_case("checked")
@@ -922,6 +965,7 @@ impl Document {
             .ok_or(DomError::StringPayloadLimitExceeded)?;
         let next_revision = self.next_mutation_revision()?;
         let was_radio = is_radio_input(element);
+        let previously_checked = has_checked_attribute(element);
         let previous_form_reference = name
             .eq_ignore_ascii_case("form")
             .then(|| element_attribute_value(element, "form").map(str::to_owned))
@@ -961,6 +1005,9 @@ impl Document {
         }
         if name.eq_ignore_ascii_case("form") {
             self.update_form_owner_reference(id, was_radio, previous_form_reference.as_deref());
+        }
+        if name.eq_ignore_ascii_case("checked") && !previously_checked {
+            self.clear_clean_radio_unchecked_override(id);
         }
         if name.eq_ignore_ascii_case("name")
             || name.eq_ignore_ascii_case("checked")
@@ -1012,6 +1059,7 @@ impl Document {
             .ok_or(DomError::StringPayloadLimitExceeded)?;
         let next_revision = self.next_mutation_revision()?;
         let was_radio = is_radio_input(element);
+        let previously_checked = has_checked_attribute(element);
         let previous_form_reference = name
             .eq_ignore_ascii_case("form")
             .then(|| element_attribute_value(element, "form").map(str::to_owned))
@@ -1042,6 +1090,12 @@ impl Document {
         }
         if name.eq_ignore_ascii_case("form") {
             self.update_form_owner_reference(id, was_radio, previous_form_reference.as_deref());
+        }
+        if name.eq_ignore_ascii_case("checked")
+            && previously_checked
+            && !self.has_element_attribute(id, "checked")?
+        {
+            self.clear_clean_radio_unchecked_override(id);
         }
         if name.eq_ignore_ascii_case("name")
             || name.eq_ignore_ascii_case("checked")
@@ -1131,6 +1185,7 @@ impl Document {
             return Ok(());
         }
         let was_radio = is_radio_input(element);
+        let previously_checked = has_checked_attribute(element);
         let previous_form_reference = name
             .eq_ignore_ascii_case("form")
             .then(|| element_attribute_value(element, "form").map(str::to_owned))
@@ -1232,6 +1287,11 @@ impl Document {
             }
         }
         if name.eq_ignore_ascii_case("checked") || name.eq_ignore_ascii_case("form") {
+            if name.eq_ignore_ascii_case("checked")
+                && previously_checked != self.has_element_attribute(id, "checked")?
+            {
+                self.clear_clean_radio_unchecked_override(id);
+            }
             if name.eq_ignore_ascii_case("form") {
                 self.update_form_owner_reference(id, was_radio, previous_form_reference.as_deref());
             }
@@ -1294,10 +1354,272 @@ impl Document {
         let state = checkedness_state(&self.checkedness_states, id.index());
         match state {
             CHECKEDNESS_CLEAN => Some(has_checked_attribute(element)),
-            CHECKEDNESS_DIRTY_UNCHECKED => Some(false),
+            CHECKEDNESS_DIRTY_UNCHECKED | CHECKEDNESS_CLEAN_UNCHECKED => Some(false),
             CHECKEDNESS_DIRTY_CHECKED => Some(true),
             _ => None,
         }
+    }
+
+    /// Resets supported text controls and checkable inputs owned by a form.
+    ///
+    /// The caller is responsible for dispatching the cancelable `reset` event first. Controls
+    /// are collected in tree order, including connected controls with an explicit `form` owner.
+    /// Failed bounds checks leave all control values and checkedness unchanged.
+    pub fn reset_form_controls(&mut self, form_id: NodeId) -> Result<bool, DomError> {
+        let form_node = self
+            .nodes
+            .get(form_id.index())
+            .ok_or(DomError::InvalidNode)?;
+        if !matches!(form_node.kind(), NodeKind::Element(element)
+            if element.tag_name.eq_ignore_ascii_case("form"))
+        {
+            return Ok(false);
+        }
+        let tree_root = self.tree_root(form_id).ok_or(DomError::InvalidNode)?;
+
+        let controls = {
+            let mut first_element_by_id = HashMap::<&str, NodeId>::new();
+            first_element_by_id
+                .try_reserve(self.nodes.len())
+                .map_err(|_| DomError::FormResetCapacityExceeded)?;
+            let mut current = Some(tree_root);
+            while let Some(id) = current {
+                if let Some(NodeKind::Element(element)) = self.node(id).map(Node::kind) {
+                    if let Some(value) = element_attribute_value(element, "id") {
+                        first_element_by_id.entry(value).or_insert(id);
+                    }
+                }
+                current = self.next_node_within_subtree(id, tree_root);
+            }
+
+            let mut pending = Vec::new();
+            pending
+                .try_reserve(self.nodes.len())
+                .map_err(|_| DomError::FormResetCapacityExceeded)?;
+            let mut radio_winners = HashMap::<(RadioGroupScope, &str), NodeId>::new();
+            radio_winners
+                .try_reserve(self.nodes.len())
+                .map_err(|_| DomError::FormResetCapacityExceeded)?;
+            current = Some(tree_root);
+            while let Some(id) = current {
+                let Some(NodeKind::Element(element)) = self.node(id).map(Node::kind) else {
+                    current = self.next_node_within_subtree(id, tree_root);
+                    continue;
+                };
+                if self.form_owner_for_reset(id, tree_root, &first_element_by_id) == Some(form_id) {
+                    if is_textarea(element) {
+                        pending.push(PendingFormResetControl {
+                            node: id,
+                            kind: PendingFormResetKind::TextareaValue,
+                        });
+                    } else if is_text_input(element) {
+                        pending.push(PendingFormResetControl {
+                            node: id,
+                            kind: PendingFormResetKind::TextInputValue,
+                        });
+                    } else if is_checkbox_input(element) {
+                        pending.push(PendingFormResetControl {
+                            node: id,
+                            kind: PendingFormResetKind::Checkbox,
+                        });
+                    } else if is_radio_input(element) {
+                        let default_checked = has_checked_attribute(element);
+                        let group =
+                            self.radio_group_key(id)
+                                .map(|(group_tree_root, form_owner, name)| {
+                                    (
+                                        RadioGroupScope {
+                                            tree_root: group_tree_root,
+                                            form_owner,
+                                        },
+                                        name,
+                                    )
+                                });
+                        if default_checked {
+                            if let Some(group) = group {
+                                radio_winners.insert(group, id);
+                            }
+                        }
+                        pending.push(PendingFormResetControl {
+                            node: id,
+                            kind: PendingFormResetKind::Radio {
+                                default_checked,
+                                group,
+                            },
+                        });
+                    }
+                }
+                current = self.next_node_within_subtree(id, tree_root);
+            }
+
+            let mut controls = Vec::new();
+            controls
+                .try_reserve(pending.len())
+                .map_err(|_| DomError::FormResetCapacityExceeded)?;
+            for control in pending {
+                let kind = match control.kind {
+                    PendingFormResetKind::TextInputValue => FormResetKind::TextInputValue,
+                    PendingFormResetKind::TextareaValue => FormResetKind::TextareaValue,
+                    PendingFormResetKind::Checkbox => FormResetKind::Checkbox {
+                        state: CHECKEDNESS_CLEAN,
+                    },
+                    PendingFormResetKind::Radio {
+                        default_checked,
+                        group,
+                    } => {
+                        let checked = default_checked
+                            && group
+                                .is_none_or(|key| radio_winners.get(&key) == Some(&control.node));
+                        FormResetKind::Radio {
+                            state: if default_checked && !checked {
+                                CHECKEDNESS_CLEAN_UNCHECKED
+                            } else {
+                                CHECKEDNESS_CLEAN
+                            },
+                            checked,
+                        }
+                    }
+                };
+                controls.push(FormResetControl {
+                    node: control.node,
+                    kind,
+                });
+            }
+            controls
+        };
+
+        let mut mutation_count = 0usize;
+        let mut textarea_revision_count = 0usize;
+        let mut checkedness_changes = false;
+        let mut next_string_payload_bytes = self.string_payload_bytes;
+        let mut next_value_capacity_bytes = self.text_input_value_buffer_capacity_bytes;
+        for control in &controls {
+            match control.kind {
+                FormResetKind::TextInputValue | FormResetKind::TextareaValue => {
+                    if let Some(value) = self
+                        .text_input_values
+                        .get(control.node.index())
+                        .and_then(Option::as_ref)
+                    {
+                        next_string_payload_bytes = next_string_payload_bytes
+                            .checked_sub(value.len())
+                            .ok_or(DomError::FormResetCapacityExceeded)?;
+                        next_value_capacity_bytes = next_value_capacity_bytes
+                            .checked_sub(value.capacity())
+                            .ok_or(DomError::FormResetCapacityExceeded)?;
+                        mutation_count = mutation_count
+                            .checked_add(1)
+                            .ok_or(DomError::FormResetCapacityExceeded)?;
+                        if matches!(control.kind, FormResetKind::TextareaValue) {
+                            textarea_revision_count += 1;
+                        }
+                    }
+                }
+                FormResetKind::Checkbox { state } => {
+                    if checkedness_state(&self.checkedness_states, control.node.index()) != state {
+                        mutation_count = mutation_count
+                            .checked_add(1)
+                            .ok_or(DomError::FormResetCapacityExceeded)?;
+                        checkedness_changes = true;
+                    }
+                }
+                FormResetKind::Radio { state, .. } => {
+                    if checkedness_state(&self.checkedness_states, control.node.index()) != state {
+                        mutation_count = mutation_count
+                            .checked_add(1)
+                            .ok_or(DomError::FormResetCapacityExceeded)?;
+                        checkedness_changes = true;
+                    }
+                }
+            }
+        }
+        if mutation_count == 0 {
+            return Ok(true);
+        }
+        let mutation_count =
+            u64::try_from(mutation_count).map_err(|_| DomError::FormResetCapacityExceeded)?;
+        let final_revision = self
+            .mutation_revision
+            .checked_add(mutation_count)
+            .ok_or(DomError::MutationRevisionExhausted)?;
+        let mut revision = self.mutation_revision;
+
+        if checkedness_changes {
+            let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
+            self.checkedness_states
+                .try_reserve(state_bytes.saturating_sub(self.checkedness_states.len()))
+                .map_err(|_| DomError::FormResetCapacityExceeded)?;
+        }
+        if textarea_revision_count > 0 {
+            if let Some(revisions) = self.textarea_value_revisions.as_mut() {
+                revisions
+                    .values
+                    .try_reserve(textarea_revision_count)
+                    .map_err(|_| DomError::FormResetCapacityExceeded)?;
+            } else {
+                let mut revisions = Box::<TextareaValueRevisions>::default();
+                revisions
+                    .values
+                    .try_reserve(textarea_revision_count)
+                    .map_err(|_| DomError::FormResetCapacityExceeded)?;
+                self.textarea_value_revisions = Some(revisions);
+            }
+        }
+        if checkedness_changes {
+            self.checkedness_states
+                .resize(self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE), 0);
+        }
+
+        for control in &controls {
+            if matches!(control.kind, FormResetKind::Radio { .. })
+                && self.input_checkedness(control.node) == Some(true)
+            {
+                self.remove_checked_radio_group_index_for_node(control.node);
+            }
+        }
+        for control in &controls {
+            let state = match control.kind {
+                FormResetKind::TextInputValue | FormResetKind::TextareaValue => {
+                    let Some(value) = self
+                        .text_input_values
+                        .get_mut(control.node.index())
+                        .and_then(Option::take)
+                    else {
+                        continue;
+                    };
+                    self.string_payload_bytes -= value.len();
+                    self.text_input_value_buffer_capacity_bytes -= value.capacity();
+                    if matches!(control.kind, FormResetKind::TextareaValue) {
+                        revision += 1;
+                        self.textarea_value_revisions
+                            .as_mut()
+                            .expect("textarea reset revisions were preflighted")
+                            .values
+                            .insert(control.node, revision);
+                    } else {
+                        revision += 1;
+                    }
+                    self.reset_text_control_caret(control.node);
+                    self.mutation_revision = revision;
+                    continue;
+                }
+                FormResetKind::Checkbox { state } | FormResetKind::Radio { state, .. } => state,
+            };
+            if checkedness_state(&self.checkedness_states, control.node.index()) != state {
+                set_checkedness_state(&mut self.checkedness_states, control.node.index(), state);
+                revision += 1;
+                self.mutation_revision = revision;
+            }
+        }
+        debug_assert_eq!(revision, final_revision);
+        self.string_payload_bytes = next_string_payload_bytes;
+        self.text_input_value_buffer_capacity_bytes = next_value_capacity_bytes;
+        for control in &controls {
+            if matches!(control.kind, FormResetKind::Radio { checked: true, .. }) {
+                self.normalize_checked_radio_group(control.node);
+            }
+        }
+        Ok(true)
     }
 
     /// Returns the supported radio group's tree root, form owner and nonempty name.
@@ -2734,7 +3056,7 @@ impl Document {
             .input_checkedness(id)
             .expect("checkbox inputs expose checkedness");
         let state = checkedness_state(&self.checkedness_states, id.index());
-        if state != CHECKEDNESS_CLEAN && current == checked {
+        if checkedness_is_dirty(state) && current == checked {
             return Ok(false);
         }
 
@@ -2772,7 +3094,7 @@ impl Document {
             .input_checkedness(id)
             .expect("radio inputs expose checkedness");
         let state = checkedness_state(&self.checkedness_states, id.index());
-        if state != CHECKEDNESS_CLEAN && current == checked {
+        if checkedness_is_dirty(state) && current == checked {
             if !checked {
                 return Ok(false);
             }
@@ -3457,6 +3779,35 @@ impl Document {
         })
     }
 
+    fn form_owner_for_reset(
+        &self,
+        id: NodeId,
+        tree_root: NodeId,
+        first_element_by_id: &HashMap<&str, NodeId>,
+    ) -> Option<NodeId> {
+        if tree_root != self.root() {
+            return self.nearest_ancestor_form(id);
+        }
+        let NodeKind::Element(element) = self.node(id)?.kind() else {
+            return None;
+        };
+        if is_radio_input(element) {
+            return self.radio_form_owner(id, tree_root);
+        }
+        let Some(reference) = element_attribute_value(element, "form") else {
+            return self.nearest_ancestor_form(id);
+        };
+        if reference.is_empty() {
+            return None;
+        }
+        let owner = *first_element_by_id.get(reference)?;
+        self.node(owner).and_then(|node| {
+            matches!(node.kind(), NodeKind::Element(element)
+                if element.tag_name.eq_ignore_ascii_case("form"))
+            .then_some(owner)
+        })
+    }
+
     fn first_element_with_id(&self, expected_id: &str) -> Option<NodeId> {
         let root = self.root();
         let mut current = Some(root);
@@ -3656,6 +4007,23 @@ impl Document {
             state.textarea_scroll_top_visual_line = None;
         }
         self.store_text_input_selection_anchor_offset(id, None);
+    }
+
+    fn reset_text_control_caret(&mut self, id: NodeId) {
+        if let Some(state) = self.text_input_caret_states.get_mut(id.index()) {
+            state.offset = None;
+            state.selection_anchor = None;
+            state.preferred_vertical_column = None;
+            state.preferred_vertical_x_bits = None;
+            state.textarea_scroll_top_visual_line = None;
+            state.selection_direction = TextInputSelectionDirection::None;
+        }
+    }
+
+    fn clear_clean_radio_unchecked_override(&mut self, id: NodeId) {
+        if checkedness_state(&self.checkedness_states, id.index()) == CHECKEDNESS_CLEAN_UNCHECKED {
+            set_checkedness_state(&mut self.checkedness_states, id.index(), CHECKEDNESS_CLEAN);
+        }
     }
 
     fn reset_clean_textarea_carets_for_ancestors(&mut self, mut current: Option<NodeId>) {
@@ -3930,6 +4298,13 @@ fn checkedness_state(states: &[u8], node_index: usize) -> u8 {
         .map_or(CHECKEDNESS_CLEAN, |byte| {
             (byte >> ((node_index % CHECKEDNESS_STATES_PER_BYTE) * 2)) & CHECKEDNESS_STATE_MASK
         })
+}
+
+fn checkedness_is_dirty(state: u8) -> bool {
+    matches!(
+        state,
+        CHECKEDNESS_DIRTY_UNCHECKED | CHECKEDNESS_DIRTY_CHECKED
+    )
 }
 
 fn set_checkedness_state(states: &mut [u8], node_index: usize, state: u8) {
@@ -7900,6 +8275,320 @@ mod tests {
             Ok(true)
         );
         assert_eq!(document.input_checkedness(unnamed_first), Some(true));
+    }
+
+    #[test]
+    fn form_reset_restores_current_defaults_and_clears_dirty_control_state() {
+        let mut document = Document::new();
+        let form = document
+            .create_element("form", vec![Attribute::new("id", "account")])
+            .unwrap();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "initial"),
+                ],
+            )
+            .unwrap();
+        let checkbox = document
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        let first_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let second_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                ],
+            )
+            .unwrap();
+        let textarea = document.create_element("textarea", vec![]).unwrap();
+        let textarea_default = document.create_text("first\r\nline").unwrap();
+        document.append_child(document.root(), form).unwrap();
+        for control in [input, checkbox, first_radio, second_radio, textarea] {
+            document.append_child(form, control).unwrap();
+        }
+        document.append_child(textarea, textarea_default).unwrap();
+
+        document.set_text_input_value(input, "live").unwrap();
+        document
+            .set_element_attribute(input, "value", "new\r\ndefault")
+            .unwrap();
+        document
+            .set_element_boolean_attribute(checkbox, "checked", true)
+            .unwrap();
+        document.set_checkbox_checkedness(checkbox, false).unwrap();
+        document.set_radio_checkedness(second_radio, true).unwrap();
+        document.set_textarea_value(textarea, "edited").unwrap();
+        document
+            .set_text_node_data(textarea_default, "new\r\ndefault")
+            .unwrap();
+        document
+            .set_text_input_selection_offsets(input, 1, 3)
+            .unwrap();
+        document
+            .set_text_input_selection_offsets(textarea, 1, 4)
+            .unwrap();
+        let textarea_revision_before_reset = document.textarea_value_revision(textarea).unwrap();
+        let stats_before_reset = document.memory_stats();
+        let dirty_value_capacity = [input, textarea]
+            .into_iter()
+            .map(|id| {
+                document.text_input_values[id.index()]
+                    .as_ref()
+                    .unwrap()
+                    .capacity()
+            })
+            .sum::<usize>();
+
+        assert_eq!(document.reset_form_controls(form), Ok(true));
+
+        assert_eq!(
+            document.text_input_value(input).as_deref(),
+            Some("newdefault")
+        );
+        assert_eq!(
+            document.textarea_value(textarea).as_deref(),
+            Some("new\ndefault")
+        );
+        assert_eq!(document.input_checkedness(checkbox), Some(true));
+        assert_eq!(document.input_checkedness(first_radio), Some(true));
+        assert_eq!(document.input_checkedness(second_radio), Some(false));
+        assert_eq!(document.text_input_caret_offset(input), Some(0));
+        assert_eq!(document.text_input_caret_offset(textarea), Some(0));
+        assert_eq!(document.text_input_selection_range(input), None);
+        assert_eq!(document.text_input_selection_range(textarea), None);
+        assert!(
+            document.textarea_value_revision(textarea).unwrap() > textarea_revision_before_reset
+        );
+        assert_eq!(
+            document.memory_stats().string_payload_bytes,
+            stats_before_reset.string_payload_bytes - "live".len() - "edited".len()
+        );
+        assert_eq!(
+            document
+                .memory_stats()
+                .text_input_value_buffer_capacity_bytes,
+            stats_before_reset.text_input_value_buffer_capacity_bytes - dirty_value_capacity
+        );
+
+        document
+            .set_element_boolean_attribute(checkbox, "checked", false)
+            .unwrap();
+        assert_eq!(document.input_checkedness(checkbox), Some(false));
+        document
+            .set_element_boolean_attribute(checkbox, "checked", true)
+            .unwrap();
+        assert_eq!(document.input_checkedness(checkbox), Some(true));
+    }
+
+    #[test]
+    fn form_reset_resolves_explicit_owners_and_does_not_fall_back_for_bad_references() {
+        let mut document = Document::new();
+        let form = document
+            .create_element("form", vec![Attribute::new("id", "primary")])
+            .unwrap();
+        let other_form = document
+            .create_element("form", vec![Attribute::new("id", "other")])
+            .unwrap();
+        let duplicate_id_blocker = document
+            .create_element("div", vec![Attribute::new("id", "shadowed")])
+            .unwrap();
+        let shadowed_form = document
+            .create_element("form", vec![Attribute::new("id", "shadowed")])
+            .unwrap();
+        let external_owner = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("form", "primary"),
+                    Attribute::new("value", "owner-default"),
+                ],
+            )
+            .unwrap();
+        let invalid_reference = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("form", "missing"),
+                    Attribute::new("value", "invalid-default"),
+                ],
+            )
+            .unwrap();
+        let other_owner = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("form", "other"),
+                    Attribute::new("value", "other-default"),
+                ],
+            )
+            .unwrap();
+        let inherited = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "nested"),
+                ],
+            )
+            .unwrap();
+        let unrelated = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "other"),
+                ],
+            )
+            .unwrap();
+        let shadowed_owner = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("form", "shadowed"),
+                    Attribute::new("value", "shadowed-default"),
+                ],
+            )
+            .unwrap();
+        let nested = document.create_element("div", vec![]).unwrap();
+        document
+            .append_child(document.root(), duplicate_id_blocker)
+            .unwrap();
+        document.append_child(document.root(), form).unwrap();
+        document.append_child(document.root(), other_form).unwrap();
+        document
+            .append_child(document.root(), shadowed_form)
+            .unwrap();
+        document
+            .append_child(document.root(), external_owner)
+            .unwrap();
+        document
+            .append_child(document.root(), invalid_reference)
+            .unwrap();
+        document.append_child(document.root(), other_owner).unwrap();
+        document
+            .append_child(document.root(), shadowed_owner)
+            .unwrap();
+        document.append_child(form, nested).unwrap();
+        document.append_child(nested, inherited).unwrap();
+        document.append_child(other_form, unrelated).unwrap();
+        for input in [
+            external_owner,
+            invalid_reference,
+            other_owner,
+            inherited,
+            unrelated,
+            shadowed_owner,
+        ] {
+            document.set_text_input_value(input, "live").unwrap();
+        }
+
+        assert_eq!(document.reset_form_controls(form), Ok(true));
+        assert_eq!(
+            document.text_input_value(external_owner).as_deref(),
+            Some("owner-default")
+        );
+        assert_eq!(
+            document.text_input_value(inherited).as_deref(),
+            Some("nested")
+        );
+        for unchanged in [invalid_reference, other_owner, unrelated] {
+            assert_eq!(
+                document.text_input_value(unchanged).as_deref(),
+                Some("live")
+            );
+        }
+        assert_eq!(document.reset_form_controls(shadowed_form), Ok(true));
+        assert_eq!(
+            document.text_input_value(shadowed_owner).as_deref(),
+            Some("live")
+        );
+    }
+
+    #[test]
+    fn form_reset_keeps_conflicting_radio_defaults_clean_and_exclusive() {
+        let mut document = Document::new();
+        let form = document.create_element("form", vec![]).unwrap();
+        let first = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let last = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), form).unwrap();
+        document.append_child(form, first).unwrap();
+        document.append_child(form, last).unwrap();
+        document.set_radio_checkedness(first, false).unwrap();
+
+        assert_eq!(document.reset_form_controls(form), Ok(true));
+        assert_eq!(document.input_checkedness(first), Some(false));
+        assert_eq!(document.input_checkedness(last), Some(true));
+
+        document.remove_element_attribute(first, "checked").unwrap();
+        document
+            .set_element_boolean_attribute(first, "checked", true)
+            .unwrap();
+        assert_eq!(document.input_checkedness(first), Some(true));
+        assert_eq!(document.input_checkedness(last), Some(false));
+    }
+
+    #[test]
+    fn form_reset_rejects_revision_exhaustion_without_partial_control_changes() {
+        let mut document = Document::new();
+        let form = document.create_element("form", vec![]).unwrap();
+        let input = document
+            .create_element("input", vec![Attribute::new("type", "text")])
+            .unwrap();
+        let checkbox = document
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        document.append_child(document.root(), form).unwrap();
+        document.append_child(form, input).unwrap();
+        document.append_child(form, checkbox).unwrap();
+        document.set_text_input_value(input, "live").unwrap();
+        document.set_checkbox_checkedness(checkbox, true).unwrap();
+        document.mutation_revision = u64::MAX - 1;
+        let before_stats = document.memory_stats();
+
+        assert_eq!(
+            document.reset_form_controls(form),
+            Err(DomError::MutationRevisionExhausted)
+        );
+        assert_eq!(document.text_input_value(input).as_deref(), Some("live"));
+        assert_eq!(document.input_checkedness(checkbox), Some(true));
+        assert_eq!(document.memory_stats(), before_stats);
+        assert_eq!(document.mutation_revision(), u64::MAX - 1);
     }
 
     #[test]
