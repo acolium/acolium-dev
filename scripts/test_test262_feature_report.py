@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from test262_feature_report import (
+    BUCKETS,
     FeatureBucket,
     configured_features,
     feature_section,
@@ -15,6 +16,27 @@ from test262_feature_report import (
 
 
 class Test262FeatureReportTests(unittest.TestCase):
+    def test_set_composition_buckets_cover_each_method(self):
+        methods = {
+            "difference",
+            "intersection",
+            "isDisjointFrom",
+            "isSubsetOf",
+            "isSupersetOf",
+            "symmetricDifference",
+            "union",
+        }
+        set_buckets = [bucket for bucket in BUCKETS if bucket.test262_tag == "set-methods"]
+
+        self.assertEqual(
+            {bucket.label for bucket in set_buckets},
+            {f"Set.prototype.{method}" for method in methods},
+        )
+        self.assertEqual(
+            {path for bucket in set_buckets for path in bucket.paths},
+            {f"built-ins/Set/prototype/{method}" for method in methods},
+        )
+
     def test_parse_inline_and_yaml_sequence_features(self):
         inline = "/*---\nfeatures: [Map, upsert]\n---*/\nMap.prototype.getOrInsert"
         sequence = "/*---\nfeatures:\n  - Array.fromAsync\n  - async-functions\n---*/\n"

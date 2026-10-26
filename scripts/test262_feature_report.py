@@ -90,6 +90,48 @@ BUCKETS = (
         "json-parse-with-source",
         ("built-ins/JSON/rawJSON", "built-ins/JSON/isRawJSON"),
     ),
+    FeatureBucket(
+        "set-difference",
+        "Set.prototype.difference",
+        "set-methods",
+        ("built-ins/Set/prototype/difference",),
+    ),
+    FeatureBucket(
+        "set-intersection",
+        "Set.prototype.intersection",
+        "set-methods",
+        ("built-ins/Set/prototype/intersection",),
+    ),
+    FeatureBucket(
+        "set-is-disjoint-from",
+        "Set.prototype.isDisjointFrom",
+        "set-methods",
+        ("built-ins/Set/prototype/isDisjointFrom",),
+    ),
+    FeatureBucket(
+        "set-is-subset-of",
+        "Set.prototype.isSubsetOf",
+        "set-methods",
+        ("built-ins/Set/prototype/isSubsetOf",),
+    ),
+    FeatureBucket(
+        "set-is-superset-of",
+        "Set.prototype.isSupersetOf",
+        "set-methods",
+        ("built-ins/Set/prototype/isSupersetOf",),
+    ),
+    FeatureBucket(
+        "set-symmetric-difference",
+        "Set.prototype.symmetricDifference",
+        "set-methods",
+        ("built-ins/Set/prototype/symmetricDifference",),
+    ),
+    FeatureBucket(
+        "set-union",
+        "Set.prototype.union",
+        "set-methods",
+        ("built-ins/Set/prototype/union",),
+    ),
 )
 
 

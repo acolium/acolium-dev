@@ -2202,6 +2202,66 @@ mod tests {
     }
 
     #[test]
+    fn runs_es2026_set_composition_methods_through_the_runtime_api() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                    const left = new Set([1, 2, 3]);
+                    const right = new Set([3, 4]);
+                    return [
+                        [...left.union(right)].join(','),
+                        [...left.intersection(right)].join(','),
+                        [...left.difference(right)].join(','),
+                        [...left.symmetricDifference(right)].join(','),
+                        left.isSubsetOf(new Set([1, 2, 3, 4])),
+                        left.isSupersetOf(new Set([1, 2])),
+                        left.isDisjointFrom(new Set([4, 5])),
+                    ].join('|');
+                })()"#
+            ),
+            Ok(ScriptValue::String(
+                "1,2,3,4|3|1,2|1,2,4|true|true|true".into()
+            ))
+        );
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                    const setLike = {
+                        size: 4,
+                        has(value) {
+                            if (this !== setLike) throw new Error('incorrect has receiver');
+                            return value === 2 || value === 3 || value === 4 || value === 5;
+                        },
+                        keys() {
+                            if (this !== setLike) throw new Error('incorrect keys receiver');
+                            return [3, 2, 4, 5][Symbol.iterator]();
+                        },
+                    };
+                    const left = new Set([1, 2, 3]);
+                    const list = value => [...value].join(',');
+                    return [
+                        list(left.union(setLike)),
+                        list(left.intersection(setLike)),
+                        list(left.difference(setLike)),
+                        list(left.symmetricDifference(setLike)),
+                        new Set([2, 3]).isSubsetOf(setLike),
+                        left.isSubsetOf(setLike),
+                        new Set([1, 2, 3, 4, 5]).isSupersetOf(setLike),
+                        new Set([9]).isDisjointFrom(setLike),
+                        new Set([1, 2, 3, 4, 5]).isDisjointFrom(setLike),
+                    ].join('|');
+                })()"#
+            ),
+            Ok(ScriptValue::String(
+                "1,2,3,4,5|2,3|1|1,4,5|true|false|true|true|false".into()
+            ))
+        );
+    }
+
+    #[test]
     fn dropping_runtime_releases_fixture_state() {
         let mut first = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         assert_eq!(
