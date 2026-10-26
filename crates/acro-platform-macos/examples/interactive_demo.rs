@@ -1237,15 +1237,24 @@ mod demo {
                             effects.redraw = self.refresh_address_chrome(font)?;
                         }
                     } else if self.chrome_focus.is_none() {
-                        effects.page_task = self.focused_text_input_target().map(|target| {
-                            BrowserTaskEvent::TextInput {
+                        effects.page_task = if let Some(target) = self.focused_text_input_target() {
+                            Some(BrowserTaskEvent::TextInput {
                                 target,
                                 text,
                                 commit_id,
                                 chunk_index,
                                 chunk_count,
-                            }
-                        });
+                            })
+                        } else if chunk_index == 0 && chunk_count == 1 && !text.is_empty() {
+                            self.focused_listbox_target().map(|target| {
+                                BrowserTaskEvent::ListboxTypeahead {
+                                    target,
+                                    prefix: text,
+                                }
+                            })
+                        } else {
+                            None
+                        };
                     }
                 }
                 PlatformEvent::RedrawRequested { .. } | PlatformEvent::CloseRequested { .. } => {}
@@ -2238,6 +2247,14 @@ mod demo {
             self.keyboard.focused_target().filter(|target| {
                 self.page_focus_kind_for_target(*target) == Some(PageFocusKind::TextInput)
             })
+        }
+
+        fn focused_listbox_target(&self) -> Option<acro_foundation::NodeId> {
+            let target = self.keyboard.focused_target()?;
+            let (_, document) = self.retained_document.as_ref()?;
+            (self.page_focus_kind_for_target(target) == Some(PageFocusKind::Select)
+                && document.select_is_listbox(target) == Some(true))
+            .then_some(target)
         }
 
         fn focusable_control_kind(&self, target: acro_foundation::NodeId) -> Option<PageFocusKind> {
@@ -4376,7 +4393,10 @@ mod demo {
                         client_position.x,
                         client_position.y,
                     )),
-                    BrowserTaskEvent::TextInput { .. } => PageTaskDispatchOutcome::default(),
+                    BrowserTaskEvent::TextInput { .. }
+                    | BrowserTaskEvent::ListboxTypeahead { .. } => {
+                        PageTaskDispatchOutcome::default()
+                    }
                     BrowserTaskEvent::PointerMove {
                         target,
                         client_position,
@@ -4859,7 +4879,8 @@ mod demo {
         fn text_input_allowed(&self) -> bool {
             self.model.chrome_focus == Some(ChromeControl::Address)
                 || (self.model.chrome_focus.is_none()
-                    && self.model.focused_text_input_target().is_some())
+                    && (self.model.focused_text_input_target().is_some()
+                        || self.model.focused_listbox_target().is_some()))
         }
 
         fn window_created(&mut self, window: Arc<MacWindow>) {
@@ -6330,6 +6351,19 @@ mod demo {
             target
         }
 
+        fn focus_fixture_keyboard_listbox(model: &mut DemoModel) -> NodeId {
+            let target = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-listbox",
+            )
+            .expect("the listbox fixture control is visible");
+            model
+                .keyboard
+                .set_focused_target(&model.scene, Some(target));
+            assert_eq!(model.keyboard.focused_target(), Some(target));
+            target
+        }
+
         fn focus_fixture_keyboard_textarea(model: &mut DemoModel) -> NodeId {
             let target = model
                 .fixture_keyboard_textarea()
@@ -6655,7 +6689,7 @@ mod demo {
         }
 
         #[test]
-        fn committed_text_is_forwarded_only_to_the_focused_fixture_input() {
+        fn committed_text_routes_to_the_focused_supported_control() {
             let mut model = rendered_model(800.0);
             let window = WindowId::new(1);
             let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("東京")
@@ -6698,6 +6732,63 @@ mod demo {
                     chunk_count: 1,
                 }),
             );
+
+            let listbox = focus_fixture_keyboard_listbox(&mut model);
+            assert_eq!(
+                model.event(event, &TestMeasurer).unwrap().page_task,
+                Some(BrowserTaskEvent::ListboxTypeahead {
+                    target: listbox,
+                    prefix: text,
+                }),
+                "the complete single-chunk commit is routed to a focused listbox",
+            );
+            let first_chunk_of_multichunk_commit = PlatformEvent::TextInput {
+                window,
+                text,
+                commit_id: 1,
+                chunk_index: 0,
+                chunk_count: 2,
+            };
+            assert_eq!(
+                model
+                    .event(first_chunk_of_multichunk_commit, &TestMeasurer)
+                    .unwrap()
+                    .page_task,
+                None,
+                "a partial commit is not treated as a complete type-ahead prefix",
+            );
+            let later_chunk = PlatformEvent::TextInput {
+                window,
+                text,
+                commit_id: 1,
+                chunk_index: 1,
+                chunk_count: 2,
+            };
+            assert_eq!(
+                model.event(later_chunk, &TestMeasurer).unwrap().page_task,
+                None,
+                "a later chunk does not start a new type-ahead task",
+            );
+            model.chrome_focus = Some(ChromeControl::Back);
+            assert_eq!(
+                model.event(event, &TestMeasurer).unwrap().page_task,
+                None,
+                "browser chrome focus blocks page type-ahead",
+            );
+        }
+
+        #[test]
+        fn native_text_input_is_enabled_for_a_focused_listbox() {
+            let mut model = rendered_model(800.0);
+            focus_fixture_keyboard_listbox(&mut model);
+            let mut application = InteractiveDemo {
+                model,
+                ..InteractiveDemo::default()
+            };
+
+            assert!(MacWindowHandler::text_input_allowed(&application));
+            application.model.chrome_focus = Some(ChromeControl::Back);
+            assert!(!MacWindowHandler::text_input_allowed(&application));
         }
 
         #[test]
@@ -12321,6 +12412,128 @@ mod demo {
                     .copy_selection(&application.model.scene)
                     .as_deref(),
                 Some(selected_page_text.as_str())
+            );
+
+            let letter_keydown = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Other,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_keydown_task
+                .expect("a focused listbox receives the keydown before committed text");
+            assert!(matches!(
+                letter_keydown,
+                BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::Other,
+                    ..
+                } if target == select
+            ));
+            application.submit_page_task(letter_keydown);
+            apply_next_worker_snapshot(&mut application, &wake_receiver);
+
+            let committed_text = PlatformEvent::TextInput {
+                window: WindowId::new(1),
+                text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("M")
+                    .expect("one committed character fits the platform payload"),
+                commit_id: 1,
+                chunk_index: 0,
+                chunk_count: 1,
+            };
+            let typeahead = application
+                .model
+                .event(committed_text, &TestMeasurer)
+                .unwrap()
+                .page_task
+                .expect("focused listbox receives committed text");
+            assert_eq!(
+                typeahead,
+                BrowserTaskEvent::ListboxTypeahead {
+                    target: select,
+                    prefix: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("M")
+                        .unwrap(),
+                }
+            );
+            application.submit_page_task(typeahead);
+            apply_next_worker_snapshot(&mut application, &wake_receiver);
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(document.select_selected_index(select), Some(0));
+            assert_eq!(document.select_value(select).as_deref(), Some("morning"));
+            assert_eq!(
+                application
+                    .model
+                    .styles
+                    .as_ref()
+                    .unwrap()
+                    .get(morning)
+                    .background,
+                acro_style::Color::rgb(191, 219, 254)
+            );
+            assert_eq!(
+                fixture_status_text(&application.model),
+                "Listbox change: morning (0)"
+            );
+            assert_eq!(
+                application
+                    .model
+                    .text
+                    .copy_selection(&application.model.scene)
+                    .as_deref(),
+                Some(selected_page_text.as_str())
+            );
+
+            let next_letter_keydown = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Other,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_keydown_task
+                .expect("the next character also receives a focused-listbox keydown");
+            application.submit_page_task(next_letter_keydown);
+            apply_next_worker_snapshot(&mut application, &wake_receiver);
+            let next_typeahead = application
+                .model
+                .event(
+                    PlatformEvent::TextInput {
+                        window: WindowId::new(1),
+                        text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("E")
+                            .expect("one committed character fits the platform payload"),
+                        commit_id: 2,
+                        chunk_index: 0,
+                        chunk_count: 1,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_task
+                .expect("the next committed character reaches the focused listbox");
+            application.submit_page_task(next_typeahead);
+            apply_next_worker_snapshot(&mut application, &wake_receiver);
+            assert_eq!(
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .unwrap()
+                    .1
+                    .select_selected_index(select),
+                Some(2)
+            );
+            assert_eq!(
+                fixture_status_text(&application.model),
+                "Listbox change: evening (2)"
             );
 
             application

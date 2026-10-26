@@ -92,7 +92,8 @@ impl PageDispatchDiagnosticsHandle {
             BrowserTaskEvent::KeyboardActivate { .. } => &mut counters.click_dispatch_errors,
             BrowserTaskEvent::KeyDown { .. }
             | BrowserTaskEvent::KeyUp { .. }
-            | BrowserTaskEvent::TextInput { .. } => &mut counters.keyboard_dispatch_errors,
+            | BrowserTaskEvent::TextInput { .. }
+            | BrowserTaskEvent::ListboxTypeahead { .. } => &mut counters.keyboard_dispatch_errors,
             BrowserTaskEvent::PointerMove { .. }
             | BrowserTaskEvent::PointerDown { .. }
             | BrowserTaskEvent::PointerUp { .. }
@@ -371,6 +372,55 @@ fn listbox_key_option_index(document: &Document, select: NodeId, key: BrowserKey
     }
 }
 
+fn listbox_typeahead_option_index(
+    document: &Document,
+    select: NodeId,
+    prefix: &str,
+) -> Option<i32> {
+    if prefix.is_empty() || document.select_is_listbox(select) != Some(true) {
+        return None;
+    }
+    let selected_index = document.select_selected_index(select)?;
+    let pass_count = if selected_index < 0 { 1 } else { 2 };
+    for pass in 0..pass_count {
+        for (index, option_id) in document
+            .children(select)
+            .filter(|child| {
+                matches!(document.node(*child).map(|node| node.kind()), Some(NodeKind::Element(option))
+                    if option.tag_name.eq_ignore_ascii_case("option"))
+            })
+            .enumerate()
+        {
+            let index = i32::try_from(index).ok()?;
+            let in_search_range = if selected_index < 0 {
+                true
+            } else if pass == 0 {
+                index > selected_index
+            } else {
+                index <= selected_index
+            };
+            if !in_search_range {
+                continue;
+            }
+            let Some(NodeKind::Element(option)) = document.node(option_id).map(|node| node.kind())
+            else {
+                continue;
+            };
+            if option
+                .attributes
+                .iter()
+                .any(|attribute| attribute.name.eq_ignore_ascii_case("disabled"))
+            {
+                continue;
+            }
+            if document.option_label_starts_with(option_id, prefix) == Some(true) {
+                return Some(index);
+            }
+        }
+    }
+    None
+}
+
 fn set_select_selection_if_changed(
     runtime: &mut ScriptRuntime,
     select: NodeId,
@@ -596,6 +646,7 @@ pub struct PageTaskRunner {
     retired_document: Option<Document>,
     checkpoint: Option<TaskCheckpoint>,
     pending_text_input: PendingTextInputCommits,
+    pending_listbox_typeahead: Option<NodeId>,
     prevented_keyboard_activation: Option<(NodeId, KeyboardActivationKey)>,
     dispatch_diagnostics: PageDispatchDiagnosticsHandle,
 }
@@ -633,6 +684,7 @@ impl PageTaskRunner {
             retired_document: None,
             checkpoint: None,
             pending_text_input: PendingTextInputCommits::default(),
+            pending_listbox_typeahead: None,
             prevented_keyboard_activation: None,
             dispatch_diagnostics,
         })
@@ -710,6 +762,17 @@ impl PageTaskRunner {
                 }
             };
             let suppress_keyboard_activation = self.prepare_keyboard_activation(task.event());
+            let listbox_typeahead_target = match task.event() {
+                BrowserTaskEvent::ListboxTypeahead { target, .. } => self
+                    .pending_listbox_typeahead
+                    .take()
+                    .filter(|pending_target| *pending_target == target)
+                    .map(|_| target),
+                _ => {
+                    self.pending_listbox_typeahead = None;
+                    None
+                }
+            };
             if !matches!(task.event(), BrowserTaskEvent::TextInput { .. }) {
                 self.pending_text_input.clear();
             }
@@ -756,7 +819,8 @@ impl PageTaskRunner {
                 | BrowserTaskEvent::PointerUp { target, .. }
                 | BrowserTaskEvent::SetTextInputCaret { target, .. }
                 | BrowserTaskEvent::SetTextInputSelection { target, .. }
-                | BrowserTaskEvent::TextInput { target, .. } => Some(target),
+                | BrowserTaskEvent::TextInput { target, .. }
+                | BrowserTaskEvent::ListboxTypeahead { target, .. } => Some(target),
                 BrowserTaskEvent::Select { .. } | BrowserTaskEvent::Timer { .. } => None,
             };
             let disabled_form_control_task = form_control_target.is_some_and(|target| {
@@ -1077,6 +1141,22 @@ impl PageTaskRunner {
             let keydown_default_allowed = !dispatch_outcome
                 .keydown
                 .is_some_and(|keydown| keydown.default_prevented);
+            self.pending_listbox_typeahead = match task.event() {
+                BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::Other,
+                    ..
+                } if dispatch_outcome
+                    .keydown
+                    .is_some_and(|keydown| !keydown.default_prevented)
+                    && runtime
+                        .with_document(|document| document.select_is_listbox(target) == Some(true))
+                        .unwrap_or(false) =>
+                {
+                    Some(target)
+                }
+                _ => None,
+            };
             self.prevented_keyboard_activation = match (task.event(), dispatch_outcome.keydown) {
                 (
                     BrowserTaskEvent::KeyDown {
@@ -1352,6 +1432,21 @@ impl PageTaskRunner {
                             })
                             .ok()
                             .flatten(),
+                        BrowserTaskEvent::ListboxTypeahead { target, prefix }
+                            if listbox_typeahead_target == Some(target) =>
+                        {
+                            runtime
+                                .with_document(|document| {
+                                    listbox_typeahead_option_index(
+                                        document,
+                                        target,
+                                        prefix.as_str(),
+                                    )
+                                    .map(|index| (target, index))
+                                })
+                                .ok()
+                                .flatten()
+                        }
                         _ => None,
                     }
                 } else {
@@ -1637,6 +1732,7 @@ impl PageTaskRunner {
 
     fn retire_runtime(&mut self) -> bool {
         self.prevented_keyboard_activation = None;
+        self.pending_listbox_typeahead = None;
         self.pending_text_input.clear();
         let Some(mut runtime) = self.runtime.take() else {
             return self.retired_document.is_some();
@@ -6657,6 +6753,160 @@ mod tests {
                 Ok(Some(expected_index))
             );
         }
+    }
+
+    #[test]
+    fn listbox_typeahead_matches_labels_wraps_and_skips_disabled_options() {
+        let generation = generation();
+        let (mut document, select, first, disabled, third, status_text) =
+            document_with_listbox_and_status();
+        let first_text = document.create_text("Morning").unwrap();
+        let disabled_text = document.create_text("Closed").unwrap();
+        let third_text = document.create_text("Evening").unwrap();
+        document.append_child(first, first_text).unwrap();
+        document.append_child(disabled, disabled_text).unwrap();
+        document.append_child(third, third_text).unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut listeners_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const select = document.getElementById('choices'); const status = document.getElementById('status'); select.addEventListener('input', () => { status.firstChild.data += '|input:' + select.selectedIndex; }); select.addEventListener('change', () => { status.firstChild.data += '|change:' + select.selectedIndex; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, shift } => PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_down_with_outcome(target, key.script_key(), shift),
+                ),
+                _ => PageTaskDispatchOutcome::default(),
+            }
+        };
+
+        for (prefix, expected_index, expected_status) in [
+            ("even", 2, "Ready|input:2|change:2"),
+            ("MOR", 0, "Ready|input:2|change:2|input:0|change:0"),
+            ("mor", 0, "Ready|input:2|change:2|input:0|change:0"),
+            ("x", 0, "Ready|input:2|change:2|input:0|change:0"),
+            ("clo", 0, "Ready|input:2|change:2|input:0|change:0"),
+        ] {
+            let key_task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::KeyDown {
+                    target: select,
+                    key: BrowserKey::Other,
+                    shift: false,
+                },
+            );
+            let typeahead_task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::ListboxTypeahead {
+                    target: select,
+                    prefix: InlineUtf8::try_from_str(prefix).unwrap(),
+                },
+            );
+            enqueue(&mut runner, key_task);
+            enqueue(&mut runner, typeahead_task);
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task: key_task,
+                    jobs_attempted: 0,
+                }
+            );
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task: typeahead_task,
+                    jobs_attempted: 0,
+                }
+            );
+            assert_eq!(
+                runner.with_document(|document| (
+                    document.select_selected_index(select),
+                    document.node(status_text).map(|node| match node.kind() {
+                        NodeKind::Text(text) => text.to_string(),
+                        _ => String::new(),
+                    }),
+                )),
+                Ok((Some(expected_index), Some(expected_status.to_owned())))
+            );
+        }
+    }
+
+    #[test]
+    fn prevented_listbox_keydown_suppresses_committed_text_typeahead() {
+        let generation = generation();
+        let (document, select, _first, _disabled, _third, status_text) =
+            document_with_listbox_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let key_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: select,
+                key: BrowserKey::Other,
+                shift: false,
+            },
+        );
+        let typeahead_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::ListboxTypeahead {
+                target: select,
+                prefix: InlineUtf8::try_from_str("E").unwrap(),
+            },
+        );
+        enqueue(&mut runner, key_task);
+        enqueue(&mut runner, typeahead_task);
+        let mut listener_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            let BrowserTaskEvent::KeyDown { target, key, shift } = task.event() else {
+                return PageTaskDispatchOutcome::default();
+            };
+            if !listener_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "document.getElementById('choices').addEventListener('keydown', event => event.preventDefault()); document.getElementById('choices').addEventListener('input', () => { throw new Error('prevented typeahead changed selection'); }); document.getElementById('choices').addEventListener('change', () => { throw new Error('prevented typeahead changed selection'); });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listener_registered = true;
+            }
+            PageTaskDispatchOutcome::from(runtime.dispatch_key_down_with_outcome(
+                target,
+                key.script_key(),
+                shift,
+            ))
+        };
+
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: key_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: typeahead_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.select_selected_index(select),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((Some(0), Some("Ready".to_owned())))
+        );
     }
 
     #[test]

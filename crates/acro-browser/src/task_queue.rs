@@ -126,6 +126,11 @@ pub enum BrowserTaskEvent {
         key: BrowserKey,
         shift: bool,
     },
+    /// Applies one bounded native text commit to a focused trusted-fixture listbox.
+    ListboxTypeahead {
+        target: NodeId,
+        prefix: InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>,
+    },
     /// Sets a focused text input's insertion caret to a validated grapheme boundary.
     SetTextInputCaret { target: NodeId, offset: u32 },
     /// Sets a text input's selection range to validated grapheme byte offsets.

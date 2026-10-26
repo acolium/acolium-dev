@@ -1546,6 +1546,80 @@ impl Document {
         Some(value)
     }
 
+    /// Returns whether an option's nonempty `label` attribute or collapsed text label starts
+    /// with `prefix`, using ASCII-insensitive matching for ASCII characters.
+    #[must_use]
+    pub fn option_label_starts_with(&self, option_id: NodeId, prefix: &str) -> Option<bool> {
+        let NodeKind::Element(option) = self.node(option_id)?.kind() else {
+            return None;
+        };
+        if !is_option_element(option) {
+            return None;
+        }
+        if prefix.is_empty() {
+            return Some(true);
+        }
+        if let Some(label) =
+            element_attribute_value(option, "label").filter(|label| !label.is_empty())
+        {
+            return Some(
+                label
+                    .get(..prefix.len())
+                    .is_some_and(|label_prefix| label_prefix.eq_ignore_ascii_case(prefix)),
+            );
+        }
+
+        let mut expected = prefix.chars();
+        let mut has_text = false;
+        let mut pending_space = false;
+        let mut current = self.node(option_id)?.first_child();
+        while let Some(node_id) = current {
+            let node = self.node(node_id)?;
+            match node.kind() {
+                NodeKind::Text(text) => {
+                    for character in text.chars() {
+                        if is_ascii_html_whitespace(character) {
+                            pending_space |= has_text;
+                            continue;
+                        }
+                        if pending_space {
+                            let Some(expected_character) = expected.next() else {
+                                return Some(true);
+                            };
+                            if !characters_match_ascii_case_insensitively(expected_character, ' ') {
+                                return Some(false);
+                            }
+                            pending_space = false;
+                            if expected.as_str().is_empty() {
+                                return Some(true);
+                            }
+                        }
+                        has_text = true;
+                        let Some(expected_character) = expected.next() else {
+                            return Some(true);
+                        };
+                        if !characters_match_ascii_case_insensitively(expected_character, character)
+                        {
+                            return Some(false);
+                        }
+                        if expected.as_str().is_empty() {
+                            return Some(true);
+                        }
+                    }
+                    current = self.next_node_within_subtree(node_id, option_id);
+                }
+                NodeKind::Element(element)
+                    if element.tag_name.eq_ignore_ascii_case("script")
+                        || element.tag_name.eq_ignore_ascii_case("img") =>
+                {
+                    current = self.next_node_after_subtree(node_id, option_id);
+                }
+                _ => current = self.next_node_within_subtree(node_id, option_id),
+            }
+        }
+        Some(expected.as_str().is_empty())
+    }
+
     /// Sets the selected index of a supported single-select. Negative or out-of-range indexes
     /// clear its selection. The first write makes selectedness dirty, even when its visible
     /// selection already matches the requested index.
@@ -4933,6 +5007,14 @@ fn is_ascii_html_whitespace(character: char) -> bool {
     matches!(character, '\t' | '\n' | '\u{000c}' | '\r' | ' ')
 }
 
+fn characters_match_ascii_case_insensitively(expected: char, actual: char) -> bool {
+    if expected.is_ascii() && actual.is_ascii() {
+        expected.eq_ignore_ascii_case(&actual)
+    } else {
+        expected == actual
+    }
+}
+
 fn sanitized_text_input_value_bytes(value: &str) -> usize {
     value
         .bytes()
@@ -5215,6 +5297,71 @@ mod tests {
         assert_eq!(
             document.option_value(first).as_deref(),
             Some("First choice")
+        );
+    }
+
+    #[test]
+    fn option_label_prefix_uses_label_attribute_or_collapsed_text() {
+        let mut document = Document::new();
+        let labeled = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("label", "Morning delivery"),
+                    Attribute::new("value", "am"),
+                ],
+            )
+            .unwrap();
+        let ignored_label_text = document.create_text("Different text").unwrap();
+        let text_labeled = document
+            .create_element(
+                "option",
+                vec![Attribute::new("label", ""), Attribute::new("value", "pm")],
+            )
+            .unwrap();
+        let leading_text = document.create_text(" \tEven").unwrap();
+        let span = document.create_element("span", Vec::new()).unwrap();
+        let span_text = document.create_text("ing  today ").unwrap();
+        let script = document.create_element("script", Vec::new()).unwrap();
+        let script_text = document.create_text("ignored script").unwrap();
+        document.append_child(document.root(), labeled).unwrap();
+        document.append_child(labeled, ignored_label_text).unwrap();
+        document
+            .append_child(document.root(), text_labeled)
+            .unwrap();
+        document.append_child(text_labeled, leading_text).unwrap();
+        document.append_child(text_labeled, span).unwrap();
+        document.append_child(span, span_text).unwrap();
+        document.append_child(text_labeled, script).unwrap();
+        document.append_child(script, script_text).unwrap();
+
+        assert_eq!(
+            document.option_label_starts_with(labeled, "mOR"),
+            Some(true)
+        );
+        assert_eq!(
+            document.option_label_starts_with(labeled, "different"),
+            Some(false)
+        );
+        assert_eq!(
+            document.option_label_starts_with(labeled, "am"),
+            Some(false)
+        );
+        assert_eq!(
+            document.option_label_starts_with(text_labeled, "EVENING T"),
+            Some(true)
+        );
+        assert_eq!(
+            document.option_label_starts_with(text_labeled, "pm"),
+            Some(false)
+        );
+        assert_eq!(
+            document.option_label_starts_with(text_labeled, "ignored"),
+            Some(false)
+        );
+        assert_eq!(
+            document.option_label_starts_with(leading_text, "Even"),
+            None
         );
     }
 

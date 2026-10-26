@@ -1761,7 +1761,10 @@ mod tests {
                         ..PageTaskDispatchOutcome::default()
                     },
                     BrowserTaskEvent::KeyUp { .. } => PageTaskDispatchOutcome::default(),
-                    BrowserTaskEvent::TextInput { .. } => PageTaskDispatchOutcome::default(),
+                    BrowserTaskEvent::TextInput { .. }
+                    | BrowserTaskEvent::ListboxTypeahead { .. } => {
+                        PageTaskDispatchOutcome::default()
+                    }
                     BrowserTaskEvent::SetTextInputCaret { .. } => {
                         PageTaskDispatchOutcome::default()
                     }
