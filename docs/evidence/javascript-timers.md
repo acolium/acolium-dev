@@ -2,7 +2,7 @@
 
 ## Contract
 
-`acro-script` exposes global `setTimeout` and `clearTimeout` to the trusted fixture runtime. `setTimeout` accepts a function callback and an optional JavaScript-number-coerced delay; omitted, negative, `NaN` and zero delays become zero, fractional milliseconds are retained, and larger values are capped at 2,147,483,647 ms. Nested timers use the HTML timer nesting rule and receive a 4 ms minimum after nesting level five. Callbacks run with the global object as `this`.
+`acro-script` exposes global `setTimeout` and `clearTimeout` to the trusted fixture runtime. `setTimeout` accepts a function callback and an optional JavaScript-number-coerced delay; omitted, negative, non-finite and zero delays become zero, and positive fractional milliseconds truncate toward zero. Acrolium caps the resulting finite delay at 2,147,483,647 ms; this resource limit does not implement Web IDL `long` modulo conversion for larger values. Nested timers use the HTML timer nesting rule and receive a 4 ms minimum after nesting level five. Callbacks run with the global object as `this`.
 
 Each document generation has a fixed registry of 64 active callbacks. Positive IDs in the range 1–64 may be reused once an entry is canceled or fires. Each registry has a process-unique identity and each scheduled incarnation has a monotonic internal token, so a timer handle cannot cross runtimes and an already queued timer task cannot dispatch a newer timer that reused the same ID. Deadlines use a monotonic `Instant`; equal deadlines are ordered by token. Saturated capacity or exhausted identities/tokens return zero. Intervals, string callbacks, extra callback arguments, and general HTML timer/fully-active-document behavior are unsupported.
 
@@ -24,4 +24,4 @@ Timer registry unit tests are also run with:
 CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-script --locked timers::tests
 ```
 
-These deterministic tests do not measure native event-loop latency or prove general HTML timer conformance. The timer conversion and nesting behavior are grounded in the [WHATWG HTML timers and user prompts section](https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html); the active callback cap and maximum delay are Acrolium resource limits.
+These deterministic tests do not measure native event-loop latency or prove general HTML timer conformance. The nesting rule and truncation of fractional values follow the [WHATWG HTML timer API](https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html) and its [Web IDL integer conversion](https://webidl.spec.whatwg.org/#es-integer-types); Acrolium's finite-delay cap is a documented resource limit that differs from full `long` conversion.

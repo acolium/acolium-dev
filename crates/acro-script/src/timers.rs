@@ -173,10 +173,10 @@ impl TimerRegistry {
 }
 
 fn timeout_delay(requested_delay_ms: f64, nesting_level: u8) -> Duration {
-    let mut delay_ms = if requested_delay_ms.is_nan() || requested_delay_ms <= 0.0 {
-        0.0
+    let mut delay_ms = if requested_delay_ms.is_finite() && requested_delay_ms > 0.0 {
+        requested_delay_ms.trunc().min(MAX_TIMEOUT_DELAY_MILLIS)
     } else {
-        requested_delay_ms.min(MAX_TIMEOUT_DELAY_MILLIS)
+        0.0
     };
     if nesting_level > 5 && delay_ms < 4.0 {
         delay_ms = 4.0;
@@ -236,14 +236,18 @@ mod tests {
     use super::{MAX_ACTIVE_TIMERS, TimerRegistry, timeout_delay};
 
     #[test]
-    fn normalizes_finite_delays_and_clamps_deep_zero_delay_nesting() {
+    fn truncates_delays_and_clamps_deep_zero_delay_nesting() {
         assert_eq!(timeout_delay(-1.0, 0), Duration::ZERO);
+        assert_eq!(timeout_delay(-0.5, 0), Duration::ZERO);
         assert_eq!(timeout_delay(f64::NAN, 0), Duration::ZERO);
+        assert_eq!(timeout_delay(f64::INFINITY, 0), Duration::ZERO);
+        assert_eq!(timeout_delay(f64::NEG_INFINITY, 0), Duration::ZERO);
+        assert_eq!(timeout_delay(0.5, 0), Duration::ZERO);
+        assert_eq!(timeout_delay(1.9, 0), Duration::from_millis(1));
         assert_eq!(
-            timeout_delay(f64::INFINITY, 0),
+            timeout_delay(2_147_483_648.0, 0),
             Duration::from_millis(2_147_483_647)
         );
-        assert_eq!(timeout_delay(0.5, 0), Duration::from_micros(500));
         assert_eq!(timeout_delay(0.0, 5), Duration::ZERO);
         assert_eq!(timeout_delay(0.0, 6), Duration::from_millis(4));
     }
