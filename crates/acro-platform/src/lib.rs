@@ -150,6 +150,9 @@ pub enum KeyboardKey {
     End,
     PageUp,
     PageDown,
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
     #[default]
     Other,
 }
@@ -254,6 +257,13 @@ pub enum PlatformEvent {
     Scroll {
         window: WindowId,
         delta: Point,
+    },
+    /// Multiplicative page zoom input. `factor` is positive and `anchor` is in logical viewport
+    /// coordinates; consumers apply their configured bounds and anchor policy.
+    PageZoom {
+        window: WindowId,
+        factor: f32,
+        anchor: Point,
     },
 }
 

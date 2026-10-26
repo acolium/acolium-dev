@@ -404,6 +404,15 @@ mod macos {
                         delta: map_scroll_delta(delta, scale_factor),
                     });
                 }
+                WindowEvent::PinchGesture { delta, .. } => {
+                    if let Some(factor) = map_pinch_delta(delta) {
+                        self.handler.event(PlatformEvent::PageZoom {
+                            window: acro_window,
+                            factor,
+                            anchor: self.pointer_position.logical_position,
+                        });
+                    }
+                }
                 _ => {}
             }
             self.sync_cursor();
@@ -547,6 +556,14 @@ mod macos {
         }
     }
 
+    fn map_pinch_delta(delta: f64) -> Option<f32> {
+        if !delta.is_finite() {
+            return None;
+        }
+        let factor = delta.exp() as f32;
+        (factor.is_finite() && factor > 0.0).then_some(factor)
+    }
+
     fn logical_pointer_position(position: PhysicalPosition<f64>, scale_factor: f64) -> Point {
         let scale_factor = if scale_factor.is_finite() && scale_factor > 0.0 {
             scale_factor
@@ -574,6 +591,15 @@ mod macos {
             PhysicalKey::Code(KeyCode::KeyC) if command_or_control => Some(KeyboardKey::Copy),
             PhysicalKey::Code(KeyCode::KeyA) if command_or_control => Some(KeyboardKey::SelectAll),
             PhysicalKey::Code(KeyCode::KeyR) if command_or_control => Some(KeyboardKey::Reload),
+            PhysicalKey::Code(KeyCode::Equal | KeyCode::NumpadAdd) if command_or_control => {
+                Some(KeyboardKey::ZoomIn)
+            }
+            PhysicalKey::Code(KeyCode::Minus | KeyCode::NumpadSubtract) if command_or_control => {
+                Some(KeyboardKey::ZoomOut)
+            }
+            PhysicalKey::Code(KeyCode::Digit0 | KeyCode::Numpad0) if command_or_control => {
+                Some(KeyboardKey::ZoomReset)
+            }
             PhysicalKey::Code(KeyCode::BracketLeft) if command_or_control => {
                 Some(KeyboardKey::Back)
             }
@@ -759,7 +785,7 @@ mod macos {
             MAX_PLATFORM_TEXT_COMMIT_BYTES, MacWindowHandler, NativeApplication,
             NativePointerPosition, PressedModifiers, committed_text_chunks, cursor_icon,
             cursor_is_visible, key_up_event, logical_pointer_position, map_button, map_key,
-            map_scroll_delta, repeats_when_held,
+            map_pinch_delta, map_scroll_delta, repeats_when_held,
         };
 
         #[derive(Default)]
@@ -1132,6 +1158,35 @@ mod macos {
                     shift: true,
                     alt: true,
                 }
+            );
+        }
+
+        #[test]
+        fn pinch_delta_becomes_a_finite_multiplicative_zoom_factor() {
+            assert!(map_pinch_delta(f64::NAN).is_none());
+            assert_eq!(map_pinch_delta(0.0), Some(1.0));
+            assert!(map_pinch_delta(0.1).is_some_and(|factor| factor > 1.0));
+            assert!(map_pinch_delta(-0.1).is_some_and(|factor| factor < 1.0));
+            assert!(map_pinch_delta(10_000.0).is_none());
+        }
+
+        #[test]
+        fn command_shortcuts_map_plus_minus_and_zero_to_zoom_keys() {
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::Equal), true, false),
+                Some(KeyboardKey::ZoomIn)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::NumpadSubtract), true, false),
+                Some(KeyboardKey::ZoomOut)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::Digit0), true, false),
+                Some(KeyboardKey::ZoomReset)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::Equal), false, false),
+                None
             );
         }
 

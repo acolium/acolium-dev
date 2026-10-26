@@ -822,6 +822,7 @@ impl ApplicationHandler for RenderApplication {
             }
             PlatformEvent::CloseRequested { .. } => {}
             PlatformEvent::Scroll { delta, .. } => self.apply_scroll(delta),
+            PlatformEvent::PageZoom { .. } => {}
             PlatformEvent::PointerMoved { position, .. } => {
                 if let Some(metrics) = self.metrics {
                     let viewport = self.content_viewport(metrics);
@@ -1019,7 +1020,10 @@ impl ApplicationHandler for RenderApplication {
                 KeyboardKey::Back
                 | KeyboardKey::Forward
                 | KeyboardKey::Reload
-                | KeyboardKey::SelectAll => {}
+                | KeyboardKey::SelectAll
+                | KeyboardKey::ZoomIn
+                | KeyboardKey::ZoomOut
+                | KeyboardKey::ZoomReset => {}
                 KeyboardKey::Other => {}
             },
             PlatformEvent::KeyUp { .. } => {}

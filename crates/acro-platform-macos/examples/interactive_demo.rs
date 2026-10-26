@@ -1784,6 +1784,7 @@ mod demo {
                         effects.redraw = self.scroll_by(delta, font)?;
                     }
                 }
+                PlatformEvent::PageZoom { .. } => {}
                 PlatformEvent::KeyDown { key, shift, .. } => match key {
                     KeyboardKey::Tab => {
                         let page_default_pending = self.focus_target().is_some_and(|target| {
@@ -1955,6 +1956,7 @@ mod demo {
                     KeyboardKey::PageUp => effects.redraw = self.scroll_page(-1.0, font)?,
                     KeyboardKey::PageDown if focused_address => {}
                     KeyboardKey::PageDown => effects.redraw = self.scroll_page(1.0, font)?,
+                    KeyboardKey::ZoomIn | KeyboardKey::ZoomOut | KeyboardKey::ZoomReset => {}
                     KeyboardKey::Other => {}
                 },
                 PlatformEvent::KeyUp { key, .. } => {
@@ -4527,9 +4529,13 @@ mod demo {
             KeyboardKey::PageUp => Some(BrowserKey::PageUp),
             KeyboardKey::PageDown => Some(BrowserKey::PageDown),
             KeyboardKey::Other => Some(BrowserKey::Other),
-            KeyboardKey::Back | KeyboardKey::Forward | KeyboardKey::Reload | KeyboardKey::Copy => {
-                None
-            }
+            KeyboardKey::Back
+            | KeyboardKey::Forward
+            | KeyboardKey::Reload
+            | KeyboardKey::Copy
+            | KeyboardKey::ZoomIn
+            | KeyboardKey::ZoomOut
+            | KeyboardKey::ZoomReset => None,
         }
     }
 
@@ -4541,6 +4547,7 @@ mod demo {
         pointer_up: usize,
         pointer_left: usize,
         scroll: usize,
+        page_zoom: usize,
         key_down: usize,
         key_up: usize,
         text_input: usize,
@@ -4557,6 +4564,7 @@ mod demo {
                 PlatformEvent::PointerUp { .. } => &mut self.pointer_up,
                 PlatformEvent::PointerLeft { .. } => &mut self.pointer_left,
                 PlatformEvent::Scroll { .. } => &mut self.scroll,
+                PlatformEvent::PageZoom { .. } => &mut self.page_zoom,
                 PlatformEvent::KeyDown { .. } => &mut self.key_down,
                 PlatformEvent::KeyUp { .. } => &mut self.key_up,
                 PlatformEvent::TextInput { .. } => &mut self.text_input,
@@ -4591,6 +4599,7 @@ mod demo {
             PlatformEvent::PointerLeft { .. } => "pointer-left",
             PlatformEvent::FocusChanged { .. } => "focus-changed",
             PlatformEvent::Scroll { .. } => "scroll",
+            PlatformEvent::PageZoom { .. } => "page-zoom",
             PlatformEvent::KeyDown { .. } => "key-down",
             PlatformEvent::KeyUp { .. } => "key-up",
             PlatformEvent::TextInput { .. } => "text-input",
