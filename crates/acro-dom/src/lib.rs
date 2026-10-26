@@ -1390,9 +1390,9 @@ impl Document {
 
     /// Returns the selected option for a supported single-select element.
     ///
-    /// Clean selectedness follows the direct child options' `selected` attributes. A listbox
+    /// Clean selectedness follows the supported option list's `selected` attributes. A listbox
     /// with no selected attribute remains unselected; a size-one select falls back to its first
-    /// enabled direct option.
+    /// enabled option, including options directly inside a direct `optgroup` child.
     #[must_use]
     pub fn select_selected_option(&self, select_id: NodeId) -> Option<NodeId> {
         let NodeKind::Element(select) = self.node(select_id)?.kind() else {
@@ -1412,18 +1412,16 @@ impl Document {
             SELECT_SELECTED_OPTION_CLEAN => {
                 let mut selected = None;
                 let mut first_enabled = None;
-                for option_id in self.children(select_id) {
+                for option_id in self.single_select_options(select_id)? {
                     let Some(NodeKind::Element(option)) = self.node(option_id).map(Node::kind)
                     else {
                         continue;
                     };
-                    if !is_option_element(option) {
-                        continue;
-                    }
                     if has_attribute(option, "selected") {
                         selected = Some(option_id);
                     }
-                    if first_enabled.is_none() && !has_attribute(option, "disabled") {
+                    if first_enabled.is_none() && self.option_is_disabled(option_id) == Some(false)
+                    {
                         first_enabled = Some(option_id);
                     }
                 }
@@ -1437,13 +1435,63 @@ impl Document {
             encoded => {
                 let option_id = NodeId::from_index((encoded - 1) as usize)?;
                 self.node(option_id)
-                    .filter(|option| option.parent() == Some(select_id))
-                    .filter(|option| {
-                        matches!(option.kind(), NodeKind::Element(element) if is_option_element(element))
-                    })
+                    .filter(|option| matches!(option.kind(), NodeKind::Element(element) if is_option_element(element)))
                     .map(|_| option_id)
+                    .filter(|option_id| {
+                        self.single_select_options(select_id)
+                            .is_some_and(|options| options.into_iter().any(|candidate| candidate == *option_id))
+                    })
             }
         }
+    }
+
+    /// Returns the supported single-select options in tree order without allocating.
+    ///
+    /// This subset includes direct `option` children and direct `option` children of direct
+    /// `optgroup` children. Nested groups and other select-content forms are not traversed.
+    #[must_use]
+    pub fn single_select_options(&self, select_id: NodeId) -> Option<SelectOptionNodes<'_>> {
+        let NodeKind::Element(select) = self.node(select_id)?.kind() else {
+            return None;
+        };
+        is_supported_single_select(select).then(|| SelectOptionNodes {
+            document: self,
+            select_children: self.children(select_id),
+            optgroup_children: None,
+        })
+    }
+
+    /// Returns whether an option is directly disabled or disabled by its nearest `optgroup`.
+    #[must_use]
+    pub fn option_is_disabled(&self, option_id: NodeId) -> Option<bool> {
+        let NodeKind::Element(option) = self.node(option_id)?.kind() else {
+            return None;
+        };
+        if !is_option_element(option) {
+            return None;
+        }
+        if has_attribute(option, "disabled") {
+            return Some(true);
+        }
+
+        let mut ancestor = self.node(option_id)?.parent();
+        while let Some(ancestor_id) = ancestor {
+            let node = self.node(ancestor_id)?;
+            if let NodeKind::Element(element) = node.kind() {
+                if element.tag_name.eq_ignore_ascii_case("select")
+                    || element.tag_name.eq_ignore_ascii_case("hr")
+                    || element.tag_name.eq_ignore_ascii_case("datalist")
+                    || is_option_element(element)
+                {
+                    return Some(false);
+                }
+                if element.tag_name.eq_ignore_ascii_case("optgroup") {
+                    return Some(has_attribute(element, "disabled"));
+                }
+            }
+            ancestor = node.parent();
+        }
+        Some(false)
     }
 
     /// Returns whether a supported single-select's selectedness has been set programmatically.
@@ -1478,12 +1526,7 @@ impl Document {
             return Some(-1);
         };
         Some(
-            self.children(select_id)
-                .filter(|option_id| {
-                    self.node(*option_id).is_some_and(|node| {
-                        matches!(node.kind(), NodeKind::Element(element) if is_option_element(element))
-                    })
-                })
+            self.single_select_options(select_id)?
                 .position(|option| option == selected)
                 .and_then(|index| i32::try_from(index).ok())
                 .unwrap_or(-1),
@@ -1631,12 +1674,9 @@ impl Document {
         let selected_option = if selected_index < 0 {
             None
         } else {
-            self.children(select_id)
-                .filter(|option_id| {
-                    self.node(*option_id).is_some_and(|node| {
-                        matches!(node.kind(), NodeKind::Element(element) if is_option_element(element))
-                    })
-                })
+            self.single_select_options(select_id)
+                .into_iter()
+                .flatten()
                 .nth(selected_index as usize)
         };
         self.set_select_selected_option(select_id, selected_option)
@@ -1645,11 +1685,10 @@ impl Document {
     /// Selects the first supported option whose value equals `value`, or clears selection.
     pub fn set_select_value(&mut self, select_id: NodeId, value: &str) -> Result<bool, DomError> {
         self.validate_supported_single_select(select_id)?;
-        let selected_option = self.children(select_id).find(|option_id| {
-            self.node(*option_id).is_some_and(|node| {
-                matches!(node.kind(), NodeKind::Element(element) if is_option_element(element))
-            }) && self.option_value(*option_id).as_deref() == Some(value)
-        });
+        let selected_option = self
+            .single_select_options(select_id)
+            .expect("validated select has an option iterator")
+            .find(|option_id| self.option_value(*option_id).as_deref() == Some(value));
         self.set_select_selected_option(select_id, selected_option)
     }
 
@@ -1669,10 +1708,9 @@ impl Document {
     ) -> Result<bool, DomError> {
         self.validate_supported_single_select(select_id)?;
         if option_id.is_some_and(|option_id| {
-            !self.node(option_id).is_some_and(|node| {
-                node.parent() == Some(select_id)
-                    && matches!(node.kind(), NodeKind::Element(element) if is_option_element(element))
-            })
+            !self
+                .single_select_options(select_id)
+                .is_some_and(|options| options.into_iter().any(|candidate| candidate == option_id))
         }) {
             return Err(DomError::InvalidNode);
         }
@@ -4976,6 +5014,10 @@ fn is_option_element(element: &ElementData) -> bool {
     element.tag_name.eq_ignore_ascii_case("option")
 }
 
+fn is_optgroup_element(element: &ElementData) -> bool {
+    element.tag_name.eq_ignore_ascii_case("optgroup")
+}
+
 fn select_display_size_is_one(element: &ElementData) -> bool {
     let Some(size) = element_attribute_value(element, "size") else {
         return true;
@@ -5124,6 +5166,44 @@ impl Iterator for Children<'_> {
         let current = self.next?;
         self.next = self.document.node(current).and_then(Node::next_sibling);
         Some(current)
+    }
+}
+
+pub struct SelectOptionNodes<'a> {
+    document: &'a Document,
+    select_children: Children<'a>,
+    optgroup_children: Option<Children<'a>>,
+}
+
+impl Iterator for SelectOptionNodes<'_> {
+    type Item = NodeId;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            if let Some(children) = self.optgroup_children.as_mut() {
+                if let Some(option_id) = children.next() {
+                    if self.document.node(option_id).is_some_and(|node| {
+                        matches!(node.kind(), NodeKind::Element(element) if is_option_element(element))
+                    }) {
+                        return Some(option_id);
+                    }
+                    continue;
+                }
+                self.optgroup_children = None;
+            }
+
+            let child_id = self.select_children.next()?;
+            let Some(NodeKind::Element(element)) = self.document.node(child_id).map(Node::kind)
+            else {
+                continue;
+            };
+            if is_option_element(element) {
+                return Some(child_id);
+            }
+            if is_optgroup_element(element) {
+                self.optgroup_children = Some(self.document.children(child_id));
+            }
+        }
     }
 }
 
@@ -5297,6 +5377,108 @@ mod tests {
         assert_eq!(
             document.option_value(first).as_deref(),
             Some("First choice")
+        );
+    }
+
+    #[test]
+    fn single_select_reflection_includes_direct_optgroup_options() {
+        let mut document = Document::new();
+        let select = document
+            .create_element("select", vec![Attribute::new("size", "2")])
+            .unwrap();
+        let first = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("value", "first"),
+                    Attribute::new("selected", ""),
+                ],
+            )
+            .unwrap();
+        let enabled_group = document
+            .create_element("optgroup", vec![Attribute::new("label", "Enabled")])
+            .unwrap();
+        let grouped = document
+            .create_element("option", vec![Attribute::new("value", "second")])
+            .unwrap();
+        let disabled_group = document
+            .create_element(
+                "optgroup",
+                vec![
+                    Attribute::new("label", "Disabled"),
+                    Attribute::new("disabled", ""),
+                ],
+            )
+            .unwrap();
+        let disabled_group_option = document
+            .create_element("option", vec![Attribute::new("value", "third")])
+            .unwrap();
+        document.append_child(document.root(), select).unwrap();
+        document.append_child(select, first).unwrap();
+        document.append_child(select, enabled_group).unwrap();
+        document.append_child(enabled_group, grouped).unwrap();
+        document.append_child(select, disabled_group).unwrap();
+        document
+            .append_child(disabled_group, disabled_group_option)
+            .unwrap();
+
+        assert_eq!(
+            document
+                .single_select_options(select)
+                .unwrap()
+                .collect::<Vec<_>>(),
+            [first, grouped, disabled_group_option]
+        );
+        assert_eq!(document.option_is_disabled(grouped), Some(false));
+        assert_eq!(
+            document.option_is_disabled(disabled_group_option),
+            Some(true)
+        );
+        assert_eq!(document.select_selected_index(select), Some(0));
+        assert_eq!(document.set_select_value(select, "second"), Ok(true));
+        assert_eq!(document.select_selected_index(select), Some(1));
+        assert_eq!(document.select_value(select).as_deref(), Some("second"));
+        assert_eq!(
+            document.set_select_selected_index(select, 2),
+            Ok(true),
+            "script selection can refer to a disabled option in the option list"
+        );
+        assert_eq!(document.select_selected_index(select), Some(2));
+        assert_eq!(document.select_value(select).as_deref(), Some("third"));
+
+        let default_select = document.create_element("select", Vec::new()).unwrap();
+        let default_disabled_group = document
+            .create_element("optgroup", vec![Attribute::new("disabled", "")])
+            .unwrap();
+        let default_disabled_option = document.create_element("option", Vec::new()).unwrap();
+        let default_enabled_group = document.create_element("optgroup", Vec::new()).unwrap();
+        let default_enabled_option = document
+            .create_element("option", vec![Attribute::new("value", "fallback")])
+            .unwrap();
+        document
+            .append_child(document.root(), default_select)
+            .unwrap();
+        document
+            .append_child(default_select, default_disabled_group)
+            .unwrap();
+        document
+            .append_child(default_disabled_group, default_disabled_option)
+            .unwrap();
+        document
+            .append_child(default_select, default_enabled_group)
+            .unwrap();
+        document
+            .append_child(default_enabled_group, default_enabled_option)
+            .unwrap();
+
+        assert_eq!(
+            document.select_selected_option(default_select),
+            Some(default_enabled_option)
+        );
+        assert_eq!(document.select_selected_index(default_select), Some(1));
+        assert_eq!(
+            document.select_value(default_select).as_deref(),
+            Some("fallback")
         );
     }
 

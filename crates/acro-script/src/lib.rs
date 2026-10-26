@@ -4059,6 +4059,9 @@ mod tests {
         let second_text = document
             .create_text("Second")
             .expect("option text fits document limits");
+        let option_group = document
+            .create_element("optgroup", vec![Attribute::new("label", "Grouped")])
+            .expect("option group fits document limits");
         let div = document
             .create_element("div", vec![Attribute::new("id", "div")])
             .expect("div fits document limits");
@@ -4072,7 +4075,10 @@ mod tests {
             .append_child(first, first_text)
             .expect("first option text is detached");
         document
-            .append_child(select, second)
+            .append_child(select, option_group)
+            .expect("option group is detached");
+        document
+            .append_child(option_group, second)
             .expect("second option is detached");
         document
             .append_child(second, second_text)
