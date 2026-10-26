@@ -718,8 +718,8 @@ const DOM_BOOTSTRAP: &str = r#"
       set(value) { bridge.setChecked(handleFor(this), !!value); }
     },
     type: {
-      get() { return bridge.inputType(handleFor(this)); },
-      set(value) { bridge.setInputType(handleFor(this), toDOMString(value)); }
+      get() { return bridge.elementType(handleFor(this)); },
+      set(value) { bridge.setElementType(handleFor(this), toDOMString(value)); }
     },
     value: {
       get() { return bridge.inputValue(handleFor(this)); },
@@ -1523,30 +1523,30 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
-            "inputType",
+            "elementType",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
                     parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
-                read_input_type(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
+                read_element_type(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
             })?,
         )?;
 
         let state = Rc::clone(&self.state);
         bridge.set(
-            "setInputType",
+            "setElementType",
             Function::new(
                 ctx.clone(),
-                move |ctx: Ctx<'js>, token: Object<'js>, input_type: JsString<'js>| {
+                move |ctx: Ctx<'js>, token: Object<'js>, element_type: JsString<'js>| {
                     let handle =
                         parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
-                    let input_type = input_type.to_string()?;
-                    if input_type.len() > DEFAULT_MAX_DOCUMENT_STRING_BYTES {
+                    let element_type = element_type.to_string()?;
+                    if element_type.len() > DEFAULT_MAX_DOCUMENT_STRING_BYTES {
                         return Err(Exception::throw_message(
                             &ctx,
-                            "input type exceeds the document string-payload limit",
+                            "element type exceeds the document string-payload limit",
                         ));
                     }
-                    set_input_type(&state, handle, &input_type)
+                    set_element_type(&state, handle, &element_type)
                         .map_err(|error| throw_binding_error(&ctx, error))
                 },
             )?,
@@ -1966,7 +1966,7 @@ fn read_input_value(
         .ok_or(DocumentBindingError::WrongNodeKind)
 }
 
-fn read_input_type(
+fn read_element_type(
     state: &Rc<RefCell<BindingState>>,
     handle: NodeHandle,
 ) -> Result<String, DocumentBindingError> {
@@ -2000,39 +2000,69 @@ fn read_input_type(
     let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
         return Err(DocumentBindingError::WrongNodeKind);
     };
-    if !element.tag_name.eq_ignore_ascii_case("input") {
-        return Err(DocumentBindingError::WrongNodeKind);
-    }
-    let input_type = element
+    let type_attribute_value = element
         .attributes
         .iter()
         .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
         .map(|attribute| attribute.value.as_ref());
-    Ok(INPUT_TYPE_KEYWORDS
+    if element.tag_name.eq_ignore_ascii_case("input") {
+        return Ok(INPUT_TYPE_KEYWORDS
+            .iter()
+            .find(|keyword| {
+                type_attribute_value.is_some_and(|value| value.eq_ignore_ascii_case(keyword))
+            })
+            .copied()
+            .unwrap_or("text")
+            .to_owned());
+    }
+    if !element.tag_name.eq_ignore_ascii_case("button") {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+
+    let button_type = ["submit", "reset", "button"]
         .iter()
         .find(|keyword| {
-            input_type.is_some_and(|input_type| input_type.eq_ignore_ascii_case(keyword))
+            type_attribute_value.is_some_and(|value| value.eq_ignore_ascii_case(keyword))
         })
-        .copied()
-        .unwrap_or("text")
-        .to_owned())
+        .copied();
+    if let Some(button_type) = button_type {
+        return Ok(button_type.to_owned());
+    }
+
+    let has_command_attribute = element.attributes.iter().any(|attribute| {
+        attribute.name.eq_ignore_ascii_case("command")
+            || attribute.name.eq_ignore_ascii_case("commandfor")
+    });
+    let parent_is_select = document
+        .node(handle.node_id)
+        .and_then(Node::parent)
+        .and_then(|parent| document.node(parent))
+        .is_some_and(|parent| {
+            matches!(parent.kind(), NodeKind::Element(parent) if parent.tag_name.eq_ignore_ascii_case("select"))
+        });
+    Ok(if has_command_attribute || parent_is_select {
+        "button"
+    } else {
+        "submit"
+    }
+    .to_owned())
 }
 
-fn set_input_type(
+fn set_element_type(
     state: &Rc<RefCell<BindingState>>,
     handle: NodeHandle,
-    input_type: &str,
+    element_type: &str,
 ) -> Result<(), DocumentBindingError> {
     let mut state = state.borrow_mut();
     let document = checked_document_mut(&mut state, handle)?;
     if !matches!(
         document.node(handle.node_id).map(Node::kind),
-        Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("input")
+        Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("input") || element.tag_name.eq_ignore_ascii_case("button")
     ) {
         return Err(DocumentBindingError::WrongNodeKind);
     }
     document
-        .set_element_attribute(handle.node_id, "type", input_type)
+        .set_element_attribute(handle.node_id, "type", element_type)
         .map_err(DocumentBindingError::Dom)
 }
 

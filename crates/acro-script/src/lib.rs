@@ -3724,6 +3724,173 @@ mod tests {
     }
 
     #[test]
+    fn button_type_property_reflects_known_values_and_contextual_auto_state() {
+        let mut document = Document::new();
+        let default_button = document
+            .create_element("button", vec![Attribute::new("id", "default")])
+            .expect("button fits document limits");
+        let invalid_button = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "invalid"),
+                    Attribute::new("type", "DATETIME"),
+                ],
+            )
+            .expect("button fits document limits");
+        let command_button = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "command"),
+                    Attribute::new("command", ""),
+                ],
+            )
+            .expect("button fits document limits");
+        let command_for_button = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "commandfor"),
+                    Attribute::new("commandfor", "target"),
+                ],
+            )
+            .expect("button fits document limits");
+        let select = document
+            .create_element("select", vec![])
+            .expect("select fits document limits");
+        let select_button = document
+            .create_element("button", vec![Attribute::new("id", "select-button")])
+            .expect("button fits document limits");
+        let button_type = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "button-type"),
+                    Attribute::new("type", "BUTTON"),
+                ],
+            )
+            .expect("button fits document limits");
+        let reset_type = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "reset-type"),
+                    Attribute::new("type", "RESET"),
+                ],
+            )
+            .expect("button fits document limits");
+        let submit_type = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "submit-type"),
+                    Attribute::new("type", "SUBMIT"),
+                ],
+            )
+            .expect("button fits document limits");
+        let div = document
+            .create_element("div", vec![Attribute::new("id", "div")])
+            .expect("div fits document limits");
+        document
+            .append_child(select, select_button)
+            .expect("button is detached");
+        for element in [
+            default_button,
+            invalid_button,
+            command_button,
+            command_for_button,
+            select,
+            button_type,
+            reset_type,
+            submit_type,
+            div,
+        ] {
+            document
+                .append_child(document.root(), element)
+                .expect("element is detached");
+        }
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.defaultButton = document.getElementById('default'); globalThis.invalidButton = document.getElementById('invalid'); globalThis.commandButton = document.getElementById('command'); globalThis.commandForButton = document.getElementById('commandfor'); globalThis.selectButton = document.getElementById('select-button'); `${defaultButton.type}|${invalidButton.type}|${commandButton.type}|${commandForButton.type}|${selectButton.type}|${document.getElementById('button-type').type}|${document.getElementById('reset-type').type}|${document.getElementById('submit-type').type}`"
+            ),
+            Ok(ScriptValue::String(
+                "submit|submit|button|button|button|button|reset|submit".into()
+            )),
+            "known values canonicalize and the Auto state follows button context"
+        );
+
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runtime.evaluate(
+                "defaultButton.type = 'RESET'; `${defaultButton.type}|${defaultButton.getAttribute('type')}`"
+            ),
+            Ok(ScriptValue::String("reset|RESET".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(initial_revision + 1)
+        );
+        assert_eq!(
+            runtime.evaluate("defaultButton.type = 'RESET'; defaultButton.type"),
+            Ok(ScriptValue::String("reset".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(initial_revision + 1),
+            "repeating the raw reflected value is a no-op"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "defaultButton.type = 42; `${defaultButton.type}|${defaultButton.getAttribute('type')}`"
+            ),
+            Ok(ScriptValue::String("submit|42".into()))
+        );
+        let before_context_changes = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runtime.evaluate(
+                "commandButton.removeAttribute('command'); commandForButton.removeAttribute('commandfor'); `${commandButton.type}|${commandForButton.type}`"
+            ),
+            Ok(ScriptValue::String("submit|submit".into())),
+            "removing either command attribute changes the Auto-state getter"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_context_changes + 2),
+            "both attribute changes advance the document revision"
+        );
+        let valid_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runtime.evaluate("defaultButton.type = Symbol('type')"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('div').type"),
+            Err(ScriptError::EvaluationFailed),
+            "other element types reject the reflected type property"
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('div').type = 'button'"),
+            Err(ScriptError::EvaluationFailed),
+            "other element types reject writes to the reflected type property"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(valid_revision),
+            "failed conversions and receiver checks leave the document unchanged"
+        );
+    }
+
+    #[test]
     fn textarea_value_property_normalizes_line_endings_without_changing_children() {
         let mut document = Document::new();
         let textarea = document

@@ -5175,7 +5175,7 @@ mod tests {
                 if !listeners_registered {
                     assert_eq!(
                         runtime.evaluate(
-                            "const owner = document.getElementById('owner'); const field = document.getElementById('field'); const button = document.getElementById('reset'); const status = document.getElementById('status').firstChild; status.data = ''; button.addEventListener('click', () => { status.data += 'click:' + field.value; button.setAttribute('type', 'RESET'); button.setAttribute('form', 'owner'); }); owner.addEventListener('reset', event => { status.data += '|reset:' + field.value + ':' + event.bubbles + ':' + event.cancelable; }); field.addEventListener('input', () => { status.data += '|input'; }); field.addEventListener('change', () => { status.data += '|change'; });"
+                            "const owner = document.getElementById('owner'); const field = document.getElementById('field'); const button = document.getElementById('reset'); const status = document.getElementById('status').firstChild; status.data = ''; button.addEventListener('click', () => { status.data += 'click:' + field.value; button.type = 'RESET'; status.data += ':' + button.type; button.setAttribute('form', 'owner'); }); owner.addEventListener('reset', event => { status.data += '|reset:' + field.value + ':' + event.bubbles + ':' + event.cancelable; }); field.addEventListener('input', () => { status.data += '|input'; }); field.addEventListener('change', () => { status.data += '|change'; });"
                         ),
                         Ok(ScriptValue::Undefined)
                     );
@@ -5211,7 +5211,7 @@ mod tests {
             )),
             Ok((
                 Some("seed".to_owned()),
-                Some("click:pointer-edit|reset:pointer-edit:true:true|startclick:keyboard-edit|reset:keyboard-edit:true:true".to_owned()),
+                Some("click:pointer-edit:reset|reset:pointer-edit:true:true|startclick:keyboard-edit:reset|reset:keyboard-edit:true:true".to_owned()),
             ))
         );
     }
