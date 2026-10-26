@@ -492,6 +492,7 @@ pub enum TextAlignLast {
     Right,
     Start,
     End,
+    Justify,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -4025,9 +4026,9 @@ mod tests {
     }
 
     #[test]
-    fn text_align_last_inherits_and_ignores_unsupported_values() {
+    fn text_align_last_inherits_justification_and_ignores_unsupported_values() {
         let document = parse(
-            "<style>#parent { text-align-last: center; } #override { text-align-last: RIGHT; } #reset { text-align-last: auto; }</style><div id='parent'><span id='inherited'></span><span id='override'></span><span id='invalid' style='text-align-last:justify'></span><span id='reset'></span></div>",
+            "<style>#parent { text-align-last: center; } #justify-parent { text-align-last: justify; } #override { text-align-last: RIGHT; } #reset { text-align-last: auto; }</style><div id='parent'><span id='inherited'></span><span id='override'></span><span id='justify' style='text-align-last:justify'></span><span id='reset'></span></div><div id='justify-parent'><span id='justify-inherited'></span></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -4048,7 +4049,11 @@ mod tests {
             TextAlignLast::Center
         );
         assert_eq!(style_for("override").text_align_last, TextAlignLast::Right);
-        assert_eq!(style_for("invalid").text_align_last, TextAlignLast::Center);
+        assert_eq!(style_for("justify").text_align_last, TextAlignLast::Justify);
+        assert_eq!(
+            style_for("justify-inherited").text_align_last,
+            TextAlignLast::Justify
+        );
         assert_eq!(style_for("reset").text_align_last, TextAlignLast::Auto);
         assert_eq!(
             ComputedStyle::default().text_align_last,

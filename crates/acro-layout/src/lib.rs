@@ -6873,8 +6873,11 @@ impl Flow {
         let available_width = self.width - self.line_start_x;
         let mut line_width = self.x - self.line_start_x;
         let mut alignment_offset = 0.0;
-        if matches!(line_alignment, LineAlignment::Normal)
-            && self.text_align == TextAlign::Justify
+        let justify_requested = match line_alignment {
+            LineAlignment::Normal => self.text_align == TextAlign::Justify,
+            LineAlignment::Last => self.text_align_last == TextAlignLast::Justify,
+        };
+        if justify_requested
             && self.text_justify_allowed
             && self.flex_containers.is_empty()
             && self.line_justify_eligible
@@ -6909,7 +6912,7 @@ impl Flow {
                 TextAlign::Left | TextAlign::Start => 0.0,
                 TextAlign::Center => (available_width - line_width) * 0.5,
                 TextAlign::Right | TextAlign::End => available_width - line_width,
-                TextAlign::Justify => 0.0,
+                TextAlign::Justify => (available_width - line_width) * 0.5,
             };
             if alignment_offset > 0.0 {
                 if let Some(start) = self.line_text_start {
@@ -7285,7 +7288,7 @@ impl Flow {
     }
 
     fn note_justify_opportunity(&mut self) {
-        if self.text_align == TextAlign::Justify
+        if (self.text_align == TextAlign::Justify || self.text_align_last == TextAlignLast::Justify)
             && self.text_justify_allowed
             && self.flex_containers.is_empty()
             && self.line_justify_eligible
@@ -7387,6 +7390,7 @@ impl Flow {
             TextAlignLast::Right => TextAlign::Right,
             TextAlignLast::Start => TextAlign::Start,
             TextAlignLast::End => TextAlign::End,
+            TextAlignLast::Justify => TextAlign::Justify,
         }
     }
 
@@ -9685,6 +9689,49 @@ mod tests {
                 .peak_justify_opportunity_capacity_bytes,
             output.peak_justify_opportunity_capacity_bytes
         );
+    }
+
+    #[test]
+    fn text_align_last_justify_expands_final_and_forced_lines_only() {
+        let document = parse(
+            "<div id='final' style='width:80px;text-align:left;text-align-last:justify'>aa bb cc</div><div id='forced' style='width:80px;text-align:left;text-align-last:justify'>aa bb<br>cc</div><div id='unexpandable' style='width:80px;text-align:left;text-align-last:justify'>abcdef</div><div id='soft' style='width:56px;text-align:left;text-align-last:justify'>aa bb cc</div><div id='automatic' style='width:80px;text-align:justify'>aa bb</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 300.0), &FixedMeasurer).unwrap();
+        let text_position = |container: &str, value: &str| {
+            let container_node = node_with_id(&document, container);
+            output
+                .text
+                .iter()
+                .find_map(|fragment| {
+                    let mut ancestor = document.node(fragment.node).and_then(|node| node.parent());
+                    while let Some(node) = ancestor {
+                        if node == container_node {
+                            let source = output.text_sources.source(fragment.source)?;
+                            let start = fragment.range.start as usize;
+                            let end = start + fragment.range.len as usize;
+                            if source.get(start..end) == Some(value) {
+                                return Some((fragment.rect.origin.x, fragment.rect.origin.y));
+                            }
+                        }
+                        ancestor = document.node(node).and_then(|node| node.parent());
+                    }
+                    None
+                })
+                .unwrap_or_else(|| panic!("missing {value:?} text in {container:?}"))
+        };
+
+        assert_eq!(text_position("final", "aa").0, 0.0);
+        assert_eq!(text_position("final", "bb").0, 32.0);
+        assert_eq!(text_position("final", "cc").0, 64.0);
+        assert_eq!(text_position("forced", "bb").0, 64.0);
+        assert_eq!(text_position("forced", "cc").0, 32.0);
+        assert_eq!(text_position("unexpandable", "abcdef").0, 16.0);
+        assert_eq!(text_position("soft", "bb").0, 24.0);
+        assert_eq!(text_position("soft", "cc").0, 20.0);
+        assert_eq!(text_position("automatic", "bb").0, 24.0);
     }
 
     #[test]

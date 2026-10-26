@@ -1531,6 +1531,72 @@ mod tests {
     }
 
     #[test]
+    fn last_line_justification_keeps_inline_paint_image_and_link_geometry_aligned() {
+        let document = parse(
+            "<div style='width:96px;text-align:left;text-align-last:justify'><a href='/last-target'><span id='painted' style='background-color:#abcdef'>aa bb</span></a> <img id='image' width='8' height='8'> cc</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let node_with_id = |target: &str| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        matches!(node.kind(), NodeKind::Element(element) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                    })
+                })
+                .unwrap()
+        };
+        let painted = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == node_with_id("painted"))
+            .unwrap();
+        let image = layout
+            .images
+            .iter()
+            .find(|fragment| fragment.node == node_with_id("image"))
+            .unwrap();
+        let link = display
+            .link_hit_regions
+            .iter()
+            .find(|region| &*region.target == "/last-target")
+            .unwrap();
+        let text_rect = |value: &str| {
+            layout
+                .text
+                .iter()
+                .find_map(|fragment| {
+                    let source = layout.text_sources.source(fragment.source)?;
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    (source.get(start..end) == Some(value)).then_some(fragment.rect)
+                })
+                .unwrap()
+        };
+        let first_word = text_rect("aa");
+        let second_word = text_rect("bb");
+        let expanded_gap_midpoint =
+            (first_word.origin.x + first_word.size.width + second_word.origin.x) * 0.5;
+
+        assert!(painted.rect.size.width > 40.0);
+        assert!(image.rect.origin.x > 48.0);
+        assert_eq!(link.rect.origin.x, painted.rect.origin.x);
+        assert!((link.rect.size.width - painted.rect.size.width).abs() < 0.001);
+        assert!(link.rect.origin.x <= expanded_gap_midpoint);
+        assert!(expanded_gap_midpoint <= link.rect.origin.x + link.rect.size.width);
+        assert!(
+            layout
+                .text
+                .iter()
+                .all(|fragment| fragment.rect.origin.y == first_word.origin.y)
+        );
+    }
+
+    #[test]
     fn user_select_none_reaches_geometric_text_hit_regions() {
         let document = parse(
             "<style>#blocked { user-select:none } #enabled { user-select:text }</style><span id='blocked'>blocked</span><span id='enabled'>enabled</span>",

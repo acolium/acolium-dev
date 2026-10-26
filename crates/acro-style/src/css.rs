@@ -3393,6 +3393,7 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 "right" => Some(Property::TextAlignLast(TextAlignLast::Right)),
                 "start" => Some(Property::TextAlignLast(TextAlignLast::Start)),
                 "end" => Some(Property::TextAlignLast(TextAlignLast::End)),
+                "justify" => Some(Property::TextAlignLast(TextAlignLast::Justify)),
                 _ => None,
             }
             .into_iter()
@@ -5992,7 +5993,7 @@ mod tests {
     fn parses_bounded_text_align_last_values_and_ignores_unsupported_values() {
         assert_eq!(
             parse_declarations(
-                "text-align-last: auto; text-align-last: center; text-align-last: RIGHT; text-align-last: start; text-align-last: end; text-align-last: left; text-align-last: justify; text-align-last: match-parent;"
+                "text-align-last: auto; text-align-last: center; text-align-last: RIGHT; text-align-last: start; text-align-last: end; text-align-last: left; text-align-last: JUSTIFY; text-align-last: match-parent;"
             ),
             [
                 Property::TextAlignLast(TextAlignLast::Auto),
@@ -6001,6 +6002,7 @@ mod tests {
                 Property::TextAlignLast(TextAlignLast::Start),
                 Property::TextAlignLast(TextAlignLast::End),
                 Property::TextAlignLast(TextAlignLast::Left),
+                Property::TextAlignLast(TextAlignLast::Justify),
             ]
         );
     }

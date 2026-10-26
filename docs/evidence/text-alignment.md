@@ -20,7 +20,8 @@ Center/right/end alignment scans the current line's text and image fragment rang
 storage. When a line has no positive free width, layout leaves its fragments at the content start so
 visible overflow remains left-anchored.
 
-The inherited `text-align-last` subset accepts `auto`, `left`, `center`, `right`, `start` and `end`.
+The inherited `text-align-last` subset accepts `auto`, `left`, `center`, `right`, `start`, `end` and
+`justify`.
 `auto` follows the block's `text-align` value, with `justify` resolving to start as described below.
 The supported `text-align` shorthand resets it to `auto`, and later declarations follow normal cascade
 order. Explicit values affect a block's final line and the line immediately before a mandatory break;
@@ -126,7 +127,9 @@ input acceptance was performed for this property.
 eligible non-final soft-wrapped lines, layout distributes positive remaining inline width evenly across
 consumed collapsed U+0020 separators. In supported block flow, unexpandable lines use
 `text-align-last`; its `auto` value resolves `justify` to start. Final lines and lines before mandatory
-breaks also use `text-align-last`. The supported text-align shorthand still resets
+breaks also use `text-align-last`. Explicit `text-align-last:justify` distributes collapsed spaces on
+those final and forced-break lines, and lines without a usable separator are centered. The supported
+text-align shorthand still resets
 `text-align-last` to `auto` in cascade order. See [CSS Text Level 3, text alignment](https://www.w3.org/TR/css-text-3/#text-align-property).
 
 The layout records each consumed separator in a reusable per-pass vector, then shifts later text and
@@ -159,3 +162,33 @@ general latency result. The scratch values report vector capacity and exclude al
 transient allocations elsewhere in layout, RSS, real font shaping and native rendering. The focused
 style/layout/paint suites passed 216/191/39 tests. Native pixel capture and physical pointer/caret
 acceptance were not performed; the paint test verifies generated hit geometry only.
+
+## Explicit last-line justification
+
+The inherited CSS Text Level 3 `text-align-last:justify` value distributes positive remaining width
+over consumed collapsed U+0020 separators on final lines and lines before mandatory breaks. It leaves
+ordinary soft-wrapped lines under `text-align`. If an affected line has no usable separator, layout
+centers its inline content; `text-align-last:auto` with `text-align:justify` still resolves to start.
+The supported shorthand continues to reset the longhand to `auto` in cascade order. These rules cover
+the existing horizontal LTR block-flow path and reuse the same line-scoped opportunity vector.
+
+Style tests cover case-insensitive parsing, explicit overrides and inheritance. Layout tests verify
+multiple collapsed gaps, `<br>` alignment, centering a word with no separator, unchanged earlier
+soft-wrapped lines, and the `auto` fallback. A paint test verifies inline-background width, image
+position, and link-hit coverage across the expanded last-line gap.
+
+The `text_justify` benchmark was extended with a `last-justify` case using the same fixed-measurer
+Latin workloads. Before support, the parser ignored `text-align-last:justify`; afterward, the final
+line expands its collapsed spaces. One before/after run on arm64 macOS 14.7.1 with Rust 1.87.0
+produced:
+
+| Case | Source bytes | Scratch bytes before/after | Median µs before/after |
+| --- | ---: | ---: | ---: |
+| last-justify | 4,096 | 0 / 16 | 479.510 / 480.440 |
+| last-justify | 32,768 | 0 / 16 | 4,502.146 / 4,475.572 |
+
+These single-run medians include normal benchmark noise and establish no general latency claim. The
+reported 16-byte scratch value is opportunity-vector capacity; it excludes allocator metadata, other
+layout allocations, RSS, real font shaping and native rendering. Native pixel capture and physical
+pointer/caret acceptance were not performed. This subset follows [CSS Text Level 3 §§6.3 and
+6.4.3](https://www.w3.org/TR/css-text-3/).

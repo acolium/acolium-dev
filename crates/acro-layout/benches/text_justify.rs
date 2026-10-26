@@ -38,7 +38,12 @@ fn run_case(alignment: &str, target_bytes: usize) {
         "Acrolium distributes word spaces across eligible lines. ",
         target_bytes,
     );
-    let source = format!("<div style='width:320px;text-align:{alignment}'>{text}</div>");
+    let alignment_declarations = if alignment == "last-justify" {
+        "text-align:left;text-align-last:justify".to_owned()
+    } else {
+        format!("text-align:{alignment}")
+    };
+    let source = format!("<div style='width:320px;{alignment_declarations}'>{text}</div>");
     let document = parse(&source).unwrap();
     let styles = compute_styles(&document);
     let measurer = FixedMeasurer;
@@ -87,5 +92,6 @@ fn main() {
     for target_bytes in [4_096, 32_768] {
         run_case("left", target_bytes);
         run_case("justify", target_bytes);
+        run_case("last-justify", target_bytes);
     }
 }
