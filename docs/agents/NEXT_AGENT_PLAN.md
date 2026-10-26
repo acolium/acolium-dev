@@ -7,6 +7,94 @@ Date: 2026-10-27
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Head before this handover: `e7bf49458cff448eca545729f633166f325e286f` (`fix(interaction): clear textarea scrollbar after capture`).
+- Existing PR: none; do not push or create one without explicit authorization.
+
+### Target pursued
+
+Render and operate a vertical scrollbar for an overflowing textarea in the macOS fixture demo. Reuse bounded row-range and scrollbar geometry, keep the overlay clipped to its textarea, route track clicks and thumb drags through internal bounded scroll tasks, preserve page scroll and textarea focus/caret/selection, and retain pointer capture through exit/re-entry until primary release.
+
+### Completed
+
+- `fd68d6b6c68404b203490b6e8ca3b73d240970eb` renders hover-only textarea scrollbar overlays using computed CSS appearance and existing clipping. Its fresh GPT-6 Luna High review found a P2: fractional viewport heights could leave the thumb short of the track end at the last visual row.
+- `276cff54fcf4a11f8f04d62618ca4c6410b50de4` aligns geometry's scroll range to the row-clamped maximum; its fresh exact review found no further source findings.
+- `e6a172ed4aa96c2fc226fb642509ac07fc09f04e` adds track-click and thumb-drag routing, pointer capture, stale-revision rejection and focus/caret/page-scroll regressions. Its fresh exact review found a P3 overlay-retention case when released outside after pointer exit.
+- `e7bf49458cff448eca545729f633166f325e286f` refreshes the overlay from the release position and covers exit followed by outside release. A fresh exact GPT-6 Luna High review found no actionable findings.
+- No general nested scroll containers, scroll chaining, external-page loading, or broad CSS/ECMAScript conformance was added.
+
+### Commits created
+
+- `fd68d6b6c68404b203490b6e8ca3b73d240970eb` — `render: show textarea scrollbars on hover`; reviewed by GPT-6 Luna High, with the thumb-range issue corrected in `276cff5`.
+- `276cff54fcf4a11f8f04d62618ca4c6410b50de4` — `render: align textarea scrollbar range to row limits`; reviewed by GPT-6 Luna High with no actionable findings.
+- `e6a172ed4aa96c2fc226fb642509ac07fc09f04e` — `interaction: operate textarea scrollbars`; reviewed by GPT-6 Luna High, with the outside-release overlay issue corrected in `e7bf494`.
+- `e7bf49458cff448eca545729f633166f325e286f` — `fix(interaction): clear textarea scrollbar after capture`; reviewed by GPT-6 Luna High with no actionable findings.
+- This documentation update records the four source commits and their review outcomes. Record this documentation commit's own identity and review in a later handover update.
+
+### Verification actually performed
+
+- Focused `textarea_scrollbar_` demo tests passed: 6 after the interaction slice and 7 after the outside-release correction.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` passed after the interaction slice with 167 interactive demo tests. The correction's first full run hit one unrelated timeout in `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint`; that test passed alone, and the next full run passed with 168 interactive demo tests and strict Clippy.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed. `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` passed after both source commits: nine visual baselines and the zoomed overlay check matched, with tracked evidence unchanged. Sandboxed LaunchServices returned `-10822`; the already-authorized outside-sandbox retries passed.
+- `./scripts/package-preview-macos.sh` built and validated the ad-hoc signed preview. Launching it outside the sandbox succeeded and inventory showed it running, but CUA app binding timed out twice at 30 seconds. No physical pointer interaction was verified.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, and `./scripts/assert-no-ci.sh` passed on the final source diff.
+
+### Verification not performed
+
+- No physical textarea scrollbar click/drag, native text/IME input, trackpad delivery, Windows/Linux runtime, allocator/RSS measurement, external-page interaction, complete CSS 3.0/ES2026 conformance, or full accessibility verification.
+- The native-render smoke captures baseline scenes and does not exercise pointer release behavior; the release edge is covered by deterministic event tests.
+
+### Before/after observations
+
+- Before `fd68d6b`, overflowing textareas had internal wheel/keyboard scrolling but no visible scrollbar. After the four source commits, a hovered overflowing textarea renders a clipped vertical overlay; track click jumps and thumb drag scroll through `TextareaScroll` tasks while page scroll and caret/focus/selection stay unchanged.
+- The geometry range now reaches the track end at the maximum visual row, including fractional viewport-to-line-height ratios. Captured drag continues through pointer exit/re-entry across accepted scroll snapshots; stale document revisions suppress movement, and releasing outside clears the overlay.
+- Scene overlay storage remains fixed at two textarea rectangles. No benchmark or native event-latency claim is made.
+
+### Known limitations / risks
+
+- Scrollbar rendering/input is limited to the macOS fixture path and a textarea's vertical visual-row range over the existing 4,096-byte render prefix. Other element scrollports, scroll chaining and horizontal textarea scrollbars remain unsupported.
+- Physical pointer acceptance could not be inspected because CUA binding timed out. The deterministic event tests and native visual baselines do not establish physical-device behavior.
+- The trusted two-page preview and broad CSS/JavaScript/browser goal remain far from complete CSS 3.0, ES2026 or production-browser readiness.
+
+### Why this bounded target ended
+
+- The target and both reviewer-identified defects are corrected, deterministic regressions and configured local/render gates pass, and all four source commits received fresh exact GPT-6 Luna High review.
+- The overall user goal remains active; this is a checkpoint without a technical blocker.
+
+### Next bounded target
+
+Add a bounded vertical scrollport for one ordinary block element with computed `overflow-y:auto|scroll`, reusing the existing layout clip and scene hit-order boundaries. Keep state generation-scoped, preserve the page and textarea paths, and route wheel input to the topmost eligible scrollport without scroll chaining. Do not add horizontal nested scrolling, general CSSOM scrolling, external-page loading, or unbounded per-node geometry in this slice.
+
+### Invariants to preserve
+
+- Keep textarea row counting bounded to the grapheme-safe 4,096-byte render prefix and retain at most one generation/node row-count cache entry.
+- Preserve scene topmost-target and clip semantics, finite-delta validation, generation checks, fractional scroll accumulation, focus/caret/selection and fixed-capacity task queues.
+- Do not add per-row retained geometry or let nested scroll state grow without an explicit document-derived bound.
+- Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization. Review every commit with a fresh GPT-6 Luna High subagent before the next commit.
+
+### Recommended first actions
+
+1. Read `docs/architecture/03-render-pipeline.md`, `docs/architecture/04-platform-scene-gpu.md`, `docs/evidence/css-scrollbars.md`, `docs/evidence/scrollbar-geometry.md`, `docs/evidence/textarea-keyboard-editing.md`, and the testing/performance contracts.
+2. Trace generic block overflow from `LayoutOutput` through paint clips and scene hit testing; identify a bounded scrollport record and a single-owner scroll-state representation before editing.
+3. Add deterministic tests for topmost/clipped targeting, `auto` versus `scroll`, range clamping, page fallback, accepted snapshots, stale generations, and unchanged textarea behavior.
+4. Run focused layout/paint/scene/demo suites, then the full local gate, render/native-render smoke as needed, formatting, diff and no-CI checks. Review each exact commit before starting the following commit.
+
+### Do not assume
+
+- Textarea scroll metadata or its fixed overlay buffer is sufficient for arbitrary block-element scrollports.
+- CSS overflow parsing proves generic scrollport clipping, input routing or scroll chaining behavior.
+- Automated native render capture proves physical native pointer or text delivery.
+- This slice completes scroll containers, CSS 3.0, ES2026 or production-browser readiness.
+
+### PR / CI constraints
+
+- Do not create a new PR without explicit human instruction.
+- Do not add hosted CI without explicit human instruction.
+
+## Historical handover — 2026-10-27 (textarea scroll-range counting)
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Head when this handover was prepared: `b032ebe460dd2de30affd80c040b2ad57bb32b0a` (`bench: label textarea scroll range timings`).
 - Existing PR: none; do not push or create one without explicit authorization.
 
