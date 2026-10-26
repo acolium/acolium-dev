@@ -12,7 +12,7 @@ Date: 2026-10-27
 
 ### Target pursued
 
-Complete bounded wheel scrolling for focused and unfocused textareas when initial layout metadata covers only visible rows. The demo now computes the exact scroll range on demand over the grapheme-safe 4,096-byte render prefix and caches one `(generation, node, row_count)` result for an event burst. Unfocused wheel routing uses the topmost pointer-enabled scene target and does not transfer keyboard focus or alter caret/selection state.
+Complete bounded wheel scrolling for focused and unfocused textareas when initial layout metadata covers only visible rows. The demo now computes the exact scroll range on demand over the grapheme-safe 4,096-byte render prefix and retains one `(generation, node, row_count)` result until render-output invalidation or replacement by another node. Unfocused wheel routing uses the topmost pointer-enabled scene target and does not transfer keyboard focus or alter caret/selection state.
 
 ### Completed
 
@@ -26,7 +26,8 @@ Complete bounded wheel scrolling for focused and unfocused textareas when initia
 - `49b85a78d87ee46f75aa2f1829a6d33df6f884ff` — `input: scroll unfocused textareas`; subsequent exact review found the partial-row overflow gap corrected by `7490650`.
 - `749065095e2e5a16210192514bd1a77988dd5de5` — `input: compute textarea scroll bounds on demand`; focused tests and the full local gate passed. Its exact review accepted the source behavior and identified the benchmark schema correction completed in `b032ebe`.
 - `b032ebe460dd2de30affd80c040b2ad57bb32b0a` — `bench: label textarea scroll range timings`; fresh GPT-6 Luna High review accepted the exact commit without findings.
-- This documentation/handover change records the implementation and its verification. Its exact commit identity and review must be added by its successor after review.
+- `1a2c257a4b0c71afe99e22f4e08373656514fb48` — `docs: hand over textarea scroll bounds`, parent `b032ebe460dd2de30affd80c040b2ad57bb32b0a`. Its exact GPT-6 Luna High review found a medium missing self-record and a low cache-lifetime ambiguity; this correction records the exact commit/review and clarifies cache lifetime. The reviewer passed `git diff --check` and source/doc consistency inspection; no tests were run.
+- This correction updates the current handover and cache-lifetime wording. Its own exact commit identity and review must be added by the next committed handover update.
 
 ### Verification actually performed
 
@@ -49,7 +50,7 @@ Complete bounded wheel scrolling for focused and unfocused textareas when initia
 
 ### Known limitations / risks
 
-- The first downward wheel event can synchronously calculate the range; one generation/node result avoids repeating that work within its event burst. Native responsiveness remains unmeasured.
+- The first downward wheel event can synchronously calculate the range; one generation/node result remains cached until render output is installed or another node replaces it. Native responsiveness remains unmeasured.
 - Values after the 4,096-byte render prefix have no layout or internal scroll geometry. Textarea scrollbars, scroll chaining and nested scroll containers remain unsupported.
 - The trusted two-page preview and broad CSS/JavaScript/browser goal remain far from full CSS 3.0, ES2026 or production-browser readiness.
 
