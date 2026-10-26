@@ -150,6 +150,15 @@ struct SceneTransform {
     scale: [f32; 2],
 }
 
+impl SceneTransform {
+    const fn identity() -> Self {
+        Self {
+            offset: [0.0; 2],
+            scale: [1.0; 2],
+        }
+    }
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 struct GpuRoundedClip {
@@ -446,7 +455,7 @@ impl WgpuRenderer {
         let viewport_transform_buffer =
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("Acrolium viewport identity transform"),
-                contents: bytemuck::bytes_of(&SceneTransform::zeroed()),
+                contents: bytemuck::bytes_of(&SceneTransform::identity()),
                 usage: wgpu::BufferUsages::UNIFORM,
             });
         let viewport_transform_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -3197,7 +3206,7 @@ mod tests {
 
     use super::{
         BatchTexture, GPU_CLIP_CONTEXT_BYTES, GpuRoundedClip, MAX_CLIP_CONTEXT_BUFFER_BYTES,
-        MAX_RENDER_VERTEX_BYTES, MAX_RENDER_VERTICES, MAX_ROUNDED_OUTLINE_POINTS,
+        MAX_RENDER_VERTEX_BYTES, MAX_RENDER_VERTICES, MAX_ROUNDED_OUTLINE_POINTS, SceneTransform,
         append_rounded_border, append_rounded_fill, append_rounded_fill_with_limit, clip_scissor,
         color_to_linear_array, color_to_wgpu, image_texture_plan, next_vertex_buffer_capacity,
         push_selection_draw_batch, rounded_border_side, rounded_outline, rounded_segments,
@@ -3611,6 +3620,18 @@ mod tests {
         assert!((transform.offset[0] - 0.06).abs() < 0.000_001);
         assert!((transform.offset[1] + 0.56).abs() < 0.000_001);
         assert_eq!(transform.scale, [1.0, 1.0]);
+    }
+
+    #[test]
+    fn viewport_identity_transform_preserves_clip_space_positions() {
+        let transform = SceneTransform::identity();
+        for position in [[-1.0, -0.5], [0.0, 0.0], [0.75, 1.0]] {
+            let transformed = [
+                position[0] * transform.scale[0] + transform.offset[0],
+                position[1] * transform.scale[1] + transform.offset[1],
+            ];
+            assert_eq!(transformed, position);
+        }
     }
 
     #[test]
