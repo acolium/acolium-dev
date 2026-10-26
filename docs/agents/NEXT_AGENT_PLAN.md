@@ -2,59 +2,61 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (collapsed single-select keyboard defaults)
+## Latest handover — 2026-10-27 (single-select committed-text type-ahead)
 
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Parent before this handover: `5d2a4d5` (`docs: record native acceptance limitation`).
+- Parent before this target: `f96bd82` (`interaction: support size-one select keyboard`), reviewed by a fresh GPT-6 Luna High subagent and accepted without actionable findings.
+- The verified implementation and evidence diff for this target is ready for the planned commit `interaction: support size-one select type-ahead`. Obtain a fresh GPT-6 Luna High review of that exact commit before making any next commit; record its identity and review result in the follow-up handover update.
 - No pull request exists; do not push or create one without explicit authorization.
-- The size-one select source/evidence change in this handover is locally committed; record its resulting commit identity and GPT-6 Luna High review in the next handover update.
 
 ### Target pursued and completed
 
-- Supported enabled single-selects whose display size is one now enter sequential Tab order and retain focus across same-document style rebuilds.
-- ArrowUp/ArrowDown move to the adjacent enabled option, while Home/End choose the first/last enabled option. The existing bounded worker applies these defaults only after a correlated uncanceled keydown, skips directly disabled options and disabled optgroups, and emits `input` followed by `change` only when selectedness changes.
-- Existing visible-listbox pointer, arrow, Home/End and chunked type-ahead behavior remains unchanged. Collapsed popup UI, pointer option picking, PageUp/PageDown, multiple select, and native input acceptance remain unsupported or unverified.
-- The DOM exposes `Document::select_is_display_size_one` for the bounded supported single-select subset. Evidence is in [select interaction evidence](../evidence/select-listbox-interaction.md), [DOM/HTML architecture](../architecture/02-dom-and-html.md) and the Phase 9 roadmap.
+- The native committed-text route now accepts a focused visible single-select listbox or an enabled display-size-one select. `BrowserTaskEvent::SelectTypeahead` and the runner state use select-wide names.
+- The existing bounded commit assembly, same-target uncanceled `Other` keydown gate, commit ID/target/count/order checks, 8,000-byte cap and disabled-option filtering are reused. Selection and `input`/`change` update only after a complete matching commit changes selectedness; malformed, canceled, disabled, unmatched and unchanged paths preserve selection.
+- Listbox behavior remains covered. The collapsed control popup, pointer option picking, separate-commit prefix accumulation, native IME/input delivery, multiple selects and general HTML form behavior remain unsupported or unverified.
 
 ### Verification actually performed
 
 - `cargo fmt --all -- --check` passed.
-- Focused Rust tests passed for `single_select_clean_defaults_follow_selected_attributes_and_size`, `size_one_select_keyboard_defaults_respect_cancellation_and_disabled_options`, `listbox_pointer_and_arrow_selection_skip_disabled_options_and_dispatch_events`, `size_one_select_is_a_tab_stop_and_arrow_keys_change_its_selection`, and `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint`.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` exited 0, including all workspace/example tests, 188 interactive-demo tests, two native-render tests, strict Clippy, formatting and the no-hosted-CI guard.
-- The worker regression observed prevented ArrowDown leaving selection/events unchanged; the next ArrowDown skipped a disabled option and recorded `input` before `change`; another boundary ArrowDown was a no-op. Home, End and ArrowUp updated selection and preserved event order.
-- `tabindex` ordering and parser-prefix evidence remains covered by the previous handover and its reviewed commits.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test -p acro-browser --lib typeahead` passed all eight matching tests, including the new size-one cancellation, disabled-option, malformed-chunk and complete two-chunk regression.
+- Focused demo tests passed for `committed_text_routes_to_the_focused_supported_control` and `native_text_input_is_enabled_for_a_focused_listbox`, including size-one routing and text-input eligibility.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` passed on the full rerun: workspace and example tests, 188 interactive-demo tests, two native-render tests, strict Clippy, formatting and no-hosted-CI checks.
+- The first full-gate attempt had one timeout in the existing `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint` test. That test passed in isolation and passed in the full rerun; treat this as an observed transient timing failure, not as a proven root cause.
+- `git diff --check` and `scripts/assert-no-ci.sh` passed; `.github/workflows/` remains absent.
 
 ### Verification not performed
 
-- Native packaged-app interaction with a display-size-one select, physical keyboard/pointer delivery, Windows/Linux behavior, accessibility-tree support, complete CSS 3.0/ES2026 conformance, or the collapsed popup path.
+- Native packaged-app interaction with a display-size-one select, physical keyboard/pointer or IME delivery, Windows/Linux behavior, accessibility-tree support, complete CSS 3.0/ES2026 conformance, or the collapsed popup path.
 - The packaged preview build and LaunchServices launch passed on `8e3213a`, but CUA binding to the running app timed out by bundle identifier and absolute path. See [native interaction evidence](../evidence/native-interaction-2026-10-25.md); no native input result is claimed.
 
 ### Before/after observations
 
-- Before this change, only the visible `size > 1` listbox was a supported sequential select focus candidate and the worker's arrow/Home/End selection helper rejected size-one selects. After it, size-one selects use the shared bounded focus and selectedness paths, including cancellation and worker snapshot propagation.
-- The fixture's existing listbox was changed to `size=1` in the deterministic demo regression. The app's visible fixture still does not include a collapsed select UI, and no popup is implemented.
+- Before this target, only visible listboxes accepted the worker's bounded committed-text type-ahead path. After it, enabled size-one selects route and apply the same ordered commit path while preserving listbox behavior and event ordering.
+- The demo's committed-text routing and native text-input eligibility tests now cover both select display modes. No collapsed select control or popup is rendered by this target.
 
 ### Known limitations / risks
 
-- The work extends only the trusted fixture's keyboard defaults and focus preservation. It does not implement a collapsed control display/picker, pointer option selection, type-ahead for size-one selects, general form control behavior, or assistive-technology semantics.
+- This remains trusted-fixture behavior backed by deterministic Rust tests. The tests do not establish native text/IME delivery or standards-wide select interaction.
+- One existing asynchronous snapshot test timed out during the first full gate and passed in isolation and on the full rerun. Keep its bounded wakeup behavior under observation if it recurs.
 - The repository remains far from complete CSS 3.0, ES2026 or production-browser readiness.
 
 ### Why this bounded target ended
 
-- The size-one focus/keyboard slice passed focused tests and the full local gate. Continue with the next bounded trusted-fixture input path; native UI evidence is currently blocked by the CUA attachment timeout, not by source-level test availability.
+- The committed-text slice passed focused tests and the full local gate on rerun. This diff is ready to commit; the required exact-commit subagent review must complete before any subsequent commit.
 
 ### Next bounded target
 
-Extend the existing chunked committed-text type-ahead path to enabled display-size-one single-selects. Reuse the eight pending text-commit slots, 8,000-byte assembled-value cap, commit ID/target/count/order validation, same-target uncanceled `Other` keydown requirement, disabled-option skipping, and no-event behavior for incomplete, malformed, canceled, unmatched and unchanged commits. Preserve listbox behavior and keep prefix accumulation across separate commits unsupported. The collapsed popup remains a later separate target.
+Add a bounded collapsed-select pointer interaction in the trusted fixture: render the closed size-one control from its current selected option, open a menu from pointer/keyboard activation, and let the user choose an enabled supported option. Keep the scope to single-selects and the existing direct/direct-optgroup option list; dismiss the menu on outside activation or Escape without selection changes.
 
 ### Invariants and planned sequence
 
-- Preserve the size-one keyboard contract from this target: DOM focus order, restyle focus retention, correlated cancellation, disabled-option filtering, boundary no-ops, selectedness sidecar ownership, snapshots and event order.
-- Preserve current listbox click/keyboard/type-ahead semantics and the existing fixed queue/text budgets; do not allocate unbounded prefix state or combine distinct text commits.
-- First inspect `focused_listbox_target`, `ListboxTypeahead`, `listbox_typeahead_option_index` and the pending-text-commit validation in `crates/acro-platform-macos/examples/interactive_demo.rs` and `crates/acro-browser/src/task_runner.rs`. Add one size-one fixture regression for complete commits and malformed/canceled inputs, then run focused tests and the full local gate.
-- Review the exact commit diff with a fresh GPT-6 Luna High subagent before making the next commit.
+- Preserve listbox behavior and the current size-one focus, keyboard, type-ahead, selectedness-sidecar, snapshot, cancellation and `input`/`change` contracts.
+- Bound menu option traversal and retained/open state by the document node limit; reuse the existing option iterator, skip disabled selects/options/optgroups, and avoid per-frame allocation or DOM attribute mutation.
+- First inspect how generic option text currently reaches layout/paint, the display-list hit regions, `pointer_focus_target`, and the fixture's correlated click/keydown defaults. Add a closed-face render regression and menu selection/cancel/dismissal regressions with output capturable for comparison.
+- Run focused tests, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`, `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh`.
+- Review the exact diff for every commit with a fresh GPT-6 Luna High subagent before making the next commit.
 - Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization.
 
 ### PR / CI constraints

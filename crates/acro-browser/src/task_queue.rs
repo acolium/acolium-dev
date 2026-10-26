@@ -126,8 +126,8 @@ pub enum BrowserTaskEvent {
         key: BrowserKey,
         shift: bool,
     },
-    /// One bounded chunk of a native text commit routed to a focused trusted-fixture listbox.
-    ListboxTypeahead {
+    /// One bounded chunk of a native text commit routed to a focused trusted-fixture single-select.
+    SelectTypeahead {
         target: NodeId,
         text: InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>,
         /// Identifies one logical commit across its chunks.
@@ -446,11 +446,11 @@ impl BrowserTaskQueue {
         {
             return BrowserTaskPushOutcome::InvalidPointerPosition;
         }
-        if matches!(task.event, BrowserTaskEvent::TextInput { text, .. } | BrowserTaskEvent::ListboxTypeahead { text, .. } if text.is_empty())
+        if matches!(task.event, BrowserTaskEvent::TextInput { text, .. } | BrowserTaskEvent::SelectTypeahead { text, .. } if text.is_empty())
         {
             return BrowserTaskPushOutcome::EmptyTextInput;
         }
-        if matches!(task.event, BrowserTaskEvent::TextInput { chunk_index, chunk_count, .. } | BrowserTaskEvent::ListboxTypeahead { chunk_index, chunk_count, .. }
+        if matches!(task.event, BrowserTaskEvent::TextInput { chunk_index, chunk_count, .. } | BrowserTaskEvent::SelectTypeahead { chunk_index, chunk_count, .. }
             if chunk_count == 0
                 || usize::from(chunk_count) > MAX_TEXT_INPUT_COMMIT_CHUNKS
                 || chunk_index >= chunk_count)
@@ -1138,7 +1138,7 @@ mod tests {
     }
 
     #[test]
-    fn listbox_typeahead_queue_rejects_empty_and_invalid_chunks() {
+    fn select_typeahead_queue_rejects_empty_and_invalid_chunks() {
         let generation = generation();
         let target = NodeId::from_index(4).expect("small index fits");
         let mut queue = BrowserTaskQueue::new(generation);
@@ -1147,7 +1147,7 @@ mod tests {
         assert_eq!(
             queue.push(BrowserTask::new(
                 generation,
-                BrowserTaskEvent::ListboxTypeahead {
+                BrowserTaskEvent::SelectTypeahead {
                     target,
                     text: empty,
                     commit_id: 1,
@@ -1164,7 +1164,7 @@ mod tests {
             assert_eq!(
                 queue.push(BrowserTask::new(
                     generation,
-                    BrowserTaskEvent::ListboxTypeahead {
+                    BrowserTaskEvent::SelectTypeahead {
                         target,
                         text,
                         commit_id: 1,

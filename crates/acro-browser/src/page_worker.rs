@@ -1773,7 +1773,7 @@ mod tests {
                     },
                     BrowserTaskEvent::KeyUp { .. } => PageTaskDispatchOutcome::default(),
                     BrowserTaskEvent::TextInput { .. }
-                    | BrowserTaskEvent::ListboxTypeahead { .. }
+                    | BrowserTaskEvent::SelectTypeahead { .. }
                     | BrowserTaskEvent::TextareaScroll { .. } => {
                         PageTaskDispatchOutcome::default()
                     }

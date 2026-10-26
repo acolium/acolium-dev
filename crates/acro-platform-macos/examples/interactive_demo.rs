@@ -1403,8 +1403,8 @@ mod demo {
                                 chunk_count,
                             })
                         } else if !text.is_empty() {
-                            self.focused_listbox_target().map(|target| {
-                                BrowserTaskEvent::ListboxTypeahead {
+                            self.focused_select_typeahead_target().map(|target| {
+                                BrowserTaskEvent::SelectTypeahead {
                                     target,
                                     text,
                                     commit_id,
@@ -3655,11 +3655,12 @@ mod demo {
             })
         }
 
-        fn focused_listbox_target(&self) -> Option<acro_foundation::NodeId> {
+        fn focused_select_typeahead_target(&self) -> Option<acro_foundation::NodeId> {
             let target = self.keyboard.focused_target()?;
             let (_, document) = self.retained_document.as_ref()?;
             (self.page_focus_kind_for_target(target) == Some(PageFocusKind::Select)
-                && document.select_is_listbox(target) == Some(true))
+                && (document.select_is_listbox(target) == Some(true)
+                    || document.select_is_display_size_one(target) == Some(true)))
             .then_some(target)
         }
 
@@ -6036,7 +6037,7 @@ mod demo {
                         client_position.y,
                     )),
                     BrowserTaskEvent::TextInput { .. }
-                    | BrowserTaskEvent::ListboxTypeahead { .. }
+                    | BrowserTaskEvent::SelectTypeahead { .. }
                     | BrowserTaskEvent::TextareaScroll { .. } => {
                         PageTaskDispatchOutcome::default()
                     }
@@ -6541,7 +6542,7 @@ mod demo {
             self.model.chrome_focus == Some(ChromeControl::Address)
                 || (self.model.chrome_focus.is_none()
                     && (self.model.focused_text_input_target().is_some()
-                        || self.model.focused_listbox_target().is_some()))
+                        || self.model.focused_select_typeahead_target().is_some()))
         }
 
         fn window_created(&mut self, window: Arc<MacWindow>) {
@@ -10060,7 +10061,7 @@ mod demo {
             let listbox = focus_fixture_keyboard_listbox(&mut model);
             assert_eq!(
                 model.event(event, &TestMeasurer).unwrap().page_task,
-                Some(BrowserTaskEvent::ListboxTypeahead {
+                Some(BrowserTaskEvent::SelectTypeahead {
                     target: listbox,
                     text,
                     commit_id: 1,
@@ -10081,7 +10082,7 @@ mod demo {
                     .event(first_chunk_of_multichunk_commit, &TestMeasurer)
                     .unwrap()
                     .page_task,
-                Some(BrowserTaskEvent::ListboxTypeahead {
+                Some(BrowserTaskEvent::SelectTypeahead {
                     target: listbox,
                     text,
                     commit_id: 1,
@@ -10099,7 +10100,7 @@ mod demo {
             };
             assert_eq!(
                 model.event(later_chunk, &TestMeasurer).unwrap().page_task,
-                Some(BrowserTaskEvent::ListboxTypeahead {
+                Some(BrowserTaskEvent::SelectTypeahead {
                     target: listbox,
                     text,
                     commit_id: 1,
@@ -10107,6 +10108,25 @@ mod demo {
                     chunk_count: 2,
                 }),
                 "later chunks retain the same commit identity and ordering",
+            );
+
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_element_attribute_value(listbox, "size", "1")
+                .unwrap();
+            assert_eq!(
+                model.event(event, &TestMeasurer).unwrap().page_task,
+                Some(BrowserTaskEvent::SelectTypeahead {
+                    target: listbox,
+                    text,
+                    commit_id: 1,
+                    chunk_index: 0,
+                    chunk_count: 1,
+                }),
+                "a complete single-chunk commit is routed to a focused size-one select",
             );
             model.chrome_focus = Some(ChromeControl::Back);
             assert_eq!(
@@ -10119,13 +10139,25 @@ mod demo {
         #[test]
         fn native_text_input_is_enabled_for_a_focused_listbox() {
             let mut model = rendered_model(800.0);
-            focus_fixture_keyboard_listbox(&mut model);
+            let select = focus_fixture_keyboard_listbox(&mut model);
             let mut application = InteractiveDemo {
                 model,
                 ..InteractiveDemo::default()
             };
 
             assert!(MacWindowHandler::text_input_allowed(&application));
+            application
+                .model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_element_attribute_value(select, "size", "1")
+                .unwrap();
+            assert!(
+                MacWindowHandler::text_input_allowed(&application),
+                "committed text remains enabled for a focused size-one select",
+            );
             application.model.chrome_focus = Some(ChromeControl::Back);
             assert!(!MacWindowHandler::text_input_allowed(&application));
         }
@@ -16402,7 +16434,7 @@ mod demo {
                     .expect("every focused-listbox chunk reaches the page worker");
                 assert_eq!(
                     typeahead,
-                    BrowserTaskEvent::ListboxTypeahead {
+                    BrowserTaskEvent::SelectTypeahead {
                         target: select,
                         text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str(value)
                             .unwrap(),
