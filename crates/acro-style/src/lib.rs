@@ -2821,7 +2821,7 @@ mod tests {
     #[test]
     fn text_decoration_cascades_and_propagates_without_clearing_ancestors() {
         let document = parse(
-            "<style>#link { text-decoration-line:none } #decorated { text-decoration:underline } #ancestor { text-decoration:underline } #important { text-decoration:underline !important } #cascade { text-decoration:underline; text-decoration-color:green !important } #cascade { text-decoration-color:blue }</style><a id='link' href='/target'><span id='link-child'>link</span></a><span id='decorated'><b id='decorated-child'>decorated</b></span><a id='ancestor' href='/ancestor'><span id='descendant-none' style='text-decoration:none'>inherited</span></a><span id='important' style='text-decoration:none'>important</span><span id='colored' style='text-decoration:underline;color:red;text-decoration-color:green'><span id='colored-child' style='color:blue'>colored</span></span><span id='current' style='text-decoration:underline;text-decoration-color:red;color:blue;text-decoration-color:currentColor'>current</span><span id='cascade' style='color:blue'>cascade</span><span id='reset-color' style='color:blue;text-decoration-color:red;text-decoration:underline'>reset color</span>",
+            "<style>#link { text-decoration-line:none } #decorated { text-decoration:underline } #shorthand { color:red; text-decoration: blue double underline } #ancestor { text-decoration:underline } #important { text-decoration:underline !important } #cascade { text-decoration:underline red; text-decoration-color:green !important } #cascade { text-decoration-color:blue }</style><a id='link' href='/target'><span id='link-child'>link</span></a><span id='decorated'><b id='decorated-child'>decorated</b></span><span id='shorthand'>shorthand</span><a id='ancestor' href='/ancestor'><span id='descendant-none' style='text-decoration:none'>inherited</span></a><span id='important' style='text-decoration:none'>important</span><span id='colored' style='text-decoration:underline;color:red;text-decoration-color:green'><span id='colored-child' style='color:blue'>colored</span></span><span id='current' style='text-decoration-color:red;color:blue;text-decoration:underline currentColor'>current</span><span id='cascade' style='color:blue'>cascade</span><span id='reset-color' style='color:blue;text-decoration-color:red;text-decoration:underline'>reset color</span>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -2837,6 +2837,16 @@ mod tests {
         assert_eq!(
             decoration_line("decorated-child"),
             TextDecorationLine::Underline
+        );
+        let shorthand = styles.get(node_with_id(&document, "shorthand"));
+        assert_eq!(
+            shorthand.text_decoration_line,
+            TextDecorationLine::Underline
+        );
+        assert_eq!(shorthand.text_decoration_style, TextDecorationStyle::Double);
+        assert_eq!(
+            shorthand.text_decoration_color,
+            super::Color::rgb(0, 0, 255)
         );
         assert_eq!(decoration_line("ancestor"), TextDecorationLine::Underline);
         assert_eq!(
@@ -3291,12 +3301,13 @@ mod tests {
     #[test]
     fn placeholder_color_and_decoration_cascade_without_leaking_other_properties_to_input() {
         let document = parse(
-            "<style>.field::placeholder { color:green; text-decoration-line:underline !important; text-decoration-style:double !important; } input::placeholder { color:red; } #target::placeholder { color:teal; text-decoration-line:overline; text-decoration-style:solid !important; } #target::placeholder { color:orange; } #target::placeholder { color:purple !important; } .field::placeholder { color:blue !important; } #target::placeholder { color:#abcdef !important; text-decoration-color:currentColor !important; background-color:#fedcba; font-size:80px; } #color-only::placeholder { color:#abcdef; }</style><input id='target' class='field' placeholder='hint' style='color:#112233;background-color:#445566'> <input id='color-only' placeholder='hint' style='text-decoration-line:underline'> <input id='unsupported' type='checkbox' placeholder='hint'> <input id='missing' style='color:#778899'>",
+            "<style>.field::placeholder { color:green; text-decoration-line:underline !important; text-decoration-style:double !important; } input::placeholder { color:red; } #target::placeholder { color:teal; text-decoration-line:overline; text-decoration-style:solid !important; } #target::placeholder { color:orange; } #target::placeholder { color:purple !important; } .field::placeholder { color:blue !important; } #target::placeholder { color:#abcdef !important; text-decoration-color:currentColor !important; background-color:#fedcba; font-size:80px; } #color-only::placeholder { color:#abcdef; } #shorthand::placeholder { text-decoration: double #0055cc underline; }</style><input id='target' class='field' placeholder='hint' style='color:#112233;background-color:#445566'> <input id='color-only' placeholder='hint' style='text-decoration-line:underline'> <input id='shorthand' placeholder='hint'> <input id='unsupported' type='checkbox' placeholder='hint'> <input id='missing' style='color:#778899'>",
         )
         .unwrap();
         let styles = compute_styles(&document);
         let target = node_with_id(&document, "target");
         let color_only = node_with_id(&document, "color-only");
+        let shorthand = node_with_id(&document, "shorthand");
         let unsupported = node_with_id(&document, "unsupported");
         let missing = node_with_id(&document, "missing");
         let target_style = styles.get(target);
@@ -3320,15 +3331,27 @@ mod tests {
                 Color::rgb(0xab, 0xcd, 0xef),
             ))
         );
+        assert_eq!(
+            styles.placeholder_text_decoration(shorthand),
+            Some((
+                TextDecorationLine::Underline,
+                TextDecorationStyle::Double,
+                Color::rgb(0x00, 0x55, 0xcc),
+            ))
+        );
         assert_eq!(styles.placeholder_color(unsupported), None);
         assert_eq!(styles.placeholder_color(missing), None);
+        assert_eq!(
+            styles.placeholder_color(shorthand),
+            Some(Color::rgb(255, 0, 0))
+        );
         assert_eq!(styles.placeholder_text_decoration(color_only), None);
         assert_eq!(styles.placeholder_text_decoration(unsupported), None);
         assert_eq!(styles.placeholder_text_decoration(missing), None);
 
         let memory = styles.memory_stats();
-        assert_eq!(memory.placeholder_color_count, 2);
-        assert_eq!(memory.placeholder_decoration_count, 1);
+        assert_eq!(memory.placeholder_color_count, 3);
+        assert_eq!(memory.placeholder_decoration_count, 2);
         assert!(
             memory.placeholder_color_buffer_capacity_bytes
                 >= memory.placeholder_color_count * std::mem::size_of::<(NodeId, Color)>()

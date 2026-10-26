@@ -3881,11 +3881,21 @@ fn parse_text_decoration_style(source: &str) -> Option<TextDecorationStyle> {
 }
 
 fn parse_text_decoration_shorthand(source: &str) -> Vec<Property> {
+    let mut components = [""; 5];
+    let Some(component_count) = split_top_level_components(source, &mut components) else {
+        return Vec::new();
+    };
+    if component_count == 0 {
+        return Vec::new();
+    }
+
     let mut line_bits = 0u8;
     let mut line_seen = false;
     let mut none_seen = false;
     let mut style = None;
-    for component in source.split_ascii_whitespace() {
+    let mut color = None;
+    let mut color_seen = false;
+    for component in components.iter().take(component_count).copied() {
         if let Some(value) = parse_text_decoration_line(component) {
             if value == TextDecorationLine::None {
                 if line_seen {
@@ -3905,19 +3915,22 @@ fn parse_text_decoration_shorthand(source: &str) -> Vec<Property> {
             if style.replace(value).is_some() {
                 return Vec::new();
             }
+        } else if let Some(value) = parse_color_or_current_color(component) {
+            if color_seen {
+                return Vec::new();
+            }
+            color = Some(value);
+            color_seen = true;
         } else {
             return Vec::new();
         }
-    }
-    if !line_seen && style.is_none() {
-        return Vec::new();
     }
     let Some(line) = TextDecorationLine::from_bits(line_bits) else {
         return Vec::new();
     };
     vec![
         Property::TextDecorationLine(line),
-        Property::TextDecorationColor(None),
+        Property::TextDecorationColor(color.unwrap_or(None)),
         Property::TextDecorationStyle(style.unwrap_or_default()),
     ]
 }
@@ -5959,7 +5972,7 @@ mod tests {
     fn parses_bounded_text_decoration_values() {
         assert_eq!(
             parse_declarations(
-                "text-decoration: underline; text-decoration-line: NONE; text-decoration-line: blink; text-decoration: underline solid; text-decoration-style: DOUBLE; text-decoration: double underline; text-decoration: double; text-decoration: underline dotted; text-decoration: underline underline; text-decoration-style: dotted; text-decoration: underline red; text-decoration-line: LINE-THROUGH; text-decoration: line-through double; text-decoration-line: underline line-through; text-decoration-line: overline underline line-through; text-decoration: underline overline double; text-decoration: none underline; text-decoration: underline overline underline; text-decoration: blink underline; text-decoration-line: none underline; text-decoration-line: underline overline underline; text-decoration-line: OVERLINE; text-decoration: overline double;"
+                "text-decoration: underline; text-decoration-line: NONE; text-decoration-line: blink; text-decoration: underline solid; text-decoration-style: DOUBLE; text-decoration: double underline; text-decoration: double; text-decoration: underline dotted; text-decoration: underline underline; text-decoration-style: dotted; text-decoration-line: LINE-THROUGH; text-decoration: line-through double; text-decoration-line: underline line-through; text-decoration-line: overline underline line-through; text-decoration: underline overline double; text-decoration: none underline; text-decoration: underline overline underline; text-decoration: blink underline; text-decoration-line: none underline; text-decoration-line: underline overline underline; text-decoration-line: OVERLINE; text-decoration: overline double;"
             ),
             [
                 Property::TextDecorationLine(TextDecorationLine::Underline),
@@ -6002,6 +6015,35 @@ mod tests {
             [
                 Property::TextDecorationColor(Some(Color::rgba(0x11, 0x22, 0x33, 0x44))),
                 Property::TextDecorationColor(None),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_text_decoration_shorthand_colors_and_rejects_duplicates() {
+        assert_eq!(
+            parse_declarations(
+                "text-decoration: red; text-decoration: red underline double; text-decoration: double blue overline; text-decoration: rgb(255, 0, 0) underline overline line-through double; text-decoration: underline double currentColor; text-decoration: underline red blue; text-decoration: underline double solid; text-decoration: dotted red underline; text-decoration: none red;"
+            ),
+            [
+                Property::TextDecorationLine(TextDecorationLine::None),
+                Property::TextDecorationColor(Some(Color::rgb(255, 0, 0))),
+                Property::TextDecorationStyle(TextDecorationStyle::Solid),
+                Property::TextDecorationLine(TextDecorationLine::Underline),
+                Property::TextDecorationColor(Some(Color::rgb(255, 0, 0))),
+                Property::TextDecorationStyle(TextDecorationStyle::Double),
+                Property::TextDecorationLine(TextDecorationLine::Overline),
+                Property::TextDecorationColor(Some(Color::rgb(0, 0, 255))),
+                Property::TextDecorationStyle(TextDecorationStyle::Double),
+                Property::TextDecorationLine(TextDecorationLine::UnderlineOverlineLineThrough),
+                Property::TextDecorationColor(Some(Color::rgb(255, 0, 0))),
+                Property::TextDecorationStyle(TextDecorationStyle::Double),
+                Property::TextDecorationLine(TextDecorationLine::Underline),
+                Property::TextDecorationColor(None),
+                Property::TextDecorationStyle(TextDecorationStyle::Double),
+                Property::TextDecorationLine(TextDecorationLine::None),
+                Property::TextDecorationColor(Some(Color::rgb(255, 0, 0))),
+                Property::TextDecorationStyle(TextDecorationStyle::Solid),
             ]
         );
     }
