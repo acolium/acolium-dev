@@ -693,11 +693,13 @@ mod demo {
                 button,
                 position,
                 shift,
+                alt,
             } => PlatformEvent::PointerDown {
                 window,
                 button,
                 position: to_window_position(position),
                 shift,
+                alt,
             },
             PlatformEvent::PointerUp {
                 window,
@@ -7177,6 +7179,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -7288,6 +7291,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -7393,6 +7397,7 @@ mod demo {
                             button: PointerButton::Primary,
                             position,
                             shift: false,
+                            alt: false,
                         },
                         &TestMeasurer,
                     )
@@ -7953,6 +7958,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: label_text_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -8100,6 +8106,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -8665,6 +8672,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -10106,6 +10114,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -10256,6 +10265,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -10343,6 +10353,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: down_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -10453,6 +10464,7 @@ mod demo {
                             button: PointerButton::Primary,
                             position,
                             shift: false,
+                            alt: false,
                         },
                         &TestMeasurer,
                     )
@@ -10559,6 +10571,7 @@ mod demo {
                             button: PointerButton::Primary,
                             position,
                             shift: false,
+                            alt: false,
                         },
                         &TestMeasurer,
                     )
@@ -10654,6 +10667,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: down_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -10729,6 +10743,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -10761,6 +10776,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -10785,6 +10801,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -10811,6 +10828,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -10872,6 +10890,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -10979,6 +10998,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -11223,6 +11243,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     PlatformEvent::PointerUp {
                         window,
@@ -11248,6 +11269,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: reload_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -11284,6 +11306,7 @@ mod demo {
                     button: PointerButton::Primary,
                     position: back_position,
                     shift: false,
+                    alt: false,
                 },
                 PlatformEvent::PointerUp {
                     window,
@@ -11316,6 +11339,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: back_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -11328,6 +11352,7 @@ mod demo {
                     button: PointerButton::Secondary,
                     position: back_position,
                     shift: false,
+                    alt: false,
                 },
                 PlatformEvent::PointerUp {
                     window,
@@ -11474,6 +11499,7 @@ mod demo {
                     button: PointerButton::Primary,
                     position: address_position,
                     shift: false,
+                    alt: false,
                 },
                 PlatformEvent::PointerUp {
                     window,
@@ -11596,6 +11622,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: Point::new(240.0, 24.0),
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -11695,6 +11722,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: address_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -11873,6 +11901,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -12142,6 +12171,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -12222,6 +12252,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -12621,6 +12652,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -12703,6 +12735,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -12862,6 +12895,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -12944,6 +12978,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -13189,6 +13224,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -13251,6 +13287,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: image_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -13375,6 +13412,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: overlap_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -13415,6 +13453,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: text_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -13462,6 +13501,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: image_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -13522,6 +13562,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: start,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -13548,6 +13589,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: start,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -13597,6 +13639,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: start,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -13641,6 +13684,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -13722,6 +13766,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: start,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -13941,6 +13986,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: image_start,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -14199,6 +14245,7 @@ mod demo {
                     button: PointerButton::Secondary,
                     position,
                     shift: false,
+                    alt: false,
                 }),
                 (Some(PointerButton::Secondary), Some(position))
             );
@@ -14232,6 +14279,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: link_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -14269,6 +14317,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: image_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -14422,6 +14471,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -14645,6 +14695,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -14711,6 +14762,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: target_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -14742,6 +14794,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: target_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -14775,6 +14828,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: target_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -14810,6 +14864,7 @@ mod demo {
                         button: PointerButton::Secondary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -14856,6 +14911,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -14909,6 +14965,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: text_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -14932,6 +14989,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: text_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -14992,6 +15050,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: image_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -15029,6 +15088,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -15341,6 +15401,7 @@ mod demo {
                     button: PointerButton::Primary,
                     position: start,
                     shift: false,
+                    alt: false,
                 },
                 PlatformEvent::PointerMoved {
                     window,
@@ -15408,6 +15469,7 @@ mod demo {
                     button: PointerButton::Primary,
                     position: start,
                     shift: false,
+                    alt: false,
                 },
                 PlatformEvent::PointerMoved {
                     window,
@@ -15685,6 +15747,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: start,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -15923,6 +15986,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: start,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -15962,6 +16026,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -16053,6 +16118,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -16208,6 +16274,7 @@ mod demo {
                     button: PointerButton::Primary,
                     position: click,
                     shift: false,
+                    alt: false,
                 },
                 PlatformEvent::PointerUp {
                     window,
@@ -16258,6 +16325,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: start,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -16334,6 +16402,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: start,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -16395,6 +16464,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: start,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -16565,6 +16635,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: link_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -16608,6 +16679,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: image_position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -16658,6 +16730,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position: start,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -16690,6 +16763,7 @@ mod demo {
                         button: PointerButton::Primary,
                         position,
                         shift: false,
+                        alt: false,
                     },
                     &TestMeasurer,
                 )
@@ -16827,6 +16901,7 @@ mod demo {
                             button: PointerButton::Primary,
                             position,
                             shift,
+                            alt: false,
                         },
                         &TestMeasurer,
                     )

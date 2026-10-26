@@ -107,6 +107,21 @@ mod macos {
             self.alt = alt;
         }
 
+        fn pointer_down_event(
+            self,
+            window: WindowId,
+            button: PointerButton,
+            position: Point,
+        ) -> PlatformEvent {
+            PlatformEvent::PointerDown {
+                window,
+                button,
+                position,
+                shift: self.shift,
+                alt: self.alt,
+            }
+        }
+
         fn focus_changed(&mut self, focused: bool) {
             if !focused {
                 *self = Self::default();
@@ -334,12 +349,11 @@ mod macos {
                         .scale_factor();
                     self.report_pointer_sample(scale);
                     let event = match state {
-                        ElementState::Pressed => PlatformEvent::PointerDown {
-                            window: acro_window,
+                        ElementState::Pressed => self.pressed_modifiers.pointer_down_event(
+                            acro_window,
                             button,
-                            position: self.pointer_position.logical_position,
-                            shift: self.pressed_modifiers.shift,
-                        },
+                            self.pointer_position.logical_position,
+                        ),
                         ElementState::Released => PlatformEvent::PointerUp {
                             window: acro_window,
                             button,
@@ -1097,6 +1111,27 @@ mod macos {
                     modifiers.alt,
                 ),
                 Some(KeyboardKey::Copy)
+            );
+        }
+
+        #[test]
+        fn pointer_down_event_preserves_shift_and_alt_modifiers() {
+            let mut modifiers = PressedModifiers::default();
+            modifiers.update(true, false, true);
+
+            assert_eq!(
+                modifiers.pointer_down_event(
+                    WindowId::new(1),
+                    PointerButton::Primary,
+                    Point::new(12.0, 8.0),
+                ),
+                PlatformEvent::PointerDown {
+                    window: WindowId::new(1),
+                    button: PointerButton::Primary,
+                    position: Point::new(12.0, 8.0),
+                    shift: true,
+                    alt: true,
+                }
             );
         }
 

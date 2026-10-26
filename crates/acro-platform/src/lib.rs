@@ -215,6 +215,7 @@ pub enum PlatformEvent {
         button: PointerButton,
         position: Point,
         shift: bool,
+        alt: bool,
     },
     PointerUp {
         window: WindowId,
