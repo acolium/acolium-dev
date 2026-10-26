@@ -49,6 +49,7 @@ struct RenderApplication {
     pipeline_metrics: PipelineMetrics,
     replace_scene_total_ns: u64,
     scroll_offset: Point,
+    zoom_reference_scroll_offset: Point,
     tall_page: bool,
     list_page: bool,
     links_page: bool,
@@ -59,6 +60,7 @@ struct RenderApplication {
     image_redraw_pending: bool,
     image_restore_pending: bool,
     scroll_redraw_pending: bool,
+    zoom_capture_pending: bool,
     steady_upload_bytes: Option<u64>,
     scroll_upload_bytes: Option<u64>,
     steady_redraw_metrics: Option<WgpuFrameMetrics>,
@@ -524,6 +526,9 @@ impl ApplicationHandler for RenderApplication {
                 };
                 let mut frame = FrameDescriptor::for_scene(metrics, &self.scene);
                 frame.scroll_offset = self.scroll_offset;
+                if self.zoom_capture_pending {
+                    frame.page_zoom = 1.25;
+                }
                 if tall_fixture_active {
                     frame.document_origin = Point::new(0.0, 48.0);
                 }
@@ -571,9 +576,11 @@ impl ApplicationHandler for RenderApplication {
                                 ));
                                 return;
                             }
-                            self.list_page = true;
-                            self.scroll_offset = Point::default();
-                            renderer.request_inner_size(Size::new(400.0, 500.0));
+                            self.scroll_offset = self.zoom_reference_scroll_offset;
+                            self.zoom_capture_pending = true;
+                            renderer.request_capture_next_frame();
+                            renderer.request_redraw();
+                            return;
                         }
                         if self.image_redraw_pending {
                             self.image_redraw_pending = false;
@@ -672,9 +679,15 @@ impl ApplicationHandler for RenderApplication {
                             if self.capture_count == 7 {
                                 self.image_capture_pixels = Some(capture.pixels.clone());
                             }
-                            let Some(path) = capture_path(self.capture_count) else {
-                                self.error = Some("unexpected extra captured frame".to_owned());
-                                return;
+                            let zoom_capture = self.zoom_capture_pending;
+                            let path = if zoom_capture {
+                                format!("{CAPTURE_DIRECTORY}/tall-scrolled-zoom-320x480.ppm")
+                            } else {
+                                let Some(path) = capture_path(self.capture_count) else {
+                                    self.error = Some("unexpected extra captured frame".to_owned());
+                                    return;
+                                };
+                                path
                             };
                             match write_capture(&path, &capture) {
                                 Ok(()) => {
@@ -711,6 +724,13 @@ impl ApplicationHandler for RenderApplication {
                                         renderer.frame_metrics().glyph_atlas_capacity_bytes,
                                         renderer.frame_metrics().gpu_capacity_bytes,
                                     );
+                                    if zoom_capture {
+                                        self.zoom_capture_pending = false;
+                                        self.list_page = true;
+                                        self.scroll_offset = Point::default();
+                                        renderer.request_inner_size(Size::new(400.0, 500.0));
+                                        return;
+                                    }
                                     if self.capture_count == 4 {
                                         let metrics = renderer.frame_metrics();
                                         if stats.uploaded_bytes != 16
@@ -724,6 +744,7 @@ impl ApplicationHandler for RenderApplication {
                                             ));
                                             return;
                                         }
+                                        self.zoom_reference_scroll_offset = frame.scroll_offset;
                                     }
                                     self.capture_count += 1;
                                     match self.capture_count {
@@ -1149,12 +1170,13 @@ fn write_capture_metadata(
         content_height,
     } = measurements;
     let json = format!(
-        "{{\n  \"logical_viewport\": [{logical_width}, {logical_height}],\n  \"physical_size\": [{physical_width}, {physical_height}],\n  \"scale_factor\": {scale_factor},\n  \"scroll_offset\": [{scroll_x}, {scroll_y}],\n  \"content_height\": {content_height},\n  \"pixel_format\": \"{pixel_format:?}\",\n  \"bytes_per_row\": {bytes_per_row},\n  \"scene_generation\": {scene_generation},\n  \"uploaded_bytes\": {uploaded_bytes},\n  \"submission_count\": {submission_count},\n  \"pipeline_parse_ns\": {parse_ns},\n  \"pipeline_style_ns\": {style_ns},\n  \"pipeline_layout_ns\": {layout_ns},\n  \"pipeline_paint_ns\": {paint_ns},\n  \"pipeline_dom_nodes\": {dom_nodes},\n  \"pipeline_style_records\": {style_records},\n  \"pipeline_layout_boxes\": {layout_boxes},\n  \"pipeline_text_fragments\": {text_fragments},\n  \"pipeline_image_fragments\": {image_fragments},\n  \"pipeline_paint_commands\": {paint_commands},\n  \"pipeline_text_resource_count\": {pipeline_text_resource_count},\n  \"pipeline_text_source_bytes\": {pipeline_text_source_bytes},\n  \"pipeline_text_source_capacity_bytes\": {pipeline_text_source_capacity_bytes},\n  \"replace_scene_total_ns\": {replace_scene_total_ns},\n  \"scene_command_count\": {scene_command_count},\n  \"scene_command_capacity\": {scene_command_capacity},\n  \"scene_link_hit_region_count\": {link_count},\n  \"scene_link_hit_region_capacity\": {link_capacity},\n  \"scene_text_resource_count\": {scene_text_resource_count},\n  \"scene_text_source_bytes\": {scene_text_source_bytes},\n  \"scene_text_source_capacity_bytes\": {scene_text_source_capacity_bytes},\n  \"scene_viewport_feedback_rect_count\": {scene_viewport_feedback_rect_count},\n  \"renderer_scene_rebuilt\": {scene_rebuilt},\n  \"renderer_scene_rebuild_cpu_ns\": {scene_rebuild_ns},\n  \"renderer_text_processing_ns\": {text_processing_ns},\n  \"renderer_text_commands_processed\": {text_commands},\n  \"renderer_glyph_count\": {glyph_count},\n  \"renderer_glyph_rasterization_count\": {glyph_rasterizations},\n  \"renderer_glyph_atlas_extent\": [{atlas_width}, {atlas_height}],\n  \"renderer_glyph_atlas_accounted_bytes\": {atlas_bytes},\n  \"renderer_glyph_atlas_capacity_bytes\": {atlas_capacity},\n  \"renderer_glyph_atlas_dirty_bytes\": {atlas_dirty_bytes},\n  \"renderer_glyph_atlas_upload_region_count\": {atlas_upload_region_count},\n  \"renderer_glyph_atlas_upload_bytes\": {atlas_upload_bytes},\n  \"renderer_text_resource_count\": {renderer_text_resource_count},\n  \"renderer_text_source_bytes\": {renderer_text_source_bytes},\n  \"renderer_text_source_capacity_bytes\": {renderer_text_source_capacity_bytes},\n  \"renderer_frame_target_bytes\": {frame_target_bytes},\n  \"renderer_vertex_buffer_used_bytes\": {vertex_buffer_used_bytes},\n  \"renderer_vertex_buffer_capacity_bytes\": {vertex_buffer_capacity_bytes},\n  \"renderer_selection_vertex_buffer_capacity_bytes\": {selection_vertex_buffer_capacity_bytes},\n  \"renderer_selection_draw_call_count\": {selection_draw_call_count},\n  \"renderer_viewport_feedback_rect_count\": {viewport_feedback_rect_count},\n  \"renderer_viewport_feedback_vertex_buffer_capacity_bytes\": {viewport_feedback_vertex_buffer_capacity_bytes},\n  \"renderer_viewport_feedback_draw_call_count\": {viewport_feedback_draw_call_count},\n  \"renderer_viewport_feedback_rebuilt\": {viewport_feedback_rebuilt},\n  \"renderer_gpu_capacity_bytes\": {gpu_capacity_bytes},\n  \"renderer_draw_call_count\": {draw_calls}\n}}\n",
+        "{{\n  \"logical_viewport\": [{logical_width}, {logical_height}],\n  \"physical_size\": [{physical_width}, {physical_height}],\n  \"scale_factor\": {scale_factor},\n  \"page_zoom\": {page_zoom},\n  \"scroll_offset\": [{scroll_x}, {scroll_y}],\n  \"content_height\": {content_height},\n  \"pixel_format\": \"{pixel_format:?}\",\n  \"bytes_per_row\": {bytes_per_row},\n  \"scene_generation\": {scene_generation},\n  \"uploaded_bytes\": {uploaded_bytes},\n  \"submission_count\": {submission_count},\n  \"pipeline_parse_ns\": {parse_ns},\n  \"pipeline_style_ns\": {style_ns},\n  \"pipeline_layout_ns\": {layout_ns},\n  \"pipeline_paint_ns\": {paint_ns},\n  \"pipeline_dom_nodes\": {dom_nodes},\n  \"pipeline_style_records\": {style_records},\n  \"pipeline_layout_boxes\": {layout_boxes},\n  \"pipeline_text_fragments\": {text_fragments},\n  \"pipeline_image_fragments\": {image_fragments},\n  \"pipeline_paint_commands\": {paint_commands},\n  \"pipeline_text_resource_count\": {pipeline_text_resource_count},\n  \"pipeline_text_source_bytes\": {pipeline_text_source_bytes},\n  \"pipeline_text_source_capacity_bytes\": {pipeline_text_source_capacity_bytes},\n  \"replace_scene_total_ns\": {replace_scene_total_ns},\n  \"scene_command_count\": {scene_command_count},\n  \"scene_command_capacity\": {scene_command_capacity},\n  \"scene_link_hit_region_count\": {link_count},\n  \"scene_link_hit_region_capacity\": {link_capacity},\n  \"scene_text_resource_count\": {scene_text_resource_count},\n  \"scene_text_source_bytes\": {scene_text_source_bytes},\n  \"scene_text_source_capacity_bytes\": {scene_text_source_capacity_bytes},\n  \"scene_viewport_feedback_rect_count\": {scene_viewport_feedback_rect_count},\n  \"renderer_scene_rebuilt\": {scene_rebuilt},\n  \"renderer_scene_rebuild_cpu_ns\": {scene_rebuild_ns},\n  \"renderer_text_processing_ns\": {text_processing_ns},\n  \"renderer_text_commands_processed\": {text_commands},\n  \"renderer_glyph_count\": {glyph_count},\n  \"renderer_glyph_rasterization_count\": {glyph_rasterizations},\n  \"renderer_glyph_atlas_extent\": [{atlas_width}, {atlas_height}],\n  \"renderer_glyph_atlas_accounted_bytes\": {atlas_bytes},\n  \"renderer_glyph_atlas_capacity_bytes\": {atlas_capacity},\n  \"renderer_glyph_atlas_dirty_bytes\": {atlas_dirty_bytes},\n  \"renderer_glyph_atlas_upload_region_count\": {atlas_upload_region_count},\n  \"renderer_glyph_atlas_upload_bytes\": {atlas_upload_bytes},\n  \"renderer_text_resource_count\": {renderer_text_resource_count},\n  \"renderer_text_source_bytes\": {renderer_text_source_bytes},\n  \"renderer_text_source_capacity_bytes\": {renderer_text_source_capacity_bytes},\n  \"renderer_frame_target_bytes\": {frame_target_bytes},\n  \"renderer_vertex_buffer_used_bytes\": {vertex_buffer_used_bytes},\n  \"renderer_vertex_buffer_capacity_bytes\": {vertex_buffer_capacity_bytes},\n  \"renderer_selection_vertex_buffer_capacity_bytes\": {selection_vertex_buffer_capacity_bytes},\n  \"renderer_selection_draw_call_count\": {selection_draw_call_count},\n  \"renderer_viewport_feedback_rect_count\": {viewport_feedback_rect_count},\n  \"renderer_viewport_feedback_vertex_buffer_capacity_bytes\": {viewport_feedback_vertex_buffer_capacity_bytes},\n  \"renderer_viewport_feedback_draw_call_count\": {viewport_feedback_draw_call_count},\n  \"renderer_viewport_feedback_rebuilt\": {viewport_feedback_rebuilt},\n  \"renderer_gpu_capacity_bytes\": {gpu_capacity_bytes},\n  \"renderer_draw_call_count\": {draw_calls}\n}}\n",
         logical_width = frame.logical_viewport.width,
         logical_height = frame.logical_viewport.height,
         physical_width = frame.physical_size.width,
         physical_height = frame.physical_size.height,
         scale_factor = frame.scale_factor,
+        page_zoom = frame.normalized_page_zoom(),
         scroll_x = frame.scroll_offset.x,
         scroll_y = frame.scroll_offset.y,
         content_height = content_height,
@@ -1295,6 +1317,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         pipeline_metrics: PipelineMetrics::default(),
         replace_scene_total_ns: 0,
         scroll_offset: Point::default(),
+        zoom_reference_scroll_offset: Point::default(),
         tall_page: false,
         list_page: false,
         links_page: false,
@@ -1305,6 +1328,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         image_redraw_pending: false,
         image_restore_pending: false,
         scroll_redraw_pending: false,
+        zoom_capture_pending: false,
         steady_upload_bytes: None,
         scroll_upload_bytes: None,
         steady_redraw_metrics: None,

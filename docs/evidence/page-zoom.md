@@ -12,6 +12,7 @@ The demo reflows against the scaled CSS-pixel viewport, applies zoom to content 
 - `acro-interaction`: scaled content coordinates, additive-delta and multiplicative-factor bounds, invalid inputs, and anchor preservation.
 - `acro-gpu` and `acro-gpu-wgpu`: bounded frame zoom, transformed geometry, and matching clip behavior.
 - `interactive_demo`: zoom reflow, scene replacement, reset, and preservation of the document point beneath the anchor.
+- The macOS native-render smoke captures the tall fixture at zoom 1.25 and the same scroll offset as its unit-zoom image. It checks that the first 48 logical viewport pixels are byte-identical while document pixels change, and records zoom in each capture's metadata. This verifies the native renderer transform and fixed viewport overlay under page zoom; it does not verify physical zoom input or native layout reflow.
 
 ## Limits
 

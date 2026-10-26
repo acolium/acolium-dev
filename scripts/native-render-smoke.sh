@@ -178,6 +178,7 @@ for name in names:
     assert len(lines) == 4 and lines[0] == b"P6" and lines[2] == b"255", name
     width, height = map(int, lines[1].split())
     assert [width, height] == metadata["physical_size"], name
+    assert metadata["page_zoom"] == 1.0, (name, metadata)
     assert len(lines[3]) == width * height * 3, name
     assert metadata["pipeline_parse_ns"] > 0, (name, metadata)
     assert metadata["pipeline_style_ns"] > 0, (name, metadata)
@@ -353,6 +354,19 @@ toolbar_row_bytes = top_width * 3 * 96
 assert top_pixels[:toolbar_row_bytes] == scrolled_pixels[:toolbar_row_bytes], (
     "viewport overlay pixels moved with document scroll"
 )
+zoomed = json.loads((directory / "tall-scrolled-zoom-320x480.json").read_text())
+zoomed_width, zoomed_height, zoomed_pixels = ppm_pixels("tall-scrolled-zoom-320x480")
+assert (zoomed_width, zoomed_height) == (scrolled_width, scrolled_height), zoomed
+assert zoomed["page_zoom"] == 1.25, zoomed
+assert zoomed["logical_viewport"] == scrolled["logical_viewport"], zoomed
+assert zoomed["scroll_offset"] == scrolled["scroll_offset"], (zoomed, scrolled)
+assert zoomed["scene_generation"] == scrolled["scene_generation"], (zoomed, scrolled)
+assert zoomed_pixels[:toolbar_row_bytes] == scrolled_pixels[:toolbar_row_bytes], (
+    "viewport overlay pixels moved with page zoom"
+)
+assert zoomed_pixels[toolbar_row_bytes:] != scrolled_pixels[toolbar_row_bytes:], (
+    "page zoom did not change document pixels"
+)
 lists = json.loads((directory / "lists-400x500.json").read_text())
 assert lists["logical_viewport"] == [400, 500], lists
 assert lists["physical_size"] == [800, 1000], lists
@@ -428,5 +442,5 @@ if update_evidence:
     evidence.write_text(json.dumps(performance, indent=2, sort_keys=True) + "\n")
     print("native render smoke passed and checked-in evidence was explicitly updated")
 else:
-    print("native render smoke passed: nine visual baselines matched; tracked evidence unchanged")
+    print("native render smoke passed: nine visual baselines and zoomed overlay check matched; tracked evidence unchanged")
 PY
