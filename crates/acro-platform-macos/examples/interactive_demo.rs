@@ -15355,12 +15355,17 @@ mod demo {
             application: &mut InteractiveDemo,
             wake_receiver: &std::sync::mpsc::Receiver<()>,
         ) {
-            wake_receiver
-                .recv_timeout(Duration::from_secs(5))
-                .expect("worker snapshot wakes the owner");
-            let snapshot = application
-                .take_page_snapshot()
-                .expect("worker publishes a document snapshot");
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            let snapshot = loop {
+                if let Some(snapshot) = application.take_page_snapshot() {
+                    break snapshot;
+                }
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                assert!(!remaining.is_zero(), "worker publishes a document snapshot");
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("worker snapshot wakes the owner");
+            };
             assert_eq!(
                 application
                     .model

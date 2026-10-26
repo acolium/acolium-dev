@@ -2370,7 +2370,10 @@ mod tests {
         )
         .expect("worker runtime starts");
 
-        assert_eq!(worker.submit(first_task), PageWorkerSubmitOutcome::Queued);
+        assert_eq!(
+            submit_after_transient_contention(&worker, first_task),
+            PageWorkerSubmitOutcome::Queued
+        );
         started_receiver
             .recv_timeout(Duration::from_secs(5))
             .expect("first task reaches the worker");
