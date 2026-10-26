@@ -1690,11 +1690,16 @@ mod demo {
                         self.primary_pointer_pressed = false;
                     }
                     if button == PointerButton::Primary && self.scrollbar_pointer_captured {
+                        let textarea_capture = self.textarea_scrollbar_capture_active;
                         self.scrollbar_pointer_captured = false;
                         self.scrollbar_drag = None;
                         self.textarea_scrollbar_drag = None;
                         self.textarea_scrollbar_capture_active = false;
                         effects.redraw = self.update_chrome_feedback();
+                        if textarea_capture {
+                            self.hover_position = Some(position);
+                            effects.redraw |= self.update_textarea_scrollbar_overlays(font);
+                        }
                         return Ok(effects);
                     }
                     if is_chrome_position(position) {
@@ -7868,6 +7873,70 @@ mod demo {
                     .text_input_caret_offset(target),
                 caret_before
             );
+        }
+
+        #[test]
+        fn textarea_scrollbar_overlay_clears_when_capture_releases_outside() {
+            let mut model = rendered_model_with_html(
+                "<textarea id='scroll-target' style='width:220px;height:40px'>one\ntwo\nthree\nfour\nfive\nsix\nseven\neight</textarea>",
+                800.0,
+            );
+            model.test_page_coordinates = false;
+            let target = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "scroll-target",
+            )
+            .expect("the textarea fixture is present");
+            let region = textarea_scroll_region(&model, target);
+            let scrollbar = model
+                .textarea_scrollbar_metrics(region, &TestMeasurer)
+                .expect("the overflowing textarea exposes scrollbar geometry");
+            let thumb = scrollbar.geometry.thumb();
+            let thumb_position = test_window_position_for_page_point(
+                &model,
+                Point::new(
+                    thumb.origin.x + thumb.size.width * 0.5,
+                    thumb.origin.y + thumb.size.height * 0.5,
+                ),
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: thumb_position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.textarea_scrollbar_capture_active);
+
+            model
+                .event(
+                    PlatformEvent::PointerLeft {
+                        window: WindowId::new(1),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.scene.textarea_scrollbar_overlays().count(), 2);
+
+            let release = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: Point::new(-1.0, -1.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(release.redraw);
+            assert!(!model.scrollbar_pointer_captured);
+            assert!(!model.textarea_scrollbar_capture_active);
+            assert!(model.scene.textarea_scrollbar_overlays().next().is_none());
         }
 
         #[test]
