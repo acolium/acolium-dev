@@ -948,9 +948,11 @@ impl Scene {
                 || port.outline_command_end > command_count
                 || port.hit_test_item_start > port.hit_test_item_end
                 || port.hit_test_item_end > display_list.hit_test_items.len()
-                || port
-                    .owner_hit_test_item
-                    .is_some_and(|index| index >= display_list.hit_test_items.len())
+                || port.owner_hit_test_item.is_some_and(|index| {
+                    display_list.hit_test_items.get(index).is_none_or(
+                        |item| !matches!(item, HitTestItem::Box { node, .. } if *node == port.node),
+                    )
+                })
             {
                 continue;
             }
@@ -1215,6 +1217,44 @@ mod tests {
         let next_generation = scene.replace(&DisplayList::default());
         assert!(next_generation > first_generation);
         assert!(scene.block_scroll_ports().is_empty());
+    }
+
+    #[test]
+    fn scene_rejects_block_scroll_owner_hit_items_for_other_targets() {
+        let document = parse(
+            "<div style='width:40px;height:20px;overflow-y:auto'><div style='height:60px'><a href='/target'>linked content</a></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let port = display.block_scroll_ports.first().unwrap();
+        let owner_index = port.owner_hit_test_item.unwrap();
+        assert!(matches!(
+            display.hit_test_items.get(owner_index),
+            Some(HitTestItem::Box { node, .. }) if *node == port.node
+        ));
+
+        let other_box_index = display
+            .hit_test_items
+            .iter()
+            .position(|item| matches!(item, HitTestItem::Box { node, .. } if *node != port.node))
+            .unwrap();
+        let text_index = display
+            .hit_test_items
+            .iter()
+            .position(|item| matches!(item, HitTestItem::Text { .. }))
+            .unwrap();
+
+        for invalid_owner_index in [other_box_index, text_index] {
+            let mut malformed = display.clone();
+            malformed.block_scroll_ports[0].owner_hit_test_item = Some(invalid_owner_index);
+            let mut scene = Scene::default();
+            scene.replace(&malformed);
+
+            assert!(scene.block_scroll_ports().is_empty());
+        }
     }
 
     #[test]
