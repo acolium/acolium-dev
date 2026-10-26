@@ -20,7 +20,8 @@ storage. When a line has no positive free width, layout leaves its fragments at 
 visible overflow remains left-anchored.
 
 The inherited `text-align-last` subset accepts `auto`, `left`, `center`, `right`, `start` and `end`.
-`auto` uses the block's supported `text-align` value. Explicit values affect a block's final line and
+`auto` uses the block's supported `text-align` value; a supported `text-align` shorthand resets it to
+`auto`, and later declarations follow normal cascade order. Explicit values affect a block's final line and
 the line immediately before a mandatory break; earlier soft-wrapped lines keep `text-align`. Layout
 classifies mandatory breaks in reusable line-planner records, then shifts the selected text, image and
 inline-box fragments in place. Hit geometry follows those fragments; source ranges, wrapping, widths
@@ -94,7 +95,8 @@ LaunchServices returned `NSOSStatusErrorDomain -10822`.
 ## `text-align-last` addition
 
 The CSS parser tests cover all six supported values, case-insensitivity and ignored unsupported
-keywords. Cascade tests cover inherited values, overrides and invalid declaration fallback. Layout
+keywords. Cascade tests cover inherited values, shorthand reset, declaration order, selector
+specificity, overrides and invalid declaration fallback. Layout
 tests pin normal alignment on earlier soft wraps, explicit last alignment at block end and before
 `<br>`/preserved LF breaks, nested blocks, table cells, flex-container exclusion and `auto`. They also
 verify that a decorated inline image and its box move with the selected text line. A planner regression

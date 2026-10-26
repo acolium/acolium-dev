@@ -1714,7 +1714,10 @@ fn apply_property(
         Property::ColumnGap(value) => style.column_gap = value,
         Property::Cursor(value) => style.cursor = value,
         Property::BoxSizing(value) => style.box_sizing = value,
-        Property::TextAlign(value) => style.text_align = value,
+        Property::TextAlign(value) => {
+            style.text_align = value;
+            style.text_align_last = TextAlignLast::Auto;
+        }
         Property::TextAlignLast(value) => style.text_align_last = value,
         Property::TextIndent(value) => style.text_indent = value,
         Property::WhiteSpace(value) => style.white_space = value,
@@ -4048,6 +4051,47 @@ mod tests {
         assert_eq!(style_for("reset").text_align_last, TextAlignLast::Auto);
         assert_eq!(
             ComputedStyle::default().text_align_last,
+            TextAlignLast::Auto
+        );
+    }
+
+    #[test]
+    fn text_align_shorthand_resets_last_alignment_in_cascade_order() {
+        let document = parse(
+            "<style>#parent { text-align-last: center; } #reset { text-align: right; } #last-before-align { text-align-last: center; text-align: right; } #align-before-last { text-align: right; text-align-last: center; } #last-specific { text-align-last: right; } div { text-align: left; text-align-last: right; } #align-specific { text-align: center; }</style><div id='parent'><span id='inherited'></span><span id='reset'></span><span id='last-before-align'></span><span id='align-before-last'></span></div><div id='last-specific'></div><div id='align-specific'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        assert_eq!(
+            style_for("inherited").text_align_last,
+            TextAlignLast::Center
+        );
+        assert_eq!(style_for("reset").text_align_last, TextAlignLast::Auto);
+        assert_eq!(
+            style_for("last-before-align").text_align_last,
+            TextAlignLast::Auto
+        );
+        assert_eq!(
+            style_for("align-before-last").text_align_last,
+            TextAlignLast::Center
+        );
+        assert_eq!(
+            style_for("last-specific").text_align_last,
+            TextAlignLast::Right
+        );
+        assert_eq!(
+            style_for("align-specific").text_align_last,
             TextAlignLast::Auto
         );
     }

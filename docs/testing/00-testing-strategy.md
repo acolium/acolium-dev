@@ -79,7 +79,7 @@ Every behavior should be reachable through deterministic tests below the platfor
 
 ## CSS text alignment coverage
 
-`text-align-last` tests cover parsing of `auto|left|center|right|start|end`, ignored `justify` and `match-parent`, inheritance, overrides and invalid-value fallback. Layout regressions compare earlier soft wraps with the block's final line, lines before `<br>` and preserved LF breaks, nested block boundaries, table-cell alignment, the `auto` fallback, and the flex-container exclusion. A decorated inline image verifies that its box and image coordinates move with the last-line alignment. The line planner records whether a selected line ends at a mandatory break without increasing the planned-line record size.
+`text-align-last` tests cover parsing of `auto|left|center|right|start|end`, ignored `justify` and `match-parent`, inheritance, overrides, invalid-value fallback, and the `text-align` shorthand reset with declaration order and selector specificity. Layout regressions compare earlier soft wraps with the block's final line, lines before `<br>` and preserved LF breaks, nested block boundaries, table-cell alignment, the `auto` fallback, and the flex-container exclusion. A decorated inline image verifies that its box and image coordinates move with the last-line alignment. The line planner records whether a selected line ends at a mandatory break without increasing the planned-line record size.
 
 ## CSS text wrapping coverage
 
