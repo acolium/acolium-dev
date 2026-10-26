@@ -15362,7 +15362,15 @@ mod demo {
                 wake_receiver
                     .recv_timeout(remaining)
                     .expect("worker snapshot wakes the owner");
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "worker publishes a document snapshot before the deadline"
+                );
                 if let Some(snapshot) = application.take_page_snapshot() {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "worker publishes a document snapshot before the deadline"
+                    );
                     break snapshot;
                 }
             };
