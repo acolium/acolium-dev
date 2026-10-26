@@ -7,67 +7,69 @@ Date: 2026-10-27
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Head before this handover: `15382edd041778ab44e7a616f8ecfdb9e6029dcc` (`render: show block scrollbars on hover`), parent `217aa08da47b66a666f1f4f0a36612b47988233c`.
+- Head before this handover: `a329e0e2e6f9c3a9c81b2ccb1bdaae4fd6d23832` (`interaction: cancel scrollbar capture on no-op zoom`), parent `a0d42977a81edcd26041e1eeef18ce4f6df6c12f`.
 - Existing PR: none; do not push or create one without explicit authorization.
 
 ### Target pursued
 
-Render a hover-only vertical scrollbar overlay for at most one eligible ordinary block scrollport in the macOS fixture demo. Reuse computed scrollbar appearance and existing geometry, keep the track stationary while the thumb follows the scroll offset, preserve textarea priority, and store only fixed-capacity scene data.
+Make the supported hovered vertical scrollbar for one eligible non-nested block scrollport operable in the macOS fixture demo. Preserve fixed-capacity retained state, existing textarea/page scrollbar priority, page scroll and focus; reject stale scroll state and cancel capture when its scene or zoom context changes.
 
 ### Completed
 
-- `15382edd041778ab44e7a616f8ecfdb9e6029dcc` generalizes the fixed-capacity scene overlay from textarea-only to scrollbar overlays, records an optional scroll-port owner per overlay rectangle, and renders the eligible hovered block port's CSS scrollbar appearance. The track stays fixed while thumb geometry follows the block offset. Existing textarea overlay priority and its parent scroll transform are retained.
-- Demo regressions cover CSS appearance, fixed track and moving thumb, hover clearing, `auto` versus forced `scroll` without overflow, `scrollbar-width:none`, textarea priority and textarea parent transform. Native fixture assertions cover colors, track immobility, thumb movement, clipping and bounded incremental uploads.
-- A fresh GPT-6 Luna High exact-commit review found no source implementation defect. It reported one P2 handover issue: this document still named the completed rendering work as the next target. This update corrects that and records the native capture limitation.
+- `ed897b1a172d13b9c1b9576e903f8fc941c3ebe3` (`interaction: operate block scrollbars`) adds track clicks and captured thumb drags. Its fresh GPT-6 Luna High review found a P2 stale-capture risk on keyboard zoom/rebuild and a P2 handover statement that still called scrollbar operation unsupported; both were addressed by the following work.
+- `a0d42977a81edcd26041e1eeef18ce4f6df6c12f` (`interaction: cancel stale scrollbar capture`) centralizes capture cancellation for resize, platform zoom, location changes and full scene rebuilds. Its fresh review found a medium boundary case: keyboard zoom at its limit can be a no-op and bypass rebuild cancellation. It also found low-severity overstatement in the post-cancel pointer-movement coverage description.
+- `a329e0e2e6f9c3a9c81b2ccb1bdaae4fd6d23832` (`interaction: cancel scrollbar capture on no-op zoom`) cancels capture at each keyboard zoom-key dispatch and covers a no-op ZoomIn at the configured limit, followed by normal pointer hit testing. It narrows the evidence sentence to match the actual assertions. A fresh GPT-6 Luna High exact-commit review found no actionable findings.
+- The scrollbar is now operable for the supported non-nested vertical block port; track click and thumb drag preserve page scroll and focus, movement is rejected for stale document/geometry state, and capture cancellation releases pressed state so later movement is handled normally.
 - This handover update commit's identity and review result must be recorded in the next handover update.
 
 ### Verification actually performed
 
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` passed: 177 interactive-demo tests, native-render example tests, workspace tests, strict Clippy and local policy checks.
-- Focused block-scrollbar rendering tests passed (2); textarea-priority and textarea-parent-transform regressions each passed (1).
-- `CARGO_NET_OFFLINE=true scripts/render-smoke.sh`, `cargo fmt --all -- --check`, `git diff --check`, `sh -n scripts/native-render-smoke.sh`, `scripts/assert-no-ci.sh`, and `CARGO_NET_OFFLINE=true cargo check -p acro-platform-macos --example native_render --locked` passed.
-- `CARGO_NET_OFFLINE=true scripts/native-render-smoke.sh` built the app, but its `/usr/bin/open -n -W` launch failed with LaunchServices error `-10822` (`kLSServerCommunicationErr`). A direct app launch emitted LaunchServices/HIServices-XPC errors and hung until interrupted. No native pixel assertions were observed, and no baselines were changed.
+- Focused block-scrollbar interaction tests passed: eight capture/operation cases after `a0d4297`; both keyboard-zoom cancellation cases passed after `a329e0e`.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` exited 0 on `a329e0e`: workspace checks and tests, 184 interactive-demo tests, two native-render tests, strict Clippy, formatting and local policy checks.
+- `CARGO_NET_OFFLINE=true scripts/render-smoke.sh`, `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed.
+- For `a0d4297`, the initial sandboxed native smoke failed at LaunchServices `-10822`; the authorized outside-sandbox rerun passed nine visual baselines and the block-scroll pixel probe with tracked evidence unchanged. This verifies renderer output and the probe offset, not physical scrollbar pointer input.
 
 ### Verification not performed
 
-- Native pixel output for this block-scrollbar slice, physical scrollbar pointer input, trackpad delivery, Windows/Linux runtime, allocator/RSS measurement, external-page behavior, full accessibility verification, or complete CSS 3.0/ES2026 conformance.
+- Native pointer or keyboard acceptance at the current head, physical trackpad/IME delivery, Windows/Linux runtime, allocator/RSS measurement, external-page behavior, full accessibility verification, or complete CSS 3.0/ES2026 conformance.
 
 ### Before/after observations
 
-- Before this slice, the bounded scene scrollbar overlays served textareas only. After it, the same two-rectangle capacity can display a hovered supported block scrollbar; an explicit optional scroll-port index lets the track remain stationary and the thumb follow the current offset. Textareas keep their priority and parent transform.
-- Deterministic demo tests passed. Native capture assertions were added but could not be observed on this host because app launch failed at LaunchServices; static compilation is not visual runtime evidence.
+- Before `ed897b1`, block scrollbars could render but could not be operated. After the interaction and cancellation commits, supported block scrollbar clicks/drags update the retained offset without changing page scroll or focus; cancellation works on resize, zoom (including a no-op at its limit), navigation, reload and full rebuild.
+- Deterministic interaction tests pass. The outside-sandbox render smoke matched all visual baselines and the block-scroll pixel probe, but it did not synthesize pointer input.
 
 ### Known limitations / risks
 
-- Block scrollbar pointer operation is not implemented yet. The rendering path supports only the eligible non-nested vertical block port in the macOS fixture demo; horizontal/nested bars and scroll chaining remain unsupported.
-- Native pixel evidence for the new overlay remains unverified. The trusted fixture and broader browser work remain far from complete CSS 3.0, ES2026 or production-browser readiness.
+- Only one eligible non-nested vertical block scrollport is rendered and operated by the macOS fixture demo. Nested/horizontal block bars, scroll chaining, native pointer acceptance and broader browser compatibility remain unsupported or unverified.
+- The repository remains far from complete CSS 3.0, ES2026 or production-browser readiness; passing this slice does not imply broad conformance.
 
 ### Why this bounded target ended
 
-- The hover-rendering slice and deterministic regression coverage are complete, all non-native local gates pass, and the exact source commit has been reviewed. The native pixel smoke was attempted but did not complete because app launch failed with the recorded LaunchServices error. The reviewer identified and bounded a stale handover target, now corrected here; no broader blocker is implied.
+- The block-scrollbar rendering, operation and capture-cancellation slice is implemented, locally verified and reviewed. This is a planned continuation checkpoint, not completion of the user's broader readiness goal.
 
 ### Next bounded target
 
-Add track-click and thumb-drag operation for the existing hovered vertical scrollbar of one eligible non-nested block port in the macOS fixture demo. Preserve textarea and page scrollbar priority and behavior. Validate document generation/revision and the current port before applying movement; hold pointer capture through exit/re-entry and clear it on primary release. Keep retained state and queued work fixed-capacity, avoid per-frame allocation, and do not change page scroll, focus, caret or selection as a side effect. Cover track click, thumb drag, release outside, stale geometry/snapshot, hover clearing and interaction with textarea/page scrollbar paths. Use native pixel smoke only if app launch succeeds; deterministic event tests remain necessary regardless.
+Run native acceptance against the current packaged macOS demo and close any reproduced user-input gap before expanding the interaction subset. Use the existing `--verify-interactions` mode and trace to check block scrollbar track click/drag (including exit/re-entry and release), listbox pointer/keyboard selection, text-input keyboard editing and committed text, page scrolling, navigation and focus. Compare visible state with the verification trace; record separately which actions CUA delivered and which require physical hardware. If a reproducible source defect appears, define a small fix with deterministic regression coverage, run the full local gate, inspect the exact diff and commit it, then request a fresh GPT-6 Luna High review before any next commit. If the native UI bridge cannot deliver an input class, record the limitation and continue with the next source-verifiable interaction slice rather than claiming acceptance.
 
 ### Invariants to preserve
 
 - Keep scroll offsets finite, clamped and generation-scoped; preserve stationary clips, hit order, hover refresh, independent page axes and textarea priority.
-- Use bounded capture/task state; reject stale generation/revision/port data and keep overlay geometry tied to the active scene. Avoid document-unbounded retained geometry and per-frame heap churn.
+- Keep capture/task state bounded; reject stale generation/revision/port data. Ensure canceled capture cannot leave the primary pointer pressed or consume subsequent normal input.
+- Distinguish deterministic tests, renderer pixel smoke, synthetic CUA input and physical device acceptance; do not promote one as evidence for another.
 - Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization. Review every commit with a fresh GPT-6 Luna High subagent before making the next commit.
 
 ### Recommended first actions
 
-1. Inspect `crates/acro-platform-macos/examples/interactive_demo.rs`: `ScrollbarDrag`, `TextareaScrollbarDrag`, `scrollbar_pointer_down`, `scrollbar_pointer_moved`, `scroll_block_by` and `update_scrollbar_overlays`. Trace pointer-down priority, captured pointer-move/up/left/focus/zoom paths and accepted scene replacement.
-2. Inspect `crates/acro-scene/src/lib.rs`: `SceneBlockScrollPort`, `block_scroll_offset_revision`, `set_block_scroll_offset`, `scrollbar_overlays` and `set_scrollbar_overlays`. Re-read `docs/architecture/03-render-pipeline.md`, `docs/architecture/04-platform-scene-gpu.md`, `docs/evidence/css-scrollbars.md`, `docs/evidence/scrollbar-geometry.md` and `docs/testing/00-testing-strategy.md`.
-3. Start with `CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo block_scrollbar --locked`; inspect adjacent `textarea_scrollbar_` regressions before designing shared capture behavior. Then run `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`, `CARGO_NET_OFFLINE=true scripts/render-smoke.sh`, `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh`.
+1. Read [native interaction evidence](../evidence/native-interaction-2026-10-25.md), [interactive demo evidence](../evidence/interactive-demo.md), [listbox interaction evidence](../evidence/select-listbox-interaction.md) and the current event-handling path in `crates/acro-platform-macos/examples/interactive_demo.rs`.
+2. Run `./scripts/package-preview-macos.sh`, then launch `target/AcroliumPreview.app` with `--verify-interactions`; use CUA to replay the bounded actions and capture the route, event and selection state.
+3. For any reproduced implementation defect, add a deterministic regression first, run focused tests and `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`, then run render smoke, formatting, diff and no-CI checks before exact-diff review and commit.
 
 ### Planned commit sequence
 
-1. Before editing, trace existing page/textarea scrollbar pointer capture, event ordering, block scroll tasks and scene replacement checks; write the target invariants and regression cases into the implementation plan.
-2. Make one coherent interaction commit adding bounded block track-click/thumb-drag routing and deterministic regressions. Do not mix unrelated CSS/JavaScript work or documentation-only cleanup into it.
-3. Run focused tests, the full local gate, render smoke, formatting, diff checks and no-CI check; inspect the complete diff and commit only if green.
-4. Have a fresh GPT-6 Luna High subagent review that exact commit before creating any follow-up commit. Correct actionable findings in a separate reviewed commit, then choose the next bounded product-readiness target from the updated repository state.
+1. Perform current-head native acceptance and record exact inputs, visible results, trace evidence and unverified device classes.
+2. If acceptance reveals one source defect, implement and validate that concern as a separate commit with a deterministic regression; do not combine unrelated CSS/JavaScript work.
+3. Have a fresh GPT-6 Luna High subagent review the exact commit before creating any follow-up commit. Correct actionable findings in a separate reviewed commit.
+4. Keep the broader product-readiness goal active and select the next bounded CSS/ES2026 or user-interaction slice from observed gaps.
 
 ### PR / CI constraints
 
