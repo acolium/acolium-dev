@@ -60,8 +60,7 @@ vector spare capacity are also excluded. All pass scratch is dropped after style
 The implemented syntax is intentionally bounded: `~` is supported only as the selector's final
 combinator, with at most 64 accepted selectors per style pass; `+` is final unless immediately
 before that `~`. Child-position and of-type nth selectors accept odd/even and signed 64-bit An+B
-coefficients; out-of-range coefficients, other pseudo-classes, pseudo-elements, namespaces, CSS
-escapes and full CSS tokenization remain unsupported.
+coefficients; out-of-range coefficients, other pseudo-classes, pseudo-elements except the supported terminal `::placeholder` subset, namespaces, CSS escapes and full CSS tokenization remain unsupported.
 Adjacent-sibling semantics follow [W3C
 Selectors Level 3, §8.3.1](https://www.w3.org/TR/selectors-3/#adjacent-sibling-combinators): the two
 elements share a parent and the left element immediately precedes the right. General-sibling
