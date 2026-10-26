@@ -44,7 +44,7 @@ Render a hover-only vertical scrollbar overlay for at most one eligible ordinary
 
 ### Why this bounded target ended
 
-- The hover-rendering slice and deterministic regression coverage are complete, all available local gates pass, and the exact source commit has been reviewed. The reviewer identified and bounded a stale handover target, now corrected here. Native capture remains unavailable due to the observed host LaunchServices failure; no broader blocker is implied.
+- The hover-rendering slice and deterministic regression coverage are complete, all non-native local gates pass, and the exact source commit has been reviewed. The native pixel smoke was attempted but did not complete because app launch failed with the recorded LaunchServices error. The reviewer identified and bounded a stale handover target, now corrected here; no broader blocker is implied.
 
 ### Next bounded target
 
@@ -55,6 +55,12 @@ Add track-click and thumb-drag operation for the existing hovered vertical scrol
 - Keep scroll offsets finite, clamped and generation-scoped; preserve stationary clips, hit order, hover refresh, independent page axes and textarea priority.
 - Use bounded capture/task state; reject stale generation/revision/port data and keep overlay geometry tied to the active scene. Avoid document-unbounded retained geometry and per-frame heap churn.
 - Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization. Review every commit with a fresh GPT-6 Luna High subagent before making the next commit.
+
+### Recommended first actions
+
+1. Inspect `crates/acro-platform-macos/examples/interactive_demo.rs`: `ScrollbarDrag`, `TextareaScrollbarDrag`, `scrollbar_pointer_down`, `scrollbar_pointer_moved`, `scroll_block_by` and `update_scrollbar_overlays`. Trace pointer-down priority, captured pointer-move/up/left/focus/zoom paths and accepted scene replacement.
+2. Inspect `crates/acro-scene/src/lib.rs`: `SceneBlockScrollPort`, `block_scroll_offset_revision`, `set_block_scroll_offset`, `scrollbar_overlays` and `set_scrollbar_overlays`. Re-read `docs/architecture/03-render-pipeline.md`, `docs/architecture/04-platform-scene-gpu.md`, `docs/evidence/css-scrollbars.md`, `docs/evidence/scrollbar-geometry.md` and `docs/testing/00-testing-strategy.md`.
+3. Start with `CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo block_scrollbar --locked`; inspect adjacent `textarea_scrollbar_` regressions before designing shared capture behavior. Then run `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`, `CARGO_NET_OFFLINE=true scripts/render-smoke.sh`, `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh`.
 
 ### Planned commit sequence
 
