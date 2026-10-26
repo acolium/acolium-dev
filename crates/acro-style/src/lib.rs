@@ -436,6 +436,22 @@ pub enum ScrollbarColor {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ScrollbarWidthValue {
+    Value(ScrollbarWidth),
+    Inherit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ScrollbarColorValue {
+    Auto,
+    Inherit,
+    Explicit {
+        thumb: Option<Color>,
+        track: Option<Color>,
+    },
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ScrollbarStyle {
     pub width: ScrollbarWidth,
@@ -869,8 +885,8 @@ pub struct StyleTree {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ScrollbarStyleOverride {
     node: NodeId,
-    width: Option<ScrollbarWidth>,
-    color: Option<ScrollbarColor>,
+    width: Option<ScrollbarWidthValue>,
+    color: Option<ScrollbarColorValue>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -946,26 +962,60 @@ impl StyleTree {
     ///
     /// `scrollbar-color` is inherited, so the nearest explicit ancestor value is used. A caller
     /// that maps the document element to the viewport must query that element's style, as required
-    /// by the CSS Scrollbars root propagation rules.
+    /// by the CSS Scrollbars root propagation rules. Inherited `currentColor` resolves against the
+    /// queried node's computed color; explicit `scrollbar-width: inherit` follows ancestor widths.
     #[must_use]
     pub fn scrollbar_style(&self, document: &Document, node: NodeId) -> ScrollbarStyle {
         if document.node(node).is_none() {
             return ScrollbarStyle::default();
         }
-        let width = self
-            .scrollbar_override(node)
-            .and_then(|style| style.width)
-            .unwrap_or_default();
+        let width = match self.scrollbar_override(node).and_then(|style| style.width) {
+            Some(ScrollbarWidthValue::Value(width)) => width,
+            Some(ScrollbarWidthValue::Inherit) => {
+                let mut width = ScrollbarWidth::Auto;
+                let mut ancestor = document
+                    .node(node)
+                    .and_then(|document_node| document_node.parent());
+                while let Some(ancestor_id) = ancestor {
+                    let Some(ancestor_node) = document.node(ancestor_id) else {
+                        break;
+                    };
+                    match self
+                        .scrollbar_override(ancestor_id)
+                        .and_then(|style| style.width)
+                    {
+                        Some(ScrollbarWidthValue::Value(value)) => {
+                            width = value;
+                            break;
+                        }
+                        Some(ScrollbarWidthValue::Inherit) => {
+                            ancestor = ancestor_node.parent();
+                        }
+                        None => break,
+                    }
+                }
+                width
+            }
+            None => ScrollbarWidth::Auto,
+        };
 
+        let target_color = self.get(node).color;
         let mut ancestor = Some(node);
         let mut color = ScrollbarColor::Auto;
         while let Some(node) = ancestor {
             let Some(document_node) = document.node(node) else {
                 break;
             };
-            if let Some(value) = self.scrollbar_override(node).and_then(|style| style.color) {
-                color = value;
-                break;
+            match self.scrollbar_override(node).and_then(|style| style.color) {
+                Some(ScrollbarColorValue::Auto) => break,
+                Some(ScrollbarColorValue::Inherit) | None => {}
+                Some(ScrollbarColorValue::Explicit { thumb, track }) => {
+                    color = ScrollbarColor::Explicit {
+                        thumb: thumb.unwrap_or(target_color),
+                        track: track.unwrap_or(target_color),
+                    };
+                    break;
+                }
             }
             ancestor = document_node.parent();
         }
@@ -1296,9 +1346,7 @@ fn compute_styles_with_resolver(
                     &mut text_decoration_color,
                     &mut scrollbar_style,
                 );
-                if let Some(scrollbar_override) =
-                    scrollbar_style.into_override(node_id, computed.color)
-                {
+                if let Some(scrollbar_override) = scrollbar_style.into_override(node_id) {
                     scrollbar_overrides.push(scrollbar_override);
                 }
                 computed.user_select = match computed.user_select {
@@ -1870,22 +1918,18 @@ struct PositionOffsetScratch {
 
 #[derive(Default)]
 struct ScrollbarStyleScratch {
-    width: Option<ScrollbarWidth>,
-    // The outer option records whether the declaration won. The inner option is `auto`; absent
-    // colors in the pair represent `currentColor` and resolve after the cascade completes.
-    color: Option<Option<(Option<Color>, Option<Color>)>>,
+    width: Option<ScrollbarWidthValue>,
+    color: Option<ScrollbarColorValue>,
 }
 
 impl ScrollbarStyleScratch {
-    fn into_override(self, node: NodeId, current_color: Color) -> Option<ScrollbarStyleOverride> {
-        let width = self.width.filter(|width| *width != ScrollbarWidth::Auto);
-        let color = self.color.map(|value| match value {
-            None => ScrollbarColor::Auto,
-            Some((thumb, track)) => ScrollbarColor::Explicit {
-                thumb: thumb.unwrap_or(current_color),
-                track: track.unwrap_or(current_color),
-            },
-        });
+    fn into_override(self, node: NodeId) -> Option<ScrollbarStyleOverride> {
+        let width = self
+            .width
+            .filter(|width| !matches!(width, ScrollbarWidthValue::Value(ScrollbarWidth::Auto)));
+        let color = self
+            .color
+            .filter(|color| !matches!(color, ScrollbarColorValue::Inherit));
         (width.is_some() || color.is_some()).then_some(ScrollbarStyleOverride {
             node,
             width,
@@ -3309,7 +3353,7 @@ mod tests {
     #[test]
     fn scrollbar_styles_preserve_inheritance_and_sparse_overrides() {
         let document = parse(
-            "<html id='root' style='scrollbar-color:#102030 #f0e0d0;scrollbar-width:thin'><body id='body'><section id='container' style='scrollbar-width:none'><span id='inherited'></span><b id='reset' style='scrollbar-color:auto'></b><i id='current' style='scrollbar-color:currentColor #fafafa;color:#123456'></i><em id='width-reset' style='scrollbar-width:auto'></em></section><p id='default'></p></body></html>",
+            r#"<html id="root" style="scrollbar-color:#102030 #f0e0d0;scrollbar-width:thin"><body id="body"><section id="container" style="scrollbar-width:none"><span id="inherited"></span><b id="reset" style="scrollbar-color:auto"></b><i id="current" style="scrollbar-color:currentColor #fafafa;color:#123456"></i><em id="width-reset" style="scrollbar-width:auto"></em><strong id="width-inherit" style="scrollbar-width:thin;scrollbar-width:inherit"></strong><strong id="width-unset" style="scrollbar-width:unset"></strong><strong id="width-initial" style="scrollbar-width:initial"></strong><strong id="width-revert" style="scrollbar-width:revert"></strong><strong id="width-revert-layer" style="scrollbar-width:thin;scrollbar-width:revert-layer"></strong><mark id="color-inherit" style="scrollbar-color:red blue;scrollbar-color:inherit"></mark><mark id="color-unset" style="scrollbar-color:unset"></mark><mark id="color-initial" style="scrollbar-color:initial"></mark><mark id="color-revert" style="scrollbar-color:revert"></mark><mark id="color-revert-layer" style="scrollbar-color:red blue;scrollbar-color:revert-layer"></mark></section><aside id="current-parent" style="color:#ff0000;scrollbar-color:currentColor #0000ff"><span id="current-child" style="color:#008000"></span></aside><p id="default"></p></body></html>"#,
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -3365,6 +3409,41 @@ mod tests {
                 },
             }
         );
+        assert_eq!(scrollbar_style("width-inherit").width, ScrollbarWidth::None);
+        for id in ["width-unset", "width-initial", "width-revert"] {
+            assert_eq!(scrollbar_style(id).width, ScrollbarWidth::Auto, "{id}");
+        }
+        assert_eq!(
+            scrollbar_style("width-revert-layer").width,
+            ScrollbarWidth::Thin
+        );
+        for id in ["color-inherit", "color-unset"] {
+            assert_eq!(scrollbar_style(id).color, root_color, "{id}");
+        }
+        for id in ["color-initial", "color-revert"] {
+            assert_eq!(scrollbar_style(id).color, ScrollbarColor::Auto, "{id}");
+        }
+        assert_eq!(
+            scrollbar_style("color-revert-layer").color,
+            ScrollbarColor::Explicit {
+                thumb: Color::rgb(0xff, 0x00, 0x00),
+                track: Color::rgb(0x00, 0x00, 0xff),
+            }
+        );
+        assert_eq!(
+            scrollbar_style("current-parent").color,
+            ScrollbarColor::Explicit {
+                thumb: Color::rgb(0xff, 0x00, 0x00),
+                track: Color::rgb(0x00, 0x00, 0xff),
+            }
+        );
+        assert_eq!(
+            scrollbar_style("current-child").color,
+            ScrollbarColor::Explicit {
+                thumb: Color::rgb(0x00, 0x80, 0x00),
+                track: Color::rgb(0x00, 0x00, 0xff),
+            }
+        );
         assert_eq!(scrollbar_style("width-reset").width, ScrollbarWidth::Auto);
         assert_eq!(
             scrollbar_style("default"),
@@ -3375,7 +3454,7 @@ mod tests {
         );
 
         let memory = styles.memory_stats();
-        assert_eq!(memory.scrollbar_override_count, 4);
+        assert_eq!(memory.scrollbar_override_count, 10);
         assert_eq!(
             memory.scrollbar_override_buffer_capacity_bytes,
             styles.scrollbar_overrides.capacity()
