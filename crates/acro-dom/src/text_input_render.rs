@@ -36,66 +36,127 @@ impl Document {
             .iter()
             .find(|attribute| attribute.name.eq_ignore_ascii_case("value"))
             .map_or("", |attribute| attribute.value.as_ref());
-        let maximum_bytes = maximum_bytes.min(DEFAULT_MAX_DOCUMENT_STRING_BYTES);
-        if maximum_bytes == 0 {
-            return Some(Cow::Borrowed(""));
-        }
-
-        let capacity_limit = maximum_bytes.saturating_add(4);
-        let mut rendered = None;
-        let mut rendered_bytes = 0_usize;
-        let mut overflow_character = None;
-        for (source_index, character) in value.char_indices() {
-            if matches!(character, '\r' | '\n') {
-                if rendered.is_none() {
-                    let mut prefix = String::new();
-                    prefix.reserve_exact(source_index);
-                    prefix.push_str(&value[..source_index]);
-                    rendered = Some(prefix);
-                }
-                continue;
-            }
-
-            let next_bytes = rendered_bytes.saturating_add(character.len_utf8());
-            if next_bytes > maximum_bytes {
-                if rendered.is_none() {
-                    return Some(Cow::Borrowed(value));
-                }
-                overflow_character = Some(character);
-                break;
-            }
-            if let Some(prefix) = rendered.as_mut() {
-                if next_bytes > prefix.capacity() {
-                    let next_capacity = prefix
-                        .capacity()
-                        .saturating_mul(2)
-                        .max(next_bytes)
-                        .min(capacity_limit);
-                    prefix.reserve_exact(next_capacity.saturating_sub(prefix.len()));
-                }
-                prefix.push(character);
-            }
-            rendered_bytes = next_bytes;
-        }
-
-        let Some(mut rendered) = rendered else {
-            return Some(Cow::Borrowed(value));
-        };
-        if let Some(character) = overflow_character {
-            let prefix_end = rendered.len();
-            let probe_bytes = prefix_end.saturating_add(character.len_utf8());
-            if probe_bytes > rendered.capacity() {
-                rendered.reserve_exact(probe_bytes.saturating_sub(prefix_end));
-            }
-            rendered.push(character);
-            let complete_grapheme_end = rendered
-                .grapheme_indices(true)
-                .take_while(|(start, grapheme)| start + grapheme.len() <= prefix_end)
-                .map(|(start, grapheme)| start + grapheme.len())
-                .last()
-                .unwrap_or(0);
-            rendered.truncate(complete_grapheme_end);
-        }
-        Some(Cow::Owned(rendered))
+        Some(render_text_input_source_cow(value, maximum_bytes))
     }
+
+    /// Returns a supported text input's live value or placeholder for rendering.
+    ///
+    /// The second tuple item is true when the text is a placeholder. Placeholder text is not
+    /// exposed as the input's value. Clean defaults containing only CR/LF are treated as empty
+    /// after value sanitization.
+    #[must_use]
+    pub fn text_input_render_value_or_placeholder_cow(
+        &self,
+        id: NodeId,
+        maximum_bytes: usize,
+    ) -> Option<(Cow<'_, str>, bool)> {
+        let value = self.text_input_render_value_cow(id, maximum_bytes)?;
+        let node = self.nodes.get(id.index())?;
+        let NodeKind::Element(element) = &node.kind else {
+            return None;
+        };
+        let sanitized_value_is_empty = if maximum_bytes.min(DEFAULT_MAX_DOCUMENT_STRING_BYTES) == 0
+        {
+            let dirty_value = self
+                .text_input_values
+                .get(id.index())
+                .and_then(Option::as_deref);
+            dirty_value.map_or_else(
+                || {
+                    element
+                        .attributes
+                        .iter()
+                        .find(|attribute| attribute.name.eq_ignore_ascii_case("value"))
+                        .is_none_or(|attribute| {
+                            attribute
+                                .value
+                                .bytes()
+                                .all(|byte| matches!(byte, b'\r' | b'\n'))
+                        })
+                },
+                str::is_empty,
+            )
+        } else {
+            value.is_empty()
+        };
+        if !sanitized_value_is_empty {
+            return Some((value, false));
+        }
+
+        let Some(placeholder) = element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("placeholder"))
+        else {
+            return Some((value, false));
+        };
+        Some((
+            render_text_input_source_cow(placeholder.value.as_ref(), maximum_bytes),
+            true,
+        ))
+    }
+}
+
+fn render_text_input_source_cow(value: &str, maximum_bytes: usize) -> Cow<'_, str> {
+    let maximum_bytes = maximum_bytes.min(DEFAULT_MAX_DOCUMENT_STRING_BYTES);
+    if maximum_bytes == 0 {
+        return Cow::Borrowed("");
+    }
+
+    let capacity_limit = maximum_bytes.saturating_add(4);
+    let mut rendered = None;
+    let mut rendered_bytes = 0_usize;
+    let mut overflow_character = None;
+    for (source_index, character) in value.char_indices() {
+        if matches!(character, '\r' | '\n') {
+            if rendered.is_none() {
+                let mut prefix = String::new();
+                prefix.reserve_exact(source_index);
+                prefix.push_str(&value[..source_index]);
+                rendered = Some(prefix);
+            }
+            continue;
+        }
+
+        let next_bytes = rendered_bytes.saturating_add(character.len_utf8());
+        if next_bytes > maximum_bytes {
+            if rendered.is_none() {
+                return Cow::Borrowed(value);
+            }
+            overflow_character = Some(character);
+            break;
+        }
+        if let Some(prefix) = rendered.as_mut() {
+            if next_bytes > prefix.capacity() {
+                let next_capacity = prefix
+                    .capacity()
+                    .saturating_mul(2)
+                    .max(next_bytes)
+                    .min(capacity_limit);
+                prefix.reserve_exact(next_capacity.saturating_sub(prefix.len()));
+            }
+            prefix.push(character);
+        }
+        rendered_bytes = next_bytes;
+    }
+
+    let Some(mut rendered) = rendered else {
+        return Cow::Borrowed(value);
+    };
+    if let Some(character) = overflow_character {
+        let prefix_end = rendered.len();
+        let probe_bytes = prefix_end.saturating_add(character.len_utf8());
+        if probe_bytes > rendered.capacity() {
+            rendered.reserve_exact(probe_bytes.saturating_sub(prefix_end));
+        }
+        rendered.push(character);
+        let complete_grapheme_end = rendered
+            .grapheme_indices(true)
+            .take_while(|(start, grapheme)| start + grapheme.len() <= prefix_end)
+            .map(|(start, grapheme)| start + grapheme.len())
+            .last()
+            .unwrap_or(0);
+        rendered.truncate(complete_grapheme_end);
+    }
+    Cow::Owned(rendered)
 }

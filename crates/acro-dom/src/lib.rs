@@ -5285,6 +5285,54 @@ mod tests {
     }
 
     #[test]
+    fn text_input_render_value_uses_placeholder_only_when_sanitized_value_is_empty() {
+        let mut document = Document::new();
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("TYPE", "text"),
+                    Attribute::new("VALUE", "\r\n"),
+                    Attribute::new("PLACEHOLDER", "hint\r\nline"),
+                ],
+            )
+            .unwrap();
+
+        let (rendered, is_placeholder) = document
+            .text_input_render_value_or_placeholder_cow(input, 6)
+            .unwrap();
+        assert_eq!(rendered.as_ref(), "hintli");
+        assert!(is_placeholder);
+        assert_eq!(document.text_input_value_cow(input).as_deref(), Some(""));
+
+        assert_eq!(document.set_text_input_value(input, "typed"), Ok(true));
+        let (rendered, is_placeholder) = document
+            .text_input_render_value_or_placeholder_cow(input, 6)
+            .unwrap();
+        assert_eq!(rendered.as_ref(), "typed");
+        assert!(!is_placeholder);
+
+        assert_eq!(document.set_text_input_value(input, ""), Ok(true));
+        let (rendered, is_placeholder) = document
+            .text_input_render_value_or_placeholder_cow(input, 6)
+            .unwrap();
+        assert_eq!(rendered.as_ref(), "hintli");
+        assert!(is_placeholder);
+
+        let (rendered, is_placeholder) = document
+            .text_input_render_value_or_placeholder_cow(input, 0)
+            .unwrap();
+        assert_eq!(rendered.as_ref(), "");
+        assert!(is_placeholder);
+        assert_eq!(document.set_text_input_value(input, "typed"), Ok(true));
+        let (rendered, is_placeholder) = document
+            .text_input_render_value_or_placeholder_cow(input, 0)
+            .unwrap();
+        assert_eq!(rendered.as_ref(), "typed");
+        assert!(!is_placeholder);
+    }
+
+    #[test]
     fn textarea_values_follow_descendant_text_then_keep_dirty_values_separate() {
         let mut document = Document::new();
         let textarea = document.create_element("textarea", vec![]).unwrap();

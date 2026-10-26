@@ -750,6 +750,7 @@ fn layout_document_with_tab_refinement_limit(
                         },
                     });
                 }
+                let mut text_control_is_placeholder = false;
                 let mut text_control_value = if style.display == Display::Inline
                     && flex_item.is_none()
                 {
@@ -758,7 +759,14 @@ fn layout_document_with_tab_refinement_limit(
                             if element.tag_name.eq_ignore_ascii_case("input") =>
                         {
                             document
-                                .text_input_render_value_cow(node_id, MAX_TEXT_INPUT_RENDER_BYTES)
+                                .text_input_render_value_or_placeholder_cow(
+                                    node_id,
+                                    MAX_TEXT_INPUT_RENDER_BYTES,
+                                )
+                                .map(|(value, is_placeholder)| {
+                                    text_control_is_placeholder = is_placeholder;
+                                    value
+                                })
                         }
                         NodeKind::Element(element)
                             if element.tag_name.eq_ignore_ascii_case("textarea") =>
@@ -1153,11 +1161,20 @@ fn layout_document_with_tab_refinement_limit(
                             }
                         }
                         if focused {
-                            let (source, range, shaped_text) = text_index
-                                .and_then(|index| output.text.get(index))
-                                .map_or((None, TextRange { start: 0, len: 0 }, None), |fragment| {
-                                    (Some(fragment.source), fragment.range, fragment.shaped_text)
-                                });
+                            let (source, range, shaped_text) = if text_control_is_placeholder {
+                                (None, TextRange { start: 0, len: 0 }, None)
+                            } else {
+                                text_index.and_then(|index| output.text.get(index)).map_or(
+                                    (None, TextRange { start: 0, len: 0 }, None),
+                                    |fragment| {
+                                        (
+                                            Some(fragment.source),
+                                            fragment.range,
+                                            fragment.shaped_text,
+                                        )
+                                    },
+                                )
+                            };
                             text_input_hit_seed = Some(TextInputHitSeed {
                                 node: node_id,
                                 box_index,
@@ -12399,6 +12416,54 @@ mod tests {
         assert_eq!(empty_hit.range.len, 0);
         assert_eq!(empty_hit.text_origin_x, empty_caret.rect.origin.x);
         assert!(empty_caret.rect.size.height > 0.0);
+    }
+
+    #[test]
+    fn focused_empty_text_input_renders_bounded_placeholder_without_hit_offsets() {
+        let placeholder = "hint".repeat(super::MAX_TEXT_INPUT_RENDER_BYTES / 4 + 32);
+        let document = parse(&format!(
+            "<input id='field' placeholder='{placeholder}' style='width:100000px'>"
+        ))
+        .unwrap();
+        let input = node_with_id(&document, "field");
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(120_000.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+
+        let fragment = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == input)
+            .unwrap();
+        assert_eq!(
+            fragment.range.len,
+            super::MAX_TEXT_INPUT_RENDER_BYTES as u32
+        );
+        assert_eq!(
+            layout.text_sources.source(fragment.source).unwrap().len(),
+            super::MAX_TEXT_INPUT_RENDER_BYTES
+        );
+        assert_eq!(document.text_input_value_cow(input).as_deref(), Some(""));
+
+        let caret = layout.text_input_caret.unwrap();
+        assert_eq!(caret.rect.origin.x, fragment.rect.origin.x);
+        let hit = layout.text_input_hit_fragment.unwrap();
+        assert_eq!(hit.node, input);
+        assert_eq!(hit.source, None);
+        assert_eq!(hit.range.start, 0);
+        assert_eq!(hit.range.len, 0);
     }
 
     #[test]

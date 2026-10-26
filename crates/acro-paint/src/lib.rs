@@ -1992,6 +1992,66 @@ mod tests {
     }
 
     #[test]
+    fn focused_empty_input_placeholder_is_painted_but_not_copied_or_hit_as_text() {
+        let document = parse(
+            "<input id='field' placeholder='Type here' style='width:120px;color:rgb(20,30,40)'>",
+        )
+        .unwrap();
+        let input = document
+            .node_ids()
+            .find(|&node| document.text_input_caret_offset(node).is_some())
+            .unwrap();
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let fragment = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == input)
+            .unwrap();
+        let display = build_display_list(&layout);
+
+        assert_eq!(
+            display.text_sources.source(fragment.source),
+            Some("Type here")
+        );
+        assert!(display.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawText { source, range, .. }
+                if *source == fragment.source && range.len == "Type here".len() as u32
+        )));
+        assert!(
+            display
+                .copy_text_nodes
+                .iter()
+                .all(|node| { display.text_sources.source(node.source) != Some("Type here") })
+        );
+        assert!(
+            display
+                .text_hit_regions
+                .iter()
+                .all(|region| region.node != input)
+        );
+        let input_hit = display.text_input_hit_region.as_ref().unwrap();
+        assert_eq!(input_hit.node, input);
+        assert_eq!(input_hit.source, None);
+        assert_eq!(input_hit.range.start, 0);
+        assert_eq!(input_hit.range.len, 0);
+
+        let caret = layout.text_input_caret.unwrap();
+        assert!(display.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::FillRect { rect, .. } if *rect == caret.rect
+        )));
+    }
+
+    #[test]
     fn focused_text_input_paints_a_clipped_caret_without_text_hit_regions() {
         let document = parse(
             "<style>#field:focus { caret-color:blue }</style><input id='field' value='ab' style='color:red'>",
