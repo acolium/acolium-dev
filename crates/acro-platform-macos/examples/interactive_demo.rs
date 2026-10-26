@@ -1212,6 +1212,8 @@ mod demo {
         address: FixtureAddressEditor,
         metrics: Option<SurfaceMetrics>,
         document_generation: Option<NavigationGeneration>,
+        block_scroll_projection_generation: Option<NavigationGeneration>,
+        block_scroll_projection: Vec<(acro_foundation::NodeId, f32)>,
         content_width: f32,
         content_height: f32,
         scroll_offset: Point,
@@ -1268,6 +1270,8 @@ mod demo {
                 address: FixtureAddressEditor::default(),
                 metrics: None,
                 document_generation: None,
+                block_scroll_projection_generation: None,
+                block_scroll_projection: Vec::new(),
                 content_width: 0.0,
                 content_height: 0.0,
                 scroll_offset: Point::default(),
@@ -1954,7 +1958,16 @@ mod demo {
                             self.textarea_scroll_task(position, delta.y, font)
                         });
                         if effects.page_task.is_none() {
-                            effects.redraw = self.scroll_by(delta, font)?;
+                            let block_scroll = self
+                                .hover_position
+                                .map(|position| self.scroll_block_by(position, delta.y, font))
+                                .transpose()?
+                                .flatten();
+                            if let Some(changed) = block_scroll {
+                                effects.redraw = changed;
+                            } else {
+                                effects.redraw = self.scroll_by(delta, font)?;
+                            }
                         }
                     }
                 }
@@ -2762,6 +2775,129 @@ mod demo {
             let next = (current + delta_visual_lines).clamp(0.0, maximum_top_visual_line as f32);
             self.textarea_scroll_projection
                 .insert(target, (*generation, next));
+        }
+
+        fn scroll_block_by(
+            &mut self,
+            window_position: Point,
+            delta_y: f32,
+            font: &dyn TextMeasurer,
+        ) -> Result<Option<bool>, DemoError> {
+            if !delta_y.is_finite() || delta_y == 0.0 {
+                return Ok(None);
+            }
+            let Some(metrics) = self.metrics else {
+                return Ok(None);
+            };
+            let Some(position) = self.content_pointer_position(metrics, window_position) else {
+                return Ok(None);
+            };
+            let Some(hit) = self.scene.hit_test_topmost(position, self.scroll_offset) else {
+                return Ok(None);
+            };
+            let hit_node = match hit {
+                SceneHit::Box(node) | SceneHit::Text(node) | SceneHit::Image(node) => node,
+            };
+            let Some((generation, document)) = self.retained_document.as_ref() else {
+                return Ok(None);
+            };
+            if Some(*generation) != self.document_generation
+                || self.rendered_document_revision
+                    != Some((*generation, document.mutation_revision()))
+                || self.block_scroll_projection_generation != Some(*generation)
+            {
+                return Ok(None);
+            }
+
+            let mut node = Some(hit_node);
+            while let Some(node_id) = node {
+                if matches!(
+                    document.node(node_id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element))
+                        if element.tag_name.eq_ignore_ascii_case("textarea")
+                ) {
+                    return Ok(None);
+                }
+                let port = self
+                    .scene
+                    .block_scroll_ports()
+                    .iter()
+                    .find(|port| port.node == node_id)
+                    .copied();
+                if let Some(port) = port {
+                    if self
+                        .scene
+                        .block_scroll_port_for_clip_context(port.clip_context_id)
+                        != Some(port.port_index)
+                    {
+                        return Ok(Some(false));
+                    }
+                    let page_scale = self.page_zoom_policy.clamp(self.page_zoom);
+                    let delta = delta_y / page_scale;
+                    if !delta.is_finite() || !port.max_scroll_y.is_finite() {
+                        return Ok(Some(false));
+                    }
+                    let next_offset =
+                        bounded_scroll_offset(port.scroll_offset_y, delta, port.max_scroll_y, 0.0);
+                    let scene_generation = self.scene.generation();
+                    let changed = self.scene.set_block_scroll_offset(
+                        scene_generation,
+                        port.port_index,
+                        next_offset,
+                    );
+                    if !changed {
+                        return Ok(Some(false));
+                    }
+                    self.remember_block_scroll_offset(port.node, next_offset);
+                    self.update_hover_at(window_position, font)?;
+                    self.links
+                        .refresh_hover(&self.scene, self.content_viewport(metrics));
+                    self.update_selection_overlay();
+                    self.update_chrome_feedback();
+                    return Ok(Some(true));
+                }
+                node = document.node(node_id).and_then(|node| node.parent());
+            }
+            Ok(None)
+        }
+
+        fn remember_block_scroll_offset(&mut self, node: acro_foundation::NodeId, offset_y: f32) {
+            match self
+                .block_scroll_projection
+                .binary_search_by_key(&node, |(projected_node, _)| *projected_node)
+            {
+                Ok(index) => self.block_scroll_projection[index].1 = offset_y,
+                Err(index) => self.block_scroll_projection.insert(index, (node, offset_y)),
+            }
+        }
+
+        fn restore_block_scroll_projection(&mut self) {
+            let generation = self.scene.generation();
+            let mut port_index = 0;
+            while let Some(port) = self.scene.block_scroll_ports().get(port_index).copied() {
+                if let Ok(projected_index) = self
+                    .block_scroll_projection
+                    .binary_search_by_key(&port.node, |(node, _)| *node)
+                {
+                    let offset_y = self.block_scroll_projection[projected_index].1;
+                    if offset_y != 0.0 {
+                        self.scene
+                            .set_block_scroll_offset(generation, port.port_index, offset_y);
+                    }
+                }
+                port_index += 1;
+            }
+            self.block_scroll_projection.clear();
+            self.block_scroll_projection.extend(
+                self.scene
+                    .block_scroll_ports()
+                    .iter()
+                    .map(|port| (port.node, port.scroll_offset_y)),
+            );
+            self.block_scroll_projection
+                .sort_unstable_by_key(|(node, _)| *node);
+            self.block_scroll_projection
+                .shrink_to(self.block_scroll_projection.len());
         }
 
         fn scroll_by(&mut self, delta: Point, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
@@ -4777,6 +4913,10 @@ mod demo {
                 preserve_pressed_gesture,
             } = options;
             self.textarea_scroll_range_cache = None;
+            if self.block_scroll_projection_generation != Some(generation) {
+                self.block_scroll_projection.clear();
+                self.block_scroll_projection_generation = Some(generation);
+            }
             self.textarea_scroll_projection
                 .retain(|target, (projection_generation, _)| {
                     *projection_generation == generation
@@ -4807,6 +4947,7 @@ mod demo {
                 .append_viewport_overlay(&chrome)
                 .expect("fixture chrome uses bounded supported viewport commands");
             self.scene.replace(&output.display_list);
+            self.restore_block_scroll_projection();
             if preserve_interactions {
                 self.keyboard.scene_restyled_preserving_focus(
                     &self.scene,
@@ -17484,6 +17625,342 @@ mod demo {
             assert!(!at_bottom.redraw);
             assert_eq!(model.scene.generation(), initial_generation);
             assert_eq!(model.pipeline_rebuild_count, initial_rebuilds);
+        }
+
+        #[test]
+        fn block_scroll_wheel_targets_content_clamps_and_keeps_page_fallback() {
+            let html = "<style>#first:hover{color:#ff0000}#second:hover{color:#0000ff}</style><div id='port' style='width:180px;height:48px;overflow-y:auto'><div id='first' style='height:48px'>first</div><div id='second' style='height:48px'>second</div><div id='third' style='height:48px'>third</div></div><div id='footer' style='height:600px'>footer</div>";
+            let mut model = rendered_model_with_html(html, 300.0);
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let port_node = element_with_id(document, "port").expect("the port exists");
+            let first = element_with_id(document, "first").expect("the first child exists");
+            let second = element_with_id(document, "second").expect("the second child exists");
+            let port = model
+                .scene
+                .block_scroll_ports()
+                .iter()
+                .find(|port| port.node == port_node)
+                .copied()
+                .expect("the vertical block scrollport is retained");
+            let maximum_scroll = port.max_scroll_y;
+            assert!(maximum_scroll > 90.0);
+            let page_point = Point::new(
+                port.viewport_rect.origin.x + 8.0,
+                port.viewport_rect.origin.y + 10.0,
+            );
+            let window_position = test_window_position_for_page_point(&model, page_point);
+            assert_eq!(model.element_hover_target(window_position), Some(first));
+            model
+                .update_hover_at(window_position, &TestMeasurer)
+                .unwrap();
+            let page_scroll = model.scroll_offset;
+            let generation_before_scroll = model.scene.generation();
+
+            let moved = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, 50.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(moved.redraw);
+            assert_eq!(moved.page_task, None);
+            assert_eq!(model.scroll_offset, page_scroll);
+            assert_eq!(model.hover_target, Some(second));
+            assert_ne!(model.scene.generation(), generation_before_scroll);
+            let port = model
+                .scene
+                .block_scroll_ports()
+                .iter()
+                .find(|port| port.node == port_node)
+                .expect("the port survives hover restyling");
+            assert_eq!(port.scroll_offset_y, 50.0);
+
+            let at_bottom = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, f32::MAX),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(at_bottom.redraw);
+            assert_eq!(model.scroll_offset, page_scroll);
+            assert_eq!(
+                model
+                    .scene
+                    .block_scroll_ports()
+                    .iter()
+                    .find(|port| port.node == port_node)
+                    .unwrap()
+                    .scroll_offset_y,
+                maximum_scroll
+            );
+
+            let at_bottom_again = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, 12.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!at_bottom_again.redraw);
+            assert_eq!(model.scroll_offset, page_scroll);
+
+            model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, -f32::MAX),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let at_top = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, -12.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!at_top.redraw);
+            assert_eq!(model.scroll_offset, page_scroll);
+            assert_eq!(
+                model
+                    .scene
+                    .block_scroll_ports()
+                    .iter()
+                    .find(|port| port.node == port_node)
+                    .unwrap()
+                    .scroll_offset_y,
+                0.0
+            );
+
+            let footer = element_with_id(&model.retained_document.as_ref().unwrap().1, "footer")
+                .expect("the page fallback target exists");
+            let footer_rect = model
+                .scene
+                .hit_test_items()
+                .iter()
+                .find_map(|item| match *item {
+                    HitTestItem::Box { node, rect, .. } if node == footer => Some(rect),
+                    _ => None,
+                })
+                .expect("the footer has a hit box");
+            let footer_position = test_window_position_for_page_point(
+                &model,
+                Point::new(footer_rect.origin.x + 8.0, footer_rect.origin.y + 10.0),
+            );
+            model.hover_position = Some(footer_position);
+            let page_fallback = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, 20.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(page_fallback.redraw);
+            assert_eq!(model.scroll_offset.y, 20.0);
+            assert_eq!(
+                model
+                    .scene
+                    .block_scroll_ports()
+                    .iter()
+                    .find(|port| port.node == port_node)
+                    .unwrap()
+                    .scroll_offset_y,
+                0.0
+            );
+        }
+
+        #[test]
+        fn block_scroll_wheel_applies_zoom_and_resets_only_for_new_generation() {
+            let html = "<div id='port' style='width:180px;height:48px;overflow-y:scroll'><div style='height:144px'>content</div></div>";
+            let mut model = rendered_model_with_html(html, 300.0);
+            let port_node = element_with_id(&model.retained_document.as_ref().unwrap().1, "port")
+                .expect("the port exists");
+            model.page_zoom = 2.0;
+            let port = model
+                .scene
+                .block_scroll_ports()
+                .iter()
+                .find(|port| port.node == port_node)
+                .copied()
+                .expect("the vertical block scrollport is retained");
+            let window_position = test_window_position_for_page_point(
+                &model,
+                Point::new(
+                    port.viewport_rect.origin.x + 8.0,
+                    port.viewport_rect.origin.y + 10.0,
+                ),
+            );
+            model.hover_position = Some(window_position);
+            let scene_generation_before_scroll = model.scene.generation();
+            let rebuilds_before_scroll = model.pipeline_rebuild_count;
+            model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, 12.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.scene.generation(), scene_generation_before_scroll);
+            assert_eq!(model.pipeline_rebuild_count, rebuilds_before_scroll);
+            assert_eq!(
+                model
+                    .scene
+                    .block_scroll_ports()
+                    .iter()
+                    .find(|port| port.node == port_node)
+                    .unwrap()
+                    .scroll_offset_y,
+                6.0
+            );
+
+            install_test_document_snapshot(&mut model);
+            assert_eq!(
+                model
+                    .scene
+                    .block_scroll_ports()
+                    .iter()
+                    .find(|port| port.node == port_node)
+                    .unwrap()
+                    .scroll_offset_y,
+                6.0
+            );
+
+            assert!(model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Details,
+                fragment: None,
+            }));
+            let next_generation = model.navigation.generation();
+            model.document_generation = Some(next_generation);
+            let viewport = model.metrics.unwrap().logical_viewport();
+            let output = render_html_with_images(
+                html,
+                viewport,
+                &TestMeasurer,
+                &fixture_image_resources().unwrap(),
+            )
+            .unwrap();
+            model.install_render_output(
+                output,
+                viewport,
+                next_generation,
+                RenderInstallOptions::default(),
+            );
+            let next_port_node =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "port")
+                    .expect("the same markup has a new document node");
+            assert_eq!(next_port_node, port_node);
+            assert_eq!(
+                model
+                    .scene
+                    .block_scroll_ports()
+                    .iter()
+                    .find(|port| port.node == next_port_node)
+                    .unwrap()
+                    .scroll_offset_y,
+                0.0
+            );
+        }
+
+        #[test]
+        fn textarea_wheel_keeps_priority_inside_a_block_scrollport() {
+            let html = "<div id='port' style='width:240px;height:100px;overflow-y:auto'><textarea id='scroll-target' style='width:220px;height:40px'>one\ntwo\nthree\nfour\nfive\nsix\nseven\neight</textarea><div style='height:300px'>tail</div></div>";
+            let mut model = rendered_model_with_html(html, 300.0);
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let port_node = element_with_id(document, "port").expect("the outer port exists");
+            let target = element_with_id(document, "scroll-target")
+                .expect("the textarea is inside the port");
+            assert!(
+                model
+                    .scene
+                    .block_scroll_ports()
+                    .iter()
+                    .any(|port| port.node == port_node)
+            );
+            let region = textarea_scroll_region(&model, target);
+            let window_position = test_window_position_for_page_point(
+                &model,
+                Point::new(
+                    region.content_rect.origin.x + region.content_rect.size.width * 0.5,
+                    region.content_rect.origin.y + region.content_rect.size.height * 0.5,
+                ),
+            );
+            model.hover_position = Some(window_position);
+
+            let effects = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, 12.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            let Some(BrowserTaskEvent::TextareaScroll {
+                target: actual_target,
+                delta_visual_lines,
+                maximum_top_visual_line,
+            }) = effects.page_task
+            else {
+                panic!("textarea scrolling has priority over its block ancestor");
+            };
+            assert_eq!(actual_target, target);
+            assert!(delta_visual_lines > 0.0);
+            assert!(maximum_top_visual_line > 0);
+            assert_eq!(model.scroll_offset, Point::default());
+            assert_eq!(
+                model
+                    .scene
+                    .block_scroll_ports()
+                    .iter()
+                    .find(|port| port.node == port_node)
+                    .unwrap()
+                    .scroll_offset_y,
+                0.0
+            );
+
+            model.apply_accepted_textarea_scroll(BrowserTaskEvent::TextareaScroll {
+                target,
+                delta_visual_lines: maximum_top_visual_line as f32,
+                maximum_top_visual_line,
+            });
+            let at_textarea_bottom = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, 12.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!at_textarea_bottom.redraw);
+            assert_eq!(model.scroll_offset, Point::default());
+            assert_eq!(
+                model
+                    .scene
+                    .block_scroll_ports()
+                    .iter()
+                    .find(|port| port.node == port_node)
+                    .unwrap()
+                    .scroll_offset_y,
+                0.0
+            );
         }
 
         #[test]
