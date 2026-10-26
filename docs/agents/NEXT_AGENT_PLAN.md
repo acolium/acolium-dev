@@ -7,6 +7,63 @@ Date: 2026-10-27
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Head before this handover: `2b53399` (`interaction: order keyboard focus by tabindex`), parent `d4445d1`.
+- No pull request exists; do not push or create one without explicit authorization.
+
+### Target pursued and completed
+
+- Added bounded sequential `tabindex` ordering for the interactive demo's existing focus candidates. Positive values sort before DOM-order defaults, equal values retain DOM order, negative values leave sequential traversal while preserving pointer focus, and radio groups contribute one stop using their checked eligible member or first eligible fallback. Only that representative's value orders the stop; radio arrow navigation remains in DOM order.
+- `2b533990758649811ca4b00dfc2fbd506a6d09e9` implements the behavior and reusable order-index scratch. A fresh GPT-6 Luna High exact-commit review found no actionable implementation findings.
+- `d4445d1` clarified the representative-only radio policy and added checked/fallback and mixed-value coverage. Its fresh GPT-6 Luna High review found no actionable findings.
+- This handover correction updates the architecture, roadmap and evidence statements that were stale after the implementation. Record this documentation commit's identity and review outcome in the next handover update.
+
+### Verification actually performed
+
+- Three focused `tabindex_` interactive-demo tests passed.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` exited 0 on the implementation commit, including workspace checks/tests, 187 interactive-demo tests, two native-render tests and strict Clippy.
+- `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed. Render smoke was not run because this change does not alter rendered output.
+- The new reusable `u32` order-index vector adds at most 256 KiB of logical scratch at 65,536 nodes; all focus-index scratch is at most 1,572,864 bytes before vector headers, capacity slack and allocator overhead.
+
+### Verification not performed
+
+- Native keyboard/pointer acceptance of the current tabindex implementation, physical device delivery, Windows/Linux runtime, allocator/RSS measurement, external-page behavior, full accessibility verification, or complete CSS 3.0/ES2026 conformance.
+- A packaged-preview CUA acceptance attempt on the previous handover timed out while binding the app. The user has now explicitly allowed application runs; retry native acceptance as the next bounded target and report only observed behavior.
+
+### Before/after observations
+
+- Before `2b53399`, the supported candidate set traversed in DOM preorder without using `tabindex`. After it, supported candidates use positive-value ordering, DOM-order ties and default order; negative values are skipped by sequential traversal but retain pointer-focus routing. Radio groups still occupy one stop, and arrow-key order does not change.
+- Deterministic behavior and the full local gate pass. No current-head native input result is claimed.
+
+### Known limitations / risks
+
+- Focusability is still limited to the demo's rendered links and supported controls. The slice does not add arbitrary-element focusability, `tabindex` reflection, public focus APIs, shadow scopes, platform preferences or an accessibility tree.
+- The repository remains far from complete CSS 3.0, ES2026 or production-browser readiness.
+
+### Why this bounded target ended
+
+- The bounded ordering behavior is implemented, locally verified and reviewed. The goal remains active; continue after the planned current-head native acceptance attempt.
+
+### Next bounded target
+
+Package and run the interactive preview on the current head, then attempt native Tab/Shift+Tab traversal, focus feedback, pointer focus and Enter/Space activation on supported controls. Record which input path and visual evidence were observed. The fixture does not provide nonzero `tabindex` values, so positive-order semantics remain covered by deterministic tests only. If the UI bridge cannot bind again, record that limitation and proceed to a bounded source target from the active CSS/JavaScript roadmap rather than treating the product-readiness goal as complete.
+
+### Invariants and planned sequence
+
+- Keep positive ordering bounded by the document node cap and reuse scratch. Preserve DOM-order ties, default/missing/invalid ordering, negative-value pointer focus, one representative per radio group and DOM-order radio arrows.
+- Distinguish deterministic tests, renderer pixel smoke, synthetic native-app input and physical device acceptance; do not promote one as evidence for another.
+- Run/package the current demo, observe and record available native input, then use the result to select the next source slice. For every commit, inspect the complete diff and have a fresh GPT-6 Luna High subagent review its exact commit before making the next commit.
+- Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization.
+
+### PR / CI constraints
+
+- Do not create a new PR without explicit human instruction.
+- Do not add hosted CI without explicit human instruction.
+
+## Historical handover — 2026-10-27 (completed scrollbar work and planned tabindex ordering)
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Head before this handover: `38a12f4` (`docs: plan bounded tabindex ordering`), parent `8e5038d437e5ca3482cdc8b61a90f264a1ccf348`.
 - Existing PR: none; do not push or create one without explicit authorization.
 
