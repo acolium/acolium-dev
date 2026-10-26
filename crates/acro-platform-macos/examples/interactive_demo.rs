@@ -4660,8 +4660,12 @@ mod demo {
         }
     }
 
-    fn extend_visible_bounds(bounds: &mut Option<Rect>, rect: Rect, clip_rect: Option<Rect>) {
-        let Some(rect) = clip_rect.map_or(Some(rect), |clip| rect.intersection(clip)) else {
+    fn extend_visible_bounds(
+        bounds: &mut Option<Rect>,
+        rect: Rect,
+        clip_rect: Option<acro_geometry::AxisClip>,
+    ) {
+        let Some(rect) = clip_rect.map_or(Some(rect), |clip| clip.intersect_rect(rect)) else {
             return;
         };
         let right = rect.origin.x + rect.size.width;

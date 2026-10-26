@@ -51,12 +51,12 @@ paint commands:
   command[3]=FillRect { rect: Rect { origin: Point { x: 0.0, y: 62.600002 }, size: Size { width: 38.0, height: 1.0 } }, color: Color { r: 118, g: 118, b: 118, a: 255 } }
   command[4]=FillRect { rect: Rect { origin: Point { x: 0.0, y: 1.0 }, size: Size { width: 1.0, height: 61.600002 } }, color: Color { r: 118, g: 118, b: 118, a: 255 } }
   command[5]=FillRect { rect: Rect { origin: Point { x: 37.0, y: 1.0 }, size: Size { width: 1.0, height: 61.600002 } }, color: Color { r: 118, g: 118, b: 118, a: 255 } }
-  command[6]=SetClip { rect: Some(Rect { origin: Point { x: 3.0, y: 3.0 }, size: Size { width: 32.0, height: 57.600002 } }) }
+  command[6]=SetClip { rect: Some(AxisClip { rect: Rect { origin: Point { x: 3.0, y: 3.0 }, size: Size { width: 32.0, height: 57.600002 } }, axes: ClipAxes { x: true, y: true } }) }
   command[7]=DrawText { source: TextResourceId(3), range: TextRange { start: 0, len: 4 }, shaped_text: None, origin: Point { x: 3.0, y: 3.0 }, baseline_y: 17.400002, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0, font_weight: 400, italic: false }
   command[8]=SetClip { rect: None }
-  command[9]=SetClip { rect: Some(Rect { origin: Point { x: 3.0, y: 3.0 }, size: Size { width: 32.0, height: 57.600002 } }) }
+  command[9]=SetClip { rect: Some(AxisClip { rect: Rect { origin: Point { x: 3.0, y: 3.0 }, size: Size { width: 32.0, height: 57.600002 } }, axes: ClipAxes { x: true, y: true } }) }
   command[10]=DrawText { source: TextResourceId(3), range: TextRange { start: 4, len: 2 }, shaped_text: None, origin: Point { x: 3.0, y: 22.2 }, baseline_y: 36.600002, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0, font_weight: 400, italic: false }
   command[11]=SetClip { rect: None }
-  command[12]=SetClip { rect: Some(Rect { origin: Point { x: 3.0, y: 3.0 }, size: Size { width: 32.0, height: 57.600002 } }) }
+  command[12]=SetClip { rect: Some(AxisClip { rect: Rect { origin: Point { x: 3.0, y: 3.0 }, size: Size { width: 32.0, height: 57.600002 } }, axes: ClipAxes { x: true, y: true } }) }
   command[13]=DrawText { source: TextResourceId(3), range: TextRange { start: 6, len: 4 }, shaped_text: None, origin: Point { x: 3.0, y: 41.4 }, baseline_y: 55.800003, color: Color { r: 0, g: 0, b: 0, a: 255 }, font_size: 16.0, font_weight: 400, italic: false }
   command[14]=SetClip { rect: None }

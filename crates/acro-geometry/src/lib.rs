@@ -87,6 +87,158 @@ impl Rect {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ClipAxes {
+    pub x: bool,
+    pub y: bool,
+}
+
+impl ClipAxes {
+    pub const NONE: Self = Self { x: false, y: false };
+    pub const X: Self = Self { x: true, y: false };
+    pub const Y: Self = Self { x: false, y: true };
+    pub const BOTH: Self = Self { x: true, y: true };
+}
+
+/// A rectangular clip that can constrain either axis independently.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AxisClip {
+    pub rect: Rect,
+    pub axes: ClipAxes,
+}
+
+impl AxisClip {
+    #[must_use]
+    pub const fn new(rect: Rect, axes: ClipAxes) -> Self {
+        Self { rect, axes }
+    }
+
+    #[must_use]
+    pub const fn both(rect: Rect) -> Self {
+        Self::new(rect, ClipAxes::BOTH)
+    }
+
+    #[must_use]
+    pub fn contains(self, point: Point) -> bool {
+        axis_contains(
+            self.rect.origin.x,
+            self.rect.size.width,
+            point.x,
+            self.axes.x,
+        ) && axis_contains(
+            self.rect.origin.y,
+            self.rect.size.height,
+            point.y,
+            self.axes.y,
+        )
+    }
+
+    #[must_use]
+    pub fn intersect_rect(self, rect: Rect) -> Option<Rect> {
+        let mut result = rect;
+        if self.axes.x {
+            let (origin, extent) = intersect_axis(
+                result.origin.x,
+                result.size.width,
+                self.rect.origin.x,
+                self.rect.size.width,
+            )?;
+            result.origin.x = origin;
+            result.size.width = extent;
+        }
+        if self.axes.y {
+            let (origin, extent) = intersect_axis(
+                result.origin.y,
+                result.size.height,
+                self.rect.origin.y,
+                self.rect.size.height,
+            )?;
+            result.origin.y = origin;
+            result.size.height = extent;
+        }
+        Some(result)
+    }
+
+    #[must_use]
+    pub fn is_empty(self) -> bool {
+        self.axes.x && axis_is_empty(self.rect.origin.x, self.rect.size.width)
+            || self.axes.y && axis_is_empty(self.rect.origin.y, self.rect.size.height)
+    }
+
+    #[must_use]
+    pub fn intersection_or_empty(self, other: Self) -> Self {
+        let axes = ClipAxes {
+            x: self.axes.x || other.axes.x,
+            y: self.axes.y || other.axes.y,
+        };
+        let mut rect = self.rect;
+        if self.axes.x && other.axes.x {
+            let origin = self.rect.origin.x.max(other.rect.origin.x);
+            let end = (self.rect.origin.x + self.rect.size.width)
+                .min(other.rect.origin.x + other.rect.size.width);
+            rect.origin.x = origin;
+            rect.size.width = (end - origin).max(0.0);
+        } else if other.axes.x {
+            rect.origin.x = other.rect.origin.x;
+            rect.size.width = other.rect.size.width;
+        }
+        if self.axes.y && other.axes.y {
+            let origin = self.rect.origin.y.max(other.rect.origin.y);
+            let end = (self.rect.origin.y + self.rect.size.height)
+                .min(other.rect.origin.y + other.rect.size.height);
+            rect.origin.y = origin;
+            rect.size.height = (end - origin).max(0.0);
+        } else if other.axes.y {
+            rect.origin.y = other.rect.origin.y;
+            rect.size.height = other.rect.size.height;
+        }
+        Self::new(rect, axes)
+    }
+
+    #[must_use]
+    pub fn intersection(self, other: Self) -> Option<Self> {
+        let intersection = self.intersection_or_empty(other);
+        (!intersection.is_empty()).then_some(intersection)
+    }
+}
+
+fn axis_contains(origin: f32, extent: f32, point: f32, constrained: bool) -> bool {
+    !constrained
+        || (origin.is_finite()
+            && extent.is_finite()
+            && extent > 0.0
+            && point.is_finite()
+            && (origin + extent).is_finite()
+            && point >= origin
+            && point < origin + extent)
+}
+
+fn axis_is_empty(origin: f32, extent: f32) -> bool {
+    !origin.is_finite() || !extent.is_finite() || extent <= 0.0 || !(origin + extent).is_finite()
+}
+
+fn intersect_axis(
+    first_origin: f32,
+    first_extent: f32,
+    second_origin: f32,
+    second_extent: f32,
+) -> Option<(f32, f32)> {
+    let first_end = first_origin + first_extent;
+    let second_end = second_origin + second_extent;
+    if !first_origin.is_finite()
+        || !first_extent.is_finite()
+        || !second_origin.is_finite()
+        || !second_extent.is_finite()
+        || !first_end.is_finite()
+        || !second_end.is_finite()
+    {
+        return None;
+    }
+    let origin = first_origin.max(second_origin);
+    let extent = first_end.min(second_end) - origin;
+    (origin.is_finite() && extent.is_finite() && extent > 0.0).then_some((origin, extent))
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CornerRadius {
     pub x: f32,
@@ -368,7 +520,7 @@ fn ellipse_contains(x: f32, y: f32, center_x: f32, center_y: f32, radius: Corner
 
 #[cfg(test)]
 mod tests {
-    use super::{CornerMask, CornerRadius, Point, Rect, RoundedRect};
+    use super::{AxisClip, ClipAxes, CornerMask, CornerRadius, Point, Rect, RoundedRect};
 
     #[test]
     fn rect_uses_half_open_bounds() {
@@ -387,6 +539,36 @@ mod tests {
         );
         assert_eq!(first.intersection(Rect::new(10.0, 3.0, 1.0, 1.0)), None);
         assert_eq!(first.intersection(Rect::new(3.0, 4.0, 0.0, 2.0)), None);
+    }
+
+    #[test]
+    fn axis_clip_limits_only_its_selected_axis() {
+        let clip = AxisClip::new(Rect::new(10.0, 20.0, 30.0, 40.0), ClipAxes::X);
+        assert!(clip.contains(Point::new(10.0, -500.0)));
+        assert!(clip.contains(Point::new(39.0, 900.0)));
+        assert!(!clip.contains(Point::new(40.0, 30.0)));
+        assert_eq!(
+            clip.intersect_rect(Rect::new(15.0, -100.0, 40.0, 900.0)),
+            Some(Rect::new(15.0, -100.0, 25.0, 900.0))
+        );
+    }
+
+    #[test]
+    fn axis_clip_intersection_combines_independent_bounds() {
+        let horizontal = AxisClip::new(Rect::new(10.0, 100.0, 40.0, 1.0), ClipAxes::X);
+        let vertical = AxisClip::new(Rect::new(-100.0, 20.0, 1.0, 30.0), ClipAxes::Y);
+        assert_eq!(
+            horizontal.intersection(vertical),
+            Some(AxisClip::both(Rect::new(10.0, 20.0, 40.0, 30.0)))
+        );
+        assert_eq!(
+            horizontal.intersection(AxisClip::new(Rect::new(50.0, 0.0, 10.0, 1.0), ClipAxes::X)),
+            None
+        );
+        let empty = horizontal
+            .intersection_or_empty(AxisClip::new(Rect::new(50.0, 0.0, 10.0, 1.0), ClipAxes::X));
+        assert!(empty.is_empty());
+        assert!(!empty.contains(Point::new(55.0, 0.5)));
     }
 
     #[test]

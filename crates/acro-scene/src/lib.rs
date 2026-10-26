@@ -2,7 +2,7 @@
 //! Retained-scene boundary between document paint and GPU backends.
 
 use acro_foundation::{Cursor, NodeId};
-use acro_geometry::{CornerMask, CornerRadius, Point, Rect, RoundedRect};
+use acro_geometry::{AxisClip, CornerMask, CornerRadius, Point, Rect, RoundedRect};
 use acro_image::{DecodedImage, ImageResourceId, ImageResourceStats, ImageResources};
 use acro_layout::{ClipContext, CopyTextNode, MAX_CLIP_CONTEXT_DEPTH, TextInputHitFragment};
 use acro_paint::{
@@ -887,7 +887,7 @@ impl SceneMemoryStats {
 
 fn contains_with_clip(
     rect: acro_geometry::Rect,
-    clip_rect: Option<acro_geometry::Rect>,
+    clip_rect: Option<AxisClip>,
     point: Point,
 ) -> bool {
     rect.contains(point) && clip_rect.is_none_or(|clip| clip.contains(point))
@@ -897,7 +897,7 @@ fn contains_box(
     rect: Rect,
     border_radii: [CornerRadius; 4],
     border_radius_corners: CornerMask,
-    clip_rect: Option<Rect>,
+    clip_rect: Option<AxisClip>,
     clip_context_id: u32,
     point: Point,
     clip_contexts: &[ClipContext],
@@ -929,7 +929,7 @@ fn contains_clip_context(
         let Some(context) = clip_contexts.get(index) else {
             return false;
         };
-        if !context.shape.contains(point) {
+        if !context.contains(point) {
             return false;
         }
         let Some(parent) = context.parent_clip else {
@@ -953,7 +953,7 @@ mod tests {
     use std::sync::Arc;
 
     use acro_foundation::{Cursor, NodeId};
-    use acro_geometry::{CornerMask, CornerRadius, Point, Rect, RoundedRect, Size};
+    use acro_geometry::{AxisClip, CornerMask, CornerRadius, Point, Rect, RoundedRect, Size};
     use acro_html::parse;
     use acro_layout::{ClipContext, TextMeasurer, layout_document};
     use acro_paint::{
@@ -1073,7 +1073,7 @@ mod tests {
             } = item
             {
                 if *node == input {
-                    *clip_rect = Some(visible_clip);
+                    *clip_rect = Some(AxisClip::both(visible_clip));
                 }
             }
         }
@@ -1417,6 +1417,8 @@ mod tests {
                     end_order: 2,
                     source_box_index: 0,
                     shape: RoundedRect::uniform(rect, 20.0),
+                    axes: acro_geometry::ClipAxes::BOTH,
+                    rounded: true,
                     parent_clip: None,
                     depth: 1,
                 },
@@ -1425,6 +1427,8 @@ mod tests {
                     end_order: 2,
                     source_box_index: 1,
                     shape: RoundedRect::uniform(rect, 0.0),
+                    axes: acro_geometry::ClipAxes::BOTH,
+                    rounded: true,
                     parent_clip: Some(0),
                     depth: 2,
                 },
@@ -1608,7 +1612,7 @@ mod tests {
                 range: acro_layout::TextRange { start: 0, len: 12 },
                 shaped_text: None,
                 rect: acro_geometry::Rect::new(10.0, 20.0, 60.0, 16.0),
-                clip_rect: Some(visible_clip),
+                clip_rect: Some(AxisClip::both(visible_clip)),
                 clip_context_id: NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Pointer,
                 selection_enabled: true,
@@ -1616,7 +1620,7 @@ mod tests {
             link_hit_regions: vec![LinkHitRegion {
                 target_node,
                 rect: acro_geometry::Rect::new(10.0, 20.0, 60.0, 16.0),
-                clip_rect: Some(visible_clip),
+                clip_rect: Some(AxisClip::both(visible_clip)),
                 target: Arc::from("/clipped"),
             }],
             hit_test_items: vec![HitTestItem::Text {
@@ -1638,6 +1642,65 @@ mod tests {
         );
         assert_eq!(
             scene.hit_test_text_region(Point::new(35.0, 24.0), Point::default()),
+            None
+        );
+    }
+
+    #[test]
+    fn one_axis_clip_hit_testing_ignores_the_visible_axis_and_rounded_corners() {
+        let target_node = NodeId::from_index(1).unwrap();
+        let clip_rect = Rect::new(10.0, 20.0, 20.0, 20.0);
+        let mut text_sources = acro_text::TextResourcesBuilder::default();
+        let source = text_sources.push("clipped link").unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            clip_contexts: vec![ClipContext {
+                start_order: 0,
+                end_order: 1,
+                source_box_index: 0,
+                shape: RoundedRect::uniform(clip_rect, 10.0),
+                axes: acro_geometry::ClipAxes::X,
+                rounded: false,
+                parent_clip: None,
+                depth: 1,
+            }],
+            text_sources: text_sources.finish(),
+            text_hit_regions: vec![TextHitRegion {
+                node: target_node,
+                source,
+                range: acro_layout::TextRange { start: 0, len: 12 },
+                shaped_text: None,
+                rect: Rect::new(10.0, 0.0, 20.0, 100.0),
+                clip_rect: Some(AxisClip::new(clip_rect, acro_geometry::ClipAxes::X)),
+                clip_context_id: 0,
+                cursor: Cursor::Pointer,
+                selection_enabled: true,
+            }],
+            link_hit_regions: vec![LinkHitRegion {
+                target_node,
+                rect: Rect::new(10.0, 0.0, 20.0, 100.0),
+                clip_rect: Some(AxisClip::new(clip_rect, acro_geometry::ClipAxes::X)),
+                target: Arc::from("/axis-clipped"),
+            }],
+            hit_test_items: vec![HitTestItem::Text {
+                region_index: 0,
+                link_region_index: Some(0),
+                clip_context_id: 0,
+                pointer_enabled: true,
+            }],
+            ..DisplayList::default()
+        });
+
+        assert_eq!(
+            scene.hit_test_link(Point::new(10.1, 20.1), Point::default()),
+            Some("/axis-clipped")
+        );
+        assert_eq!(
+            scene.hit_test_link(Point::new(20.0, 80.0), Point::default()),
+            Some("/axis-clipped")
+        );
+        assert_eq!(
+            scene.hit_test_link(Point::new(30.0, 30.0), Point::default()),
             None
         );
     }

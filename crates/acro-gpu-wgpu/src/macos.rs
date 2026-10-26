@@ -3,7 +3,7 @@ use std::sync::{Arc, mpsc};
 use std::time::Instant;
 
 use ab_glyph::GlyphId;
-use acro_geometry::{Point, Rect, RoundedRect, Size};
+use acro_geometry::{AxisClip, Point, Rect, RoundedRect, Size};
 use acro_gpu::{
     CaptureError, FrameCapture, FrameDescriptor, FrameStats, GpuRenderer, PixelFormat, ScissorRect,
 };
@@ -116,7 +116,7 @@ struct DrawBatch {
     texture: BatchTexture,
     start_vertex: u32,
     vertex_count: u32,
-    clip_rect: Option<Rect>,
+    clip_rect: Option<AxisClip>,
     clip_instance: u32,
     viewport_overlay: bool,
     selection_overlay: bool,
@@ -1279,7 +1279,10 @@ impl WgpuRenderer {
                 radius_y,
                 parent_instance,
                 depth: context.depth,
-                padding: [0; 2],
+                padding: [
+                    u32::from(context.axes.x) | (u32::from(context.axes.y) << 1),
+                    u32::from(context.rounded),
+                ],
             });
         }
 
@@ -1337,7 +1340,7 @@ impl WgpuRenderer {
         viewport_overlay_start(scene.commands())
             .map_err(WgpuRendererError::InvalidViewportOverlay)?;
         let mut text_metrics = TextProcessingMetrics::default();
-        let mut clip_rect = None;
+        let mut clip_rect: Option<AxisClip> = None;
         let mut clip_instance = 0;
         let mut viewport_overlay = false;
 
@@ -1576,7 +1579,9 @@ impl WgpuRenderer {
                 BatchTexture::GlyphAtlas,
                 vertex_start,
                 match command {
-                    DisplayCommand::DrawViewportText { clip_rect, .. } => *clip_rect,
+                    DisplayCommand::DrawViewportText { clip_rect, .. } => {
+                        clip_rect.map(AxisClip::both)
+                    }
                     _ => None,
                 },
                 0,
@@ -1590,7 +1595,7 @@ impl WgpuRenderer {
         &mut self,
         texture: BatchTexture,
         start_vertex: usize,
-        clip_rect: Option<Rect>,
+        clip_rect: Option<AxisClip>,
         clip_instance: u32,
         viewport_overlay: bool,
     ) -> Result<(), WgpuRendererError> {
@@ -2194,7 +2199,7 @@ impl GpuRenderer for WgpuRenderer {
                 let mut current_scissor = Some(viewport_scissor);
                 for batch in &self.viewport_overlay_draw_batches {
                     let scissor = match batch.clip_rect {
-                        Some(clip) => viewport_clip_scissor(frame, viewport_scissor, clip),
+                        Some(clip) => viewport_clip_scissor(frame, viewport_scissor, clip.rect),
                         None => Some(viewport_scissor),
                     };
                     let Some(scissor) = scissor else {
@@ -2964,10 +2969,11 @@ fn srgb_channel_to_linear(channel: u8) -> f32 {
 fn clip_scissor(
     frame: FrameDescriptor,
     viewport_scissor: ScissorRect,
-    clip: Rect,
+    clip: AxisClip,
 ) -> Option<ScissorRect> {
     let viewport_width = frame.logical_viewport.width;
     let viewport_height = frame.logical_viewport.height;
+    let rect = clip.rect;
     if !frame.scale_factor.is_finite()
         || frame.scale_factor <= 0.0
         || !viewport_width.is_finite()
@@ -2976,12 +2982,16 @@ fn clip_scissor(
         || viewport_height <= 0.0
         || frame.physical_size.width == 0
         || frame.physical_size.height == 0
-        || !clip.origin.x.is_finite()
-        || !clip.origin.y.is_finite()
-        || !clip.size.width.is_finite()
-        || !clip.size.height.is_finite()
-        || clip.size.width <= 0.0
-        || clip.size.height <= 0.0
+        || (clip.axes.x
+            && (!rect.origin.x.is_finite()
+                || !rect.size.width.is_finite()
+                || rect.size.width <= 0.0
+                || !(rect.origin.x + rect.size.width).is_finite()))
+        || (clip.axes.y
+            && (!rect.origin.y.is_finite()
+                || !rect.size.height.is_finite()
+                || rect.size.height <= 0.0
+                || !(rect.origin.y + rect.size.height).is_finite()))
         || viewport_scissor.width == 0
         || viewport_scissor.height == 0
     {
@@ -3024,34 +3034,38 @@ fn clip_scissor(
     let scale_x = f64::from(frame.physical_size.width) / f64::from(viewport_width);
     let scale_y = f64::from(frame.physical_size.height) / f64::from(viewport_height);
     let page_zoom = f64::from(frame.normalized_page_zoom());
-    let left = (base_left
-        + (f64::from(origin_x) + (f64::from(clip.origin.x) - f64::from(scroll_x)) * page_zoom)
-            * scale_x
-        - 0.5)
-        .ceil()
-        .clamp(base_left, base_right);
-    let top = (base_top
-        + (f64::from(origin_y) + (f64::from(clip.origin.y) - f64::from(scroll_y)) * page_zoom)
-            * scale_y
-        - 0.5)
-        .ceil()
-        .clamp(base_top, base_bottom);
-    let right = (base_left
-        + (f64::from(origin_x)
-            + (f64::from(clip.origin.x) + f64::from(clip.size.width) - f64::from(scroll_x))
-                * page_zoom)
-            * scale_x
-        - 0.5)
-        .ceil()
-        .clamp(base_left, base_right);
-    let bottom = (base_top
-        + (f64::from(origin_y)
-            + (f64::from(clip.origin.y) + f64::from(clip.size.height) - f64::from(scroll_y))
-                * page_zoom)
-            * scale_y
-        - 0.5)
-        .ceil()
-        .clamp(base_top, base_bottom);
+    let project_x = |value: f32| {
+        (base_left
+            + (f64::from(origin_x) + (f64::from(value) - f64::from(scroll_x)) * page_zoom)
+                * scale_x
+            - 0.5)
+            .ceil()
+            .clamp(base_left, base_right)
+    };
+    let project_y = |value: f32| {
+        (base_top
+            + (f64::from(origin_y) + (f64::from(value) - f64::from(scroll_y)) * page_zoom)
+                * scale_y
+            - 0.5)
+            .ceil()
+            .clamp(base_top, base_bottom)
+    };
+    let (left, right) = if clip.axes.x {
+        (
+            project_x(rect.origin.x),
+            project_x(rect.origin.x + rect.size.width),
+        )
+    } else {
+        (base_left, base_right)
+    };
+    let (top, bottom) = if clip.axes.y {
+        (
+            project_y(rect.origin.y),
+            project_y(rect.origin.y + rect.size.height),
+        )
+    } else {
+        (base_top, base_bottom)
+    };
     if right <= left || bottom <= top {
         return None;
     }
@@ -3174,7 +3188,7 @@ fn scene_transform(frame: FrameDescriptor) -> SceneTransform {
 mod tests {
     use std::collections::HashMap;
 
-    use acro_geometry::{CornerRadius, Point, Rect, RoundedRect, Size};
+    use acro_geometry::{AxisClip, ClipAxes, CornerRadius, Point, Rect, RoundedRect, Size};
     use acro_gpu::{FrameDescriptor, ScissorRect};
     use acro_image::{ImageResourceId, ImageResources, ImageResourcesBuilder};
     use acro_paint::{DisplayCommand, DisplayList};
@@ -3478,7 +3492,11 @@ mod tests {
         };
 
         assert_eq!(
-            clip_scissor(frame, frame.scissor, Rect::new(10.0, 20.0, 30.0, 15.0)),
+            clip_scissor(
+                frame,
+                frame.scissor,
+                AxisClip::both(Rect::new(10.0, 20.0, 30.0, 15.0)),
+            ),
             Some(ScissorRect {
                 x: 36,
                 y: 66,
@@ -3487,8 +3505,38 @@ mod tests {
             })
         );
         assert_eq!(
-            clip_scissor(frame, frame.scissor, Rect::new(500.0, 20.0, 30.0, 15.0)),
+            clip_scissor(
+                frame,
+                frame.scissor,
+                AxisClip::both(Rect::new(500.0, 20.0, 30.0, 15.0)),
+            ),
             None
+        );
+        assert_eq!(
+            clip_scissor(
+                frame,
+                frame.scissor,
+                AxisClip::new(Rect::new(10.0, -100.0, 30.0, 15.0), ClipAxes::X),
+            ),
+            Some(ScissorRect {
+                x: 36,
+                y: 30,
+                width: 60,
+                height: 70,
+            })
+        );
+        assert_eq!(
+            clip_scissor(
+                frame,
+                frame.scissor,
+                AxisClip::new(Rect::new(-500.0, 20.0, 30.0, 15.0), ClipAxes::Y),
+            ),
+            Some(ScissorRect {
+                x: 20,
+                y: 66,
+                width: 180,
+                height: 30,
+            })
         );
         assert_eq!(
             viewport_clip_scissor(frame, frame.scissor, Rect::new(10.0, 20.0, 30.0, 15.0)),
@@ -3528,7 +3576,11 @@ mod tests {
         };
 
         assert_eq!(
-            clip_scissor(frame, frame.scissor, Rect::new(0.0, 0.0, 10.1, 8.1)),
+            clip_scissor(
+                frame,
+                frame.scissor,
+                AxisClip::both(Rect::new(0.0, 0.0, 10.1, 8.1)),
+            ),
             Some(frame.scissor)
         );
     }
@@ -3587,7 +3639,11 @@ mod tests {
         assert_eq!(transform.offset, [1.02, -1.16]);
         assert_eq!(transform.scale, [2.0, 2.0]);
         assert_eq!(
-            clip_scissor(frame, frame.scissor, Rect::new(10.0, 20.0, 30.0, 15.0)),
+            clip_scissor(
+                frame,
+                frame.scissor,
+                AxisClip::both(Rect::new(10.0, 20.0, 30.0, 15.0)),
+            ),
             Some(ScissorRect {
                 x: 44,
                 y: 96,

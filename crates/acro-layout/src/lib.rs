@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use acro_dom::{Document, NodeKind};
 use acro_foundation::{Cursor, NodeId};
-use acro_geometry::{CornerMask, CornerRadius, Point, Rect, RoundedRect, Size};
+use acro_geometry::{AxisClip, ClipAxes, CornerMask, CornerRadius, Point, Rect, RoundedRect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignContent, AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle,
@@ -168,8 +168,20 @@ pub struct ClipContext {
     pub depth: u32,
     /// The block's rounded padding edge in document coordinates.
     pub shape: RoundedRect,
+    /// Physical axes constrained by this context.
+    pub axes: ClipAxes,
+    /// Whether the clip edge follows the rounded padding edge.
+    pub rounded: bool,
     /// Parent clip index, or `None` for the outermost clip.
     pub parent_clip: Option<usize>,
+}
+
+impl ClipContext {
+    #[must_use]
+    pub fn contains(self, point: Point) -> bool {
+        AxisClip::new(self.shape.rect, self.axes).contains(point)
+            && (!self.rounded || self.shape.contains(point))
+    }
 }
 
 pub const MAX_CLIP_CONTEXT_DEPTH: u32 = 64;
@@ -177,8 +189,8 @@ pub const MAX_CLIP_CONTEXTS: usize = 65_536;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ClipState {
-    /// Intersection bounds used for coarse visibility and GPU scissors.
-    pub rect: Option<Rect>,
+    /// Axis-aware intersection used for coarse visibility and GPU scissors.
+    pub clip: Option<AxisClip>,
     /// Innermost clip context, whose parent links cover the full rounded chain.
     pub context_id: Option<usize>,
 }
@@ -240,7 +252,7 @@ pub struct ClipContextCursor<'a> {
 #[derive(Clone, Copy)]
 struct ActiveClip {
     end_order: u32,
-    rect: Rect,
+    clip: AxisClip,
     context_id: usize,
 }
 
@@ -272,29 +284,21 @@ impl<'a> ClipContextCursor<'a> {
                 continue;
             }
             self.active.reserve(1);
-            let rect = self.active.last().map_or(context.shape.rect, |parent| {
-                parent
-                    .rect
-                    .intersection(context.shape.rect)
-                    .unwrap_or_else(|| {
-                        Rect::new(
-                            parent.rect.origin.x.max(context.shape.rect.origin.x),
-                            parent.rect.origin.y.max(context.shape.rect.origin.y),
-                            0.0,
-                            0.0,
-                        )
-                    })
-            });
+            let clip = AxisClip::new(context.shape.rect, context.axes);
+            let clip = self
+                .active
+                .last()
+                .map_or(clip, |parent| parent.clip.intersection_or_empty(clip));
             self.active.push(ActiveClip {
                 end_order: context.end_order,
-                rect,
+                clip,
                 context_id: self.next_context - 1,
             });
         }
         self.active
             .last()
             .map_or(ClipState::default(), |clip| ClipState {
-                rect: Some(clip.rect),
+                clip: Some(clip.clip),
                 context_id: Some(clip.context_id),
             })
     }
@@ -1369,7 +1373,7 @@ fn layout_document_with_tab_refinement_limit(
                             role: BlockRole::TableCell(row_index),
                             has_in_flow_content: false,
                             last_child_is_block: false,
-                            clips_overflow: false,
+                            clips_overflow_y: false,
                         });
                         flow.tab_stop_font = TabStopFont::from_style(style);
                         flow.block_depth += 1;
@@ -1560,7 +1564,7 @@ fn layout_document_with_tab_refinement_limit(
                             role: BlockRole::Normal,
                             has_in_flow_content: true,
                             last_child_is_block: false,
-                            clips_overflow: false,
+                            clips_overflow_y: false,
                         });
                         flow.tab_stop_font = TabStopFont::from_style(style);
                         flow.block_depth += 1;
@@ -1634,15 +1638,11 @@ fn layout_document_with_tab_refinement_limit(
                             || element.tag_name.as_ref() == "table"
                             || (element.tag_name.as_ref() == "caption" && flow.in_table()) =>
                     {
-                        let clips_overflow = element.tag_name.as_ref() != "table"
-                            && matches!(style.display, Display::Block | Display::Flex)
-                            && matches!(
-                                (style.overflow_x, style.overflow_y),
-                                (
-                                    Overflow::Hidden | Overflow::Clip,
-                                    Overflow::Hidden | Overflow::Clip
-                                )
-                            );
+                        let clip_axes = (element.tag_name.as_ref() != "table"
+                            && matches!(style.display, Display::Block | Display::Flex))
+                        .then(|| overflow_clip_axes(style))
+                        .flatten();
+                        let clips_overflow_y = clip_axes.is_some_and(|axes| axes.y);
                         let contains_child_margins = style.overflow_x == Overflow::Hidden
                             && style.overflow_y == Overflow::Hidden;
                         let border_widths = style.border.used_widths();
@@ -1786,14 +1786,14 @@ fn layout_document_with_tab_refinement_limit(
                             content_start_y,
                             has_in_flow_content: false,
                             last_child_is_block: false,
-                            clips_overflow,
+                            clips_overflow_y,
                         });
                         flow.tab_stop_font = TabStopFont::from_style(style);
                         flow.block_depth += 1;
                         events.push(Event::ExitBlock {
                             node_id,
                             node_order: node_order[node_id.index()],
-                            clip_box_index: clips_overflow.then_some(box_index),
+                            clip_box_index: clip_axes.map(|_| box_index),
                         });
                         flow.y = content_start_y;
                         flow.line_start_x = box_x + border_widths[3] + style.padding_left;
@@ -2043,6 +2043,8 @@ fn layout_document_with_tab_refinement_limit(
                         let style = styles.get(node_id);
                         let border = style.border.used_widths();
                         let rect = fragment.rect;
+                        let axes = overflow_clip_axes(style)
+                            .expect("clip context requires a computed overflow clip axis");
                         output.clip_contexts.push(ClipContext {
                             start_order: block_order.saturating_add(1),
                             end_order: next_node_order,
@@ -2055,6 +2057,8 @@ fn layout_document_with_tab_refinement_limit(
                                 CornerMask::ALL,
                             )
                             .inset(border),
+                            axes,
+                            rounded: axes == ClipAxes::BOTH,
                             parent_clip: None,
                         });
                     }
@@ -2322,8 +2326,8 @@ fn layout_document_with_tab_refinement_limit(
             let Some(rect) = rect else {
                 return (visible_right, visible_bottom);
             };
-            let clip = clip_cursor.clip_for_order(item.node_order).rect;
-            let Some(rect) = clip.map_or(Some(rect), |clip| rect.intersection(clip)) else {
+            let clip = clip_cursor.clip_for_order(item.node_order).clip;
+            let Some(rect) = clip.map_or(Some(rect), |clip| clip.intersect_rect(rect)) else {
                 return (visible_right, visible_bottom);
             };
             let right = rect.origin.x + rect.size.width;
@@ -6256,7 +6260,7 @@ struct BlockContext {
     role: BlockRole,
     has_in_flow_content: bool,
     last_child_is_block: bool,
-    clips_overflow: bool,
+    clips_overflow_y: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -6430,6 +6434,17 @@ fn inline_style_affects_layout(style: ComputedStyle) -> bool {
         || style.padding_right != 0.0
         || style.padding_bottom != 0.0
         || style.padding_left != 0.0
+}
+
+fn overflow_clip_axes(style: ComputedStyle) -> Option<ClipAxes> {
+    match (style.overflow_x, style.overflow_y) {
+        (Overflow::Hidden | Overflow::Clip, Overflow::Hidden | Overflow::Clip) => {
+            Some(ClipAxes::BOTH)
+        }
+        (Overflow::Clip, Overflow::Visible) => Some(ClipAxes::X),
+        (Overflow::Visible, Overflow::Clip) => Some(ClipAxes::Y),
+        _ => None,
+    }
 }
 
 fn used_border_radii(style: ComputedStyle, rect: Rect) -> [CornerRadius; 4] {
@@ -7610,7 +7625,7 @@ impl Flow {
         let used_height =
             constrain_dimension(tentative_height, context.min_height, context.max_height);
         let content_bottom = context.content_start_y + used_height;
-        if self.y > content_bottom && !self.blocks.iter().any(|block| block.clips_overflow) {
+        if self.y > content_bottom && !self.blocks.iter().any(|block| block.clips_overflow_y) {
             self.overflow_bottom = Some(
                 self.overflow_bottom
                     .map_or(self.y, |bottom| bottom.max(self.y)),
@@ -7816,7 +7831,7 @@ mod tests {
     use super::MarginStrut;
     use acro_dom::{NodeKind, TextInputCaretMove};
     use acro_foundation::NodeId;
-    use acro_geometry::{CornerMask, CornerRadius, Point, Rect, Size};
+    use acro_geometry::{ClipAxes, CornerMask, CornerRadius, Point, Rect, Size};
     use acro_html::parse;
     use acro_style::{
         Color, Display, StyleInteractionState, TextAlign, TextAlignLast, TextDecorationLine,
@@ -7827,11 +7842,12 @@ mod tests {
     use unicode_segmentation::UnicodeSegmentation;
 
     use super::{
-        InlineMetrics, LayoutError, MAX_CLIP_CONTEXT_DEPTH, TextMeasurer, collect_cluster_metrics,
-        collect_logical_visual_runs, constrain_replaced_intrinsic_size, is_collapsible_whitespace,
-        layout_document, layout_document_with_images, layout_document_with_tab_refinement_limit,
-        line_box_metrics, normalize_planner_whitespace, plan_layout_text_lines,
-        plan_text_lines_without_soft_wrap, refresh_planned_tab_advances,
+        ClipContextCursor, InlineMetrics, LayoutError, MAX_CLIP_CONTEXT_DEPTH, PaintItemKind,
+        TextMeasurer, collect_cluster_metrics, collect_logical_visual_runs,
+        constrain_replaced_intrinsic_size, is_collapsible_whitespace, layout_document,
+        layout_document_with_images, layout_document_with_tab_refinement_limit, line_box_metrics,
+        normalize_planner_whitespace, plan_layout_text_lines, plan_text_lines_without_soft_wrap,
+        refresh_planned_tab_advances,
     };
     use acro_image::ImageResourcesBuilder;
 
@@ -14477,6 +14493,89 @@ mod tests {
         assert_eq!(
             layout.memory_stats().peak_clip_stack_capacity_bytes,
             layout.peak_clip_stack_capacity_bytes
+        );
+    }
+
+    #[test]
+    fn single_axis_overflow_clip_preserves_the_visible_axis_and_square_clip_edge() {
+        let document = parse(
+            "<div id='clip' style='width:20px;height:16px;overflow-x:clip;overflow-y:visible;border-radius:8px'><div id='child' style='width:100px;height:60px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 20.0), &FixedMeasurer).unwrap();
+        let child = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document, "child"))
+            .unwrap();
+        let child_order = layout
+            .paint_order
+            .iter()
+            .find(|item| {
+                item.kind == PaintItemKind::Box
+                    && layout.boxes[item.fragment_index].node == child.node
+            })
+            .unwrap()
+            .node_order;
+        let state = ClipContextCursor::new(&layout.clip_contexts).clip_for_order(child_order);
+        let clip = state.clip.unwrap();
+        let visible_child = clip.intersect_rect(child.rect).unwrap();
+
+        assert_eq!(clip.axes, ClipAxes::X);
+        assert!(!layout.clip_contexts[0].rounded);
+        assert_eq!(
+            visible_child.size.width,
+            layout.clip_contexts[0].shape.rect.size.width
+        );
+        assert_eq!(visible_child.size.height, child.rect.size.height);
+        assert!(layout.content_size.height >= child.rect.origin.y + child.rect.size.height);
+        let near_square_corner = Point::new(
+            layout.clip_contexts[0].shape.rect.origin.x + 0.1,
+            layout.clip_contexts[0].shape.rect.origin.y + 0.1,
+        );
+        assert!(layout.clip_contexts[0].contains(near_square_corner));
+        assert!(!layout.clip_contexts[0].shape.contains(near_square_corner));
+    }
+
+    #[test]
+    fn single_axis_y_clip_keeps_horizontal_overflow_in_page_extent() {
+        let document = parse(
+            "<div id='clip' style='width:20px;height:16px;overflow-x:visible;overflow-y:clip'><div id='child' style='width:100px;height:60px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(20.0, 20.0), &FixedMeasurer).unwrap();
+        let context = layout.clip_contexts.first().unwrap();
+        let child = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document, "child"))
+            .unwrap();
+        let child_order = layout
+            .paint_order
+            .iter()
+            .find(|item| {
+                item.kind == PaintItemKind::Box
+                    && layout.boxes[item.fragment_index].node == child.node
+            })
+            .unwrap()
+            .node_order;
+        let clip = ClipContextCursor::new(&layout.clip_contexts)
+            .clip_for_order(child_order)
+            .clip
+            .unwrap();
+        let visible_child = clip.intersect_rect(child.rect).unwrap();
+
+        assert_eq!(clip.axes, ClipAxes::Y);
+        assert_eq!(visible_child.size.width, child.rect.size.width);
+        assert_eq!(visible_child.size.height, context.shape.rect.size.height);
+        assert!(layout.content_size.width >= child.rect.origin.x + child.rect.size.width);
+        assert!(
+            layout.content_size.height
+                <= context.shape.rect.origin.y + context.shape.rect.size.height
         );
     }
 

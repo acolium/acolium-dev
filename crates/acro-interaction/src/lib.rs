@@ -1567,7 +1567,7 @@ impl TextSelectionController {
                         let caret_rect = Rect::new(stop.x, stop.line_y, 1.0, stop.line_height);
                         if let Some(caret_rect) = stop
                             .clip_rect
-                            .map_or(Some(caret_rect), |clip| caret_rect.intersection(clip))
+                            .map_or(Some(caret_rect), |clip| clip.intersect_rect(caret_rect))
                         {
                             self.selection_rects.push(caret_rect);
                             self.selection_clip_context_ids.push(stop.clip_context_id);
@@ -1793,7 +1793,7 @@ pub struct ImageSelection {
     pub resource: Option<ImageResourceId>,
     pub alt_text: Option<TextResourceId>,
     pub rect: Rect,
-    pub clip_rect: Option<Rect>,
+    pub clip_rect: Option<acro_geometry::AxisClip>,
     pub clip_context_id: u32,
     pub scene_generation: SceneGeneration,
 }
@@ -2282,14 +2282,18 @@ fn hit_image_region(
         .copied()
 }
 
-fn append_image_outline(rect: Rect, clip_rect: Option<Rect>, output: &mut Vec<Rect>) {
+fn append_image_outline(
+    rect: Rect,
+    clip_rect: Option<acro_geometry::AxisClip>,
+    output: &mut Vec<Rect>,
+) {
     let Some(rects) = outline_rects(rect) else {
         return;
     };
     output.extend(
         rects
             .into_iter()
-            .filter_map(|rect| clip_rect.map_or(Some(rect), |clip| rect.intersection(clip))),
+            .filter_map(|rect| clip_rect.map_or(Some(rect), |clip| clip.intersect_rect(rect))),
     );
 }
 
@@ -2327,13 +2331,16 @@ fn outline_rects(rect: Rect) -> Option<[Rect; 4]> {
 
 /// Returns four rectangles forming a clipped outline up to two logical pixels wide.
 #[must_use]
-pub fn clipped_outline_rects(rect: Rect, clip_rect: Option<Rect>) -> Option<[Rect; 4]> {
+pub fn clipped_outline_rects(
+    rect: Rect,
+    clip_rect: Option<acro_geometry::AxisClip>,
+) -> Option<[Rect; 4]> {
     let mut rects = outline_rects(rect)?;
     if let Some(clip) = clip_rect {
         for outline in &mut rects {
-            *outline = outline
-                .intersection(clip)
-                .unwrap_or_else(|| Rect::new(clip.origin.x, clip.origin.y, 0.0, 0.0));
+            *outline = clip
+                .intersect_rect(*outline)
+                .unwrap_or_else(|| Rect::new(clip.rect.origin.x, clip.rect.origin.y, 0.0, 0.0));
         }
     }
     Some(rects)
@@ -2596,7 +2603,7 @@ struct CaretStop {
     x: f32,
     line_y: f32,
     line_height: f32,
-    clip_rect: Option<Rect>,
+    clip_rect: Option<acro_geometry::AxisClip>,
     clip_context_id: u32,
     is_range_start: bool,
     is_range_end: bool,
@@ -2844,9 +2851,13 @@ fn visit_caret_stops_in_region(
 
 fn caret_stop_is_visible(region: &acro_paint::TextHitRegion, x: f32) -> bool {
     region.clip_rect.is_none_or(|clip| {
-        Rect::new(x, region.rect.origin.y, 1.0, region.rect.size.height)
-            .intersection(clip)
-            .is_some()
+        clip.intersect_rect(Rect::new(
+            x,
+            region.rect.origin.y,
+            1.0,
+            region.rect.size.height,
+        ))
+        .is_some()
     })
 }
 
@@ -3391,7 +3402,7 @@ fn build_selection_rects_with_policy(
         };
         let Some(rect) = region
             .clip_rect
-            .map_or(Some(rect), |clip| rect.intersection(clip))
+            .map_or(Some(rect), |clip| clip.intersect_rect(rect))
         else {
             previous_clip = None;
             continue;
@@ -4008,7 +4019,7 @@ mod tests {
             hit_test_items: vec![HitTestItem::Box {
                 node: target,
                 rect,
-                clip_rect: Some(clip),
+                clip_rect: Some(acro_geometry::AxisClip::both(clip)),
                 clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 pointer_enabled: true,
                 border_radii: [acro_geometry::CornerRadius::default(); 4],
@@ -4397,7 +4408,7 @@ mod tests {
     fn text_selection_overlay_and_caret_respect_overflow_clip() {
         let mut display = text_display_list(&[(0, "abcdefgh", Rect::new(0.0, 0.0, 80.0, 10.0), 0)]);
         let visible_clip = Rect::new(20.0, 0.0, 30.0, 10.0);
-        display.text_hit_regions[0].clip_rect = Some(visible_clip);
+        display.text_hit_regions[0].clip_rect = Some(acro_geometry::AxisClip::both(visible_clip));
         display.text_hit_regions[0].clip_context_id = 7;
         let mut scene = Scene::default();
         scene.replace(&display);
@@ -5771,7 +5782,7 @@ mod tests {
     fn select_all_keeps_the_overlay_clipped_and_clears_old_generation() {
         let mut display = text_display_list(&[(0, "abcdefgh", Rect::new(0.0, 0.0, 80.0, 10.0), 0)]);
         let visible_clip = Rect::new(20.0, 0.0, 30.0, 10.0);
-        display.text_hit_regions[0].clip_rect = Some(visible_clip);
+        display.text_hit_regions[0].clip_rect = Some(acro_geometry::AxisClip::both(visible_clip));
         display.text_hit_regions[0].clip_context_id = 7;
         let mut scene = Scene::default();
         scene.replace(&display);
@@ -5993,6 +6004,8 @@ mod tests {
                 end_order: 1,
                 source_box_index: 0,
                 shape: acro_geometry::RoundedRect::uniform(clip_rect, 5.0),
+                axes: acro_geometry::ClipAxes::BOTH,
+                rounded: true,
                 parent_clip: None,
                 depth: 1,
             }],
@@ -6001,7 +6014,7 @@ mod tests {
                 resource: None,
                 alt_text: None,
                 rect: image_rect,
-                clip_rect: Some(clip_rect),
+                clip_rect: Some(acro_geometry::AxisClip::both(clip_rect)),
                 clip_context_id: 0,
                 cursor: Cursor::Auto,
             }],
@@ -6400,7 +6413,7 @@ mod tests {
             link_hit_regions: vec![acro_paint::LinkHitRegion {
                 target_node,
                 rect: link_rect,
-                clip_rect: Some(clip_rect),
+                clip_rect: Some(acro_geometry::AxisClip::both(clip_rect)),
                 target: Arc::from("/clipped"),
             }],
             ..acro_paint::DisplayList::default()

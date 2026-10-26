@@ -41,8 +41,15 @@ fn inside_rounded_clip(clip: RoundedClipContext, point: vec2<f32>) -> bool {
     let right = clip.bounds.y;
     let bottom = clip.bounds.z;
     let top = clip.bounds.w;
-    if point.x < left || point.x > right || point.y < bottom || point.y > top {
+    let clips_x = (clip.padding.x & 1u) != 0u;
+    let clips_y = (clip.padding.x & 2u) != 0u;
+    if (clips_x && (point.x < left || point.x > right))
+        || (clips_y && (point.y < bottom || point.y > top))
+    {
         return false;
+    }
+    if clip.padding.y == 0u {
+        return true;
     }
 
     var corner = 4u;

@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use acro_foundation::{Cursor, NodeId};
-use acro_geometry::{CornerMask, CornerRadius, Point, Rect, RoundedRect};
+use acro_geometry::{AxisClip, CornerMask, CornerRadius, Point, Rect, RoundedRect};
 use acro_image::{ImageResourceId, ImageResources};
 use acro_layout::{
     ClipContext, ClipContextCursor, CopyTextNode, LayoutOutput, PaintItemKind,
@@ -21,7 +21,7 @@ pub enum DisplayCommand {
     /// Starts an optional fixed-to-viewport command section at the end of the document stream.
     BeginViewportOverlay,
     SetClip {
-        rect: Option<Rect>,
+        rect: Option<AxisClip>,
     },
     SetClipContext {
         context_id: Option<usize>,
@@ -142,7 +142,7 @@ pub fn viewport_overlay_start(
 pub struct LinkHitRegion {
     pub target_node: NodeId,
     pub rect: Rect,
-    pub clip_rect: Option<Rect>,
+    pub clip_rect: Option<AxisClip>,
     pub target: Arc<str>,
 }
 
@@ -153,7 +153,7 @@ pub struct TextHitRegion {
     pub range: TextRange,
     pub shaped_text: Option<ShapedTextId>,
     pub rect: Rect,
-    pub clip_rect: Option<Rect>,
+    pub clip_rect: Option<AxisClip>,
     pub clip_context_id: u32,
     pub cursor: Cursor,
     pub selection_enabled: bool,
@@ -165,7 +165,7 @@ pub struct ImageHitRegion {
     pub resource: Option<ImageResourceId>,
     pub alt_text: Option<TextResourceId>,
     pub rect: Rect,
-    pub clip_rect: Option<Rect>,
+    pub clip_rect: Option<AxisClip>,
     pub clip_context_id: u32,
     pub cursor: Cursor,
 }
@@ -175,7 +175,7 @@ pub enum HitTestItem {
     Box {
         node: NodeId,
         rect: Rect,
-        clip_rect: Option<Rect>,
+        clip_rect: Option<AxisClip>,
         clip_context_id: u32,
         border_radii: [CornerRadius; 4],
         border_radius_corners: CornerMask,
@@ -402,7 +402,7 @@ pub fn build_display_list_with_images(
     let mut clip_cursor = ClipContextCursor::new(&layout.clip_contexts);
     for item in &layout.paint_order {
         let clip_state = clip_cursor.clip_for_order(item.node_order);
-        let clip_rect = clip_state.rect;
+        let clip_rect = clip_state.clip;
         if !item.visible {
             flush_line_through(
                 &mut commands,
@@ -744,7 +744,7 @@ pub fn build_display_list_with_images(
                     active_below_text_decoration = None;
                 }
                 let text_clip = fragment.clip_rect.map_or(clip_rect, |local_clip| {
-                    match (clip_rect, local_clip) {
+                    match (clip_rect, AxisClip::both(local_clip)) {
                         (Some(parent), local) => parent.intersection(local),
                         (None, local) => Some(local),
                     }
@@ -804,9 +804,10 @@ pub fn build_display_list_with_images(
                     &mut pending_line_through_style,
                 );
                 if let Some(selection) = layout.text_input_selection.as_ref() {
-                    let selection_clip = clip_rect.map_or(Some(selection.clip_rect), |parent| {
-                        parent.intersection(selection.clip_rect)
-                    });
+                    let selection_clip =
+                        clip_rect.map_or(Some(AxisClip::both(selection.clip_rect)), |parent| {
+                            Some(parent.intersection_or_empty(AxisClip::both(selection.clip_rect)))
+                        });
                     for rect in
                         std::iter::once(&selection.rect).chain(selection.additional_rects.iter())
                     {
@@ -835,9 +836,10 @@ pub fn build_display_list_with_images(
                     &mut pending_line_through_style,
                 );
                 if let Some(caret) = layout.text_input_caret {
-                    let caret_clip = clip_rect.map_or(Some(caret.clip_rect), |parent| {
-                        parent.intersection(caret.clip_rect)
-                    });
+                    let caret_clip =
+                        clip_rect.map_or(Some(AxisClip::both(caret.clip_rect)), |parent| {
+                            Some(parent.intersection_or_empty(AxisClip::both(caret.clip_rect)))
+                        });
                     if is_visible_rect(caret.rect, caret_clip) {
                         commands.push(DisplayCommand::SetClip { rect: caret_clip });
                         commands.push(DisplayCommand::FillRect {
@@ -879,11 +881,11 @@ pub fn build_display_list_with_images(
             }
 
             let clip_state = outline_clip_cursor.clip_for_order(item.node_order);
-            if clip_state.rect != outline_clip {
+            if clip_state.clip != outline_clip {
                 commands.push(DisplayCommand::SetClip {
-                    rect: clip_state.rect,
+                    rect: clip_state.clip,
                 });
-                outline_clip = clip_state.rect;
+                outline_clip = clip_state.clip;
             }
             if clip_state.context_id != outline_clip_context {
                 commands.push(DisplayCommand::SetClipContext {
@@ -1086,14 +1088,14 @@ fn flush_line_through(
     *style = None;
 }
 
-fn is_visible_rect(rect: Rect, clip_rect: Option<Rect>) -> bool {
-    is_hittable_rect(rect) && clip_rect.is_none_or(|clip| rect.intersection(clip).is_some())
+fn is_visible_rect(rect: Rect, clip_rect: Option<AxisClip>) -> bool {
+    is_hittable_rect(rect) && clip_rect.is_none_or(|clip| clip.intersect_rect(rect).is_some())
 }
 
 fn push_link_hit_region(
     regions: &mut Vec<LinkHitRegion>,
     rect: Rect,
-    clip_rect: Option<Rect>,
+    clip_rect: Option<AxisClip>,
     target_node: NodeId,
     target: &Arc<str>,
     allow_merge: bool,
@@ -1276,7 +1278,7 @@ fn push_border_rect(commands: &mut Vec<DisplayCommand>, rect: Rect, color: Color
 #[cfg(test)]
 mod tests {
     use acro_dom::{NodeKind, TextInputCaretMove};
-    use acro_geometry::Size;
+    use acro_geometry::{ClipAxes, Size};
     use acro_html::parse;
     use acro_image::ImageResourcesBuilder;
     use acro_layout::{
@@ -1287,7 +1289,9 @@ mod tests {
         Color, StyleInteractionState, compute_styles, compute_styles_with_interaction_state,
     };
 
-    use super::{DisplayCommand, HitTestItem, build_display_list, build_display_list_with_images};
+    use super::{
+        AxisClip, DisplayCommand, HitTestItem, build_display_list, build_display_list_with_images,
+    };
 
     struct FixedMeasurer;
 
@@ -1850,12 +1854,14 @@ mod tests {
             .unwrap();
         let clip_state =
             ClipContextCursor::new(&layout.clip_contexts).clip_for_order(text_item.node_order);
-        let clip_rect = clip_state.rect.unwrap();
-        let expected_clip = layout.clip_contexts[0]
-            .shape
-            .rect
-            .intersection(layout.clip_contexts[1].shape.rect)
-            .unwrap();
+        let clip_rect = clip_state.clip.unwrap();
+        let expected_clip = AxisClip::both(
+            layout.clip_contexts[0]
+                .shape
+                .rect
+                .intersection(layout.clip_contexts[1].shape.rect)
+                .unwrap(),
+        );
 
         assert_eq!(layout.clip_contexts.len(), 2);
         assert_eq!(clip_state.context_id, Some(1));
@@ -1905,6 +1911,51 @@ mod tests {
                 ..
             }
         )));
+    }
+
+    #[test]
+    fn single_axis_overflow_clip_reaches_paint_and_hit_regions_without_rounding() {
+        let document = parse(
+            "<div id='clip' style='width:20px;height:16px;overflow-x:clip;overflow-y:visible;border-radius:8px'><div style='width:100px;height:60px'><a href='/target'>linked</a></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 20.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let clip = layout.clip_contexts.first().unwrap();
+        let text_item = layout
+            .paint_order
+            .iter()
+            .find(|item| item.kind == PaintItemKind::Text)
+            .unwrap();
+        let paint_clip = ClipContextCursor::new(&layout.clip_contexts)
+            .clip_for_order(text_item.node_order)
+            .clip
+            .unwrap();
+
+        assert_eq!(clip.axes, ClipAxes::X);
+        assert!(!clip.rounded);
+        assert_eq!(paint_clip.axes, ClipAxes::X);
+        assert!(display.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::SetClip { rect: Some(rect) } if *rect == paint_clip
+        )));
+        assert!(
+            display
+                .text_hit_regions
+                .iter()
+                .any(|region| region.clip_rect == Some(paint_clip))
+        );
+        assert!(
+            display
+                .link_hit_regions
+                .iter()
+                .any(|region| region.clip_rect == Some(paint_clip))
+        );
+        let text_region = display.text_hit_regions.first().unwrap();
+        let visible_text = paint_clip.intersect_rect(text_region.rect).unwrap();
+        assert_eq!(visible_text.size.height, text_region.rect.size.height);
     }
 
     #[test]
@@ -2112,7 +2163,8 @@ mod tests {
             .unwrap();
         assert!(matches!(
             display.commands.get(draw_index - 1),
-            Some(DisplayCommand::SetClip { rect: Some(rect) }) if *rect == clip_rect
+            Some(DisplayCommand::SetClip { rect: Some(rect) })
+                if *rect == AxisClip::both(clip_rect)
         ));
         assert!(matches!(
             display.commands.get(draw_index + 1),
@@ -2217,7 +2269,8 @@ mod tests {
 
         assert!(matches!(
             display.commands.get(fill_index - 1),
-            Some(DisplayCommand::SetClip { rect: Some(rect) }) if *rect == caret.clip_rect
+            Some(DisplayCommand::SetClip { rect: Some(rect) })
+                if *rect == AxisClip::both(caret.clip_rect)
         ));
         assert!(matches!(
             display.commands.get(fill_index + 1),
@@ -2319,7 +2372,8 @@ mod tests {
 
         assert!(matches!(
             display.commands.get(fill_index - 1),
-            Some(DisplayCommand::SetClip { rect: Some(rect) }) if *rect == selection.clip_rect
+            Some(DisplayCommand::SetClip { rect: Some(rect) })
+                if *rect == AxisClip::both(selection.clip_rect)
         ));
         assert!(matches!(
             display.commands.get(fill_index + 1),
