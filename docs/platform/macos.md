@@ -6,7 +6,7 @@ The opt-in `interactive_demo` example provides a persistent local fixture window
 
 ## Local fixture preview bundle
 
-On macOS, `CARGO_NET_OFFLINE=true ./scripts/package-preview-macos.sh` builds the demo and copies its executable into `target/AcroliumPreview.app`. The script validates the bundle layout, executable copy and `Info.plist`; its unique `dev.acrolium.preview` identifier avoids the duplicate identifier used by earlier demo bundles. Launch it with `/usr/bin/open -n "$PWD/target/AcroliumPreview.app"`. This unsigned local bundle is only a convenient launch path for the two compiled-in fixture pages; its address bar does not load general URLs, access the network or execute external scripts, and the bundle is not release signed.
+On macOS, `CARGO_NET_OFFLINE=true ./scripts/package-preview-macos.sh` builds the demo, copies its executable into `target/AcroliumPreview.app` and ad-hoc signs the bundle with the `dev.acrolium.preview` identifier. The script validates the bundle layout, executable copy, `Info.plist`, signature and identifier. Launch it with `/usr/bin/open -n "$PWD/target/AcroliumPreview.app"`. This local signature binds the bundle identity but is not developer signing, release signing or notarization. The app remains a launch path for the two compiled-in fixture pages; its address bar does not load general URLs, access the network or execute external scripts.
 
 ## Responsibilities
 

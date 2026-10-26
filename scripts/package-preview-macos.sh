@@ -17,6 +17,7 @@ app="$root/target/AcroliumPreview.app"
 contents="$app/Contents"
 executable="$contents/MacOS/AcroliumPreview"
 plist="$contents/Info.plist"
+bundle_identifier=dev.acrolium.preview
 
 if [ ! -f "$source" ]; then
     echo "error: Cargo did not produce the interactive demo executable" >&2
@@ -63,7 +64,7 @@ assert_plist_value() {
 }
 
 assert_plist_value CFBundleExecutable AcroliumPreview
-assert_plist_value CFBundleIdentifier dev.acrolium.preview
+assert_plist_value CFBundleIdentifier "$bundle_identifier"
 assert_plist_value CFBundlePackageType APPL
 assert_plist_value CFBundleVersion 0.0.1
 
@@ -77,4 +78,14 @@ if ! cmp -s "$source" "$executable"; then
     exit 1
 fi
 
-echo "Built and validated $app (dev.acrolium.preview)"
+/usr/bin/codesign --force --sign - --identifier "$bundle_identifier" --timestamp=none "$app"
+/usr/bin/codesign --verify --strict "$app"
+
+signature_details=$(/usr/bin/codesign --display --verbose=4 "$app" 2>&1)
+signature_identifier=$(printf '%s\n' "$signature_details" | /usr/bin/awk -F= '$1 == "Identifier" { print substr($0, index($0, "=") + 1); exit }')
+if [ "$signature_identifier" != "$bundle_identifier" ]; then
+    echo "error: unexpected signature identifier: $signature_identifier" >&2
+    exit 1
+fi
+
+echo "Built and validated ad-hoc signed $app ($bundle_identifier)"
