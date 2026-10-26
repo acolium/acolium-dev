@@ -278,6 +278,17 @@ impl Scene {
         else {
             return Err(ViewportOverlayError::UnsupportedCommand);
         };
+        if !rect.origin.x.is_finite()
+            || !rect.origin.y.is_finite()
+            || !rect.size.width.is_finite()
+            || !rect.size.height.is_finite()
+            || rect.size.width <= 0.0
+            || rect.size.height <= 0.0
+            || !(rect.origin.x + rect.size.width).is_finite()
+            || !(rect.origin.y + rect.size.height).is_finite()
+        {
+            return Err(ViewportOverlayError::InvalidGeometry);
+        }
         if *current_rect == rect {
             return Ok(false);
         }
@@ -2889,6 +2900,28 @@ mod tests {
             scene.update_viewport_overlay_fill_rect(1, rect),
             Err(ViewportOverlayError::UnsupportedCommand)
         );
+        let invalid_rects = [
+            Rect::new(f32::NAN, 0.0, 1.0, 1.0),
+            Rect::new(0.0, f32::INFINITY, 1.0, 1.0),
+            Rect::new(0.0, 0.0, f32::INFINITY, 1.0),
+            Rect::new(0.0, 0.0, 0.0, 1.0),
+            Rect::new(0.0, 0.0, 1.0, -1.0),
+            Rect::new(f32::MAX, 0.0, f32::MAX, 1.0),
+            Rect::new(0.0, f32::MAX, 1.0, f32::MAX),
+        ];
+        for invalid_rect in invalid_rects {
+            assert_eq!(
+                scene.update_viewport_overlay_fill_rect(0, invalid_rect),
+                Err(ViewportOverlayError::InvalidGeometry)
+            );
+            assert!(matches!(
+                scene.commands().get(2),
+                Some(DisplayCommand::FillRect {
+                    rect: updated_rect,
+                    color: updated_color,
+                }) if *updated_rect == rect && *updated_color == color
+            ));
+        }
         assert_eq!(scene.generation(), generation);
         assert_eq!(scene.viewport_overlay_revision(), overlay_revision + 1);
     }
