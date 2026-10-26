@@ -695,6 +695,7 @@ pub struct ComputedStyle {
     pub cursor: Cursor,
     pub box_sizing: BoxSizing,
     pub text_align: TextAlign,
+    pub text_indent: LengthPercentage,
     pub white_space: WhiteSpace,
     pub tab_size: TabSize,
     pub overflow_wrap: OverflowWrap,
@@ -758,6 +759,7 @@ impl Default for ComputedStyle {
             cursor: Cursor::Auto,
             box_sizing: BoxSizing::ContentBox,
             text_align: TextAlign::Left,
+            text_indent: LengthPercentage::Length(0.0),
             white_space: WhiteSpace::Normal,
             tab_size: TabSize::default(),
             overflow_wrap: OverflowWrap::Normal,
@@ -1700,6 +1702,7 @@ fn apply_property(
         Property::Cursor(value) => style.cursor = value,
         Property::BoxSizing(value) => style.box_sizing = value,
         Property::TextAlign(value) => style.text_align = value,
+        Property::TextIndent(value) => style.text_indent = value,
         Property::WhiteSpace(value) => style.white_space = value,
         Property::TabSize(value) => style.tab_size = value,
         Property::OverflowWrap(value) => style.overflow_wrap = value,
@@ -1774,6 +1777,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
             inherited.cursor
         },
         text_align: inherited.text_align,
+        text_indent: inherited.text_indent,
         white_space: inherited.white_space,
         tab_size: inherited.tab_size,
         overflow_wrap: inherited.overflow_wrap,
@@ -3999,6 +4003,50 @@ mod tests {
         assert_eq!(style_for("right").text_align, TextAlign::Start);
         assert_eq!(style_for("end").text_align, TextAlign::End);
         assert_eq!(style_for("invalid").text_align, TextAlign::Center);
+    }
+
+    #[test]
+    fn text_indent_inherits_lengths_and_percentages_and_ignores_unsupported_values() {
+        let document = parse(
+            "<style>#parent { text-indent: 12px; } #percentage { text-indent: 25%; } #override { text-indent: -4px; } #invalid { text-indent: 2em; }</style><div id='parent'><span id='inherited'><b id='deep'>text</b></span><span id='reset' style='text-indent:0'>text</span></div><div id='percentage'><span id='percentage-child'>text</span></div><div id='override'>text</div><div id='invalid'>text</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        assert_eq!(
+            style_for("inherited").text_indent,
+            LengthPercentage::Length(12.0)
+        );
+        assert_eq!(
+            style_for("deep").text_indent,
+            LengthPercentage::Length(12.0)
+        );
+        assert_eq!(
+            style_for("reset").text_indent,
+            LengthPercentage::Length(0.0)
+        );
+        assert_eq!(
+            style_for("percentage-child").text_indent,
+            LengthPercentage::Percentage(25.0)
+        );
+        assert_eq!(
+            style_for("override").text_indent,
+            LengthPercentage::Length(-4.0)
+        );
+        assert_eq!(
+            style_for("invalid").text_indent,
+            LengthPercentage::Length(0.0)
+        );
     }
 
     #[test]

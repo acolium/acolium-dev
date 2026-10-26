@@ -1340,6 +1340,12 @@ fn layout_document_with_tab_refinement_limit(
                         flow.x = flow.line_start_x;
                         flow.width = cell_x + cell_width - border_widths[1] - style.padding_right;
                         flow.text_align = style.text_align;
+                        let cell_content_width = (flow.width - flow.line_start_x).max(0.0);
+                        let indent = style
+                            .text_indent
+                            .resolve(cell_content_width)
+                            .ok_or(LayoutError::InvalidTextMetrics)?;
+                        flow.indent_first_formatted_line(indent)?;
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit {
                                 node_id: child,
@@ -1842,6 +1848,13 @@ fn layout_document_with_tab_refinement_limit(
                                 }
                             }
                             _ => {}
+                        }
+                        if style.display != Display::Flex && element.tag_name.as_ref() != "table" {
+                            let indent = style
+                                .text_indent
+                                .resolve(content_width)
+                                .ok_or(LayoutError::InvalidTextMetrics)?;
+                            flow.indent_first_formatted_line(indent)?;
                         }
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit {
@@ -6235,6 +6248,7 @@ struct Flow {
     width: f32,
     x: f32,
     line_start_x: f32,
+    first_line_unindented_start_x: Option<f32>,
     text_align: TextAlign,
     tab_stop_font: TabStopFont,
     y: f32,
@@ -6480,6 +6494,7 @@ impl Flow {
             width,
             x: 0.0,
             line_start_x: 0.0,
+            first_line_unindented_start_x: None,
             text_align: TextAlign::Left,
             tab_stop_font: TabStopFont {
                 font_size: 16.0,
@@ -6870,6 +6885,9 @@ impl Flow {
         if self.x > self.line_start_x || self.line_height > 0.0 {
             self.y += self.line_height;
         }
+        if let Some(start_x) = self.first_line_unindented_start_x.take() {
+            self.line_start_x = start_x;
+        }
         self.x = self.line_start_x;
         self.line_height = 0.0;
         self.line_box = None;
@@ -7020,6 +7038,20 @@ impl Flow {
 
     fn set_block_margin_bottom(&mut self, margin_bottom: MarginStrut) {
         self.pending_block_margin = Some((self.block_depth, margin_bottom));
+    }
+
+    fn indent_first_formatted_line(&mut self, indent: f32) -> Result<(), LayoutError> {
+        if indent == 0.0 {
+            return Ok(());
+        }
+        let indented_start_x = self.line_start_x + indent;
+        if !indented_start_x.is_finite() {
+            return Err(LayoutError::InvalidTextMetrics);
+        }
+        self.first_line_unindented_start_x = Some(self.line_start_x);
+        self.line_start_x = indented_start_x;
+        self.x = indented_start_x;
+        Ok(())
     }
 
     fn mark_inline_content(&mut self) {
@@ -9247,6 +9279,77 @@ mod tests {
         assert_eq!(text_x("xy"), 24.0);
         assert_eq!(text_x("st"), 0.0);
         assert_eq!(text_x("en"), 24.0);
+    }
+
+    #[test]
+    fn text_indent_applies_to_the_first_formatted_line_only() {
+        let document = parse(
+            "<div id='positive' style='width:48px;text-indent:8px'>ab cd ef</div><div id='percentage' style='width:80px;text-indent:10%'>xy</div><div id='negative' style='width:48px;text-indent:-8px'>no</div><div id='forced' style='width:48px;text-indent:8px'>hi<br>bye</div><table style='width:60px'><tr><td style='text-indent:4px'>cell</td></tr></table>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 200.0), &FixedMeasurer).unwrap();
+        let fragment_x = |node_id, text: &str| {
+            output
+                .text
+                .iter()
+                .find(|fragment| {
+                    if fragment.node != node_id {
+                        return false;
+                    }
+                    let source = output.text_sources.source(fragment.source).unwrap();
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    source.get(start..end) == Some(text)
+                })
+                .unwrap_or_else(|| {
+                    let fragments = output
+                        .text
+                        .iter()
+                        .filter(|fragment| fragment.node == node_id)
+                        .map(|fragment| {
+                            let source = output.text_sources.source(fragment.source).unwrap();
+                            let start = fragment.range.start as usize;
+                            let end = start + fragment.range.len as usize;
+                            (
+                                source.get(start..end).unwrap_or("<invalid>"),
+                                fragment.rect.origin.x,
+                            )
+                        })
+                        .collect::<Vec<_>>();
+                    panic!("missing text fragment {text:?} for node {node_id:?}: {fragments:?}");
+                })
+                .rect
+                .origin
+                .x
+        };
+        let text_node = |source: &str| {
+            document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Text(text)) if &**text == source)
+                })
+                .unwrap()
+        };
+
+        let positive_node = text_node("ab cd ef");
+        assert_eq!(fragment_x(positive_node, "ab"), 8.0);
+        assert_eq!(fragment_x(positive_node, "cd"), 32.0);
+        assert_eq!(fragment_x(positive_node, "ef"), 0.0);
+        assert_eq!(fragment_x(text_node("xy"), "xy"), 8.0);
+        assert_eq!(fragment_x(text_node("no"), "no"), -8.0);
+        assert_eq!(fragment_x(text_node("hi"), "hi"), 8.0);
+        let forced_line = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Text(text)) if &**text == "bye")
+            })
+            .unwrap();
+        assert_eq!(fragment_x(forced_line, "bye"), 0.0);
+        assert_eq!(fragment_x(text_node("cell"), "cell"), 4.0);
     }
 
     #[test]

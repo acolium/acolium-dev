@@ -81,6 +81,7 @@ pub(super) enum Property {
     Cursor(Cursor),
     BoxSizing(BoxSizing),
     TextAlign(TextAlign),
+    TextIndent(LengthPercentage),
     WhiteSpace(WhiteSpace),
     TabSize(TabSize),
     OverflowWrap(OverflowWrap),
@@ -3382,6 +3383,10 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
+            "text-indent" => parse_length_percentage(value, true)
+                .map(Property::TextIndent)
+                .into_iter()
+                .collect(),
             "white-space" => match value.to_ascii_lowercase().as_str() {
                 "normal" => Some(Property::WhiteSpace(WhiteSpace::Normal)),
                 "nowrap" => Some(Property::WhiteSpace(WhiteSpace::NoWrap)),
@@ -5964,6 +5969,22 @@ mod tests {
                 Property::TextAlign(TextAlign::Right),
                 Property::TextAlign(TextAlign::Start),
                 Property::TextAlign(TextAlign::End),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_signed_text_indent_lengths_and_percentages() {
+        assert_eq!(
+            parse_declarations(
+                "text-indent: 12px; text-indent: -4px; text-indent: 25%; text-indent: -10%; text-indent: 0; text-indent: 2em; text-indent: hanging 1em; text-indent: NaNpx;"
+            ),
+            [
+                Property::TextIndent(LengthPercentage::Length(12.0)),
+                Property::TextIndent(LengthPercentage::Length(-4.0)),
+                Property::TextIndent(LengthPercentage::Percentage(25.0)),
+                Property::TextIndent(LengthPercentage::Percentage(-10.0)),
+                Property::TextIndent(LengthPercentage::Length(0.0)),
             ]
         );
     }
