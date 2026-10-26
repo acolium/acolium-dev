@@ -877,6 +877,25 @@ impl Default for CanvasBackground {
     }
 }
 
+/// Overflow values applied to the page viewport, plus the element whose used overflow becomes
+/// visible after propagation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ViewportOverflow {
+    pub source: Option<NodeId>,
+    pub x: Overflow,
+    pub y: Overflow,
+}
+
+impl Default for ViewportOverflow {
+    fn default() -> Self {
+        Self {
+            source: None,
+            x: Overflow::Auto,
+            y: Overflow::Auto,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct StyleTree {
     styles: Vec<ComputedStyle>,
@@ -1101,6 +1120,42 @@ impl StyleTree {
         }
     }
 
+    /// Resolves the CSS Overflow Level 3 values propagated from the document element to the
+    /// viewport. For HTML, the first displayed body child supplies the values when both computed
+    /// root axes are visible. The propagated element's own used overflow is visible.
+    #[must_use]
+    pub fn viewport_overflow(&self, document: &Document) -> ViewportOverflow {
+        let Some(root) = document_element(document) else {
+            return ViewportOverflow::default();
+        };
+        let root_style = self.get(root);
+        if root_style.display == Display::None {
+            return ViewportOverflow::default();
+        }
+
+        let source = if is_html_element(document, root)
+            && root_style.overflow_x == Overflow::Visible
+            && root_style.overflow_y == Overflow::Visible
+        {
+            document.children(root).find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element))
+                        if element.tag_name.eq_ignore_ascii_case("body")
+                            && self.get(*id).display != Display::None)
+            })
+        } else {
+            None
+        }
+        .unwrap_or(root);
+        let source_style = self.get(source);
+
+        ViewportOverflow {
+            source: Some(source),
+            x: viewport_used_overflow(source_style.overflow_x),
+            y: viewport_used_overflow(source_style.overflow_y),
+        }
+    }
+
     #[must_use]
     pub fn canvas_cursor(&self, document: &Document) -> Option<Cursor> {
         let root = root_element(document)?;
@@ -1114,6 +1169,28 @@ fn root_element(document: &Document) -> Option<NodeId> {
         matches!(document.node(*id).map(|node| node.kind()),
             Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("html"))
     })
+}
+
+fn document_element(document: &Document) -> Option<NodeId> {
+    document.children(document.root()).find(|id| {
+        matches!(
+            document.node(*id).map(|node| node.kind()),
+            Some(NodeKind::Element(_))
+        )
+    })
+}
+
+fn is_html_element(document: &Document, node: NodeId) -> bool {
+    matches!(document.node(node).map(|node| node.kind()),
+        Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("html"))
+}
+
+const fn viewport_used_overflow(value: Overflow) -> Overflow {
+    match value {
+        Overflow::Visible => Overflow::Auto,
+        Overflow::Clip => Overflow::Hidden,
+        value => value,
+    }
 }
 
 #[must_use]
@@ -3669,6 +3746,56 @@ mod tests {
         assert_eq!(
             (style_for("child").overflow_x, style_for("child").overflow_y),
             (Overflow::Visible, Overflow::Visible)
+        );
+    }
+
+    #[test]
+    fn viewport_overflow_uses_the_root_or_first_displayed_body() {
+        let body_document = parse(
+            "<html id='root' style='overflow:visible'><body id='body' style='overflow-x:hidden;overflow-y:scroll'></body></html>",
+        )
+        .unwrap();
+        let body_styles = compute_styles(&body_document);
+        let body_overflow = body_styles.viewport_overflow(&body_document);
+        assert_eq!(
+            body_overflow.source,
+            Some(node_with_id(&body_document, "body"))
+        );
+        assert_eq!(body_overflow.x, Overflow::Hidden);
+        assert_eq!(body_overflow.y, Overflow::Scroll);
+
+        let root_document = parse(
+            "<html id='root' style='overflow:clip auto'><body id='body' style='overflow:scroll'></body></html>",
+        )
+        .unwrap();
+        let root_styles = compute_styles(&root_document);
+        let root_overflow = root_styles.viewport_overflow(&root_document);
+        assert_eq!(
+            root_overflow.source,
+            Some(node_with_id(&root_document, "root"))
+        );
+        assert_eq!(root_overflow.x, Overflow::Hidden);
+        assert_eq!(root_overflow.y, Overflow::Auto);
+    }
+
+    #[test]
+    fn viewport_overflow_maps_visible_and_clip_and_ignores_hidden_elements() {
+        let document = parse(
+            "<html id='root' style='overflow:visible'><body id='hidden' style='display:none;overflow:scroll'></body><body id='body' style='overflow:clip visible'></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let overflow = styles.viewport_overflow(&document);
+        assert_eq!(overflow.source, Some(node_with_id(&document, "body")));
+        assert_eq!(overflow.x, Overflow::Hidden);
+        assert_eq!(overflow.y, Overflow::Auto);
+
+        let hidden_root =
+            parse("<html id='root' style='display:none;overflow:hidden'></html>").unwrap();
+        let hidden_root_styles = compute_styles(&hidden_root);
+        assert_eq!(
+            hidden_root_styles.viewport_overflow(&hidden_root),
+            super::ViewportOverflow::default()
         );
     }
 

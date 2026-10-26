@@ -15,6 +15,15 @@ pub enum ScrollbarTrackClickBehavior {
     JumpToPosition,
 }
 
+/// Whether a scrollbar axis is shown only for overflow, always, or never.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScrollbarVisibility {
+    #[default]
+    Auto,
+    Always,
+    Never,
+}
+
 /// Configurable user-agent scrollbar geometry and pointer behavior.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScrollbarPolicy {
@@ -234,6 +243,28 @@ pub fn compute_scrollbar_layout(
     width: ScrollbarWidth,
     policy: ScrollbarPolicy,
 ) -> Option<ScrollbarLayout> {
+    compute_scrollbar_layout_with_visibility(
+        viewport,
+        content_extent,
+        scroll_offset,
+        width,
+        policy,
+        ScrollbarVisibility::Auto,
+        ScrollbarVisibility::Auto,
+    )
+}
+
+/// Calculates scrollbar geometry with independent axis visibility policy.
+#[must_use]
+pub fn compute_scrollbar_layout_with_visibility(
+    viewport: Rect,
+    content_extent: Size,
+    scroll_offset: Point,
+    width: ScrollbarWidth,
+    policy: ScrollbarPolicy,
+    horizontal_visibility: ScrollbarVisibility,
+    vertical_visibility: ScrollbarVisibility,
+) -> Option<ScrollbarLayout> {
     if !rect_is_finite_nonnegative(viewport)
         || !size_is_finite_nonnegative(content_extent)
         || !point_is_finite(scroll_offset)
@@ -258,8 +289,16 @@ pub fn compute_scrollbar_layout(
 
     let horizontal_thickness = bar_thickness.min(viewport.size.height);
     let vertical_thickness = bar_thickness.min(viewport.size.width);
-    let mut show_horizontal = content_extent.width > viewport.size.width;
-    let mut show_vertical = content_extent.height > viewport.size.height;
+    let mut show_horizontal = scrollbar_axis_visible(
+        horizontal_visibility,
+        content_extent.width,
+        viewport.size.width,
+    );
+    let mut show_vertical = scrollbar_axis_visible(
+        vertical_visibility,
+        content_extent.height,
+        viewport.size.height,
+    );
     if policy.placement == ScrollbarPlacement::ReserveSpace {
         for _ in 0..3 {
             let content_width = (viewport.size.width
@@ -276,8 +315,10 @@ pub fn compute_scrollbar_layout(
                     0.0
                 })
             .max(0.0);
-            let next_horizontal = content_extent.width > content_width;
-            let next_vertical = content_extent.height > content_height;
+            let next_horizontal =
+                scrollbar_axis_visible(horizontal_visibility, content_extent.width, content_width);
+            let next_vertical =
+                scrollbar_axis_visible(vertical_visibility, content_extent.height, content_height);
             if next_horizontal == show_horizontal && next_vertical == show_vertical {
                 break;
             }
@@ -376,6 +417,18 @@ pub fn compute_scrollbar_layout(
     })
 }
 
+const fn scrollbar_axis_visible(
+    visibility: ScrollbarVisibility,
+    content_extent: f32,
+    viewport_extent: f32,
+) -> bool {
+    match visibility {
+        ScrollbarVisibility::Auto => content_extent > viewport_extent,
+        ScrollbarVisibility::Always => true,
+        ScrollbarVisibility::Never => false,
+    }
+}
+
 fn scrollbar_geometry(
     axis: ScrollbarAxis,
     track: Rect,
@@ -389,22 +442,27 @@ fn scrollbar_geometry(
         ScrollbarAxis::Horizontal => (track.size.width, track.origin.x),
         ScrollbarAxis::Vertical => (track.size.height, track.origin.y),
     };
-    let max_scroll_offset = content_extent - viewport_extent;
+    let max_scroll_offset = (content_extent - viewport_extent).max(0.0);
     if !rect_is_finite_nonnegative(track)
         || track_extent <= 0.0
         || !max_scroll_offset.is_finite()
-        || max_scroll_offset <= 0.0
         || !scroll_offset.is_finite()
     {
         return None;
     }
-    let thumb_extent = (f64::from(track_extent) * f64::from(viewport_extent)
-        / f64::from(content_extent))
-    .max(f64::from(minimum_thumb_length))
-    .min(f64::from(track_extent)) as f32;
+    let thumb_extent = if max_scroll_offset == 0.0 {
+        track_extent
+    } else {
+        (f64::from(track_extent) * f64::from(viewport_extent) / f64::from(content_extent))
+            .max(f64::from(minimum_thumb_length))
+            .min(f64::from(track_extent)) as f32
+    };
     let thumb_travel = track_extent - thumb_extent;
-    let normalized_scroll =
-        f64::from(scroll_offset.clamp(0.0, max_scroll_offset)) / f64::from(max_scroll_offset);
+    let normalized_scroll = if max_scroll_offset == 0.0 {
+        0.0
+    } else {
+        f64::from(scroll_offset.clamp(0.0, max_scroll_offset)) / f64::from(max_scroll_offset)
+    };
     let thumb_origin = f64::from(track_origin) + f64::from(thumb_travel) * normalized_scroll;
     if !thumb_extent.is_finite() || !thumb_origin.is_finite() {
         return None;
@@ -459,7 +517,7 @@ mod tests {
 
     use super::{
         ScrollbarAxis, ScrollbarPlacement, ScrollbarPolicy, ScrollbarTrackClickBehavior,
-        compute_scrollbar_layout,
+        ScrollbarVisibility, compute_scrollbar_layout, compute_scrollbar_layout_with_visibility,
     };
 
     fn policy(
@@ -627,5 +685,65 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn axis_visibility_preserves_ranges_and_can_force_a_full_thumb_track() {
+        let viewport = Rect::new(0.0, 0.0, 100.0, 80.0);
+        let policy = policy(
+            ScrollbarPlacement::Overlay,
+            ScrollbarTrackClickBehavior::Page,
+        );
+        let hidden = compute_scrollbar_layout_with_visibility(
+            viewport,
+            Size::new(240.0, 200.0),
+            Point::default(),
+            ScrollbarWidth::Auto,
+            policy,
+            ScrollbarVisibility::Never,
+            ScrollbarVisibility::Auto,
+        )
+        .unwrap();
+        assert_eq!(hidden.max_scroll_offset, Point::new(140.0, 120.0));
+        assert!(hidden.horizontal.is_none());
+        assert!(hidden.vertical.is_some());
+
+        let forced = compute_scrollbar_layout_with_visibility(
+            viewport,
+            Size::new(100.0, 40.0),
+            Point::default(),
+            ScrollbarWidth::Auto,
+            policy,
+            ScrollbarVisibility::Always,
+            ScrollbarVisibility::Never,
+        )
+        .unwrap();
+        let horizontal = forced.horizontal.unwrap();
+        assert_eq!(forced.max_scroll_offset, Point::default());
+        assert_eq!(horizontal.thumb(), horizontal.track());
+        assert!(forced.vertical.is_none());
+        assert_eq!(
+            horizontal.scroll_offset_for_track_click(
+                Point::new(
+                    horizontal.track().origin.x + 1.0,
+                    horizontal.track().origin.y + 1.0
+                ),
+                0.0,
+            ),
+            None
+        );
+
+        let no_scrollbar = compute_scrollbar_layout_with_visibility(
+            viewport,
+            Size::new(100.0, 40.0),
+            Point::default(),
+            ScrollbarWidth::None,
+            policy,
+            ScrollbarVisibility::Always,
+            ScrollbarVisibility::Always,
+        )
+        .unwrap();
+        assert!(no_scrollbar.horizontal.is_none());
+        assert!(no_scrollbar.vertical.is_none());
     }
 }

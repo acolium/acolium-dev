@@ -696,6 +696,7 @@ fn layout_document_with_tab_refinement_limit(
     let mut text_input_hit_seed = None;
     let mut text_sources = TextResourcesBuilder::default();
     let mut flow = Flow::new(viewport.width.max(0.0));
+    let viewport_overflow = styles.viewport_overflow(document);
     let mut text_scratch = LayoutTextScratch::default();
     let mut copy_hard_breaks_before_next_text = 0_u32;
     let mut node_order = vec![u32::MAX; document.len()];
@@ -745,7 +746,11 @@ fn layout_document_with_tab_refinement_limit(
                     });
                 }
 
-                let style = styles.get(node_id);
+                let mut style = styles.get(node_id);
+                if viewport_overflow.source == Some(node_id) {
+                    style.overflow_x = Overflow::Visible;
+                    style.overflow_y = Overflow::Visible;
+                }
                 if style.display == Display::None {
                     continue;
                 }
@@ -14473,6 +14478,27 @@ mod tests {
             layout.memory_stats().peak_clip_stack_capacity_bytes,
             layout.peak_clip_stack_capacity_bytes
         );
+    }
+
+    #[test]
+    fn propagated_root_and_body_overflow_do_not_clip_their_source_boxes() {
+        for html in [
+            "<html id='root' style='height:20px;overflow:hidden'><body><div id='child' style='height:80px'></div></body></html>",
+            "<html><body id='body' style='height:20px;overflow:hidden'><div id='child' style='height:80px'></div></body></html>",
+        ] {
+            let document = parse(html).unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer)
+                    .unwrap();
+            let child = layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, "child"))
+                .unwrap();
+            assert!(layout.clip_contexts.is_empty());
+            assert!(layout.content_size.height >= child.rect.origin.y + child.rect.size.height);
+        }
     }
 
     #[test]

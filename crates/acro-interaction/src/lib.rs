@@ -5,7 +5,8 @@ mod scrollbar;
 
 pub use scrollbar::{
     ScrollbarAxis, ScrollbarGeometry, ScrollbarLayout, ScrollbarPlacement, ScrollbarPolicy,
-    ScrollbarTrackClickBehavior, compute_scrollbar_layout,
+    ScrollbarTrackClickBehavior, ScrollbarVisibility, compute_scrollbar_layout,
+    compute_scrollbar_layout_with_visibility,
 };
 
 use std::collections::HashMap;

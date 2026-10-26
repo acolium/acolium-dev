@@ -27,9 +27,9 @@ mod demo {
         AltSelectionPolicy, ContentViewport, ElementClickController, ElementKeyboardController,
         ImageSelectionController, LinkInteractionController, NavigationRequest,
         PageZoomAnchorPolicy, PageZoomPolicy, ScrollbarAxis, ScrollbarGeometry, ScrollbarPlacement,
-        ScrollbarPolicy, ScrollbarTrackClickBehavior, TextNavigationKey, TextSelectionController,
-        clipped_outline_rects, compute_scrollbar_layout, hit_text_input_caret,
-        pointer_drag_threshold_exceeded, text_input_visual_vertical_target,
+        ScrollbarPolicy, ScrollbarTrackClickBehavior, ScrollbarVisibility, TextNavigationKey,
+        TextSelectionController, clipped_outline_rects, compute_scrollbar_layout_with_visibility,
+        hit_text_input_caret, pointer_drag_threshold_exceeded, text_input_visual_vertical_target,
     };
     use acro_paint::{DisplayCommand, HitTestItem};
     use acro_platform::{
@@ -38,7 +38,9 @@ mod demo {
     use acro_platform_macos::{MacApplication, MacPointerSample, MacWindow, MacWindowHandler};
     use acro_scene::{OverlayRect, Scene, SceneHit};
     use acro_script::{ScriptLimits, ScriptRuntime, ScriptValue};
-    use acro_style::{Color, Display, ScrollbarColor, ScrollbarStyle, Visibility};
+    use acro_style::{
+        Color, Display, Overflow, ScrollbarColor, ScrollbarStyle, ViewportOverflow, Visibility,
+    };
     use unicode_segmentation::UnicodeSegmentation;
 
     const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover, #fixture-action-input:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus, #fixture-action-input:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active, #fixture-action-input:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-radio-one, #fixture-radio-two { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-radio-one:checked, #fixture-radio-two:checked { background-color: #16a34a; } #fixture-radio-one:focus, #fixture-radio-two:focus { background-color: #facc15; } #fixture-radio-one:checked:focus, #fixture-radio-two:checked:focus { background-color: #16a34a; } #fixture-radio-one:active, #fixture-radio-two:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #fixture-textarea { width: 200px; height: 72px; } #fixture-listbox { display: block; border: 1px solid #6b7280; width: 200px; cursor: pointer; } #fixture-listbox:focus { background-color: #fef3c7; } #fixture-listbox option { display: block; } #fixture-listbox option:checked { background-color: #bfdbfe; } #fixture-listbox option:disabled { color: #6b7280; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; } label[for] { cursor: pointer; }</style></head><body id=\"fixture-page\">\
@@ -2113,13 +2115,29 @@ mod demo {
                 SCROLLBAR_MINIMUM_THUMB,
             )
             .expect("demo scrollbar policy uses valid dimensions");
-            compute_scrollbar_layout(
+            let overflow = self.viewport_overflow();
+            compute_scrollbar_layout_with_visibility(
                 Rect::new(0.0, 0.0, page_viewport.width, page_viewport.height),
                 Size::new(self.content_width, self.content_height),
                 self.scroll_offset,
                 style.width,
                 policy,
+                scrollbar_visibility(overflow.x),
+                scrollbar_visibility(overflow.y),
             )
+        }
+
+        fn viewport_overflow(&self) -> ViewportOverflow {
+            let Some(styles) = self.styles.as_ref() else {
+                return ViewportOverflow::default();
+            };
+            let Some((generation, document)) = self.retained_document.as_ref() else {
+                return ViewportOverflow::default();
+            };
+            if self.document_generation != Some(*generation) {
+                return ViewportOverflow::default();
+            }
+            styles.viewport_overflow(document)
         }
 
         fn viewport_scrollbar_style(&self) -> ScrollbarStyle {
@@ -2496,7 +2514,11 @@ mod demo {
             let viewport = metrics.logical_viewport();
             let previous = self.scroll_offset;
             let page_scale = self.page_zoom_policy.clamp(self.page_zoom);
-            if delta.x.is_finite() && delta.x != 0.0 {
+            let overflow = self.viewport_overflow();
+            if matches!(overflow.x, Overflow::Auto | Overflow::Scroll)
+                && delta.x.is_finite()
+                && delta.x != 0.0
+            {
                 self.scroll_offset.x = bounded_scroll_offset(
                     previous.x,
                     delta.x / page_scale,
@@ -2504,12 +2526,14 @@ mod demo {
                     self.content_page_viewport_width(viewport.width),
                 );
             }
-            self.scroll_offset.y = bounded_scroll_offset(
-                previous.y,
-                delta.y / page_scale,
-                self.content_height,
-                self.content_page_viewport_height(viewport.height),
-            );
+            if matches!(overflow.y, Overflow::Auto | Overflow::Scroll) {
+                self.scroll_offset.y = bounded_scroll_offset(
+                    previous.y,
+                    delta.y / page_scale,
+                    self.content_height,
+                    self.content_page_viewport_height(viewport.height),
+                );
+            }
             if self.scroll_offset == previous {
                 return Ok(false);
             }
@@ -5075,6 +5099,14 @@ mod demo {
         (current + delta).clamp(0.0, maximum)
     }
 
+    fn scrollbar_visibility(overflow: Overflow) -> ScrollbarVisibility {
+        match overflow {
+            Overflow::Visible | Overflow::Auto => ScrollbarVisibility::Auto,
+            Overflow::Scroll => ScrollbarVisibility::Always,
+            Overflow::Hidden | Overflow::Clip => ScrollbarVisibility::Never,
+        }
+    }
+
     fn browser_key(key: KeyboardKey) -> Option<BrowserKey> {
         match key {
             KeyboardKey::Tab => Some(BrowserKey::Tab),
@@ -6819,6 +6851,81 @@ mod demo {
                 )
                 .unwrap();
             assert!(hidden.scroll_offset.y > 0.0);
+        }
+
+        #[test]
+        fn body_overflow_propagates_to_independent_viewport_axes() {
+            let mut model = rendered_model_with_html(
+                "<!doctype html><html><body style='overflow-x:hidden;overflow-y:scroll'><div style='width:1200px;height:1200px'></div></body></html>",
+                800.0,
+            );
+            let metrics = model.metrics.unwrap();
+            let layout = model.viewport_scrollbar_layout(metrics).unwrap();
+            assert!(layout.max_scroll_offset.x > 0.0);
+            assert!(layout.horizontal.is_none());
+            assert!(layout.vertical.is_some());
+
+            model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(120.0, 80.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.scroll_offset.x, 0.0);
+            assert_eq!(model.scroll_offset.y, 80.0);
+        }
+
+        #[test]
+        fn root_hidden_overflow_suppresses_direct_page_scroll_and_bars() {
+            let mut model = rendered_model_with_html(
+                "<!doctype html><html style='overflow:hidden'><body><div style='width:1200px;height:1200px'></div></body></html>",
+                800.0,
+            );
+            let metrics = model.metrics.unwrap();
+            let layout = model.viewport_scrollbar_layout(metrics).unwrap();
+            assert!(layout.horizontal.is_none());
+            assert!(layout.vertical.is_none());
+
+            model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(120.0, 80.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::PageDown,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.scroll_offset, Point::default());
+        }
+
+        #[test]
+        fn root_scroll_overflow_keeps_empty_axis_track_visible() {
+            let model = rendered_model_with_html(
+                "<!doctype html><html style='overflow-y:scroll'><body><div style='height:20px'></div></body></html>",
+                800.0,
+            );
+            let layout = model
+                .viewport_scrollbar_layout(model.metrics.unwrap())
+                .unwrap();
+            let vertical = layout
+                .vertical
+                .expect("scroll keeps its vertical track visible");
+            assert_eq!(vertical.max_scroll_offset(), 0.0);
+            assert_eq!(vertical.thumb(), vertical.track());
+            assert!(layout.horizontal.is_none());
         }
 
         #[test]
